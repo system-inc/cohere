@@ -378,6 +378,12 @@ type pipeline struct {
 	// once. The summary names them.
 	unguardedSumsLock sync.Mutex
 	unguardedSums     map[string]bool
+
+	// goVersionsDiffer is the go command's version and cohere-go's when a load listed its packages through go list
+	// because the two differ (load.Loaded.GoVersionsDiffer), under goVersionsDifferLock, since extra builds load at
+	// once. The summary says it. One go command answers every load, so the first load to say it says it for all.
+	goVersionsDifferLock sync.Mutex
+	goVersionsDiffer     *load.GoVersionsDiffer
 }
 
 func newPipeline(
@@ -634,6 +640,7 @@ func (pipeline *pipeline) finish(loaded *load.Loaded) int {
 	pipeline.write(contract.SummaryRecord{
 		Findings: pipeline.findingsWritten, Complete: !pipeline.incomplete, ExitCode: exitCode,
 		UnguardedWorkspaceSums: pipeline.unguardedWorkspaceSums(),
+		GoVersionsDiffer:       pipeline.goVersionsDifferRecord(),
 	})
 	if pipeline.writeError != nil {
 		return broken(pipeline.standardError, pipeline.writeError)

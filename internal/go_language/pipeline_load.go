@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 )
 
@@ -65,6 +66,13 @@ func (pipeline *pipeline) loadPackages(request loadRequest) (*load.Loaded, error
 		pipeline.unguardedSums[loaded.UnguardedWorkspaceSum] = true
 		pipeline.unguardedSumsLock.Unlock()
 	}
+	if loaded != nil && loaded.GoVersionsDiffer != nil {
+		pipeline.goVersionsDifferLock.Lock()
+		if pipeline.goVersionsDiffer == nil {
+			pipeline.goVersionsDiffer = loaded.GoVersionsDiffer
+		}
+		pipeline.goVersionsDifferLock.Unlock()
+	}
 	return loaded, loadError
 }
 
@@ -77,6 +85,20 @@ func (pipeline *pipeline) unguardedWorkspaceSums() []string {
 		return nil
 	}
 	return slices.Sorted(maps.Keys(pipeline.unguardedSums))
+}
+
+// goVersionsDifferRecord is the go command's version and cohere-go's when any load of the run listed its packages
+// through go list because the two differ, nil when none did, for the summary.
+func (pipeline *pipeline) goVersionsDifferRecord() *contract.GoVersionsDiffer {
+	pipeline.goVersionsDifferLock.Lock()
+	defer pipeline.goVersionsDifferLock.Unlock()
+	if pipeline.goVersionsDiffer == nil {
+		return nil
+	}
+	return &contract.GoVersionsDiffer{
+		GoCommand: pipeline.goVersionsDiffer.GoCommand,
+		BuiltWith: pipeline.goVersionsDiffer.BuiltWith,
+	}
 }
 
 // runCaching is caching with what every cached load of the run shares set on it.

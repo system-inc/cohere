@@ -116,6 +116,10 @@ func combinedFooter(runs []projectRun, facts overallFacts, total time.Duration, 
 		if segment := summary.Adamic.segment(); segment != "" {
 			named = append(named, segment+" ("+checked.label+")")
 		}
+		// Not summed into combined, which a project's own footer would say it from, so it is named here as a gap is.
+		if segment := summary.GoVersionsDiffer.segment(); segment != "" {
+			named = append(named, segment+" ("+checked.label+")")
+		}
 		for _, marker := range uncheckedMarkers(summary) {
 			named = append(named, marker+" ("+checked.label+")")
 		}
