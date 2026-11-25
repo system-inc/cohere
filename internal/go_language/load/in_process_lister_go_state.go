@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -56,7 +55,16 @@ const contextTemplate = "{{context.GOOS}}\n{{context.GOARCH}}\n{{context.Compile
 // with the process's own (askGoEnvironment): of what the lister reads, only `GOWORK` reads the working directory, and
 // it names the same go.work either way, spelled through a symbolic link or not, which the lister only opens and
 // names in a doubt (#4rpt1jh).
+//
+// The versions are its first doubt, before the two commands' failures, so a lister whose go command's version
+// differs always declines for that, and list can say so as data (goVersionsDiffer) rather than read it back out of
+// these words (#10jd42n).
 func readGoState(goEnvironment *GoEnvironment, collector *timing.Collector) (goState, string) {
+	if differ := goVersionsDiffer(goEnvironment); differ != nil {
+		// go/build is cohere-go's, and go list reads files with the toolchain's own copy of it.
+		return goState{}, fmt.Sprintf("the go command is %s and cohere-go was built with %s", differ.GoCommand,
+			differ.BuiltWith)
+	}
 	outputs, failures := goEnvironment.listerState.fetch(goEnvironment, collector)
 	for index, failure := range failures {
 		if failure != nil {
@@ -64,11 +72,6 @@ func readGoState(goEnvironment *GoEnvironment, collector *timing.Collector) (goS
 		}
 	}
 
-	if goVersion := goEnvironment.value("GOVERSION"); goVersion != runtime.Version() {
-		// go/build is cohere-go's, and go list reads files with the toolchain's own copy of it.
-		return goState{}, fmt.Sprintf("the go command is %s and cohere-go was built with %s", goVersion,
-			runtime.Version())
-	}
 	if goEnvironment.value("GODEBUG") != "" {
 		return goState{}, "GODEBUG is set, and go list reads some of its settings"
 	}

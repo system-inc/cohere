@@ -263,6 +263,9 @@ type contractSummaryRecord struct {
 	// UnguardedWorkspaceSums is cohere-go's, additive within contract 3 (#34r3v1y): each go.work.sum one of its go
 	// list commands ran beside with no side copy of the go.work, so go may have rewritten it.
 	UnguardedWorkspaceSums []string `json:"unguardedWorkspaceSums"`
+	// GoVersionsDiffer is cohere-go's, additive within contract 3 (#10jd42n): the go command's version and the one
+	// cohere-go was built with, when a load listed its packages through go list because the two differ.
+	GoVersionsDiffer *goVersionsDiffer `json:"goVersionsDiffer"`
 }
 
 // contractOutcomes maps the contract's camelCase outcomes onto the ones pipeline_report.go prints.
@@ -1516,6 +1519,14 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 	activeSummary.Gaps.UnguardedWorkspaceSums = record.UnguardedWorkspaceSums
 	for _, sums := range record.UnguardedWorkspaceSums {
 		printInvocation(accountOutput(run.out), "  go list may have rewritten %s\n", sums)
+	}
+	// Neither a gap nor a failure, and so whatever the run's completeness: go list's listing is exact, and only the
+	// time moves. The invocation's, as the headers line is, since it is of the binary and the go command, never the
+	// tree.
+	activeSummary.GoVersionsDiffer = record.GoVersionsDiffer
+	if record.GoVersionsDiffer != nil {
+		printInvocation(accountOutput(run.out), "  listing: %s\n",
+			strings.TrimPrefix(record.GoVersionsDiffer.segment(), "⚠ "))
 	}
 
 	expectedExit := 0
