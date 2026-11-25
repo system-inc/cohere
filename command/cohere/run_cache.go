@@ -682,6 +682,8 @@ func replayedSummary(recorded runSummary, elapsed time.Duration) runSummary {
 	replayed.PackageCache = nil
 	// Nor did it read any listing, so whether a listing shared its headers is the recorded run's too (#fnsk1jv).
 	replayed.HeadersUnshared = ""
+	// Nor did it list any package, through go list or otherwise, so it paid nothing for the versions (#10jd42n).
+	replayed.GoVersionsDiffer = nil
 	// Cached is what the recorded run accounted for, checked or cached: a file it never examined, the cache cannot
 	// answer for either, and the recorded gap still names it (#1hva1ya).
 	replayed.FilesChecked, replayed.FilesCached = 0, recorded.FilesChecked+recorded.FilesCached

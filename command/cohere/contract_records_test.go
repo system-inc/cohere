@@ -1444,6 +1444,49 @@ func TestContractRunNamesEachGoWorkSumGoListMayHaveRewritten(test *testing.T) {
 	forbidLines(test, summaryJsonOf(test, cleanJson), "unguardedWorkspaceSums")
 }
 
+// A Go run whose go command is another release than cohere-go's, so go list listed its packages, says both versions
+// and the way out: in the account `--verbose` prints, as one note in the footer every view ends with, and in
+// `--json`'s summary. It is no gap and fails nothing, the exit 0 and the pass unmoved, since go list's listing is exact
+// (#10jd42n), and a run whose summary says nothing of the versions says nothing.
+// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+func TestContractRunSaysTheGoVersionsWhenTheyDiffer(test *testing.T) {
+	saved, savedSummary := activeOutput, activeSummary
+	defer func() { activeOutput, activeSummary = saved, savedSummary }()
+	differing := contractFixture(test, "GoClean.jsonl")
+	summaryIndex := slices.IndexFunc(differing, func(line string) bool {
+		return strings.HasPrefix(line, `{"kind":"summary"`)
+	})
+	if summaryIndex < 0 {
+		test.Fatal("GoClean.jsonl holds no summary record")
+	}
+	differing[summaryIndex] = strings.TrimSuffix(differing[summaryIndex], "}") +
+		`,"goVersionsDiffer":{"goCommand":"go1.27.4","builtWith":"go1.27.1"}}`
+
+	// renderGoStreamAs holds every rendering to exit 0, so the note moving the exit fails there.
+	verbose, summary := renderGoStreamAs(test, outputVerbose, differing)
+	requireLines(test, verbose, "  listing: the go command is go1.27.4 and cohere was built with go1.27.1, so go "+
+		"list listed the packages, which is slower; install Go go1.27.1, or build cohere from source, to list in "+
+		"process\n")
+	clean, cleanRun := renderGoStreamAs(test, outputVerbose, contractFixture(test, "GoClean.jsonl"))
+	if summary.failed() || !reflect.DeepEqual(summary.Gaps, cleanRun.Gaps) {
+		test.Errorf("the versions differing failed the run or read as a gap: %+v", summary.Gaps)
+	}
+	const note = " • ⚠ the go command is go1.27.4 and cohere was built with go1.27.1, so go list listed the " +
+		"packages, which is slower; install Go go1.27.1, or build cohere from source, to list in process"
+	requireLines(test, verbose, note)
+	human, _ := renderGoStreamAs(test, outputHuman, differing)
+	requireLines(test, human, note)
+	forbidLines(test, human, "✗")
+	jsonOutput, _ := renderGoStreamAs(test, outputJson, differing)
+	summaryLine := summaryJsonOf(test, jsonOutput)
+	requireLines(test, summaryLine, `"goVersionsDiffer":{"goCommand":"go1.27.4","builtWith":"go1.27.1"}`,
+		`"verdict":"pass"`)
+
+	forbidLines(test, clean, "listing:", "cohere was built with")
+	cleanJson, _ := renderGoStreamAs(test, outputJson, contractFixture(test, "GoClean.jsonl"))
+	forbidLines(test, summaryJsonOf(test, cleanJson), "goVersionsDiffer")
+}
+
 // swiftStreamSeeded is the clean Swift stream with these fields added to its types record.
 func swiftStreamSeeded(test *testing.T, seedFields string) []string {
 	test.Helper()
