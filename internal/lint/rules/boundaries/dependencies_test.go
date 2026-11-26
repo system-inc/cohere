@@ -13,31 +13,33 @@ import (
 
 /*
  * Every verdict in this file is one the installed eslint-plugin-boundaries 7.2.0 returned, driven
- * through ESLint with api-phi-health's own LintConfiguration.ts on planted imports at real paths in
- * that repository (Base d6ead90c). Upstream ships no test corpus in its package, so that run is the
- * corpus. The layouts below reproduce the paths it was run on, and the options are Base's two blocks
- * as its config writes them, with the elements moved into the options as this port reads them.
+ * through ESLint on planted imports in a framework package and a project built on it (measured at
+ * Base d6ead90c). Upstream ships no test corpus in its package, so that run is the corpus. The
+ * layouts below are an invented weather almanac package and a station project of modules and workers, laid
+ * out in that run's shape: the same element kinds, the same folder depths, so every relative
+ * specifier climbs as far as it did there, and the same right-hand suffix matches. The options are
+ * two blocks of that shape, with the elements inside the options as this port reads them.
  */
 
-// basePackageOptions is BasePackageBoundaryConfiguration: the command line may reach api and
-// foundation, foundation may reach api, and anything else between them is refused.
-const basePackageOptions = `{
+// almanacPackageOptions keeps the package's layers pointing one way: the command line may reach api
+// and foundation, foundation may reach api, and anything else between them is refused.
+const almanacPackageOptions = `{
 	"default": "disallow",
 	"policies": [
 		{"from": {"element": {"type": "cli"}}, "allow": {"to": {"element": {"types": {"anyOf": ["api", "foundation"]}}}}},
 		{"from": {"element": {"type": "foundation"}}, "allow": {"to": {"element": {"types": {"anyOf": ["api"]}}}}}
 	],
 	"elements": [
-		{"type": "api", "pattern": "libraries/base/source/api/**"},
-		{"type": "foundation", "pattern": "libraries/base/source/foundation/**"},
-		{"type": "cli", "pattern": "libraries/base/command-line/**"}
+		{"type": "api", "pattern": "packages/almanac/source/api/**"},
+		{"type": "foundation", "pattern": "packages/almanac/source/foundation/**"},
+		{"type": "cli", "pattern": "packages/almanac/command-line/**"}
 	]
 }`
 
-// projectModuleMessage is the message ProjectModuleBoundaryConfiguration writes on its policy.
-const projectModuleMessage = "A module cannot import from a worker. It is registered by a worker it cannot name, and the import drags that worker's whole graph into every other worker that registers this module. Move the shared code into a module, or inject it."
+// projectModuleMessage is the project block's own words on its one policy.
+const projectModuleMessage = "A module cannot import from a worker. A worker is what loads the module, so the import ties the module to that one worker and carries the worker's imports into every other worker that loads it. Put the shared piece in a module and hand it in."
 
-// projectModuleOptions is ProjectModuleBoundaryConfiguration: a module may not import a worker.
+// projectModuleOptions is the project block: a module may not import a worker, and anything else is allowed.
 const projectModuleOptions = `{
 	"default": "allow",
 	"policies": [
@@ -60,32 +62,33 @@ func decodeForTest(test *testing.T, raw string) DependenciesOptions {
 	return decoded
 }
 
-// baseLayout is the slice of Base the package-boundary cases import across.
-var baseLayout = map[string]string{
-	"libraries/base/source/api/rpc/client/driver/RpcClientDriver.ts": "export class RpcClientDriver {}",
-	"libraries/base/source/foundation/base/Base.ts":                  "export class Base {}",
-	"libraries/base/source/foundation/entity/Entity.ts":              "export class Entity {}",
-	"libraries/base/source/modules/account/AccountModule.ts":         "export class AccountModule {}",
-	"libraries/base/libraries/nexus/source/time/DueDate.ts":          "export class DueDate {}",
-	"libraries/base/command-line/commands/CompileCommand.ts":         "export class CompileCommand {}",
-	"node_modules/zod/package.json":                                  `{"name": "zod", "version": "1.0.0", "types": "index.d.ts"}`,
-	"node_modules/zod/index.d.ts":                                    "export declare const z: number;",
+// almanacLayout is the slice of the package the package-boundary cases import across.
+var almanacLayout = map[string]string{
+	"packages/almanac/source/api/forecast/client/driver/ForecastClientDriver.ts": "export class ForecastClientDriver {}",
+	"packages/almanac/source/foundation/reading/Reading.ts":                      "export class Reading {}",
+	"packages/almanac/source/foundation/station/Station.ts":                      "export class Station {}",
+	"packages/almanac/source/modules/humidity/HumidityModule.ts":                 "export class HumidityModule {}",
+	"packages/almanac/libraries/units/source/time/SunriseTime.ts":                "export class SunriseTime {}",
+	"packages/almanac/command-line/commands/ObserveCommand.ts":                   "export class ObserveCommand {}",
+	"node_modules/zod/package.json":                                              `{"name": "zod", "version": "1.0.0", "types": "index.d.ts"}`,
+	"node_modules/zod/index.d.ts":                                                "export declare const z: number;",
 }
 
-// projectLayout is the slice of a Base project the module-boundary cases import across.
+// projectLayout is the slice of a project built on the package that the module-boundary cases import
+// across.
 var projectLayout = map[string]string{
-	"workers/api/ApiWorker.ts":                      "export class ApiWorker {}",
-	"workers/api/index.ts":                          "export { ApiWorker } from './ApiWorker';",
-	"workers/chat/ChatWorker.ts":                    "export class ChatWorker {}",
-	"source/common/AnalyticsAccessRoleType.ts":      "export type AnalyticsAccessRoleType = 'Reader';",
-	"source/modules/ads-platform/Ga4AdsService.ts":  "export class Ga4AdsService {}",
-	"libraries/base/source/foundation/base/Base.ts": "export class Base {}",
-	"vendor/workers/thing/Thing.ts":                 "export class Thing {}",
+	"workers/collector/CollectorWorker.ts":                  "export class CollectorWorker {}",
+	"workers/collector/index.ts":                            "export { CollectorWorker } from './CollectorWorker';",
+	"workers/archive/ArchiveWorker.ts":                      "export class ArchiveWorker {}",
+	"source/common/ReadingUnitType.ts":                      "export type ReadingUnitType = 'Celsius';",
+	"source/modules/wind-speed/WindSpeedSampler.ts":         "export class WindSpeedSampler {}",
+	"packages/almanac/source/foundation/reading/Reading.ts": "export class Reading {}",
+	"vendor/workers/thing/Thing.ts":                         "export class Thing {}",
 	// A package whose types sit under a `workers/<name>/` folder, so its resolved path ends in a suffix
 	// the worker pattern matches. Upstream never asks: a dependency whose module origin is not local
 	// is skipped before any element is described (Dependencies.js, `isLocalDependency`).
-	"node_modules/worker-kit/package.json":           `{"name": "worker-kit", "version": "1.0.0", "types": "workers/api/index.d.ts"}`,
-	"node_modules/worker-kit/workers/api/index.d.ts": "export declare const kit: number;",
+	"node_modules/worker-kit/package.json":                 `{"name": "worker-kit", "version": "1.0.0", "types": "workers/collector/index.d.ts"}`,
+	"node_modules/worker-kit/workers/collector/index.d.ts": "export declare const kit: number;",
 }
 
 func runCase(
@@ -119,7 +122,7 @@ var relativeSpecifier = regexp.MustCompile(`(?:from|import\(|import) '(\.[^']*)'
 //
 // A specifier that climbs one directory too many resolves to nothing, the rule skips it as upstream
 // would, and the case passes having checked nothing. That happened here: "a module imports the command
-// line" climbed four levels where three reach Base, and a mutant that checked files belonging to no
+// line" climbed four levels where three reach the package, and a mutant that checked files belonging to no
 // element survived the whole suite because of it. A case that means to import nothing says so in its
 // name.
 func expectEveryRelativeImportResolves(test *testing.T, layout map[string]string, file string, source string) {
@@ -157,55 +160,55 @@ func runCases(test *testing.T, layout map[string]string, options DependenciesOpt
 	}
 }
 
-const apiFile = "libraries/base/source/api/rpc/client/RpcClient.ts"
-const foundationFile = "libraries/base/source/foundation/base/BaseHandler.ts"
+const apiFile = "packages/almanac/source/api/forecast/client/ForecastClient.ts"
+const foundationFile = "packages/almanac/source/foundation/reading/ReadingHandler.ts"
 
-func TestDependenciesBasePackageBoundary(test *testing.T) {
+func TestDependenciesPackageBoundary(test *testing.T) {
 	test.Parallel()
-	options := decodeForTest(test, basePackageOptions)
+	options := decodeForTest(test, almanacPackageOptions)
 
-	runCases(test, baseLayout, options, []dependencyCase{
+	runCases(test, almanacLayout, options, []dependencyCase{
 		// api reaches nothing, in every shape upstream sees a dependency.
 		{
 			"api imports foundation",
 			apiFile,
-			"import { Base } from '../../../foundation/base/Base';\nexport const x = Base;",
+			"import { Reading } from '../../../foundation/reading/Reading';\nexport const x = Reading;",
 			[]string{"noPolicyAllows"},
 		},
 		{
 			"api imports a foundation type",
 			apiFile,
-			"import type { Base } from '../../../foundation/base/Base';\nexport type X = Base;",
+			"import type { Reading } from '../../../foundation/reading/Reading';\nexport type X = Reading;",
 			[]string{"noPolicyAllows"},
 		},
 		{
 			"api imports the command line",
 			apiFile,
-			"import { CompileCommand } from '../../../../command-line/commands/CompileCommand';\nexport const x = CompileCommand;",
+			"import { ObserveCommand } from '../../../../command-line/commands/ObserveCommand';\nexport const x = ObserveCommand;",
 			[]string{"noPolicyAllows"},
 		},
 		{
 			"api re-exports all of foundation",
 			apiFile,
-			"export * from '../../../foundation/base/Base';",
+			"export * from '../../../foundation/reading/Reading';",
 			[]string{"noPolicyAllows"},
 		},
 		{
 			"api re-exports from foundation",
 			apiFile,
-			"export { Base } from '../../../foundation/base/Base';",
+			"export { Reading } from '../../../foundation/reading/Reading';",
 			[]string{"noPolicyAllows"},
 		},
 		{
 			"api imports foundation dynamically",
 			apiFile,
-			"export const x = import('../../../foundation/base/Base');",
+			"export const x = import('../../../foundation/reading/Reading');",
 			[]string{"noPolicyAllows"},
 		},
 		{
 			"api imports foundation for its side effects",
 			apiFile,
-			"import '../../../foundation/base/Base';",
+			"import '../../../foundation/reading/Reading';",
 			[]string{"noPolicyAllows"},
 		},
 
@@ -213,26 +216,26 @@ func TestDependenciesBasePackageBoundary(test *testing.T) {
 		{
 			"api imports itself",
 			apiFile,
-			"import { RpcClientDriver } from './driver/RpcClientDriver';\nexport const x = RpcClientDriver;",
+			"import { ForecastClientDriver } from './driver/ForecastClientDriver';\nexport const x = ForecastClientDriver;",
 			nil,
 		},
 		{
 			"api imports a module, which is no element",
 			apiFile,
-			"import { AccountModule } from '../../../modules/account/AccountModule';\nexport const x = AccountModule;",
+			"import { HumidityModule } from '../../../modules/humidity/HumidityModule';\nexport const x = HumidityModule;",
 			nil,
 		},
 		{
-			"api imports nexus, which is no element",
+			"api imports a nested library, which is no element",
 			apiFile,
-			"import { DueDate } from '../../../../libraries/nexus/source/time/DueDate';\nexport const x = DueDate;",
+			"import { SunriseTime } from '../../../../libraries/units/source/time/SunriseTime';\nexport const x = SunriseTime;",
 			nil,
 		},
 		{"api imports a package", apiFile, "import { z } from 'zod';\nexport const x = z;", nil},
 		{
 			"api imports a file that does not exist",
 			apiFile,
-			"import { Missing } from '../../../foundation/base/DoesNotExist';\nexport const x = Missing;",
+			"import { Missing } from '../../../foundation/reading/DoesNotExist';\nexport const x = Missing;",
 			nil,
 		},
 
@@ -240,39 +243,39 @@ func TestDependenciesBasePackageBoundary(test *testing.T) {
 		{
 			"foundation imports api",
 			foundationFile,
-			"import { RpcClientDriver } from '../../api/rpc/client/driver/RpcClientDriver';\nexport const x = RpcClientDriver;",
+			"import { ForecastClientDriver } from '../../api/forecast/client/driver/ForecastClientDriver';\nexport const x = ForecastClientDriver;",
 			nil,
 		},
 		{
 			"foundation imports the command line",
 			foundationFile,
-			"import { CompileCommand } from '../../../command-line/commands/CompileCommand';\nexport const x = CompileCommand;",
+			"import { ObserveCommand } from '../../../command-line/commands/ObserveCommand';\nexport const x = ObserveCommand;",
 			[]string{"noPolicyAllows"},
 		},
 		{
 			"foundation imports a module",
 			foundationFile,
-			"import { AccountModule } from '../../modules/account/AccountModule';\nexport const x = AccountModule;",
+			"import { HumidityModule } from '../../modules/humidity/HumidityModule';\nexport const x = HumidityModule;",
 			nil,
 		},
 		{
 			"foundation imports across its own folders",
 			foundationFile,
-			"import { Base } from './Base';\nimport { Entity } from '../entity/Entity';\nexport const x = [Base, Entity];",
+			"import { Reading } from './Reading';\nimport { Station } from '../station/Station';\nexport const x = [Reading, Station];",
 			nil,
 		},
 
 		// A file that is no element is never checked, whatever it imports.
 		{
 			"a module imports the command line",
-			"libraries/base/source/modules/account/AccountService.ts",
-			"import { CompileCommand } from '../../../command-line/commands/CompileCommand';\nexport const x = CompileCommand;",
+			"packages/almanac/source/modules/humidity/HumidityService.ts",
+			"import { ObserveCommand } from '../../../command-line/commands/ObserveCommand';\nexport const x = ObserveCommand;",
 			nil,
 		},
 	})
 }
 
-const moduleFile = "source/modules/chat/ChatModule.ts"
+const moduleFile = "source/modules/rainfall/RainfallModule.ts"
 
 func TestDependenciesProjectModuleBoundary(test *testing.T) {
 	test.Parallel()
@@ -282,31 +285,31 @@ func TestDependenciesProjectModuleBoundary(test *testing.T) {
 		{
 			"a module imports a worker",
 			moduleFile,
-			"import { ApiWorker } from '../../../workers/api/ApiWorker';\nexport const x = ApiWorker;",
+			"import { CollectorWorker } from '../../../workers/collector/CollectorWorker';\nexport const x = CollectorWorker;",
 			[]string{"policyMessage"},
 		},
 		{
 			"a module imports a worker's type",
 			moduleFile,
-			"import type { ApiWorker } from '../../../workers/api/ApiWorker';\nexport type X = ApiWorker;",
+			"import type { CollectorWorker } from '../../../workers/collector/CollectorWorker';\nexport type X = CollectorWorker;",
 			[]string{"policyMessage"},
 		},
 		{
 			"a module imports a worker's index",
 			moduleFile,
-			"import { ApiWorker } from '../../../workers/api/index';\nexport const x = ApiWorker;",
+			"import { CollectorWorker } from '../../../workers/collector/index';\nexport const x = CollectorWorker;",
 			[]string{"policyMessage"},
 		},
 		{
 			"a module imports a worker dynamically",
 			moduleFile,
-			"export const x = import('../../../workers/api/ApiWorker');",
+			"export const x = import('../../../workers/collector/CollectorWorker');",
 			[]string{"policyMessage"},
 		},
 
 		// Upstream matches a pattern against the right-hand end of a path, so a folder named `workers`
-		// anywhere is a worker. Measured on the installed build with `source/*`, which claimed
-		// libraries/base/source/foundation as its own element.
+		// anywhere is a worker. Measured on the installed build with `source/*`, which claimed the
+		// package's own source/foundation folder as its element.
 		{
 			"a module imports a nested workers folder",
 			moduleFile,
@@ -317,13 +320,13 @@ func TestDependenciesProjectModuleBoundary(test *testing.T) {
 		{
 			"a module imports common source",
 			moduleFile,
-			"import type { AnalyticsAccessRoleType } from '../../common/AnalyticsAccessRoleType';\nexport type X = AnalyticsAccessRoleType;",
+			"import type { ReadingUnitType } from '../../common/ReadingUnitType';\nexport type X = ReadingUnitType;",
 			nil,
 		},
 		{
 			"a module imports another module",
 			moduleFile,
-			"import { Ga4AdsService } from '../ads-platform/Ga4AdsService';\nexport const x = Ga4AdsService;",
+			"import { WindSpeedSampler } from '../wind-speed/WindSpeedSampler';\nexport const x = WindSpeedSampler;",
 			nil,
 		},
 		{
@@ -333,27 +336,27 @@ func TestDependenciesProjectModuleBoundary(test *testing.T) {
 			nil,
 		},
 		{
-			"a module imports Base",
+			"a module imports the package",
 			moduleFile,
-			"import { Base } from '../../../libraries/base/source/foundation/base/Base';\nexport const x = Base;",
+			"import { Reading } from '../../../packages/almanac/source/foundation/reading/Reading';\nexport const x = Reading;",
 			nil,
 		},
 		{
 			"a worker imports another worker",
-			"workers/api/Routes.ts",
-			"import { ChatWorker } from '../chat/ChatWorker';\nexport const x = ChatWorker;",
+			"workers/collector/Routes.ts",
+			"import { ArchiveWorker } from '../archive/ArchiveWorker';\nexport const x = ArchiveWorker;",
 			nil,
 		},
 		{
 			"common source imports a worker",
 			"source/common/Helper.ts",
-			"import { ApiWorker } from '../../workers/api/ApiWorker';\nexport const x = ApiWorker;",
+			"import { CollectorWorker } from '../../workers/collector/CollectorWorker';\nexport const x = CollectorWorker;",
 			nil,
 		},
 	})
 }
 
-// The custom message is the policy's own words, verbatim.
+// The custom message is the policy's own words, unchanged.
 func TestDependenciesUsesThePolicyMessage(test *testing.T) {
 	test.Parallel()
 	options := decodeForTest(test, projectModuleOptions)
@@ -361,12 +364,12 @@ func TestDependenciesUsesThePolicyMessage(test *testing.T) {
 		test,
 		projectLayout,
 		moduleFile,
-		"import { ApiWorker } from '../../../workers/api/ApiWorker';\nexport const x = ApiWorker;",
+		"import { CollectorWorker } from '../../../workers/collector/CollectorWorker';\nexport const x = CollectorWorker;",
 		options,
 	)
 	rule_testing.ExpectFindings(test, result, "policyMessage")
 	if result.Diagnostics[0].Message.Description != projectModuleMessage {
-		test.Fatalf("expected the policy's message verbatim, got %q", result.Diagnostics[0].Message.Description)
+		test.Fatalf("expected the policy's message unchanged, got %q", result.Diagnostics[0].Message.Description)
 	}
 }
 
@@ -381,7 +384,7 @@ func TestDependenciesWordsAnUnmessagedDisallow(test *testing.T) {
 		test,
 		projectLayout,
 		moduleFile,
-		"import { ApiWorker } from '../../../workers/api/ApiWorker';\nexport const x = ApiWorker;",
+		"import { CollectorWorker } from '../../../workers/collector/CollectorWorker';\nexport const x = CollectorWorker;",
 		options,
 	)
 	rule_testing.ExpectFindings(test, result, "policyDisallows")
@@ -401,15 +404,15 @@ func TestDependenciesLastMatchingPolicyDecides(test *testing.T) {
 			{"from": {"element": {"type": "foundation"}}, "disallow": {"to": {"element": {"type": "cli"}}}, "allow": {"to": {"element": {"type": "cli"}}}}
 		],
 		"elements": [
-			{"type": "foundation", "pattern": "libraries/base/source/foundation/**"},
-			{"type": "cli", "pattern": "libraries/base/command-line/**"}
+			{"type": "foundation", "pattern": "packages/almanac/source/foundation/**"},
+			{"type": "cli", "pattern": "packages/almanac/command-line/**"}
 		]
 	}`)
 	result := runCase(
 		test,
-		baseLayout,
+		almanacLayout,
 		foundationFile,
-		"import { CompileCommand } from '../../../command-line/commands/CompileCommand';\nexport const x = CompileCommand;",
+		"import { ObserveCommand } from '../../../command-line/commands/ObserveCommand';\nexport const x = ObserveCommand;",
 		options,
 	)
 	rule_testing.ExpectFindings(test, result, "policyDisallows")
@@ -421,15 +424,15 @@ func TestDependenciesLastMatchingPolicyDecides(test *testing.T) {
 			{"from": {"element": {"type": "foundation"}}, "allow": {"to": {"element": {"type": "cli"}}}}
 		],
 		"elements": [
-			{"type": "foundation", "pattern": "libraries/base/source/foundation/**"},
-			{"type": "cli", "pattern": "libraries/base/command-line/**"}
+			{"type": "foundation", "pattern": "packages/almanac/source/foundation/**"},
+			{"type": "cli", "pattern": "packages/almanac/command-line/**"}
 		]
 	}`)
 	rule_testing.ExpectClean(test, runCase(
 		test,
-		baseLayout,
+		almanacLayout,
 		foundationFile,
-		"import { CompileCommand } from '../../../command-line/commands/CompileCommand';\nexport const x = CompileCommand;",
+		"import { ObserveCommand } from '../../../command-line/commands/ObserveCommand';\nexport const x = ObserveCommand;",
 		reversed,
 	))
 }
@@ -440,10 +443,10 @@ func TestDependenciesLastMatchingPolicyDecides(test *testing.T) {
 func TestDependenciesEntrySelectorWinsOverThePolicys(test *testing.T) {
 	test.Parallel()
 	elements := `"elements": [
-		{"type": "foundation", "pattern": "libraries/base/source/foundation/**"},
-		{"type": "cli", "pattern": "libraries/base/command-line/**"}
+		{"type": "foundation", "pattern": "packages/almanac/source/foundation/**"},
+		{"type": "cli", "pattern": "packages/almanac/command-line/**"}
 	]`
-	source := "import { CompileCommand } from '../../../command-line/commands/CompileCommand';\nexport const x = CompileCommand;"
+	source := "import { ObserveCommand } from '../../../command-line/commands/ObserveCommand';\nexport const x = ObserveCommand;"
 
 	entryWins := decodeForTest(
 		test,
@@ -452,7 +455,11 @@ func TestDependenciesEntrySelectorWinsOverThePolicys(test *testing.T) {
 			elements+
 			`}`,
 	)
-	rule_testing.ExpectFindings(test, runCase(test, baseLayout, foundationFile, source, entryWins), "policyDisallows")
+	rule_testing.ExpectFindings(
+		test,
+		runCase(test, almanacLayout, foundationFile, source, entryWins),
+		"policyDisallows",
+	)
 
 	outerOnly := decodeForTest(
 		test,
@@ -461,7 +468,7 @@ func TestDependenciesEntrySelectorWinsOverThePolicys(test *testing.T) {
 			elements+
 			`}`,
 	)
-	rule_testing.ExpectClean(test, runCase(test, baseLayout, foundationFile, source, outerOnly))
+	rule_testing.ExpectClean(test, runCase(test, almanacLayout, foundationFile, source, outerOnly))
 }
 
 // Within one side of a dependency, an entry's `types` replaces its policy's, the same shallow merge
@@ -469,10 +476,10 @@ func TestDependenciesEntrySelectorWinsOverThePolicys(test *testing.T) {
 func TestDependenciesEntryTypesWinOverThePolicys(test *testing.T) {
 	test.Parallel()
 	elements := `"elements": [
-		{"type": "foundation", "pattern": "libraries/base/source/foundation/**"},
-		{"type": "cli", "pattern": "libraries/base/command-line/**"}
+		{"type": "foundation", "pattern": "packages/almanac/source/foundation/**"},
+		{"type": "cli", "pattern": "packages/almanac/command-line/**"}
 	]`
-	source := "import { CompileCommand } from '../../../command-line/commands/CompileCommand';\nexport const x = CompileCommand;"
+	source := "import { ObserveCommand } from '../../../command-line/commands/ObserveCommand';\nexport const x = ObserveCommand;"
 	options := decodeForTest(
 		test,
 		`{"default": "allow", "policies": [{"to": {"element": {"types": {"anyOf": ["foundation"]}}}, `+
@@ -480,23 +487,23 @@ func TestDependenciesEntryTypesWinOverThePolicys(test *testing.T) {
 			elements+
 			`}`,
 	)
-	rule_testing.ExpectFindings(test, runCase(test, baseLayout, foundationFile, source, options), "policyDisallows")
+	rule_testing.ExpectFindings(test, runCase(test, almanacLayout, foundationFile, source, options), "policyDisallows")
 }
 
 // A rule-level message words every violation no policy words itself.
 func TestDependenciesUsesTheRuleMessageWhenNoPolicyHasOne(test *testing.T) {
 	test.Parallel()
 	options := decodeForTest(test, strings.Replace(
-		basePackageOptions,
+		almanacPackageOptions,
 		`"default": "disallow",`,
 		`"default": "disallow", "message": "Layers point one way.",`,
 		1,
 	))
 	result := runCase(
 		test,
-		baseLayout,
+		almanacLayout,
 		apiFile,
-		"import { Base } from '../../../foundation/base/Base';\nexport const x = Base;",
+		"import { Reading } from '../../../foundation/reading/Reading';\nexport const x = Reading;",
 		options,
 	)
 	rule_testing.ExpectFindings(test, result, "policyMessage")
@@ -508,14 +515,14 @@ func TestDependenciesUsesTheRuleMessageWhenNoPolicyHasOne(test *testing.T) {
 // The finding lands on the specifier string, where upstream puts it, and not on the comment above.
 func TestDependenciesReportsAtTheSpecifier(test *testing.T) {
 	test.Parallel()
-	options := decodeForTest(test, basePackageOptions)
-	source := "// Dependencies\nimport { Base } from '../../../foundation/base/Base';\nexport const x = Base;"
-	result := runCase(test, baseLayout, apiFile, source, options)
+	options := decodeForTest(test, almanacPackageOptions)
+	source := "// Dependencies\nimport { Reading } from '../../../foundation/reading/Reading';\nexport const x = Reading;"
+	result := runCase(test, almanacLayout, apiFile, source, options)
 	rule_testing.ExpectFindings(test, result, "noPolicyAllows")
 
 	text := result.SourceFile.Text()
 	span := text[result.Diagnostics[0].Range.Pos():result.Diagnostics[0].Range.End()]
-	if strings.TrimSpace(span) != "'../../../foundation/base/Base'" {
+	if strings.TrimSpace(span) != "'../../../foundation/reading/Reading'" {
 		test.Fatalf("expected the finding on the specifier, got %q", span)
 	}
 	line, _ := scanner.GetECMALineAndByteOffsetOfPosition(
@@ -531,12 +538,12 @@ func TestDependenciesReportsAtTheSpecifier(test *testing.T) {
 // later `require` branch arrives with a fixture that proves it rather than replacing this silently.
 func TestDependenciesRequireInTypeScriptIsTheMeasuredDivergence(test *testing.T) {
 	test.Parallel()
-	options := decodeForTest(test, basePackageOptions)
+	options := decodeForTest(test, almanacPackageOptions)
 	result := runCase(
 		test,
-		baseLayout,
+		almanacLayout,
 		apiFile,
-		"declare const require: (name: string) => unknown;\nexport const x = require('../../../foundation/base/Base');",
+		"declare const require: (name: string) => unknown;\nexport const x = require('../../../foundation/reading/Reading');",
 		options,
 	)
 	rule_testing.ExpectClean(test, result)
@@ -545,7 +552,7 @@ func TestDependenciesRequireInTypeScriptIsTheMeasuredDivergence(test *testing.T)
 func TestDependenciesElementMembership(test *testing.T) {
 	test.Parallel()
 	project := decodeForTest(test, projectModuleOptions).Elements
-	base := decodeForTest(test, basePackageOptions).Elements
+	almanac := decodeForTest(test, almanacPackageOptions).Elements
 
 	cases := []struct {
 		path      string
@@ -554,41 +561,53 @@ func TestDependenciesElementMembership(test *testing.T) {
 		wantPath  string
 		wantFound bool
 	}{
-		{"source/modules/chat/ChatModule.ts", project, "project-module", "source/modules/chat", true},
-		{"source/modules/chat/deep/Thing.ts", project, "project-module", "source/modules/chat", true},
+		{"source/modules/rainfall/RainfallModule.ts", project, "project-module", "source/modules/rainfall", true},
+		{"source/modules/rainfall/deep/Thing.ts", project, "project-module", "source/modules/rainfall", true},
 		{"source/common/Thing.ts", project, "project-source", "source/common", true},
 		{"source/Thing.ts", project, "", "", false},
-		{"workers/api/ApiWorker.ts", project, "project-worker", "workers/api", true},
-		// The right-hand matching upstream documents, and that Base's project block depends on.
+		{"workers/collector/CollectorWorker.ts", project, "project-worker", "workers/collector", true},
+		// The right-hand matching upstream documents, and that a project block over a package depends on.
 		{
-			"libraries/base/source/foundation/base/Base.ts",
+			"packages/almanac/source/foundation/reading/Reading.ts",
 			project,
 			"project-source",
-			"libraries/base/source/foundation",
+			"packages/almanac/source/foundation",
 			true,
 		},
 		{
-			"libraries/base/source/modules/account/AccountModule.ts",
+			"packages/almanac/source/modules/humidity/HumidityModule.ts",
 			project,
 			"project-module",
-			"libraries/base/source/modules/account",
+			"packages/almanac/source/modules/humidity",
 			true,
 		},
 		// micromatch's default keeps `*` and `**` out of a dot segment.
-		{"workers/api/.wrangler/state.ts", project, "", "", false},
+		{"workers/collector/.cache/state.ts", project, "", "", false},
 		{"workers/.hidden/state.ts", project, "", "", false},
 		// The shortest matching suffix wins, so a workers folder inside a module is a worker.
 		{
-			"source/modules/chat/workers/api/Thing.ts",
+			"source/modules/rainfall/workers/collector/Thing.ts",
 			project,
 			"project-worker",
-			"source/modules/chat/workers/api",
+			"source/modules/rainfall/workers/collector",
 			true,
 		},
-		{"libraries/base/source/api/rpc/client/RpcClient.ts", base, "api", "libraries/base/source/api", true},
-		{"libraries/base/source/foundation/base/Base.ts", base, "foundation", "libraries/base/source/foundation", true},
-		{"libraries/base/command-line/base-cli.ts", base, "cli", "libraries/base/command-line", true},
-		{"libraries/base/source/modules/account/AccountModule.ts", base, "", "", false},
+		{
+			"packages/almanac/source/api/forecast/client/ForecastClient.ts",
+			almanac,
+			"api",
+			"packages/almanac/source/api",
+			true,
+		},
+		{
+			"packages/almanac/source/foundation/reading/Reading.ts",
+			almanac,
+			"foundation",
+			"packages/almanac/source/foundation",
+			true,
+		},
+		{"packages/almanac/command-line/almanac-cli.ts", almanac, "cli", "packages/almanac/command-line", true},
+		{"packages/almanac/source/modules/humidity/HumidityModule.ts", almanac, "", "", false},
 	}
 	for _, testCase := range cases {
 		got, found := describeElement(testCase.path, testCase.elements)
@@ -683,16 +702,17 @@ func TestDependenciesRefusesWhatItDoesNotPort(test *testing.T) {
 	}
 }
 
-// What Base's config writes loads, and the root is anchored where the config was written.
-func TestDependenciesDecodesBasesOwnBlocksAndAnchorsTheRoot(test *testing.T) {
+// Both blocks of the shape a framework config writes load, and the root is anchored where the config was
+// written.
+func TestDependenciesDecodesBothBlocksAndAnchorsTheRoot(test *testing.T) {
 	test.Parallel()
-	for _, raw := range []string{basePackageOptions, projectModuleOptions} {
+	for _, raw := range []string{almanacPackageOptions, projectModuleOptions} {
 		decoded, decodeDependenciesOptionsError := decodeDependenciesOptions(
 			[]byte(raw),
 			rule.OptionsBase{ConfigDirectory: "/repo", ProjectRoot: "/elsewhere"},
 		)
 		if decodeDependenciesOptionsError != nil {
-			test.Fatalf("Base's own block was refused: %v", decodeDependenciesOptionsError)
+			test.Fatalf("a block of the framework's shape was refused: %v", decodeDependenciesOptionsError)
 		}
 		if root := decoded.Root; root != "/repo" {
 			test.Fatalf("expected the root at the config's directory, got %q", root)
