@@ -154,24 +154,24 @@ func TestNextRequirePageDefaultExportStaysSilent(test *testing.T) {
 			"export function SettingsPageRoute() { return null; }\n" +
 				"export default function OtherPageRoute() { return null; }\n",
 		},
-		// Re-exported defaults, which Next resolves exactly as it resolves a declared one. Both are
-		// real pages, verbatim: www-phi-health has 78 page files in these two shapes and the rule
-		// reported every one of them as having no default export.
+		// Re-exported defaults, which Next resolves exactly as it resolves a declared one. A page file
+		// is often only metadata and a re-export, and before these rows the rule reported every such
+		// page as having no default export (78 on one tree it was measured on).
 		{
-			"a named page re-exported as default (www-phi-health app/ops/analytics/sessions/page.tsx)",
+			"a named page re-exported as default, beside its metadata",
 			pageFile,
-			"// Dependencies - Frameworks\nimport type { Metadata } from 'next';\n\n" +
-				"// Next.js Metadata\nexport function generateMetadata(): Metadata {\n    return {\n" +
-				"        title: 'Sessions • Analytics • Ops',\n    };\n}\n\n" +
-				"// Shim the default export from Structure\n" +
-				"export { AnalyticsSessionsPage as default } from '@structure/source/modules/engagement/ops/sessions/AnalyticsSessionsPage';\n",
+			"// The framework's metadata type\nimport type { Metadata } from 'next';\n\n" +
+				"// What the browser tab shows\nexport function generateMetadata(): Metadata {\n    return {\n" +
+				"        title: 'Overdue Loans • Circulation • Library',\n    };\n}\n\n" +
+				"// The page itself lives in the catalog package\n" +
+				"export { OverdueLoansPage as default } from '@catalog/circulation/loans/OverdueLoansPage';\n",
 		},
 		{
-			"another page's default re-exported (www-phi-health app/(main-layout)/research/page.tsx)",
+			"another page's default re-exported",
 			pageFile,
-			"// Next.js Metadata\nexport function generateMetadata() {\n" +
-				"    return {\n        title: 'Research',\n    };\n}\n\n" +
-				"export { default } from './subscribe/page';\n",
+			"// What the browser tab shows\nexport function generateMetadata() {\n" +
+				"    return {\n        title: 'Reading Room',\n    };\n}\n\n" +
+				"export { default } from './reservations/page';\n",
 		},
 		// An imported binding exported as default. Its declaration is in another module, so it cannot
 		// be moved onto a declaration here and its name is not this file's to choose. Reporting
