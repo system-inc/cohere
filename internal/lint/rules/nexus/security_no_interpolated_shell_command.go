@@ -58,12 +58,11 @@ const (
 //
 // # Where it came from
 //
-// `modules/apple/contacts/ContactsApi.ts:79` in ahra: the contact search builds
-// `LIKE '%${word}%'` from the words an agent searches for, often a name read from an email, wraps
-// the query in shell double quotes and hands it to `execSync`. `O'Brien` breaks the SQL and the
-// catch around it turns that into "no contacts found", and a `$(...)` in the name runs as a
-// command. Filed as `#5na28yw`; found by both research passes of the new-rules sweep (`#tevhg3f`),
-// built as task `#ednac8q`.
+// A search that builds `LIKE '%${word}%'` from the words it is given, often a name read from a
+// message, wraps the query in shell double quotes and hands it to `execSync`. `O'Brien` breaks the
+// SQL and the catch around it turns that into an empty result, and a `$(...)` in the name runs as a
+// command. The tests model it as a weather network's station search. Filed as `#5na28yw`; found by
+// both research passes of the new-rules sweep (`#tevhg3f`), built as task `#ednac8q`.
 //
 // # Conditions, every one of them required
 //
@@ -98,12 +97,12 @@ const (
 //
 // # A quoted heredoc's body is data
 //
-// ahra feeds SQL to `pscale shell` as `cat <<'EOSQL' | pscale shell ...\n${sql}\nEOSQL`. The shell
-// expands nothing in the body of a heredoc whose delimiter is quoted, so `${sql}` there is never
-// parsed as code, and reporting it would be false (`i18n-conversion.ts:243`, the first draft's one
-// false finding). So the flattened text is scanned for heredocs: a value in a quoted heredoc's body
+// A common way to feed SQL to a database's command line is `cat <<'EOSQL' | psql ...\n${sql}\nEOSQL`.
+// The shell expands nothing in the body of a heredoc whose delimiter is quoted, so `${sql}` there is
+// never parsed as code, and reporting it would be false (the first draft's one false finding was
+// such a site). So the flattened text is scanned for heredocs: a value in a quoted heredoc's body
 // is skipped, and a value on the opener line, after the closing line, or in an unquoted heredoc's
-// body is judged as usual (`PlanetScaleApi.ts:380` still reports its database and branch).
+// body is judged as usual (a host and database spliced onto the opener line still report).
 // `securityNoInterpolatedShellCommandQuotedHeredocValues` gives the grammar it reads. The scan errs
 // one way only: a `<<` it cannot read declines the whole command, and so does a value outside any
 // body that might hold a `<<` (a union of string literals one of which does, or a conditional
@@ -124,13 +123,13 @@ const (
 //
 // # Hand-escaped values are still reported
 //
-// The 11 `python3 -c`, `osascript -e` and `swift -e` sites in ahra wrap a script in single quotes
+// The 11 `python3 -c`, `osascript -e` and `swift -e` sites measured wrap a script in single quotes
 // after replacing each `'` in it with quote, backslash, quote, quote: an escape POSIX shells honour
 // inside single quotes, so they quote correctly. They are reported anyway, because the escape is a
-// convention every call site must repeat exactly (`MacOsApi.ts:71` spells it differently, also
-// correctly), the command still reaches a shell, and the fix makes the escaping unnecessary rather
-// than merely right. `JSON.stringify` is not such an escape: it leaves `$` and backticks live
-// inside the double quotes it adds (`ConversationsBackup.ts:78`).
+// convention every call site must repeat exactly (one site spells it differently, also correctly),
+// the command still reaches a shell, and the fix makes the escaping unnecessary rather than merely
+// right. `JSON.stringify` is not such an escape: it leaves `$` and backticks live inside the double
+// quotes it adds.
 //
 // # No fix
 //
@@ -504,11 +503,11 @@ func securityNoInterpolatedShellCommandMayOpenHeredoc(ruleContext rule.Context, 
 
 // securityNoInterpolatedShellCommandQuotedHeredocValues marks the values that sit in the body of a
 // heredoc whose delimiter is quoted (`<<'EOSQL'`, `<<"EOSQL"`, `<<\EOSQL`, each with an optional
-// `-`). The shell expands nothing in such a body, so a value there is data, not code: this is how
-// `pscale shell` is fed SQL in ahra. A body runs from the line after its opener to a line holding
-// only the delimiter (after leading tabs, for `<<-`), and several openers on one line are read in
-// order. An unquoted heredoc's body is expanded, so its values stay judged, but it is tracked so
-// the bodies after it line up.
+// `-`). The shell expands nothing in such a body, so a value there is data, not code: this is the
+// usual way SQL is fed to a database's command line. A body runs from the line after its opener to
+// a line holding only the delimiter (after leading tabs, for `<<-`), and several openers on one line
+// are read in order. An unquoted heredoc's body is expanded, so its values stay judged, but it is
+// tracked so the bodies after it line up.
 //
 // It answers not understood when a `<<` is followed by something it cannot read as a delimiter,
 // and the rule then declines the command. Reading a `<<` the shell would not treat as an opener

@@ -24,14 +24,14 @@ func consistencyNoIsoStringDateCutMessage() rule.Message {
 // ConsistencyNoIsoStringDateCut reports a `toISOString()` string cut down to its date part, in favour of
 // `dateIso8601(date, timeZone)`, so every calendar day in the code names the zone it is in.
 //
-//	invalid: const today = (): string => new Date().toISOString().slice(0, 10);
+//	invalid: const loggedDay = (): string => new Date().toISOString().slice(0, 10);
 //	invalid: return date.toISOString().substring(0, 10);
-//	invalid: const date = message.createdAt.toISOString().split('T')[0];
-//	invalid: const [mondayDate = ''] = monday.toISOString().split('T');
-//	invalid: const iso = new Date().toISOString(); const datePart = iso.slice(0, 10);
-//	valid:   const today = (): string => dateIso8601(new Date(), userTimeZone());
+//	invalid: const day = notice.postedAt.toISOString().split('T')[0];
+//	invalid: const [firstDay = ''] = first.toISOString().split('T');
+//	invalid: const iso = new Date().toISOString(); const dayPart = iso.slice(0, 10);
+//	valid:   const loggedDay = (): string => dateIso8601(new Date(), userTimeZone());
 //	valid:   return dateIso8601(date, 'UTC');
-//	valid:   const isExactUtcMidnight = isoUtc.slice(11, 23) === '00:00:00.000';
+//	valid:   const isReadAtUtcMidnight = readAtIso.slice(11, 23) === '00:00:00.000';
 //	valid:   return new Date(epochInMilliseconds).toISOString().slice(0, 16).replace('T', ' ');
 //
 // # Where it came from
@@ -40,16 +40,13 @@ func consistencyNoIsoStringDateCutMessage() rule.Message {
 // a day with its zone left implicit, and the implicit zone is UTC. Two kinds of real bug sit behind it
 // in ahra:
 //
-//   - **Local arithmetic read as a UTC day.** `app/api/finance/route.ts:48`,
-//     `modules/finance/FinanceApi.ts:474`, `modules/finance/FinanceAnalysisWindow.ts:45` and
-//     `modules/finance/FinanceTransactionsCommandLineInterface.ts:270` step a Date back with
+//   - **Local arithmetic read as a UTC day.** Four sites step a Date back with
 //     `setDate(getDate() - days)`, in local days, then slice the UTC day, so in a Utah evening every
 //     one of those windows starts a day late.
-//   - **Today as a UTC day.** The finance `today()` helper in
-//     `modules/finance/FinanceCommandLineInterfaceShared.ts:56`, documented as the default as-of for
-//     every dated write verb, stamps an evening write with tomorrow's date.
+//   - **Today as a UTC day.** A shared helper that supplies the default day for every write that takes
+//     one stamps an evening write with tomorrow's date.
 //
-// Many other cuts mean the UTC day on purpose (`shiftDateByDays` anchors at `T00:00:00Z` and steps with
+// Many other cuts mean the UTC day on purpose (a helper that anchors at `T00:00:00Z` and steps with
 // `setUTCDate`), and nothing in the code can tell those from the bugs. That is why this is a ban on the
 // shape rather than a guess at intent: the cut is the violation wherever it is, and the fix at a UTC
 // site is the same call with `'UTC'`, which says on the line what the cut left unsaid.
@@ -76,7 +73,7 @@ func consistencyNoIsoStringDateCutMessage() rule.Message {
 //
 // # The definition is a use
 //
-// `dateIso8601` in Structure's `FormatTime.ts` cuts the ISO string itself on its no-zone branch, and
+// `dateIso8601`, the helper the message names, cut the ISO string itself on its no-zone branch, and
 // this rule reports it like any other site, with no path or name in the rule. The fix there is to give
 // that branch the zone too (`'UTC'` through the same `Intl.DateTimeFormat` the zoned branch uses).
 //

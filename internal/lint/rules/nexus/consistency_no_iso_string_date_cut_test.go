@@ -12,45 +12,47 @@ import (
 
 const consistencyNoIsoStringDateCutFile = "/repository/source/ConsistencyNoIsoStringDateCut.ts"
 
-const consistencyNoIsoStringDateCutFormatTimeFile = "/repository/libraries/nexus/source/time/FormatTime.ts"
+const consistencyNoIsoStringDateCutCalendarDayFile = "/repository/source/calendar/CalendarDay.ts"
 
-const consistencyNoIsoStringDateCutTimeZonesFile = "/repository/libraries/nexus/source/time/TimeZones.ts"
+const consistencyNoIsoStringDateCutLocalZoneFile = "/repository/source/calendar/LocalZone.ts"
 
-// consistencyNoIsoStringDateCutFormatTime models `dateIso8601` in Structure's
-// `libraries/nexus/source/time/FormatTime.ts` on 2026-10-03. `fixed` gives the no-zone branch the zone
-// too; unfixed, it is the file as it stands, which cuts the ISO string itself.
-func consistencyNoIsoStringDateCutFormatTime(fixed bool) string {
-	fallback := "    return date.toISOString().split('T')[0] || '';"
+// consistencyNoIsoStringDateCutCalendarDay is a small `dateIso8601`, the helper the rule's message names
+// as the fix, written for this test. Its no-zone branch cuts the ISO string itself, the shape the rule
+// was built to report wherever it sits, the helper included. `fixed` gives that branch the zone too.
+func consistencyNoIsoStringDateCutCalendarDay(fixed bool) string {
+	zoneless := "        return date.toISOString().split('T')[0] ?? '';"
 	if fixed {
-		fallback = "    return dateIso8601(date, 'UTC');"
+		zoneless = "        return dateIso8601(date, 'UTC');"
 	}
 	return strings.Join([]string{
 		"export function dateIso8601(date: Date, timeZone?: string): string {",
-		"    if(timeZone) {",
-		"        return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);",
+		"    if(timeZone === undefined) {",
+		zoneless,
 		"    }",
-		fallback,
+		"    const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });",
+		"    return dayFormat.format(date);",
 		"}",
 	}, "\n")
 }
 
-// consistencyNoIsoStringDateCutTimeZones models `userTimeZone` in Structure's
-// `libraries/nexus/source/time/TimeZones.ts`.
-var consistencyNoIsoStringDateCutTimeZones = strings.Join([]string{
+// consistencyNoIsoStringDateCutLocalZone is a small `userTimeZone`, the zone the message names for the
+// local day, written for this test.
+var consistencyNoIsoStringDateCutLocalZone = strings.Join([]string{
 	"export function userTimeZone(): string {",
-	"    return Intl.DateTimeFormat().resolvedOptions().timeZone;",
+	"    const resolved = new Intl.DateTimeFormat().resolvedOptions();",
+	"    return resolved.timeZone;",
 	"}",
 }, "\n")
 
 // consistencyNoIsoStringDateCutPrelude imports the fix and declares every name the cases use, so the
 // checker resolves each one and no verdict rests on an unresolved identifier.
 var consistencyNoIsoStringDateCutPrelude = strings.Join([]string{
-	"import { dateIso8601 } from '../libraries/nexus/source/time/FormatTime';",
-	"import { userTimeZone } from '../libraries/nexus/source/time/TimeZones';",
+	"import { dateIso8601 } from './calendar/CalendarDay';",
+	"import { userTimeZone } from './calendar/LocalZone';",
 	"declare const days: number;",
 	"declare const isoDate: string;",
 	"declare function use(...values: unknown[]): void;",
-	"interface DiscordMessageInterface { createdAt: Date; content: string }",
+	"interface NoticeInterface { postedAt: Date; text: string }",
 	"",
 }, "\n")
 
@@ -61,9 +63,9 @@ func consistencyNoIsoStringDateCutSource(lines ...string) string {
 func consistencyNoIsoStringDateCutRun(test *testing.T, sourceText string) rule_testing.Result {
 	test.Helper()
 	return rule_testing.RunTypedFiles(test, ConsistencyNoIsoStringDateCut, map[string]string{
-		consistencyNoIsoStringDateCutFile:           sourceText,
-		consistencyNoIsoStringDateCutFormatTimeFile: consistencyNoIsoStringDateCutFormatTime(true),
-		consistencyNoIsoStringDateCutTimeZonesFile:  consistencyNoIsoStringDateCutTimeZones,
+		consistencyNoIsoStringDateCutFile:            sourceText,
+		consistencyNoIsoStringDateCutCalendarDayFile: consistencyNoIsoStringDateCutCalendarDay(true),
+		consistencyNoIsoStringDateCutLocalZoneFile:   consistencyNoIsoStringDateCutLocalZone,
 	}, consistencyNoIsoStringDateCutFile)
 }
 
@@ -104,145 +106,147 @@ func consistencyNoIsoStringDateCutExpect(test *testing.T, result rule_testing.Re
 	}
 }
 
-// Each real ahra site on 2026-10-03, before the fix (`broken`) and after (`fixed`), one per form.
-var consistencyNoIsoStringDateCutRealSites = []struct {
+// One case per form, before the fix (`broken`) and after (`fixed`), each set in a situation the sweep
+// found the form in: a local day meant, local-day arithmetic, a UTC day on purpose, a zone never stated,
+// a UTC-noon anchor, and a `const`-held string.
+var consistencyNoIsoStringDateCutForms = []struct {
 	name   string
 	broken []string
 	want   []string
 	fixed  []string
 }{
 	{
-		// `modules/finance/FinanceCommandLineInterfaceShared.ts:56`, the default as-of for every dated
-		// write verb: the local day is meant, and an evening write gets tomorrow.
-		name:   "slice: the finance today() helper",
-		broken: []string{"export const today = (): string => new Date().toISOString().slice(0, 10);"},
+		// The default day a greenhouse log stamps on a watering entry: the local day is meant, and an
+		// evening entry gets tomorrow.
+		name:   "slice: the watering log's default day",
+		broken: []string{"export const loggedDay = (): string => new Date().toISOString().slice(0, 10);"},
 		want:   []string{"new Date().toISOString().slice(0, 10)"},
-		fixed:  []string{"export const today = (): string => dateIso8601(new Date(), userTimeZone());"},
+		fixed:  []string{"export const loggedDay = (): string => dateIso8601(new Date(), userTimeZone());"},
 	},
 	{
-		// `app/api/finance/route.ts:48`, local-day arithmetic read as a UTC day.
-		name: "slice: the finance feed window, stepped in local days",
+		// Local-day arithmetic read as a UTC day.
+		name: "slice: a rainfall window, stepped back in local days",
 		broken: []string{
-			"export function recentWindowSinceIso(days: number): string {",
-			"    const since = new Date();",
-			"    since.setDate(since.getDate() - days);",
-			"    return since.toISOString().slice(0, 10);",
+			"export function rainfallWindowStart(days: number): string {",
+			"    const start = new Date();",
+			"    start.setDate(start.getDate() - days);",
+			"    return start.toISOString().slice(0, 10);",
 			"}",
 		},
-		want: []string{"since.toISOString().slice(0, 10)"},
+		want: []string{"start.toISOString().slice(0, 10)"},
 		fixed: []string{
-			"export function recentWindowSinceIso(days: number): string {",
-			"    const since = new Date();",
-			"    since.setDate(since.getDate() - days);",
-			"    return dateIso8601(since, userTimeZone());",
+			"export function rainfallWindowStart(days: number): string {",
+			"    const start = new Date();",
+			"    start.setDate(start.getDate() - days);",
+			"    return dateIso8601(start, userTimeZone());",
 			"}",
 		},
 	},
 	{
-		// `modules/openai/ads/OpenAiAdsInsightsApi.ts:192`, documented as the UTC day on purpose.
-		name: "substring: the OpenAI ads UTC day",
+		// The UTC day on purpose, said in the function's name.
+		name: "substring: a UTC calendar day",
 		broken: []string{
-			"export function isoDateUtc(date: Date): string {",
+			"export function utcCalendarDay(date: Date): string {",
 			"    return date.toISOString().substring(0, 10);",
 			"}",
 		},
 		want: []string{"date.toISOString().substring(0, 10)"},
 		fixed: []string{
-			"export function isoDateUtc(date: Date): string {",
+			"export function utcCalendarDay(date: Date): string {",
 			"    return dateIso8601(date, 'UTC');",
 			"}",
 		},
 	},
 	{
-		// `modules/discord/DiscordApi.ts:192`, a message's day for a history listing, zone unstated.
-		name: "split index: the Discord history line",
+		// A notice board line's day, the zone never stated.
+		name: "split index: a notice board line",
 		broken: []string{
-			"export function historyLine(message: DiscordMessageInterface): string {",
-			"    const date = message.createdAt.toISOString().split('T')[0];",
-			"    return `[${date}] ${message.content}`;",
+			"export function noticeLine(notice: NoticeInterface): string {",
+			"    const day = notice.postedAt.toISOString().split('T')[0];",
+			"    return `[${day}] ${notice.text}`;",
 			"}",
 		},
-		want: []string{"message.createdAt.toISOString().split('T')[0]"},
+		want: []string{"notice.postedAt.toISOString().split('T')[0]"},
 		fixed: []string{
-			"export function historyLine(message: DiscordMessageInterface): string {",
-			"    const date = dateIso8601(message.createdAt, userTimeZone());",
-			"    return `[${date}] ${message.content}`;",
+			"export function noticeLine(notice: NoticeInterface): string {",
+			"    const day = dateIso8601(notice.postedAt, userTimeZone());",
+			"    return `[${day}] ${notice.text}`;",
 			"}",
 		},
 	},
 	{
-		// `modules/pensieve/PensieveWeeklies.ts:147`, UTC on purpose, anchored at UTC noon.
-		name: "destructured split: the Pensieve week start",
+		// The UTC day on purpose, anchored at UTC noon and stepped with `setUTCDate`.
+		name: "destructured split: the first of a month",
 		broken: []string{
-			"export function getWeekStart(dateString: string): string {",
-			"    const date = new Date(dateString + 'T12:00:00Z');",
-			"    const monday = new Date(date);",
-			"    monday.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));",
-			"    const [mondayDate = ''] = monday.toISOString().split('T');",
-			"    return mondayDate;",
+			"export function monthStart(dayString: string): string {",
+			"    const noon = new Date(dayString + 'T12:00:00Z');",
+			"    const first = new Date(noon);",
+			"    first.setUTCDate(1);",
+			"    const [firstDay = ''] = first.toISOString().split('T');",
+			"    return firstDay;",
 			"}",
 		},
-		want: []string{"monday.toISOString().split('T')"},
+		want: []string{"first.toISOString().split('T')"},
 		fixed: []string{
-			"export function getWeekStart(dateString: string): string {",
-			"    const date = new Date(dateString + 'T12:00:00Z');",
-			"    const monday = new Date(date);",
-			"    monday.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));",
-			"    return dateIso8601(monday, 'UTC');",
+			"export function monthStart(dayString: string): string {",
+			"    const noon = new Date(dayString + 'T12:00:00Z');",
+			"    const first = new Date(noon);",
+			"    first.setUTCDate(1);",
+			"    return dateIso8601(first, 'UTC');",
 			"}",
 		},
 	},
 	{
-		// `modules/os/migrations/NewMigration.ts:31`, a migration file stamp, UTC date beside UTC time.
-		// The fix keeps the time-only slice, which is not the date part.
-		name: "const-held ISO string: the migration stamp",
+		// A snapshot file's name, the UTC date beside the UTC time. The fix keeps the time-only slice,
+		// which is not the date part.
+		name: "const-held ISO string: a snapshot name",
 		broken: []string{
-			"export function migrationStamp(): string {",
+			"export function snapshotName(): string {",
 			"    const iso = new Date().toISOString();",
-			"    const datePart = iso.slice(0, 10);",
-			"    const timePart = iso.slice(11, 19).replace(/:/g, '-');",
-			"    return `${datePart}-${timePart}`;",
+			"    const dayPart = iso.slice(0, 10);",
+			"    const clockPart = iso.slice(11, 19).replace(/:/g, '-');",
+			"    return `snapshot-${dayPart}-${clockPart}`;",
 			"}",
 		},
 		want: []string{"iso.slice(0, 10)"},
 		fixed: []string{
-			"export function migrationStamp(): string {",
+			"export function snapshotName(): string {",
 			"    const now = new Date();",
 			"    const iso = now.toISOString();",
-			"    const datePart = dateIso8601(now, 'UTC');",
-			"    const timePart = iso.slice(11, 19).replace(/:/g, '-');",
-			"    return `${datePart}-${timePart}`;",
+			"    const dayPart = dateIso8601(now, 'UTC');",
+			"    const clockPart = iso.slice(11, 19).replace(/:/g, '-');",
+			"    return `snapshot-${dayPart}-${clockPart}`;",
 			"}",
 		},
 	},
 }
 
-func TestConsistencyNoIsoStringDateCutFiresOnRealSites(test *testing.T) {
+func TestConsistencyNoIsoStringDateCutFiresOnEachForm(test *testing.T) {
 	test.Parallel()
 
-	for _, site := range consistencyNoIsoStringDateCutRealSites {
-		test.Run(site.name, func(test *testing.T) {
+	for _, form := range consistencyNoIsoStringDateCutForms {
+		test.Run(form.name, func(test *testing.T) {
 			test.Parallel()
 
 			consistencyNoIsoStringDateCutExpect(
 				test,
-				consistencyNoIsoStringDateCutRun(test, consistencyNoIsoStringDateCutSource(site.broken...)),
-				site.want,
+				consistencyNoIsoStringDateCutRun(test, consistencyNoIsoStringDateCutSource(form.broken...)),
+				form.want,
 			)
 		})
 	}
 }
 
-func TestConsistencyNoIsoStringDateCutStaysSilentOnFixedRealSites(test *testing.T) {
+func TestConsistencyNoIsoStringDateCutStaysSilentOnEachFixedForm(test *testing.T) {
 	test.Parallel()
 
-	for _, site := range consistencyNoIsoStringDateCutRealSites {
-		test.Run(site.name, func(test *testing.T) {
+	for _, form := range consistencyNoIsoStringDateCutForms {
+		test.Run(form.name, func(test *testing.T) {
 			test.Parallel()
 
 			rule_testing.ExpectClean(
 				test,
-				consistencyNoIsoStringDateCutRun(test, consistencyNoIsoStringDateCutSource(site.fixed...)),
+				consistencyNoIsoStringDateCutRun(test, consistencyNoIsoStringDateCutSource(form.fixed...)),
 			)
 		})
 	}
@@ -255,8 +259,8 @@ func TestConsistencyNoIsoStringDateCutReportsTheHelperDefinitionUntilItIsFixed(t
 
 	run := func(fixed bool) rule_testing.Result {
 		return rule_testing.RunTypedFiles(test, ConsistencyNoIsoStringDateCut, map[string]string{
-			consistencyNoIsoStringDateCutFormatTimeFile: consistencyNoIsoStringDateCutFormatTime(fixed),
-		}, consistencyNoIsoStringDateCutFormatTimeFile)
+			consistencyNoIsoStringDateCutCalendarDayFile: consistencyNoIsoStringDateCutCalendarDay(fixed),
+		}, consistencyNoIsoStringDateCutCalendarDayFile)
 	}
 	consistencyNoIsoStringDateCutExpect(test, run(false), []string{"date.toISOString().split('T')[0]"})
 	rule_testing.ExpectClean(test, run(true))
@@ -270,7 +274,7 @@ func TestConsistencyNoIsoStringDateCutFires(test *testing.T) {
 		lines []string
 		want  []string
 	}{
-		{"substr, which ahra does not use yet", []string{
+		{"substr, which no site the sweep found used", []string{
 			"export const day = new Date().toISOString().substr(0, 10);",
 		}, []string{"new Date().toISOString().substr(0, 10)"}},
 		{"substr from inside the date part", []string{
@@ -288,16 +292,16 @@ func TestConsistencyNoIsoStringDateCutFires(test *testing.T) {
 		{"split on a template T", []string{
 			"export const day = new Date().toISOString().split(`T`)[0];",
 		}, []string{"new Date().toISOString().split(`T`)[0]"}},
-		{"two cuts on one line (FinanceStatementRangePresets)", []string{
-			"export function dayKey(startTime: Date, endTime: Date): string {",
-			"    return `${startTime.toISOString().slice(0, 10)}..${endTime.toISOString().slice(0, 10)}`;",
+		{"two cuts on one line", []string{
+			"export function seasonKey(opensAt: Date, closesAt: Date): string {",
+			"    return `${opensAt.toISOString().slice(0, 10)}..${closesAt.toISOString().slice(0, 10)}`;",
 			"}",
-		}, []string{"startTime.toISOString().slice(0, 10)", "endTime.toISOString().slice(0, 10)"}},
-		{"a Date from a unix timestamp (StripePayoutSplitter)", []string{
-			"export function unixSecondsToIsoDate(unixSeconds: number): string {",
-			"    return new Date(unixSeconds * 1000).toISOString().slice(0, 10);",
+		}, []string{"opensAt.toISOString().slice(0, 10)", "closesAt.toISOString().slice(0, 10)"}},
+		{"a Date from a unix timestamp", []string{
+			"export function epochSecondsToDay(epochSeconds: number): string {",
+			"    return new Date(epochSeconds * 1000).toISOString().slice(0, 10);",
 			"}",
-		}, []string{"new Date(unixSeconds * 1000).toISOString().slice(0, 10)"}},
+		}, []string{"new Date(epochSeconds * 1000).toISOString().slice(0, 10)"}},
 	}
 
 	for _, testCase := range cases {
@@ -320,20 +324,20 @@ func TestConsistencyNoIsoStringDateCutStaysSilent(test *testing.T) {
 		name  string
 		lines []string
 	}{
-		// Cuts that are not the date part, each a real ahra shape.
-		{"the time part only (FinanceAdapter)", []string{
-			"export function isExactUtcMidnight(parsed: Date): boolean {",
-			"    const isoUtc = parsed.toISOString();",
-			"    return isoUtc.slice(11, 23) === '00:00:00.000';",
+		// Cuts that are not the date part.
+		{"the time part only", []string{
+			"export function isReadAtUtcMidnight(reading: Date): boolean {",
+			"    const readAtIso = reading.toISOString();",
+			"    return readAtIso.slice(11, 23) === '00:00:00.000';",
 			"}",
 		}},
-		{"date and time to the minute (AhraOsWakeContinuity)", []string{
-			"export function stamp(epochInMilliseconds: number): string {",
+		{"date and time to the minute", []string{
+			"export function readingLabel(epochInMilliseconds: number): string {",
 			"    return new Date(epochInMilliseconds).toISOString().slice(0, 16).replace('T', ' ');",
 			"}",
 		}},
-		{"a cut after a replace (TasksBriefing)", []string{
-			"export const time = new Date().toISOString().replace('T', ' ').slice(0, 19);",
+		{"a cut after a replace", []string{
+			"export const loggedAt = new Date().toISOString().replace('T', ' ').slice(0, 19);",
 		}},
 		{"the whole ISO string", []string{
 			"export const stampedAt = new Date().toISOString();",

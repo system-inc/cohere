@@ -46,12 +46,12 @@ func correctnessNoCallbackInParseTryMessage() rule.Message {
 // Two sites in ahra, found by the own-history pass of the new-rules sweep (`#tevhg3f`, probe P5) and
 // built as task `#hspse4v`:
 //
-//   - `modules/claude/utilities/ClaudeUtilities.ts`, `parseStreamLines` (`#wv045mc`): one `try` held
-//     the `JSON.parse` of each stream line and the call to the caller's `onMessage`, and the `catch`
-//     sent the line to `onUnparseable`. A handler that threw on a well-formed line was reported as a
-//     malformed line, and its own error was gone.
-//   - `modules/x/XStreamApi.ts:45`, `consumeStream`: the same shape, a new copy, with an empty
-//     `catch` commented "Heartbeat or partial frame; skip." Every error `onEvent` threw vanished.
+//   - A stream-line splitter (`#wv045mc`): one `try` held the `JSON.parse` of each line and the call
+//     to the caller's message handler, and the `catch` sent the line to a fallback for unparseable
+//     lines. A handler that threw on a well-formed line was reported as a malformed line, and its own
+//     error was gone.
+//   - A stream consumer: the same shape, a new copy, with an empty `catch` that a comment said was for
+//     keep-alive and partial frames. Every error its event handler threw vanished.
 //
 // Both were fixed in the JSON waves (`4e385b61`, `1382cbe9`) by moving to `parseJson` and calling the
 // callback only on a `'Parsed'` outcome, outside any `try`.

@@ -50,7 +50,8 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // CorrectnessNoCallerDataMutation reports a write through a parameter into data declared in project
 // code: a property assignment, an update, a `delete`, or a call of a mutating collection method.
 //
-//	invalid: function addUsage(into: UsageInterface, from: UsageInterface) { into.inputTokens += from.inputTokens; }
+//	invalid: function addCirculation(into: CirculationInterface, from: CirculationInterface) {
+//	             into.checkouts += from.checkouts; }
 //	invalid: function check(diffs: DiffInterface[]) { diffs.push({ path }); }
 //	invalid: function merge(messages: MessageInterface[]) { return messages.sort(byDate); }
 //	invalid: function sign(request: { headers: Record<string, string> }) { request.headers['host'] = host; }
@@ -62,8 +63,9 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //
 // Kirk's ruling on `#e3yxyx7`, 2026-10-01. Upstream's `no-param-reassign` with `props: true` adds 143
 // findings on ahra, and they are two different things. About 80 are writes into a caller's data object
-// (`into.cacheWriteTokens +=`, `hub.lastEmittedHadTeam =`, `entry.position =`,
-// `opsNavigationLink.active =`, `packageJson.*`), which are hidden side effects. About 55 are writes to
+// (a counter added into a running total the caller passed, a flag set on a shared hub, an entry's
+// position, a navigation link's active flag, fields of a parsed package manifest), which are hidden
+// side effects. About 55 are writes to
 // host objects whose API is setting properties (a canvas context's `fillStyle`, a DOM event or element,
 // `messagePort.onmessage`), which are how those APIs work. Upstream can only tell them apart with an
 // allowance list of parameter names (`ignorePropertyModificationsFor`), which the doctrine forbids, so
@@ -129,8 +131,8 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // for, and suppressing each write says the same sentence at every site. So a type can declare it once,
 // at its own declaration, with a doc tag and the reason:
 //
-//	/** The kingdom's live observer, one per process. @processState every helper updates its counters */
-//	export interface AhraOsObserverInterface { ... }
+//	/** The live observer, one per process. @processState every helper updates its counters */
+//	export interface ObserverInterface { ... }
 //
 // A write through a parameter whose declared type is that type is then exempt. The match is exact:
 // the parameter's declared type, after alias resolution, is the tagged symbol itself (an interface,
@@ -144,7 +146,7 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // # An out-parameter by contract: `@mutates <parameter> <why>`
 //
 // Some methods are handed a record to fill in, and that is their contract rather than a side effect.
-// Base's `OrmPersistedScheduledExecutable.run(entity, context)` is the case: the scheduler persists
+// A scheduled job's abstract `run(entity, context)` in Base is the case: the scheduler persists
 // `entity` after `run` returns, so every override writes its outcome onto it. Stating that at each of
 // api's 26 overrides says one sentence 26 times. So the method that defines the contract says it once:
 //
