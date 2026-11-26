@@ -17,10 +17,10 @@ import (
  * a reference to that class. Rewriting such an import to `import type` erases the binding, the
  * metadata becomes `Object`, and nothing fails until a framework reads it at run time.
  *
- * The shapes are api-phi-health's `source/modules/forms/internal/entities/FormComponent.ts`, whose
- * `@GraphQlObjectType` classes take a `FormComponentCreateInput` (a class) in their constructors and
- * whose Base GraphQL layer reads the metadata in `FindType.ts` and `GraphQlField.ts`. That tree
- * reported 1,295 findings here against ESLint's zero.
+ * The shapes model a library's loan desk: `@CatalogEntity` classes take a `BookLoanRequest` (a class)
+ * in their constructors, and the framework behind the decorators reads the metadata at run time to
+ * learn each field's type. The tree this was found on reported 1,295 findings here against ESLint's
+ * zero.
  *
  * The compiler keeps an import for metadata only when it names a value and is not a const enum, so
  * an interface in the same position still reports: under `isolatedModules` tsc itself demands
@@ -28,8 +28,8 @@ import (
  * the class.
  */
 
-// decoratorMetadataConfiguration is the harness's default plus the three options api-phi-health's Base
-// configuration sets for decorators.
+// decoratorMetadataConfiguration is the harness's default plus the three options a decorator-based
+// project sets.
 const decoratorMetadataConfiguration = `{
 	"compilerOptions": {
 		"strict": true,
@@ -45,16 +45,16 @@ const decoratorMetadataConfiguration = `{
 	"include": ["**/*.ts", "**/*.tsx"]
 }`
 
-const decoratorMetadataTypes = `export class FormComponentCreateInput { kind = ''; }
-export class Ordinary { kind = ''; }
-export interface FormComponentShape { kind: string; }
-export const enum FormComponentKind { Text, Number }
+const decoratorMetadataTypes = `export class BookLoanRequest { title = ''; }
+export class Ordinary { title = ''; }
+export interface BookLoanShape { title: string; }
+export const enum BookFormat { Hardcover, Paperback }
 `
 
-const decoratorMetadataDecorators = `export function GraphQlObjectType(): ClassDecorator { return () => {}; }
-export function GraphQlField(): PropertyDecorator { return () => {}; }
-export function GraphQlMethod(): MethodDecorator { return () => {}; }
-export function GraphQlArgument(): ParameterDecorator { return () => {}; }
+const decoratorMetadataDecorators = `export function CatalogEntity(): ClassDecorator { return () => {}; }
+export function CatalogField(): PropertyDecorator { return () => {}; }
+export function CatalogAction(): MethodDecorator { return () => {}; }
+export function CatalogArgument(): ParameterDecorator { return () => {}; }
 `
 
 func runDecoratorMetadata(test *testing.T, subject string, emitDecoratorMetadata bool) rule_testing.Result {
@@ -64,10 +64,10 @@ func runDecoratorMetadata(test *testing.T, subject string, emitDecoratorMetadata
 		enabled = "true"
 	}
 	return rule_testing.RunTypedFilesWithSetupAndOptions(test, ConsistentTypeImports, map[string]string{
-		"FormServiceTypes.ts": decoratorMetadataTypes,
-		"decorators.ts":       decoratorMetadataDecorators,
-		"FormComponent.ts":    subject,
-	}, "FormComponent.ts", DefaultConsistentTypeImportsOptions(), func(directory string) {
+		"LoanTypes.ts":  decoratorMetadataTypes,
+		"decorators.ts": decoratorMetadataDecorators,
+		"BookLoan.ts":   subject,
+	}, "BookLoan.ts", DefaultConsistentTypeImportsOptions(), func(directory string) {
 		configuration := []byte(fmt.Sprintf(decoratorMetadataConfiguration, enabled))
 		if writeError := os.WriteFile(
 			filepath.Join(directory, "tsconfig.json"),
@@ -88,23 +88,23 @@ func TestConsistentTypeImportsKeepsDecoratorMetadataReferences(test *testing.T) 
 		ids    []string
 	}{
 		{
-			name: "FormComponent.ts: a decorated class's constructor takes an imported class",
-			source: `import { GraphQlObjectType } from './decorators';
-import { FormComponentCreateInput } from './FormServiceTypes';
-@GraphQlObjectType()
-export class FormComponentData {
-    constructor(input: FormComponentCreateInput, position: number) { void input; void position; }
+			name: "a decorated class's constructor takes an imported class",
+			source: `import { CatalogEntity } from './decorators';
+import { BookLoanRequest } from './LoanTypes';
+@CatalogEntity()
+export class BookLoan {
+    constructor(input: BookLoanRequest, position: number) { void input; void position; }
 }
 `,
 		},
 		{
 			name: "the same file still reports an ordinary type-only import",
-			source: `import { GraphQlObjectType } from './decorators';
-import { FormComponentCreateInput } from './FormServiceTypes';
-import { Ordinary } from './FormServiceTypes';
-@GraphQlObjectType()
-export class FormComponentData {
-    constructor(input: FormComponentCreateInput) { void input; }
+			source: `import { CatalogEntity } from './decorators';
+import { BookLoanRequest } from './LoanTypes';
+import { Ordinary } from './LoanTypes';
+@CatalogEntity()
+export class BookLoan {
+    constructor(input: BookLoanRequest) { void input; }
 }
 export let other: Ordinary;
 `,
@@ -112,33 +112,33 @@ export let other: Ordinary;
 		},
 		{
 			name: "a decorated property's type",
-			source: `import { GraphQlField } from './decorators';
-import { FormComponentCreateInput } from './FormServiceTypes';
-export class FormComponentData {
-    @GraphQlField()
-    input!: FormComponentCreateInput;
+			source: `import { CatalogField } from './decorators';
+import { BookLoanRequest } from './LoanTypes';
+export class BookLoan {
+    @CatalogField()
+    input!: BookLoanRequest;
 }
 `,
 		},
 		{
 			name: "a decorated method's parameter and return types",
-			source: `import { GraphQlMethod } from './decorators';
-import { FormComponentCreateInput, Ordinary } from './FormServiceTypes';
+			source: `import { CatalogAction } from './decorators';
+import { BookLoanRequest, Ordinary } from './LoanTypes';
 declare const stored: unknown;
-export class FormResolver {
-    @GraphQlMethod()
-    create(input: FormComponentCreateInput): Ordinary { void input; return stored as Ordinary; }
+export class LoanDesk {
+    @CatalogAction()
+    create(input: BookLoanRequest): Ordinary { void input; return stored as Ordinary; }
 }
 `,
 		},
 		{
 			name: "a decorated getter's return type",
-			source: `import { GraphQlMethod } from './decorators';
-import { FormComponentCreateInput } from './FormServiceTypes';
+			source: `import { CatalogAction } from './decorators';
+import { BookLoanRequest } from './LoanTypes';
 declare const stored: unknown;
-export class FormComponentData {
-    @GraphQlMethod()
-    get input(): FormComponentCreateInput { return stored as FormComponentCreateInput; }
+export class BookLoan {
+    @CatalogAction()
+    get input(): BookLoanRequest { return stored as BookLoanRequest; }
 }
 `,
 		},
@@ -146,63 +146,63 @@ export class FormComponentData {
 			// The checker falls back to the opposite accessor's annotation when the decorated one has
 			// none, so an unannotated setter is serialized from its getter.
 			name: "a decorated setter without an annotation takes its getter's",
-			source: `import { GraphQlMethod } from './decorators';
-import { Ordinary } from './FormServiceTypes';
+			source: `import { CatalogAction } from './decorators';
+import { Ordinary } from './LoanTypes';
 declare const stored: unknown;
-export class FormComponentData {
+export class BookLoan {
     get value(): Ordinary { return stored as Ordinary; }
-    @GraphQlMethod()
+    @CatalogAction()
     set value(next) { void next; }
 }
 `,
 		},
 		{
 			name: "a decorated parameter serializes its whole signature",
-			source: `import { GraphQlArgument } from './decorators';
-import { FormComponentCreateInput } from './FormServiceTypes';
-export class FormResolver {
-    create(@GraphQlArgument() position: number, input: FormComponentCreateInput) { void position; void input; }
+			source: `import { CatalogArgument } from './decorators';
+import { BookLoanRequest } from './LoanTypes';
+export class LoanDesk {
+    create(@CatalogArgument() position: number, input: BookLoanRequest) { void position; void input; }
 }
 `,
 		},
 		{
 			name: "an interface in a decorated signature still reports, as tsc's TS1272 demands",
-			source: `import { GraphQlObjectType } from './decorators';
-import { FormComponentShape } from './FormServiceTypes';
-@GraphQlObjectType()
-export class FormComponentData {
-    constructor(input: FormComponentShape) { void input; }
+			source: `import { CatalogEntity } from './decorators';
+import { BookLoanShape } from './LoanTypes';
+@CatalogEntity()
+export class BookLoan {
+    constructor(input: BookLoanShape) { void input; }
 }
 `,
 			ids: []string{"typeOverValue"},
 		},
 		{
 			name: "a class joined with null under strict null checks serializes as Object, so it reports",
-			source: `import { GraphQlField } from './decorators';
-import { FormComponentCreateInput } from './FormServiceTypes';
-export class FormComponentData {
-    @GraphQlField()
-    input!: FormComponentCreateInput | null;
+			source: `import { CatalogField } from './decorators';
+import { BookLoanRequest } from './LoanTypes';
+export class BookLoan {
+    @CatalogField()
+    input!: BookLoanRequest | null;
 }
 `,
 			ids: []string{"typeOverValue"},
 		},
 		{
 			name: "a const enum is inlined, so it reports",
-			source: `import { GraphQlField } from './decorators';
-import { FormComponentKind } from './FormServiceTypes';
-export class FormComponentData {
-    @GraphQlField()
-    kind!: FormComponentKind;
+			source: `import { CatalogField } from './decorators';
+import { BookFormat } from './LoanTypes';
+export class BookLoan {
+    @CatalogField()
+    format!: BookFormat;
 }
 `,
 			ids: []string{"typeOverValue"},
 		},
 		{
 			name: "an undecorated class keeps no metadata, so it reports",
-			source: `import { FormComponentCreateInput } from './FormServiceTypes';
-export class FormComponentData {
-    constructor(input: FormComponentCreateInput) { void input; }
+			source: `import { BookLoanRequest } from './LoanTypes';
+export class BookLoan {
+    constructor(input: BookLoanRequest) { void input; }
 }
 `,
 			ids: []string{"typeOverValue"},
@@ -223,11 +223,11 @@ export class FormComponentData {
 	// above is an ordinary type-only import and reports.
 	test.Run("the same constructor without emitDecoratorMetadata reports", func(test *testing.T) {
 		test.Parallel()
-		result := runDecoratorMetadata(test, `import { GraphQlObjectType } from './decorators';
-import { FormComponentCreateInput } from './FormServiceTypes';
-@GraphQlObjectType()
-export class FormComponentData {
-    constructor(input: FormComponentCreateInput) { void input; }
+		result := runDecoratorMetadata(test, `import { CatalogEntity } from './decorators';
+import { BookLoanRequest } from './LoanTypes';
+@CatalogEntity()
+export class BookLoan {
+    constructor(input: BookLoanRequest) { void input; }
 }
 `, false)
 		rule_testing.ExpectFindings(test, result, "typeOverValue")
