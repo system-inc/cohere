@@ -9,7 +9,8 @@
 // clean while asking for a decision this port does not make.
 //
 // The authority is the installed build, eslint-plugin-boundaries 7.2.0 with @boundaries/elements
-// 3.1.1 in api-phi-health's node_modules. Neither ships its test corpus, so the fixtures here were
-// taken by driving that build through ESLint with Base's own configuration on planted imports at real
-// paths in api-phi-health, and every verdict in `dependencies_test.go` is one that build returned.
+// 3.1.1 in api-phi-health's node_modules. Neither ships its test corpus, so the verdicts here were
+// taken by driving that build through ESLint with Base's own configuration on planted imports in
+// api-phi-health, and every verdict in `dependencies_test.go` is one that build returned, carried onto
+// an invented layout of the same shape.
 package boundaries
