@@ -27,23 +27,23 @@ func correctnessNoTestOnGlobalRegexMessage() rule.Message {
 
 // CorrectnessNoTestOnGlobalRegex reports `.test()` on a `g` regex that the call reaches more than once.
 //
-//	invalid: const dollarPattern = /\$\d+/g; function hasDollar(text: string) { return dollarPattern.test(text); }
+//	invalid: const shelfPattern = /[A-Z]\d+/g; function hasShelf(text: string) { return shelfPattern.test(text); }
 //	invalid: const pattern = /x/g; for(const line of lines) { if(pattern.test(line)) count++; }
 //	invalid: const pattern = /x/g; lines.filter((line) => pattern.test(line));
-//	valid:   const dollarPattern = /\$\d+/; function hasDollar(text: string) { return dollarPattern.test(text); }
-//	valid:   function hasDollar(text: string) { const pattern = /\$\d+/g; return pattern.test(text); }
+//	valid:   const shelfPattern = /[A-Z]\d+/; function hasShelf(text: string) { return shelfPattern.test(text); }
+//	valid:   function hasShelf(text: string) { const pattern = /[A-Z]\d+/g; return pattern.test(text); }
 //	valid:   for(let match = pattern.exec(text); match; match = pattern.exec(text)) { ... }
 //	valid:   while(pattern.test(text)) count++;
 //	valid:   pattern.lastIndex = position; if(pattern.test(text)) { ... }
 //
 // # Where it came from
 //
-// `modules/os/wisdom/AhraOsWisdom.ts` in ahra (since rewritten): the comp-leak guard declared
-// `compLeakDollarPattern = /\$\s?\d[\d,]*(?:\.\d{2})?/g` at module scope for a `replace`, and also
-// called `compLeakDollarPattern.test(text)` from `textCarriesCompCommitment`. A true left `lastIndex`
-// past the dollar figure, so the next example's check started mid-string. It was patched by hand with
-// `lastIndex = 0` after each true and a comment explaining why. Found by the JavaScript-catalog pass
-// of the new-rules sweep (`#tevhg3f`, after sonarjs `stateful-regex`), built as part of `#j03vwm6`.
+// A guard in ahra (since rewritten) declared one `g` regex at module scope for a `replace`, and also
+// called `.test(text)` on it from a function that checks text for the same pattern. A true left
+// `lastIndex` past the match, so the next call's check started mid-string. It was patched by hand
+// with `lastIndex = 0` after each true and a comment explaining why. The fixtures model it as a
+// library catalog's shelf-mark checker. Found by the JavaScript-catalog pass of the new-rules sweep
+// (`#tevhg3f`, after sonarjs `stateful-regex`), built as part of `#j03vwm6`.
 //
 // # The shape, exactly
 //
@@ -85,7 +85,7 @@ func correctnessNoTestOnGlobalRegexMessage() rule.Message {
 // # No fix
 //
 // Dropping `g` is right only when no other use of the same regex needs it, and the regex is often
-// shared with a `replace` (the AhraOsWisdom case). Splitting it is the author's edit.
+// shared with a `replace` (the case the rule was built on). Splitting it is the author's edit.
 var CorrectnessNoTestOnGlobalRegex = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-test-on-global-regex",
 

@@ -15,10 +15,10 @@ import (
 const correctnessNoNullishStrippingAssertionFile = "/repository/source/CorrectnessNoNullishStrippingAssertion.ts"
 
 // correctnessNoNullishStrippingAssertionTsConfiguration is the fixture program's compiler options, matching
-// ahra's on the two that decide this rule's verdicts: `noUncheckedIndexedAccess`, which is what puts
-// `undefined` into `options.days` and `parts[1]`, and the DOM library, which types `event.target` as
-// `EventTarget | null`. The harness's default has neither, and without them every real site below
-// would be silent for a reason that is not the rule's.
+// the tree the rule was measured on in the two that decide its verdicts: `noUncheckedIndexedAccess`,
+// which is what puts `undefined` into `options.hours` and `parts[1]`, and the DOM library, which types
+// `event.target` as `EventTarget | null`. The harness's default has neither, and without them every
+// modeled site below would be silent for a reason that is not the rule's.
 const correctnessNoNullishStrippingAssertionTsConfiguration = `{
 	"compilerOptions": {
 		"strict": true,
@@ -32,12 +32,13 @@ const correctnessNoNullishStrippingAssertionTsConfiguration = `{
 }`
 
 // correctnessNoNullishStrippingAssertionPrelude declares every name the cases use, so the checker
-// resolves each one and no verdict rests on an unresolved identifier. The flag types model Structure's
-// `source/command-line/CommandArguments.ts` on 2026-10-03.
+// resolves each one and no verdict rests on an unresolved identifier. A parsed flag is a string, a
+// bare `--flag`'s `true`, or an object standing for a value not yet taken from the next argument, so a
+// flag read is never a plain `string | undefined`. `numberFlag` is the reader the rule's message names.
 var correctnessNoNullishStrippingAssertionPrelude = strings.Join([]string{
-	"type PendingCommandArgumentFlagValueType = { pendingCommandArgumentFlagValue: true; candidateValue: string; candidateIndex: number };",
-	"type CommandArgumentFlagsType = Record<string, string | boolean | PendingCommandArgumentFlagValueType>;",
-	"declare function numberFlag(flags: CommandArgumentFlagsType, key: string, fallback: number): number;",
+	"type DeferredFlagValueType = { deferred: true; nextArgument: string; argumentIndex: number };",
+	"type FlagsType = Record<string, string | boolean | DeferredFlagValueType>;",
+	"declare function numberFlag(flags: FlagsType, key: string, fallback: number): number;",
 	"declare function required<T>(value: T, message: string): NonNullable<T>;",
 	"declare function use(value: unknown): void;",
 	"declare const maybe: string | undefined;",
@@ -121,141 +122,142 @@ func correctnessNoNullishStrippingAssertionExpect(test *testing.T, result rule_t
 	}
 }
 
-// correctnessNoNullishStrippingAssertionAnalytics models `getDateRange` and `getDaysLabel` in ahra's
-// `modules/google/analytics/AnalyticsApi.ts` on 2026-10-03, the site the research cited. `fixed` reads
-// the day count through `numberFlag`, which is what the flag helpers exist for. The `options.start as
-// string` reads stay in both: they sit under `if(options.start && options.end)`, which has already
-// removed the undefined, so they are the nearest legitimate shape and must stay silent.
-func correctnessNoNullishStrippingAssertionAnalytics(fixed bool) string {
-	days := "    const days = parseInt(options.days as string, 10) || defaultDays;"
+// correctnessNoNullishStrippingAssertionReadingWindow picks the window of a weather station's report
+// from its command-line flags, the shape the rule was built on in `#c3afxe9`. `fixed` reads the hour
+// count through `numberFlag`, which is what the flag readers exist for. The `options.from as string`
+// reads stay in both: they sit under `if(options.from && options.until)`, which has already removed
+// the undefined, so they are the nearest legitimate shape and must stay silent.
+func correctnessNoNullishStrippingAssertionReadingWindow(fixed bool) string {
+	hours := "    const hours = parseInt(options.hours as string, 10) || defaultHours;"
 	if fixed {
-		days = "    const days = numberFlag(options, 'days', defaultDays);"
+		hours = "    const hours = numberFlag(options, 'hours', defaultHours);"
 	}
 	return correctnessNoNullishStrippingAssertionSource(
-		"type AnalyticsOptionsType = CommandArgumentFlagsType;",
-		"interface AnalyticsDateRangeInterface { startDate: string; endDate: string }",
-		"export function getDateRange(options: AnalyticsOptionsType, defaultDays = 7): AnalyticsDateRangeInterface {",
-		"    if(options.start && options.end) {",
-		"        return { startDate: options.start as string, endDate: options.end as string };",
+		"type ReportOptionsType = FlagsType;",
+		"interface ReadingWindowInterface { fromTime: string; untilTime: string }",
+		"export function getReadingWindow(options: ReportOptionsType, defaultHours = 24): ReadingWindowInterface {",
+		"    if(options.from && options.until) {",
+		"        return { fromTime: options.from as string, untilTime: options.until as string };",
 		"    }",
-		days,
-		"    return { startDate: `${days}daysAgo`, endDate: 'today' };",
+		hours,
+		"    return { fromTime: `${hours}hoursAgo`, untilTime: 'now' };",
 		"}",
-		"export function getDaysLabel(options: AnalyticsOptionsType, defaultDays = 7): string {",
-		"    if(options.start && options.end) return `${options.start as string} to ${options.end as string}`;",
-		days,
-		"    return `last ${days} days`;",
+		"export function getWindowLabel(options: ReportOptionsType, defaultHours = 24): string {",
+		"    if(options.from && options.until) return `${options.from as string} until ${options.until as string}`;",
+		hours,
+		"    return `past ${hours} hours`;",
 		"}",
 	)
 }
 
-// correctnessNoNullishStrippingAssertionReactions models the assignee block of `stampTemplate` in
-// ahra's `modules/os/sensation/AhraOsReactions.ts` on 2026-10-03. The outer read already rules out
-// `null` with a truthiness test and stays silent in both forms; the inner one tests only `typeof ===
-// 'object'`, which `null` passes, so a nerve configured with `configuration: null` hands `null` on as
-// a record. `fixed` adds the missing `!== null`.
-func correctnessNoNullishStrippingAssertionReactions(fixed bool) string {
-	inner := "            typeof assigneeFromConfiguration.configuration === 'object'"
+// correctnessNoNullishStrippingAssertionShelving reads a library catalog's shelving settings. The
+// outer read already rules out `null` with a truthiness test and stays silent in both forms; the inner
+// one tests only `typeof === 'object'`, which `null` passes, so a shelf configured with `overrides:
+// null` hands `null` on as a record. `fixed` adds the missing `!== null`.
+func correctnessNoNullishStrippingAssertionShelving(fixed bool) string {
+	inner := "            typeof shelfFromSettings.overrides === 'object'"
 	if fixed {
-		inner += " && assigneeFromConfiguration.configuration !== null"
+		inner += " && shelfFromSettings.overrides !== null"
 	}
 	return correctnessNoNullishStrippingAssertionSource(
-		"export function stampTemplate(configuration: Record<string, unknown>) {",
-		"    const assigneeFromConfiguration =",
-		"        configuration.assigneeFrom && typeof configuration.assigneeFrom === 'object'",
-		"            ? (configuration.assigneeFrom as Record<string, unknown>)",
+		"export function resolveShelving(settings: Record<string, unknown>) {",
+		"    const shelfFromSettings =",
+		"        settings.shelfFrom && typeof settings.shelfFrom === 'object'",
+		"            ? (settings.shelfFrom as Record<string, unknown>)",
 		"            : null;",
-		"    if(assigneeFromConfiguration) {",
-		"        const resolverConfiguration =",
+		"    if(shelfFromSettings) {",
+		"        const placementSettings =",
 		inner,
-		"                ? (assigneeFromConfiguration.configuration as Record<string, unknown>)",
-		"                : assigneeFromConfiguration;",
-		"        return resolverConfiguration;",
+		"                ? (shelfFromSettings.overrides as Record<string, unknown>)",
+		"                : shelfFromSettings;",
+		"        return placementSettings;",
 		"    }",
 		"    return null;",
 		"}",
 	)
 }
 
-// correctnessNoNullishStrippingAssertionDialogMenu models `onOpenAutoFocus` in Structure's
-// `source/components/dialogs/DialogMenu.tsx` on 2026-10-03, the shape shared by `PopoverMenu`,
-// `ResponsivePopoverDrawerMenu` and `SourcesAccordion`. `fixed` narrows with `instanceof`.
-func correctnessNoNullishStrippingAssertionDialogMenu(fixed bool) string {
+// correctnessNoNullishStrippingAssertionNoteDialog focuses the first field of a dialog once it opens,
+// reading the dialog from the event. `fixed` narrows with `instanceof`.
+func correctnessNoNullishStrippingAssertionNoteDialog(fixed bool) string {
 	body := []string{
 		"    const dialogElement = event.target as HTMLElement;",
-		"    const inputElement = dialogElement.querySelector('input');",
+		"    const noteField = dialogElement.querySelector('textarea');",
 	}
 	if fixed {
 		body = []string{
 			"    if(!(event.target instanceof HTMLElement)) return;",
-			"    const inputElement = event.target.querySelector('input');",
+			"    const noteField = event.target.querySelector('textarea');",
 		}
 	}
-	lines := []string{"export function onOpenAutoFocus(event: Event) {"}
+	lines := []string{"export function focusNoteField(event: Event) {"}
 	lines = append(lines, body...)
 	lines = append(lines,
 		"    setTimeout(function() {",
-		"        inputElement?.focus();",
-		"    }, 25);",
+		"        noteField?.focus();",
+		"    }, 50);",
 		"}",
 	)
 	return correctnessNoNullishStrippingAssertionSource(lines...)
 }
 
-// The real analytics flags, before the fix: both day-count reads are reported, the narrowed range
+// The report window flags, before the fix: both hour-count reads are reported, the narrowed window
 // reads are not.
-func TestCorrectnessNoNullishStrippingAssertionFiresOnAnalyticsDays(test *testing.T) {
+func TestCorrectnessNoNullishStrippingAssertionFiresOnReadingWindowHours(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionAnalytics(false))
-	correctnessNoNullishStrippingAssertionExpect(test, result, "options.days as string", "options.days as string")
+	result := correctnessNoNullishStrippingAssertionRun(
+		test,
+		correctnessNoNullishStrippingAssertionReadingWindow(false),
+	)
+	correctnessNoNullishStrippingAssertionExpect(test, result, "options.hours as string", "options.hours as string")
 }
 
-func TestCorrectnessNoNullishStrippingAssertionStaysSilentOnFixedAnalyticsDays(test *testing.T) {
+func TestCorrectnessNoNullishStrippingAssertionStaysSilentOnFixedReadingWindowHours(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionAnalytics(true)),
+		correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionReadingWindow(true)),
 	)
 }
 
-// The real `typeof null === 'object'` read, before the fix: the inner assertion is reported, the outer
+// The `typeof null === 'object'` read, before the fix: the inner assertion is reported, the outer
 // one, already guarded by truthiness, is not.
-func TestCorrectnessNoNullishStrippingAssertionFiresOnReactionsAssignee(test *testing.T) {
+func TestCorrectnessNoNullishStrippingAssertionFiresOnShelvingOverrides(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionReactions(false))
+	result := correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionShelving(false))
 	correctnessNoNullishStrippingAssertionExpect(
 		test,
 		result,
-		"assigneeFromConfiguration.configuration as Record<string, unknown>",
+		"shelfFromSettings.overrides as Record<string, unknown>",
 	)
 }
 
-func TestCorrectnessNoNullishStrippingAssertionStaysSilentOnFixedReactionsAssignee(test *testing.T) {
+func TestCorrectnessNoNullishStrippingAssertionStaysSilentOnFixedShelvingOverrides(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionReactions(true)),
+		correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionShelving(true)),
 	)
 }
 
-// The real dialog focus handler, before the fix: `event.target` is `EventTarget | null`.
-func TestCorrectnessNoNullishStrippingAssertionFiresOnDialogMenu(test *testing.T) {
+// The dialog focus handler, before the fix: `event.target` is `EventTarget | null`.
+func TestCorrectnessNoNullishStrippingAssertionFiresOnNoteDialog(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionDialogMenu(false))
+	result := correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionNoteDialog(false))
 	correctnessNoNullishStrippingAssertionExpect(test, result, "event.target as HTMLElement")
 }
 
-func TestCorrectnessNoNullishStrippingAssertionStaysSilentOnFixedDialogMenu(test *testing.T) {
+func TestCorrectnessNoNullishStrippingAssertionStaysSilentOnFixedNoteDialog(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionDialogMenu(true)),
+		correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionNoteDialog(true)),
 	)
 }
 
@@ -276,23 +278,23 @@ func TestCorrectnessNoNullishStrippingAssertionFires(test *testing.T) {
 		{"a DOM lookup that may find nothing", []string{
 			"export const canvas = document.getElementById('canvas') as HTMLCanvasElement;",
 		}, []string{"document.getElementById('canvas') as HTMLCanvasElement"}},
-		{"a form field, null when absent and a File when uploaded (PostSearch)", []string{
-			"export const searchTerm = formData.get('searchTerm') as string;",
-		}, []string{"formData.get('searchTerm') as string"}},
-		{"an unchecked array element (PhiSocialCommandLineInterface)", []string{
+		{"a form field, null when absent and a File when uploaded", []string{
+			"export const titleQuery = formData.get('titleQuery') as string;",
+		}, []string{"formData.get('titleQuery') as string"}},
+		{"an unchecked array element", []string{
 			"export const status = parts[1] as 'Draft' | 'Approved';",
 		}, []string{"parts[1] as 'Draft' | 'Approved'"}},
-		{"an optional chain (ContactListPage)", []string{
-			"declare const urlParameters: { contactListId?: string } | undefined;",
-			"export const contactListId = urlParameters?.contactListId as 'list';",
-		}, []string{"urlParameters?.contactListId as 'list'"}},
-		{"a fallback right after it, the as twin of a non-null asserted coalesce (Markdown)", []string{
-			"type ButtonVariantType = 'A' | 'B';",
-			"export const variant = (maybe as ButtonVariantType) ?? 'A';",
-		}, []string{"maybe as ButtonVariantType"}},
-		{"unknown narrowed past null leaves undefined behind (FinanceSqliteDatabase)", []string{
-			"export const cents = record.value_cents === null ? null : (record.value_cents as number);",
-		}, []string{"record.value_cents as number"}},
+		{"an optional chain", []string{
+			"declare const routeParameters: { shelfId?: string } | undefined;",
+			"export const shelfId = routeParameters?.shelfId as 'shelf';",
+		}, []string{"routeParameters?.shelfId as 'shelf'"}},
+		{"a fallback right after it, the as twin of a non-null asserted coalesce", []string{
+			"type BindingType = 'Cloth' | 'Paper';",
+			"export const binding = (maybe as BindingType) ?? 'Cloth';",
+		}, []string{"maybe as BindingType"}},
+		{"unknown narrowed past null leaves undefined behind", []string{
+			"export const rainfall = record.rainfall_millimeters === null ? null : (record.rainfall_millimeters as number);",
+		}, []string{"record.rainfall_millimeters as number"}},
 		{"null removed, undefined never present", []string{
 			"export const value = nullable as 'on' | 'off';",
 		}, []string{"nullable as 'on' | 'off'"}},
@@ -301,13 +303,13 @@ func TestCorrectnessNoNullishStrippingAssertionFires(test *testing.T) {
 			"    return maybe as KeyType;",
 			"}",
 		}, []string{"maybe as KeyType"}},
-		{"an assertion read for a member that is then written (AhraOsBplist)", []string{
-			"type EncoderObjectType = { kind: 'array'; items: number[] } | { kind: 'string'; value: string };",
-			"declare const objects: EncoderObjectType[];",
-			"export function fill(self: number) {",
-			"    (objects[self] as { kind: 'array'; items: number[] }).items = [];",
+		{"an assertion read for a member that is then written", []string{
+			"type ShelfSlotType = { kind: 'stack'; volumes: number[] } | { kind: 'label'; text: string };",
+			"declare const slots: ShelfSlotType[];",
+			"export function clear(slotIndex: number) {",
+			"    (slots[slotIndex] as { kind: 'stack'; volumes: number[] }).volumes = [];",
 			"}",
-		}, []string{"objects[self] as { kind: 'array'; items: number[] }"}},
+		}, []string{"slots[slotIndex] as { kind: 'stack'; volumes: number[] }"}},
 		{"widened past the original while dropping undefined", []string{
 			"export const value = maybe as string | number;",
 		}, []string{"maybe as string | number"}},
@@ -352,20 +354,20 @@ func TestCorrectnessNoNullishStrippingAssertionStaysSilent(test *testing.T) {
 		{"asserting to unknown, then onward", []string{
 			"export const value = maybe as unknown as number;",
 		}},
-		{"asserting from unknown (FinanceSqliteDatabase's other columns)", []string{
-			"export const cents = record.value_cents as number;",
+		{"asserting from unknown, a column read off an untyped row", []string{
+			"export const rainfall = record.rainfall_millimeters as number;",
 		}},
 		{"asserting from any", []string{
 			"export const parsed = JSON.parse('{}') as { name: string };",
 		}},
-		{"narrowed first, so nothing nullish is left (AnalyticsApi's range)", []string{
+		{"narrowed first, so nothing nullish is left (the report window's range)", []string{
 			"if(maybe !== undefined) {",
 			"    use(maybe as 'Ready');",
 			"}",
 		}},
-		{"truthiness guarding the read (AhraOsReactions' outer read)", []string{
-			"export const assigneeFrom = record.assigneeFrom && typeof record.assigneeFrom === 'object'",
-			"    ? (record.assigneeFrom as Record<string, unknown>)",
+		{"truthiness guarding the read (the shelving settings' outer read)", []string{
+			"export const shelfFrom = record.shelfFrom && typeof record.shelfFrom === 'object'",
+			"    ? (record.shelfFrom as Record<string, unknown>)",
 			"    : null;",
 		}},
 		{"the fix through required", []string{
@@ -378,7 +380,7 @@ func TestCorrectnessNoNullishStrippingAssertionStaysSilent(test *testing.T) {
 			"declare const holder: { value?: string | number };",
 			"(holder.value as string) = 'set';",
 		}},
-		{"an all-nullish placeholder into a type parameter (LinkedInClient's 204 branch)", []string{
+		{"an all-nullish placeholder into a type parameter, as for a response with no body", []string{
 			"export function empty<ResponseType>(): ResponseType {",
 			"    return null as ResponseType;",
 			"}",
@@ -399,10 +401,10 @@ func TestCorrectnessNoNullishStrippingAssertionStaysSilent(test *testing.T) {
 			"    return shape[key] as ShapeType[KeyType];",
 			"}",
 		}},
-		{"as never, the escape hatch (FinancePositionCommandLineInterface)", []string{
-			"declare function commandArgumentFlagValue(name: string): string | undefined;",
-			"type SourceType = 'Manual' | 'Plaid';",
-			"export const position: { source: SourceType } = { source: (commandArgumentFlagValue('--source') as never) ?? 'Manual' };",
+		{"as never, the escape hatch", []string{
+			"declare function flagValue(name: string): string | undefined;",
+			"type GaugeType = 'Manual' | 'Tipping';",
+			"export const gauge: { kind: GaugeType } = { kind: (flagValue('--gauge') as never) ?? 'Manual' };",
 		}},
 		{"a void result, which is ignored rather than absent", []string{
 			"declare function callback(): void | Promise<void>;",
@@ -508,7 +510,10 @@ func TestCorrectnessNoNullishStrippingAssertionNeverReportsTheStyleRulesCast(tes
 func TestCorrectnessNoNullishStrippingAssertionMessageGivesTheRepairsInOrder(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoNullishStrippingAssertionRun(test, correctnessNoNullishStrippingAssertionAnalytics(false))
+	result := correctnessNoNullishStrippingAssertionRun(
+		test,
+		correctnessNoNullishStrippingAssertionReadingWindow(false),
+	)
 	if len(result.Diagnostics) == 0 {
 		test.Fatal("want a finding to read the message from")
 	}

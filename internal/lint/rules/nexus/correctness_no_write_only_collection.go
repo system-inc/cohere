@@ -25,19 +25,19 @@ func correctnessNoWriteOnlyCollectionMessage() rule.Message {
 
 // CorrectnessNoWriteOnlyCollection reports a local array, Map or Set that is filled and never read.
 //
-//	invalid: const bmRanks = new Map<number, number>();
-//	         rows.forEach(function(row, index) { bmRanks.set(row.rowid, index); });
+//	invalid: const morningPlaces = new Map<number, number>();
+//	         finishers.forEach(function(finisher, index) { morningPlaces.set(finisher.boatNumber, index); });
 //	invalid: const seen: string[] = []; for(const row of rows) { seen.push(row.id); }
-//	valid:   const ranks = new Map<number, number>(); rows.forEach(...ranks.set(...)...); return ranks.get(id);
+//	valid:   const places = new Map<number, number>(); finishers.forEach(...places.set(...)...);
+//	         return places.get(id);
 //	valid:   const seen = new Set<string>(); for(...) { if(seen.has(id)) continue; seen.add(id); }
 //	valid:   const list: string[] = []; list.push(a); return { list };
 //
 // # Where it came from
 //
-// `modules/os/database/AhraOsProfileCommitsStore.ts` in ahra, `searchProfileCommitsHybrid`:
-// `bmRanks` and `vecRanks` are `new Map<number, number>()`, each filled with `.set(row.rowid, rank)`
-// during rank fusion and never read. The ranks the result carries come from `hitData` instead. Found
-// by the JavaScript-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs
+// Two maps in one function on ahra's tree, each a `new Map<number, number>()` filled with `.set(key, rank)`
+// while two ranked lists were merged, and never read: the ranks the merged result carried came from a
+// third map. Found by the JavaScript-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs
 // `no-unused-collection`), built as part of `#j03vwm6`.
 //
 // # The shape, exactly

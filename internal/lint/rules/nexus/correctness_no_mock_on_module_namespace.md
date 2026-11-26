@@ -20,9 +20,8 @@ module.
 
 ## Where it came from
 
-`modules/pensieve/PensieveTransportSecurity.test.ts` in ahra, before `d75fe890`. Both transport security tests
-called `test.mock.method(NodeChildProcess, 'execFileSync', ...)` on `import * as NodeChildProcess from
-'node:child_process'`, and both threw. The fix mocks the CommonJS exports object reached through
+A test file in ahra, before `d75fe890`. Both of its tests called `test.mock.method(NodeChildProcess,
+'execFileSync', ...)` on `import * as NodeChildProcess from 'node:child_process'`, and both threw. The fix mocks the CommonJS exports object reached through
 `NodeModule.createRequire(import.meta.url)('node:child_process')`, typed `typeof NodeChildProcess`, and calls
 `syncBuiltinESMExports()`. Found by the own-history pass of the new-rules sweep (`#tevhg3f`, item C), built in
 `#j03vwm6`. `nexus/import-require-node-namespace` makes the namespace import the house spelling for every
@@ -34,8 +33,8 @@ builtin, which is why this shape is the first one a test author writes.
   and the `Reflect` mutators on a namespace, and assignment to a namespace member. It does not know
   node:test's `MockTracker`, whose signature accepts any object.
 - No typescript-eslint, unicorn or sonarjs rule covers a mocking API on a namespace. jest's `spyOn` is left
-  out on purpose: under jest's CommonJS transform the namespace is a plain copied object, and
-  `libraries/structure/libraries/nexus/source/protocols/oauth/OAuth1a.test.ts:26` spies on one and works.
+  out on purpose: under jest's CommonJS transform the namespace is a plain copied object, and a Nexus
+  test that spies on one works.
 
 ## What it declines
 
@@ -47,7 +46,7 @@ builtin, which is why this shape is the first one a test author writes.
 
 ## Verification
 
-- Fixtures from the real site both ways: `PensieveTransportSecurity.test.ts` before `d75fe890` (two
+- Fixtures modeled on that file both ways, written as a weather station's probe tests: before the fix (two
   findings) and after (silent: the mocked object is the CommonJS exports typed `typeof NodeChildProcess`, and
   the namespace import is `import type`). 7 more firing shapes (a project module's namespace, `getter`,
   `setter`, `property`, `t.mock`, parentheses, `as`, `!`); 10 silent calls (a copy typed `typeof` the

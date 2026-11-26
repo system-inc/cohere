@@ -31,32 +31,33 @@ var (
 // SecurityNoInterpolatedSqlString reports a value interpolated inside the single quotes of a SQL string
 // written as a template literal, when the value's type can hold a quote.
 //
-//	invalid: `SELECT name FROM ZABCDRECORD WHERE name LIKE '%${word}%'`          (word: string)
-//	invalid: `(LOWER(r.ZFIRSTNAME) LIKE '%${word}%' OR ...)`                     (a fragment, keyed on LIKE)
-//	invalid: `WHERE viewIdentifier = '${viewIdentifier}'`                         (quotes doubled, backslash not)
-//	valid:   `SELECT name FROM ZABCDRECORD WHERE name LIKE ?`                    (a bound parameter)
-//	valid:   `SELECT * FROM Account WHERE AccountType = '${accountType}'`         (accountType: 'Bank' | 'Expense')
+//	invalid: `SELECT title FROM Book WHERE title LIKE '%${word}%'`               (word: string)
+//	invalid: `(LOWER(b.TITLE) LIKE '%${word}%' OR ...)`                          (a fragment, keyed on LIKE)
+//	invalid: `WHERE stationCode = '${stationCode}'`                               (quotes doubled, backslash not)
+//	valid:   `SELECT title FROM Book WHERE title LIKE ?`                         (a bound parameter)
+//	valid:   `SELECT * FROM Shelf WHERE ShelfType = '${shelfType}'`               (shelfType: 'Fiction' | 'Reference')
 //	valid:   `SELECT * FROM t WHERE id = '${identifier}'`                         (identifier: number)
 //	valid:   `SELECT * FROM \`${table}\` WHERE id = ?`                            (an identifier, not a string)
 //	valid:   `name contains '${searchTerm}'`                                     (not SQL: no statement keyword)
 //
 // # Where it came from
 //
-// Two sites in ahra, found by the new-rules sweep (`#tevhg3f`), built as task `#3nvwzjs`:
+// Two shapes, found by the new-rules sweep (`#tevhg3f`), built as task `#3nvwzjs`. The tests model
+// them as a library catalog's search and a weather archive's counter:
 //
-//   - `modules/apple/contacts/ContactsApi.ts:62`, the contact search: each search word goes into
-//     `LIKE '%${word}%'`, so `ahra contacts search "O'Brien"` ends the SQL string at the apostrophe, the
-//     query fails, the `try` around it swallows the failure, and the search returns nothing.
-//   - `modules/os/sensation/AhraOsTriggers.ts:1589`, a counter nerve over Phi's production
-//     `EngagementEvent` table. It doubles every `'` before interpolating, which closes the quote hole
-//     for SQLite, but the query runs on MySQL, where a backslash also escapes: a `viewIdentifier`
-//     ending in `\` escapes the closing quote, and the string runs on into the rest of the query.
+//   - A search that puts each search word into `LIKE '%${word}%'`, so searching for `O'Brien` ends
+//     the SQL string at the apostrophe, the query fails, the `try` around it swallows the failure,
+//     and the search returns nothing.
+//   - A count threshold that doubles every `'` before interpolating, which closes the quote hole for
+//     SQLite, but the query runs on MySQL, where a backslash also escapes: a `stationCode` ending in
+//     `\` escapes the closing quote, and the string runs on into the rest of the query.
 //
 // # What makes a template SQL
 //
 // The shape of its own text, never the driver it is handed to. eslint-plugin-unicorn's version only
-// recognizes `node:sqlite` and would find nothing in ahra, which uses `better-sqlite3`, the `sqlite3`
-// and `mysql` command lines, PlanetScale, Google Ads and QuickBooks. Two shapes count, and a template
+// recognizes `node:sqlite` and would find nothing on the trees this rule was built for, which reach
+// SQL through `better-sqlite3`, the `sqlite3` and `mysql` command lines, a hosted MySQL, and two query
+// languages with no parameters (GAQL and an accounting service's). Two shapes count, and a template
 // matching neither is left alone:
 //
 //   - **A statement.** The template's text begins, after whitespace and `(`, with an uppercase SQL
@@ -71,21 +72,21 @@ var (
 //     quote stands where a value goes: after a comparison (`=`, `<>`, `!=`, `<`, `>`, `<=`, `>=`),
 //     `||`, `+`, `(`, `,`, or the keywords `LIKE`, `GLOB`, `REGEXP`, `RLIKE`, `BETWEEN`, `AND`,
 //     `SELECT`, `WHEN`, `THEN`, `ELSE`, `ESCAPE`, `DEFAULT` or `INTERVAL`.
-//   - **A `LIKE` pattern in a fragment.** The contact search builds its condition as a fragment that
-//     starts with `(LOWER(`, so it has no statement keyword to key on. A template that is not a
-//     statement is still read where an uppercase `LIKE` is followed by a single quote: that quote
-//     opens a SQL string, and every interpolation up to its closing quote is inside it. The template
+//   - **A `LIKE` pattern in a fragment.** A search that builds its condition as a fragment starting
+//     with `(LOWER(` has no statement keyword to key on. A template that is not a statement is
+//     still read where an uppercase `LIKE` is followed by a single quote: that quote opens a SQL
+//     string, and every interpolation up to its closing quote is inside it. The template
 //     must also carry another uppercase `AND`, `OR`, `NOT`, `WHERE`, `SELECT`, `FROM` or `ESCAPE`, so
 //     a log line (`Matching names LIKE '${pattern}'`) is not taken for SQL, and the count of single
 //     quotes before the `LIKE` must be even, so a `LIKE` written inside some other quoted text (`echo
-//     'WHERE name LIKE '${pattern}' OR all'`) is not either. This is how the SQL inside the Python
-//     scripts of `iMessageApi.ts` is read: Python's double and triple quotes around the query are not
+//     'WHERE name LIKE '${pattern}' OR all'`) is not either. This is how SQL inside a Python script
+//     carried in a template is read: Python's double and triple quotes around the query are not
 //     single quotes, so the `LIKE '%...%'` inside them is found.
 //
 // Keywords are matched in uppercase only. Lowercase SQL is missed rather than risk reading English
-// as a statement: ahra's lowercase matches for a keyword before `'${` are all prose, such as
-// `delete refused: '${name}' has ...` in `modules/os/lifecycle/AhraOsLifecycleCommandLineInterface.ts`
-// and `Could not update floor designation for '${accountName}'` in the finance command line.
+// as a statement: on the tree it was measured on, every lowercase match for a keyword before `'${`
+// was prose, a refusal opening with a command's name (`delete refused: '${name}' still has ...`) or
+// a sentence that uses the verb (`Could not update the label for '${name}'`).
 //
 // Every way the reading can go wrong makes the rule silent on the whole template rather than wrong
 // about one span. It gives up on a template whose quoted text holds a backslash (an escape in MySQL,
@@ -111,11 +112,10 @@ var (
 // column), and reading those would be false findings. For the same reason an interpolation the next text continues
 // with `.` (`= ${table}.id`) is a table qualifying a column, not a value, and is not reported.
 //
-// Where it came from: `#3ng4vkk`. On ahra in 2026-10 it found 25 sites. 23 were GAQL ids typed `string`
-// from the command line across `modules/google/ads` (fixed in `#kx29bm3` by typing them as numbers),
-// and 2 were `sqlLiteral(...)` in `modules/data/DataMirrorReconcile.ts`, a helper that doubled only the
-// quote while one query ran on MySQL, where a backslash still escapes (fixed in ahra 7d88414). www and
-// api had none.
+// Where it came from: `#3ng4vkk`. On the tree it was measured on in 2026-10 it found 25 sites. 23 were
+// GAQL ids typed `string` from the command line (fixed in `#kx29bm3` by typing them as numbers), and 2
+// were calls of a helper that doubled only the quote while one query ran on MySQL, where a backslash
+// still escapes. The other trees had none.
 //
 // # Which values can hold a quote
 //
@@ -144,7 +144,7 @@ var (
 //
 // Every other escape is reported, on purpose:
 //
-//   - `'` doubled alone is the `AhraOsTriggers.ts` bug: correct for SQLite, open on MySQL, and the
+//   - `'` doubled alone is the station counter's bug: correct for SQLite, open on MySQL, and the
 //     text does not say which database runs it.
 //   - `'` turned into `\'` is the reverse: correct on MySQL, and on SQLite the backslash is an
 //     ordinary character and the quote still closes the string.
@@ -164,8 +164,8 @@ var (
 //
 // The fix is a bound parameter, which moves the value out of the query text and into the driver call
 // beside it, an edit across two expressions the rule cannot write safely. For a query language with
-// no parameters (GAQL, QuickBooks), the fix is a narrower type or the visible escape above, and which
-// one is right is the author's call.
+// no parameters (GAQL, an accounting service's), the fix is a narrower type or the visible escape
+// above, and which one is right is the author's call.
 var SecurityNoInterpolatedSqlString = rule.Rule[rule.NoOptions]{
 	Name:             "nexus/security-no-interpolated-sql-string",
 	NeedsTypeChecker: true,

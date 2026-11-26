@@ -22,17 +22,16 @@ but the literal `0` somewhere in the file (searching from a position), and a sti
 
 ## Where it came from
 
-`modules/os/wisdom/AhraOsWisdom.ts:2437` in ahra: `compLeakDollarPattern` is declared at module scope with
-`g` for the `replace` in `maskCompTokens`, and `textCarriesCompCommitment` calls `.test(text)` on the same
-regex, with `compLeakDollarPattern.lastIndex = 0` after a true and a comment explaining why. Found by the
-JavaScript-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs `stateful-regex`), built in
-`#j03vwm6`.
+A guard in ahra: one regex is declared at module scope with `g` for a `replace` in one function, and
+another function calls `.test(text)` on the same regex, with `lastIndex = 0` after a true and a comment
+explaining why. Found by the JavaScript-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs
+`stateful-regex`), built in `#j03vwm6`.
 
 ## Reconciling with the research count
 
-Research counted **8 raw, 1 non-loop**: 7 were the `.exec()` loop in `MediumConversationSource.ts`, which
-this rule does not report by construction, and the 1 is `AhraOsWisdom.ts:2437`. cohere counts **1**, the
-same site. The task believed it fixed; it is still live at HEAD on 2026-10-03. A text probe over every
+Research counted **8 raw, 1 non-loop**: 7 were one file's `.exec()` loop over an HTML document, which
+this rule does not report by construction, and the 1 is the guard above. cohere counts **1**, the same
+site. The task believed it fixed; it is still live at HEAD on 2026-10-03. A text probe over every
 `.ts`/`.tsx` in ahra for `<name>.test(` on a binding declared with a `g` regex found that one site and no
 other.
 
@@ -48,10 +47,10 @@ to exempt a binding with any `lastIndex = 0` write, and the one ahra finding goe
 
 ## Verification
 
-- Fixtures from the real site: the comp-leak guard as commit `6a4b7896` added it, with the hand reset
-  (fires) and without it (fires), and fixed with a separate non-global regex for the `.test()` (silent).
-  8 firing shapes, 14 silent shapes, including `MediumConversationSource`'s `.exec()` loop on a `gi` regex.
+- Fixtures in the guard's shape, written fresh as a library catalog's shelf-mark checker: with the hand
+  reset (fires) and without it (fires), and fixed with a separate non-global regex for the `.test()`
+  (silent). 8 firing shapes, 14 silent shapes, including an `.exec()` loop on a `gi` regex.
 - Mutation check, all killed: no repeat check (a regex made in the same run, inside the loop, or tested
   in a `for...of`'s iterated expression), no loop-condition exemption (`while` and `do` conditions), no
-  positioning exemption (`lastIndex = position`), the zero reset exempting (the AhraOsWisdom fixtures),
+  positioning exemption (`lastIndex = position`), the zero reset exempting (the shelf-mark fixtures),
   sticky-only regexes reported, a `let` accepted, a `for...of`'s iterated expression counted as repeating.

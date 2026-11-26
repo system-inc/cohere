@@ -50,10 +50,10 @@ var (
 //	         async function main() { if(!name) { console.error('usage'); process.exit(1); } }
 //	         main().catch(function(error) { console.error(error); process.exit(1); });
 //	invalid: // a forked worker no file imports
-//	         if(!specFilePath) { console.error('usage'); process.exit(2); }
+//	         if(!tileJobPath) { console.error('usage'); process.exit(2); }
 //	valid:   async function main() { blockStandardStreams(); ... } main().catch(...);
-//	valid:   blockStandardStreams(); if(!specFilePath) { console.error('usage'); process.exit(2); }
-//	valid:   runCommandLineInterface(new AhraCommandLineInterface());
+//	valid:   blockStandardStreams(); if(!tileJobPath) { console.error('usage'); process.exit(2); }
+//	valid:   runCommandLineInterface(new StationCommandLineInterface());
 //	valid:   // a library file other files import, whatever its functions do
 //
 // # Where it came from
@@ -65,12 +65,11 @@ var (
 // each fix is a `process.exitCode` and a `return` placed by hand. Nexus's `source/system/StandardStreams.ts`
 // fixes every exit of a process at once by making stdout and stderr blocking, and
 // `runCommandLineInterface` calls it before any command runs, so the per-exit rule is registered off and
-// the check moves here: to the entry, where the one fix belongs. The real sites were the fifteen
-// entries in the task's `ExitEntries.tsv` that block nothing, among them `ahra facets`
-// (`modules/facets/FacetsCommandLineInterface.ts`, its own `main().catch(...)` with seven exits), the
-// forked `modules/data/DataConversionShardWorker.ts`, Structure's spawned `StructureDoctor.ts`,
-// `StructureAnalyzer.ts` and `StructureLintEngineParity.ts`, and the `main().catch(...)` scripts under
-// `modules/phi/social/scripts/`.
+// the check moves here: to the entry, where the one fix belongs. The sites it was built on were the
+// fifteen entries in the task's census that block nothing, among them a `#!` command running its own
+// `main().catch(...)` with seven exits, a forked worker no file imports, three scripts Structure
+// spawns, and several `main().catch(...)` scripts. The fixtures model their shapes as a weather
+// station's tools.
 //
 // # What makes a file an entry
 //
