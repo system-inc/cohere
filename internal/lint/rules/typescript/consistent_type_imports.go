@@ -609,8 +609,8 @@ func isReferencedOnlyAsType(
 // `design:paramtypes`, `design:type` and `design:returntype`, and a type that names a class is
 // emitted as a reference to that class's value. Rewriting its import to `import type` erases the
 // binding, the metadata silently becomes `Object`, and nothing fails until a framework reads the
-// metadata at run time. Measured on api-phi-health, whose Base GraphQL layer reads it: 1,295
-// findings where ESLint reports none.
+// metadata at run time. Measured on a tree whose schema framework reads it: 1,295 findings where
+// ESLint reports none.
 //
 // typescript-eslint answers this by skipping every file that contains a decorator. This mirrors
 // what the compiler itself keeps instead, `markDecoratorAliasReferenced` and

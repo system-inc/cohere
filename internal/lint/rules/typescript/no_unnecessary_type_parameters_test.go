@@ -1120,8 +1120,8 @@ func TestNoUnnecessaryTypeParametersIndexSignaturesCountTwice(test *testing.T) {
 // with its constraint, makes both conditionals resolve eagerly and destroys the comparison. Neither
 // function type is ever the type of a value, so no cast can hide in it.
 //
-// The first silent row is the real site, verbatim: `nexus/source/types/UnionFromClasses.test.ts:23`
-// in ahra, two findings in ESLint and in cohere before this. The second is upstream's own invalid57,
+// The first silent row is the shape the exemption was built on, written fresh: two findings in ESLint
+// and in cohere before this, one for each `T`. The second is upstream's own invalid57,
 // which typescript-eslint pins as reporting twice; it is the same idiom and moved here from the
 // reporting table.
 //
@@ -1137,8 +1137,8 @@ func TestNoUnnecessaryTypeParametersRecognizesTheExactEqualityIdiom(test *testin
 		source string
 	}{
 		{
-			name:   "UnionFromClasses.test.ts:23",
-			source: "type IsExactlyType<TLeft, TRight> =\n    (<T>() => T extends TLeft ? 1 : 2) extends <T>() => T extends TRight ? 1 : 2 ? true : false;\n",
+			name:   "an identical-type alias comparing two deferred conditionals",
+			source: "type IsIdenticalType<TExpected, TActual> =\n    (<T>() => T extends TExpected ? 1 : 2) extends <T>() => T extends TActual ? 1 : 2 ? true : false;\n",
 		},
 		{name: "upstream invalid57, the same idiom", source: `
 type Compute<A> = A extends Function ? A : { [K in keyof A]: Compute<A[K]> };
@@ -1220,21 +1220,22 @@ type Equal<X, Y> =
 
 // TestNoUnnecessaryTypeParametersTypeWitnesses pins the type-witness principle (isTypeWitnessParameter):
 // a function with no value parameters whose type parameter appears only in its return type cannot be
-// a hidden cast, because there is nothing to cast from. Kirk's ruling of 2026-10-01.
+// a hidden cast, because there is nothing to cast from. The maintainer's ruling of 2026-10-01.
 //
-// typescript-eslint reports every silent row. The first is ahra's own site; the rest are upstream's
-// invalid cases of exactly this shape, moved here verbatim from the invalid table (fourteen of its 66),
+// typescript-eslint reports every silent row. The first is the shape the ruling was made on, a
+// parameterless witness that returns null; the rest are upstream's invalid cases of exactly this
+// shape, moved here unchanged from the invalid table (fourteen of its 66),
 // so the corpus still holds them and closing the divergence makes this test fail rather than
 // silently changing a count. `declare function get<T>(): T` (invalid24) is upstream's canonical
-// return-only generic, and it is silent here by the same principle as `typeOnly`: syntax cannot tell
+// return-only generic, and it is silent here by the same principle as `shapeOf`: syntax cannot tell
 // the two apart, which is why the ruling is a principle rather than a name.
 func TestNoUnnecessaryTypeParametersTypeWitnesses(test *testing.T) {
 	test.Parallel()
 
 	silent := []noUnnecessaryTypeParametersCase{
 		{
-			name:   "ObjectTypes.ts:93, typeOnly",
-			source: "export function typeOnly<Shape>(): Shape {\n    return null as unknown as Shape;\n}\n",
+			name:   "shapeOf, a parameterless witness returning null",
+			source: "export function shapeOf<Shape>(): Shape {\n    return null as unknown as Shape;\n}\n",
 		},
 		{name: "invalid3", source: `const f1 = <T,>(): T => {};`},
 		{name: "invalid10", source: `
@@ -1242,18 +1243,18 @@ declare class C {
   prop: <P>() => P;
 }
       `},
-		// A witness body hands back nothing, however it spells it (Kirk's ruling of 2026-10-02).
+		// A witness body hands back nothing, however it spells it (the maintainer's ruling of 2026-10-02).
 		{
-			name:   "typeOnly returning undefined",
-			source: "export function typeOnly<Shape>(): Shape {\n    return undefined as unknown as Shape;\n}\n",
+			name:   "shapeOf returning undefined",
+			source: "export function shapeOf<Shape>(): Shape {\n    return undefined as unknown as Shape;\n}\n",
 		},
 		{
-			name:   "typeOnly returning void 0 through a non-null assertion",
-			source: "export function typeOnly<Shape>(): Shape {\n    return (void 0)!;\n}\n",
+			name:   "shapeOf returning void 0 through a non-null assertion",
+			source: "export function shapeOf<Shape>(): Shape {\n    return (void 0)!;\n}\n",
 		},
 		{
 			name:   "an arrow whose expression body is null",
-			source: "export const typeOnly = <Shape,>(): Shape => null as unknown as Shape;\n",
+			source: "export const shapeOf = <Shape,>(): Shape => null as unknown as Shape;\n",
 		},
 		{
 			name:   "a body that only throws",
@@ -1261,7 +1262,7 @@ declare class C {
 		},
 		{
 			name:   "a nested function's value return is not the witness's",
-			source: "export function typeOnly<Shape>(): Shape {\n    const unused = () => 1;\n    unused();\n    return null as unknown as Shape;\n}\n",
+			source: "export function shapeOf<Shape>(): Shape {\n    const unused = () => 1;\n    unused();\n    return null as unknown as Shape;\n}\n",
 		},
 		{name: "invalid24", source: `declare function get<T>(): T;`},
 		{name: "invalid25", source: `declare function get<T extends object>(): T;`},
@@ -1308,8 +1309,8 @@ declare function f<T extends (A extends B ? C : D)>(): T | null;
 			ids:    []string{"sole"},
 		},
 		{
-			name:   "typeOnly with a parameter",
-			source: "export function typeOnly<Shape>(seed: unknown): Shape {\n    return seed as Shape;\n}\n",
+			name:   "shapeOf with a parameter",
+			source: "export function shapeOf<Shape>(seed: unknown): Shape {\n    return seed as Shape;\n}\n",
 			ids:    []string{"sole"},
 		},
 		{
@@ -1334,20 +1335,21 @@ declare function f<T extends (A extends B ? C : D)>(): T | null;
 			ids:    []string{"sole"},
 		},
 		// A method's receiver is something to cast from, as a this parameter is (#gtgw3av). The three are
-		// api-phi-health's WorkerQueueProcessor.ts:67, OrmTrackingEntity.ts:70 and IntegrationTestEnvironment.ts:68.
+		// the shapes a parity sweep found: a field handed back as the type parameter, the receiver cloned
+		// as it, and a field widened by it.
 		{
 			name:   "a method returning a field as its type parameter",
-			source: "export class Processor {\n    private message: unknown;\n    getMessage<MessageType = unknown>(): MessageType {\n        return this.message as MessageType;\n    }\n}\n",
+			source: "export class Courier {\n    private parcel: unknown;\n    nextParcel<ParcelType = unknown>(): ParcelType {\n        return this.parcel as ParcelType;\n    }\n}\n",
 			ids:    []string{"sole"},
 		},
 		{
 			name:   "a method cloning its receiver as its type parameter",
-			source: "export class Entity {\n    clone<T extends this>(): T {\n        return Object.create(this) as T;\n    }\n}\n",
+			source: "export class Shelf {\n    duplicate<T extends this>(): T {\n        return Object.create(this) as T;\n    }\n}\n",
 			ids:    []string{"sole"},
 		},
 		{
 			name:   "a method widening a field with its type parameter",
-			source: "interface Base { a: string }\nexport class Environment {\n    private variables: Base = { a: '' };\n    getEnvironmentVariables<T>(): Base & T {\n        return this.variables as Base & T;\n    }\n}\n",
+			source: "interface StationDefaults { unit: string }\nexport class WeatherStation {\n    private settings: StationDefaults = { unit: '' };\n    readSettings<T>(): StationDefaults & T {\n        return this.settings as StationDefaults & T;\n    }\n}\n",
 			ids:    []string{"sole"},
 		},
 		{
@@ -1369,11 +1371,11 @@ declare function f<T extends (A extends B ? C : D)>(): T | null;
 			ids:    []string{"sole"},
 		},
 		// A body that returns a real value cast to the caller's type is a cast from the world, not a
-		// witness (Kirk's ruling of 2026-10-02). The first row is api-phi-health's
-		// OrmDrizzleConfiguration.ts:38, ormDrizzleCredentialsFromEnvironment, which ESLint reports.
+		// witness (the maintainer's ruling of 2026-10-02). The first row is the shape that ruling was
+		// made on, a parameterless reader that parses an environment variable, which ESLint reports.
 		{
 			name:   "a free function returning what it reads from the environment",
-			source: "declare const process: { env: Record<string, string | undefined> };\nexport function credentialsFromEnvironment<CredentialsType>(): CredentialsType {\n    return JSON.parse(process.env.CREDENTIALS ?? '{}') as CredentialsType;\n}\n",
+			source: "declare const process: { env: Record<string, string | undefined> };\nexport function forecastFromEnvironment<ForecastType>(): ForecastType {\n    return JSON.parse(process.env.FORECAST ?? '{}') as ForecastType;\n}\n",
 			ids:    []string{"sole"},
 		},
 		{
@@ -1406,19 +1408,20 @@ declare function f<T extends (A extends B ? C : D)>(): T | null;
 // brand, since the property emits nothing. @system_cohere's ruling of 2026-10-02 (#ye9s2jx).
 //
 // typescript-eslint reports every row, silent and reporting alike (measured on the installed 8.67.0
-// build), so the silent rows are the divergence. The first two are Base's own classes. The reporting
+// build), so the silent rows are the divergence. The first two are the shape the ruling was made on,
+// written fresh: a private brand with a defaulted parameter, and one with a constrained one. The reporting
 // rows are what keep the exemption from being "any class": an ordinary property is a real slot, an
 // ambient class's members carry no `declare` modifier of their own, and a brand that names something
 // else does not cover a parameter used once in a method.
 func TestNoUnnecessaryTypeParametersPhantomBrands(test *testing.T) {
 	test.Parallel()
 
-	const typedBinding = "abstract class TypedBinding {\n  constructor(public readonly name: string) {}\n}\n"
+	const warehouseChannel = "abstract class WarehouseChannel {\n  constructor(public readonly name: string) {}\n}\n"
 	silent := []noUnnecessaryTypeParametersCase{
-		{name: "WorkerQueueBinding.ts", source: typedBinding +
-			"export class WorkerQueueBinding<MessageType = unknown> extends TypedBinding {\n  declare private readonly __workerQueue: MessageType;\n}\n"},
-		{name: "RpcClientBinding.ts", source: typedBinding +
-			"export class RpcClientBinding<RpcInterface extends object = object> extends TypedBinding {\n  declare private readonly __rpcClient: RpcInterface;\n}\n"},
+		{name: "a private brand with a defaulted parameter", source: warehouseChannel +
+			"export class ShipmentChannel<ParcelType = unknown> extends WarehouseChannel {\n  declare private readonly __shipment: ParcelType;\n}\n"},
+		{name: "a private brand with a constrained parameter", source: warehouseChannel +
+			"export class StockQueryChannel<QueryInterface extends object = object> extends WarehouseChannel {\n  declare private readonly __stockQuery: QueryInterface;\n}\n"},
 		{name: "a public brand", source: "export class PublicBrand<M> {\n  declare readonly brand: M;\n}\n"},
 		{
 			name:   "a brand under a union",
@@ -1480,11 +1483,11 @@ func TestNoUnnecessaryTypeParametersPhantomBrands(test *testing.T) {
 //
 // `Extract<ComponentType, { type: Kind }>` distributes over the union, and each constituent's
 // conditional carries the same `{ type: Kind }` object. Upstream walks that object's properties once,
-// so `Kind` counts once and the function reports: Structure's `surveyFieldRendererFor` at ea00a681,
-// which ESLint reported and cohere did not. The site is fixed in Structure 3146950 by narrowing the
-// map to `Pick<RenderersType, Kind>`, so this fixture is the only place the shape still lives.
-// Both replayed through the installed typescript-eslint 8.67.0: the first reports `sole` at 7:29,
-// the second is silent.
+// so `Kind` counts once and the function reports. The shape here is a weather station's display
+// lookup, which ESLint reported and cohere did not before this. Narrowing the map to
+// `Pick<DisplaysType, Kind>` uses `Kind` a second time, which is the silent half. The shape was
+// replayed through the installed typescript-eslint 8.67.0: the first reports `sole` on the type
+// parameter `Kind` (7:28 in this text), the second is silent.
 func TestNoUnnecessaryTypeParametersCountsAnObjectTypesPropertiesOnce(test *testing.T) {
 	test.Parallel()
 
@@ -1492,22 +1495,22 @@ func TestNoUnnecessaryTypeParametersCountsAnObjectTypesPropertiesOnce(test *test
 		test,
 		NoUnnecessaryTypeParameters,
 		noUnnecessaryTypeParametersFile,
-		`interface ShortAnswerInterface { type: 'ShortAnswer'; placeholder: string }
-interface RatingInterface { type: 'Rating'; maximum: number }
-type ComponentType = ShortAnswerInterface | RatingInterface;
-type RendererType<Kind extends ComponentType['type']> = (component: Extract<ComponentType, { type: Kind }>) => string;
-type RenderersType = { [Kind in ComponentType['type']]?: RendererType<Kind> };
+		`interface ThermometerInterface { type: 'Thermometer'; unit: string }
+interface BarometerInterface { type: 'Barometer'; maximum: number }
+type SensorType = ThermometerInterface | BarometerInterface;
+type DisplayType<Kind extends SensorType['type']> = (sensor: Extract<SensorType, { type: Kind }>) => string;
+type DisplaysType = { [Kind in SensorType['type']]?: DisplayType<Kind> };
 
-export function rendererFor<Kind extends ComponentType['type']>(
-    renderers: RenderersType,
-    component: Extract<ComponentType, { type: Kind }>,
+export function displayFor<Kind extends SensorType['type']>(
+    displays: DisplaysType,
+    sensor: Extract<SensorType, { type: Kind }>,
 ): (() => string) | undefined {
-    const renderer = renderers[component.type];
-    if(!renderer) {
+    const display = displays[sensor.type];
+    if(!display) {
         return undefined;
     }
     return function() {
-        return renderer(component);
+        return display(sensor);
     };
 }
 `,
@@ -1524,22 +1527,22 @@ export function rendererFor<Kind extends ComponentType['type']>(
 		test,
 		NoUnnecessaryTypeParameters,
 		noUnnecessaryTypeParametersFile,
-		`interface ShortAnswerInterface { type: 'ShortAnswer'; placeholder: string }
-interface RatingInterface { type: 'Rating'; maximum: number }
-type ComponentType = ShortAnswerInterface | RatingInterface;
-type RendererType<Kind extends ComponentType['type']> = (component: Extract<ComponentType, { type: Kind }>) => string;
-type RenderersType = { [Kind in ComponentType['type']]?: RendererType<Kind> };
+		`interface ThermometerInterface { type: 'Thermometer'; unit: string }
+interface BarometerInterface { type: 'Barometer'; maximum: number }
+type SensorType = ThermometerInterface | BarometerInterface;
+type DisplayType<Kind extends SensorType['type']> = (sensor: Extract<SensorType, { type: Kind }>) => string;
+type DisplaysType = { [Kind in SensorType['type']]?: DisplayType<Kind> };
 
-export function rendererFor<Kind extends ComponentType['type']>(
-    renderers: Pick<RenderersType, Kind>,
-    component: Extract<ComponentType, { type: Kind }>,
+export function displayFor<Kind extends SensorType['type']>(
+    displays: Pick<DisplaysType, Kind>,
+    sensor: Extract<SensorType, { type: Kind }>,
 ): (() => string) | undefined {
-    const renderer = renderers[component.type];
-    if(!renderer) {
+    const display = displays[sensor.type];
+    if(!display) {
         return undefined;
     }
     return function() {
-        return renderer(component);
+        return display(sensor);
     };
 }
 `,
