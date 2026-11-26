@@ -32,11 +32,10 @@ declined shapes, each owned by another rule or a missed finding by design.
 
 ## Where it came from
 
-Four state writes in ahra, each a bare `writeJsonFile(...)` in a function returning `void`:
-`modules/meta/MetaPollingApi.ts:41`, `modules/google/youtube/YouTubeSafety.ts:57`,
-`modules/pensieve/PensieveWindows.ts:43`, `modules/pensieve/PensieveWeeklies.ts:99`. Found by the
-cross-language pass of the new-rules sweep (`#tevhg3f`, after rustc's `unused_must_use` and go vet's
-`unusedresult`), built as `#1vf0qwd`.
+Four state writes in ahra, each a bare `writeJsonFile(...)` in a function returning `void`: a poller's
+cursor, a ledger backing a safety limit, and two pieces of progress state. Found by the cross-language
+pass of the new-rules sweep (`#tevhg3f`, after rustc's `unused_must_use` and go vet's `unusedresult`),
+built as `#1vf0qwd`.
 
 ## Reconciling with the research count
 
@@ -46,29 +45,23 @@ keyed the way research was (any constituent with an `outcome` member) reproduces
 on today's tree, so the gap is the scope and nothing else: the other 11 discard outcome types ahra declares
 itself, which this rule does not recognize by design.
 
-| Site                                                                                                                                                 | Type, declared in ahra               |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `modules/os/wisdom/AhraOsWisdom.ts:4210` (`withdrawVerdict`)                                                                                         | `WithdrawVerdictOutcomeInterface`    |
-| `modules/os/wisdom/AhraOsWisdomApi.ts:1054` (`flagTaskAsIntent`)                                                                                     | `FlagTaskIntentOutcomeType`          |
-| `modules/os/lifecycle/AhraOsWake.ts:826` (`await wakePosition`)                                                                                      | `WakeOutcomeInterface`               |
-| `modules/os/minds/runtime/MindRuntimeSupervisor.ts:980`                                                                                              | `DeliverAndWakeResultInterface`      |
-| `app/(os-layout)/os/wisdom/_components/` x4 (`WisdomAcceptStrikeControls.tsx:41`, `:59`, `WisdomDecisionCard.tsx:68`, `WisdomFailedControls.tsx:38`) | `WisdomCompletionResponseInterface`  |
-| `app/(os-layout)/_components/detail/TaskDetailActions.tsx:139`, `:152`, `os/wisdom/_components/WisdomHome.tsx:297`                                   | anonymous unions with `outcome` arms |
+They fall in three groups: four interface or alias outcome types declared in ahra's own modules, one
+named response union in four UI components, and anonymous unions with `outcome` arms in three more.
 
 These are likely real too; a project naming its own outcome types to this rule is the follow-up, not a
 widening of the type test.
 
 ## Verification
 
-- Fixtures from the four real sites, before (one finding each, on the bare write) and after (the outcome
-  kept and its `Unwritable` arm handled, silent). 12 more firing shapes, one per Nexus type plus the
-  wrapper, async, method, optional-call, extended-union, loop and module-level forms; 10 silent shapes;
-  and a lookalike `JsonFileWriteOutcomeType` declared outside Nexus that must stay silent beside a Nexus
-  write that fires.
+- Fixtures modeled on the four sites, written as a weather station's saves, before (one finding each, on
+  the bare write) and after (the outcome kept and its `Unwritable` arm handled, silent). 12 more firing
+  shapes, one per Nexus type plus the wrapper, async, method, optional-call, extended-union, loop and
+  module-level forms; 10 silent shapes; and a lookalike `JsonFileWriteOutcomeType` declared outside
+  Nexus that must stay silent beside a Nexus write that fires.
 - Mutation check, each mutant a copy through `go test -overlay -count=1`, each killed: accepting any
   alias (same name and shape declared here; the lookalike), dropping the declaring-file test (the same
   two), accepting a value carrying any arm instead of every arm (narrowed to the success arm), not
-  awaiting the `await` operand (async wrapper), not splitting a union (all four real sites, the async
+  awaiting the `await` operand (async wrapper), not splitting a union (all four station saves, the async
   wrapper, the lookalike). The top-level-alias guard has no fixture reaching it; it stays because a
   nested alias of the same name in a Nexus file is not one this list has read.
 - `gofmt -l` and `go vet` clean through the overlay.

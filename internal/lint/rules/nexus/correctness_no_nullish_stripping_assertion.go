@@ -29,24 +29,24 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 // from a value's type and also changes the rest of it, which is the non-null assertion the house
 // bans, written as a cast.
 //
-//	invalid: const days = parseInt(options.days as string, 10);   // string | boolean | Pending | undefined
+//	invalid: const hours = parseInt(options.hours as string, 10);  // string | boolean | Deferred | undefined
 //	invalid: const element = event.target as HTMLElement;          // EventTarget | null
 //	invalid: const state = cache.get(key) as 'Ready' | 'Stale';    // string | undefined
-//	valid:   const days = numberFlag(options, 'days', 7);
+//	valid:   const hours = numberFlag(options, 'hours', 24);
 //	valid:   const name = maybe as string;                        // the pure removal, the style rule's
 //	valid:   const state = maybe as 'Ready' | undefined;
-//	valid:   const cents = row.value_cents as number;              // unknown, no nullish constituent
-//	valid:   if(options.start) { use(options.start as string); }   // narrowed, the undefined is gone
+//	valid:   const rainfall = row.rainfall as number;              // unknown, no nullish constituent
+//	valid:   if(options.from) { use(options.from as string); }     // narrowed, the undefined is gone
 //
 // # Where it came from
 //
 // The cross-language pass of the new-rules sweep (`#tevhg3f`, after rust clippy's `unwrap_used` and
 // Kotlin's `!!`), built as task `#c3afxe9`. ahra bans `!` at error through
 // `@typescript-eslint/no-non-null-assertion`, and `x as T` where `x` is `T | undefined` makes the same
-// unchecked claim through the other door. The cited site is `modules/google/analytics/AnalyticsApi.ts:175`,
-// `parseInt(options.days as string, 10)`, where the flag's type is `string | boolean |
-// PendingCommandArgumentFlagValueType | undefined`: the cast silences a bare `--days` (a boolean) and
-// a deferred value (an object) along with the missing one, and each reaches `parseInt` as NaN.
+// unchecked claim through the other door. The cited site read a report command's day-count flag with
+// `parseInt(flag as string, 10)`, where a flag's type is a string, a boolean, a deferred-value object
+// or `undefined`: the cast silences a bare flag (a boolean) and a deferred value (an object) along
+// with the missing one, and each reaches `parseInt` as NaN.
 //
 // # The partition with `@typescript-eslint/non-nullable-type-assertion-style`
 //
@@ -66,7 +66,7 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 //
 // # A fallback right after the assertion does not excuse it
 //
-// `(flags.size as OpenAiImageSizeType) || 'auto'` and `(properties.variant as ButtonVariantType) ?? 'A'`
+// `(flags.size as PosterSizeType) || 'auto'` and `(properties.binding as BindingType) ?? 'Cloth'`
 // report, though the missing value is caught on the next token. That is the same contract the house
 // already enforces for `!`: `maybe! ?? fallback` is an error under
 // `no-non-null-asserted-nullish-coalescing`. The assertion makes the fallback look unreachable to the
@@ -82,17 +82,16 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 //
 //   - **`any`, `unknown` on either side decline.** Asserting from `unknown` is a parse at a boundary,
 //     `no-unsafe-type-assertion`'s concern; asserting to either keeps the absence representable.
-//     `row.value_cents as number` on a `Record<string, unknown>` row is therefore silent. The research's
-//     cited site, `row.value_cents === null ? null : (row.value_cents as number)`
-//     (`FinanceSqliteDatabase.ts:5390`), reports all the same, and correctly: ruling out `null` narrows
-//     `unknown` to `{} | undefined`, so the assertion removes the `undefined` the check left in.
-//   - **An all-nullish original declines.** `null as ResponseType` (LinkedInClient's 204 branch) and
-//     `undefined as never` manufacture a placeholder rather than strip a value, and neither has a present
-//     case to lie about.
+//     `row.rainfall as number` on a `Record<string, unknown>` row is therefore silent. A column read
+//     the research cited, `row.rainfall === null ? null : (row.rainfall as number)` in its shape,
+//     reports all the same, and correctly: ruling out `null` narrows `unknown` to `{} | undefined`, so
+//     the assertion removes the `undefined` the check left in.
+//   - **An all-nullish original declines.** `null as ResponseType` (a client's branch for a response
+//     with no body) and `undefined as never` manufacture a placeholder rather than strip a value, and
+//     neither has a present case to lie about.
 //   - **`as never` declines.** It erases the whole type to get past an assignment, the escape hatch
 //     `as any` is, and says nothing about presence in particular. `no-unsafe-type-assertion` owns it.
-//     ahra's three (`FinancePositionCommandLineInterface.ts:487`, `:648`, `GoogleAdsKeywordApi.ts:282`)
-//     are left to that rule.
+//     ahra's three are left to that rule.
 //   - **`void` is not counted, on either side.** A `void` constituent says the result is to be ignored,
 //     not that it is absent, and `fn() as Promise<void>` over `void | Promise<void>` is a different
 //     question. On the asserted side `void` is treated as possibly nullish, so an assertion to it declines.
