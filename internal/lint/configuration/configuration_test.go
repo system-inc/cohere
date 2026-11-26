@@ -11,7 +11,7 @@ import (
 // TestTheThreeHundredThirtySixCase is the finding that produced this package.
 //
 // `consistency-require-type-suffix` fired 336 times across
-// `libraries/structure/source/api/graphql/generated/`, which the gate cohere replaces correctly
+// `packages/catalog/source/api/graphql/generated/`, which the gate cohere replaces correctly
 // stays silent on. If this test ever passes in the wrong direction, those 336 come back.
 func TestTheThreeHundredThirtySixCase(test *testing.T) {
 	test.Parallel()
@@ -27,14 +27,14 @@ func TestTheThreeHundredThirtySixCase(test *testing.T) {
 		}},
 	}
 
-	generated := configuration.Resolve("libraries/structure/source/api/graphql/generated/GraphQlOperations.ts")
+	generated := configuration.Resolve("packages/catalog/source/api/graphql/generated/GraphQlOperations.ts")
 	if generated.Enabled("consistency-require-type-suffix") {
 		test.Fatal("the rule is still enabled inside generated/, which is the 336 findings")
 	}
 
 	// The other half, and the one a too-broad override would break silently: the rule must still run
 	// everywhere else. An override that disabled it globally would pass the assertion above.
-	authored := configuration.Resolve("libraries/structure/source/components/buttons/Button.tsx")
+	authored := configuration.Resolve("packages/catalog/source/components/buttons/Button.tsx")
 	if !authored.Enabled("consistency-require-type-suffix") {
 		test.Fatal("the override leaked outside generated/, disabling the rule on authored code")
 	}
@@ -59,9 +59,9 @@ func TestDoubleStarCrossesDirectoriesAndStarDoesNot(test *testing.T) {
 		{"**/generated/**/*.ts", "a/b/File.ts", false},
 		{"**/generated/**/*.ts", "a/generated/c/File.tsx", false},
 
-		{"modules/*", "modules/finance", true},
-		{"modules/*", "modules/finance/Deep.ts", false},
-		{"modules/**", "modules/finance/Deep.ts", true},
+		{"modules/*", "modules/inventory", true},
+		{"modules/*", "modules/inventory/Deep.ts", false},
+		{"modules/**", "modules/inventory/Deep.ts", true},
 		{"modules/**", "modules", true},
 
 		{"*.ts", "File.ts", true},
@@ -102,44 +102,46 @@ func TestBraceExpansion(test *testing.T) {
 	}
 }
 
-// TestEveryLivePatternBehaves runs the actual patterns from .oxlintrc.json.
+// TestEveryIgnorePatternBehaves runs an ignore list built from the shapes a project's list carries: a
+// top-level folder with a `**` suffix, a dot directory at any depth, a nested worktree directory, a data
+// directory and a file-suffix glob.
 //
-// Hand-written patterns in a test can drift from the config they claim to model. These are the real
-// strings.
-func TestEveryLivePatternBehaves(test *testing.T) {
+// Each shape fails differently when the matcher is wrong, so one of each is here rather than the one a
+// reader thinks of first.
+func TestEveryIgnorePatternBehaves(test *testing.T) {
 	test.Parallel()
 	ignore := []string{
-		"code-quality/fixtures/**", "node_modules/**", "public/**", "**/.next/**",
-		"**/.open-next/**", "**/.worker-next/**", "**/.wrangler/**", "**/build/**",
-		"**/dist/**", "**/*.code.js", ".vscode/**", ".claude/worktrees/**",
-		"data/**", "projects/**",
+		"test-fixtures/planted/**", "node_modules/**", "static/**", "**/.cache/**",
+		"**/.parcel-cache/**", "**/.turbo/**", "**/.serverless/**", "**/out/**",
+		"**/coverage/**", "**/*.bundle.js", ".idea/**", ".editor/worktrees/**",
+		"data/**", "sandbox/**",
 	}
 
 	excluded := []string{
-		"node_modules/react/index.d.ts",
-		"code-quality/fixtures/Violation.ts",
-		"libraries/structure/.next/types/route.ts",
-		"apps/web/dist/bundle.ts",
-		"scripts/Worker.code.js",
-		"data/conversations/log.ts",
-		".claude/worktrees/scratch/File.ts",
+		"node_modules/lodash/index.d.ts",
+		"test-fixtures/planted/Violation.ts",
+		"packages/catalog/.cache/types/route.ts",
+		"apps/kiosk/out/bundle.ts",
+		"scripts/Indexer.bundle.js",
+		"data/snapshots/shelf.ts",
+		".editor/worktrees/scratch/File.ts",
 	}
 	for _, path := range excluded {
 		if !MatchAny(ignore, path) {
-			test.Errorf("%q should be ignored by the live patterns but is not", path)
+			test.Errorf("%q should be ignored by the list but is not", path)
 		}
 	}
 
-	// The half that matters more: real source must not be swept up by an ignore pattern.
+	// The half that matters more: authored source must not be swept up by an ignore pattern.
 	kept := []string{
-		"libraries/structure/source/components/buttons/Button.tsx",
-		"modules/finance/connections/QuickBooksAdapter.ts",
-		"app/(os-layout)/os/wisdom/page.tsx",
-		"libraries/structure/source/utilities/Data.ts",
+		"packages/catalog/source/components/buttons/Button.tsx",
+		"modules/inventory/suppliers/SupplierAdapter.ts",
+		"app/(shop-layout)/shop/aisles/page.tsx",
+		"packages/catalog/source/utilities/Data.ts",
 	}
 	for _, path := range kept {
 		if MatchAny(ignore, path) {
-			test.Errorf("%q is real source and must not be ignored", path)
+			test.Errorf("%q is authored source and must not be ignored", path)
 		}
 	}
 }
@@ -153,15 +155,18 @@ func TestLaterOverridesWin(test *testing.T) {
 		Rules: map[string]RuleSetting{"a-rule": {Severity: SeverityError}},
 		Overrides: []Override{
 			{Files: []string{"modules/**"}, Rules: map[string]RuleSetting{"a-rule": {Severity: SeverityOff}}},
-			{Files: []string{"modules/finance/**"}, Rules: map[string]RuleSetting{"a-rule": {Severity: SeverityError}}},
+			{
+				Files: []string{"modules/inventory/**"},
+				Rules: map[string]RuleSetting{"a-rule": {Severity: SeverityError}},
+			},
 		},
 	}
 
 	if configuration.Resolve("modules/other/File.ts").Enabled("a-rule") {
 		test.Fatal("the first override should have disabled the rule under modules/")
 	}
-	if !configuration.Resolve("modules/finance/File.ts").Enabled("a-rule") {
-		test.Fatal("the later override should have re-enabled the rule under modules/finance/")
+	if !configuration.Resolve("modules/inventory/File.ts").Enabled("a-rule") {
+		test.Fatal("the later override should have re-enabled the rule under modules/inventory/")
 	}
 }
 
@@ -241,7 +246,7 @@ func TestIgnoredFileRunsNoRulesAndSaysWhy(test *testing.T) {
 	}
 }
 
-// TestAnIgnoreNamingTheTypeCheckKeepsItAndAPlainOneDoesNot holds Kirk's ruling (#cxeq6jw): a plain ignore is
+// TestAnIgnoreNamingTheTypeCheckKeepsItAndAPlainOneDoesNot holds the ruling of #cxeq6jw: a plain ignore is
 // never checked at all, an entry with `"check": "types"` keeps the type check for its paths, and where both match
 // a path the explicit one wins, in either order, and is the one named as excluding it.
 func TestAnIgnoreNamingTheTypeCheckKeepsItAndAPlainOneDoesNot(test *testing.T) {
