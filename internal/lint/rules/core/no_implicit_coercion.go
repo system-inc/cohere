@@ -750,9 +750,9 @@ func noImplicitCoercionIsNumeric(node *ast.Node) bool {
 // arm would coerce it to, in which case nothing is coerced and there is nothing to report.
 //
 // This is where cohere is deliberately quieter than upstream, whose `isNumeric` is syntactic (a
-// numeric literal or a call to `Number`, `parseInt` or `parseFloat`). The real sites are
-// `Map.tsx:747/765/784` and `MapDrawing.ts:220` in ahra, `1 * zoom` with `zoom: number`, where ESLint
-// reports and recommends `Number(zoom)`, which converts nothing. The string arms (`"" + s`, `s + ""`,
+// numeric literal or a call to `Number`, `parseInt` or `parseFloat`). The shape that started this is
+// `1 * scale` with `scale: number`, where ESLint reports and recommends `Number(scale)`, which converts
+// nothing. The string arms (`"" + s`, `s + ""`,
 // `s += ""`) and the boolean arm (`!!b`) ask the same question with string-like and boolean-like
 // flags (#vsy2eym): `String(s)` on a string and `Boolean(b)` on a boolean convert nothing either.
 //

@@ -350,11 +350,11 @@ func noUselessReturnEnclosingTryBlock(node *ast.Node, root *ast.Node) *ast.Node 
 // and from every `get` accessor whatever its type (TS2378). Upstream is not type-aware and reports
 // it anyway; its fixer then breaks the build.
 //
-// Found on api-phi-health's `GoogleAdsEnhancedConversionsService.ts`, a method declared
-// `DictionaryType<unknown> | undefined` whose body was `return;`. Every row below was compiled after
-// deleting the return rather than predicted:
+// Found on a method declared as a record alias joined with `undefined`, `ReadingsType<unknown> |
+// undefined`, whose body was `return;`. Every row below was compiled after deleting the return rather
+// than predicted:
 //
-//	DictionaryType<unknown> | undefined   TS2355     unknown                TS2355
+//	ReadingsType<unknown> | undefined     TS2355     unknown                TS2355
 //	Promise<string | undefined>, async    TS2355     get g(): string | ...  TS2378
 //	undefined, void, Promise<void>, any   compiles   unannotated            compiles
 //	Nothing | string, Nothing = void      compiles   another return remains compiles

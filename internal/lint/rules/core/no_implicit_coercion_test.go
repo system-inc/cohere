@@ -872,15 +872,15 @@ func TestDecodeNoImplicitCoercionOptions(test *testing.T) {
 // TestNoImplicitCoercionIsSilentWhenNothingIsCoerced is where cohere is deliberately quieter than
 // ESLint.
 //
-// Upstream is type-blind, so `1 * zoom` reports and recommends `Number(zoom)` even when `zoom` is
+// Upstream is type-blind, so `1 * scale` reports and recommends `Number(scale)` even when `scale` is
 // already a `number`. Nothing is coerced there, and the advice is wrong. cohere asks the checker and
 // stays silent on the four number arms (`+x`, `-(-x)`, `1 * x`, `x - 0`) when every constituent of the
 // operand's type is already a number, and on `-(-x)` when it is a bigint, the one number arm that is an
 // identity on a bigint rather than a TypeError.
 //
-// The first two silent rows are the real sites in ahra, four findings in ESLint:
-// `libraries/structure/source/components/maps/Map.tsx:747/765/784` (`context.lineWidth = 1 * zoom`)
-// and `MapDrawing.ts:220` (`const dotRadius = 1.0 * zoom`), with `zoom: number`.
+// The first two silent rows are the two shapes that started this, four findings in ESLint when it was
+// built: one times a number assigned to a property, and one-point-zero times a number in a
+// declaration, with the factor typed `number` in both.
 //
 // The reporting rows keep the proof tight: a string, `number | undefined`, `any`, `unknown`, and a
 // bigint under `+`, `* 1` and `- 0` (each a compile error and a runtime TypeError, so still not
@@ -888,8 +888,8 @@ func TestDecodeNoImplicitCoercionOptions(test *testing.T) {
 func TestNoImplicitCoercionIsSilentWhenNothingIsCoerced(test *testing.T) {
 	test.Parallel()
 
-	const declarations = "declare const zoom: number;\n" +
-		"declare const context: { lineWidth: number };\n" +
+	const declarations = "declare const scale: number;\n" +
+		"declare const gauge: { needleWidth: number };\n" +
 		"declare const level: 1 | 2 | 3;\n" +
 		"declare const branded: number & { readonly unit: 'pixels' };\n" +
 		"declare const big: bigint;\n" +
@@ -910,12 +910,12 @@ func TestNoImplicitCoercionIsSilentWhenNothingIsCoerced(test *testing.T) {
 		sourceText string
 		wantIds    []string
 	}{
-		{name: "Map.tsx:747, one times a number", sourceText: "context.lineWidth = 1 * zoom;"},
-		{name: "MapDrawing.ts:220, one-point-zero times a number", sourceText: "const dotRadius = 1.0 * zoom;"},
-		{name: "a number times one", sourceText: "const n = zoom * 1;"},
-		{name: "unary plus on a number", sourceText: "const n = +zoom;"},
-		{name: "double negation on a number", sourceText: "const n = -(-zoom);"},
-		{name: "a number minus zero", sourceText: "const n = zoom - 0;"},
+		{name: "one times a number, assigned to a property", sourceText: "gauge.needleWidth = 1 * scale;"},
+		{name: "one-point-zero times a number", sourceText: "const tickLength = 1.0 * scale;"},
+		{name: "a number times one", sourceText: "const n = scale * 1;"},
+		{name: "unary plus on a number", sourceText: "const n = +scale;"},
+		{name: "double negation on a number", sourceText: "const n = -(-scale);"},
+		{name: "a number minus zero", sourceText: "const n = scale - 0;"},
 		{name: "a union of number literals", sourceText: "const n = 1 * level;"},
 		{name: "a branded number", sourceText: "const n = +branded;"},
 		{name: "a numeric enum", sourceText: "const n = 1 * size;"},
@@ -961,12 +961,12 @@ func TestNoImplicitCoercionIsSilentWhenNothingIsCoerced(test *testing.T) {
 		},
 		{
 			name:       "an empty string plus a number",
-			sourceText: "const s = '' + zoom;",
+			sourceText: "const s = '' + scale;",
 			wantIds:    []string{"implicitCoercion"},
 		},
 		{
 			name:       "a number plus-equals an empty string",
-			sourceText: "let n: number | string = zoom;\nn += '';",
+			sourceText: "let n: number | string = scale;\nn += '';",
 			wantIds:    []string{"implicitCoercion"},
 		},
 		{name: "an empty string plus any", sourceText: "const s = '' + loose;", wantIds: []string{"implicitCoercion"}},
