@@ -496,13 +496,13 @@ func TestNoUnmodifiedLoopConditionModifierReachedThroughACall(test *testing.T) {
 // referenced from the loop. It cannot see the most common modern cancellation shape: a flag set by a
 // signal handler or an abort callback while the loop is suspended at an `await`. A suspended loop
 // hands the thread to whatever else is queued, so a write in another function activation, registered
-// before the loop could finish, can change the condition between iterations. ESLint reports all three
-// such loops in ahra, and all three are false.
+// before the loop could finish, can change the condition between iterations. ESLint reported three
+// such loops when the exemption was built (#cn8sthd), and all three were false.
 //
-// The first three silent rows are those sites, cut to the lines that decide them:
-// `modules/tasks/TasksWatchCommandLineInterface.ts:305` (a hoisted `SIGINT` handler),
-// `modules/os/sensation/AhraOsMonitors.ts:548` (an `abort` closure in the enclosing function of an async
-// IIFE), and `modules/os/boot-screens/RainbowMatrix.ts:689` (`teardown`, reached through `onSignal`).
+// The first three silent rows are those three shapes, written fresh and cut to the lines that decide
+// them: a flag set by a hoisted `SIGINT` handler, a flag set by a `cancel` method on an object the
+// enclosing function hands out before an async IIFE runs the loop, and a flag set by a helper the loop
+// reaches only through the registered handler.
 //
 // The reporting rows are the controls that keep the loop detector alive: an awaiting loop with no
 // writer at all, the same handler beside a loop that never suspends, an `await` that belongs to a
@@ -521,55 +521,55 @@ func TestNoUnmodifiedLoopConditionSeesAWriterThatRunsWhileTheLoopIsSuspended(tes
 		source string
 		fires  bool
 	}{
-		{"TasksWatchCommandLineInterface.ts:305, a hoisted signal handler", `
-async function watch() {
-    let stopping = false;
-    function handleShutdown(): void {
-        if(stopping) return;
-        stopping = true;
+		{"a hoisted signal handler", `
+async function sampleWeather() {
+    let halting = false;
+    function handleInterrupt(): void {
+        if(halting) return;
+        halting = true;
     }
-    process.on('SIGINT', handleShutdown);
-    while(!stopping) {
+    process.on('SIGINT', handleInterrupt);
+    while(!halting) {
         await new Promise(function(resolve) {
             setTimeout(resolve, 10);
         });
-        if(stopping) break;
+        if(halting) break;
     }
 }
 `, false},
-		{"AhraOsMonitors.ts:548, an abort closure beside an async IIFE", `
-declare function driveMonitor(row: number): Promise<void>;
-declare function nextRow(row: number): number | null;
-function superviseMonitor(register: (child: { abort(): void }) => void): void {
-    let abortRequested = false;
-    const child = {
-        abort: function() {
-            abortRequested = true;
+		{"a cancel closure beside an async IIFE", `
+declare function printPage(page: number): Promise<void>;
+declare function followingPage(page: number): number | null;
+function startPrintJob(register: (job: { cancel(): void }) => void): void {
+    let cancelRequested = false;
+    const job = {
+        cancel: function() {
+            cancelRequested = true;
         },
     };
-    register(child);
+    register(job);
     (async function() {
-        let currentRow: number | null = 1;
-        while(!abortRequested && currentRow !== null) {
-            await driveMonitor(currentRow);
-            if(abortRequested) break;
-            currentRow = nextRow(currentRow);
+        let currentPage: number | null = 1;
+        while(!cancelRequested && currentPage !== null) {
+            await printPage(currentPage);
+            if(cancelRequested) break;
+            currentPage = followingPage(currentPage);
         }
     })();
 }
 `, false},
-		{"RainbowMatrix.ts:689, teardown reached through a registered handler", `
-async function play() {
-    let stopped = false;
-    function teardown(): void {
-        if(stopped) return;
-        stopped = true;
+		{"a helper reached through a registered handler", `
+async function showSlides() {
+    let finished = false;
+    function closeProjector(): void {
+        if(finished) return;
+        finished = true;
     }
-    function onSignal(): void {
-        teardown();
+    function onInterrupt(): void {
+        closeProjector();
     }
-    process.on('SIGINT', onSignal);
-    while(!stopped) {
+    process.on('SIGINT', onInterrupt);
+    while(!finished) {
         await sleep();
     }
 }
