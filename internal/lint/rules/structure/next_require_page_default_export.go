@@ -138,9 +138,9 @@ type pageDefaultExport struct {
 //	export { NamePage as default } from './NamePage'   a re-export
 //	export { default } from './other/page'             another page's default, re-exported
 //
-// The re-exports were missed, and www-phi-health has 78 page files that shim a Structure page that
-// way, every one reported as having no default export. A type-only specifier carries no value, so
-// Next finds no page in it and neither does this.
+// The re-exports were missed, and one tree it was measured on had 78 page files that re-export a
+// page from a shared package that way, every one reported as having no default export. A type-only
+// specifier carries no value, so Next finds no page in it and neither does this.
 //
 // Only a binding declared in this file is held to the inline and suffix conventions. A re-export
 // or an imported binding has its declaration in another module, so there is no declaration here to
