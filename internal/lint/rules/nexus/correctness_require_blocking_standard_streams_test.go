@@ -16,7 +16,7 @@ const (
 	correctnessRequireBlockingStandardStreamsPreludeFile     = "/repository/types/prelude.d.ts"
 
 	// correctnessRequireBlockingStandardStreamsSubject is where every case's entry sits, two levels
-	// below the root as ahra's modules do, so its imports read `../../libraries/nexus/...`.
+	// below the root beside a vendored Nexus, so its imports read `../../libraries/nexus/...`.
 	correctnessRequireBlockingStandardStreamsSubject = "/repository/modules/subject/Subject.ts"
 
 	correctnessRequireBlockingStandardStreamsImportBlock = "import { blockStandardStreams } from '../../libraries/nexus/source/system/StandardStreams';"
@@ -31,8 +31,9 @@ var correctnessRequireBlockingStandardStreamsNexus = correctnessNoProcessExitAft
 	"}",
 )
 
-// correctnessRequireBlockingStandardStreamsCommandLine is Nexus's `runCommandLineInterface` as it
-// stands in ahra on 2026-10-03: it blocks, then runs the command with a last-resort exit.
+// correctnessRequireBlockingStandardStreamsCommandLine stands in for Nexus's `runCommandLineInterface`,
+// the hand-off the rule's documentation names: it blocks, then runs the command with a last-resort
+// exit.
 var correctnessRequireBlockingStandardStreamsCommandLine = correctnessNoProcessExitAfterOutputLines(
 	"import { blockStandardStreams } from '../system/StandardStreams';",
 	"export abstract class CommandLineInterface {",
@@ -40,8 +41,8 @@ var correctnessRequireBlockingStandardStreamsCommandLine = correctnessNoProcessE
 	"}",
 	"export function runCommandLineInterface(commandLineInterface: CommandLineInterface): void {",
 	"    blockStandardStreams();",
-	"    commandLineInterface.run().catch(function(error: unknown) {",
-	"        console.error('Error:', error instanceof Error ? error.message : String(error));",
+	"    commandLineInterface.run().catch(function(failure: unknown) {",
+	"        console.error('The command failed:', failure instanceof Error ? failure.message : failure);",
 	"        process.exit(1);",
 	"    });",
 	"}",
@@ -146,14 +147,14 @@ func correctnessRequireBlockingStandardStreamsExpect(
 	}
 }
 
-// correctnessRequireBlockingStandardStreamsFacets models `ahra facets`,
-// `modules/facets/FacetsCommandLineInterface.ts` in ahra before and after commit c0269f0e
-// (2026-10-03): a `#!` script running its own `main().catch(...)`, with usage exits after writes in
-// `main` and a last-resort exit in the catch. The fix is `blockStandardStreams()` first in `main`.
-func correctnessRequireBlockingStandardStreamsFacets(fixed bool) correctnessRequireBlockingStandardStreamsCase {
+// correctnessRequireBlockingStandardStreamsStation is a weather station's `station` command, the
+// first entry shape the rule was built on in `#gjs78wz`: a `#!` script running its own
+// `main().catch(...)`, with usage exits after writes in `main` and a last-resort exit in the catch.
+// The fix is `blockStandardStreams()` first in `main`.
+func correctnessRequireBlockingStandardStreamsStation(fixed bool) correctnessRequireBlockingStandardStreamsCase {
 	testCase := correctnessRequireBlockingStandardStreamsCase{shebang: true, lines: []string{
 		"function showHelp(): void {",
-		"    console.log('facets - Domain-specific memory extraction from conversations');",
+		"    console.log('station - read and record the sensors of a weather station');",
 		"}",
 		"async function main(): Promise<void> {",
 		"    const commandLineArguments = argumentsList.slice(2);",
@@ -161,21 +162,21 @@ func correctnessRequireBlockingStandardStreamsFacets(fixed bool) correctnessRequ
 		"        showHelp();",
 		"        return;",
 		"    }",
-		"    const [facetName, command] = commandLineArguments;",
-		"    if(!facetName || !command) {",
-		"        console.error('Usage: node facets/index.js <facet> <update|build>');",
+		"    const [sensorName, command] = commandLineArguments;",
+		"    if(!sensorName || !command) {",
+		"        console.error('Usage: station <sensor> <record|calibrate>');",
 		"        process.exit(1);",
 		"    }",
-		"    if(command === 'update') {",
-		"        console.log('Faceted Memory Extraction');",
+		"    if(command === 'record') {",
+		"        console.log('Recording sensor readings');",
 		"        await run();",
 		"        return;",
 		"    }",
-		"    console.error(`Unknown command: ${command}`);",
+		"    console.error(`No such station command: ${command}`);",
 		"    process.exit(1);",
 		"}",
 		"main().catch(function(error: unknown) {",
-		"    console.error('Error:', error);",
+		"    console.error('station failed:', error);",
 		"    process.exit(1);",
 		"});",
 	}}
@@ -186,15 +187,14 @@ func correctnessRequireBlockingStandardStreamsFacets(fixed bool) correctnessRequ
 	return testCase
 }
 
-// correctnessRequireBlockingStandardStreamsShardWorker models the forked
-// `modules/data/DataConversionShardWorker.ts` before and after commit c2f95018: no `#!`, nothing
-// imports it (the composer forks it by path), top-level code that prints its usage and exits. The fix
+// correctnessRequireBlockingStandardStreamsTileWorker is a forked radar tile worker: no `#!`, nothing
+// imports it (its parent forks it by path), top-level code that prints its usage and exits. The fix
 // blocks at the top of the module.
-func correctnessRequireBlockingStandardStreamsShardWorker(fixed bool) correctnessRequireBlockingStandardStreamsCase {
+func correctnessRequireBlockingStandardStreamsTileWorker(fixed bool) correctnessRequireBlockingStandardStreamsCase {
 	testCase := correctnessRequireBlockingStandardStreamsCase{lines: []string{
-		"const specFilePath = argumentsList[2];",
-		"if(!specFilePath) {",
-		"    console.error('Usage: DataConversionShardWorker.ts <shard-spec.json>');",
+		"const tileJobPath = argumentsList[2];",
+		"if(!tileJobPath) {",
+		"    console.error('Usage: RadarTileWorker.ts <tile-job.json>');",
 		"    process.exit(2);",
 		"}",
 		"sendResults(results);",
@@ -207,20 +207,20 @@ func correctnessRequireBlockingStandardStreamsShardWorker(fixed bool) correctnes
 	return testCase
 }
 
-// correctnessRequireBlockingStandardStreamsPhiSocialUpload models
-// `modules/phi/social/scripts/PhiSocialUpload.ts` before commit c2f95018: a `#!` script whose only
-// exit is the last-resort one in `main().catch(function onFatal(...))`, reached through the callback.
-func correctnessRequireBlockingStandardStreamsPhiSocialUpload(
+// correctnessRequireBlockingStandardStreamsReadingsUpload is a `#!` script that uploads a day of
+// readings, whose only exit is the last-resort one in `main().catch(function onFatal(...))`, reached
+// through the callback.
+func correctnessRequireBlockingStandardStreamsReadingsUpload(
 	fixed bool,
 ) correctnessRequireBlockingStandardStreamsCase {
 	testCase := correctnessRequireBlockingStandardStreamsCase{shebang: true, lines: []string{
 		"async function main() {",
-		"    console.log(`uploading: ${output}`);",
+		"    console.log(`sending readings: ${output}`);",
 		"    await run();",
-		"    console.log('done');",
+		"    console.log('sent');",
 		"}",
 		"main().catch(function onFatal(error: unknown) {",
-		"    console.error('fatal:', error);",
+		"    console.error('upload stopped:', error);",
 		"    process.exit(1);",
 		"});",
 	}}
@@ -231,25 +231,24 @@ func correctnessRequireBlockingStandardStreamsPhiSocialUpload(
 	return testCase
 }
 
-// correctnessRequireBlockingStandardStreamsLinterParity models Structure's spawned
-// `command-line/StructureLintEngineParity.ts` before and after Structure commit fed59eb3: no `#!`,
-// top-level code with a usage exit, a computed `await import(...)`, and a report printed line by line
-// before the final exit.
-func correctnessRequireBlockingStandardStreamsLinterParity(
+// correctnessRequireBlockingStandardStreamsForecastComparison is a spawned script that compares a
+// reference forecast binary against recorded readings: no `#!`, top-level code with a usage exit, a
+// computed `await import(...)`, and a report printed line by line before the final exit.
+func correctnessRequireBlockingStandardStreamsForecastComparison(
 	fixed bool,
 ) correctnessRequireBlockingStandardStreamsCase {
 	testCase := correctnessRequireBlockingStandardStreamsCase{lines: []string{
-		"const [cohereBinaryPath, ...filePaths] = argumentsList.slice(2);",
-		"if(cohereBinaryPath === undefined || filePaths.length === 0) {",
-		"    console.error('Usage: StructureLintEngineParity.ts <cohere binary> <file> [file...]');",
+		"const [forecastBinaryPath, ...readingPaths] = argumentsList.slice(2);",
+		"if(forecastBinaryPath === undefined || readingPaths.length === 0) {",
+		"    console.error('Usage: CompareForecasts.ts <forecast binary> <readings> [readings...]');",
 		"    process.exit(1);",
 		"}",
-		"const projectConfigurationModule: unknown = await import(output);",
-		"if(projectConfigurationModule === undefined) {",
-		"    console.error('LintConfiguration.ts exports ProjectLintEngineDifferenceReasons, and it is not a record.');",
+		"const thresholdsModule: unknown = await import(output);",
+		"if(thresholdsModule === undefined) {",
+		"    console.error('Thresholds.ts must export an alert threshold for every sensor.');",
 		"    process.exit(1);",
 		"}",
-		"for(const line of filePaths) console.log(line);",
+		"for(const line of readingPaths) console.log(line);",
 		"process.exit(flag ? 0 : 1);",
 	}}
 	if fixed {
@@ -259,17 +258,17 @@ func correctnessRequireBlockingStandardStreamsLinterParity(
 	return testCase
 }
 
-// correctnessRequireBlockingStandardStreamsNewMigration models `modules/os/migrations/NewMigration.ts`
-// before commit c2f95018: a synchronous `main` the module calls at its end.
-func correctnessRequireBlockingStandardStreamsNewMigration(fixed bool) correctnessRequireBlockingStandardStreamsCase {
+// correctnessRequireBlockingStandardStreamsNewSensor is a script that registers a new sensor: a
+// synchronous `main` the module calls at its end.
+func correctnessRequireBlockingStandardStreamsNewSensor(fixed bool) correctnessRequireBlockingStandardStreamsCase {
 	testCase := correctnessRequireBlockingStandardStreamsCase{lines: []string{
 		"function main(): void {",
 		"    const name = argumentsList[2];",
 		"    if(!name) {",
-		"        console.error('NewMigration: missing Name.');",
+		"        console.error('NewSensor: give the sensor a name.');",
 		"        process.exit(1);",
 		"    }",
-		"    console.log(`NewMigration: created ${name}`);",
+		"    console.log(`NewSensor: registered ${name}`);",
 		"}",
 		"main();",
 	}}
@@ -280,19 +279,21 @@ func correctnessRequireBlockingStandardStreamsNewMigration(fixed bool) correctne
 	return testCase
 }
 
-// correctnessRequireBlockingStandardStreamsStructure models Structure's `command-line/Structure.ts`
-// and every ahra integration: a command line interface handed to `runCommandLineInterface` at the
-// module's end. As it stands its top-level setup has no exit; guardFirst puts a usage guard that
-// prints and exits above the hand-off, which is the one way such a file blocks too late.
-func correctnessRequireBlockingStandardStreamsStructure(guardFirst bool) correctnessRequireBlockingStandardStreamsCase {
+// correctnessRequireBlockingStandardStreamsStationInterface is a command line interface handed to
+// `runCommandLineInterface` at the module's end. Without guardFirst its top-level setup has no exit;
+// guardFirst puts a usage guard that prints and exits above the hand-off, which is the one way such a
+// file blocks too late.
+func correctnessRequireBlockingStandardStreamsStationInterface(
+	guardFirst bool,
+) correctnessRequireBlockingStandardStreamsCase {
 	guard := []string{
 		"if(argumentsList.length === 0) {",
-		"    console.error('Usage: s <command>');",
+		"    console.error('Usage: station <command>');",
 		"    process.exit(1);",
 		"}",
 	}
 	lines := []string{
-		"class StructureCommandLineInterface extends CommandLineInterface {",
+		"class StationCommandLineInterface extends CommandLineInterface {",
 		"    async run(): Promise<void> {",
 		"        console.log(output);",
 		"        process.exit(0);",
@@ -301,9 +302,9 @@ func correctnessRequireBlockingStandardStreamsStructure(guardFirst bool) correct
 	}
 	if guardFirst {
 		lines = append(lines, guard...)
-		lines = append(lines, "runCommandLineInterface(new StructureCommandLineInterface());")
+		lines = append(lines, "runCommandLineInterface(new StationCommandLineInterface());")
 	} else {
-		lines = append(lines, "runCommandLineInterface(new StructureCommandLineInterface());")
+		lines = append(lines, "runCommandLineInterface(new StationCommandLineInterface());")
 		lines = append(lines, guard...)
 	}
 	return correctnessRequireBlockingStandardStreamsCase{
@@ -312,7 +313,7 @@ func correctnessRequireBlockingStandardStreamsStructure(guardFirst bool) correct
 	}
 }
 
-func TestCorrectnessRequireBlockingStandardStreamsRealSites(test *testing.T) {
+func TestCorrectnessRequireBlockingStandardStreamsEntryScripts(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
@@ -322,28 +323,28 @@ func TestCorrectnessRequireBlockingStandardStreamsRealSites(test *testing.T) {
 		contains []string
 	}{
 		{
-			"ahra facets",
-			correctnessRequireBlockingStandardStreamsFacets,
+			"the station command",
+			correctnessRequireBlockingStandardStreamsStation,
 			"process.exit(1)",
 			[]string{"it starts with `#!`", "the first of 3 such exits"},
 		},
 		{
-			"the forked shard worker",
-			correctnessRequireBlockingStandardStreamsShardWorker,
+			"the forked tile worker",
+			correctnessRequireBlockingStandardStreamsTileWorker,
 			"process.exit(2)",
 			[]string{"nothing in the program imports it"},
 		},
-		{"a main().catch script", correctnessRequireBlockingStandardStreamsPhiSocialUpload, "process.exit(1)", nil},
+		{"a main().catch script", correctnessRequireBlockingStandardStreamsReadingsUpload, "process.exit(1)", nil},
 		{
-			"StructureLintEngineParity",
-			correctnessRequireBlockingStandardStreamsLinterParity,
+			"the spawned forecast comparison",
+			correctnessRequireBlockingStandardStreamsForecastComparison,
 			"process.exit(1)",
 			nil,
 		},
-		{"NewMigration", correctnessRequireBlockingStandardStreamsNewMigration, "process.exit(1)", nil},
+		{"NewSensor", correctnessRequireBlockingStandardStreamsNewSensor, "process.exit(1)", nil},
 	}
 	for _, testCase := range cases {
-		test.Run(testCase.name+" as it stood", func(test *testing.T) {
+		test.Run(testCase.name+" unblocked", func(test *testing.T) {
 			test.Parallel()
 			correctnessRequireBlockingStandardStreamsExpect(
 				test,
@@ -362,18 +363,18 @@ func TestCorrectnessRequireBlockingStandardStreamsRealSites(test *testing.T) {
 		})
 	}
 
-	test.Run("a runCommandLineInterface entry as it stands", func(test *testing.T) {
+	test.Run("a runCommandLineInterface entry with no exit above the hand-off", func(test *testing.T) {
 		test.Parallel()
 		correctnessRequireBlockingStandardStreamsExpect(test, correctnessRequireBlockingStandardStreamsRun(
 			test,
-			correctnessRequireBlockingStandardStreamsStructure(false),
+			correctnessRequireBlockingStandardStreamsStationInterface(false),
 		), "")
 	})
 	test.Run("a runCommandLineInterface entry with a guard that exits above the hand-off", func(test *testing.T) {
 		test.Parallel()
 		correctnessRequireBlockingStandardStreamsExpect(test, correctnessRequireBlockingStandardStreamsRun(
 			test,
-			correctnessRequireBlockingStandardStreamsStructure(true),
+			correctnessRequireBlockingStandardStreamsStationInterface(true),
 		), "process.exit(1)")
 	})
 }
@@ -386,10 +387,10 @@ func TestCorrectnessRequireBlockingStandardStreamsFires(test *testing.T) {
 		want     string
 	}{
 		{correctnessRequireBlockingStandardStreamsCase{
-			name: "a callback the module hands on at load (FigmaMcpLauncher.ts)",
+			name: "a callback the module hands on at load",
 			lines: []string{
 				"socketServer.on('error', function(error) {",
-				"    console.error(`Could not start the Figma socket server: ${error.message}`);",
+				"    console.error(`The readings socket did not open: ${error.message}`);",
 				"    process.exit(1);",
 				"});",
 			},
@@ -553,25 +554,25 @@ func TestCorrectnessRequireBlockingStandardStreamsStaysSilent(test *testing.T) {
 
 	library := correctnessNoProcessExitAfterOutputLines(
 		"declare function use(value: unknown): void;",
-		"export function runRehydrate(username: string): void {",
-		"    if(!username) {",
-		"        console.error('Usage: ahra os rehydrate <username>');",
+		"export function runCalibrate(sensorName: string): void {",
+		"    if(!sensorName) {",
+		"        console.error('Usage: station calibrate <sensor>');",
 		"        process.exit(1);",
 		"    }",
-		"    use(username);",
+		"    use(sensorName);",
 		"}",
 	)
 
 	cases := []correctnessRequireBlockingStandardStreamsCase{
-		{name: "a library file other files import (AhraOsLifecycleCommandLineInterface.ts)", lines: []string{
-			"export function runRehydrate(username: string): void {",
-			"    if(!username) {",
-			"        console.error('Usage: ahra os rehydrate <username>');",
+		{name: "a library file other files import", lines: []string{
+			"export function runCalibrate(sensorName: string): void {",
+			"    if(!sensorName) {",
+			"        console.error('Usage: station calibrate <sensor>');",
 			"        process.exit(1);",
 			"    }",
 			"}",
 		}, others: map[string]string{
-			"/repository/modules/other/Importer.ts": "import { runRehydrate } from '../subject/Subject';\nrunRehydrate('');\n",
+			"/repository/modules/other/Importer.ts": "import { runCalibrate } from '../subject/Subject';\nrunCalibrate('');\n",
 		}},
 		{name: "a script without a #! that another file imports", lines: []string{
 			"async function main(): Promise<void> {",
@@ -584,12 +585,12 @@ func TestCorrectnessRequireBlockingStandardStreamsStaysSilent(test *testing.T) {
 		}},
 		{
 			name:    "a write and exit in an imported function, not followed",
-			imports: []string{"import { runRehydrate } from '../shared/Lifecycle';"},
+			imports: []string{"import { runCalibrate } from '../shared/Calibration';"},
 			lines: []string{
-				"runRehydrate(output);",
+				"runCalibrate(output);",
 			},
 			others: map[string]string{
-				"/repository/modules/shared/Lifecycle.ts": library,
+				"/repository/modules/shared/Calibration.ts": library,
 			},
 		},
 		{name: "an exit in an exported function nothing runs at load", shebang: true, lines: []string{
@@ -598,8 +599,8 @@ func TestCorrectnessRequireBlockingStandardStreamsStaysSilent(test *testing.T) {
 			"    process.exit(1);",
 			"}",
 		}},
-		{name: "a library with a #! and no top-level work (ClaudeUsageApi.ts)", shebang: true, lines: []string{
-			"export async function readUsage(): Promise<string> {",
+		{name: "a library with a #! and no top-level work", shebang: true, lines: []string{
+			"export async function readForecast(): Promise<string> {",
 			"    await run();",
 			"    return output;",
 			"}",

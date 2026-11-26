@@ -10,7 +10,8 @@ import (
 
 const correctnessNoCallbackInParseTryFile = "/repository/source/CorrectnessNoCallbackInParseTry.ts"
 
-const correctnessNoCallbackInParseTryJsonFile = "/repository/libraries/structure/libraries/nexus/source/structured-text/json/Json.ts"
+// The rule knows nexus's parser by the suffix of the file that declares it, so the path ends in that suffix.
+const correctnessNoCallbackInParseTryJsonFile = "/repository/nexus/source/structured-text/json/Json.ts"
 
 const correctnessNoCallbackInParseTryLookalikeFile = "/repository/source/LocalJson.ts"
 
@@ -23,31 +24,29 @@ var correctnessNoCallbackInParseTryModuleJson = strings.Join([]string{
 	"export declare const ModuleJson: JSON;",
 }, "\n")
 
-// correctnessNoCallbackInParseTryJson models nexus `source/structured-text/json/Json.ts` on
-// 2026-10-03, trimmed to the two parsers: `parseJson` returns an outcome and never throws,
-// `parseJsonOrThrow` throws on malformed or misshapen text.
+// correctnessNoCallbackInParseTryJson is a small pair of the two parsers the rule names, written for this
+// test: `parseJson` returns an outcome and never throws, and `parseJsonOrThrow` throws on text that is
+// not JSON or not the expected shape.
 var correctnessNoCallbackInParseTryJson = strings.Join([]string{
 	"export type GuardType<ValueType> = (value: unknown) => value is ValueType;",
-	"export type JsonParseOutcomeType<ValueType = unknown> =",
-	"    | { outcome: 'Parsed'; value: ValueType }",
-	"    | { outcome: 'Invalid'; message: string };",
+	"export type JsonParseOutcomeType<ValueType = unknown> = { outcome: 'Parsed'; value: ValueType } | { outcome: 'Invalid'; message: string };",
 	"export function parseJson<ValueType = unknown>(text: string, context: string, isValue?: GuardType<ValueType>): JsonParseOutcomeType<ValueType> {",
-	"    let parsed: unknown;",
+	"    let value: unknown;",
 	"    try {",
-	"        parsed = JSON.parse(text);",
+	"        value = JSON.parse(text);",
 	"    }",
-	"    catch(error) {",
-	"        const message = error instanceof Error ? error.message : String(error);",
-	"        return { outcome: 'Invalid', message: `${context}: not valid JSON (${message})` };",
+	"    catch {",
+	"        return { outcome: 'Invalid', message: context + ' is not JSON' };",
 	"    }",
-	"    if(isValue === undefined) return { outcome: 'Parsed', value: parsed as ValueType };",
-	"    if(!isValue(parsed)) return { outcome: 'Invalid', message: `${context}: valid JSON, but not the expected shape` };",
-	"    return { outcome: 'Parsed', value: parsed };",
+	"    if(isValue !== undefined && !isValue(value)) {",
+	"        return { outcome: 'Invalid', message: context + ' is JSON of the wrong shape' };",
+	"    }",
+	"    return { outcome: 'Parsed', value: value as ValueType };",
 	"}",
 	"export function parseJsonOrThrow<ValueType>(text: string, context: string, isValue: GuardType<ValueType>): ValueType {",
-	"    const parseOutcome = parseJson(text, context, isValue);",
-	"    if(parseOutcome.outcome === 'Invalid') throw new Error(parseOutcome.message);",
-	"    return parseOutcome.value;",
+	"    const outcome = parseJson(text, context, isValue);",
+	"    if(outcome.outcome === 'Parsed') return outcome.value;",
+	"    throw new Error(outcome.message);",
 	"}",
 }, "\n")
 
@@ -62,10 +61,10 @@ var correctnessNoCallbackInParseTryLookalike = strings.Join([]string{
 // correctnessNoCallbackInParseTryPrelude declares every name the cases use, so the checker resolves
 // each one and no verdict rests on an unresolved identifier.
 var correctnessNoCallbackInParseTryPrelude = strings.Join([]string{
-	"import { parseJson, parseJsonOrThrow } from '../libraries/structure/libraries/nexus/source/structured-text/json/Json';",
-	"import type { GuardType } from '../libraries/structure/libraries/nexus/source/structured-text/json/Json';",
+	"import { parseJson, parseJsonOrThrow } from '../nexus/source/structured-text/json/Json';",
+	"import type { GuardType } from '../nexus/source/structured-text/json/Json';",
 	"import { parseJsonOrThrow as parseLocalJson } from './LocalJson';",
-	"import { parseJsonOrThrow as parseCheckedJson } from '../libraries/structure/libraries/nexus/source/structured-text/json/Json';",
+	"import { parseJsonOrThrow as parseCheckedJson } from '../nexus/source/structured-text/json/Json';",
 	"import { ModuleJson } from './ModuleJson';",
 	"interface SettingsInterface { theme: string }",
 	"interface MessageInterface { type: string }",
@@ -119,89 +118,91 @@ func correctnessNoCallbackInParseTryExpect(test *testing.T, result rule_testing.
 	}
 }
 
-// correctnessNoCallbackInParseTryClaudeStream models `parseStreamLines` in
-// `modules/claude/utilities/ClaudeUtilities.ts` in ahra. Before the fix (`4e385b61^`) one try held
-// the parse and the caller's handler; after it, nexus `parseJson` decides and the handler runs
-// outside any try.
-func correctnessNoCallbackInParseTryClaudeStream(fixed bool) string {
+// correctnessNoCallbackInParseTrySensorFeed splits a weather station's sensor feed into lines, the first
+// shape the sweep found (`#wv045mc`). Before the fix one try holds the parse and the caller's handler, and
+// the catch hands the line to the garbled-line fallback; after it, nexus `parseJson` decides and the
+// handler runs outside any try.
+func correctnessNoCallbackInParseTrySensorFeed(fixed bool) string {
 	header := []string{
-		"export function parseStreamLines(",
-		"    lineBuffer: string,",
-		"    data: string,",
-		"    onMessage: (message: unknown) => void,",
-		"    onUnparseable?: (line: string) => void,",
+		"interface ReadingInterface { sensor: string; value: number }",
+		"declare const isReading: GuardType<ReadingInterface>;",
+		"export function splitReadingLines(",
+		"    pending: string,",
+		"    received: string,",
+		"    onReading: (reading: unknown) => void,",
+		"    onGarbled?: (line: string) => void,",
 		"): string {",
-		"    const lines = (lineBuffer + data).split('\\n');",
-		"    const unconsumedRemainder = lines.pop() || '';",
+		"    const lines = (pending + received).split('\\n');",
+		"    const partialLine = lines.pop() || '';",
 		"",
 		"    for(const line of lines) {",
 		"        if(!line.trim()) continue;",
 	}
 	body := []string{
 		"        try {",
-		"            const message: unknown = JSON.parse(line);",
-		"            onMessage(message);",
+		"            const reading: unknown = JSON.parse(line);",
+		"            onReading(reading);",
 		"        }",
 		"        catch {",
-		"            onUnparseable?.(line);",
+		"            onGarbled?.(line);",
 		"        }",
 	}
 	if fixed {
 		body = []string{
-			"        const lineParse = parseJson(line, 'claude stream-json line', isMessage);",
+			"        const lineParse = parseJson(line, 'sensor feed line', isReading);",
 			"        if(lineParse.outcome === 'Invalid') {",
-			"            onUnparseable?.(line);",
+			"            onGarbled?.(line);",
 			"            continue;",
 			"        }",
-			"        onMessage(lineParse.value);",
+			"        onReading(lineParse.value);",
 		}
 	}
 	footer := []string{
 		"    }",
 		"",
-		"    return unconsumedRemainder;",
+		"    return partialLine;",
 		"}",
 	}
 	return correctnessNoCallbackInParseTrySource(append(append(header, body...), footer...)...)
 }
 
-// correctnessNoCallbackInParseTryXStream models `consumeStream` in `modules/x/XStreamApi.ts` in ahra,
-// the inner line loop. Before the fix (`1382cbe9^`) the handler ran inside the parse try under an
-// empty catch; after it, a `'Parsed'` outcome gates the handler.
-func correctnessNoCallbackInParseTryXStream(fixed bool) string {
+// correctnessNoCallbackInParseTryOrderFeed drains a shop's order feed chunk by chunk, the second shape
+// the sweep found. Before the fix the handler runs inside the parse try under an empty catch; after it, a
+// `'Parsed'` outcome gates the handler.
+func correctnessNoCallbackInParseTryOrderFeed(fixed bool) string {
 	body := []string{
 		"            try {",
-		"                const parsed = JSON.parse(line) as StreamTweetEnvelopeInterface;",
-		"                onEvent(parsed);",
+		"                const envelope = JSON.parse(line) as OrderEnvelopeInterface;",
+		"                onOrder(envelope);",
 		"            }",
 		"            catch {",
-		"                // Heartbeat or partial frame; skip.",
+		"                // A keep-alive or a cut-off frame, so there is nothing to hand on.",
 		"            }",
 	}
 	if fixed {
 		body = []string{
-			"            // A partial frame, or a frame that is not a tweet envelope, is skipped",
-			"            const lineParse = parseJson(line, 'X stream line', isStreamTweetEnvelope);",
-			"            if(lineParse.outcome === 'Parsed') onEvent(lineParse.value);",
+			"            // A keep-alive, a cut-off frame or a frame that is not an order envelope is passed over",
+			"            const lineParse = parseJson(line, 'order feed line', isOrderEnvelope);",
+			"            if(lineParse.outcome === 'Parsed') onOrder(lineParse.value);",
 		}
 	}
 	lines := []string{
-		"interface StreamTweetEnvelopeInterface {",
-		"    data?: { id: string; text: string; author_id?: string; created_at?: string };",
+		"interface OrderEnvelopeInterface {",
+		"    order?: { number: string; total: number; giftNote?: string; placedAt?: string };",
 		"}",
-		"declare const isStreamTweetEnvelope: GuardType<StreamTweetEnvelopeInterface>;",
-		"export function consumeLines(",
+		"declare const isOrderEnvelope: GuardType<OrderEnvelopeInterface>;",
+		"export function drainOrderFeed(",
 		"    chunks: string[],",
-		"    onEvent: (event: StreamTweetEnvelopeInterface) => void,",
+		"    onOrder: (envelope: OrderEnvelopeInterface) => void,",
 		"): void {",
-		"    let buffer = '';",
+		"    let unread = '';",
 		"    for(const chunk of chunks) {",
-		"        buffer += chunk;",
-		"        let newlineIndex = buffer.indexOf('\\n');",
-		"        while(newlineIndex !== -1) {",
-		"            const line = buffer.substring(0, newlineIndex).trim();",
-		"            buffer = buffer.substring(newlineIndex + 1);",
-		"            newlineIndex = buffer.indexOf('\\n');",
+		"        unread += chunk;",
+		"        let lineEnd = unread.indexOf('\\n');",
+		"        while(lineEnd !== -1) {",
+		"            const line = unread.substring(0, lineEnd).trim();",
+		"            unread = unread.substring(lineEnd + 1);",
+		"            lineEnd = unread.indexOf('\\n');",
 		"            if(line.length === 0) continue;",
 	}
 	lines = append(lines, body...)
@@ -209,38 +210,38 @@ func correctnessNoCallbackInParseTryXStream(fixed bool) string {
 	return correctnessNoCallbackInParseTrySource(lines...)
 }
 
-// The original, `#wv045mc`: the handler inside the parse try is reported, and the fallback in the
+// The first shape, `#wv045mc`: the handler inside the parse try is reported, and the fallback in the
 // catch is not.
-func TestCorrectnessNoCallbackInParseTryFiresOnClaudeStream(test *testing.T) {
+func TestCorrectnessNoCallbackInParseTryFiresOnSensorFeed(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoCallbackInParseTryRun(test, correctnessNoCallbackInParseTryClaudeStream(false))
-	correctnessNoCallbackInParseTryExpect(test, result, []string{"onMessage(message)"})
+	result := correctnessNoCallbackInParseTryRun(test, correctnessNoCallbackInParseTrySensorFeed(false))
+	correctnessNoCallbackInParseTryExpect(test, result, []string{"onReading(reading)"})
 }
 
-func TestCorrectnessNoCallbackInParseTryStaysSilentOnFixedClaudeStream(test *testing.T) {
+func TestCorrectnessNoCallbackInParseTryStaysSilentOnFixedSensorFeed(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoCallbackInParseTryRun(test, correctnessNoCallbackInParseTryClaudeStream(true)),
+		correctnessNoCallbackInParseTryRun(test, correctnessNoCallbackInParseTrySensorFeed(true)),
 	)
 }
 
-// The new copy at `XStreamApi.ts:45`, under an empty catch.
-func TestCorrectnessNoCallbackInParseTryFiresOnXStream(test *testing.T) {
+// The second shape, a new copy of the first, under an empty catch.
+func TestCorrectnessNoCallbackInParseTryFiresOnOrderFeed(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoCallbackInParseTryRun(test, correctnessNoCallbackInParseTryXStream(false))
-	correctnessNoCallbackInParseTryExpect(test, result, []string{"onEvent(parsed)"})
+	result := correctnessNoCallbackInParseTryRun(test, correctnessNoCallbackInParseTryOrderFeed(false))
+	correctnessNoCallbackInParseTryExpect(test, result, []string{"onOrder(envelope)"})
 }
 
-func TestCorrectnessNoCallbackInParseTryStaysSilentOnFixedXStream(test *testing.T) {
+func TestCorrectnessNoCallbackInParseTryStaysSilentOnFixedOrderFeed(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoCallbackInParseTryRun(test, correctnessNoCallbackInParseTryXStream(true)),
+		correctnessNoCallbackInParseTryRun(test, correctnessNoCallbackInParseTryOrderFeed(true)),
 	)
 }
 

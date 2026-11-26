@@ -79,10 +79,11 @@ func TestConsistencyNoShoutingStaysSilent(test *testing.T) {
 	}
 }
 
-// The 2026-10-01 rule review hand-checked every finding on ahra. Five were acronyms the vowel test
-// misread as raised voice, and those lines are here verbatim as must-stay-silent cases. The
-// true positives from the same review sit beside them, verbatim, so the safe list growing can never
-// quietly swallow a real shout or a code constant that still owes its backticks.
+// The 2026-10-01 rule review hand-checked every finding. Five were acronyms the vowel test misread as
+// raised voice, and each of those acronyms sits here in a comment of its own, in the same comment form
+// the review found it in, as a must-stay-silent case. Each kind of true positive from the same review
+// sits beside them, so the safe list growing can never quietly swallow a real shout or a code constant
+// that still owes its backticks.
 func TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound(test *testing.T) {
 	test.Parallel()
 
@@ -90,20 +91,20 @@ func TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound(test *testing.T) {
 		name       string
 		sourceText string
 	}{
-		{"TUI in a jsdoc block (CodexConversationSource.ts)",
-			"/**\n * A freshly started Codex TUI writes session metadata before the human has typed\n */\nexport const Value = 1;\n"},
-		{"TUI in a line comment (CreateMindRuntimeTables.ts)",
-			"// adapter projects its native TUI into the same two columns.\nexport const Value = 1;\n"},
-		{"ARP (UnifiProtectChimeCommandLineInterface.ts)",
-			"/*\n * kept dialing .176 on port 7442 for six months (seen on the wire 2026-10-01 as ARP who-has every\n */\nexport const Value = 1;\n"},
-		{"CDATA (PensieveDailies.ts)",
-			"// XML character references are literal inside CDATA. Unwrap the one admitted\nexport const Value = 1;\n"},
-		{"CAF (SpeechRenderer.ts)",
-			"// Writes `text` spoken by `voice` (an identifier or a voice name) to a CAF file at `outputPath`\nexport const Value = 1;\n"},
-		// Not from the ahra review: the health-records interoperability standard, flagged in
-		// www-phi-health's ClinicalRecords.tsx.
-		{"FHIR (ClinicalRecords.tsx)",
-			"// FHIR interpretation code: \"N\" = Normal, \"A\"/\"AA\"/\"H\"/\"HH\"/\"L\"/\"LL\" = abnormal.\nexport const Value = 1;\n"},
+		{"TUI in a jsdoc block",
+			"/**\n * A weather station's TUI redraws the barometer pane before the first reading arrives\n */\nexport const Value = 1;\n"},
+		{"TUI in a line comment",
+			"// every sensor draws its gauge into the TUI through the same two panes.\nexport const Value = 1;\n"},
+		{"ARP in a block comment",
+			"/*\n * the gauge answered on port 4100 for a whole season (seen on the wire 2026-03-14 as ARP who-has every\n */\nexport const Value = 1;\n"},
+		{"CDATA in a line comment",
+			"// angle brackets are literal inside CDATA. Strip the one wrapper the feed adds\nexport const Value = 1;\n"},
+		{"CAF beside backticked names",
+			"// Saves the chime named by `tone` (a file name or a preset) as a CAF file at `destinationPath`\nexport const Value = 1;\n"},
+		// Added after the review: the health-records interoperability standard, beside double-quoted
+		// capital codes.
+		{"FHIR beside double-quoted codes",
+			"// FHIR observation status: \"F\" = Final, \"P\"/\"PP\"/\"C\"/\"CC\" = preliminary or corrected.\nexport const Value = 1;\n"},
 	}
 	for _, testCase := range silent {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -120,23 +121,23 @@ func TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound(test *testing.T) {
 	}{
 		// An errno name is a literal the reader matches against what the system emits, so it is code
 		// and owes backticks. A dictionary test would read it as an acronym and let it through.
-		{"errno name (AhraOsPositionFifo.ts)",
-			"/*\n * wake and a delivery to a reader-less pipe already fails ENXIO and shrugs. Idempotent,\n */\nexport const Value = 1;\n",
+		{"errno name in a block comment",
+			"/*\n * opening a pipe that has no reader fails ENXIO and the sampler drops the frame. Harmless,\n */\nexport const Value = 1;\n",
 			[]string{"ENXIO"}},
-		{"emphasis (AhraOsPositionFifo.ts)",
-			"/*\n * safe while watchers are armed BECAUSE the pipe is only the fast-path poke: the durable\n */\nexport const Value = 1;\n",
+		{"emphasis in a block comment",
+			"/*\n * the cache may lag BECAUSE the poll is only a hint: the stored reading\n */\nexport const Value = 1;\n",
 			[]string{"BECAUSE"}},
-		{"emphasis (NextEventLoopTurn.ts)",
-			"/**\n * This YIELDS. It makes no claim about what finished, because it cannot know\n */\nexport const Value = 1;\n",
+		{"emphasis in a jsdoc block",
+			"/**\n * This YIELDS. It says nothing about which reading arrived, since it cannot tell\n */\nexport const Value = 1;\n",
 			[]string{"YIELDS"}},
-		{"banner and a sqlite keyword (FinancePositionCommandLineInterface.ts)",
-			"/*\n * OUTPUT MUST BE VALID INPUT. The name is printed in FULL, never fit() to the column width: a\n */\nexport const Value = 1;\n",
-			[]string{"OUTPUT", "MUST", "BE", "VALID", "INPUT", "FULL"}},
-		{"emphasis (AhraOsTriggers.ts)",
-			"/*\n * DO NOT rename this symbol to `positionsMissingPortrait` with the rest of the\n */\nexport const Value = 1;\n",
+		{"banner, a two-letter word and a later shout",
+			"/*\n * EXPORTS MUST BE READABLE TWICE. A station name prints in FULL, never trim() to the column width: a\n */\nexport const Value = 1;\n",
+			[]string{"EXPORTS", "MUST", "BE", "READABLE", "TWICE", "FULL"}},
+		{"emphasis before a backticked name",
+			"/*\n * DO NOT rename this field to `gustSpeedMaximum` along with the rest of the\n */\nexport const Value = 1;\n",
 			[]string{"DO", "NOT"}},
-		{"emphasis (FinanceHoldingsCommandLineInterface.ts)",
-			"// straight back in. A miss is a LOUD failure with near misses named by ID, never a silent\nexport const Value = 1;\n",
+		{"emphasis beside a two-letter abbreviation",
+			"// right back out. A gap is a LOUD failure with nearby stations named by ID, never a quiet\nexport const Value = 1;\n",
 			[]string{"LOUD"}},
 	}
 	for _, testCase := range fires {
@@ -148,7 +149,7 @@ func TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound(test *testing.T) {
 	}
 }
 
-// Kirk's ruling on the review: all caps belongs in backticks, single quotes or double quotes unless
+// The ruling on the review: all caps belongs in backticks, single quotes or double quotes unless
 // it is on the safe list. Backticks, double quotes and a single-quoted token were already masked; a
 // single-quoted phrase was not, because an apostrophe is the same character as an opening quote and
 // a naive pair-match swallows the rest of a sentence. These pin the narrow version: the opening quote
@@ -293,9 +294,10 @@ func TestConsistencyNoShoutingMasksAnIndentedCodeBlock(test *testing.T) {
 	}
 }
 
-// Kirk's ruling: a quoted all-caps phrase is a literal, and a block comment that reflows a quote
-// onto the next line has not unquoted it. The first silent row is ahra's Shouting.ts verbatim, where
-// the quote opens on one line and closes behind the next line's gutter. The reporting rows pin the
+// The ruling: a quoted all-caps phrase is a literal, and a block comment that reflows a quote onto the
+// next line has not unquoted it. The first silent row is a four-line block comment whose quote opens on
+// one line and closes behind the next line's gutter, with an apostrophe inside the quote and another
+// after it, so the apostrophes cannot pair into a mask of their own. The reporting rows pin the
 // edges: capitals after the closing quote, a stray inch mark with nothing on the next line to close
 // it, and a quote that only closes two lines later (one wrap is the limit).
 func TestConsistencyNoShoutingMasksADoubleQuoteThatWraps(test *testing.T) {
@@ -305,8 +307,8 @@ func TestConsistencyNoShoutingMasksADoubleQuoteThatWraps(test *testing.T) {
 		name       string
 		sourceText string
 	}{
-		{"Shouting.ts, a quote wrapped behind a gutter",
-			"/*\n * Kept apart from the token pattern above so prose stays safe: the run must start and end on a\n * capital, digit or underscore and hold only capitals and token punctuation, so \"the caller's job\n * and you must NOT\" still cannot pair its apostrophe with a later one. Mirrors cohere's shouting.go.\n */\nexport const Value = 1;\n"},
+		{"a quote wrapped behind a gutter",
+			"/*\n * The station log keeps each alarm whole, so a reader sees the text the way the device sent it,\n * which on the night the rain gauge flooded was \"the sensor's\n * lid is OPEN\" until the drain cleared. Matches the gauge's own panel.\n */\nexport const Value = 1;\n"},
 		{"a wrapped quote after a one-line quote on the same line",
 			"/*\n * \"ok\" then \"a phrase that\n * says NEVER\" here\n */\nexport const Value = 1;\n"},
 	}
@@ -576,7 +578,7 @@ func TestConsistencyNoShoutingSetsAsideTheGeneratedMarker(test *testing.T) {
 	}
 }
 
-// Kirk ruled on 2026-11-06 (#4b337jk) that shouting has no per-project allow list, so the rule registers
+// The ruling of 2026-11-06 (#4b337jk) is that shouting has no per-project allow list, so the rule registers
 // with no decoder and the config layer refuses any option written for it, `allow` included. This reads the
 // registration the catalog holds, as a lint run does; the config layer's refusal for that arity is
 // TestTheShoutingRuleRefusesAnAllowList's, in the registry, through a written CohereSettings.json. The

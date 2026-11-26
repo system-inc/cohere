@@ -71,62 +71,62 @@ func correctnessNoTestOnGlobalRegexExpect(test *testing.T, result rule_testing.R
 	}
 }
 
-// correctnessNoTestOnGlobalRegexCompLeak models the comp-leak guard as commit `6a4b7896` added it to
-// `modules/os/wisdom/AhraOsWisdom.ts` in ahra: one module-level `g` regex serving both a `.test()`
-// and a `replace`. `reset` is the hand patch the file shipped with (`lastIndex = 0` after each true);
-// `fixed` gives the `.test()` its own regex without the flag.
-func correctnessNoTestOnGlobalRegexCompLeak(reset bool, fixed bool) string {
-	testPattern := "compLeakDollarPattern"
-	declarations := []string{"const compLeakDollarPattern = /\\$\\s?\\d[\\d,]*(?:\\.\\d{2})?/g;"}
+// correctnessNoTestOnGlobalRegexShelfMarks is a library catalog's note checker, the shape the rule
+// was built on in `#j03vwm6`: one module-level `g` regex serving both a `.test()` and a `replace`.
+// `reset` is the hand patch such a file carries (`lastIndex = 0` after each true); `fixed` gives the
+// `.test()` its own regex without the flag.
+func correctnessNoTestOnGlobalRegexShelfMarks(reset bool, fixed bool) string {
+	testPattern := "shelfMarkPattern"
+	declarations := []string{"const shelfMarkPattern = /\\b[A-Z]{2}\\s?\\d[\\d.]*(?:\\/\\d{2})?/g;"}
 	if fixed {
-		testPattern = "compLeakDollarTestPattern"
-		declarations = append(declarations, "const compLeakDollarTestPattern = /\\$\\s?\\d[\\d,]*(?:\\.\\d{2})?/;")
+		testPattern = "shelfMarkTestPattern"
+		declarations = append(declarations, "const shelfMarkTestPattern = /\\b[A-Z]{2}\\s?\\d[\\d.]*(?:\\/\\d{2})?/;")
 	}
 	resetLine := ""
 	if reset {
-		resetLine = "        compLeakDollarPattern.lastIndex = 0; // reset the global regex's cursor for the next call"
+		resetLine = "        shelfMarkPattern.lastIndex = 0; // start the shared regex from the top on the next note"
 	}
 	lines := append(declarations,
-		"const compWordPattern = /\\bcomp\\b/i;",
-		"export function textCarriesCompCommitment(text: string): boolean {",
+		"const reserveWordPattern = /\\breserve\\b/i;",
+		"export function noteNamesAShelf(text: string): boolean {",
 		"    if("+testPattern+".test(text)) {",
 		resetLine,
 		"        return true;",
 		"    }",
-		"    return compWordPattern.test(text);",
+		"    return reserveWordPattern.test(text);",
 		"}",
-		"export function maskCompTokens(text: string): string {",
-		"    const masked = text.replace(compLeakDollarPattern, '[amount]');",
-		"    compLeakDollarPattern.lastIndex = 0;",
-		"    return masked;",
+		"export function hideShelfMarks(text: string): string {",
+		"    const hidden = text.replace(shelfMarkPattern, '[shelf]');",
+		"    shelfMarkPattern.lastIndex = 0;",
+		"    return hidden;",
 		"}",
 	)
 	return correctnessNoTestOnGlobalRegexSource(lines...)
 }
 
-// The real guard as it shipped, hand patch and all: the `.test()` on the shared `g` regex is reported.
-func TestCorrectnessNoTestOnGlobalRegexFiresOnAhraOsWisdom(test *testing.T) {
+// The note checker with its hand patch: the `.test()` on the shared `g` regex is reported.
+func TestCorrectnessNoTestOnGlobalRegexFiresOnShelfMarks(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoTestOnGlobalRegexRun(test, correctnessNoTestOnGlobalRegexCompLeak(true, false))
-	correctnessNoTestOnGlobalRegexExpect(test, result, "compLeakDollarPattern.test(text)")
+	result := correctnessNoTestOnGlobalRegexRun(test, correctnessNoTestOnGlobalRegexShelfMarks(true, false))
+	correctnessNoTestOnGlobalRegexExpect(test, result, "shelfMarkPattern.test(text)")
 }
 
 // Without the hand patch, the shape the patch was written for: reported the same.
-func TestCorrectnessNoTestOnGlobalRegexFiresOnUnpatchedAhraOsWisdom(test *testing.T) {
+func TestCorrectnessNoTestOnGlobalRegexFiresOnUnpatchedShelfMarks(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoTestOnGlobalRegexRun(test, correctnessNoTestOnGlobalRegexCompLeak(false, false))
-	correctnessNoTestOnGlobalRegexExpect(test, result, "compLeakDollarPattern.test(text)")
+	result := correctnessNoTestOnGlobalRegexRun(test, correctnessNoTestOnGlobalRegexShelfMarks(false, false))
+	correctnessNoTestOnGlobalRegexExpect(test, result, "shelfMarkPattern.test(text)")
 }
 
 // After the fix: the `.test()` has a regex without `g`, the `replace` keeps its own, and nothing fires.
-func TestCorrectnessNoTestOnGlobalRegexStaysSilentOnFixedAhraOsWisdom(test *testing.T) {
+func TestCorrectnessNoTestOnGlobalRegexStaysSilentOnFixedShelfMarks(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoTestOnGlobalRegexRun(test, correctnessNoTestOnGlobalRegexCompLeak(false, true)),
+		correctnessNoTestOnGlobalRegexRun(test, correctnessNoTestOnGlobalRegexShelfMarks(false, true)),
 	)
 }
 
@@ -223,7 +223,7 @@ func TestCorrectnessNoTestOnGlobalRegexStaysSilent(test *testing.T) {
 			"    return pattern.test(line);",
 			"}",
 		}},
-		{"the exec loop, MediumConversationSource's shape", []string{
+		{"the exec loop over an HTML document's sections", []string{
 			"const sectionPattern = /<\\/?section\\b[^>]*>/gi;",
 			"export function sections(sourceHtml: string) {",
 			"    let depth = 0;",
