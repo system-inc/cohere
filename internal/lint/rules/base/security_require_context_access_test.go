@@ -11,19 +11,21 @@ import (
 // securityRequireContextAccessFile is where the fixtures pretend to live.
 const securityRequireContextAccessFile = "/repository/source/SecurityRequireContextAccess.ts"
 
-// securityRequireContextAccessLiveOptions is the wiring api-phi-health actually runs.
+// securityRequireContextAccessCatalogOptions wires the rule for an invented library catalog.
 //
-// Taken verbatim from `BaseLintConfiguration.ts`, because the oracle every expectation below was
-// measured against was driven with exactly this configuration. Inventing a simpler one would have
-// made the fixtures agree with a rule nobody runs.
-func securityRequireContextAccessLiveOptions() SecurityRequireContextAccessOptions {
+// It keeps the shape of the wiring the oracle below was driven with, and only the names are new: three
+// requirements, the first unlocked by either of two shared decorators, each of the other two by a
+// decorator of its own or either shared one. The rule compares these names only for equality, so a
+// consistent renaming leaves every verdict the oracle gave unchanged. A simpler wiring, one key and one
+// decorator, would have let the fixtures agree with a rule configured unlike any project that uses it.
+func securityRequireContextAccessCatalogOptions() SecurityRequireContextAccessOptions {
 	return securityRequireContextAccessOptions(`[
-		{"contextKey":"AccountRequestContextKey",
-		 "requiresAny":["RequireSessionAccess","WithSessionAccess"]},
-		{"contextKey":"AuthenticationRequestContextKey",
-		 "requiresAny":["RequireAuthenticationSession","RequireSessionAccess","WithSessionAccess"]},
-		{"contextKey":"DeviceIdRequestContextKey",
-		 "requiresAny":["RequireDeviceId","RequireSessionAccess","WithSessionAccess"]}
+		{"contextKey":"PatronRequestContextKey",
+		 "requiresAny":["RequireLibraryCard","WithLibraryCard"]},
+		{"contextKey":"LibrarianRequestContextKey",
+		 "requiresAny":["RequireStaffBadge","RequireLibraryCard","WithLibraryCard"]},
+		{"contextKey":"BranchRequestContextKey",
+		 "requiresAny":["RequireBranchCode","RequireLibraryCard","WithLibraryCard"]}
 	]`)
 }
 
@@ -64,10 +66,10 @@ func runContextRequiresAccess(
 //
 // The brief warns that a fixture a porter invents encodes the same belief as the port, so it passes
 // for exactly the reason the code is wrong. With no corpus that risk is live rather than
-// theoretical, and the mitigation is the source repository: the original
-// `SecurityRequireContextAccessRule.ts` was loaded into the ESLint Linter with the live wiring from
-// `BaseLintConfiguration.ts` and driven over forty-six inputs. Every expectation below is what that
-// run answered, not what the source reads like it should answer.
+// theoretical, and the mitigation is the source repository: the original TypeScript rule was loaded
+// into the ESLint Linter with its project's wiring, the shape securityRequireContextAccessCatalogOptions
+// keeps under new names, and driven over forty-six inputs. Every expectation below is what that run
+// answered, not what the source reads like it should answer.
 //
 // Two of those answers contradict a careful reading of the source, and both are pinned below in
 // TestContextRequiresAccessSurprises. Three more inputs turned out to be parse errors rather than
@@ -76,105 +78,105 @@ func securityRequireContextAccessFiresCases() []securityRequireContextAccessCase
 	return []securityRequireContextAccessCase{
 		{
 			"bare: unprotected reports",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"bare: a decorator for a different key does not protect",
-			"class A { @RequireDeviceId() m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { @RequireBranchCode() m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"class decorator, wrong one",
-			"@RequireDeviceId() class A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"@RequireBranchCode() class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"member-access key resolves to the property",
-			"class A { m(@InjectRequestContext(Keys.AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { m(@InjectRequestContext(Keys.PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"no annotation at all is NOT soft use",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"parameter property, unprotected",
-			"class A { constructor(@InjectRequestContext(AccountRequestContextKey) private a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { constructor(@InjectRequestContext(PatronRequestContextKey) private a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"defaulted parameter, unprotected",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string = 'x') {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string = 'x') {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"two protected keys, both unprotected",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string, @InjectRequestContext(DeviceIdRequestContextKey) b: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey", "DeviceIdRequestContextKey"},
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string, @InjectRequestContext(BranchRequestContextKey) b: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey", "BranchRequestContextKey"},
 		},
 		{
 			"two keys, decorator satisfies only one",
-			"class A { @RequireDeviceId() m(@InjectRequestContext(AccountRequestContextKey) a: string, @InjectRequestContext(DeviceIdRequestContextKey) b: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { @RequireBranchCode() m(@InjectRequestContext(PatronRequestContextKey) a: string, @InjectRequestContext(BranchRequestContextKey) b: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"same key twice reports once",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string, @InjectRequestContext(AccountRequestContextKey) b: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string, @InjectRequestContext(PatronRequestContextKey) b: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"import alias resolves to the exported name",
-			"import { AccountRequestContextKey as AK } from 'x';\nclass A { m(@InjectRequestContext(AK) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"import { PatronRequestContextKey as AK } from 'x';\nclass A { m(@InjectRequestContext(AK) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"non-aliased import is unaffected",
-			"import { AccountRequestContextKey } from 'x';\nclass A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"import { PatronRequestContextKey } from 'x';\nclass A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"computed method name",
-			"class A { [key](@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { [key](@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"static method, unprotected",
-			"class A { static m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { static m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
 			"getter with a decorated parameter is not a method definition shape",
-			"class A { set m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { set m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 		{
-			"authentication key, unprotected",
-			"class A { m(@InjectRequestContext(AuthenticationRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AuthenticationRequestContextKey"},
+			"librarian key, unprotected",
+			"class A { m(@InjectRequestContext(LibrarianRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"LibrarianRequestContextKey"},
 		},
 		{
 			"namespaced access decorator does not match",
-			"class A { @Access.RequireSessionAccess() m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
-			[]string{"AccountRequestContextKey"},
+			"class A { @Access.RequireLibraryCard() m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
 		},
 	}
 }
@@ -183,182 +185,182 @@ func securityRequireContextAccessSilentCases() []securityRequireContextAccessCas
 	return []securityRequireContextAccessCase{
 		{
 			"bare: method decorator protects",
-			"class A { @RequireSessionAccess() m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { @RequireLibraryCard() m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"bare: the other alternative also protects",
-			"class A { @WithSessionAccess() m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { @WithLibraryCard() m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"class decorator protects",
-			"@RequireSessionAccess() class A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"@RequireLibraryCard() class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"unconfigured key is ignored",
 			"class A { m(@InjectRequestContext(SomeOtherKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"computed member access does not resolve",
-			"class A { m(@InjectRequestContext(Keys['AccountRequestContextKey']) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(Keys['PatronRequestContextKey']) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"soft use: optional parameter",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a?: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a?: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"soft use: union with undefined",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string | undefined) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string | undefined) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"soft use: union with null",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string | null) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string | null) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"soft use: any",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: any) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: any) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"soft use: unknown",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: unknown) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: unknown) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"soft use: void",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: void) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: void) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"soft use: bare undefined annotation",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: undefined) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: undefined) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"nested union counts as soft use",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string | (number | null)) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string | (number | null)) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"GraphQlFieldResolver exempts the method",
-			"class A { @GraphQlFieldResolver() m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { @GraphQlFieldResolver() m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"parameter property, optional is soft use",
-			"class A { constructor(@InjectRequestContext(AccountRequestContextKey) private a?: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { constructor(@InjectRequestContext(PatronRequestContextKey) private a?: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"defaulted parameter, optional-typed is soft use",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string | undefined = undefined) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string | undefined = undefined) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"two keys, one decorator satisfies both",
-			"class A { @RequireSessionAccess() m(@InjectRequestContext(AccountRequestContextKey) a: string, @InjectRequestContext(DeviceIdRequestContextKey) b: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { @RequireLibraryCard() m(@InjectRequestContext(PatronRequestContextKey) a: string, @InjectRequestContext(BranchRequestContextKey) b: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"import alias, protected",
-			"import { AccountRequestContextKey as AK } from 'x';\nclass A { @RequireSessionAccess() m(@InjectRequestContext(AK) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"import { PatronRequestContextKey as AK } from 'x';\nclass A { @RequireLibraryCard() m(@InjectRequestContext(AK) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"an alias TO a configured name from something else",
-			"import { Something as AccountRequestContextKey } from 'x';\nclass A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"import { Something as PatronRequestContextKey } from 'x';\nclass A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"a different decorator entirely is ignored",
-			"class A { m(@InjectSomethingElse(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { m(@InjectSomethingElse(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"decorator with no argument",
 			"class A { m(@InjectRequestContext() a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"bare decorator, not a call",
 			"class A { m(@InjectRequestContext a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
-			"authentication key, its own alternative",
-			"class A { @RequireAuthenticationSession() m(@InjectRequestContext(AuthenticationRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"librarian key, its own alternative",
+			"class A { @RequireStaffBadge() m(@InjectRequestContext(LibrarianRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
-			"device key, its own alternative",
-			"class A { @RequireDeviceId() m(@InjectRequestContext(DeviceIdRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"branch key, its own alternative",
+			"class A { @RequireBranchCode() m(@InjectRequestContext(BranchRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"bare access decorator, not a call",
-			"class A { @RequireSessionAccess m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { @RequireLibraryCard m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"empty requirements: rule is inert",
-			"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
+			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
 			securityRequireContextAccessOptions("[]"),
 			nil,
 		},
 		{
 			"parameter property, class-protected",
-			"@RequireSessionAccess() class A { constructor(@InjectRequestContext(AccountRequestContextKey) private readonly a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"@RequireLibraryCard() class A { constructor(@InjectRequestContext(PatronRequestContextKey) private readonly a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"alias TO a configured name (recheck)",
-			"import { Something as AccountRequestContextKey } from 'x';\nclass A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"import { Something as PatronRequestContextKey } from 'x';\nclass A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"bare access decorator, not a call (recheck)",
-			"class A { @RequireSessionAccess m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"class A { @RequireLibraryCard m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
 			"bare access decorator on the class",
-			"@RequireSessionAccess class A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			securityRequireContextAccessLiveOptions(),
+			"@RequireLibraryCard class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 	}
@@ -424,13 +426,13 @@ func TestContextRequiresAccessNamesTheKey(test *testing.T) {
 // should go the other way, and a port written from the source alone would have got both wrong while
 // every other fixture stayed green.
 //
-//	an alias TO a configured name    `import { Something as AccountRequestContextKey }` reads as
+//	an alias TO a configured name    `import { Something as PatronRequestContextKey }` reads as
 //	                                 though it should protect, since the injection site spells the
 //	                                 configured key. It does NOT: the alias map is keyed by LOCAL
 //	                                 name, so the configured spelling maps AWAY to `Something`.
 //	                                 That is correct rather than unfortunate -- the local name is a
 //	                                 different symbol that happens to share a spelling.
-//	a bare access decorator          `@RequireSessionAccess` without parentheses reads as though it
+//	a bare access decorator          `@RequireLibraryCard` without parentheses reads as though it
 //	                                 should not match, because the exemption check next to it
 //	                                 accepts calls only. It DOES: the access check uses a different
 //	                                 helper that also accepts a bare identifier.
@@ -440,56 +442,56 @@ func TestContextRequiresAccessSurprises(test *testing.T) {
 	cases := []securityRequireContextAccessCase{
 		{
 			name: "an alias TO a configured name protects nothing and is clean",
-			sourceText: "import { Something as AccountRequestContextKey } from 'x';\n" +
-				"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			options:  securityRequireContextAccessLiveOptions(),
+			sourceText: "import { Something as PatronRequestContextKey } from 'x';\n" +
+				"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			options:  securityRequireContextAccessCatalogOptions(),
 			wantKeys: nil,
 		},
 		{
 			name: "the control: the same import unaliased DOES report",
-			sourceText: "import { AccountRequestContextKey } from 'x';\n" +
-				"class A { m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			options:  securityRequireContextAccessLiveOptions(),
-			wantKeys: []string{"AccountRequestContextKey"},
+			sourceText: "import { PatronRequestContextKey } from 'x';\n" +
+				"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			options:  securityRequireContextAccessCatalogOptions(),
+			wantKeys: []string{"PatronRequestContextKey"},
 		},
 		{
 			name: "a bare access decorator with no parentheses protects",
-			sourceText: "class A { @RequireSessionAccess " +
-				"m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			options:  securityRequireContextAccessLiveOptions(),
+			sourceText: "class A { @RequireLibraryCard " +
+				"m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			options:  securityRequireContextAccessCatalogOptions(),
 			wantKeys: nil,
 		},
 		{
 			name: "the control: a bare decorator of the WRONG name does not protect",
-			sourceText: "class A { @RequireDeviceId " +
-				"m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			options:  securityRequireContextAccessLiveOptions(),
-			wantKeys: []string{"AccountRequestContextKey"},
+			sourceText: "class A { @RequireBranchCode " +
+				"m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			options:  securityRequireContextAccessCatalogOptions(),
+			wantKeys: []string{"PatronRequestContextKey"},
 		},
 		{
 			name: "a namespaced access decorator does NOT protect, called or not",
-			sourceText: "class A { @Access.RequireSessionAccess() " +
-				"m(@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
-			options:  securityRequireContextAccessLiveOptions(),
-			wantKeys: []string{"AccountRequestContextKey"},
+			sourceText: "class A { @Access.RequireLibraryCard() " +
+				"m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
+			options:  securityRequireContextAccessCatalogOptions(),
+			wantKeys: []string{"PatronRequestContextKey"},
 		},
 		{
 			name: "but a namespaced KEY does resolve, by its property",
 			sourceText: "class A { " +
-				"m(@InjectRequestContext(Keys.AccountRequestContextKey) a: string) {} }",
-			options:  securityRequireContextAccessLiveOptions(),
-			wantKeys: []string{"AccountRequestContextKey"},
+				"m(@InjectRequestContext(Keys.PatronRequestContextKey) a: string) {} }",
+			options:  securityRequireContextAccessCatalogOptions(),
+			wantKeys: []string{"PatronRequestContextKey"},
 		},
 		{
 			name:       "an unannotated parameter is NOT soft use, though implicit any would be",
-			sourceText: "class A { m(@InjectRequestContext(AccountRequestContextKey) a) {} }",
-			options:    securityRequireContextAccessLiveOptions(),
-			wantKeys:   []string{"AccountRequestContextKey"},
+			sourceText: "class A { m(@InjectRequestContext(PatronRequestContextKey) a) {} }",
+			options:    securityRequireContextAccessCatalogOptions(),
+			wantKeys:   []string{"PatronRequestContextKey"},
 		},
 		{
 			name:       "the control: an explicit any IS soft use",
-			sourceText: "class A { m(@InjectRequestContext(AccountRequestContextKey) a: any) {} }",
-			options:    securityRequireContextAccessLiveOptions(),
+			sourceText: "class A { m(@InjectRequestContext(PatronRequestContextKey) a: any) {} }",
+			options:    securityRequireContextAccessCatalogOptions(),
 			wantKeys:   nil,
 		},
 	}
@@ -527,7 +529,7 @@ func TestContextRequiresAccessSurprises(test *testing.T) {
 //	a class expression         its members are visited and its decorators collected, because the
 //	                          source's class lookup accepts `ClassExpression` explicitly.
 //
-// Measured separately: none of the three occurs anywhere in api-phi-health's source today, so
+// Measured separately: none of the three occurs anywhere in the source project's code today, so
 // nothing turns on these answers in practice. If one appears, this test is where the decision was
 // recorded rather than inferred.
 func TestContextRequiresAccessUnmeasurableShapes(test *testing.T) {
@@ -536,36 +538,36 @@ func TestContextRequiresAccessUnmeasurableShapes(test *testing.T) {
 	cases := []securityRequireContextAccessCase{
 		{
 			name: "a decorated constructor is a member like any other",
-			sourceText: "class A { @RequireSessionAccess() constructor(" +
-				"@InjectRequestContext(AccountRequestContextKey) private a: string) {} }",
-			options:  securityRequireContextAccessLiveOptions(),
+			sourceText: "class A { @RequireLibraryCard() constructor(" +
+				"@InjectRequestContext(PatronRequestContextKey) private a: string) {} }",
+			options:  securityRequireContextAccessCatalogOptions(),
 			wantKeys: nil,
 		},
 		{
 			name: "an unprotected constructor reports",
 			sourceText: "class A { constructor(" +
-				"@InjectRequestContext(AccountRequestContextKey) private a: string) {} }",
-			options:  securityRequireContextAccessLiveOptions(),
-			wantKeys: []string{"AccountRequestContextKey"},
+				"@InjectRequestContext(PatronRequestContextKey) private a: string) {} }",
+			options:  securityRequireContextAccessCatalogOptions(),
+			wantKeys: []string{"PatronRequestContextKey"},
 		},
 		{
 			name:       "a plain function is not a member and is never checked",
-			sourceText: "function m(@InjectRequestContext(AccountRequestContextKey) a: string) {}",
-			options:    securityRequireContextAccessLiveOptions(),
+			sourceText: "function m(@InjectRequestContext(PatronRequestContextKey) a: string) {}",
+			options:    securityRequireContextAccessCatalogOptions(),
 			wantKeys:   nil,
 		},
 		{
 			name: "a class expression's members are checked",
 			sourceText: "const A = class { " +
-				"m(@InjectRequestContext(AccountRequestContextKey) a: string) {} };",
-			options:  securityRequireContextAccessLiveOptions(),
-			wantKeys: []string{"AccountRequestContextKey"},
+				"m(@InjectRequestContext(PatronRequestContextKey) a: string) {} };",
+			options:  securityRequireContextAccessCatalogOptions(),
+			wantKeys: []string{"PatronRequestContextKey"},
 		},
 		{
 			name: "and a class expression's decorators protect its members",
-			sourceText: "const A = @RequireSessionAccess() class { " +
-				"m(@InjectRequestContext(AccountRequestContextKey) a: string) {} };",
-			options:  securityRequireContextAccessLiveOptions(),
+			sourceText: "const A = @RequireLibraryCard() class { " +
+				"m(@InjectRequestContext(PatronRequestContextKey) a: string) {} };",
+			options:  securityRequireContextAccessCatalogOptions(),
 			wantKeys: nil,
 		},
 	}
@@ -611,8 +613,8 @@ func TestContextRequiresAccessRegistersNothingUnconfigured(test *testing.T) {
 	}
 	// The control: a configured requirement registers, so the zeros above are the guard rather
 	// than a rule that never registers at all.
-	if got := len(listenersFor(rule.Configured(securityRequireContextAccessLiveOptions()))); got == 0 {
-		test.Error("the live configuration registered no listeners")
+	if got := len(listenersFor(rule.Configured(securityRequireContextAccessCatalogOptions()))); got == 0 {
+		test.Error("the catalog wiring registered no listeners")
 	}
 }
 
@@ -652,15 +654,15 @@ func TestDecodeContextRequiresAccessOptions(test *testing.T) {
 		}
 	})
 
-	test.Run("the live wiring decodes", func(test *testing.T) {
+	test.Run("the catalog wiring decodes", func(test *testing.T) {
 		test.Parallel()
 		if _, decodeContextRequiresAccessOptionsError := DecodeContextRequiresAccessOptions(
 			[]byte(
-				`{"requirements":[{"contextKey":"AccountRequestContextKey",` +
-					`"requiresAny":["RequireSessionAccess","WithSessionAccess"]}]}`),
+				`{"requirements":[{"contextKey":"PatronRequestContextKey",` +
+					`"requiresAny":["RequireLibraryCard","WithLibraryCard"]}]}`),
 		); decodeContextRequiresAccessOptionsError != nil {
 			test.Errorf(
-				"the configuration api-phi-health runs did not decode: %v",
+				"the catalog wiring did not decode: %v",
 				decodeContextRequiresAccessOptionsError,
 			)
 		}
@@ -684,13 +686,13 @@ func TestContextRequiresAccessSurvivesUnusualParameters(test *testing.T) {
 
 	for _, source := range []string{
 		// A destructured parameter, whose name is a binding pattern rather than an identifier.
-		"class A { m(@InjectRequestContext(AccountRequestContextKey) { a }: { a: string }) {} }",
-		"class A { m(@InjectRequestContext(AccountRequestContextKey) [a]: string[]) {} }",
+		"class A { m(@InjectRequestContext(PatronRequestContextKey) { a }: { a: string }) {} }",
+		"class A { m(@InjectRequestContext(PatronRequestContextKey) [a]: string[]) {} }",
 		// A rest parameter.
-		"class A { m(@InjectRequestContext(AccountRequestContextKey) ...rest: string[]) {} }",
+		"class A { m(@InjectRequestContext(PatronRequestContextKey) ...rest: string[]) {} }",
 		// A computed member name, where the enclosing member's own name is not an identifier
 		// either, so the report target falls back to the member itself.
-		"class A { [computed](@InjectRequestContext(AccountRequestContextKey) a: string) {} }",
+		"class A { [computed](@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
 	} {
 		test.Run(source, func(test *testing.T) {
 			test.Parallel()
@@ -698,7 +700,7 @@ func TestContextRequiresAccessSurvivesUnusualParameters(test *testing.T) {
 			// here would be invisible to every other test in this file, which all use ordinary
 			// parameters.
 			rule_testing.RunWithOptions(test, SecurityRequireContextAccess, securityRequireContextAccessFile,
-				source, securityRequireContextAccessLiveOptions())
+				source, securityRequireContextAccessCatalogOptions())
 		})
 	}
 }
