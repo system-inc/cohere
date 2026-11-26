@@ -4,7 +4,7 @@
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes, at `error`.** ahra is clean today, so it can be enabled with nothing to fix; it exists to stop the shape coming back        |
 | Findings               | **ahra 0** (measured 2026-10-03). **2 on ahra at `1382cbe9^`**, the tree the research probe read, matching its count exactly       |
-| Measured precision     | 2 of 2 true on the pre-fix tree, both the real sites below                                                                         |
+| Measured precision     | 2 of 2 true on the pre-fix tree, both the sites below                                                                              |
 | Plugin                 | cohere-native, `nexus`                                                                                                             |
 | Auto-fixable           | no                                                                                                                                 |
 | Needs type information | yes, to resolve `JSON.parse`, nexus `parseJsonOrThrow`, parameters and `new Promise`; without a checker the rule registers nothing |
@@ -32,11 +32,11 @@ The callback call is reported, once per call.
 
 The own-history pass of the new-rules sweep (`#tevhg3f`, probe P5), built as `#hspse4v`:
 
-- `modules/claude/utilities/ClaudeUtilities.ts`, `parseStreamLines` (`#wv045mc`): `try { const message =
-JSON.parse(line); onMessage(message); } catch { onUnparseable?.(line); }`. A handler that threw on a
+- A stream-line splitter (`#wv045mc`): one `try` parsed each line and called the caller's message
+  handler, and the `catch` sent the line to a fallback for unparseable lines. A handler that threw on a
   well-formed line was reported as an unparseable line.
-- `modules/x/XStreamApi.ts`, `consumeStream`: `try { const parsed = JSON.parse(line) as ...;
-onEvent(parsed); } catch { // Heartbeat or partial frame; skip. }`. Every handler error vanished.
+- A stream consumer: the same shape under an empty `catch` meant for keep-alive and partial frames.
+  Every handler error vanished.
 
 Both were fixed in the JSON waves (`1382cbe9`, `4e385b61`) by moving to `parseJson` and calling the
 callback on a `'Parsed'` outcome, outside any `try`.
@@ -62,15 +62,15 @@ finds the same 2 on the pre-fix tree and the same 0 on today's ahra. On ahra the
 
 Research counted **2** (probe P5, on 2026-10-01 before the JSON waves). cohere counts **0** on today's
 ahra and **2** on the tree at `1382cbe9^` (the parent of the first of the two fix commits, ahra plus
-the Structure submodule at its pinned commit, extracted read-only with `git archive`):
-`ClaudeUtilities.ts:228` (`onMessage(message)`) and `XStreamApi.ts:47` (`onEvent(parsed)`; research
-named `:45`, the `try` line). The gap is the two fixes, nothing else.
+the Structure submodule at its pinned commit, extracted read-only with `git archive`): the splitter's
+handler call and the consumer's handler call (research named the consumer's `try` line, two lines
+above). The gap is the two fixes, nothing else.
 
 ## Verification
 
-- Fixtures both ways from the real sites: `parseStreamLines` and `consumeStream` before (one finding
-  each, on the handler call and not on the fallback in the `catch`) and after (the `parseJson` form,
-  silent). 13 firing shapes and 20 silent shapes besides, including a module-scoped `JSON` interface,
+- Fixtures both ways in the two found shapes, written fresh as a weather station's sensor feed and a
+  shop's order feed: before (one finding each, on the handler call and not on the fallback in the
+  `catch`) and after (the `parseJson` form, silent). 13 firing shapes and 20 silent shapes besides, including a module-scoped `JSON` interface,
   `JSON.stringify`, a lookalike `parseJsonOrThrow`, a local `Promise` class, closures and nested tries.
 - Mutation check, each mutant a copy through `go test -overlay -count=1`, each killed: the `catch`
   condition (four silent fixtures fire), the parse requirement, the Promise executor exemption, the

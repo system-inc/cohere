@@ -21,10 +21,10 @@ skipped. The rule's doc comment carries the precise version.
 
 ## Where it came from
 
-A contact search that builds `LIKE '%${term}%'` from the searched words and hands it to the shell as
-`` `sqlite3 "${file}" "${sql}"` ``. An apostrophe in a name breaks the SQL and the catch reports no
-matches, and `$(...)` in a name that arrived from outside runs. Found by both research passes of
-`#tevhg3f`, built as `#ednac8q`.
+A search that builds `LIKE '%${word}%'` from the searched words and hands it to the shell as
+`` `sqlite3 "${databasePath}" "${query}"` ``. An apostrophe in a name breaks the SQL and the catch
+reports no matches, and `$(...)` in a name that arrived from outside runs. The tests model it as a
+weather network's station search. Found by both research passes of `#tevhg3f`, built as `#ednac8q`.
 
 ## Counts against the research
 
@@ -71,9 +71,9 @@ holds no shell syntax, or it is escaped correctly.
 
 ## Verification
 
-- Fixtures both ways: the originating search before (fires on the command, through two `const`
-  bindings) and after (`execFileSync('sqlite3', [file, sql])`, silent); 25 firing shapes, 26 silent
-  shapes, the older `@types/node` module layout, and the no-checker decline.
+- Fixtures both ways: the station search before (fires on the command, through two `const`
+  bindings) and after (`execFileSync('sqlite3', [databasePath, query])`, silent); 25 firing shapes, 26
+  silent shapes, the older `@types/node` module layout, and the no-checker decline.
 - Mutation check, 25 mutants, each through `go test -overlay` and each killed: the module-name check,
   the module-block requirement, the `__promisify__` mapping, the shell gate, the shell option's type,
   the non-empty shell string, the built gate, the built gate through `const`, literal types as safe,

@@ -41,24 +41,24 @@ const (
 // CorrectnessRequireChildProcessErrorListener reports a ChildProcess from `node:child_process`'s
 // `spawn` or `fork` that never gets an `'error'` listener and never leaves the file's hands.
 //
-//	invalid: const child = spawn('gh', ['pr', 'checks', pr, '--watch']); child.stdout.on('data', read);
+//	invalid: const child = spawn('tide-gauge', ['watch', gaugeName]); child.stdout.on('data', read);
 //	invalid: spawn('open', [path], { detached: true, stdio: 'ignore' }).unref();
 //	invalid: const player = spawn('afplay', [soundPath], { stdio: 'ignore' });
-//	invalid: spawn('ollama', ['serve']).on('close', done);
+//	invalid: spawn('tide-server', ['serve']).on('close', done);
 //	valid:   const child = spawn('gh', arguments); child.on('error', reject);
 //	valid:   spawn('open', [path], { detached: true, stdio: 'ignore' }).on('error', ignore).unref();
-//	valid:   return spawn('claude', arguments);                          (the caller may attach it)
+//	valid:   return spawn('chart-plotter', arguments);                   (the caller may attach it)
 //	valid:   const child = spawn('tar', arguments); await once(child, 'exit');      (handed away)
 //	valid:   execFile('gh', arguments);                (execFile attaches its own `'error'` listener)
 //
 // # Where it came from
 //
-// `modules/os/sensation/AhraOsMonitors.ts:140` in ahra: the `prCheckStream` monitor source spawns
-// `gh pr checks --watch` and listens for stdout, stderr and `'exit'`, never `'error'`. With `gh` off
-// the daemon's PATH, or an `EAGAIN` when the process table is full, node emits `'error'` on the next
-// tick, nothing listens, and the throw takes down the whole sensation daemon. Found by the
-// cross-language pass of the new-rules sweep (`#tevhg3f`, after clippy's `zombie_processes`), built
-// as task `#8gcxzsw`.
+// A long-running daemon in ahra streamed events from a watch command it spawned, listening for
+// stdout, stderr and `'exit'`, never `'error'`. With the binary off the daemon's PATH, or an
+// `EAGAIN` when the process table is full, node emits `'error'` on the next tick, nothing listens,
+// and the throw takes down the whole daemon. The fixtures model it as a harbor station's tide gauge
+// stream. Found by the cross-language pass of the new-rules sweep (`#tevhg3f`, after clippy's
+// `zombie_processes`), built as task `#8gcxzsw`.
 //
 // # Which calls produce a child, and which do not
 //

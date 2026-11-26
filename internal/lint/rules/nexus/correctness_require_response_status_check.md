@@ -20,10 +20,11 @@ and why checking after the read is accepted.
 
 ## Where it came from
 
-Two sites in one tree, both verified before being used as fixtures: a read hook that parsed the body
-without reading the status, so a 401 or 500 parsed into an object with no list on it and was cached as
-the list, and a write whose Response was awaited and dropped, so a 400 or 500 reported success. Found by
-the cross-language pass of the new-rules sweep (`#tevhg3f`), built as `#3twjf7k`.
+Two sites in one tree: a read hook that parsed the body without reading the status, so a 401 or 500
+parsed into an object with no list on it and was cached as the list, and a write whose Response was
+awaited and dropped, so a 400 or 500 reported success. The tests model both as a library's catalog, a
+hold-queue read and a circulation desk's two writes. Found by the cross-language pass of the new-rules
+sweep (`#tevhg3f`), built as `#3twjf7k`.
 
 ## Reconciling with the research count
 
@@ -70,17 +71,17 @@ has no finding was read. There is one, and it returns the Response to its caller
 
 ## Verification
 
-- Fixtures both ways from the two originating sites: the read hook before (one finding on
-  `response.json()`) and after (`if(!response.ok) throw`, silent); the dropped write's two actions before
-  (two discards) and after (kept and checked, silent). 13 firing shapes, 21 silent shapes, the
-  `@types/node` `declare global` declaration, and an ambient namespaced `fetch` that must not count.
+- Fixtures both ways for the two shapes: the hold-queue read before (one finding on `response.json()`)
+  and after (`if(!response.ok) throw`, silent); the circulation desk's two actions before (two discards)
+  and after (kept and checked, silent). 13 firing shapes, 21 silent shapes, the `@types/node`
+  `declare global` declaration, and an ambient namespaced `fetch` that must not count.
 - Mutation check, each mutant a copy through `go test -overlay`, and each killed but one:
   global fetch accepting any symbol (local `fetch`); the global-scope container test (namespaced fetch);
   NetworkService accepting any method, and accepting any file (another `NetworkService` class);
   status members read as neutral (checked before the parse, and nine more); a non-access use read as
   neutral (stored in an object); an unknown member read as neutral (a clone handed on); an uncalled
   `.json` read as a body read (the parse method handed on uncalled); closures not dropping the binding;
-  no zero-reference discard; no discard statement (the dropped write); no inline read; no `.then`
+  no zero-reference discard; no discard statement (the circulation desk); no inline read; no `.then`
   binding; the first walk passing checks (checked before the parse); no second walk, and the second walk
   passing checks (parsed, then checked); thrown exits counted as exits (read to be thrown); the next
   loop turn not ending the Response (a loop that never leaves). **Survived**: removing the unvisited

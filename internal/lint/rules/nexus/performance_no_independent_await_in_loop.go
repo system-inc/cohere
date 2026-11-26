@@ -26,23 +26,24 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // PerformanceNoIndependentAwaitInLoop reports a loop over a collection whose iterations wait on
 // each other for no reason the code can show.
 //
-//	invalid: for (const tree of trees) { results.push(await checkTree(tree)); }
-//	invalid: for (const adapter of this.adapters) { try { results.push(await adapter.fetch()); }
+//	invalid: for (const station of stations) { results.push(await checkStation(station)); }
+//	invalid: for (const feed of this.feeds) { try { results.push(await feed.fetch()); }
 //	         catch (error) { results.push(failed(error)); } }
 //	invalid: for (let index = 0; index < files.length; index++) { await upload(files[index]); }
 //	valid:   while (hasMore) { const page = await list(cursor); cursor = page.next; }
 //	valid:   for (const page of pages) { cursor = await fetchPage(page, cursor); }
-//	valid:   for (const section of sections) { console.log(section.name); await printTasks(section); }
+//	valid:   for (const chapter of chapters) { console.log(chapter.name); await printRecipes(chapter); }
 //	valid:   for (const host of hosts) { if (await isUp(host)) return host; }
 //	valid:   for (const item of items) { await sleep(250); await send(item); }
 //
 // # Why this exists rather than `no-await-in-loop`
 //
-// Upstream's rule reports every await inside every loop: 379 findings on ahra, and Kirk's sample put
-// three quarters of them as deliberately sequential (pagination, polling, retries, ordered output).
-// A rule that is wrong three times in four teaches its reader to suppress it unread. This one is
-// the same question asked with the program in hand: it reports only when the loop's iterations can
-// be shown not to depend on each other, so the finding is nearly always a real `Promise.all`.
+// Upstream's rule reports every await inside every loop: 379 findings on ahra, and a hand-classified
+// sample put three quarters of them as deliberately sequential (pagination, polling, retries,
+// ordered output). A rule that is wrong three times in four teaches its reader to suppress it
+// unread. This one is the same question asked with the program in hand: it reports only when the
+// loop's iterations can be shown not to depend on each other, so the finding is nearly always a real
+// `Promise.all`.
 //
 // # When it fires, and every condition must hold
 //
@@ -78,8 +79,8 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //
 // `Object.assign(accumulator, await load())` is a sink on the same terms. Its result depends on
 // order only where two loads return the same key, and `Promise.all` keeps that order too, so
-// assigning the settled results in sequence reproduces it exactly. That is the
-// `AhraOsCommandLineInterface` boot loader, and it reports.
+// assigning the settled results in sequence reproduces it exactly. That is the editor shortcut
+// loader among the whole-file fixtures, and it reports.
 //
 // No exit on an awaited result. A `break`, a `return`, a `throw` not caught inside the body, or a
 // labeled `continue` to an outer loop leaves the loop, and it is silence when its guard reads a
@@ -89,7 +90,7 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // the body's own declarations and assignments, and a catch parameter whose `try` awaits counts. An
 // exit whose guard reads no awaited value is not loop-carried (a validation `throw` before the first
 // await), so it does not silence the rule. A plain `continue`, and a `try/catch` whose catch records
-// the failure and moves on, are fine: that is the FinanceConnections shape, and it reports.
+// the failure and moves on, are fine: that is the library catalog feeds fixture, and it reports.
 //
 // No ordered side effect. Matched by name, anywhere in the body including callbacks, because these
 // are about what the reader sees and a callback runs inside the iteration:
@@ -215,7 +216,7 @@ func newIndependentAwaitLoopAnalysis(ruleContext rule.Context, loop *ast.Node) *
 // answers the counter's name node and `xs`, or nil when the header is anything else.
 //
 // The `.length` bound is the whole point. An attempt counter (`attempt <= maximumAttempts`), a poll
-// budget (`attempt < 60 && state === 'PROCESSING'`) and an infinite `for (;;)` are the same syntax
+// budget (`attempt < 60 && state === 'Queued'`) and an infinite `for (;;)` are the same syntax
 // with a different meaning, and the bound is what tells a walk over a collection from a retry.
 func independentAwaitLoopIndexedShape(statement *ast.ForStatement) (*ast.Node, *ast.Node) {
 	if statement.Initializer == nil || statement.Initializer.Kind != ast.KindVariableDeclarationList ||
@@ -320,9 +321,9 @@ var independentAwaitLoopCalleeQuietConsoleMethods = map[string]bool{
 // progress output and explicit pacing only.
 //
 // Two exclusions from the loop-body list. A callee's `console.error` and `console.warn` report a
-// failure (`sendOnMeta`'s advisory safety warning is the measured case), and a callee's `setTimeout`
-// is almost always a request timeout rather than a sleep (`FrameTvApi.sendRequest` arms one per
-// request), so neither says the caller's loop must run in order.
+// failure (an advisory warning printed before a send is the measured case), and a callee's
+// `setTimeout` is almost always a request timeout rather than a sleep (a device client that arms one
+// per request), so neither says the caller's loop must run in order.
 func independentAwaitLoopIsCalleeOrderedCall(callee *ast.Node) bool {
 	unwrapped := independentAwaitLoopSkipWrappers(callee)
 	switch unwrapped.Kind {
@@ -481,10 +482,10 @@ var independentAwaitLoopSinkMethods = map[string]bool{
 // independentAwaitLoopIsSinkMethod answers whether a method fills its receiver: one of the exact
 // names above, or a collection-building verb followed by a capitalized noun (`addPage`,
 // `appendChild`, `insertRow`). The prefix form exists because a shared document built page by page
-// is the same shape as a pushed array, and the one ahra instance (`document.addPage` per slide,
-// with `document` also handed to the await) read as independent until it was a sink whose receiver
-// the body reads back. `address` and `inserted` stay out because the letter after the verb must be
-// upper case.
+// is the same shape as a pushed array, and the one measured instance (`document.addPage` per page
+// of a shared document, with `document` also handed to the await) read as independent until it was
+// a sink whose receiver the body reads back. `address` and `inserted` stay out because the letter
+// after the verb must be upper case.
 func independentAwaitLoopIsSinkMethod(method string) bool {
 	if independentAwaitLoopSinkMethods[method] {
 		return true

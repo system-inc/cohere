@@ -8,48 +8,51 @@ import (
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
-const correctnessNoDiscardedOutcomeFile = "/repository/modules/meta/CorrectnessNoDiscardedOutcome.ts"
+const correctnessNoDiscardedOutcomeFile = "/repository/modules/station/CorrectnessNoDiscardedOutcome.ts"
 
-const correctnessNoDiscardedOutcomeNexus = "/repository/libraries/structure/libraries/nexus/source/"
+// correctnessNoDiscardedOutcomeNexus is where the fixture keeps Nexus. The rule matches a declaring
+// file by its path from Nexus's own `nexus/source/` folder, so any prefix serves.
+const correctnessNoDiscardedOutcomeNexus = "/repository/vendor/nexus/source/"
 
-// correctnessNoDiscardedOutcomeNexusFiles model the four Nexus files that declare its outcome types,
-// as they stand in ahra's Structure checkout on 2026-10-03, trimmed to the aliases and the signatures
-// of the functions returning them. The aliases are copied as written, arms and parentheses included.
+// correctnessNoDiscardedOutcomeNexusFiles stand in for the four Nexus files that declare its outcome
+// types, with one producer each. The rule reads three things here and nothing else: each alias's
+// name, the path of the file that declares it, and that the alias is a top-level union whose arms are
+// type literals. Those match the rule's list. The arms carry the `outcome` names and the `message`
+// field the rule's doc comment uses, and the producers are the ones it names; their parameters and
+// the folder Nexus sits in are this fixture's own. `JsonFileReadOutcomeType` has a leading `|` and
+// three arms, and the read and parse aliases take a type parameter, so an instantiated arm is still
+// traced to its alias.
 var correctnessNoDiscardedOutcomeNexusFiles = map[string]string{
 	correctnessNoDiscardedOutcomeNexus + "structured-text/json/Json.ts": strings.Join([]string{
 		"export type JsonParseOutcomeType<ValueType = unknown> =",
 		"    { outcome: 'Parsed'; value: ValueType } | { outcome: 'Invalid'; message: string };",
-		"export declare function parseJson<ValueType = unknown>(text: string, context: string): JsonParseOutcomeType<ValueType>;",
+		"export declare function parseJson<ValueType = unknown>(text: string, label: string): JsonParseOutcomeType<ValueType>;",
 	}, "\n"),
 	correctnessNoDiscardedOutcomeNexus + "structured-text/json/Jsonc.ts": strings.Join([]string{
 		"export type JsoncParseOutcomeType<ValueType = unknown> =",
 		"    { outcome: 'Parsed'; value: ValueType } | { outcome: 'Invalid'; message: string };",
-		"export declare function parseJsonc<ValueType = unknown>(text: string, context: string): JsoncParseOutcomeType<ValueType>;",
+		"export declare function parseJsonc<ValueType = unknown>(text: string, label: string): JsoncParseOutcomeType<ValueType>;",
 	}, "\n"),
 	correctnessNoDiscardedOutcomeNexus + "structured-text/json/JsonFile.ts": strings.Join([]string{
 		"export type JsonFileReadOutcomeType<ValueType = unknown> =",
 		"    | { outcome: 'Parsed'; value: ValueType }",
-		"    // Missing, a directory, or permission denied.",
 		"    | { outcome: 'Unreadable'; message: string }",
-		"    // Read, but not valid JSON.",
 		"    | { outcome: 'Invalid'; message: string };",
-		"export declare function readJsonFile<ValueType = unknown>(path: string, context: string): JsonFileReadOutcomeType<ValueType>;",
+		"export declare function readJsonFile<ValueType = unknown>(filePath: string, label: string): JsonFileReadOutcomeType<ValueType>;",
 		"export type JsonFileWriteOutcomeType =",
 		"    | { outcome: 'Written' }",
-		"    // A value that will not serialize, a bad path, permissions, or a full disk.",
 		"    | { outcome: 'Unwritable'; message: string };",
-		"export interface JsonFileWriteOptionsInterface { mode?: number }",
 		"export declare function writeJsonFile(",
-		"    path: string,",
+		"    filePath: string,",
 		"    value: unknown,",
-		"    context: string,",
-		"    options?: JsonFileWriteOptionsInterface,",
+		"    label: string,",
+		"    options?: { mode?: number },",
 		"): JsonFileWriteOutcomeType;",
 	}, "\n"),
 	correctnessNoDiscardedOutcomeNexus + "system/PackageJson.ts": strings.Join([]string{
 		"export type PackageJsonReadOutcomeType<ValueType = unknown> =",
 		"    { outcome: 'Read'; value: ValueType } | { outcome: 'Missing' } | { outcome: 'Invalid'; message: string };",
-		"export declare function readPackageJson(packageJsonFile: string): PackageJsonReadOutcomeType;",
+		"export declare function readPackageJson(folderPath: string): PackageJsonReadOutcomeType;",
 	}, "\n"),
 }
 
@@ -57,18 +60,18 @@ var correctnessNoDiscardedOutcomeNexusFiles = map[string]string{
 // so the checker resolves each name and no verdict rests on an unresolved identifier. lib ES2022 has
 // no `console`, so it is declared here.
 var correctnessNoDiscardedOutcomePrelude = strings.Join([]string{
-	"import { parseJson } from '../../libraries/structure/libraries/nexus/source/structured-text/json/Json';",
-	"import { parseJsonc } from '../../libraries/structure/libraries/nexus/source/structured-text/json/Jsonc';",
+	"import { parseJson } from '../../vendor/nexus/source/structured-text/json/Json';",
+	"import { parseJsonc } from '../../vendor/nexus/source/structured-text/json/Jsonc';",
 	"import {",
 	"    readJsonFile,",
 	"    writeJsonFile,",
 	"    type JsonFileReadOutcomeType,",
 	"    type JsonFileWriteOutcomeType,",
-	"} from '../../libraries/structure/libraries/nexus/source/structured-text/json/JsonFile';",
-	"import { readPackageJson } from '../../libraries/structure/libraries/nexus/source/system/PackageJson';",
+	"} from '../../vendor/nexus/source/structured-text/json/JsonFile';",
+	"import { readPackageJson } from '../../vendor/nexus/source/system/PackageJson';",
 	"declare const console: { warn(message: string): void };",
 	"declare const statePath: string;",
-	"declare const state: { lastSeen: Record<string, string> };",
+	"declare const state: { lastReadingAt: Record<string, string> };",
 	"declare const text: string;",
 	"declare const flag: boolean;",
 	"declare const items: string[];",
@@ -147,118 +150,118 @@ func correctnessNoDiscardedOutcomeWrite(span string) correctnessNoDiscardedOutco
 	return correctnessNoDiscardedOutcomeFinding{"JsonFileWriteOutcomeType", span}
 }
 
-// correctnessNoDiscardedOutcomeRealSites are the four ahra sites the rule was built from, as they
-// stand on 2026-10-03, each before and after its fix. Every one saves a ledger with a bare
-// `writeJsonFile(...)` in a function returning `void`.
-var correctnessNoDiscardedOutcomeRealSites = []struct {
+// correctnessNoDiscardedOutcomeStationSaves are four saves in a weather station's code, each before
+// and after its fix, the shape the rule was built from in `#1vf0qwd`: every one writes a state file
+// with a bare `writeJsonFile(...)` in a function returning `void`, written or inferred.
+var correctnessNoDiscardedOutcomeStationSaves = []struct {
 	name    string
 	before  []string
 	after   []string
 	finding string
 }{
 	{
-		// `modules/meta/MetaPollingApi.ts:41`: a lost write leaves the old cursor, and the next poll
-		// replays every item as new.
-		name: "MetaPollingApi saveState",
+		// The last reading taken from each sensor: a lost write leaves the old cursor, and the next
+		// pass records every reading again.
+		name: "saveCursor",
 		before: []string{
-			"interface PollingStateInterface {",
-			"    lastSeen: Record<string, string>;",
+			"interface StationCursorInterface {",
+			"    lastReadingAt: Record<string, string>;",
 			"}",
-			"export function saveState(state: PollingStateInterface): void {",
-			"    writeJsonFile(statePath, state, 'meta polling state');",
+			"export function saveCursor(cursor: StationCursorInterface): void {",
+			"    writeJsonFile(statePath, cursor, 'station cursor');",
 			"}",
 		},
 		after: []string{
-			"interface PollingStateInterface {",
-			"    lastSeen: Record<string, string>;",
+			"interface StationCursorInterface {",
+			"    lastReadingAt: Record<string, string>;",
 			"}",
-			"export function saveState(state: PollingStateInterface): void {",
-			"    const stateWrite = writeJsonFile(statePath, state, 'meta polling state');",
-			"    if(stateWrite.outcome === 'Unwritable') {",
-			"        console.warn(stateWrite.message);",
+			"export function saveCursor(cursor: StationCursorInterface): void {",
+			"    const cursorWrite = writeJsonFile(statePath, cursor, 'station cursor');",
+			"    if(cursorWrite.outcome === 'Unwritable') {",
+			"        console.warn(cursorWrite.message);",
 			"    }",
 			"}",
 		},
-		finding: "writeJsonFile(statePath, state, 'meta polling state');",
+		finding: "writeJsonFile(statePath, cursor, 'station cursor');",
 	},
 	{
-		// `modules/google/youtube/YouTubeSafety.ts:57`: the ledger that stops a repeated action, so a
-		// failed write is a safety limit that stopped counting. The fix stops rather than warns.
-		name: "YouTubeSafety saveLedger",
+		// The ledger that keeps a frost alarm from sounding twice in an hour, so a failed write is a
+		// limit that stopped counting. The fix stops rather than warns.
+		name: "saveAlarmLedger",
 		before: []string{
-			"interface LedgerEntryInterface { type: string; at: number }",
-			"type LedgerInterface = Record<string, LedgerEntryInterface[]>;",
-			"declare const ledgerPath: string;",
-			"export function saveLedger(ledger: LedgerInterface): void {",
-			"    writeJsonFile(ledgerPath, ledger, 'youtube safety ledger');",
+			"interface AlarmEntryInterface { sensor: string; at: number }",
+			"type AlarmLedgerInterface = Record<string, AlarmEntryInterface[]>;",
+			"declare const alarmLedgerPath: string;",
+			"export function saveAlarmLedger(ledger: AlarmLedgerInterface): void {",
+			"    writeJsonFile(alarmLedgerPath, ledger, 'frost alarm ledger');",
 			"}",
 		},
 		after: []string{
-			"interface LedgerEntryInterface { type: string; at: number }",
-			"type LedgerInterface = Record<string, LedgerEntryInterface[]>;",
-			"declare const ledgerPath: string;",
-			"export function saveLedger(ledger: LedgerInterface): void {",
-			"    const ledgerWrite = writeJsonFile(ledgerPath, ledger, 'youtube safety ledger');",
+			"interface AlarmEntryInterface { sensor: string; at: number }",
+			"type AlarmLedgerInterface = Record<string, AlarmEntryInterface[]>;",
+			"declare const alarmLedgerPath: string;",
+			"export function saveAlarmLedger(ledger: AlarmLedgerInterface): void {",
+			"    const ledgerWrite = writeJsonFile(alarmLedgerPath, ledger, 'frost alarm ledger');",
 			"    if(ledgerWrite.outcome === 'Unwritable') {",
 			"        throw new Error(ledgerWrite.message);",
 			"    }",
 			"}",
 		},
-		finding: "writeJsonFile(ledgerPath, ledger, 'youtube safety ledger');",
+		finding: "writeJsonFile(alarmLedgerPath, ledger, 'frost alarm ledger');",
 	},
 	{
-		// `modules/pensieve/PensieveWindows.ts:43`: the return type is inferred, `void` today.
-		name: "PensieveWindows saveJournalState",
+		// The return type is inferred, `void` because the body returns nothing.
+		name: "saveCalibrationState",
 		before: []string{
-			"interface JournalStateInterface { processedWindows: Record<string, string>; lastRun: string | null }",
-			"declare const JournalStatePath: string;",
-			"export function saveJournalState(state: JournalStateInterface) {",
+			"interface CalibrationStateInterface { calibratedSensors: Record<string, string>; lastRun: string | null }",
+			"declare const CalibrationStatePath: string;",
+			"export function saveCalibrationState(state: CalibrationStateInterface) {",
 			"    state.lastRun = new Date().toISOString();",
-			"    writeJsonFile(JournalStatePath, state, 'pensieve journal state');",
+			"    writeJsonFile(CalibrationStatePath, state, 'calibration state');",
 			"}",
 		},
 		after: []string{
-			"interface JournalStateInterface { processedWindows: Record<string, string>; lastRun: string | null }",
-			"declare const JournalStatePath: string;",
-			"export function saveJournalState(state: JournalStateInterface) {",
+			"interface CalibrationStateInterface { calibratedSensors: Record<string, string>; lastRun: string | null }",
+			"declare const CalibrationStatePath: string;",
+			"export function saveCalibrationState(state: CalibrationStateInterface) {",
 			"    state.lastRun = new Date().toISOString();",
-			"    const journalWrite = writeJsonFile(JournalStatePath, state, 'pensieve journal state');",
-			"    if(journalWrite.outcome === 'Unwritable') console.warn(journalWrite.message);",
+			"    const calibrationWrite = writeJsonFile(CalibrationStatePath, state, 'calibration state');",
+			"    if(calibrationWrite.outcome === 'Unwritable') console.warn(calibrationWrite.message);",
 			"}",
 		},
-		finding: "writeJsonFile(JournalStatePath, state, 'pensieve journal state');",
+		finding: "writeJsonFile(CalibrationStatePath, state, 'calibration state');",
 	},
 	{
-		// `modules/pensieve/PensieveWeeklies.ts:99`.
-		name: "PensieveWeeklies recordPartialSource",
+		// A path computed by a call and a label written as a template literal.
+		name: "recordSensorSummary",
 		before: []string{
-			"declare function getPartialSourcesPath(weekStart: string): string;",
-			"declare function loadPartialSources(weekStart: string): Record<string, string>;",
-			"export function recordPartialSource(weekStart: string, partialFilename: string, dailyDigest: string): void {",
-			"    const sources = loadPartialSources(weekStart);",
-			"    sources[partialFilename] = dailyDigest;",
-			"    writeJsonFile(getPartialSourcesPath(weekStart), sources, `pensieve partial sources ${weekStart}`);",
+			"declare function getDailySummaryPath(day: string): string;",
+			"declare function loadDailySummary(day: string): Record<string, string>;",
+			"export function recordSensorSummary(day: string, sensorName: string, summary: string): void {",
+			"    const summaries = loadDailySummary(day);",
+			"    summaries[sensorName] = summary;",
+			"    writeJsonFile(getDailySummaryPath(day), summaries, `daily summary ${day}`);",
 			"}",
 		},
 		after: []string{
-			"declare function getPartialSourcesPath(weekStart: string): string;",
-			"declare function loadPartialSources(weekStart: string): Record<string, string>;",
-			"export function recordPartialSource(weekStart: string, partialFilename: string, dailyDigest: string): void {",
-			"    const sources = loadPartialSources(weekStart);",
-			"    sources[partialFilename] = dailyDigest;",
-			"    const sourcesWrite = writeJsonFile(getPartialSourcesPath(weekStart), sources, `pensieve partial sources ${weekStart}`);",
-			"    if(sourcesWrite.outcome === 'Unwritable') console.warn(sourcesWrite.message);",
+			"declare function getDailySummaryPath(day: string): string;",
+			"declare function loadDailySummary(day: string): Record<string, string>;",
+			"export function recordSensorSummary(day: string, sensorName: string, summary: string): void {",
+			"    const summaries = loadDailySummary(day);",
+			"    summaries[sensorName] = summary;",
+			"    const summaryWrite = writeJsonFile(getDailySummaryPath(day), summaries, `daily summary ${day}`);",
+			"    if(summaryWrite.outcome === 'Unwritable') console.warn(summaryWrite.message);",
 			"}",
 		},
-		finding: "writeJsonFile(getPartialSourcesPath(weekStart), sources, `pensieve partial sources ${weekStart}`);",
+		finding: "writeJsonFile(getDailySummaryPath(day), summaries, `daily summary ${day}`);",
 	},
 }
 
-// The four real sites before their fix: each bare write is reported, and nothing else is.
-func TestCorrectnessNoDiscardedOutcomeFiresOnTheRealSites(test *testing.T) {
+// The four saves before their fix: each bare write is reported, and nothing else is.
+func TestCorrectnessNoDiscardedOutcomeFiresOnTheStationSaves(test *testing.T) {
 	test.Parallel()
 
-	for _, site := range correctnessNoDiscardedOutcomeRealSites {
+	for _, site := range correctnessNoDiscardedOutcomeStationSaves {
 		test.Run(site.name, func(test *testing.T) {
 			test.Parallel()
 
@@ -271,10 +274,10 @@ func TestCorrectnessNoDiscardedOutcomeFiresOnTheRealSites(test *testing.T) {
 }
 
 // The same four after their fix: the outcome is kept and its failure arm handled.
-func TestCorrectnessNoDiscardedOutcomeStaysSilentOnTheFixedSites(test *testing.T) {
+func TestCorrectnessNoDiscardedOutcomeStaysSilentOnTheFixedStationSaves(test *testing.T) {
 	test.Parallel()
 
-	for _, site := range correctnessNoDiscardedOutcomeRealSites {
+	for _, site := range correctnessNoDiscardedOutcomeStationSaves {
 		test.Run(site.name, func(test *testing.T) {
 			test.Parallel()
 
@@ -296,27 +299,27 @@ func TestCorrectnessNoDiscardedOutcomeFires(test *testing.T) {
 	}{
 		{"a JSON parse dropped", []string{
 			"export function check() {",
-			"    parseJson(text, 'webhook payload');",
+			"    parseJson(text, 'anemometer packet');",
 			"}",
-		}, []correctnessNoDiscardedOutcomeFinding{{"JsonParseOutcomeType", "parseJson(text, 'webhook payload');"}}},
+		}, []correctnessNoDiscardedOutcomeFinding{{"JsonParseOutcomeType", "parseJson(text, 'anemometer packet');"}}},
 		{
 			"a JSONC parse dropped",
 			[]string{
 				"export function check() {",
-				"    parseJsonc(text, 'ProjectSecrets.jsonc');",
+				"    parseJsonc(text, 'StationSettings.jsonc');",
 				"}",
 			},
 			[]correctnessNoDiscardedOutcomeFinding{
-				{"JsoncParseOutcomeType", "parseJsonc(text, 'ProjectSecrets.jsonc');"},
+				{"JsoncParseOutcomeType", "parseJsonc(text, 'StationSettings.jsonc');"},
 			},
 		},
 		{"a file read dropped, instantiated with a type argument", []string{
 			"export function check() {",
-			"    readJsonFile<{ lastSeen: Record<string, string> }>(statePath, 'meta polling state');",
+			"    readJsonFile<{ lastReadingAt: Record<string, string> }>(statePath, 'station cursor');",
 			"}",
 		}, []correctnessNoDiscardedOutcomeFinding{{
 			"JsonFileReadOutcomeType",
-			"readJsonFile<{ lastSeen: Record<string, string> }>(statePath, 'meta polling state');",
+			"readJsonFile<{ lastReadingAt: Record<string, string> }>(statePath, 'station cursor');",
 		}}},
 		{"a package.json read dropped", []string{
 			"export function check() {",
@@ -325,14 +328,14 @@ func TestCorrectnessNoDiscardedOutcomeFires(test *testing.T) {
 		}, []correctnessNoDiscardedOutcomeFinding{{"PackageJsonReadOutcomeType", "readPackageJson('package.json');"}}},
 		{"a write with a mode, inside parentheses", []string{
 			"export function save() {",
-			"    (writeJsonFile(statePath, state, 'plaid pending links', { mode: 0o600 }));",
+			"    (writeJsonFile(statePath, state, 'rain gauge totals', { mode: 0o600 }));",
 			"}",
 		}, []correctnessNoDiscardedOutcomeFinding{correctnessNoDiscardedOutcomeWrite(
-			"(writeJsonFile(statePath, state, 'plaid pending links', { mode: 0o600 }));",
+			"(writeJsonFile(statePath, state, 'rain gauge totals', { mode: 0o600 }));",
 		)}},
 		{"a project wrapper with an inferred return type", []string{
 			"function saveState() {",
-			"    return writeJsonFile(statePath, state, 'meta polling state');",
+			"    return writeJsonFile(statePath, state, 'station cursor');",
 			"}",
 			"export function poll() {",
 			"    saveState();",
@@ -340,7 +343,7 @@ func TestCorrectnessNoDiscardedOutcomeFires(test *testing.T) {
 		}, []correctnessNoDiscardedOutcomeFinding{correctnessNoDiscardedOutcomeWrite("saveState();")}},
 		{"an async wrapper awaited and dropped", []string{
 			"async function saveState(): Promise<JsonFileWriteOutcomeType> {",
-			"    return writeJsonFile(statePath, state, 'meta polling state');",
+			"    return writeJsonFile(statePath, state, 'station cursor');",
 			"}",
 			"export async function poll() {",
 			"    await saveState();",
@@ -349,7 +352,7 @@ func TestCorrectnessNoDiscardedOutcomeFires(test *testing.T) {
 		{"a method on a store", []string{
 			"class StateStore {",
 			"    save(): JsonFileWriteOutcomeType {",
-			"        return writeJsonFile(statePath, state, 'meta polling state');",
+			"        return writeJsonFile(statePath, state, 'station cursor');",
 			"    }",
 			"}",
 			"export function poll(store: StateStore) {",
@@ -381,9 +384,9 @@ func TestCorrectnessNoDiscardedOutcomeFires(test *testing.T) {
 			correctnessNoDiscardedOutcomeWrite("writeJsonFile(statePath, state, 'flagged');"),
 		}},
 		{"a write at module level", []string{
-			"writeJsonFile(statePath, state, 'meta polling state');",
+			"writeJsonFile(statePath, state, 'station cursor');",
 		}, []correctnessNoDiscardedOutcomeFinding{
-			correctnessNoDiscardedOutcomeWrite("writeJsonFile(statePath, state, 'meta polling state');"),
+			correctnessNoDiscardedOutcomeWrite("writeJsonFile(statePath, state, 'station cursor');"),
 		}},
 	}
 
@@ -411,18 +414,18 @@ func TestCorrectnessNoDiscardedOutcomeStaysSilent(test *testing.T) {
 		}},
 		{"returned to the caller", []string{
 			"export function save(): JsonFileWriteOutcomeType {",
-			"    return writeJsonFile(statePath, state, 'meta polling state');",
+			"    return writeJsonFile(statePath, state, 'station cursor');",
 			"}",
 		}},
 		{"kept and handed on", []string{
 			"export function save() {",
-			"    const stateWrite = writeJsonFile(statePath, state, 'meta polling state');",
+			"    const stateWrite = writeJsonFile(statePath, state, 'station cursor');",
 			"    use(stateWrite);",
 			"}",
 		}},
-		{"the read the Nexus doc comment shows", []string{
+		{"a read whose failure arms are handled", []string{
 			"export function load() {",
-			"    const outcome = readJsonFile(statePath, 'report write');",
+			"    const outcome = readJsonFile(statePath, 'station cursor');",
 			"    if(outcome.outcome === 'Unreadable') return {};",
 			"    return outcome.outcome === 'Parsed' ? outcome.value : {};",
 			"}",
@@ -432,7 +435,7 @@ func TestCorrectnessNoDiscardedOutcomeStaysSilent(test *testing.T) {
 		}},
 		{"an unawaited async wrapper, a floating promise and not this rule's", []string{
 			"async function saveState(): Promise<JsonFileWriteOutcomeType> {",
-			"    return writeJsonFile(statePath, state, 'meta polling state');",
+			"    return writeJsonFile(statePath, state, 'station cursor');",
 			"}",
 			"export function poll() {",
 			"    saveState().catch(use);",
@@ -488,7 +491,7 @@ func TestCorrectnessNoDiscardedOutcomeIgnoresTheSameAliasOutsideNexus(test *test
 	}, "\n")
 	subject := strings.Join([]string{
 		"import { writeJsonFile } from '../structured-text/json/JsonFile';",
-		"import { writeJsonFile as writeNexusJsonFile } from '../../libraries/structure/libraries/nexus/source/structured-text/json/JsonFile';",
+		"import { writeJsonFile as writeNexusJsonFile } from '../../vendor/nexus/source/structured-text/json/JsonFile';",
 		"export function save(path: string) {",
 		"    writeJsonFile(path, {}, 'lookalike');",
 		"    writeNexusJsonFile(path, {}, 'nexus');",

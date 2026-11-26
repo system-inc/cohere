@@ -70,11 +70,12 @@ func correctnessNoWriteOnlyCollectionExpect(test *testing.T, result rule_testing
 	}
 }
 
-// correctnessNoWriteOnlyCollectionHybridSearch models the rank fusion in
-// `AhraOsProfileCommitsStore.searchProfileCommitsHybrid` in ahra on 2026-10-03, trimmed to the maps.
-// `fixed` deletes the two maps nothing reads, which is the whole fix: the ranks the result carries
-// already come from `hitData`.
-func correctnessNoWriteOnlyCollectionHybridSearch(fixed bool) string {
+// correctnessNoWriteOnlyCollectionRegattaStandings merges a regatta's two heats into series standings,
+// the shape the rule was built on in `#j03vwm6`: two maps keep each heat's places, filled with `.set`
+// inside a `forEach` callback and never read, beside three collections that are read. `fixed` deletes
+// the two maps nothing reads, which is the whole fix: the places each standing carries already come
+// from `standings`.
+func correctnessNoWriteOnlyCollectionRegattaStandings(fixed bool) string {
 	keep := func(line string) string {
 		if fixed {
 			return ""
@@ -82,57 +83,57 @@ func correctnessNoWriteOnlyCollectionHybridSearch(fixed bool) string {
 		return line
 	}
 	return correctnessNoWriteOnlyCollectionSource(
-		"interface HitInterface { rowid: number; rrf_score: number; bm25_rank: number | null; vec_rank: number | null }",
-		"export function searchHybrid(bmRows: { rowid: number }[], vecRows: { rowid: number }[], limit: number): HitInterface[] {",
-		"    const rankFusionConstant = 60;",
-		"    const scores = new Map<number, number>();",
-		keep("    const bmRanks = new Map<number, number>();"),
-		keep("    const vecRanks = new Map<number, number>();"),
-		"    const hitData = new Map<number, HitInterface>();",
-		"    bmRows.forEach(function(row, index) {",
-		"        const rank = index;",
-		"        scores.set(row.rowid, (scores.get(row.rowid) ?? 0) + 1 / (rankFusionConstant + rank + 1));",
-		keep("        bmRanks.set(row.rowid, rank);"),
-		"        hitData.set(row.rowid, { rowid: row.rowid, rrf_score: 0, bm25_rank: rank, vec_rank: null });",
+		"interface StandingInterface { boatNumber: number; seriesPoints: number; morningPlace: number | null; eveningPlace: number | null }",
+		"export function combineHeats(morningFinishers: { boatNumber: number }[], eveningFinishers: { boatNumber: number }[], podiumSize: number): StandingInterface[] {",
+		"    const fleetSize = 40;",
+		"    const points = new Map<number, number>();",
+		keep("    const morningPlaces = new Map<number, number>();"),
+		keep("    const eveningPlaces = new Map<number, number>();"),
+		"    const standings = new Map<number, StandingInterface>();",
+		"    morningFinishers.forEach(function(finisher, index) {",
+		"        const place = index;",
+		"        points.set(finisher.boatNumber, (points.get(finisher.boatNumber) ?? 0) + (fleetSize - place));",
+		keep("        morningPlaces.set(finisher.boatNumber, place);"),
+		"        standings.set(finisher.boatNumber, { boatNumber: finisher.boatNumber, seriesPoints: 0, morningPlace: place, eveningPlace: null });",
 		"    });",
-		"    vecRows.forEach(function(row, index) {",
-		"        const rank = index;",
-		"        scores.set(row.rowid, (scores.get(row.rowid) ?? 0) + 1 / (rankFusionConstant + rank + 1));",
-		keep("        vecRanks.set(row.rowid, rank);"),
-		"        const existing = hitData.get(row.rowid);",
+		"    eveningFinishers.forEach(function(finisher, index) {",
+		"        const place = index;",
+		"        points.set(finisher.boatNumber, (points.get(finisher.boatNumber) ?? 0) + (fleetSize - place));",
+		keep("        eveningPlaces.set(finisher.boatNumber, place);"),
+		"        const existing = standings.get(finisher.boatNumber);",
 		"        if(existing) {",
-		"            existing.vec_rank = rank;",
+		"            existing.eveningPlace = place;",
 		"            return;",
 		"        }",
-		"        hitData.set(row.rowid, { rowid: row.rowid, rrf_score: 0, bm25_rank: null, vec_rank: rank });",
+		"        standings.set(finisher.boatNumber, { boatNumber: finisher.boatNumber, seriesPoints: 0, morningPlace: null, eveningPlace: place });",
 		"    });",
-		"    const ranked: HitInterface[] = [];",
-		"    for(const [rowid, score] of scores) {",
-		"        const hit = hitData.get(rowid);",
-		"        if(!hit) continue;",
-		"        hit.rrf_score = score;",
-		"        ranked.push(hit);",
+		"    const ranked: StandingInterface[] = [];",
+		"    for(const [boatNumber, total] of points) {",
+		"        const standing = standings.get(boatNumber);",
+		"        if(!standing) continue;",
+		"        standing.seriesPoints = total;",
+		"        ranked.push(standing);",
 		"    }",
-		"    ranked.sort((left, right) => right.rrf_score - left.rrf_score);",
-		"    return ranked.slice(0, limit);",
+		"    ranked.sort((left, right) => right.seriesPoints - left.seriesPoints);",
+		"    return ranked.slice(0, podiumSize);",
 		"}",
 	)
 }
 
-// The real rank fusion: the two rank maps are reported, and the three collections that are read are not.
-func TestCorrectnessNoWriteOnlyCollectionFiresOnProfileCommitsStore(test *testing.T) {
+// The regatta: the two place maps are reported, and the three collections that are read are not.
+func TestCorrectnessNoWriteOnlyCollectionFiresOnRegattaStandings(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoWriteOnlyCollectionRun(test, correctnessNoWriteOnlyCollectionHybridSearch(false))
-	correctnessNoWriteOnlyCollectionExpect(test, result, "bmRanks", "vecRanks")
+	result := correctnessNoWriteOnlyCollectionRun(test, correctnessNoWriteOnlyCollectionRegattaStandings(false))
+	correctnessNoWriteOnlyCollectionExpect(test, result, "morningPlaces", "eveningPlaces")
 }
 
-func TestCorrectnessNoWriteOnlyCollectionStaysSilentOnFixedProfileCommitsStore(test *testing.T) {
+func TestCorrectnessNoWriteOnlyCollectionStaysSilentOnFixedRegattaStandings(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoWriteOnlyCollectionRun(test, correctnessNoWriteOnlyCollectionHybridSearch(true)),
+		correctnessNoWriteOnlyCollectionRun(test, correctnessNoWriteOnlyCollectionRegattaStandings(true)),
 	)
 }
 
