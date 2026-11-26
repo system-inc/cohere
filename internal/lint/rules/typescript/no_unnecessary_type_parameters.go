@@ -210,33 +210,32 @@ func checkTypeParameterOwner(ruleContext rule.Context, node *ast.Node, descripto
 // signature promises a relationship nothing checks. That argument needs something to cast from. A
 // function with no value parameters at all has nothing a caller hands it, so a type parameter that
 // appears only in its return type is not relating an input to an output. It is a witness: the caller
-// names a type and the function carries it, which is the whole point of the declaration. Kirk's
-// ruling of 2026-10-01, stated as the principle rather than as a list of names:
+// names a type and the function carries it, which is the whole point of the declaration. The
+// maintainer's ruling of 2026-10-01, stated as the principle rather than as a list of names:
 //
 //	no value parameters      `this` counts as one, since a receiver can be cast from
 //	the type parameter       referenced at least once, and only inside the return type annotation
 //	                         (its own declaration aside), so not in another parameter's constraint
 //	                         or default
 //
-// Two idioms this tree uses are the motivating cases, and the principle covers both rather than
-// naming either:
+// Two idioms were the motivating cases, and the principle covers both rather than naming either:
 //
-//   - `typeOnly<Shape>(): Shape` in `nexus/source/types/ObjectTypes.ts:93`, a phantom-type witness
-//     returning null that attaches a compile-time shape to a runtime object (about 228 call sites).
+//   - A parameterless witness such as `shapeOf<Shape>(): Shape`, returning null to attach a
+//     compile-time shape to a runtime object (about 228 call sites on the tree it was built on).
 //   - The exact type-equality idiom, `(<T>() => T extends L ? 1 : 2) extends <T>() => T extends R ?
-//     1 : 2`, in `nexus/source/types/UnionFromClasses.test.ts:23`. The checker defers a conditional
+//     1 : 2`. The checker defers a conditional
 //     whose check type is an unresolved type parameter and relates two deferred conditionals only
 //     when their extends types are identical. This was a separate, narrower recognizer
 //     (`isExactEqualityWitnessParameter`, matching the comparison by shape); every case it silenced
 //     has no value parameters and uses `T` only in its return, so the principle subsumes it and the
 //     narrower check was removed rather than kept as dead weight.
 //
-// A witness never produces a value of `T`, and a body that can is a cast from the world. Kirk's ruling
-// of 2026-10-02 narrowed the principle to that: `typeOnly` returns null, but
-// `ormDrizzleCredentialsFromEnvironment<CredentialsType>(): CredentialsType` in api-phi-health returns
-// parsed JSON from the environment cast to whatever the caller names, which is exactly the unchecked
-// assertion the rule exists for. So when the owner has a body, every value it returns must be one that
-// carries no data (see bodyNeverYieldsAValue). A signature with no body, a function type or a
+// A witness never produces a value of `T`, and a body that can is a cast from the world. The
+// maintainer's ruling of 2026-10-02 narrowed the principle to that: `shapeOf` returns null, but a
+// `forecastFromEnvironment<ForecastType>(): ForecastType` that returns parsed JSON from the environment
+// cast to whatever the caller names is exactly the unchecked assertion the rule exists for. So when
+// the owner has a body, every value it returns must be one that carries no data (see
+// bodyNeverYieldsAValue). A signature with no body, a function type or a
 // `declare`, has nothing to read and keeps the exemption.
 //
 // typescript-eslint reports every one of these (its own corpus pins `Equal<X, Y>` as invalid57).
@@ -246,9 +245,9 @@ func isTypeWitnessParameter(ruleContext rule.Context, owner *ast.Node, typeParam
 	}
 	// A method has a receiver whether or not it names `this` in its parameter list, and the table
 	// above counts `this` as a value parameter because a receiver can be cast from. Checking the
-	// parameter list alone left every method exempt: `getMessage<MessageType>(): MessageType` returning
-	// a field, `clone<T extends this>(): T` and `getEnvironmentVariables<T>(): Base & T` are casts from
-	// the receiver's state, which typescript-eslint reports and api-phi-health's parity sweep counted
+	// parameter list alone left every method exempt: `nextParcel<ParcelType>(): ParcelType` returning
+	// a field, `duplicate<T extends this>(): T` and `readSettings<T>(): StationDefaults & T` are casts
+	// from the receiver's state, which typescript-eslint reports and a parity sweep counted
 	// (#gtgw3av). The witnesses the ruling protects are free functions and function types.
 	if owner.Kind == ast.KindMethodDeclaration || owner.Kind == ast.KindMethodSignature {
 		return false
@@ -299,15 +298,15 @@ func isTypeWitnessParameter(ruleContext rule.Context, owner *ast.Node, typeParam
 // isPhantomBrandParameter recognizes a class type parameter whose use is the type of a `declare`
 // property, which is the second place cohere is deliberately quieter than upstream.
 //
-//	valid here, reported upstream:  class WorkerQueueBinding<M> { declare private readonly __brand: M; }
+//	valid here, reported upstream:  class ShipmentChannel<M> { declare private readonly __brand: M; }
 //	still reported:                 class Holder<M> { readonly value: M | undefined = undefined; }
 //
 // A `declare` property emits nothing, so a type parameter it carries is not a value the class holds
-// and hands back unchecked. It is a phantom brand: `new WorkerQueueBinding<StripeEvent>(name)` ties
-// the binding to its message type so a decorator can thread `WorkerQueue<StripeEvent>` through, and
-// the one `declare` member is what makes the parameter part of the class's structure at all. A second
+// and hands back unchecked. It is a phantom brand: `new ShipmentChannel<CrateParcel>(name)` ties
+// the channel to its parcel type so a decorator can thread `Shipment<CrateParcel>` through, and the
+// one `declare` member is what makes the parameter part of the class's structure at all. A second
 // use would be invented to quiet the rule. @system_cohere's ruling of 2026-10-02 (#ye9s2jx), from
-// Base's `WorkerQueueBinding<MessageType>` and `RpcClientBinding<RpcInterface>`, the same truth as
+// two channel classes of this shape, one parameter defaulted and one constrained, the same truth as
 // the private-member rule's: a `declare` field is never unused.
 //
 // The test is "referenced inside a `declare` property's type annotation", and that is the same as
