@@ -260,10 +260,11 @@ type element struct {
 // The walk starts at the file's own name and grows leftwards one segment at a time. At each length,
 // every descriptor is tried in order against `pattern/**/*`, and the first to match is the element.
 // So the shortest matching suffix wins, which is why upstream documents that a pattern need not be
-// written from the root: `source/*` also claims `libraries/base/source/foundation`, because that path
-// ends in a suffix the pattern matches. Measured with the installed build rather than taken from its
-// documentation, because Base's project boundary depends on it: under that block, Base's own
-// foundation files are `project-source` elements and its modules are `project-module` ones.
+// written from the root: `source/*` also claims `packages/almanac/source/foundation`, because that
+// path ends in a suffix the pattern matches. Measured with the installed build rather than taken from
+// its documentation, because a project block laid over a framework package depends on it: under that
+// block, the package's own foundation files are `project-source` elements and its modules are
+// `project-module` ones.
 func describeElement(relativePath string, descriptors []elementDescriptor) (element, bool) {
 	segments := strings.Split(relativePath, "/")
 	for start := len(segments) - 1; start >= 0; start-- {
@@ -303,7 +304,7 @@ func elementPath(pattern string, suffix []string, segments []string) string {
 // Element patterns go through micromatch with its defaults, where neither `*` nor `**` matches a
 // segment that begins with a dot unless the pattern spells the dot. cohere's config glob matches dot
 // segments (config files are matched with `dot: true`), so reusing it would put
-// `workers/api/.wrangler/state.ts` inside the `workers/*` element, a membership upstream does not
+// `workers/collector/.cache/state.ts` inside the `workers/*` element, a membership upstream does not
 // grant. It is also not imported for a second reason: a rule package stays a leaf of the build graph
 // (`TestRulePackagesStayLeaves`), and the config package is not one.
 func globMatches(pattern string, path []string) bool {
@@ -379,13 +380,13 @@ func selectorsMatch(selectors entitySelectors, subject element) bool {
 
 // Dependencies refuses an import that crosses from one element into another its policies do not allow.
 //
-//	elements: api = libraries/base/source/api/**, foundation = libraries/base/source/foundation/**
+//	elements: api = packages/almanac/source/api/**, foundation = packages/almanac/source/foundation/**
 //	policies: from foundation allow to api; default disallow
-//	valid:   foundation/base/Handler.ts imports '@base/source/api/rpc/client/RpcClient'
-//	valid:   api/rpc/client/RpcClient.ts imports './driver/RpcClientDriver'      same element
-//	valid:   api/rpc/client/RpcClient.ts imports 'zod'                           not a local file
-//	valid:   api/rpc/client/RpcClient.ts imports '@nexus/source/time/DueDate'    no element
-//	invalid: api/rpc/client/RpcClient.ts imports '@base/source/foundation/base/Base'
+//	valid:   foundation/reading/Handler.ts imports '@almanac/source/api/forecast/client/ForecastClient'
+//	valid:   api/forecast/client/ForecastClient.ts imports './driver/ForecastClientDriver'    same element
+//	valid:   api/forecast/client/ForecastClient.ts imports 'zod'                              not a local file
+//	valid:   api/forecast/client/ForecastClient.ts imports '@units/source/time/SunriseTime'   no element
+//	invalid: api/forecast/client/ForecastClient.ts imports '@almanac/source/foundation/reading/Reading'
 //
 // # What is checked, all measured on the installed build
 //
