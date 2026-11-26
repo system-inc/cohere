@@ -528,9 +528,9 @@ func unmodifiedLoopHasModifierInLoop(
 //
 // Upstream credits a write only in the loop, or in a function declaration whose name the loop
 // references. A loop that awaits hands the thread to whatever else is queued, so a flag set by a
-// signal handler or an abort callback ends it, and upstream reports exactly that shape. The three real
-// sites are `TasksWatchCommandLineInterface.ts:305`, `AhraOsMonitors.ts:548` and `RainbowMatrix.ts:689`
-// in ahra; ESLint reports all three and all three are false.
+// signal handler or an abort callback ends it, and upstream reports exactly that shape. ESLint reported
+// three such loops when this was built (#cn8sthd), a hoisted handler, a cancel closure and a helper
+// reached through a handler, and all three were false.
 //
 // Two facts, both required:
 //

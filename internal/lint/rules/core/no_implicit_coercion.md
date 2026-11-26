@@ -15,7 +15,7 @@ Disallow shorthand type conversions
 ## Where cohere is deliberately quieter than ESLint
 
 Upstream's `isNumeric` is syntactic (a numeric literal, or a call to `Number`, `parseInt` or
-`parseFloat`), so `1 * zoom` reports and recommends `Number(zoom)` even when `zoom` is already a
+`parseFloat`), so `1 * scale` reports and recommends `Number(scale)` even when `scale` is already a
 `number`. Nothing is coerced, and the advice converts nothing. cohere asks the checker
 (`noImplicitCoercionIsAlready`) and stays silent on the four number arms (`+x`, `-(-x)`, `1 * x`,
 `x - 0`) when every union constituent of the operand's type, read through a type parameter's
@@ -30,10 +30,9 @@ is already boolean-like: `String(s)` and `Boolean(b)` convert nothing, so ESLint
 there. Measured on ESLint 10.8.1, which reports all five shapes. `string | undefined`,
 `boolean | null`, a number, `any` and `unknown` keep reporting.
 
-The real sites that went silent, all four of the rule's findings in ahra:
-`libraries/structure/source/components/maps/Map.tsx:747`, `:765`, `:784` (`context.lineWidth = 1 * zoom`)
-and `libraries/structure/source/components/maps/MapDrawing.ts:220` (`const dotRadius = 1.0 * zoom`).
-4 findings before, 0 after. No case in ESLint's 141-case corpus moved.
+Four sites went silent when this was built, all of the rule's findings then: three of one times a
+number assigned to a property, and one of one-point-zero times a number in a declaration, the factor
+typed `number` in each. 4 findings before, 0 after. No case in ESLint's 141-case corpus moved.
 
 The string and boolean arms moved one site in the four trees measured (ahra, www-phi-health,
 api-phi-health cohere-zero, connected, with the rule alone): www-phi-health's
@@ -45,8 +44,8 @@ Fixtures: `TestNoImplicitCoercionIsSilentWhenNothingIsCoerced` in `no_implicit_c
 silent rows (both real shapes, each arm on a number, literal unions, a branded number, a numeric enum,
 `-(-big)`, a constrained type parameter, a non-null-asserted number) and twelve reporting controls,
 then seven string and boolean silent rows (DialogRoot.tsx:175's boolean expression among them) and
-seven reporting controls. The four sites were then written as `zoom` (Structure c62c077e), which says
-the same thing and which neither linter reports (#cn8sthd).
+seven reporting controls. The four sites were then written as the bare factor, which says the same
+thing and which neither linter reports (#cn8sthd).
 
 ## Why this recommendation
 
