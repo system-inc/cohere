@@ -1,4 +1,4 @@
-// Tests for the text-to-structure layer, fed output the two gates actually printed.
+// Tests for the text-to-structure layer, fed output in the exact shape the two gates print.
 //
 // This is a separate file from differential_test.go because it defends a different failure. Those
 // tests prove the comparison can detect a difference given findings. These prove findings exist to
@@ -11,50 +11,51 @@
 // ones, and if they fail to reconcile then two identical findings never match and the harness
 // reports total disagreement in a shape that looks like a working result.
 //
-// So the inputs below are copied from real runs on the ahra tree at 01:16 on 2026-08-23, not
-// written to match the patterns. A parser tested only against its author's idea of the format is a
-// parser tested against nothing.
+// So the inputs below follow the two gates' printed output line for line, quirks included: the
+// dashes in cohere's summary lines, its indented note lines, the gate's parenthesized route-group
+// directories. Only the tree, the file names and the counts are invented, under a neutral root. A
+// parser tested only against its author's idea of the format is a parser tested against nothing,
+// so the format here is the printed one, not one written to match the patterns.
 package differential
 
 import "testing"
 
-// Not a machine path: the tree root the output below names, trimmed from it as text; no file is read. The copied
-// output named the root of the tree it ran on, rewritten to this one, so the parse sees the same relative paths.
+// Not a machine path: the tree root the output below names, trimmed from it as text; no file is read.
 const treeRoot = "/work/tree"
 
-// TestParsesRealVerifyOutput uses cohere's own stdout, coverage lines and all, so the summary
+// TestParsesCohereVerifyOutput uses cohere's stdout, coverage lines and all, so the summary
 // lines have to be recognized as summaries rather than counted as unparsed findings.
-func TestParsesRealVerifyOutput(test *testing.T) {
+func TestParsesCohereVerifyOutput(test *testing.T) {
 	test.Parallel()
-	// Not a machine path: cohere's output copied verbatim but for its tree root, which the parser trims. Its dashes
-	// are spelled as escapes between the raw pieces, since a raw string cannot hold one, so the bytes stay verbatim.
-	output := "graph built in 1.752s \u2014" + ` 9973 files in the program, 3407 of them ours
-/work/tree/modules/mcp/McpApi.ts:240:16 - Identifier "params" should not be abbreviated. Use "parameters" or a more descriptive name. [consistency-no-abbreviated-identifier/noParams]
-lint: 1 findings ` + "\u2014" + ` 22 rules over 3407 files, 2098253 nodes visited, in 1.036s
+	// Its dashes are spelled as escapes between the raw pieces, since a raw string cannot hold one, so
+	// the bytes match what cohere prints.
+	output := "graph built in 1.214s \u2014" + ` 4210 files in the program, 1288 of them ours
+/work/tree/modules/sensors/BarometerReader.ts:87:11 - Identifier "temp" should not be abbreviated. Use "temperature" or a more descriptive name. [consistency-no-abbreviated-identifier/noTemp]
+lint: 1 findings ` + "\u2014" + ` 22 rules over 1288 files, 803114 nodes visited, in 0.412s
   note: rule consistency-no-utils-folder listened to no files ` + "\u2014" + ` it ran, but it never looked
-  suppressed: 279 findings silenced by a disable comment, 264 of them without a stated reason
+  suppressed: 41 findings silenced by a disable comment, 37 of them without a stated reason
   config: rule consistency-require-type-suffix scoped off for 6 files by the config`
 
 	result, parseCohereError := ParseCohere(output, treeRoot)
 	if parseCohereError != nil {
-		test.Fatalf("parsing real cohere output: %v", parseCohereError)
+		test.Fatalf("parsing cohere output: %v", parseCohereError)
 	}
 	if len(result.Findings) != 1 {
 		test.Fatalf(
-			"want 1 finding from real output, got %d (unparsed: %v)",
+			"want 1 finding from cohere output, got %d (unparsed: %v)",
 			len(result.Findings),
 			result.UnparsedLines,
 		)
 	}
 	if len(result.UnparsedLines) != 0 {
 		test.Errorf(
-			"real output produced unparsed lines, each of which is a finding the harness cannot see: %v",
+			"cohere output produced unparsed lines, each of which is a finding the harness cannot see: %v",
 			result.UnparsedLines,
 		)
 	}
 
 	finding := result.Findings[0]
-	if finding.File != "modules/mcp/McpApi.ts" {
+	if finding.File != "modules/sensors/BarometerReader.ts" {
 		test.Errorf(
 			// The dash is written as its escape, the same bytes, so the message reads as it always has.
 			"path is %q, want it relative to the tree root \u2014 "+
@@ -65,36 +66,37 @@ lint: 1 findings ` + "\u2014" + ` 22 rules over 3407 files, 2098253 nodes visite
 	if finding.Rule != "consistency-no-abbreviated-identifier" {
 		test.Errorf("rule is %q, want the bare name with the message id stripped", finding.Rule)
 	}
-	if finding.Line != 240 {
-		test.Errorf("line is %d, want 240", finding.Line)
+	if finding.Line != 87 {
+		test.Errorf("line is %d, want 87", finding.Line)
 	}
 }
 
-// TestParsesRealGateOutput uses the gate's own stdout. The parenthesized route-group directories
-// are real in this tree and are the shape most likely to break a naive split on punctuation.
-func TestParsesRealGateOutput(test *testing.T) {
+// TestParsesGateOutput uses the gate's stdout. The parenthesized route-group directory is a shape
+// the gate prints for an app router tree and is the one most likely to break a naive split on
+// punctuation.
+func TestParsesGateOutput(test *testing.T) {
 	test.Parallel()
-	output := `app/(os-layout)/finance/_components/FinanceLedgerTable.tsx:49:5: error structure(react-component-no-multiple-primary): File contains a component with 108 lines.
-libraries/structure/source/components/files/FileCarousel.tsx:36:8: error structure(react-component-no-multiple-primary): File contains a component with 184 lines.`
+	output := `app/(station-layout)/forecast/_components/HourlyForecastTable.tsx:63:5: error structure(react-component-no-multiple-primary): File contains a component with 121 lines.
+packages/widgets/source/charts/RainfallChart.tsx:29:8: error structure(react-component-no-multiple-primary): File contains a component with 158 lines.`
 
 	result, parseGateError := ParseGate(output, treeRoot)
 	if parseGateError != nil {
-		test.Fatalf("parsing real gate output: %v", parseGateError)
+		test.Fatalf("parsing gate output: %v", parseGateError)
 	}
 	if len(result.Findings) != 2 {
 		test.Fatalf(
-			"want 2 findings from real output, got %d (unparsed: %v)",
+			"want 2 findings from gate output, got %d (unparsed: %v)",
 			len(result.Findings),
 			result.UnparsedLines,
 		)
 	}
 	if len(result.UnparsedLines) != 0 {
-		test.Errorf("real output produced unparsed lines: %v", result.UnparsedLines)
+		test.Errorf("gate output produced unparsed lines: %v", result.UnparsedLines)
 	}
 	if result.Findings[0].Rule != "react-component-no-multiple-primary" {
 		test.Errorf("rule is %q, want the bare name with the plugin prefix stripped", result.Findings[0].Rule)
 	}
-	if result.Findings[0].File != "app/(os-layout)/finance/_components/FinanceLedgerTable.tsx" {
+	if result.Findings[0].File != "app/(station-layout)/forecast/_components/HourlyForecastTable.tsx" {
 		test.Errorf("relative path mangled to %q", result.Findings[0].File)
 	}
 }
@@ -108,16 +110,15 @@ libraries/structure/source/components/files/FileCarousel.tsx:36:8: error structu
 // like, and it looks like working output.
 func TestTheTwoGatesAgreeOnOneFindingAfterParsing(test *testing.T) {
 	test.Parallel()
-	// Not a machine path: cohere's output copied verbatim but for its tree root, which the parser trims.
 	cohereResult, parseCohereError := ParseCohere(
-		`/work/tree/app/Component.tsx:198:1 - File contains a component with 96 lines. [react-component-no-multiple-primary/tooMany]`,
+		`/work/tree/app/StationPanel.tsx:142:1 - File contains a component with 77 lines. [react-component-no-multiple-primary/tooMany]`,
 		treeRoot,
 	)
 	if parseCohereError != nil {
 		test.Fatalf("parsing cohere side: %v", parseCohereError)
 	}
 	gateResult, parseGateError := ParseGate(
-		`app/Component.tsx:198:1: error structure(react-component-no-multiple-primary): File contains a component with 96 lines.`,
+		`app/StationPanel.tsx:142:1: error structure(react-component-no-multiple-primary): File contains a component with 77 lines.`,
 		treeRoot,
 	)
 	if parseGateError != nil {
@@ -139,8 +140,8 @@ func TestTheTwoGatesAgreeOnOneFindingAfterParsing(test *testing.T) {
 	report := Compare(Inputs{
 		CohereFindings:   cohereResult.Findings,
 		GateFindings:     gateResult.Findings,
-		CoherePopulation: Population{Findings: 1, FilesWalked: 3407, Rules: 22},
-		GatePopulation:   Population{Findings: 1, FilesWalked: 3407, Rules: 181},
+		CoherePopulation: Population{Findings: 1, FilesWalked: 1288, Rules: 22},
+		GatePopulation:   Population{Findings: 1, FilesWalked: 1288, Rules: 164},
 		CohereRules:      map[string]bool{"react-component-no-multiple-primary": true},
 		ConfiguredRules:  map[string]bool{"react-component-no-multiple-primary": true},
 	})
