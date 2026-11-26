@@ -53,8 +53,8 @@ func TestHoistableAnalysisDeepensDependencyPaths(test *testing.T) {
 	//
 	// The first two attempts here used a single object literal reading `props.configuration.alpha`, and
 	// both produced zero deep paths while the pass found 171 over real code. A fixture failing against
-	// working code means the fixture is wrong, so the shape was taken from a real function
-	// (`parseListType` in `GraphQlOperationsMetadataPlugin.ts`) rather than invented again.
+	// working code means the fixture is wrong, so the shape was taken from a real function, a schema
+	// list-type reader, rather than invented again.
 	//
 	// What the invented fixtures missed: a scope that reads its root bare anywhere collapses every
 	// deeper path into that root, because `deriveMinimalDependencies` correctly prunes a subtree
@@ -63,7 +63,7 @@ func TestHoistableAnalysisDeepensDependencyPaths(test *testing.T) {
 	// across branches with no bare read of the root -- which is also precisely the shape the
 	// backward pass exists to serve, since it proves the deref safe above the branch.
 	function, scopes, identity, ranges, _ := hoistableFor(test, `
-		function parseListType(listType) {
+		function describeListShape(listType) {
 			if (listType.type.kind === 1) {
 				return {requiresItems: false, itemType: listType.type.name.value};
 			}
@@ -114,7 +114,7 @@ func TestHoistablePathsAreAlwaysPrefixesOfRealAccesses(test *testing.T) {
 	// The same shape taken from real code as the headline test, for the reason given there: a fixture
 	// whose root is read bare produces no path entries and would make this assertion vacuous.
 	function, scopes, identity, ranges, _ := hoistableFor(test, `
-		function parseListType(listType) {
+		function describeListShape(listType) {
 			if (listType.type.kind === 1) {
 				return {requiresItems: false, itemType: listType.type.name.value};
 			}
