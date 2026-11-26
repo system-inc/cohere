@@ -76,10 +76,10 @@ var securityRequireContextAccessDownstreamResolvers = map[string]struct{}{
 // SecurityRequireContextAccess reports a method that injects a protected request-context key without
 // carrying a decorator that establishes access to it.
 //
-//	valid:   @RequireSessionAccess() m(@InjectRequestContext(AccountRequestContextKey) a: string) {}
-//	valid:   m(@InjectRequestContext(AccountRequestContextKey) a?: string) {}
-//	valid:   @GraphQlFieldResolver() m(@InjectRequestContext(AccountRequestContextKey) a: string) {}
-//	invalid: m(@InjectRequestContext(AccountRequestContextKey) a: string) {}
+//	valid:   @RequireLibraryCard() m(@InjectRequestContext(PatronRequestContextKey) a: string) {}
+//	valid:   m(@InjectRequestContext(PatronRequestContextKey) a?: string) {}
+//	valid:   @GraphQlFieldResolver() m(@InjectRequestContext(PatronRequestContextKey) a: string) {}
+//	invalid: m(@InjectRequestContext(PatronRequestContextKey) a: string) {}
 //
 // # What it protects against
 //
@@ -91,13 +91,14 @@ var securityRequireContextAccessDownstreamResolvers = map[string]struct{}{
 // The rule is generic and its configuration is not: the key names and the decorators that unlock
 // them belong to the project, so the rule enforces nothing until somebody supplies them.
 //
-// # Ported from api-phi-health rather than from an upstream linter
+// # Ported from Base rather than from an upstream linter
 //
-// `libraries/base/code-quality/lint/rules/SecurityRequireContextAccessRule.ts`. There is no upstream corpus
-// to import, so every fixture here was written against a measured verdict: the source rule was
-// loaded into the ESLint Linter with the live wiring from `BaseLintConfiguration.ts` and driven over
-// forty-six inputs, and each fixture records what it answered. Three of those inputs turned out to
-// be parse errors rather than cases, and two answered the opposite of what the source reads like.
+// The source is Base's own TypeScript rule of the same name. There is no upstream corpus to import, so
+// every fixture here was written against a measured verdict: the source rule was loaded into the
+// ESLint Linter with its project's wiring and driven over forty-six inputs, and each fixture records
+// what it answered, under the invented library-catalog names the tests wire it with. Three of those
+// inputs turned out to be parse errors rather than cases, and two answered the opposite of what the
+// source reads like.
 //
 // # Where our AST differs from the one the source was written against
 //
@@ -255,11 +256,11 @@ func securityRequireContextAccessReportTarget(node *ast.Node) *ast.Node {
 
 // securityRequireContextAccessImportAliases maps a local name back to the name it was exported under.
 //
-// `import { AccountRequestContextKey as AK }` then `@InjectRequestContext(AK)` has to be matched
+// `import { PatronRequestContextKey as AK }` then `@InjectRequestContext(AK)` has to be matched
 // against the configured key rather than silently bypassing it.
 //
 // The map is keyed by local name, which has a consequence worth stating because it looks like a
-// bug and is the source's behaviour: `import { Something as AccountRequestContextKey }` maps the
+// bug and is the source's behaviour: `import { Something as PatronRequestContextKey }` maps the
 // configured name away to `Something`, so injecting it is clean. Measured against the source rule.
 // That is right rather than unfortunate -- the local name is a different symbol that happens to
 // share a spelling, and protecting it would be protecting the wrong thing.
@@ -296,8 +297,8 @@ func securityRequireContextAccessImportAliases(file *ast.Node) map[string]string
 // decorator.
 //
 // Two argument shapes resolve and everything else answers nothing. A bare identifier answers itself.
-// A non-computed member access answers its property, so `@InjectRequestContext(Keys.AccountKey)`
-// matches a requirement configured for `AccountKey` -- without that arm a namespaced key silently
+// A non-computed member access answers its property, so `@InjectRequestContext(Keys.PatronKey)`
+// matches a requirement configured for `PatronKey` -- without that arm a namespaced key silently
 // bypasses the requirement, which the source's own comment records as a defect it fixed.
 //
 // A computed access answers nothing, because the property it names is not knowable before it runs.
@@ -342,9 +343,9 @@ func securityRequireContextAccessInjectedKey(decorator *ast.Node) string {
 // The shelf helper accepts a bare identifier call only, which is exactly right for the
 // `GraphQlFieldResolver` exemption above and wrong here. The source uses a different helper for this
 // question, one that also accepts a decorator written without parentheses: measured against the
-// source rule, `@RequireSessionAccess` with no call protects just as `@RequireSessionAccess()` does.
+// source rule, `@RequireLibraryCard` with no call protects just as `@RequireLibraryCard()` does.
 //
-// Both helpers agree on the other direction: a qualified `@Access.RequireSessionAccess()` does not
+// Both helpers agree on the other direction: a qualified `@Access.RequireLibraryCard()` does not
 // protect, because the configured name is a bare identifier and a namespaced one is a different
 // symbol that happens to end in the same word. Also measured.
 func securityRequireContextAccessDecoratorNames(node *ast.Node) map[string]struct{} {
