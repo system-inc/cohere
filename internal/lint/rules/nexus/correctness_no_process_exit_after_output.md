@@ -52,15 +52,15 @@ Measured 2026-10-04 on ahra with the rule forced on, cohere at main against the 
 findings before, 1,029 after, 12 added and none lost. All 12 read in place, each true by the rule's
 condition, a helper that writes on a path into the exit:
 
-| site                                                                                     | the helper that writes                                                    |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `libraries/structure/command-line/Structure.ts` 519, 875, 1238; `StructureCohere.ts` 145 | `reportUnresolvableCohereBinary()`, then `exit(1)`                        |
-| `libraries/structure/command-line/Structure.ts` 1627                                     | `runDoctorScript(...)`, which prints the doctor's output                  |
-| `modules/ahra/AhraCommandLineInterface.ts` 187                                           | `showHelp()`, then `exit(0)`, the first named hazard                      |
-| `modules/backup/BackupCommandLineInterface.ts` 58, 164                                   | `reportFreshness` and `reportTreeCoverage` through `import()`, the second |
-| `modules/os/lifecycle/AhraOsBootCommandLineInterface.ts` 263                             | `printStaleAwokeSweepResult(...)` earlier in boot                         |
-| `modules/phi/PhiCommerceCommandLineInterface.ts` 388, 529                                | an awaited `resolveSubscription(...)`, which prints why it found none     |
-| `modules/porings/PoringsCommandLineInterface.ts` 179                                     | `cleanup()` writing to stdout in a `SIGINT` handler                       |
+| site                                           | the helper that writes                                          |
+| ---------------------------------------------- | --------------------------------------------------------------- |
+| Structure's command line, 4 sites in two files | a report that the cohere binary cannot be found, then `exit(1)` |
+| Structure's command line, 1 site               | a doctor script run, which prints the doctor's output           |
+| ahra's command line, 1 site                    | a help printer, then `exit(0)`, the first named hazard          |
+| a backup command line, 2 sites                 | two reports reached through `import()`, the second              |
+| the boot command line, 1 site                  | a sweep result printed earlier in boot                          |
+| a commerce command line, 2 sites               | an awaited subscription lookup, which prints why it found none  |
+| one more command line, 1 site                  | a cleanup writing to stdout in a `SIGINT` handler               |
 
 Cost: the scan finds exits first and resolves a call's callee only inside a function that holds one,
 since resolving every call in every file took the rule from 2.5s to 4.2s of the run. As built, `--timing`
@@ -82,10 +82,10 @@ and stderr**. The two numbers measure different conditions:
   read one by one; every finding of the rule was.
 - Of the 1,009 exit calls in ahra's own files, 26 went unreported on 2026-10-03: exits in event callbacks
   with no write of their own (`process.on('SIGINT', ...)`, `child.on('close', ...)`), exits after a
-  callee prints (`showHelp()`, `reportFreshness(...)`, `runLinkCommand(...)`), and `if(!subscription)
-process.exit(1)` after a helper that printed the reason. All read; none is a write in the same function
-  that the rule missed. Reading one callee since reaches `showHelp()`, `reportFreshness(...)` and the
-  subscription helper (see above); `runLinkCommand(...)`'s exit is still unreported.
+  callee prints (a help printer, a freshness report, a command runner whose exit code is passed to
+  `exit`), and an exit after a helper that printed why it found nothing. All read; none is a write in the
+  same function that the rule missed. Reading one callee since reaches the help printer, the freshness
+  report and the lookup helper (see above); the command runner's exit is still unreported.
 
 ## The findings, read
 
@@ -96,30 +96,27 @@ is a graph path) or only **some** path has.
 - **1,002 every-path findings.** True by construction: whatever branch the program took to reach the exit,
   it printed first. The bulk is `console.error(...)` then `process.exit(1)` in argument validation,
   then report blocks ending in `process.exit(0)`.
-- **10 some-path findings, read in context**, all true: `FinanceConnectionsCommandLineInterface.ts`
-  `runSync`, `runQuickBooksEnrichCommand`, `runQuickBooksLedgerImport`, `runStatement`, `runMonths` (a loop
-  over report lines that prints nothing only when there are none);
-  `libraries/structure/command-line/Structure.ts` dead-code and duplicates commands (`if(output.trim())
-console.error(output); process.exit(1);`, which prints the analyzer's whole output, the worst case for
-  truncation); `StructureLintEngineParity.ts` (loop over report lines); `ClaudeCommandLineInterface.ts`
-  usage (prints the table unless `--json`, then exits 1 when every account failed);
-  `ReplicateCommandLineInterface.ts` (prints the failed prediction unless it went through a helper).
+- **10 some-path findings, read in context**, all true: five report commands in one command-line file (a
+  loop over report lines that prints nothing only when there are none); Structure's dead-code and
+  duplicates commands (`if(output.trim()) console.error(output); process.exit(1);`, which prints the
+  analyzer's whole output, the worst case for truncation); a lint parity report (loop over report lines);
+  a usage command (prints the table unless `--json`, then exits 1 when every account failed); a prediction
+  command (prints the failed prediction unless it went through a helper).
 
 `sites.tsv` in the build scratch directory lists every finding with its fix and what the fixer must know:
 59 exits are the last statement and need only `process.exitCode = n`; 41 sit in functions that return a
 value, so a bare `return` will not type-check; 15 sit in `never`-typed helpers
-(`exitProcessWithError` in Nexus's `Process.ts`, `fail` helpers in `AhraOsInbox.ts`,
-`FinanceTaxCommandLineInterface.ts`, `AhraOsMindsCommandLineInterface.ts`,
-`TasksCommandLineInterfaceShared.ts`) whose callers rely on them not returning; 13 are at module top level,
+(`exitProcessWithError` in Nexus's `Process.ts`, and `fail` helpers in four command-line files) whose
+callers rely on them not returning; 13 are at module top level,
 where no `return` is possible; 17 are in callbacks (`main().catch(...)`, `.on('close', ...)`), where a
 `return` leaves only the callback.
 
 ## Verification
 
-- Fixtures from the real sites, both ways: `runStatement`, `runSync` and `runQuickBooksCardBalances` from
-  `FinanceConnectionsCommandLineInterface.ts`, and `godwordRequireInteractiveTerminal` from
-  `GodwordEntropy.ts` (through the `NodeProcess` namespace import), each firing as it stands and silent
-  with `process.exitCode` set. 17 more firing shapes and 17 silent ones, against a slice of
+- Fixtures modeled on four of the sites, both ways, written as a library catalog's commands: a report
+  printed in a loop, a scan writing a line per shelf to stdout or stderr, an early report and exit before a
+  second one, and a terminal check through the `NodeProcess` namespace import. Each fires before its fix
+  and is silent with `process.exitCode` set. 17 more firing shapes and 17 silent ones, against a slice of
   `@types/node` 26.2.0 in its real layout (`declare module "node:process" { global { ... } export =
 process }`, the `web-globals` console in `declare global`) plus lib.dom's console.
 - Mutation check, each mutant a copy through `go test -overlay -count=1`, each killed but one: the

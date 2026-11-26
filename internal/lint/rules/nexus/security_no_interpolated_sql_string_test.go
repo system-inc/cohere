@@ -14,38 +14,39 @@ func securityNoInterpolatedSqlStringSource(lines ...string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// securityNoInterpolatedSqlStringContactsApi models `modules/apple/contacts/ContactsApi.ts` in ahra on
-// 2026-10-02, trimmed to the two lookups that build SQL: the name search, whose condition is a
-// fragment that starts with `(LOWER(` and is keyed on `LIKE`, and the phone lookup, a full statement.
-// The `sqlite3` command line is declared rather than imported, so the fixture needs no `@types/node`.
-func securityNoInterpolatedSqlStringContactsApi() string {
+// securityNoInterpolatedSqlStringCatalogSearch is a library catalog's two lookups that build SQL, the
+// shapes the rule was built on in `#3nvwzjs`: the title search, whose condition is a fragment that
+// starts with `(LOWER(` and is keyed on `LIKE`, and the book-number lookup, a full statement whose value
+// follows five quoted `REPLACE` arguments. The `sqlite3` command line is declared rather than
+// imported, so the fixture needs no `@types/node`.
+func securityNoInterpolatedSqlStringCatalogSearch() string {
 	return securityNoInterpolatedSqlStringSource(
 		"declare function execSync(command: string, options: { encoding: 'utf-8'; timeout: number }): string;",
-		"declare function findAllDatabases(): string[];",
-		"export function searchContacts(searchName: string): string[] {",
-		"    const searchWords = searchName",
+		"declare function findCatalogFiles(): string[];",
+		"export function searchCatalog(searchText: string): string[] {",
+		"    const searchWords = searchText",
 		"        .toLowerCase()",
 		"        .split(/\\s+/)",
 		"        .filter((word) => word.length > 0);",
 		"    const results: string[] = [];",
-		"    for(const databasePath of findAllDatabases()) {",
+		"    for(const databasePath of findCatalogFiles()) {",
 		"        try {",
 		"            const wordConditions = searchWords",
 		"                .map(",
 		"                    (word) =>",
-		"                        `(LOWER(r.ZFIRSTNAME) LIKE '%${word}%' OR LOWER(r.ZLASTNAME) LIKE '%${word}%' OR LOWER(r.ZORGANIZATION) LIKE '%${word}%')`,",
+		"                        `(LOWER(b.TITLE) LIKE '%${word}%' OR LOWER(b.AUTHOR) LIKE '%${word}%' OR LOWER(b.PUBLISHER) LIKE '%${word}%')`,",
 		"                )",
 		"                .join(' AND ');",
 		"            const query = `",
 		"        SELECT",
-		"          r.Z_PK,",
-		"          r.ZFIRSTNAME,",
-		"          r.ZLASTNAME,",
-		"          r.ZORGANIZATION,",
-		"          p.ZFULLNUMBER,",
-		"          p.ZLABEL",
-		"        FROM ZABCDRECORD r",
-		"        LEFT JOIN ZABCDPHONENUMBER p ON p.ZOWNER = r.Z_PK",
+		"          b.BOOK_ID,",
+		"          b.TITLE,",
+		"          b.AUTHOR,",
+		"          b.PUBLISHER,",
+		"          c.BARCODE,",
+		"          c.SHELF",
+		"        FROM BOOK b",
+		"        LEFT JOIN COPY c ON c.BOOK_ID = b.BOOK_ID",
 		"        WHERE ${wordConditions}",
 		"      `;",
 		"            results.push(execSync(`sqlite3 \"${databasePath}\" \"${query}\"`, { encoding: 'utf-8', timeout: 5000 }));",
@@ -56,18 +57,18 @@ func securityNoInterpolatedSqlStringContactsApi() string {
 		"    }",
 		"    return results;",
 		"}",
-		"export function findContactByPhone(phoneNumber: string): string | null {",
-		"    const digits = phoneNumber.replace(/\\D/g, '').slice(-10);",
+		"export function findBookByIsbn(isbn: string): string | null {",
+		"    const digits = isbn.replace(/\\D/g, '').slice(-10);",
 		"    if(digits.length < 10) return null;",
-		"    for(const databasePath of findAllDatabases()) {",
+		"    for(const databasePath of findCatalogFiles()) {",
 		"        const query = `",
 		"        SELECT",
-		"          r.ZFIRSTNAME,",
-		"          r.ZLASTNAME,",
-		"          r.ZORGANIZATION",
-		"        FROM ZABCDRECORD r",
-		"        JOIN ZABCDPHONENUMBER p ON p.ZOWNER = r.Z_PK",
-		"        WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(p.ZFULLNUMBER, ' ', ''), '-', ''), '(', ''), ')', ''), '+', '') LIKE '%${digits}'",
+		"          b.TITLE,",
+		"          b.AUTHOR,",
+		"          b.PUBLISHER",
+		"        FROM BOOK b",
+		"        JOIN EDITION e ON e.BOOK_ID = b.BOOK_ID",
+		"        WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(e.ISBN, ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') LIKE '%${digits}'",
 		"        LIMIT 1",
 		"      `;",
 		"        const result = execSync(`sqlite3 \"${databasePath}\" \"${query}\"`, { encoding: 'utf-8', timeout: 5000 });",
@@ -78,46 +79,46 @@ func securityNoInterpolatedSqlStringContactsApi() string {
 	)
 }
 
-// securityNoInterpolatedSqlStringBoundContactsApi is the same two lookups after the fix: every value
+// securityNoInterpolatedSqlStringBoundCatalogSearch is the same two lookups after the fix: every value
 // is a bound parameter, the `%` wildcards travel with the value (`%${word}%`, a template that is not
 // SQL), and the queries carry only `?`.
-func securityNoInterpolatedSqlStringBoundContactsApi() string {
+func securityNoInterpolatedSqlStringBoundCatalogSearch() string {
 	return securityNoInterpolatedSqlStringSource(
 		"declare class Database {",
 		"    constructor(path: string, options: { readonly: boolean });",
 		"    prepare(sql: string): { all(...parameters: string[]): string[]; get(...parameters: string[]): string | undefined };",
 		"}",
-		"declare function findAllDatabases(): string[];",
-		"export function searchContacts(searchName: string): string[] {",
-		"    const searchWords = searchName",
+		"declare function findCatalogFiles(): string[];",
+		"export function searchCatalog(searchText: string): string[] {",
+		"    const searchWords = searchText",
 		"        .toLowerCase()",
 		"        .split(/\\s+/)",
 		"        .filter((word) => word.length > 0);",
 		"    const results: string[] = [];",
-		"    for(const databasePath of findAllDatabases()) {",
+		"    for(const databasePath of findCatalogFiles()) {",
 		"        const wordConditions = searchWords",
-		"            .map(() => `(LOWER(r.ZFIRSTNAME) LIKE ? OR LOWER(r.ZLASTNAME) LIKE ? OR LOWER(r.ZORGANIZATION) LIKE ?)`)",
+		"            .map(() => `(LOWER(b.TITLE) LIKE ? OR LOWER(b.AUTHOR) LIKE ? OR LOWER(b.PUBLISHER) LIKE ?)`)",
 		"            .join(' AND ');",
 		"        const patterns = searchWords.flatMap((word) => [`%${word}%`, `%${word}%`, `%${word}%`]);",
 		"        const query = `",
-		"        SELECT r.Z_PK, r.ZFIRSTNAME, r.ZLASTNAME, r.ZORGANIZATION, p.ZFULLNUMBER, p.ZLABEL",
-		"        FROM ZABCDRECORD r",
-		"        LEFT JOIN ZABCDPHONENUMBER p ON p.ZOWNER = r.Z_PK",
+		"        SELECT b.BOOK_ID, b.TITLE, b.AUTHOR, b.PUBLISHER, c.BARCODE, c.SHELF",
+		"        FROM BOOK b",
+		"        LEFT JOIN COPY c ON c.BOOK_ID = b.BOOK_ID",
 		"        WHERE ${wordConditions}",
 		"      `;",
 		"        results.push(...new Database(databasePath, { readonly: true }).prepare(query).all(...patterns));",
 		"    }",
 		"    return results;",
 		"}",
-		"export function findContactByPhone(phoneNumber: string): string | null {",
-		"    const digits = phoneNumber.replace(/\\D/g, '').slice(-10);",
+		"export function findBookByIsbn(isbn: string): string | null {",
+		"    const digits = isbn.replace(/\\D/g, '').slice(-10);",
 		"    if(digits.length < 10) return null;",
-		"    for(const databasePath of findAllDatabases()) {",
+		"    for(const databasePath of findCatalogFiles()) {",
 		"        const query = `",
-		"        SELECT r.ZFIRSTNAME, r.ZLASTNAME, r.ZORGANIZATION",
-		"        FROM ZABCDRECORD r",
-		"        JOIN ZABCDPHONENUMBER p ON p.ZOWNER = r.Z_PK",
-		"        WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(p.ZFULLNUMBER, ' ', ''), '-', ''), '(', ''), ')', ''), '+', '') LIKE '%' || ?",
+		"        SELECT b.TITLE, b.AUTHOR, b.PUBLISHER",
+		"        FROM BOOK b",
+		"        JOIN EDITION e ON e.BOOK_ID = b.BOOK_ID",
+		"        WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(e.ISBN, ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') LIKE '%' || ?",
 		"        LIMIT 1",
 		"      `;",
 		"        const result = new Database(databasePath, { readonly: true }).prepare(query).get(digits);",
@@ -128,33 +129,34 @@ func securityNoInterpolatedSqlStringBoundContactsApi() string {
 	)
 }
 
-// securityNoInterpolatedSqlStringAhraOsTriggers models `phiCountThreshold` in
-// `modules/os/sensation/AhraOsTriggers.ts` in ahra on 2026-10-02 (`:1588`), which counts rows of Phi's
-// production `EngagementEvent` table over MySQL. `escapeLine` is the line that escapes the identifier:
-// quotes only before the fix, backslashes and quotes after it. The error message
-// `unknown metric '${metric}'` is a quoted interpolation too, in prose, and stays silent either way.
-func securityNoInterpolatedSqlStringAhraOsTriggers(escapeLine string) string {
+// securityNoInterpolatedSqlStringStationCounter counts a weather archive's rows over MySQL, the
+// second shape the rule was built on in `#3nvwzjs`: a count threshold whose station code is escaped by
+// hand and interpolated twice, once after `=` and once into a `LIKE` pattern. `escapeLine` is the line
+// that escapes the code: quotes only before the fix, backslashes and quotes after it. The error
+// message `unknown metric '${metric}'` is a quoted interpolation too, in prose, and stays silent
+// either way.
+func securityNoInterpolatedSqlStringStationCounter(escapeLine string) string {
 	return securityNoInterpolatedSqlStringSource(
-		"declare function readProductionCount(sql: string): Promise<number>;",
-		"export async function phiCountThreshold(parameters: Record<string, unknown>): Promise<number> {",
-		"    const metric = String(parameters.metric ?? 'EngagementEvents');",
+		"declare function readArchiveCount(sql: string): Promise<number>;",
+		"export async function stationCountThreshold(parameters: Record<string, unknown>): Promise<number> {",
+		"    const metric = String(parameters.metric ?? 'Readings');",
 		"    let sql: string;",
-		"    if(metric === 'EngagementEvents') {",
+		"    if(metric === 'Readings') {",
 		escapeLine,
-		"        if(!viewIdentifier) throw new Error('phiCountThreshold: EngagementEvents needs a viewIdentifier');",
-		"        // Exact page + its query-string variants (utm-tagged visits land as",
-		"        // '/stack?utm_...'), without swallowing subpages like '/stack/reviews'.",
+		"        if(!stationCode) throw new Error('stationCountThreshold: Readings needs a stationCode');",
+		"        // The station itself and its per-sensor feeds (stored as 'KBOS?wind'),",
+		"        // without catching a neighbour whose code merely starts the same, like 'KBOSX'.",
 		"        sql =",
-		"            `SELECT COUNT(*) AS totalCount FROM EngagementEvent ` +",
-		"            `WHERE viewIdentifier = '${viewIdentifier}' OR viewIdentifier LIKE '${viewIdentifier}?%'`;",
+		"            `SELECT COUNT(*) AS totalCount FROM WeatherReading ` +",
+		"            `WHERE stationCode = '${stationCode}' OR stationCode LIKE '${stationCode}?%'`;",
 		"    }",
-		"    else if(metric === 'Orders') {",
-		"        sql = `SELECT COUNT(*) AS totalCount FROM CommerceOrder`;",
+		"    else if(metric === 'Alerts') {",
+		"        sql = `SELECT COUNT(*) AS totalCount FROM StormAlert`;",
 		"    }",
 		"    else {",
-		"        throw new Error(`phiCountThreshold: unknown metric '${metric}' (EngagementEvents | Orders)`);",
+		"        throw new Error(`stationCountThreshold: unknown metric '${metric}' (Readings | Alerts)`);",
 		"    }",
-		"    return readProductionCount(sql);",
+		"    return readArchiveCount(sql);",
 		"}",
 	)
 }
@@ -205,13 +207,13 @@ func securityNoInterpolatedSqlStringExpectSpans(
 	}
 }
 
-// The real contact search, before the fix: the three search-word conditions in the fragment, and the
-// phone digits in the full statement. The `sqlite3 "${databasePath}" "${query}"` command beside them
-// is not SQL and stays silent.
-func TestSecurityNoInterpolatedSqlStringFiresOnContactsApi(test *testing.T) {
+// The catalog search before the fix: the three search-word conditions in the fragment, and the
+// book-number digits in the full statement. The `sqlite3 "${databasePath}" "${query}"` command beside them is
+// not SQL and stays silent.
+func TestSecurityNoInterpolatedSqlStringFiresOnCatalogSearch(test *testing.T) {
 	test.Parallel()
 
-	sourceText := securityNoInterpolatedSqlStringContactsApi()
+	sourceText := securityNoInterpolatedSqlStringCatalogSearch()
 	result := rule_testing.RunTyped(
 		test,
 		SecurityNoInterpolatedSqlString,
@@ -221,25 +223,25 @@ func TestSecurityNoInterpolatedSqlStringFiresOnContactsApi(test *testing.T) {
 	securityNoInterpolatedSqlStringExpectSpans(test, result, sourceText, []string{"word", "word", "word", "digits"})
 }
 
-func TestSecurityNoInterpolatedSqlStringStaysSilentOnBoundContactsApi(test *testing.T) {
+func TestSecurityNoInterpolatedSqlStringStaysSilentOnBoundCatalogSearch(test *testing.T) {
 	test.Parallel()
 
 	result := rule_testing.RunTyped(
 		test,
 		SecurityNoInterpolatedSqlString,
 		securityNoInterpolatedSqlStringFile,
-		securityNoInterpolatedSqlStringBoundContactsApi(),
+		securityNoInterpolatedSqlStringBoundCatalogSearch(),
 	)
 	rule_testing.ExpectClean(test, result)
 }
 
-// The real counter nerve, before the fix: quotes are doubled, backslashes are not, and the query runs
-// on MySQL. Both interpolations of the identifier fire.
+// The station counter before the fix: quotes are doubled, backslashes are not, and the query runs on
+// MySQL. Both interpolations of the code fire.
 func TestSecurityNoInterpolatedSqlStringFiresOnQuoteOnlyEscape(test *testing.T) {
 	test.Parallel()
 
-	sourceText := securityNoInterpolatedSqlStringAhraOsTriggers(
-		"        const viewIdentifier = String(parameters.viewIdentifier ?? '').replace(/'/g, \"''\");",
+	sourceText := securityNoInterpolatedSqlStringStationCounter(
+		"        const stationCode = String(parameters.stationCode ?? '').replace(/'/g, \"''\");",
 	)
 	result := rule_testing.RunTyped(
 		test,
@@ -247,16 +249,16 @@ func TestSecurityNoInterpolatedSqlStringFiresOnQuoteOnlyEscape(test *testing.T) 
 		securityNoInterpolatedSqlStringFile,
 		sourceText,
 	)
-	securityNoInterpolatedSqlStringExpectSpans(test, result, sourceText, []string{"viewIdentifier", "viewIdentifier"})
+	securityNoInterpolatedSqlStringExpectSpans(test, result, sourceText, []string{"stationCode", "stationCode"})
 }
 
-// The same nerve with backslashes doubled before quotes: no input can close the string on any database,
-// so the finding's claim would be false, and nothing fires.
+// The same counter with backslashes doubled before quotes: no input can close the string on any
+// database, so the finding's claim would be false, and nothing fires.
 func TestSecurityNoInterpolatedSqlStringStaysSilentOnCompleteEscape(test *testing.T) {
 	test.Parallel()
 
-	sourceText := securityNoInterpolatedSqlStringAhraOsTriggers(
-		"        const viewIdentifier = String(parameters.viewIdentifier ?? '').replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\");",
+	sourceText := securityNoInterpolatedSqlStringStationCounter(
+		"        const stationCode = String(parameters.stationCode ?? '').replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\");",
 	)
 	result := rule_testing.RunTyped(
 		test,
@@ -277,38 +279,38 @@ func TestSecurityNoInterpolatedSqlStringFires(test *testing.T) {
 	}{
 		{"a LIKE pattern in a SELECT", []string{
 			"export function find(name: string) {",
-			"    return `SELECT name FROM ZABCDRECORD WHERE name LIKE '%${name}%'`;",
+			"    return `SELECT title FROM Book WHERE title LIKE '%${name}%'`;",
 			"}",
 		}, []string{"name"}},
 		// Both values sit in a `VALUES` list, after `(` and after `,`.
 		{"values in an INSERT", []string{
 			"export function insert(name: string, email: string) {",
-			"    return `INSERT INTO Contact (name, email) VALUES ('${name}', '${email}')`;",
+			"    return `INSERT INTO Patron (name, email) VALUES ('${name}', '${email}')`;",
 			"}",
 		}, []string{"name", "email"}},
 		{"a BETWEEN range", []string{
 			"export function range(start: string, end: string) {",
-			"    return `SELECT id FROM campaign WHERE segments.date BETWEEN '${start}' AND '${end}'`;",
+			"    return `SELECT id FROM reading WHERE taken_on BETWEEN '${start}' AND '${end}'`;",
 			"}",
 		}, []string{"start", "end"}},
 		{"an UPDATE assignment", []string{
 			"export function rename(name: string, identifier: number) {",
-			"    return `UPDATE Contact SET name = '${name}' WHERE id = ${identifier}`;",
+			"    return `UPDATE Patron SET name = '${name}' WHERE id = ${identifier}`;",
 			"}",
 		}, []string{"name"}},
 		// `$.` inside the string is text, and the string opens after a `,`.
 		{"a JSON path argument", []string{
 			"export function extract(field: string) {",
-			"    return `SELECT JSON_EXTRACT(data, '$.${field}') FROM EngagementEvent`;",
+			"    return `SELECT JSON_EXTRACT(data, '$.${field}') FROM WeatherReading`;",
 			"}",
 		}, []string{"field"}},
-		// `AdsRegistry.ts:186` in ahra: `WHERE` needs no second keyword.
+		// The site the first build missed: `WHERE` needs no second keyword.
 		{"a WHERE clause on its own", []string{
-			"declare function mapUniversalToGoogleStatus(status: 'active' | 'paused'): string;",
-			"export function filter(status: 'active' | 'paused') {",
-			"    return `WHERE campaign.status = '${mapUniversalToGoogleStatus(status)}'`;",
+			"declare function mapShelfStatus(status: 'open' | 'closed'): string;",
+			"export function filter(status: 'open' | 'closed') {",
+			"    return `WHERE shelf.status = '${mapShelfStatus(status)}'`;",
 			"}",
-		}, []string{"mapUniversalToGoogleStatus(status)"}},
+		}, []string{"mapShelfStatus(status)"}},
 		{"an AND clause continuing a query", []string{
 			"export function clause(accountId: string) {",
 			"    return ` AND accountId = '${accountId}' ORDER BY createdAt`;",
@@ -316,79 +318,79 @@ func TestSecurityNoInterpolatedSqlStringFires(test *testing.T) {
 		}, []string{"accountId"}},
 		{"two interpolations in one string", []string{
 			"export function find(first: string, last: string) {",
-			"    return `SELECT id FROM Contact WHERE name LIKE '%${first}${last}%'`;",
+			"    return `SELECT id FROM Patron WHERE name LIKE '%${first}${last}%'`;",
 			"}",
 		}, []string{"first", "last"}},
 		// The `''` is one quote inside the string, so `${suffix}` is still inside it.
 		{"a string holding a doubled quote", []string{
 			"export function find(suffix: string) {",
-			"    return `SELECT id FROM Contact WHERE name = 'O''${suffix}'`;",
+			"    return `SELECT id FROM Patron WHERE name = 'O''${suffix}'`;",
 			"}",
 		}, []string{"suffix"}},
 		// The apostrophe in the comment does not open a string.
 		{"a comment before the value", []string{
 			"export function find(name: string) {",
-			"    return `SELECT id FROM Contact -- the user's search",
+			"    return `SELECT id FROM Patron -- the user's search",
 			"        WHERE name = '${name}'`;",
 			"}",
 		}, []string{"name"}},
 		{"a value of type any", []string{
 			"export function find(row: any) {",
-			"    return `SELECT id FROM Contact WHERE name = '${row.name}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${row.name}'`;",
 			"}",
 		}, []string{"row.name"}},
 		{"a value of type unknown", []string{
 			"export function find(name: unknown) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name}'`;",
 			"}",
 		}, []string{"name"}},
 		{"a branded string", []string{
 			"type Email = string & { readonly brand: 'Email' };",
 			"export function find(email: Email) {",
-			"    return `SELECT id FROM AccountEmail WHERE emailAddress = '${email}'`;",
+			"    return `SELECT id FROM Subscriber WHERE emailAddress = '${email}'`;",
 			"}",
 		}, []string{"email"}},
 		{"a template literal type with a string hole", []string{
 			"export function find(path: `/${string}`) {",
-			"    return `SELECT id FROM EngagementEvent WHERE viewIdentifier = '${path}'`;",
+			"    return `SELECT id FROM PageVisit WHERE path = '${path}'`;",
 			"}",
 		}, []string{"path"}},
 		// A constant that breaks the query is still a broken query.
 		{"a string literal that holds a quote", []string{
 			"export function find(name: 'plain' | \"O'Brien\") {",
-			"    return `SELECT id FROM Contact WHERE name = '${name}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name}'`;",
 			"}",
 		}, []string{"name"}},
 		{"a type parameter constrained to string", []string{
 			"export function find<Name extends string>(name: Name) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name}'`;",
 			"}",
 		}, []string{"name"}},
 		{"a string mapping", []string{
 			"export function find(name: Uppercase<string>) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name}'`;",
 			"}",
 		}, []string{"name"}},
 		{"a nullable string", []string{
 			"export function find(name: string | undefined) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name}'`;",
 			"}",
 		}, []string{"name"}},
 		// Correct on MySQL, open on SQLite.
 		{"quotes escaped with a backslash", []string{
 			"export function find(name: string) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name.replace(/'/g, \"\\\\'\")}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name.replace(/'/g, \"\\\\'\")}'`;",
 			"}",
 		}, []string{"name.replace(/'/g, \"\\\\'\")"}},
 		{"backslashes doubled without quotes", []string{
 			"export function find(name: string) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name.replace(/\\\\/g, '\\\\\\\\')}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name.replace(/\\\\/g, '\\\\\\\\')}'`;",
 			"}",
 		}, []string{"name.replace(/\\\\/g, '\\\\\\\\')"}},
 		{"an escaping function the rule does not open", []string{
 			"declare function escapeSqlString(value: string): string;",
 			"export function find(name: string) {",
-			"    return `SELECT id FROM Contact WHERE name = '${escapeSqlString(name)}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${escapeSqlString(name)}'`;",
 			"}",
 		}, []string{"escapeSqlString(name)"}},
 		// Only a `const` is followed to its initializer.
@@ -396,34 +398,34 @@ func TestSecurityNoInterpolatedSqlStringFires(test *testing.T) {
 			"export function find(input: string) {",
 			"    let name = input.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\");",
 			"    name = input;",
-			"    return `SELECT id FROM Contact WHERE name = '${name}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name}'`;",
 			"}",
 		}, []string{"name"}},
 		// `/'/` without `g` replaces the first quote only.
 		{"a non-global escape", []string{
 			"export function find(name: string) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name.replace(/\\\\/g, '\\\\\\\\').replace(/'/, \"''\")}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name.replace(/\\\\/g, '\\\\\\\\').replace(/'/, \"''\")}'`;",
 			"}",
 		}, []string{"name.replace(/\\\\/g, '\\\\\\\\').replace(/'/, \"''\")"}},
-		// `iMessageApi.ts` in ahra: Python's triple quotes are not single quotes, so the `LIKE` string inside them is
-		// found.
+		// A Python script carrying its query in a heredoc string: Python's triple quotes are not single
+		// quotes, so the `LIKE` string inside them is found.
 		{"SQL inside a Python script", []string{
-			"export function script(normalized: string, count: number) {",
+			"export function script(stationName: string, count: number) {",
 			"    return `",
 			"import sqlite3",
-			"conn = sqlite3.connect(db_path)",
+			"conn = sqlite3.connect(archive_path)",
 			"query = \"\"\"",
-			"SELECT datetime(m.date, 'unixepoch', 'localtime') as date, m.text",
-			"FROM message m",
-			"WHERE c.chat_identifier LIKE '%${normalized}%'",
+			"SELECT datetime(r.taken_at, 'unixepoch', 'localtime') as taken, r.rainfall",
+			"FROM reading r",
+			"WHERE r.station_name LIKE '%${stationName}%'",
 			"LIMIT ${count}",
 			"\"\"\"",
 			"`;",
 			"}",
-		}, []string{"normalized"}},
+		}, []string{"stationName"}},
 		{"a NOT LIKE fragment", []string{
 			"export function clause(word: string) {",
-			"    return `(r.ZFIRSTNAME NOT LIKE '%${word}%' OR r.ZLASTNAME IS NULL)`;",
+			"    return `(b.TITLE NOT LIKE '%${word}%' OR b.AUTHOR IS NULL)`;",
 			"}",
 		}, []string{"word"}},
 	}
@@ -451,35 +453,35 @@ func TestSecurityNoInterpolatedSqlStringStaysSilent(test *testing.T) {
 	}{
 		{"a number", []string{
 			"export function find(identifier: number, limit: bigint, active: boolean) {",
-			"    return `SELECT id FROM Contact WHERE id = '${identifier}' AND rank < '${limit}' AND active = '${active}'`;",
+			"    return `SELECT id FROM Patron WHERE id = '${identifier}' AND rank < '${limit}' AND active = '${active}'`;",
 			"}",
 		}},
-		// `QuickBooksAdapter.ts:330` in ahra, with the type it should have.
+		// A value every caller passes as a constant, given the type that says so.
 		{"a union of string literals", []string{
-			"export function accounts(accountType: 'Bank' | 'CreditCard') {",
-			"    return `SELECT * FROM Account WHERE AccountType = '${accountType}' STARTPOSITION 1 MAXRESULTS 100`;",
+			"export function shelves(shelfType: 'Fiction' | 'Reference') {",
+			"    return `SELECT * FROM Shelf WHERE ShelfType = '${shelfType}' ORDER BY Label`;",
 			"}",
 		}},
 		{"an enum member", []string{
-			"enum EnergyRecordKind { Consume = 'Consume', Grant = 'Grant' }",
-			"export function energy() {",
-			"    return `SELECT id FROM EnergyRecord WHERE type = '${EnergyRecordKind.Consume}'`;",
+			"enum LoanKind { Standard = 'Standard', Reserve = 'Reserve' }",
+			"export function reserves() {",
+			"    return `SELECT id FROM Loan WHERE type = '${LoanKind.Reserve}'`;",
 			"}",
 		}},
 		{"a date-shaped template literal type", []string{
 			"type DayString = `${number}-${number}-${number}`;",
 			"export function report(date: DayString) {",
-			"    return `SELECT campaign.name FROM campaign WHERE segments.date = '${date}'`;",
+			"    return `SELECT rainfall FROM reading WHERE taken_on = '${date}'`;",
 			"}",
 		}},
 		{"null and undefined", []string{
 			"export function find(nothing: null, missing: undefined) {",
-			"    return `SELECT id FROM Contact WHERE a = '${nothing}' AND b = '${missing}'`;",
+			"    return `SELECT id FROM Patron WHERE a = '${nothing}' AND b = '${missing}'`;",
 			"}",
 		}},
 		// Identifiers built from constants are literal types.
 		{"a constant identifier", []string{
-			"const table = 'Contact';",
+			"const table = 'Patron';",
 			"export function exists() {",
 			"    return `SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${table}'`;",
 			"}",
@@ -487,11 +489,11 @@ func TestSecurityNoInterpolatedSqlStringStaysSilent(test *testing.T) {
 		// Object types are not reported; their text is the runtime's.
 		{"a Date", []string{
 			"export function since(cutoff: Date) {",
-			"    return `SELECT id FROM Contact WHERE createdAt > '${cutoff}'`;",
+			"    return `SELECT id FROM Patron WHERE createdAt > '${cutoff}'`;",
 			"}",
 		}},
 		{"placeholders", []string{
-			"export function find(table: 'Contact', placeholders: string) {",
+			"export function find(table: 'Patron', placeholders: string) {",
 			"    return `SELECT id FROM ${table} WHERE name LIKE ? AND id IN (${placeholders}) AND email = $1`;",
 			"}",
 		}},
@@ -502,61 +504,61 @@ func TestSecurityNoInterpolatedSqlStringStaysSilent(test *testing.T) {
 		}},
 		{"a value outside quotes", []string{
 			"export function find(where: string) {",
-			"    return `SELECT id FROM Contact WHERE ${where} AND name = 'x'`;",
+			"    return `SELECT id FROM Patron WHERE ${where} AND name = 'x'`;",
 			"}",
 		}},
 		// The quote before it closed `'it''s'`, doubled quote and all.
 		{"a value after a closed string", []string{
 			"export function find(clause: string) {",
-			"    return `SELECT id FROM Contact WHERE a = 'it''s' AND ${clause} AND c = 'd'`;",
+			"    return `SELECT id FROM Patron WHERE a = 'it''s' AND ${clause} AND c = 'd'`;",
 			"}",
 		}},
 		{"a value inside a line comment", []string{
 			"export function find(note: string) {",
-			"    return `SELECT id FROM Contact -- note = '${note}'",
+			"    return `SELECT id FROM Patron -- note = '${note}'",
 			"        WHERE name = 'x'`;",
 			"}",
 		}},
 		{"a value inside a block comment", []string{
 			"export function find(note: string) {",
-			"    return `SELECT id FROM Contact /* note = '${note}' */ WHERE name = 'x'`;",
+			"    return `SELECT id FROM Patron /* note = '${note}' */ WHERE name = 'x'`;",
 			"}",
 		}},
 		// Read as code, the apostrophe would open a string around `${clause}`.
 		{"an apostrophe in a line comment before an unquoted value", []string{
 			"export function find(clause: string) {",
-			"    return `SELECT id FROM Contact -- don't widen",
+			"    return `SELECT id FROM Patron -- don't widen",
 			"        WHERE ${clause} AND c = 'd'`;",
 			"}",
 		}},
 		// Read as code, `= '` inside the double quotes would open a string around `${clause}`.
 		{"double-quoted text holding quotes around an unquoted value", []string{
 			"export function find(clause: string) {",
-			"    return `SELECT \"a = 'b\" FROM Contact WHERE ${clause} AND c = \"'\" ORDER BY id`;",
+			"    return `SELECT \"a = 'b\" FROM Patron WHERE ${clause} AND c = \"'\" ORDER BY id`;",
 			"}",
 		}},
 		{"backquoted names holding quotes around an unquoted value", []string{
 			"export function find(clause: string) {",
-			"    return `SELECT \\`a = 'b\\` FROM Contact WHERE ${clause} AND \\`'\\` = 1 ORDER BY id`;",
+			"    return `SELECT \\`a = 'b\\` FROM Patron WHERE ${clause} AND \\`'\\` = 1 ORDER BY id`;",
 			"}",
 		}},
 		// The tag decides what an interpolation becomes.
 		{"a tagged template", []string{
 			"declare function sql(strings: TemplateStringsArray, ...values: unknown[]): string;",
 			"export function find(name: string) {",
-			"    return sql`SELECT id FROM Contact WHERE name = '${name}'`;",
+			"    return sql`SELECT id FROM Patron WHERE name = '${name}'`;",
 			"}",
 		}},
 		// Missed by decision; see the doc comment.
 		{"lowercase SQL", []string{
 			"export function find(name: string) {",
-			"    return `select id from Contact where name = '${name}'`;",
+			"    return `select id from Patron where name = '${name}'`;",
 			"}",
 		}},
-		// `AhraOsLifecycleCommandLineInterface.ts` in ahra.
+		// A refusal that opens with a command's lowercase name.
 		{"English prose with a lowercase keyword", []string{
 			"export function refuse(name: string, count: number) {",
-			"    return `delete refused: '${name}' has ${count} child position(s)`;",
+			"    return `delete refused: '${name}' still has ${count} copies on loan`;",
 			"}",
 		}},
 		// Not a statement: it opens with `Write`.
@@ -592,19 +594,19 @@ func TestSecurityNoInterpolatedSqlStringStaysSilent(test *testing.T) {
 		// Where the string ends depends on the database.
 		{"a backslash inside a string", []string{
 			"export function find(name: string) {",
-			"    return `SELECT id FROM Contact WHERE a = 'x\\\\' AND name = '${name}'`;",
+			"    return `SELECT id FROM Patron WHERE a = 'x\\\\' AND name = '${name}'`;",
 			"}",
 		}},
 		// A comment on MySQL only, so where the next string starts depends on the database.
 		{"a hash outside a string", []string{
 			"export function find(clause: string) {",
-			"    return `SELECT id FROM Contact # a = 'b",
+			"    return `SELECT id FROM Patron # a = 'b",
 			"        WHERE ${clause} AND c = 'd`;",
 			"}",
 		}},
 		{"dollar-quoted strings holding quotes around an unquoted value", []string{
 			"export function find(clause: string) {",
-			"    return `SELECT $$a = '$$ FROM Contact WHERE ${clause} AND b = $$'$$ ORDER BY id`;",
+			"    return `SELECT $$a = '$$ FROM Patron WHERE ${clause} AND b = $$'$$ ORDER BY id`;",
 			"}",
 		}},
 		// MySQL reads `a--1` as arithmetic, so `'x` opens a string and `${name}` is outside it.
@@ -628,12 +630,12 @@ func TestSecurityNoInterpolatedSqlStringStaysSilent(test *testing.T) {
 		}},
 		{"a LIKE pattern that never closes", []string{
 			"export function clause(word: string) {",
-			"    return `(r.ZFIRSTNAME LIKE '%${word}% OR r.ZLASTNAME IS NULL`;",
+			"    return `(b.TITLE LIKE '%${word}% OR b.AUTHOR IS NULL`;",
 			"}",
 		}},
 		{"a LIKE pattern holding a backslash", []string{
 			"export function clause(word: string) {",
-			"    return `(r.ZFIRSTNAME LIKE '%\\\\_${word}%' OR r.ZLASTNAME IS NULL)`;",
+			"    return `(b.TITLE LIKE '%\\\\_${word}%' OR b.AUTHOR IS NULL)`;",
 			"}",
 		}},
 		// Not a statement: the leading `import` keeps Python's quotes from being read as SQL.
@@ -641,22 +643,22 @@ func TestSecurityNoInterpolatedSqlStringStaysSilent(test *testing.T) {
 			"export function script(name: string) {",
 			"    return `import sqlite3",
 			"name = '${name}'",
-			"rows = conn.execute(\"SELECT * FROM handle WHERE id = ?\", (name,))",
+			"rows = conn.execute(\"SELECT * FROM station WHERE code = ?\", (name,))",
 			"`;",
 			"}",
 		}},
 		{"a complete escape inline", []string{
 			"export function find(name: string) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\")}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\")}'`;",
 			"}",
 		}},
 		{"a complete escape with quotes first, through replaceAll", []string{
 			"export function find(input: string) {",
 			"    const name = input.replaceAll(\"'\", \"''\").replaceAll('\\\\', '\\\\\\\\');",
-			"    return `SELECT id FROM Contact WHERE name = '${name}'`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name}'`;",
 			"}",
 		}},
-		// `DriveApi.ts` in ahra: not SQL, no statement keyword.
+		// A document search language: not SQL, no statement keyword.
 		{"Google Drive's query language", []string{
 			"export function query(searchTerm: string) {",
 			"    return `name contains '${searchTerm}'`;",
@@ -735,8 +737,8 @@ func securityNoInterpolatedSqlValueExpect(
 }
 
 // The bare-value branch: an unquoted interpolation right after a comparison, in a confirmed statement,
-// whose type can hold any text. The first case is the GAQL lookup in ahra's
-// `modules/google/ads/GoogleAdsCampaignApi.ts` before #kx29bm3 typed its ids as numbers.
+// whose type can hold any text. The first case is a GAQL lookup by an id that arrived as a `string`
+// from a command line, the shape #kx29bm3 fixed by typing such ids as numbers.
 func TestSecurityNoInterpolatedSqlValueFires(test *testing.T) {
 	test.Parallel()
 
@@ -749,10 +751,10 @@ func TestSecurityNoInterpolatedSqlValueFires(test *testing.T) {
 		want  []securityNoInterpolatedSqlValueFinding
 	}{
 		{"a GAQL id typed string, from the command line", []string{
-			"export function campaignDetails(campaignId: string) {",
-			"    return `SELECT campaign.id, campaign.name FROM campaign WHERE campaign.id = ${campaignId}`;",
+			"export function adGroupDetails(adGroupId: string) {",
+			"    return `SELECT ad_group.id, ad_group.name FROM ad_group WHERE ad_group.id = ${adGroupId}`;",
 			"}",
-		}, []securityNoInterpolatedSqlValueFinding{value("campaignId")}},
+		}, []securityNoInterpolatedSqlValueFinding{value("adGroupId")}},
 		{"every comparison", []string{
 			"export function filter(a: string, b: string, c: string, d: string, e: string, f: string, g: string) {",
 			"    return `SELECT id FROM t WHERE a = ${a} AND b <> ${b} AND c != ${c} AND d < ${d} AND e > ${e} AND f <= ${f} AND g >= ${g}`;",
@@ -767,11 +769,11 @@ func TestSecurityNoInterpolatedSqlValueFires(test *testing.T) {
 			value("g"),
 		}},
 		{"a literal built by a helper that doubles only the quote", []string{
-			"declare function sqlLiteral(value: string): string;",
-			"export function count(table: string, watermark: string) {",
-			"    return `SELECT COUNT(*) AS c FROM ${table} WHERE updated_at <= ${sqlLiteral(watermark)}`;",
+			"declare function quoteLiteral(value: string): string;",
+			"export function count(table: string, highWater: string) {",
+			"    return `SELECT COUNT(*) AS c FROM ${table} WHERE recorded_at <= ${quoteLiteral(highWater)}`;",
 			"}",
-		}, []securityNoInterpolatedSqlValueFinding{value("sqlLiteral(watermark)")}},
+		}, []securityNoInterpolatedSqlValueFinding{value("quoteLiteral(highWater)")}},
 		{"any, unknown, a branded string, a template with a text hole, an open type parameter", []string{
 			"type EmailType = string & { brand: 'Email' };",
 			"export function lookup<T>(a: any, b: unknown, c: EmailType, d: `user-${string}`, e: T) {",
@@ -780,7 +782,7 @@ func TestSecurityNoInterpolatedSqlValueFires(test *testing.T) {
 		}, []securityNoInterpolatedSqlValueFinding{value("a"), value("b"), value("c"), value("d"), value("e")}},
 		{"a quoted value and a bare one, each under its own id", []string{
 			"export function find(name: string, identifier: string) {",
-			"    return `SELECT id FROM Contact WHERE name = '${name}' AND id = ${identifier}`;",
+			"    return `SELECT id FROM Patron WHERE name = '${name}' AND id = ${identifier}`;",
 			"}",
 		}, []securityNoInterpolatedSqlValueFinding{{securityNoInterpolatedSqlStringId, "name"}, value("identifier")}},
 	}
@@ -810,13 +812,13 @@ func TestSecurityNoInterpolatedSqlValueStaysSilent(test *testing.T) {
 		lines []string
 	}{
 		{"a GAQL id typed as a number, after #kx29bm3", []string{
-			"export function campaignDetails(campaignId: number) {",
-			"    return `SELECT campaign.id FROM campaign WHERE campaign.id = ${campaignId}`;",
+			"export function adGroupDetails(adGroupId: number) {",
+			"    return `SELECT ad_group.id FROM ad_group WHERE ad_group.id = ${adGroupId}`;",
 			"}",
 		}},
 		{"a GAQL enum from a union of literals, which GAQL writes unquoted", []string{
 			"export function byStatus(status: 'ENABLED' | 'PAUSED') {",
-			"    return `SELECT campaign.id FROM campaign WHERE campaign.status = ${status}`;",
+			"    return `SELECT ad_group.id FROM ad_group WHERE ad_group.status = ${status}`;",
 			"}",
 		}},
 		{"a numeric template type, a bigint and a boolean", []string{
@@ -836,7 +838,7 @@ func TestSecurityNoInterpolatedSqlValueStaysSilent(test *testing.T) {
 		}},
 		{"a log line that is not a statement", []string{
 			"export function note(identifier: string) {",
-			"    return `Updated campaign id = ${identifier}`;",
+			"    return `Updated ad group id = ${identifier}`;",
 			"}",
 		}},
 		{"lowercase SQL", []string{

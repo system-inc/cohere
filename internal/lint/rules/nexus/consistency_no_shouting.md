@@ -73,8 +73,8 @@ against the tree before being built, and it fails the parity doctrine in two way
 The vocabulary gap is irreducible: the rule has to be told which non-words are nouns a sentence names
 and which are literals a reader matches, and that is what the safe list is. `TUI`, `ARP`, `CAF` and `CDATA`
 were added to it in both the Go port and the TypeScript original, each with its reason. `FHIR` (the
-health-records interoperability standard, in www-phi-health's `ClinicalRecords.tsx`) was added to the
-Go port afterwards and belongs in the original's list too.
+health-records interoperability standard) was added to the Go port afterwards and belongs in the
+original's list too.
 
 ## Deliberate divergences from the TypeScript original
 
@@ -88,7 +88,7 @@ Go port afterwards and belongs in the original's list too.
 - **A double-quoted phrase that wraps onto the next comment line is masked.** Kirk's ruling: a quoted
   all-caps phrase is a literal. The original's double-quote pattern stops at a newline, so a block
   comment that reflowed `"the caller's job and you must NOT"` across two lines read the `NOT` as
-  shouting; ahra's own `Shouting.ts:569` is that comment. The backtick mask already spans a wrap.
+  shouting; the original's own source held such a comment. The backtick mask already spans a wrap.
   `maskWrappedDoubleQuotes` pairs only the quotes the one-line pass left over, one on each of two
   adjacent lines, so a stray inch mark cannot open a span that unmasks a later quote. Nexus's
   `Shouting.ts` took the same mask after its double-quote replace (Nexus 68fc7fb, #dhaawhz), so the
@@ -108,8 +108,9 @@ Go port afterwards and belongs in the original's list too.
   favour: only true shouts are added. Recorded in `commandWordReadsAsProse`; corpus cases `sh16` to
   `sh23`.
 
-Fixtures: `TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound` (the review's lines verbatim, both
-directions), `TestConsistencyNoShoutingMasksASingleQuotedCapitalPhrase`,
+Fixtures: `TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound` (each acronym and each kind of true
+positive the review found, in comments written fresh, both directions),
+`TestConsistencyNoShoutingMasksASingleQuotedCapitalPhrase`,
 `TestConsistencyNoShoutingMasksADoubleQuoteThatWraps`,
 `TestConsistencyNoShoutingMasksARunOfLineCommentsAsOneText`,
 `TestConsistencyNoShoutingSetsAsideTheGeneratedMarker` and

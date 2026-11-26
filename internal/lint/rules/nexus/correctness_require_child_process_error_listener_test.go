@@ -16,7 +16,7 @@ func correctnessRequireChildProcessErrorListenerSource(lines ...string) string {
 }
 
 // correctnessRequireChildProcessErrorListenerNodeTypes is the slice of `@types/node` the rule
-// resolves against, in the layout of 26.2.0 (ahra's): the functions live in `declare module
+// resolves against, in the layout of 26.2.0: the functions live in `declare module
 // "node:child_process"` and `"child_process"` re-exports them, `ChildProcess` takes its typed `on`
 // from an event map, and `node:events` exports `once`.
 var correctnessRequireChildProcessErrorListenerNodeTypes = correctnessRequireChildProcessErrorListenerSource(
@@ -66,8 +66,8 @@ var correctnessRequireChildProcessErrorListenerNodeTypes = correctnessRequireChi
 	"}",
 )
 
-// correctnessRequireChildProcessErrorListenerPrelude imports the module the way ahra does and
-// declares the names the cases use, so the checker resolves each one.
+// correctnessRequireChildProcessErrorListenerPrelude imports the module as a namespace and declares
+// the names the cases use, so the checker resolves each one.
 var correctnessRequireChildProcessErrorListenerPrelude = correctnessRequireChildProcessErrorListenerSource(
 	"import * as NodeChildProcess from 'node:child_process';",
 	"import * as NodeEvents from 'node:events';",
@@ -122,17 +122,17 @@ func correctnessRequireChildProcessErrorListenerExpect(
 	}
 }
 
-// correctnessRequireChildProcessErrorListenerMonitors models `prCheckStream` in
-// `modules/os/sensation/AhraOsMonitors.ts` in ahra on 2026-10-03, trimmed to the child's uses: the
-// spawn at `:140`, the stderr drain, the stdout reader, the `'exit'` handler and the kill in the
-// `finally`. `fix` is the line the fix adds after the spawn; empty is the file as it stands.
-func correctnessRequireChildProcessErrorListenerMonitors(fix string) string {
+// correctnessRequireChildProcessErrorListenerGauge is a harbor station's tide gauge stream, the shape
+// the rule was built on in `#8gcxzsw`, trimmed to the child's uses: the spawn of a long-running watch
+// command, the stderr drain, the stdout reader, the `'exit'` handler and the kill in the `finally`.
+// `fix` is the line the fix adds after the spawn; empty is the stream before the fix.
+func correctnessRequireChildProcessErrorListenerGauge(fix string) string {
 	return correctnessRequireChildProcessErrorListenerPrelude + correctnessRequireChildProcessErrorListenerSource(
 		"declare function noOperation(): void;",
-		"export async function* prCheckStream(pullRequest: string): AsyncIterable<string> {",
+		"export async function* tideGaugeStream(gaugeName: string): AsyncIterable<string> {",
 		"    const child = NodeChildProcess.spawn(",
-		"        'gh',",
-		"        ['pr', 'checks', pullRequest, '--watch', '--json', 'name,bucket,state,workflow'],",
+		"        'tide-gauge',",
+		"        ['watch', gaugeName, '--every', '30s', '--fields', 'level,trend,station,time'],",
 		"        { stdio: ['ignore', 'pipe', 'pipe'] },",
 		"    );",
 		fix,
@@ -147,8 +147,8 @@ func correctnessRequireChildProcessErrorListenerMonitors(fix string) string {
 		"    });",
 		"    try {",
 		"        while(!childExited) {",
-		"            const event = queue.shift();",
-		"            if(event !== undefined) yield event;",
+		"            const reading = queue.shift();",
+		"            if(reading !== undefined) yield reading;",
 		"            await new Promise<void>(function(resolve) { setTimeout(resolve, 10); });",
 		"        }",
 		"    }",
@@ -161,48 +161,47 @@ func correctnessRequireChildProcessErrorListenerMonitors(fix string) string {
 	)
 }
 
-const correctnessRequireChildProcessErrorListenerMonitorsSpan = "NodeChildProcess.spawn(\n" +
-	"        'gh',\n" +
-	"        ['pr', 'checks', pullRequest, '--watch', '--json', 'name,bucket,state,workflow'],\n" +
+const correctnessRequireChildProcessErrorListenerGaugeSpan = "NodeChildProcess.spawn(\n" +
+	"        'tide-gauge',\n" +
+	"        ['watch', gaugeName, '--every', '30s', '--fields', 'level,trend,station,time'],\n" +
 	"        { stdio: ['ignore', 'pipe', 'pipe'] },\n" +
 	"    )"
 
-// The real site, before the fix: four uses of the child and none of them `'error'`.
-func TestCorrectnessRequireChildProcessErrorListenerFiresOnMonitors(test *testing.T) {
+// The gauge stream before the fix: four uses of the child and none of them `'error'`.
+func TestCorrectnessRequireChildProcessErrorListenerFiresOnTideGauge(test *testing.T) {
 	test.Parallel()
 
 	result := correctnessRequireChildProcessErrorListenerRun(
 		test,
-		correctnessRequireChildProcessErrorListenerMonitors(""),
+		correctnessRequireChildProcessErrorListenerGauge(""),
 	)
 	correctnessRequireChildProcessErrorListenerExpect(
 		test,
 		result,
-		[]string{correctnessRequireChildProcessErrorListenerMonitorsSpan},
+		[]string{correctnessRequireChildProcessErrorListenerGaugeSpan},
 	)
 }
 
-// The real site, after the fix: a failed spawn ends the stream instead of the daemon.
-func TestCorrectnessRequireChildProcessErrorListenerStaysSilentOnFixedMonitors(test *testing.T) {
+// The gauge stream after the fix: a failed spawn ends the stream instead of the process reading it.
+func TestCorrectnessRequireChildProcessErrorListenerStaysSilentOnFixedTideGauge(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessRequireChildProcessErrorListenerRun(test, correctnessRequireChildProcessErrorListenerMonitors(
+	result := correctnessRequireChildProcessErrorListenerRun(test, correctnessRequireChildProcessErrorListenerGauge(
 		"    child.on('error', function() { childExited = true; });",
 	))
 	correctnessRequireChildProcessErrorListenerExpect(test, result, nil)
 }
 
-// correctnessRequireChildProcessErrorListenerPresence models `getRecentConversationContext` in
-// `modules/presence/PresenceApi.ts` in ahra on 2026-10-03: the module comes from
-// `process.getBuiltinModule` cast to the module's type, so the call resolves through the cast.
-// `fix` is the line the fix adds; empty is the file as it stands.
-func correctnessRequireChildProcessErrorListenerPresence(fix string) string {
+// correctnessRequireChildProcessErrorListenerForecast is the station's tide forecast reader: the
+// module comes from `process.getBuiltinModule` cast to the module's type, so the call resolves through
+// the cast. `fix` is the line the fix adds; empty is the reader before the fix.
+func correctnessRequireChildProcessErrorListenerForecast(fix string) string {
 	return correctnessRequireChildProcessErrorListenerPrelude + correctnessRequireChildProcessErrorListenerSource(
 		"declare function getBuiltinModule(id: string): unknown;",
-		"export function getRecentConversationContext(): Promise<string> {",
-		"    return new Promise(function recentConvoPromise(resolve) {",
+		"export function readTideForecast(): Promise<string> {",
+		"    return new Promise(function tideForecastPromise(resolve) {",
 		"        const nodeChildProcess = getBuiltinModule('node:child_process') as typeof NodeChildProcess;",
-		"        const childProcess = nodeChildProcess.spawn('node', [path, 'pensieve', '--recent', '25k'], {",
+		"        const childProcess = nodeChildProcess.spawn('node', [path, 'tides', '--days', '3'], {",
 		"            cwd: path,",
 		"        });",
 		"        let output = '';",
@@ -210,35 +209,35 @@ func correctnessRequireChildProcessErrorListenerPresence(fix string) string {
 		"            output += String(data);",
 		"        });",
 		"        childProcess.on('close', function handleClose() {",
-		"            resolve(output.trim() || 'No recent conversation available');",
+		"            resolve(output.trim() || 'No tide forecast yet');",
 		"        });",
 		fix,
 		"        setTimeout(function timeout() {",
 		"            childProcess.kill();",
-		"            resolve('Recent conversation unavailable');",
+		"            resolve('Tide forecast unavailable');",
 		"        }, 30000);",
 		"    });",
 		"}",
 	)
 }
 
-func TestCorrectnessRequireChildProcessErrorListenerFiresOnPresence(test *testing.T) {
+func TestCorrectnessRequireChildProcessErrorListenerFiresOnTideForecast(test *testing.T) {
 	test.Parallel()
 
 	result := correctnessRequireChildProcessErrorListenerRun(
 		test,
-		correctnessRequireChildProcessErrorListenerPresence(""),
+		correctnessRequireChildProcessErrorListenerForecast(""),
 	)
 	correctnessRequireChildProcessErrorListenerExpect(test, result, []string{
-		"nodeChildProcess.spawn('node', [path, 'pensieve', '--recent', '25k'], {\n            cwd: path,\n        })",
+		"nodeChildProcess.spawn('node', [path, 'tides', '--days', '3'], {\n            cwd: path,\n        })",
 	})
 }
 
-func TestCorrectnessRequireChildProcessErrorListenerStaysSilentOnFixedPresence(test *testing.T) {
+func TestCorrectnessRequireChildProcessErrorListenerStaysSilentOnFixedTideForecast(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessRequireChildProcessErrorListenerRun(test, correctnessRequireChildProcessErrorListenerPresence(
-		"        childProcess.on('error', function handleError() { resolve('Recent conversation unavailable'); });",
+	result := correctnessRequireChildProcessErrorListenerRun(test, correctnessRequireChildProcessErrorListenerForecast(
+		"        childProcess.on('error', function handleError() { resolve('Tide forecast unavailable'); });",
 	))
 	correctnessRequireChildProcessErrorListenerExpect(test, result, nil)
 }
@@ -251,7 +250,7 @@ func TestCorrectnessRequireChildProcessErrorListenerFires(test *testing.T) {
 		lines []string
 		want  []string
 	}{
-		// `modules/midjourney/MidjourneyApi.ts:543` and its eight siblings in ahra.
+		// Opening a file in its viewer and letting go: nine sites had this shape when the rule was built.
 		{"a detached open, unreferenced", []string{
 			"NodeChildProcess.spawn('open', [path], { detached: true, stdio: 'ignore' }).unref();",
 		}, []string{"NodeChildProcess.spawn('open', [path], { detached: true, stdio: 'ignore' })"}},
@@ -261,33 +260,33 @@ func TestCorrectnessRequireChildProcessErrorListenerFires(test *testing.T) {
 		{"stored and never referenced", []string{
 			"const player = NodeChildProcess.spawn('afplay', [path], { stdio: 'ignore' });",
 		}, []string{"NodeChildProcess.spawn('afplay', [path], { stdio: 'ignore' })"}},
-		// `modules/os/lifecycle/AhraOsBootCommandLineInterface.ts:218`: the promise around the
-		// child resolves on `'exit'`, and a missing `claude` never reaches it.
+		// The promise around the child resolves on `'exit'`, and a missing `chart-plotter` never
+		// reaches it.
 		{"awaited through a promise that listens only for exit", []string{
-			"export async function launch(): Promise<number> {",
+			"export async function plotCourse(): Promise<number> {",
 			"    return new Promise<number>(function(resolve) {",
-			"        const child = NodeChildProcess.spawn('claude', commandArguments, { stdio: 'inherit' });",
+			"        const child = NodeChildProcess.spawn('chart-plotter', commandArguments, { stdio: 'inherit' });",
 			"        child.on('exit', function(code) {",
 			"            resolve(code ?? 0);",
 			"        });",
 			"    });",
 			"}",
-		}, []string{"NodeChildProcess.spawn('claude', commandArguments, { stdio: 'inherit' })"}},
+		}, []string{"NodeChildProcess.spawn('chart-plotter', commandArguments, { stdio: 'inherit' })"}},
 		{"a chain of other listeners", []string{
-			"NodeChildProcess.spawn('ollama', ['serve']).on('close', done).once('exit', done);",
-		}, []string{"NodeChildProcess.spawn('ollama', ['serve'])"}},
+			"NodeChildProcess.spawn('tide-server', ['serve']).on('close', done).once('exit', done);",
+		}, []string{"NodeChildProcess.spawn('tide-server', ['serve'])"}},
 		{"a listener on a stream of the child, not on the child", []string{
 			"NodeChildProcess.spawn('tail', ['-f', path]).stdout.on('error', ignore);",
 		}, []string{"NodeChildProcess.spawn('tail', ['-f', path])"}},
-		// `modules/figma/FigmaMcpLauncher.ts:11`.
+		// A forked server that is only unreferenced, never listened to.
 		{"fork", []string{
 			"const socketServer = NodeChildProcess.fork(path, [], { stdio: 'ignore' });",
 			"socketServer.unref();",
 		}, []string{"NodeChildProcess.fork(path, [], { stdio: 'ignore' })"}},
 		{"a named import from the bare module name", []string{
 			"import { spawn as start } from 'child_process';",
-			"start('ollama', ['serve'], { stdio: 'inherit' });",
-		}, []string{"start('ollama', ['serve'], { stdio: 'inherit' })"}},
+			"start('tide-server', ['serve'], { stdio: 'inherit' });",
+		}, []string{"start('tide-server', ['serve'], { stdio: 'inherit' })"}},
 		{"an event variable whose literal types exclude error", []string{
 			"declare const eventName: 'close' | 'exit';",
 			"const child = NodeChildProcess.spawn('gh', commandArguments);",
@@ -345,9 +344,8 @@ func TestCorrectnessRequireChildProcessErrorListenerStaysSilent(test *testing.T)
 		{"a detached open with an error listener", []string{
 			"NodeChildProcess.spawn('open', [path], { detached: true, stdio: 'ignore' }).on('error', ignore).unref();",
 		}},
-		// `modules/os/lifecycle/AhraOsBootCommandLineInterface.ts:62`.
 		{"stored, listened to, and returned", []string{
-			"export function playBootSound(): NodeChildProcess.ChildProcess | null {",
+			"export function soundFogHorn(): NodeChildProcess.ChildProcess | null {",
 			"    const player = NodeChildProcess.spawn('afplay', [path], { stdio: 'ignore' });",
 			"    player.on('error', function() {});",
 			"    return player;",
@@ -360,7 +358,7 @@ func TestCorrectnessRequireChildProcessErrorListenerStaysSilent(test *testing.T)
 			"NodeChildProcess.spawn('d').prependOnceListener('error', ignore);",
 		}},
 		{"error at the end of a chain", []string{
-			"NodeChildProcess.spawn('ollama', ['serve']).on('close', done).on('error', ignore);",
+			"NodeChildProcess.spawn('tide-server', ['serve']).on('close', done).on('error', ignore);",
 		}},
 		{"a template literal event and an element access", []string{
 			"NodeChildProcess.spawn('a').on(`error`, ignore);",
@@ -382,9 +380,9 @@ func TestCorrectnessRequireChildProcessErrorListenerStaysSilent(test *testing.T)
 		}},
 		{"returned to the caller", []string{
 			"export function start(): NodeChildProcess.ChildProcess {",
-			"    return NodeChildProcess.spawn('claude', commandArguments);",
+			"    return NodeChildProcess.spawn('chart-plotter', commandArguments);",
 			"}",
-			"export const startArrow = () => NodeChildProcess.spawn('claude', commandArguments);",
+			"export const startArrow = () => NodeChildProcess.spawn('chart-plotter', commandArguments);",
 		}},
 		{"handed to a function", []string{
 			"export async function run(): Promise<void> {",
