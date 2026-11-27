@@ -241,20 +241,20 @@ struct UnusedImportsTests {
 
     /*
      The removal takes the import's own line and nothing else. On ahraos-macos it started in the leading trivia,
-     so a file's first import took the file header with it (AhraOsMain.swift, 18 lines), and an import below
-     `import AhraOsCore // DevFlags` took that line too (MetalTerminalPane.swift).
+     so a file's first import took the file header with it (18 lines of it once), and an import below one with a
+     trailing comment, `import GalleryCore // FeatureFlags`, took that line too.
      */
     @Test func removalTakesOnlyTheImportsLine() throws {
         #expect(
-            try Self.removing("AhraOsCore", from: "//\n//  Main.swift\n//\n\nimport AhraOsCore\nimport AppKit\n")
+            try Self.removing("GalleryCore", from: "//\n//  Main.swift\n//\n\nimport GalleryCore\nimport AppKit\n")
                 == "//\n//  Main.swift\n//\n\nimport AppKit\n"
         )
         #expect(
-            try Self.removing("AppKit", from: "import AhraOsCore // DevFlags\nimport AppKit\nimport SwiftUI\n")
-                == "import AhraOsCore // DevFlags\nimport SwiftUI\n"
+            try Self.removing("AppKit", from: "import GalleryCore // FeatureFlags\nimport AppKit\nimport SwiftUI\n")
+                == "import GalleryCore // FeatureFlags\nimport SwiftUI\n"
         )
         #expect(
-            try Self.removing("AhraOsCore", from: "import AhraOsCore // DevFlags\nimport AppKit\n")
+            try Self.removing("GalleryCore", from: "import GalleryCore // FeatureFlags\nimport AppKit\n")
                 == "import AppKit\n"
         )
         #expect(try Self.removing("AppKit", from: "import Foundation\nimport AppKit") == "import Foundation\n")
