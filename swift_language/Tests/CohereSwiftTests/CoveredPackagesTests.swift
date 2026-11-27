@@ -5,7 +5,7 @@ import Testing
 
 /*
  `--covered-packages`: which packages inside the root a run there checks, from the run's own traversal, so the
- front door can skip running them again (#sxs26s3, Presence's VRMKit, RigSolve and CaptureWire counted twice).
+ front door can skip running them again (#sxs26s3, three of Presence's packages counted twice).
  The layout holds each case: a local package inside the root (checked), one under `Vendor/` (vendored), and a
  nested package nothing depends on (neither, so it runs as its own project).
  */
