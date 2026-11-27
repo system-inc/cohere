@@ -5,16 +5,15 @@ import Testing
 @testable import CohereSwift
 
 /*
- Fixture pairs for `cohere-swift/correctness-no-uncleared-race-timeout`, both directions. Neither proving ground
- races a timeout today, so the reporting fixtures are the real races that exist: scratchpad-apple's
- `VoiceRecorder.requestSpeechAuthorization` (a permission prompt raced against ten seconds) with its
- `group.cancelAll()` taken out, the TypeScript rule's own site (`PhiSocialGenerator`'s per-image render bound)
- written as Swift, the survey's shape, and every spelling the rule reads. Each asserts the line and column where
- the finding starts, so a finding on the wrong child fails rather than passing on its count.
+ Fixture pairs for `cohere-swift/correctness-no-uncleared-race-timeout`, both directions. The reporting fixtures
+ are written the way app code is: a permission prompt raced against ten seconds with its `group.cancelAll()` taken
+ out, the TypeScript rule's own site (a per-image render bound) written as Swift, the survey's shape, and every
+ spelling the rule reads. Each asserts the line and column where the finding starts, so a finding on the wrong
+ child fails rather than passing on its count.
 
- The silent fixtures are `VoiceRecorder` as it stands, every task group in both proving grounds verbatim
- (Presence's `CaptureVerify` gate and control, macOS's `ProviderProxy` statistics, Presence's `MotionSpotlight`
- probe), and the near miss each condition exists for.
+ The silent fixtures are the prompt with its `cancelAll`, task groups of the shapes the rule's first survey found
+ (two paced groups, a group that collects every result, a group whose children are added in a nested function),
+ and the near miss each condition exists for.
  */
 struct CorrectnessNoUnclearedRaceTimeoutTests {
     static func file(_ source: String) -> ParsedFile {
@@ -46,24 +45,24 @@ struct CorrectnessNoUnclearedRaceTimeoutTests {
         findings.map { "\($0.line):\($0.column)" }
     }
 
-    /* scratchpad-apple's `VoiceRecorder.requestSpeechAuthorization`, verbatim but for whether it cancels the loser (a comment holds the line otherwise, so positions agree). */
-    static func voiceRecorder(cancelling: Bool) -> String {
+    /* A microphone permission prompt raced against a timeout, with or without cancelling the loser (a comment holds the line otherwise, so positions agree). */
+    static func microphonePrompt(cancelling: Bool) -> String {
         """
-        private static func requestSpeechAuthorization() async -> Bool {
+        private static func requestMicrophoneAccess() async -> Bool {
             await withTaskGroup(of: Bool.self) { group in
                 group.addTask {
                     await withCheckedContinuation { continuation in
-                        SFSpeechRecognizer.requestAuthorization { status in
-                            continuation.resume(returning: status == .authorized)
+                        AVCaptureDevice.requestAccess(for: .audio) { granted in
+                            continuation.resume(returning: granted)
                         }
                     }
                 }
                 group.addTask {
-                    try? await Task.sleep(for: .seconds(authorizationTimeout))
+                    try? await Task.sleep(for: .seconds(promptTimeout))
                     return false
                 }
 
-                // Whichever finishes first wins, and the rest are cancelled.
+                // The first answer decides, and the other child is cancelled.
                 let first = await group.next() ?? false
                 \(cancelling ? "group.cancelAll()" : "// (the cancelAll taken out)")
                 return first
@@ -74,9 +73,9 @@ struct CorrectnessNoUnclearedRaceTimeoutTests {
 
     // MARK: - Reported
 
-    /* VoiceRecorder without its `cancelAll`: an answer in a second still waits ten for the timer. */
-    @Test func voiceRecordersRaceWithoutCancelAllIsFound() {
-        let found = Self.findings(Self.voiceRecorder(cancelling: false))
+    /* The prompt without its `cancelAll`: an answer in a second still waits ten for the timer. */
+    @Test func thePromptsRaceWithoutCancelAllIsFound() {
+        let found = Self.findings(Self.microphonePrompt(cancelling: false))
         #expect(Self.positions(found) == ["10:9"])
         #expect(found.map(\.endLine) == [13])
         #expect(found.map(\.messageId) == ["unclearedRaceTimeout"])
@@ -85,7 +84,7 @@ struct CorrectnessNoUnclearedRaceTimeoutTests {
 
     /* The message names the group and the repair; checked against a literal. */
     @Test func theMessageNamesTheRepair() {
-        let found = Self.findings(Self.voiceRecorder(cancelling: false))
+        let found = Self.findings(Self.microphonePrompt(cancelling: false))
         #expect(
             found.map(\.message) == [
                 "This child only sleeps and then gives up, racing the group's other work for the first result, but nothing cancels the group once that result is in. A task group waits for every child before it returns, so when the work wins the caller still sits out the whole timeout, and a timeout that returns rather than throws bounds nothing, since the group then waits for the work too. Call group.cancelAll() once the first result is in (a defer { group.cancelAll() } at the top of the group's body covers every path), so the losing child is cancelled and its sleep ends at once."
@@ -93,7 +92,7 @@ struct CorrectnessNoUnclearedRaceTimeoutTests {
         )
     }
 
-    /* The TypeScript rule's site, `PhiSocialGenerator`'s ten-minute render bound, as Swift: a caught timeout returns, and so waits. */
+    /* The TypeScript rule's first site, a ten-minute render bound, as Swift: a caught timeout returns, and so waits. */
     @Test func theRenderBoundWrittenInSwiftIsFound() {
         let source = """
             func renderImage(prompt: String) async -> ImageResult? {
@@ -249,9 +248,9 @@ struct CorrectnessNoUnclearedRaceTimeoutTests {
 
     // MARK: - Silent
 
-    /* VoiceRecorder as it stands: the loser is cancelled. */
-    @Test func voiceRecorderAsItStandsIsClean() {
-        #expect(Self.findings(Self.voiceRecorder(cancelling: true)).isEmpty)
+    /* The prompt with its `cancelAll`: the loser is cancelled. */
+    @Test func thePromptWithCancelAllIsClean() {
+        #expect(Self.findings(Self.microphonePrompt(cancelling: true)).isEmpty)
     }
 
     /* `defer { group.cancelAll() }` at the top covers every path. */
@@ -283,86 +282,86 @@ struct CorrectnessNoUnclearedRaceTimeoutTests {
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* Presence's `CaptureVerify.gate`, both groups verbatim: the sleeps pace the submissions in the body, and `for await` collects every hold. */
-    @Test func captureVerifysPacedGroupsAreClean() {
+    /* A load test's two groups: the sleeps pace the submissions in the body, and `for await` collects every timing. */
+    @Test func aLoadTestsPacedGroupsAreClean() {
         let source = """
-            let holds = await withTaskGroup(of: Hold?.self) { group in
-                for (sourceIndex, source) in sources.enumerated() {
+            let timings = await withTaskGroup(of: Timing?.self) { group in
+                for (requestIndex, endpoint) in endpoints.enumerated() {
                     group.addTask {
-                        let clock = StageClock()
+                        let stopwatch = Stopwatch()
                         do {
-                            _ = try await CapturePipeline.run(
-                                source: source, folder: folder(sourceIndex, source, in: out), settings: CaptureSettings()
-                            ) { stage, _ in clock.report(stage) }
+                            _ = try await LoadClient.send(
+                                to: endpoint, payload: payload(requestIndex, endpoint, in: batch), options: SendOptions()
+                            ) { phase, _ in stopwatch.mark(phase) }
                         }
                         catch {
-                            presenceLog("presence: VERIFY gate #\\(sourceIndex) \\(source.lastPathComponent) threw: \\(error)")
+                            loadLog("load test: request #\\(requestIndex) to \\(endpoint.lastPathComponent) failed: \\(error)")
                             return nil
                         }
-                        guard let entered = clock.first, let left = clock.last else { return nil }
-                        return Hold(asked: sourceIndex, name: source.lastPathComponent, entered: entered, left: left)
+                        guard let started = stopwatch.first, let finished = stopwatch.last else { return nil }
+                        return Timing(sent: requestIndex, name: endpoint.lastPathComponent, started: started, finished: finished)
                     }
-                    // Asked 50 ms apart, so "the order asked" is an order and not a race.
+                    // Sent 50 ms apart, so "the order sent" is an order and not a race.
                     await Task.sleepUnlessCancelled(for: .milliseconds(50))
                 }
-                var holds: [Hold] = []
-                for await hold in group { if let hold { holds.append(hold) } }
-                return holds
+                var timings: [Timing] = []
+                for await timing in group { if let timing { timings.append(timing) } }
+                return timings
             }
-            let controlHolds = await withTaskGroup(of: Hold.self) { group in
+            let baselineTimings = await withTaskGroup(of: Timing.self) { group in
                 for job in 0..<3 {
                     group.addTask {
-                        await leaky.enter()
-                        let entered = CFAbsoluteTimeGetCurrent()
+                        await limiter.acquire()
+                        let started = CFAbsoluteTimeGetCurrent()
                         await Task.sleepUnlessCancelled(for: .milliseconds(500))
-                        let left = CFAbsoluteTimeGetCurrent()
-                        await leaky.leave()
-                        return Hold(asked: job, name: "job", entered: entered, left: left)
+                        let finished = CFAbsoluteTimeGetCurrent()
+                        await limiter.release()
+                        return Timing(sent: job, name: "job", started: started, finished: finished)
                     }
                     await Task.sleepUnlessCancelled(for: .milliseconds(50))
                 }
-                var holds: [Hold] = []
-                for await hold in group { holds.append(hold) }
-                return holds
+                var timings: [Timing] = []
+                for await timing in group { timings.append(timing) }
+                return timings
             }
             """
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* macOS's `ProviderProxy.aggregateStatistics`, verbatim but for a sleep added so the prefilter lets the rule read it: every lane is collected. */
-    @Test func providerProxysStatisticsGroupIsClean() {
+    /* A shard router's statistics, with a sleep added so the prefilter lets the rule read it: every shard is collected. */
+    @Test func aShardStatisticsGroupIsClean() {
         let source = """
-            let accountStatistics = await withTaskGroup(of: (Int, ProviderProxyAccountStatistics).self) { group in
-                for (index, entry) in lanes.enumerated() {
-                    group.addTask { (index, await entry.lane.snapshot(resolveSessionId: resolver)) }
+            let shardStatistics = await withTaskGroup(of: (Int, ShardStatistics).self) { group in
+                for (index, shard) in shards.enumerated() {
+                    group.addTask { (index, await shard.replica.statistics(redact: redactor)) }
                 }
-                var byLane = [ProviderProxyAccountStatistics?](repeating: nil, count: lanes.count)
+                var byShard = [ShardStatistics?](repeating: nil, count: shards.count)
                 for await (index, statistics) in group {
-                    byLane[index] = statistics
+                    byShard[index] = statistics
                 }
                 try? await Task.sleep(for: .seconds(1))
-                return byLane.compactMap(\\.self)
+                return byShard.compactMap(\\.self)
             }
             """
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* Presence's `MotionSpotlight` probe, verbatim but for a timeout child: children added in a nested function name the group there, which the rule does not follow. */
-    @Test func motionSpotlightsNestedAddIsClean() {
+    /* An image classifier's batch, with a timeout child: children added in a nested function name the group there, which the rule does not follow. */
+    @Test func aBatchsNestedAddIsClean() {
         let source = """
             await withTaskGroup(of: (String, String, String, Double).self) { group in
-                var next = 0
-                func add() {
-                    guard next < files.count else { return }
-                    let file = files[next]
-                    next += 1
+                var cursor = 0
+                func enqueue() {
+                    guard cursor < images.count else { return }
+                    let image = images[cursor]
+                    cursor += 1
                     group.addTask {
                         let start = Date()
-                        let verdict = Self.figureVerdict(file.fileUrl)
-                        return (file.id, file.category, verdict, Date().timeIntervalSince(start))
+                        let label = Self.classify(image.url)
+                        return (image.id, image.album, label, Date().timeIntervalSince(start))
                     }
                 }
-                for _ in 0..<8 { add() }
+                for _ in 0..<8 { enqueue() }
                 group.addTask { try? await Task.sleep(for: .seconds(60)); return ("", "", "timeout", 60) }
                 let first = await group.next()
                 return first
@@ -549,6 +548,6 @@ struct CorrectnessNoUnclearedRaceTimeoutTests {
         #expect(
             !CorrectnessNoUnclearedRaceTimeout().applies(to: Self.file("await withTaskGroup(of: Int.self) { _ in }"))
         )
-        #expect(CorrectnessNoUnclearedRaceTimeout().applies(to: Self.file(Self.voiceRecorder(cancelling: true))))
+        #expect(CorrectnessNoUnclearedRaceTimeout().applies(to: Self.file(Self.microphonePrompt(cancelling: true))))
     }
 }
