@@ -5,16 +5,15 @@ import Testing
 @testable import CohereSwift
 
 /*
- Fixture pairs for `cohere-swift/consistency-no-bare-throw`, both directions. The reporting fixtures are the real sites on
- the proving grounds, near verbatim: Presence's `DanceImport` (a guard's throw, and a `??` fallback after a
- framework's optional error), its `EffectBench` tool (a throw inside a `do`), and macOS's `scroll-probe` (an
+ Fixture pairs for `cohere-swift/consistency-no-bare-throw`, both directions. The reporting fixtures are written the
+ way app code is, in the shapes the rule's first survey found: a track import (a guard's throw, and a `??` fallback
+ after a framework's optional error), a shader bench tool (a throw inside a `do`), and a level meter tool (an
  `NSError` spread over three lines). Each asserts the line and column of the `NSError` call, so a finding on the
  `throw` keyword or the wrong branch fails rather than passing on its count.
 
- The silent fixtures are the near misses the same files hold: an SDK domain with a real code (macOS's
- `ChildProcessReaperTests`, and SwiftTerm's `NSOSStatusErrorDomain` document errors), a typed `CocoaError`
- carrying a description (Presence's `RigNarration`), a helper that builds the error and is thrown by its call
- (Presence's `MToonLockerSky`), and the `NSError`s an Objective-C contract asks for without a throw.
+ The silent fixtures are the near misses beside them: an SDK domain with a real code (a POSIX result, and
+ SwiftTerm's `NSOSStatusErrorDomain` document errors), a typed `CocoaError` carrying a description, a helper that
+ builds the error and is thrown by its call, and the `NSError`s an Objective-C contract asks for without a throw.
  */
 struct ConsistencyNoBareThrowTests {
     static func file(_ source: String, targetKind: String = "library") -> ParsedFile {
@@ -40,12 +39,12 @@ struct ConsistencyNoBareThrowTests {
         findings.map { "\($0.line):\($0.column)" }
     }
 
-    /* Presence's `DanceImport.swift:92`: a guard with no video track throws an error made up on the spot. */
+    /* A track import: a guard with no audio track throws an error made up on the spot. */
     @Test func aGuardsAdHocErrorIsFound() {
         let source = """
-            let asset = AVURLAsset(url: video)
-            guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-                throw NSError(domain: "DanceImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "no video track"])
+            let asset = AVURLAsset(url: recording)
+            guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+                throw NSError(domain: "TrackImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "no audio track"])
             }
             """
         let found = Self.findings(source)
@@ -76,11 +75,11 @@ struct ConsistencyNoBareThrowTests {
         #expect(found.map(\.message) == [message.text])
     }
 
-    /* Presence's `DanceImport.swift:149`: the fallback after a framework's optional error is the same ad-hoc error. */
+    /* The same import: the fallback after a framework's optional error is the same ad-hoc error. */
     @Test func aFallbackAfterAnOptionalErrorIsFound() {
         let source = """
-            if reader.status == .failed { throw reader.error ?? NSError(domain: "DanceImport", code: 2) }
-            return index
+            if reader.status == .failed { throw reader.error ?? NSError(domain: "TrackImport", code: 2) }
+            return samples
             """
         #expect(Self.positions(Self.findings(source)) == ["1:53"])
     }
@@ -93,20 +92,20 @@ struct ConsistencyNoBareThrowTests {
         #expect(Self.positions(Self.findings(source)) == ["1:26"])
     }
 
-    /* Presence's `EffectBench/main.swift:599` and macOS's `scroll-probe/main.swift:259`: a tool target is read like any other, and a call over three lines is one finding at its start. */
+    /* A shader bench and a level meter: a tool target is read like any other, and a call over three lines is one finding at its start. */
     @Test func aToolsAdHocErrorsAreFound() {
         let source = """
             do {
                 let library = try device.makeLibrary(source: source, options: nil)
-                guard let function = library.makeFunction(name: "effect") else {
-                    throw NSError(domain: "bench", code: 1, userInfo: [NSLocalizedDescriptionKey: "no kernel named effect"])
+                guard let function = library.makeFunction(name: "blur") else {
+                    throw NSError(domain: "shader-bench", code: 1, userInfo: [NSLocalizedDescriptionKey: "no kernel named blur"])
                 }
                 pipeline = try device.makeComputePipelineState(function: function)
             }
-            guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask, callback: callback, userInfo: userInfo) else {
-                throw NSError(domain: "ScrollProbe", code: 1,
+            guard let stream = InputStream(device: microphone, sampleRate: 48_000, bufferFrames: 512) else {
+                throw NSError(domain: "LevelMeter", code: 1,
                               userInfo: [NSLocalizedDescriptionKey:
-                                "Failed to create event tap. Ensure Accessibility permission is granted."])
+                                "Could not open the input device. Check the microphone permission."])
             }
             """
         let found = Self.findings(source, targetKind: "executable")
@@ -141,8 +140,8 @@ struct ConsistencyNoBareThrowTests {
     }
 
     /*
-     macOS's `ChildProcessReaperTests.swift:104` and SwiftTerm's `Document.swift:33` name a domain the SDK declares,
-     with a code from its catalog, and the literal spellings of SDK domains are the same thing.
+     A POSIX result and SwiftTerm's `Document.swift:33` name a domain the SDK declares, with a code from its catalog,
+     and the literal spellings of SDK domains are the same thing.
      */
     @Test func platformDomainsAreNot() {
         let source = """
@@ -158,29 +157,29 @@ struct ConsistencyNoBareThrowTests {
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* Presence's `RigNarration.swift:264` and its neighbours: a typed error has a case to catch, whatever text it carries. */
+    /* A take's reader and its neighbours: a typed error has a case to catch, whatever text it carries. */
     @Test func typedErrorsAreNot() {
         let source = """
-            guard let start = record.studioStartTime else {
-                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "narration has no start time"])
+            guard let start = take.recordedAt else {
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "the take has no recording time"])
             }
             throw URLError(.badServerResponse)
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             throw CancellationError()
-            throw VRMError(kind: kind, message: "spring bone \\(name) must be finite and nonnegative")
+            throw ModelError(kind: kind, message: "weight \\(name) must be finite and nonnegative")
             throw Errors.NSError(domain: "Ours", code: 1)
             let note = NSError.self
             """
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* Presence's `MToonLockerSky.swift:48`: the error is built by a helper and thrown by its call, which the original does not read either. */
+    /* A skybox baker: the error is built by a helper and thrown by its call, which the original does not read either. */
     @Test func errorsBuiltElsewhereAndThrownByNameAreNot() {
         let source = """
             func fail(_ reason: String) -> any Error {
                 NSError(
-                    domain: "MToonLockerSky", code: 1,
-                    userInfo: [NSLocalizedDescriptionKey: "the locker sky \\(reason)"])
+                    domain: "SkyboxBaker", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "the skybox \\(reason)"])
             }
             guard width >= Self.requiredWidth else { throw fail("needs rows of \\(Self.requiredWidth), not \\(width)") }
             let error = NSError(domain: "Import", code: 1)
@@ -207,7 +206,7 @@ struct ConsistencyNoBareThrowTests {
     @Test func testTargetsAreNotRead() {
         let source = """
             guard result == 0 else {
-                throw NSError(domain: "ChildProcessReaperTests", code: Int(result))
+                throw NSError(domain: "ProcessWatcherTests", code: Int(result))
             }
             """
         #expect(!ConsistencyNoBareThrow().applies(to: Self.file(source, targetKind: "test")))
