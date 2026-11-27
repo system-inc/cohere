@@ -10,11 +10,10 @@ import Testing
  value a parameter annotated `String` (or a type that cannot hold a quote), with symbols built by position as the
  index records them: every standard library type name resolves to its real symbol, and `replacingOccurrences` to
  Foundation's. The type gate is judged end to end on one real package, built once, so every name resolves as the
- compiler decided: `Store.swift` models Presence's store as it stands (`PresenceStore.swift` and
- `PresenceStore+Undo.swift` and the conformance test, on 2026-10-03), `BoundStore.swift` is the same code repaired
- (each value bound, or escaped in full where it stays in the text), and `Shapes.swift` holds one line per type the
- gate reads. A line that should be reported ends
- in `// fires`; every other line must be silent.
+ compiler decided: `Store.swift` is a catalog store written the way app code is, in the shapes the rule's first
+ survey found (a connection, a verifier, an undo write-back and a conformance check), `BoundStore.swift` is the
+ same code repaired (each value bound, or escaped in full where it stays in the text), and `Shapes.swift` holds one
+ line per type the gate reads. A line that should be reported ends in `// fires`; every other line must be silent.
  */
 @Suite(.serialized)
 struct SecurityNoInterpolatedSqlStringTests {
@@ -215,7 +214,7 @@ struct SecurityNoInterpolatedSqlStringTests {
                     "}",
                 ], ["word"],
             ),
-            /* `ContactsApi.ts` in ahra: a fragment keyed on `LIKE`, three times. */
+            /* A contact search's fragment keyed on `LIKE`, three times, the TypeScript rule's first site. */
             (
                 "the contact search's fragment",
                 [
@@ -240,12 +239,12 @@ struct SecurityNoInterpolatedSqlStringTests {
                     "}",
                 ],
             ),
-            /* `PresenceStore.swift:126`: `ATTACH` is not a value keyword in the TypeScript rule. */
+            /* A store's opening statements: `ATTACH` is not a value keyword in the TypeScript rule. */
             (
                 "an ATTACH of a path",
                 [
-                    #"func attach(payload: String) -> String {"#,
-                    #"    "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL; ATTACH '\(payload)' AS payload;""#,
+                    #"func attach(archive: String) -> String {"#,
+                    #"    "PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; ATTACH '\(archive)' AS archive;""#,
                     "}",
                 ],
             ),
@@ -593,7 +592,7 @@ struct SecurityNoInterpolatedSqlStringTests {
 
         """
 
-    /* Presence's store as it stands: the connection's shape, the value it reads back, and the four statements that quote a value. */
+    /* A catalog store: the connection's shape, the value it reads back, and the four statements that quote a value. */
     static let store = """
         import Foundation
 
@@ -629,17 +628,17 @@ struct SecurityNoInterpolatedSqlStringTests {
         }
 
         final class Store {
-            static let kindTables = ["Body": "bodies", "Part": "parts", "Motion": "motions"]
-            static let derivedTables = ["followers", "variants"]
+            static let kindTables = ["Book": "books", "Album": "albums", "Film": "films"]
+            static let derivedTables = ["reviews", "editions"]
             let connection = SQLiteConnection()
             let title: String
             var columns: [String: [String]] = [:]
 
             init(root: URL) throws {
                 self.title = root.lastPathComponent
-                let payload = root.appendingPathComponent("Library/motions.db").path.replacingOccurrences(of: "'", with: "''")
+                let archive = root.appendingPathComponent("Catalog/archive.db").path.replacingOccurrences(of: "'", with: "''")
                 try self.connection.execute(
-                    "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL; ATTACH '\\(payload)' AS payload;"
+                    "PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; ATTACH '\\(archive)' AS archive;"
                 )
                 for table in ["items"] + Array(Self.kindTables.values) + Self.derivedTables {
                     self.columns[table] = try self.connection.rows("SELECT name FROM pragma_table_info('\\(table)')").compactMap { $0["name"].text } // fires
@@ -669,13 +668,13 @@ struct SecurityNoInterpolatedSqlStringTests {
             func create(_ kind: String) throws -> String { kind.lowercased() }
         }
 
-        func bothFacesFindAnAsset(store: Store) throws {
-            let path = "Genshin/Motions/Clip.vrma"
-            for location in ["Store", "Dataset", "Support"] {
+        func everyShelfFindsAnItem(store: Store) throws {
+            let path = "Fiction/Novels/Book.epub"
+            for location in ["Shelf", "Archive", "Backroom"] {
                 _ = try store.connection.rows("SELECT '\\(location)' AS location, '\\(path)' AS path") // fires
             }
-            _ = try store.connection.rows("SELECT 'Dataset' AS location, '\\(path)' AS path")
-            let id = try store.create("Body")
+            _ = try store.connection.rows("SELECT 'Archive' AS location, '\\(path)' AS path")
+            let id = try store.create("Book")
             try store.connection.execute("UPDATE items SET favorite = 1 WHERE id = '\\(id)'") // fires
         }
 
@@ -706,11 +705,11 @@ struct SecurityNoInterpolatedSqlStringTests {
             }
         }
 
-        func bothFacesFindAnAssetBound(store: Store) throws {
-            for location in ["Store", "Dataset", "Support"] {
-                _ = try store.connection.rows("SELECT ? AS location, ? AS path", [.text(location), .text("Genshin/Motions/Clip.vrma")])
+        func everyShelfFindsAnItemBound(store: Store) throws {
+            for location in ["Shelf", "Archive", "Backroom"] {
+                _ = try store.connection.rows("SELECT ? AS location, ? AS path", [.text(location), .text("Fiction/Novels/Book.epub")])
             }
-            let id = try store.create("Body")
+            let id = try store.create("Book")
             try store.connection.execute("UPDATE items SET favorite = 1 WHERE id = '\\(id.replacingOccurrences(of: "\\\\", with: "\\\\\\\\").replacingOccurrences(of: "'", with: "''"))'")
         }
 
@@ -721,8 +720,8 @@ struct SecurityNoInterpolatedSqlStringTests {
         import Foundation
 
         enum Kind: String {
-            case body = "Body"
-            case part = "Part"
+            case book = "Book"
+            case album = "Album"
         }
 
         struct Name: RawRepresentable {
@@ -731,7 +730,7 @@ struct SecurityNoInterpolatedSqlStringTests {
 
         final class Shapes {
             static let table = "items"
-            var mode = "Store"
+            var mode = "Shelf"
             var nickname: String?
             let connection = SQLiteConnection()
 
@@ -739,7 +738,7 @@ struct SecurityNoInterpolatedSqlStringTests {
             func number() -> Int { 1 }
 
             func fires(name: String, part: Substring, letter: Character, value: Any, maybe: String?, url: URL, wrapped: Name, names: [String], counts: [String: Int]) throws {
-                var mutable = "Body"
+                var mutable = "Book"
                 mutable += "s"
                 _ = try self.connection.rows("SELECT id FROM items WHERE name = '\\(name)'") // fires
                 _ = try self.connection.rows("SELECT id FROM items WHERE name = '\\(part)'") // fires
@@ -768,7 +767,7 @@ struct SecurityNoInterpolatedSqlStringTests {
             }
 
             func silent(count: Int, size: Int64, ratio: Double, flag: Bool, kind: Kind, names: [String], generic: some CustomStringConvertible, row: SQLValue, store: Store) throws {
-                let path = "Genshin/Motions/Clip.vrma"
+                let path = "Fiction/Novels/Book.epub"
                 let escaped = path.replacingOccurrences(of: "\\\\", with: "\\\\\\\\").replacingOccurrences(of: "'", with: "''")
                 _ = try self.connection.rows("SELECT id FROM items WHERE id = '\\(count)' AND size = '\\(size)' AND ratio = '\\(ratio)' AND flag = '\\(flag)'")
                 _ = try self.connection.rows("SELECT id FROM items WHERE kind = '\\(kind)' AND raw = '\\(kind.rawValue)'")
@@ -788,7 +787,7 @@ struct SecurityNoInterpolatedSqlStringTests {
                 default:
                     break
                 }
-                _ = "Could not update floor designation for '\\(path)'"
+                _ = "Could not move the item at '\\(path)'"
             }
         }
 
@@ -853,9 +852,9 @@ struct SecurityNoInterpolatedSqlStringTests {
     }
 
     /*
-     Presence's four quoting statements are found (the table names and kinds are `String`s from constants, true
-     but harmless today; the conformance test's location and item id), its bound twins are silent, and so is the
-     test's `path`, a `let` of a literal with no quote. Each shape in `Shapes.swift` answers as its comment says.
+     The store's four quoting statements are found (the table names and kinds are `String`s from constants, true
+     but harmless today; the conformance check's location and item id), its bound twins are silent, and so is the
+     check's `path`, a `let` of a literal with no quote. Each shape in `Shapes.swift` answers as its comment says.
      */
     @Test func theTypeGateReadsWhatTheCompilerDecided() async throws {
         let lines = try await Self.reportedLines()
