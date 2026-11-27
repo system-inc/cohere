@@ -8,9 +8,9 @@ import Testing
 /*
  `security-no-interpolated-shell-command` both ways. The unit cases parse a source string and hand the rule symbols
  built by position, one occurrence at every token a case names, so each case says what the compiler would have
- resolved; a name no case resolves is a name the index did not record. The four real sites the survey found are
- modeled first, in AhraOS's macOS app and in Presence, each before and after its repair, then every other shape
- the rule flags and every shape it leaves alone, the TypeScript rule's cases carried over where Swift has them.
+ resolved; a name no case resolves is a name the index did not record. Whole sites come first, written the way app
+ code is, of the four shapes the rule's first survey found, each before and after its repair, then every other
+ shape the rule flags and every shape it leaves alone, the TypeScript rule's cases carried over where Swift has them.
  The end-to-end case runs a real package, so the symbols come from the index the build wrote.
  */
 @Suite(.serialized)
@@ -23,7 +23,7 @@ struct SecurityNoInterpolatedShellCommandTests {
     static let appendingPathComponent: (symbol: String, name: String) = (
         "c:objc(cs)NSString(im)stringByAppendingPathComponent:", "appendingPathComponent(_:)",
     )
-    static let quoted: (symbol: String, name: String) = ("s:7Control9DescribedO6quotedyS2SFZ", "quoted(_:)")
+    static let quoted: (symbol: String, name: String) = ("s:7Control11ThumbnailerO6quotedyS2SFZ", "quoted(_:)")
     static let urlPath: (symbol: String, name: String) = ("s:10Foundation3URLV4pathSSvp", "path")
     static let processIdentifier: (symbol: String, name: String) = (
         "c:objc(cs)NSTask(py)processIdentifier", "processIdentifier",
@@ -81,20 +81,19 @@ struct SecurityNoInterpolatedShellCommandTests {
         }
     }
 
-    // MARK: The real sites
+    // MARK: Whole sites
 
     /*
-     `ahraos-macos` `Sources/AhraOsServices/MemberLifecycle.swift:34` on 2026-10-03: the home directory is spliced
-     unquoted after `cd`, so a space or a quote in it breaks the sweep. `projectRoot` is NSString's
-     `appendingPathComponent`, which the index names by its Objective-C selector.
+     A nightly backup's prune: the home directory is spliced unquoted after `cd`, so a space or a quote in it breaks
+     the prune. `backupRoot` is NSString's `appendingPathComponent`, which the index names by its Objective-C selector.
      */
-    static func memberLifecycle(_ argumentLines: String, setup: String = "") -> String {
+    static func nightlyBackup(_ argumentLines: String, setup: String = "") -> String {
         #"""
         import Foundation
 
-        enum MemberLifecycle {
-            static func sweepDeadWatcherRows() {
-                let projectRoot = (NSHomeDirectory() as NSString).appendingPathComponent("Projects/ahra")
+        enum NightlyBackup {
+            static func pruneStaleSnapshots() {
+                let backupRoot = (NSHomeDirectory() as NSString).appendingPathComponent("Backups/photos")
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/bin/zsh")\#(setup)
                 process.arguments = [
@@ -107,7 +106,7 @@ struct SecurityNoInterpolatedShellCommandTests {
                     process.waitUntilExit()
                 }
                 catch {
-                    TraceLog.write("resetAll: dead-watcher sweep failed to launch: \(error.localizedDescription)")
+                    BackupLog.write("prune: the stale snapshot sweep did not launch: \(error.localizedDescription)")
                 }
             }
         }
@@ -115,41 +114,41 @@ struct SecurityNoInterpolatedShellCommandTests {
         """#
     }
 
-    static let memberLifecycleArguments = #"""
+    static let nightlyBackupArguments = #"""
                     "-l", "-i", "-c",
-                    "cd \(projectRoot) && ahra os sleep --force --dead-watchers --yes",
+                    "cd \(backupRoot) && snapshot-tool prune --older-than 30d --yes",
         """#
 
-    @Test func memberLifecyclesHomePathIsFlagged() {
-        let source = Self.memberLifecycle(Self.memberLifecycleArguments)
+    @Test func nightlyBackupsHomePathIsFlagged() {
+        let source = Self.nightlyBackup(Self.nightlyBackupArguments)
         #expect(
             Self.spans(source, resolving: ["appendingPathComponent": Self.appendingPathComponent]) == [
-                #""cd \(projectRoot) && ahra os sleep --force --dead-watchers --yes""#
+                #""cd \(backupRoot) && snapshot-tool prune --older-than 30d --yes""#
             ]
         )
     }
 
     /* Without the index, `appendingPathComponent`'s result is unread, and nothing is said rather than guessed. */
-    @Test func memberLifecycleWithoutTheIndexIsNotGuessed() {
-        #expect(Self.spans(Self.memberLifecycle(Self.memberLifecycleArguments)).isEmpty)
+    @Test func nightlyBackupWithoutTheIndexIsNotGuessed() {
+        #expect(Self.spans(Self.nightlyBackup(Self.nightlyBackupArguments)).isEmpty)
     }
 
     /* The repairs: the path as the shell's `$1`, never parsed, or as the working directory with no `cd` at all. */
-    @Test func memberLifecyclesRepairsAreClean() {
-        let positional = Self.memberLifecycle(
+    @Test func nightlyBackupsRepairsAreClean() {
+        let positional = Self.nightlyBackup(
             #"""
                         "-l", "-i", "-c",
-                        "cd \"$1\" && ahra os sleep --force --dead-watchers --yes",
-                        "zsh", projectRoot,
+                        "cd \"$1\" && snapshot-tool prune --older-than 30d --yes",
+                        "zsh", backupRoot,
             """#
         )
         #expect(Self.spans(positional, resolving: ["appendingPathComponent": Self.appendingPathComponent]).isEmpty)
-        let workingDirectory = Self.memberLifecycle(
+        let workingDirectory = Self.nightlyBackup(
             #"""
                         "-l", "-i", "-c",
-                        "ahra os sleep --force --dead-watchers --yes",
+                        "snapshot-tool prune --older-than 30d --yes",
             """#,
-            setup: "\n        process.currentDirectoryURL = URL(fileURLWithPath: projectRoot)",
+            setup: "\n        process.currentDirectoryURL = URL(fileURLWithPath: backupRoot)",
         )
         #expect(
             Self.spans(workingDirectory, resolving: ["appendingPathComponent": Self.appendingPathComponent]).isEmpty
@@ -157,18 +156,17 @@ struct SecurityNoInterpolatedShellCommandTests {
     }
 
     /*
-     `ahraos-presence` `Sources/AhraOSPresence/Studio/Kingdom.swift:47` on 2026-10-03: a `String` parameter is
-     concatenated after `cd`. Its callers pass literals today, and the parameter's type says nothing of that, as a
-     `string` parameter does not in TypeScript.
+     A service status reader: a `String` parameter is concatenated after `cd`. Its callers pass literals today, and
+     the parameter's type says nothing of that, as a `string` parameter does not in TypeScript.
      */
-    static func kingdom(_ argumentsLine: String, parameter: String = "_ command: String") -> String {
+    static func serviceStatus(_ argumentsLine: String, parameter: String = "_ command: String") -> String {
         #"""
         import Foundation
 
         @MainActor
-        enum Kingdom {
-            static func awake() async -> [String] {
-                await Self.read("ahra os kingdom --awake 2>/dev/null")
+        enum ServiceStatus {
+            static func running() async -> [String] {
+                await Self.read("svcctl list --running 2>/dev/null")
             }
 
             private static func read(\#(parameter)) async -> [String] {
@@ -195,41 +193,41 @@ struct SecurityNoInterpolatedShellCommandTests {
         """#
     }
 
-    @Test func kingdomsConcatenatedParameterIsFlagged() {
-        let source = Self.kingdom(#"process.arguments = ["-lc", "cd ~/Projects/ahra && " + command]"#)
-        #expect(Self.spans(source) == [#""cd ~/Projects/ahra && " + command"#])
+    @Test func serviceStatusesConcatenatedParameterIsFlagged() {
+        let source = Self.serviceStatus(#"process.arguments = ["-lc", "cd ~/Services && " + command]"#)
+        #expect(Self.spans(source) == [#""cd ~/Services && " + command"#])
     }
 
     /* The repair: the command as `$1`, run by the shell as a command but never spliced into the script's text. */
-    @Test func kingdomsRepairIsClean() {
-        let source = Self.kingdom(#"process.arguments = ["-lc", "cd ~/Projects/ahra && eval \"$1\"", "zsh", command]"#)
+    @Test func serviceStatusesRepairIsClean() {
+        let source = Self.serviceStatus(#"process.arguments = ["-lc", "cd ~/Services && eval \"$1\"", "zsh", command]"#)
         #expect(Self.spans(source).isEmpty)
     }
 
     /* A parameter whose type the rule does not read (an enum of the commands the author wrote) is not guessed at. */
-    @Test func kingdomWithAnEnumParameterIsNotGuessed() {
-        let source = Self.kingdom(
-            #"process.arguments = ["-lc", "cd ~/Projects/ahra && " + command.rawValue]"#,
-            parameter: "_ command: Listing",
+    @Test func serviceStatusWithAnEnumParameterIsNotGuessed() {
+        let source = Self.serviceStatus(
+            #"process.arguments = ["-lc", "cd ~/Services && " + command.rawValue]"#,
+            parameter: "_ command: Query",
         )
-        #expect(Self.spans(source, resolving: ["rawValue": ("s:7Control7ListingO8rawValueSSvp", "rawValue")]).isEmpty)
+        #expect(Self.spans(source, resolving: ["rawValue": ("s:7Control5QueryO8rawValueSSvp", "rawValue")]).isEmpty)
     }
 
     /*
-     `ahraos-presence` `Sources/AhraOSPresence/Studio/Described.swift:121` on 2026-10-03: a description and a prompt
-     wrapped by a single-quote escaping helper. The escape is right where it is used, and it is reported anyway, as
-     the TypeScript rule reports `python3 -c '${script.replace(...)}'`: the doc comment says why.
+     An image converter: a file name and a preset wrapped by a single-quote escaping helper. The escape is right where
+     it is used, and it is reported anyway, as the TypeScript rule reports `python3 -c '${script.replace(...)}'`: the
+     doc comment says why.
      */
-    static func described(_ commandLines: String) -> String {
+    static func thumbnailer(_ commandLines: String) -> String {
         #"""
         import Foundation
 
-        enum Described {
-            static func instruction(for capabilities: Int) -> String {
-                "You are choosing values for a character."
+        enum Thumbnailer {
+            static func preset(for quality: Int) -> String {
+                "fit within 512 pixels, then sharpen lightly"
             }
 
-            static func ask(_ description: String, capabilities: Int) async -> String? {
+            static func convert(_ inputPath: String, quality: Int) async -> String? {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/bin/zsh")
                 process.arguments = [
@@ -249,7 +247,7 @@ struct SecurityNoInterpolatedShellCommandTests {
                 return String(data: data, encoding: .utf8)
             }
 
-            /// Shell quoting, because a description is a sentence and sentences contain quotes.
+            /// Shell quoting, because a file name may hold a quote.
             private static func quoted(_ text: String) -> String {
                 "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
             }
@@ -258,21 +256,21 @@ struct SecurityNoInterpolatedShellCommandTests {
         """#
     }
 
-    @Test func describedsQuotingHelperIsStillFlagged() {
-        let source = Self.described(
+    @Test func thumbnailersQuotingHelperIsStillFlagged() {
+        let source = Self.thumbnailer(
             #"""
-                        "cd ~/Projects/ahra && ahra claude chat "
-                            + Self.quoted(description)
-                            + " --system-prompt "
-                            + Self.quoted(Self.instruction(for: capabilities)),
+                        "cd ~/Pictures && imgconv "
+                            + Self.quoted(inputPath)
+                            + " --preset "
+                            + Self.quoted(Self.preset(for: quality)),
             """#
         )
         let expected = [
             #"""
-            "cd ~/Projects/ahra && ahra claude chat "
-                            + Self.quoted(description)
-                            + " --system-prompt "
-                            + Self.quoted(Self.instruction(for: capabilities))
+            "cd ~/Pictures && imgconv "
+                            + Self.quoted(inputPath)
+                            + " --preset "
+                            + Self.quoted(Self.preset(for: quality))
             """#
         ]
         #expect(Self.spans(source, resolving: ["quoted": Self.quoted]) == expected)
@@ -280,29 +278,29 @@ struct SecurityNoInterpolatedShellCommandTests {
         #expect(Self.spans(source) == expected)
     }
 
-    @Test func describedsRepairIsClean() {
-        let source = Self.described(
+    @Test func thumbnailersRepairIsClean() {
+        let source = Self.thumbnailer(
             #"""
-                        "cd ~/Projects/ahra && ahra claude chat \"$1\" --system-prompt \"$2\"",
-                        "zsh", description, Self.instruction(for: capabilities),
+                        "cd ~/Pictures && imgconv \"$1\" --preset \"$2\"",
+                        "zsh", inputPath, Self.preset(for: quality),
             """#
         )
         #expect(Self.spans(source, resolving: ["quoted": Self.quoted]).isEmpty)
     }
 
     /*
-     `ahraos-macos` `Sources/AhraOs/PaneProcessSpec.swift:29`: a whole command handed to `-c` by design. An opaque
-     command is not judged, as `execSync(command)` is not: nothing at this call splices a value into it.
+     A terminal launcher: a whole command handed to `-c` by design. An opaque command is not judged, as
+     `execSync(command)` is not: nothing at this call splices a value into it.
      */
-    @Test func paneProcessSpecsWholeCommandIsNotFlagged() {
+    @Test func aTerminalLaunchersWholeCommandIsNotFlagged() {
         let source = #"""
-            struct PaneProcessSpec {
+            struct TerminalLaunch {
                 var executable: String = "/bin/zsh"
                 var arguments: [String]
                 var workingDirectory: String?
 
-                static func interactiveClaude(command: String, workingDirectory: String? = nil) -> PaneProcessSpec {
-                    PaneProcessSpec(
+                static func interactive(command: String, workingDirectory: String? = nil) -> TerminalLaunch {
+                    TerminalLaunch(
                         executable: "/bin/zsh",
                         arguments: ["-l", "-i", "-c", command],
                         workingDirectory: workingDirectory
@@ -315,35 +313,35 @@ struct SecurityNoInterpolatedShellCommandTests {
     }
 
     /*
-     `ahraos-macos` `Sources/AhraOs/AhraOsWindowModel.swift:1068` and `:1151`, the env-gated bench hooks. The command
-     comes from a dictionary's subscript, whose type the rule does not read, and the second hook's arguments are a
-     `let` assigned in branches: both are known misses, written down in the rule.
+     Two env-gated warmup hooks. The command comes from a dictionary's subscript, whose type the rule does not read,
+     and the second hook's arguments are a `let` assigned in branches: both are known misses, written down in the
+     rule.
      */
-    @Test func benchHooksAreKnownMisses() {
+    @Test func warmupHooksAreKnownMisses() {
         let source = #"""
             import Foundation
 
-            final class WindowModel {
-                func spawnTerminal() -> PaneProcessSpec? {
-                    if let benchCommand = ProcessInfo.processInfo.environment["AHRAOS_FILL_BENCH_CMD"], !benchCommand.isEmpty {
-                        return PaneProcessSpec(
+            final class TerminalWindow {
+                func openTerminal() -> TerminalLaunch? {
+                    if let warmup = ProcessInfo.processInfo.environment["TERMINAL_WARMUP_COMMAND"], !warmup.isEmpty {
+                        return TerminalLaunch(
                             executable: "/bin/zsh",
-                            arguments: ["-l", "-i", "-c", "\(benchCommand); exec zsh -l -i"],
-                            workingDirectory: "/Users/kirkouimet/Projects/ahra"
+                            arguments: ["-l", "-i", "-c", "\(warmup); exec zsh -l -i"],
+                            workingDirectory: "/tmp"
                         )
                     }
                     return nil
                 }
 
-                func spawnLocalTerminal(benchCommand: String) -> PaneProcessSpec {
+                func openLocalTerminal(warmup: String) -> TerminalLaunch {
                     let arguments: [String]
-                    if ProcessInfo.processInfo.environment["AHRAOS_FILL_BENCH_LOCAL"] == "1" {
-                        arguments = ["-l", "-i", "-c", "\(benchCommand); exec zsh -l -i"]
+                    if ProcessInfo.processInfo.environment["TERMINAL_WARMUP_LOCAL"] == "1" {
+                        arguments = ["-l", "-i", "-c", "\(warmup); exec zsh -l -i"]
                     }
                     else {
                         arguments = ["-l", "-i", "-o", "INC_APPEND_HISTORY"]
                     }
-                    return PaneProcessSpec(executable: "/bin/zsh", arguments: arguments, workingDirectory: nil)
+                    return TerminalLaunch(executable: "/bin/zsh", arguments: arguments, workingDirectory: nil)
                 }
             }
 
@@ -354,16 +352,16 @@ struct SecurityNoInterpolatedShellCommandTests {
     /* The same hook with the command as a `String` parameter: spliced into a larger command, it is flagged, as `execSync(`${command}; exec zsh`)` is. */
     @Test func aWholeCommandSplicedIntoAnotherIsFlagged() {
         let source = #"""
-            func benchSpec(benchCommand: String) -> PaneProcessSpec {
-                PaneProcessSpec(
+            func warmupLaunch(warmup: String) -> TerminalLaunch {
+                TerminalLaunch(
                     executable: "/bin/zsh",
-                    arguments: ["-l", "-i", "-c", "\(benchCommand); exec zsh -l -i"],
+                    arguments: ["-l", "-i", "-c", "\(warmup); exec zsh -l -i"],
                     workingDirectory: nil
                 )
             }
 
             """#
-        #expect(Self.spans(source) == [#""\(benchCommand); exec zsh -l -i""#])
+        #expect(Self.spans(source) == [#""\(warmup); exec zsh -l -i""#])
     }
 
     // MARK: Flagged shapes
@@ -637,7 +635,7 @@ struct SecurityNoInterpolatedShellCommandTests {
             (
                 "an all-literal command",
                 #"""
-                let spec = SpawnRequest(shell: "/bin/zsh", arguments: ["-l", "-i", "-c", "cd /Users/kirkouimet/Projects/ahra && claude 'hi'"], cwd: "/tmp")
+                let spec = SpawnRequest(shell: "/bin/zsh", arguments: ["-l", "-i", "-c", "cd /srv/site && echo 'hi'"], cwd: "/tmp")
                 """#,
                 [:],
             ),
@@ -667,10 +665,10 @@ struct SecurityNoInterpolatedShellCommandTests {
                 "literal constants, local and of the type",
                 #"""
                 enum Paths {
-                    static let projects = "/Users/kirkouimet/Projects"
+                    static let projects = "/srv/projects"
 
                     static func build() {
-                        let project = "ahra"
+                        let project = "website"
                         let process = Process()
                         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
                         process.arguments = ["-lc", "cd \(Self.projects)/\(project) && " + "make " + project]
@@ -897,9 +895,9 @@ struct SecurityNoInterpolatedShellCommandTests {
     static let packageSource = #"""
         import Foundation
 
-        enum Described {
-            static func ask(_ description: String) -> [String] {
-                ["-lc", "ahra claude chat " + Self.quoted(description)]
+        enum Thumbnailer {
+            static func convert(_ inputPath: String) -> [String] {
+                ["-lc", "imgconv " + Self.quoted(inputPath)]
             }
 
             static func quoted(_ text: String) -> String {
@@ -907,12 +905,12 @@ struct SecurityNoInterpolatedShellCommandTests {
             }
         }
 
-        enum Lifecycle {
-            static func sweep() throws {
-                let projectRoot = (NSHomeDirectory() as NSString).appendingPathComponent("Projects/ahra")
+        enum Backup {
+            static func prune() throws {
+                let backupRoot = (NSHomeDirectory() as NSString).appendingPathComponent("Backups/photos")
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-                process.arguments = ["-l", "-i", "-c", "cd \(projectRoot) && ahra os sleep"]
+                process.arguments = ["-l", "-i", "-c", "cd \(backupRoot) && snapshot-tool prune"]
                 try process.run()
             }
 
@@ -930,10 +928,10 @@ struct SecurityNoInterpolatedShellCommandTests {
                 try process.run()
             }
 
-            static func ask(_ description: String) throws {
+            static func convert(_ inputPath: String) throws {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-                process.arguments = Described.ask(description)
+                process.arguments = Thumbnailer.convert(inputPath)
                 try process.run()
             }
         }
@@ -982,7 +980,7 @@ struct SecurityNoInterpolatedShellCommandTests {
                 "\($0.line):\($0.column)"
             }
         }
-        /* The home path through NSString and the URL's path are flagged; the process identifier is not; `Described.ask`'s list is no shell's until a caller makes it one. */
+        /* The home path through NSString and the URL's path are flagged; the process identifier is not; `Thumbnailer.convert`'s list is no shell's until a caller makes it one. */
         #expect(found == ["18:48", "25:37"], "\(found)")
     }
 }
