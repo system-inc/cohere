@@ -6,12 +6,12 @@ import Testing
 
 /*
  `correctness-no-identical-branches` both ways. Each case returns its findings as the source text each one covers, so a
- finding on the wrong `if` of a chain fails rather than passing on its count. The one real site on either proving
- ground comes first, macOS's `OscParser` chain, before and after its repair. The rest are modeled: ahra's Kling request
- builder, where the TypeScript rule was born, written as Swift; Presence's `dressBackdrop` chain, `BodyCatalog` decoder, `BodiesInspector` builder chain, `DanceMode` duration
- and `MotionSpotlightView` border, each with one branch copied over another and as they stand; and the proving
- grounds' `?? fallback : fallback` ternaries, which look like this shape to a regular expression and are not. Then the
- original's own cases, each one ported, then the places Swift needs its own exactness.
+ finding on the wrong `if` of a chain fails rather than passing on its count. Whole sites come first, written the way
+ app code is: the shape the TypeScript rule was born on, as a Swift order builder; an `else if` chain in a `Void`
+ method, a decoder's `if let` chain, a builder chain, a one-ternary getter and a border, each with one branch copied
+ over another and as written; the shape of the one finding the rule's first survey made, before and after its
+ repair; and `?? fallback : fallback` ternaries, which look like this shape to a regular expression and are not.
+ Then the original's own cases, each one ported, then the places Swift needs its own exactness.
  */
 struct CorrectnessNoIdenticalBranchesTests {
     /* Every finding as the text of its span, for a file the rule agrees to read, as the pipeline runs it. */
@@ -43,38 +43,38 @@ struct CorrectnessNoIdenticalBranchesTests {
         }
     }
 
-    // MARK: The real sites
+    // MARK: Whole sites
 
     /*
-     `modules/kling/KlingApi.ts:156` and `:187` in ahra, the TypeScript rule's first finding, written as the Swift a
-     request builder would be: `highQuality` picked `"pro"` either way, and the fix sends `"std"` on the false side.
-     The other ternaries beside it differ and stay silent.
+     The shape of the TypeScript rule's first finding, written as the Swift a print order builder would be: `glossy`
+     picked `"gloss"` either way, and the fix sends `"matte"` on the false side. The other ternaries beside it differ
+     and stay silent.
      */
-    static func klingApi(falseMode: String) -> String {
+    static func printOrder(falseFinish: String) -> String {
         """
-        func buildPayload(uploadedUrl: String?, modelVersion: String, highQuality: Bool, hasTailImage: Bool, duration: String, prompt: String) -> [String: Any] {
-            let is3 = modelVersion == "3.0"
+        func buildOrder(uploadedUrl: String?, paperVersion: String, glossy: Bool, hasBorder: Bool, size: String, caption: String) -> [String: Any] {
+            let isLegacy = paperVersion == "2.0"
             if let uploadedUrl {
-                let modelType = is3 ? "m2v_aio2video" : highQuality ? "m2v_img2video_hq" : "m2v_img2video"
-                let effectiveDuration = is3 ? (hasTailImage ? "5" : "7") : duration
+                let productType = isLegacy ? "print_classic" : glossy ? "print_photo_gloss" : "print_photo"
+                let effectiveSize = isLegacy ? (hasBorder ? "4x6" : "5x7") : size
                 return [
-                    "type": modelType,
+                    "type": productType,
                     "image": uploadedUrl,
-                    "arguments": [
-                        ["name": "prompt", "value": prompt],
-                        ["name": "duration", "value": effectiveDuration],
-                        ["name": "model_mode", "value": highQuality ? "pro" : \(falseMode)],
+                    "options": [
+                        ["name": "caption", "value": caption],
+                        ["name": "size", "value": effectiveSize],
+                        ["name": "finish", "value": glossy ? "gloss" : \(falseFinish)],
                     ],
                 ]
             }
             else {
-                let modelType = is3 ? "m2v_aio2video" : highQuality ? "m2v_txt2video_hq" : "m2v_txt2video"
+                let productType = isLegacy ? "print_classic" : glossy ? "poster_gloss" : "poster"
                 return [
-                    "type": modelType,
-                    "arguments": [
-                        ["name": "prompt", "value": prompt],
-                        ["name": "duration", "value": is3 ? "7" : duration],
-                        ["name": "model_mode", "value": highQuality ? "pro" : \(falseMode)],
+                    "type": productType,
+                    "options": [
+                        ["name": "caption", "value": caption],
+                        ["name": "size", "value": isLegacy ? "5x7" : size],
+                        ["name": "finish", "value": glossy ? "gloss" : \(falseFinish)],
                     ],
                 ]
             }
@@ -82,37 +82,36 @@ struct CorrectnessNoIdenticalBranchesTests {
         """
     }
 
-    @Test func klingApiFiresOnBothBuildersBeforeTheFix() {
+    @Test func printOrderFiresOnBothBuildersBeforeTheFix() {
         #expect(
-            Self.findings(Self.klingApi(falseMode: "\"pro\"")) == [
-                #"highQuality ? "pro" : "pro""#, #"highQuality ? "pro" : "pro""#,
+            Self.findings(Self.printOrder(falseFinish: "\"gloss\"")) == [
+                #"glossy ? "gloss" : "gloss""#, #"glossy ? "gloss" : "gloss""#,
             ]
         )
     }
 
-    @Test func klingApiIsSilentAfterTheFix() {
-        #expect(Self.findings(Self.klingApi(falseMode: "\"std\"")).isEmpty)
+    @Test func printOrderIsSilentAfterTheFix() {
+        #expect(Self.findings(Self.printOrder(falseFinish: "\"matte\"")).isEmpty)
     }
 
     /*
-     Presence `Studio/StudioViewport.swift:1196`, `dressBackdrop()`, on 2026-10-03: a three-arm chain in a `Void`
-     method. As written every arm differs. With the last arm copied from the middle one, only `isDressedForEffects`
-     is ignored, so the finding starts at its `if`.
+     A map view's `applyBasemap()`: a three-arm chain in a `Void` method. As written every arm differs. With the last
+     arm copied from the middle one, only `isOffline` is ignored, so the finding starts at its `if`.
      */
-    static func dressBackdrop(lastArm: String) -> String {
+    static func applyBasemap(lastArm: String) -> String {
         """
-        private func dressBackdrop() {
-            let color = self.backdrop.color
-            if self.isDressedForEffects, self.backdrop == .showcase, let showcase = self.showcase {
-                self.rendering?.renderer.cameraSettings.colorBackground = .color(
-                    CGColor(red: 0, green: 0, blue: 0, alpha: 0))
-                showcase.element = self.showcaseElement
-                self.effects?.backing = .painted(showcase)
+        private func applyBasemap() {
+            let tint = self.style.tint
+            if self.isOffline, self.style == .satellite, let tiles = self.cachedTiles {
+                self.mapView?.layer.overlay.background = .solid(
+                    CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+                tiles.region = self.visibleRegion
+                self.layers?.base = .tiles(tiles)
             }
-            else if self.isDressedForEffects {
-                self.rendering?.renderer.cameraSettings.colorBackground = .color(
-                    CGColor(red: 0, green: 0, blue: 0, alpha: 0))
-                self.effects?.backing = .color(self.backdropLight())
+            else if self.isOffline {
+                self.mapView?.layer.overlay.background = .solid(
+                    CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+                self.layers?.base = .flat(self.offlineShade())
             }
             else {
         \(lastArm)
@@ -121,141 +120,141 @@ struct CorrectnessNoIdenticalBranchesTests {
         """
     }
 
-    @Test func dressBackdropFiresWhenTheLastArmIsACopy() {
+    @Test func applyBasemapFiresWhenTheLastArmIsACopy() {
         let copied = """
                     // Copied from the arm above and never edited.
-                    self.rendering?.renderer.cameraSettings.colorBackground =
-                        .color(CGColor(red: 0, green: 0, blue: 0, alpha: 0))
-                    self.effects?.backing = .color(self.backdropLight())
+                    self.mapView?.layer.overlay.background =
+                        .solid(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+                    self.layers?.base = .flat(self.offlineShade())
             """
         let expected = """
-            if self.isDressedForEffects {
-                    self.rendering?.renderer.cameraSettings.colorBackground = .color(
-                        CGColor(red: 0, green: 0, blue: 0, alpha: 0))
-                    self.effects?.backing = .color(self.backdropLight())
+            if self.isOffline {
+                    self.mapView?.layer.overlay.background = .solid(
+                        CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+                    self.layers?.base = .flat(self.offlineShade())
                 }
                 else {
                     // Copied from the arm above and never edited.
-                    self.rendering?.renderer.cameraSettings.colorBackground =
-                        .color(CGColor(red: 0, green: 0, blue: 0, alpha: 0))
-                    self.effects?.backing = .color(self.backdropLight())
+                    self.mapView?.layer.overlay.background =
+                        .solid(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+                    self.layers?.base = .flat(self.offlineShade())
                 }
             """
-        #expect(Self.findings(Self.dressBackdrop(lastArm: copied)) == [expected])
+        #expect(Self.findings(Self.applyBasemap(lastArm: copied)) == [expected])
     }
 
-    @Test func dressBackdropIsSilentAsWritten() {
+    @Test func applyBasemapIsSilentAsWritten() {
         let written = """
-                    // A developed frame is her alone on clear, the colour laid under by the development.
-                    self.rendering?.renderer.cameraSettings.colorBackground =
-                        self.rendering?.develops == true
-                        ? .color(CGColor(red: 0, green: 0, blue: 0, alpha: 0)) : .color(color.cgColor)
-                    self.effects?.backing = nil
+                    // Online, the live style draws its own ground, shaded to match when dimmed.
+                    self.mapView?.layer.overlay.background =
+                        self.mapView?.isDimmed == true
+                        ? .solid(CGColor(red: 0, green: 0, blue: 0, alpha: 1)) : .solid(tint.cgColor)
+                    self.layers?.base = nil
             """
-        #expect(Self.findings(Self.dressBackdrop(lastArm: written)).isEmpty)
+        #expect(Self.findings(Self.applyBasemap(lastArm: written)).isEmpty)
     }
 
     /*
-     Presence `Studio/Bodies/BodyCatalog.swift:97`, a decoder's chain of `if let` attempts, in an initializer. Its
-     arms use the names they bind, so the bindings keep the chain silent. With the `[String]` arm's body copied from
-     the fallback, the branch no longer reads `list`, the binding cannot reach it, and the attempt chooses nothing.
+     A setting value's decoder, a chain of `if let` attempts in an initializer. Its arms use the names they bind, so
+     the bindings keep the chain silent. With the `[String]` arm's body copied from the fallback, the branch no longer
+     reads `tags`, the binding cannot reach it, and the attempt chooses nothing.
      */
-    static func bodyCatalog(listArm: String) -> String {
+    static func settingValue(tagsArm: String) -> String {
         """
         init(from decoder: any Decoder) throws {
             let container = try decoder.singleValueContainer()
-            if let flag = try? container.decode(Bool.self) {
-                self = .flag(flag)
+            if let enabled = try? container.decode(Bool.self) {
+                self = .toggle(enabled)
             }
-            else if let number = try? container.decode(Int.self) {
-                self = .number(number)
+            else if let amount = try? container.decode(Int.self) {
+                self = .count(amount)
             }
-            else if let list = try? container.decode([String].self) {
-                \(listArm)
+            else if let tags = try? container.decode([String].self) {
+                \(tagsArm)
             }
             else {
-                self = .text(try container.decode(String.self))
+                self = .label(try container.decode(String.self))
             }
         }
         """
     }
 
-    @Test func bodyCatalogFiresWhenABoundArmIsACopyOfTheFallback() {
+    @Test func settingValueFiresWhenABoundArmIsACopyOfTheFallback() {
         #expect(
-            Self.findings(Self.bodyCatalog(listArm: "self = .text(try container.decode(String.self))")) == [
+            Self.findings(Self.settingValue(tagsArm: "self = .label(try container.decode(String.self))")) == [
                 """
-                if let list = try? container.decode([String].self) {
-                        self = .text(try container.decode(String.self))
+                if let tags = try? container.decode([String].self) {
+                        self = .label(try container.decode(String.self))
                     }
                     else {
-                        self = .text(try container.decode(String.self))
+                        self = .label(try container.decode(String.self))
                     }
                 """
             ]
         )
     }
 
-    @Test func bodyCatalogIsSilentAsWritten() {
-        #expect(Self.findings(Self.bodyCatalog(listArm: "self = .list(list)")).isEmpty)
+    @Test func settingValueIsSilentAsWritten() {
+        #expect(Self.findings(Self.settingValue(tagsArm: "self = .tags(tags)")).isEmpty)
     }
 
     /*
-     Presence `Studio/Bodies/BodiesInspector.swift:37`, a `@ViewBuilder` chain choosing what the inspector shows.
-     With the last two arms the same, a builder still gives each arm its own identity, so flipping between them
-     rebuilds the view: the chain is left alone. The very same arms in a `Void` method choose nothing, and fire.
+     A `@ViewBuilder` chain choosing what a photo gallery's sidebar shows. With the last two arms the same, a builder
+     still gives each arm its own identity, so flipping between them rebuilds the view: the chain is left alone. The
+     very same arms in a `Void` method choose nothing, and fire.
      */
-    static func bodiesInspector(declaration: String) -> String {
+    static func gallerySidebar(declaration: String) -> String {
         """
         \(declaration) {
-            if let folder = self.library.selectedFolder {
-                FolderDetail(library: self.library, folder: folder)
-                    .id(folder.id)
+            if let album = self.gallery.selectedAlbum {
+                AlbumDetail(gallery: self.gallery, album: album)
+                    .id(album.id)
             }
-            else if self.library.selection == BodiesNode.bundledId {
-                Explainer(
-                    symbol: "shippingbox",
-                    title: "Built In",
-                    text: "These ship inside the app."
+            else if self.gallery.selection == GalleryNode.sharedId {
+                Placeholder(
+                    symbol: "person.2",
+                    title: "Shared",
+                    text: "Albums shared with you appear here."
                 )
             }
             else {
-                Explainer(
-                    symbol: "shippingbox",
-                    title: "Built In",
-                    text: "These ship inside the app."
+                Placeholder(
+                    symbol: "person.2",
+                    title: "Shared",
+                    text: "Albums shared with you appear here."
                 )
             }
         }
         """
     }
 
-    @Test func bodiesInspectorChainUnderAViewBuilderIsSilent() {
+    @Test func gallerySidebarChainUnderAViewBuilderIsSilent() {
         #expect(
-            Self.findings(Self.bodiesInspector(declaration: "@ViewBuilder\nprivate var selected: some View")).isEmpty
+            Self.findings(Self.gallerySidebar(declaration: "@ViewBuilder\nprivate var selected: some View")).isEmpty
         )
-        #expect(Self.findings(Self.bodiesInspector(declaration: "var body: some View")).isEmpty)
+        #expect(Self.findings(Self.gallerySidebar(declaration: "var body: some View")).isEmpty)
     }
 
-    @Test func bodiesInspectorChainInAVoidMethodFires() {
-        #expect(Self.findings(Self.bodiesInspector(declaration: "func showSelection()")).count == 1)
+    @Test func gallerySidebarChainInAVoidMethodFires() {
+        #expect(Self.findings(Self.gallerySidebar(declaration: "func showSelection()")).count == 1)
     }
 
     /*
-     macOS `Sources/AhraOsServices/OscParser.swift:402` on 2026-10-03, the one finding on either proving ground: the
-     last two arms of the `OSC` parameter chain both `reset()`, each with its own comment, so the terminator test
-     chooses nothing. Merged into one `else` that keeps both reasons, the chain is silent.
+     A netstring reader's length state, the shape of the one finding the rule's first survey made: the last two arms
+     both `restart()`, each with its own comment, so the separator test chooses nothing. Merged into one `else` that
+     keeps both reasons, the chain is silent.
      */
-    static func oscParameter(tail: String) -> String {
+    static func netstringLength(tail: String) -> String {
         """
-        mutating func feed(_ byte: UInt8) {
-            switch state {
-            case .oscParameter:
-                if byte >= 0x30 && byte <= 0x39 { // digit
-                    parameterValue = parameterValue * 10 + Int(byte - 0x30)
+        mutating func consume(_ byte: UInt8) {
+            switch phase {
+            case .length:
+                if byte >= 0x30 && byte <= 0x39 { // a digit of the length
+                    length = length * 10 + Int(byte - 0x30)
                 }
-                else if byte == 0x3b { // ';' → parameter done
-                    payloadBytes.removeAll(keepingCapacity: true)
-                    state = .oscString
+                else if byte == 0x3a { // ':' ends the length
+                    body.removeAll(keepingCapacity: true)
+                    phase = .body
                 }
         \(tail)
             default:
@@ -265,89 +264,90 @@ struct CorrectnessNoIdenticalBranchesTests {
         """
     }
 
-    @Test func oscParameterChainFiresOnItsTwoResets() {
+    @Test func netstringLengthChainFiresOnItsTwoRestarts() {
         let tail = """
-                    else if byte == 0x07 || byte == 0x18 || byte == 0x1a {
-                        // Terminator/abort before any ';', malformed OSC, drop it.
-                        reset()
+                    else if byte == 0x2c || byte == 0x0a || byte == 0x00 {
+                        // A ',' or a line end before any ':' leaves no length to read.
+                        restart()
                     }
                     else {
-                        // Non-numeric parameter char we don't model, abandon.
-                        reset()
+                        // Anything else in a length is not a digit: start over.
+                        restart()
                     }
             """
         #expect(
-            Self.findings(Self.oscParameter(tail: tail)) == [
+            Self.findings(Self.netstringLength(tail: tail)) == [
                 """
-                if byte == 0x07 || byte == 0x18 || byte == 0x1a {
-                            // Terminator/abort before any ';', malformed OSC, drop it.
-                            reset()
+                if byte == 0x2c || byte == 0x0a || byte == 0x00 {
+                            // A ',' or a line end before any ':' leaves no length to read.
+                            restart()
                         }
                         else {
-                            // Non-numeric parameter char we don't model, abandon.
-                            reset()
+                            // Anything else in a length is not a digit: start over.
+                            restart()
                         }
                 """
             ]
         )
     }
 
-    @Test func oscParameterChainIsSilentMerged() {
+    @Test func netstringLengthChainIsSilentMerged() {
         let tail = """
                     else {
-                        // A terminator or abort before any ';' is malformed, and a non-numeric char is not modeled: abandon either way.
-                        reset()
+                        // A separator before any ':' leaves no length, and any other byte is not a digit: start over either way.
+                        restart()
                     }
             """
-        #expect(Self.findings(Self.oscParameter(tail: tail)).isEmpty)
+        #expect(Self.findings(Self.netstringLength(tail: tail)).isEmpty)
     }
 
-    /* Presence `Body/DanceMode.swift:98`, a getter that is one ternary: as written it differs; copied, the probe flag does nothing. */
-    @Test func danceModeJoinDuration() {
-        #expect(Self.findings("var joinDuration: TimeInterval { Self.joinProbe ? 0 : 0.55 }").isEmpty)
+    /* A getter that is one ternary: as written it differs; copied, the reduced-motion flag does nothing. */
+    @Test func aFadeDurationGetter() {
+        #expect(Self.findings("var fadeDuration: TimeInterval { Self.reduceMotion ? 0 : 0.35 }").isEmpty)
         #expect(
-            Self.findings("var joinDuration: TimeInterval { Self.joinProbe ? 0.55 : 0.55 }") == [
-                "Self.joinProbe ? 0.55 : 0.55"
+            Self.findings("var fadeDuration: TimeInterval { Self.reduceMotion ? 0.35 : 0.35 }") == [
+                "Self.reduceMotion ? 0.35 : 0.35"
             ]
         )
     }
 
-    /* Presence `Stage/MotionSpotlightView.swift:352`: a ternary is one value of one type, so it is judged inside a builder too. */
-    @Test func motionSpotlightBorderInsideAViewBuilder() {
+    /* A filter bar's border: a ternary is one value of one type, so it is judged inside a builder too. */
+    @Test func aFilterBarBorderInsideAViewBuilder() {
         let source = """
             var body: some View {
                 VStack {
-                    Text("Motions")
+                    Text("Filters")
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(self.isPopover ? 0 : 0.12), lineWidth: 1)
+                    Capsule(style: .continuous)
+                        .strokeBorder(Color.secondary.opacity(self.isCompact ? 0 : 0.2), lineWidth: 1)
                 )
             }
             """
         #expect(Self.findings(source).isEmpty)
         #expect(
-            Self.findings(source.replacingOccurrences(of: "? 0 :", with: "? 0.12 :")) == [
-                "self.isPopover ? 0.12 : 0.12"
+            Self.findings(source.replacingOccurrences(of: "? 0 :", with: "? 0.2 :")) == [
+                "self.isCompact ? 0.2 : 0.2"
             ]
         )
     }
 
     /*
-     The survey's fourteen lookalikes in macOS and Presence: a fallback after `??` sits right before the `:`, so a
-     regular expression sees `x : x`. The fold groups `??` above the ternary, as the compiler does, and none matches.
+     Lookalikes of a kind the rule's first survey found fourteen of: a fallback after `??` sits right before the `:`,
+     so a regular expression sees `x : x`. The fold groups `??` above the ternary, as the compiler does, and none
+     matches.
      */
     @Test func nilCoalescingFallbacksAreNotThisShape() {
         let source = """
-            let step = arguments.count > 3 ? Int(arguments[3]) ?? 2 : 2
-            let stars = marked ? ratings[body.id] ?? 0 : 0
-            let offset = moving?.id == clip.id ? moving?.offset ?? .zero : .zero
-            let origin = trimming?.id == clip.id ? trimming?.origin ?? clip : clip
-            let range = isFirstPerson ? firstPersonIndexRange ?? indexRange : indexRange
-            let local = joint < slots.count ? slots[joint].map { pose[$0] } ?? identity : identity
-            let padded = key.count >= 36 ? key : key + String(repeating: " ", count: 36 - key.count)
-            let dance = wanted == "first" ? dances.first : dances.first { $0.id == wanted }
-            let fill = beat == 0 ? Color.white : Color.white.opacity(0.7)
+            let retries = options.count > 2 ? Int(options[2]) ?? 3 : 3
+            let score = rated ? scores[item.id] ?? 0 : 0
+            let shift = dragging?.id == card.id ? dragging?.shift ?? .zero : .zero
+            let anchor = resizing?.id == card.id ? resizing?.anchor ?? card : card
+            let window = isZoomed ? zoomedRange ?? visibleRange : visibleRange
+            let weight = column < widths.count ? widths[column].map { scale[$0] } ?? fallback : fallback
+            let padded = name.count >= 24 ? name : name + String(repeating: " ", count: 24 - name.count)
+            let track = requested == "first" ? tracks.first : tracks.first { $0.id == requested }
+            let fill = step == 0 ? Color.accentColor : Color.accentColor.opacity(0.6)
             """
         #expect(Self.findings(source).isEmpty)
     }
