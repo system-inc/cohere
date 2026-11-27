@@ -3,8 +3,8 @@ import SwiftSyntax
 /*
  No pause written out by hand where the house has one by name: `try? await Task.sleep(for: .seconds(1))`, or
  `do { try await Task.sleep(for: interval) } catch {}`. Each says "wait this long, and stop waiting if the task is
- cancelled", which is exactly `Task.sleepUnlessCancelled`, the primitive both AhraOS projects declare once in
- `Task+SleepUnlessCancelled.swift`. `Task.sleep` throws only `CancellationError`, so the `try?` or the empty `catch`
+ cancelled", which is exactly `Task.sleepUnlessCancelled`, the primitive the house declares once in each project.
+ `Task.sleep` throws only `CancellationError`, so the `try?` or the empty `catch`
  does nothing but end the pause early on cancellation, and spelled out at every call it makes the reader stop and
  check each one for the variant it might be (a value read from the `try?`, a `return` in the catch) before reading
  past it. One named pause says it is a plain pause, and the primitive is the one place that says why the
@@ -35,29 +35,31 @@ import SwiftSyntax
  - The definition of the primitive is not a use of it, decided the TypeScript rule's way, with no path or name in
    the rule: the shape is the whole body of a function or closure (its only statement) and its duration is a bare
    reference to one of that function's own parameters, by the name the body uses (`for duration: Duration` is
-   `duration`, `nanoseconds: UInt64` is `nanoseconds`, a closure's `$0` when it declares none). Both proving
-   grounds' `sleepUnlessCancelled` are this shape. A fixed duration, a computed one (`.seconds(seconds)`), another
-   statement in the body, or the outer function's parameter makes it a use, and it is flagged.
+   `duration`, `nanoseconds: UInt64` is `nanoseconds`, a closure's `$0` when it declares none). Both of the
+   house's `sleepUnlessCancelled` definitions are this shape. A fixed duration, a computed one
+   (`.seconds(seconds)`), another statement in the body, or the outer function's parameter makes it a use, and it
+   is flagged.
 
  Where the message cannot be exact: the primitive is the project's own, not a library's, so its argument differs by
- project (`nanoseconds:` in macOS, `for:` in Presence), and the message names both rather than guess, leaving a
+ project (`nanoseconds:` in one, `for:` in another), and the message names both rather than guess, leaving a
  conversion to the author where the site wrote the other. A target that cannot see its project's primitive (an
- executable or iOS target beside the one that declares it, as Presence's `CapturePhone`) is flagged all the same:
+ executable or iOS target beside the one that declares it) is flagged all the same:
  the pause is still the primitive written by hand, and the repair starts by making the one primitive reachable.
 
  Beside `correctness-no-discarded-try-optional`: that rule flags the `try?` form too, as an error thrown away, and its repair,
  a `do`/`catch` with the reason in the catch, applied to a sleep writes this rule's second shape, which it does not
  flag. This rule names the house's pause for both, and its message says the `do`/`catch` is not the repair.
 
- What it accepts as safe, and why: `try await Task.sleep` (cancellation passed up, as Presence's `WindowClimb`
- does); a `do`/`catch` whose catch does something (macOS's `DelayWidthUntilIdle` returns, so a cancelled debounce
- does not commit); a `do` holding more than the sleep, whose catch also catches the rest; a `try?` whose value is
- read; `try! await Task.sleep`, which `force-try` owns; the primitive itself; and any other clock or timer.
+ What it accepts as safe, and why: `try await Task.sleep` (cancellation passed up, so a wait on something
+ settling stops with its task); a `do`/`catch` whose catch does something (a debounce that returns there, so a
+ cancelled one does not commit); a `do` holding more than the sleep, whose catch also catches the rest; a `try?`
+ whose value is read; `try! await Task.sleep`, which `force-try` owns; the primitive itself; and any other clock or
+ timer.
 
  Known misses, every one a finding not made and never one invented:
  - A `try?` sleep that is the only statement of a closure (`Task { try? await Task.sleep(for: x) }`) is the
    closure's value, which only types could show to be discarded, and is not read. A pause alone in a closure does
-   nothing to wait for, and neither proving ground has one.
+   nothing to wait for, and neither app the rule was first run on has one.
  - `catch is CancellationError {}`, `catch _ {}` and `catch let error {}`: the same pause with a pattern, which
    the rule leaves to the reader rather than judge every pattern.
  - `Task<Never, Never>.sleep(...)`, a `Task.sleep` reached any other way, `ContinuousClock().sleep(for:)` and a
@@ -66,7 +68,7 @@ import SwiftSyntax
    Task.sleep(for: duration) }`), which is a duplicate helper rather than a hand-rolled pause, as the TypeScript
    rule leaves `function sleep(ms)` alone.
  - `Task` is read as Swift's: a type of ours named `Task` with a throwing static `sleep` would be flagged. Neither
-   proving ground declares one, and the TypeScript rule reads `Promise` the same way.
+   app the rule was first run on declares one, and the TypeScript rule reads `Promise` the same way.
  */
 public struct ConsistencyNoHandRolledDelay: FileRule {
     public let name = "cohere-swift/consistency-no-hand-rolled-delay"
