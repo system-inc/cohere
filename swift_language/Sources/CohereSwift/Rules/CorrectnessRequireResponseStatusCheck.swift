@@ -59,7 +59,7 @@ import SwiftSyntax
    bound in a condition fails counts as checked. URLSession answers every http and https request with an
    `HTTPURLResponse`, so that branch is a non-HTTP URL (a `file:` or `data:` one), which has no status to read.
    Without it, `if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw ... }`,
-   the check AhraOs writes before its event stream, would read as unchecked on a branch that never runs.
+   the usual check before an event stream is read, would read as unchecked on a branch that never runs.
  - The two other shapes it reports, as the TypeScript rule does. Discarded: `_ = try await session.data(for:)`, the
    call as a statement of its own, `let _ =` or `let (_, _) =`, a tracked pair neither of whose names is ever
    referenced, and a completion handler that names neither its body nor its response. Each throws the status away
@@ -72,15 +72,14 @@ import SwiftSyntax
  function returns); the response handed to a helper, returned or stored (the escape above); `.1` read inline,
  which reads no body; a body read only on paths that throw; any call that is not URLSession's (a client of ours
  that already throws on a bad status is out by design, as `R2Api.signedS3Request` is for the TypeScript rule: a
- wrapper is a missed finding, never a false one). Every real site in AhraOs checks first and stays silent:
- `ProfileImageCache.swift:169` and `AhraOsHttpClient.swift:303` behind a `guard` or `if` on the cast and its
- status, and `AhraOsHttpClient.swift:455`, whose `bytes(for:)` stream is read inside a `Task`. ProviderProxy's
- `Task { try await session.bytes(for: urlRequest) }` hands the pair back through the task, so it is not tracked.
+ wrapper is a missed finding, never a false one). The sites in the app this rule was first run on check first and
+ stay silent: behind a `guard` or `if` on the cast and its status, or with a `bytes(for:)` stream read inside a
+ `Task`. A pair opened in a `Task` of its own and taken back through the task's `value` is not tracked.
 
  Known misses, every one a finding not made and never one invented:
  - A pair any closure or `defer` refers to is dropped whole, as the TypeScript rule drops a binding a closure sees:
    the closure may run before the use or after it, and the graph of the enclosing function cannot say which. So
-   AhraOs's event stream, consumed in a `Task`, would not be reported even without its check. Code the layout does
+   an event stream consumed in a `Task` would not be reported even without its check. Code the layout does
    not model (a statement inside `#if`, a switch with `#if` cases) is read the same way, and drops the pair too.
  - A pair bound any other way: `var (data, response)` (the TypeScript rule follows only `const`), a single name
    `let result = try await session.data(for:)` read as `result.0`, `async let`, a labeled tuple pattern, a pair
