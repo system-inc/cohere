@@ -9,8 +9,8 @@ import Testing
  `correctness-no-write-only-collection` both ways. The unit cases parse a source string and hand the rule symbols
  built by position, one occurrence at every token a case names, so each case says what the compiler would have
  resolved; a name no case resolves is a name the index did not record. A key `"<line>:<name>"` resolves that name on
- that line only. The survey found no write-only collection on either proving ground, so the real sites are modeled as
- they stand (silent, each for the reason the rule must respect) and with the one change that would make each fire.
+ that line only. Whole sites come first, written the way app code is: each silent for the reason the rule must
+ respect and with the one change that would make it fire, and the one shape the rule's first survey found firing.
  Then every other shape the rule flags and every shape it leaves alone, the TypeScript rule's cases carried over
  where Swift has them. The end-to-end case runs a real package, so the symbols come from the index the build wrote.
  */
@@ -88,41 +88,40 @@ struct CorrectnessNoWriteOnlyCollectionTests {
         }
     }
 
-    // MARK: The real sites
+    // MARK: Whole sites
 
     /*
-     `ahraos-macos` `Sources/AhraOsServices/ProcessStatisticsSampling.swift:142` on 2026-10-03,
-     `processStatisticsForPane`. A depth-first walk of the process table: `results` is appended and returned, `stack`
-     is popped by the loop, and `visited` is Swift's dedupe idiom, whose insert's answer is read. With the guard
-     dropped, the insert is a bare statement, nothing ever asks the set, and a cycle in the table walks forever.
+     A depth-first walk of a dependency table: `results` is appended and returned, `stack` is popped by the loop,
+     and `visited` is Swift's dedupe idiom, whose insert's answer is read. With the guard dropped, the insert is a
+     bare statement, nothing ever asks the set, and a cycle in the table walks forever.
      */
-    static func processStatistics(visit: String) -> String {
+    static func installOrder(visit: String) -> String {
         """
-        enum ProcessStatisticsSampling {
-            static func processStatisticsForPane(
-                shellPid: Int32,
-                rowsByPid: [Int32: PsRow],
-                childrenByPid: [Int32: [Int32]]
-            ) -> [ProcessStatistics] {
-                guard shellPid > 0 else { return [] }
-                var results: [ProcessStatistics] = []
-                var visited = Set<Int32>()
-                var stack: [Int32] = [shellPid]
-                while let pid = stack.popLast() {
+        enum DependencyResolver {
+            static func installOrder(
+                root: String,
+                manifestsByName: [String: Manifest],
+                dependenciesByName: [String: [String]]
+            ) -> [ResolvedPackage] {
+                guard !root.isEmpty else { return [] }
+                var results: [ResolvedPackage] = []
+                var visited = Set<String>()
+                var stack: [String] = [root]
+                while let name = stack.popLast() {
         \(visit)
-                    guard let row = rowsByPid[pid] else { continue }
-                    if let children = childrenByPid[pid] {
-                        stack.append(contentsOf: children)
+                    guard let manifest = manifestsByName[name] else { continue }
+                    if let dependencies = dependenciesByName[name] {
+                        stack.append(contentsOf: dependencies)
                     }
-                    guard !row.isZombie else { continue }
-                    let isShell = pid == shellPid || shellCommandNames.contains(row.command)
+                    guard !manifest.isYanked else { continue }
+                    let isPinned = name == root || pinnedNames.contains(manifest.name)
                     results.append(
-                        ProcessStatistics(
-                            pid: row.pid,
-                            command: row.command,
-                            cpuPercent: row.cpuPercent,
-                            residentMemoryBytes: Int64(row.residentKilobytes) * 1024,
-                            isShell: isShell
+                        ResolvedPackage(
+                            name: manifest.name,
+                            version: manifest.version,
+                            checksum: manifest.checksum,
+                            archiveBytes: Int64(manifest.archiveKilobytes) * 1024,
+                            isPinned: isPinned
                         ))
                 }
                 return results
@@ -132,57 +131,56 @@ struct CorrectnessNoWriteOnlyCollectionTests {
         """
     }
 
-    @Test func processStatisticsAsItStandsReadsTheInsertsAnswer() {
+    @Test func installOrderWithItsGuardReadsTheInsertsAnswer() {
         #expect(
             Self.findings(
-                Self.processStatistics(visit: "            guard visited.insert(pid).inserted else { continue }")
+                Self.installOrder(visit: "            guard visited.insert(name).inserted else { continue }")
             ) == []
         )
     }
 
-    @Test func processStatisticsWithTheGuardDroppedIsFlagged() {
-        #expect(Self.findings(Self.processStatistics(visit: "            visited.insert(pid)")) == ["visited"])
+    @Test func installOrderWithTheGuardDroppedIsFlagged() {
+        #expect(Self.findings(Self.installOrder(visit: "            visited.insert(name)")) == ["visited"])
     }
 
     /*
-     `ahraos-macos` `Sources/AhraOs/AhraOsWindowModel.swift:1229` on 2026-10-03, `childProcessSummary(from:)`. The
-     index of each command's tally is kept so a repeat bumps its count. As it stands the lookup reads the dictionary;
-     with the lookup gone, every command is appended afresh and the index nothing asks is the rank-map bug the
-     TypeScript rule was found on.
+     A receipt's one-line summary, where the index of each item's count is kept so a repeat bumps its quantity. With
+     the lookup the code reads the dictionary; with the lookup gone, every item is appended afresh and the index
+     nothing asks is the rank-map bug the TypeScript rule was found on.
      */
-    static func tallies(lookup: Bool) -> String {
+    static func itemCounts(lookup: Bool) -> String {
         let body =
             lookup
             ? """
-                    if let index = tallyIndexByName[command] {
-                        tallies[index].count += 1
+                    if let index = countIndexByItem[item] {
+                        counts[index].quantity += 1
                     }
                     else {
-                        tallyIndexByName[command] = tallies.count
-                        tallies.append((name: command, count: 1))
+                        countIndexByItem[item] = counts.count
+                        counts.append((item: item, quantity: 1))
                     }
             """
             : """
-                    tallyIndexByName[command] = tallies.count
-                    tallies.append((name: command, count: 1))
+                    countIndexByItem[item] = counts.count
+                    counts.append((item: item, quantity: 1))
             """
         return """
-            extension AhraOsWindowModel {
-                private static func childProcessSummary(from processes: [ProcessStatistics]) -> String? {
-                    let childCommands =
-                        processes
-                        .filter { !$0.isShell }
-                        .map { $0.command }
-                    guard !childCommands.isEmpty else { return nil }
+            extension Receipt {
+                private static func itemSummary(from lines: [ReceiptLine]) -> String? {
+                    let itemNames =
+                        lines
+                        .filter { !$0.isDiscount }
+                        .map { $0.name }
+                    guard !itemNames.isEmpty else { return nil }
 
-                    var tallies: [(name: String, count: Int)] = []
-                    var tallyIndexByName: [String: Int] = [:]
-                    for command in childCommands {
+                    var counts: [(item: String, quantity: Int)] = []
+                    var countIndexByItem: [String: Int] = [:]
+                    for item in itemNames {
             \(body)
                     }
                     return
-                        tallies
-                        .map { tally in tally.count > 1 ? "\\(tally.name) (\\(tally.count))" : tally.name }
+                        counts
+                        .map { count in count.quantity > 1 ? "\\(count.item) x\\(count.quantity)" : count.item }
                         .joined(separator: ", ")
                 }
             }
@@ -190,151 +188,150 @@ struct CorrectnessNoWriteOnlyCollectionTests {
             """
     }
 
-    @Test func talliesAsTheyStandReadTheIndex() {
-        #expect(Self.findings(Self.tallies(lookup: true)) == [])
+    @Test func itemCountsWithTheLookupReadTheIndex() {
+        #expect(Self.findings(Self.itemCounts(lookup: true)) == [])
     }
 
-    @Test func talliesWithoutTheLookupFlagTheIndex() {
-        #expect(Self.findings(Self.tallies(lookup: false)) == ["tallyIndexByName"])
+    @Test func itemCountsWithoutTheLookupFlagTheIndex() {
+        #expect(Self.findings(Self.itemCounts(lookup: false)) == ["countIndexByItem"])
     }
 
     /*
-     `ahraos-macos` `Sources/AhraOs/KingdomNode.swift:62` on 2026-10-03, `KingdomNode.roots(from:)`. The children are
-     grouped through `[parent, default: []].append`, a write through an element that the rule reads as a read (as
-     TypeScript reads `get(key).push`), and read again below. `visited` is written by a nested function and read by
-     a closure inside it. Without that read it is only written, from inside the nested function.
+     A comment thread built into a tree. The replies are grouped through `[parent, default: []].append`, a write
+     through an element that the rule reads as a read (as TypeScript reads `get(key).push`), and read again below.
+     `visited` is written by a nested function and read by a closure inside it. Without that read it is only
+     written, from inside the nested function.
      */
-    static func kingdom(filter: String) -> String {
+    static func commentThreads(filter: String) -> String {
         """
-        extension KingdomNode {
-            static func roots(from positions: [KingdomPosition]) -> [KingdomNode] {
-                guard !positions.isEmpty else { return [] }
-                let byProfileId = Dictionary(positions.map { ($0.profileId, $0) }) { first, _ in first }
-                var childrenByParent: [String: [KingdomPosition]] = [:]
-                var rootPositions: [KingdomPosition] = []
-                for position in positions {
-                    if let parent = position.parent, byProfileId[parent] != nil {
-                        childrenByParent[parent, default: []].append(position)
+        extension CommentThread {
+            static func threads(from comments: [Comment]) -> [CommentThread] {
+                guard !comments.isEmpty else { return [] }
+                let byCommentId = Dictionary(comments.map { ($0.commentId, $0) }) { first, _ in first }
+                var repliesByParent: [String: [Comment]] = [:]
+                var topLevel: [Comment] = []
+                for comment in comments {
+                    if let parent = comment.inReplyTo, byCommentId[parent] != nil {
+                        repliesByParent[parent, default: []].append(comment)
                     }
                     else {
-                        rootPositions.append(position)
+                        topLevel.append(comment)
                     }
                 }
 
                 var visited: Set<String> = []
-                func node(for position: KingdomPosition) -> KingdomNode {
-                    visited.insert(position.profileId)
-                    let directReports = (childrenByParent[position.profileId] ?? [])
+                func thread(for comment: Comment) -> CommentThread {
+                    visited.insert(comment.commentId)
+                    let replies = (repliesByParent[comment.commentId] ?? [])
         \(filter)
-                        .sorted(by: ordered)
-                    let childNodes = directReports.map(node(for:))
-                    return KingdomNode(position: position, children: childNodes.isEmpty ? nil : childNodes)
+                        .sorted(by: oldestFirst)
+                    let replyThreads = replies.map(thread(for:))
+                    return CommentThread(comment: comment, replies: replyThreads.isEmpty ? nil : replyThreads)
                 }
 
-                return rootPositions.sorted(by: ordered).map(node(for:))
+                return topLevel.sorted(by: oldestFirst).map(thread(for:))
             }
         }
 
         """
     }
 
-    @Test func kingdomAsItStandsReadsVisitedInAClosure() {
+    @Test func commentThreadsReadVisitedInAClosure() {
         #expect(
-            Self.findings(Self.kingdom(filter: "                .filter { !visited.contains($0.profileId) }")) == []
+            Self.findings(Self.commentThreads(filter: "                .filter { !visited.contains($0.commentId) }"))
+                == []
         )
     }
 
-    @Test func kingdomWithoutTheFilterFlagsVisited() {
-        #expect(Self.findings(Self.kingdom(filter: "                .filter { $0.isActive }")) == ["visited"])
+    @Test func commentThreadsWithoutTheFilterFlagVisited() {
+        #expect(Self.findings(Self.commentThreads(filter: "                .filter { !$0.isHidden }")) == ["visited"])
     }
 
     /*
-     `ahraos-presence` `Libraries/VRMKit/Sources/VRMRealityKit/CustomType/GLTFEntity.swift:137` on 2026-10-03,
-     `deformedVertices(movedBy:minimumShare:)`: the dedupe idiom inside a `guard`'s conditions, and `vertices` filled
-     and returned. Silent as it stands; with the condition moved to a bare insert after the guard, `seen` is flagged.
+     The dedupe idiom inside a `guard`'s conditions, and `originals` filled and returned. Silent with the condition
+     in the guard; with the condition moved to a bare insert after the guard, `seen` is flagged.
      */
-    static func deformedVertices(guarded: Bool) -> String {
-        let condition = guarded ? ",\n                seen.insert(ObjectIdentifier(mesh.source)).inserted" : ""
-        let bare = guarded ? "" : "\n            seen.insert(ObjectIdentifier(mesh.source))"
+    static func albumOriginals(guarded: Bool) -> String {
+        let condition = guarded ? ",\n                seen.insert(ObjectIdentifier(photo.asset)).inserted" : ""
+        let bare = guarded ? "" : "\n            seen.insert(ObjectIdentifier(photo.asset))"
         return """
-            extension GLTFEntity {
-                public func deformedVertices(movedBy joints: [Entity], minimumShare: Float = 0.5) -> [(rest: SIMD3<Float>, deformed: SIMD3<Float>)] {
-                    flushSkinPoseIfNeeded()
-                    var vertices: [(rest: SIMD3<Float>, deformed: SIMD3<Float>)] = []
+            extension PhotoLibrary {
+                public func coverOriginals(in albums: [Album], minimumRating: Int = 3) -> [(thumbnail: URL, original: URL)] {
+                    refreshIfStale()
+                    var originals: [(thumbnail: URL, original: URL)] = []
                     var seen = Set<ObjectIdentifier>()
-                    for binding in skinBindings {
-                        guard let mesh = binding.deformedMesh, mesh.geometry.isSkinned\(condition)
+                    for album in albums {
+                        guard let photo = album.coverPhoto, photo.rating >= minimumRating\(condition)
                         else { continue }\(bare)
-                        vertices.append((rest: mesh.rest, deformed: mesh.deformed))
+                        originals.append((thumbnail: photo.thumbnailUrl, original: photo.originalUrl))
                     }
-                    return vertices
+                    return originals
                 }
             }
 
             """
     }
 
-    @Test func deformedVerticesAsTheyStandReadTheInsertsAnswer() {
-        #expect(Self.findings(Self.deformedVertices(guarded: true)) == [])
+    @Test func albumOriginalsReadTheInsertsAnswerInTheGuard() {
+        #expect(Self.findings(Self.albumOriginals(guarded: true)) == [])
     }
 
-    @Test func deformedVerticesWithABareInsertFlagSeen() {
-        #expect(Self.findings(Self.deformedVertices(guarded: false)) == ["seen"])
+    @Test func albumOriginalsWithABareInsertFlagSeen() {
+        #expect(Self.findings(Self.albumOriginals(guarded: false)) == ["seen"])
     }
 
     /*
-     `ahraos-presence` `Sources/AhraOSPresence/Studio/Panels/PresenceApplicationDelegate+MotionSearchProbe.swift:72` on
-     2026-10-03, `runMotionSearchProbe`, trimmed to the two timing arrays: the one finding on either proving ground.
-     Each keystroke appends its flush time to `flushed` and its settle time to `settled`, from a closure inside the
-     nested `press`. The summary reads `settled` (its median and maximum, typing and deleting) and never `flushed`, so
-     every flush time is collected and thrown away. Fixed, the summary reads both, and the rule is silent.
+     A scroll benchmark, the shape of the one finding the rule's first survey made. Each step appends its draw time
+     to `drawn` and its idle time to `idle`, from a closure inside the nested `step`. The summary reads `idle` (its
+     median and maximum, scrolling down and back up) and never `drawn`, so every draw time is collected and thrown
+     away. Fixed, the summary reads both, and the rule is silent.
      */
-    static func motionSearchProbe(summarizesFlushed: Bool) -> String {
-        let flushedSummary =
-            summarizesFlushed
-            ? "\n                presenceLog(\"presence: MOTION SEARCH flushed median \\(flushed.prefix(typed).median()) ms\")"
+    static func scrollBenchmark(summarizesDrawn: Bool) -> String {
+        let drawnSummary =
+            summarizesDrawn
+            ? "\n                benchmarkLog(\"scroll benchmark: drawn median \\(drawn.prefix(downward).median()) ms\")"
             : ""
         return """
-            extension PresenceApplicationDelegate {
-                func runMotionSearchProbe(query: String, editor: NSTextView, contentView: NSView, window: NSWindow) {
-                    let keystrokes = query.map { Keystroke.type(String($0)) } + query.map { _ in Keystroke.delete }
-                    var flushed: [Double] = []
-                    var settled: [Double] = []
-                    @MainActor func press(_ index: Int) {
-                        guard index < keystrokes.count else {
-                            let typed = query.count
-                            presenceLog("presence: MOTION SEARCH typing median \\(settled.prefix(typed).median()) ms max \\(settled.prefix(typed).max() ?? 0) ms")\(flushedSummary)
+            extension BenchmarkRunner {
+                func runScrollBenchmark(pages: Int, scrollView: NSScrollView, window: NSWindow) {
+                    let steps = (0..<pages).map { ScrollStep.to(Double($0) * 400) } + (0..<pages).map { _ in ScrollStep.top }
+                    var drawn: [Double] = []
+                    var idle: [Double] = []
+                    @MainActor func step(_ index: Int) {
+                        guard index < steps.count else {
+                            let downward = pages
+                            benchmarkLog("scroll benchmark: idle median \\(idle.prefix(downward).median()) ms max \\(idle.prefix(downward).max() ?? 0) ms")\(drawnSummary)
                             return
                         }
                         let start = CACurrentMediaTime()
-                        switch keystrokes[index] {
-                        case .type(let character): editor.insertText(character, replacementRange: editor.selectedRange())
-                        case .delete: editor.deleteBackward(nil)
+                        switch steps[index] {
+                        case .to(let offset): scrollView.contentView.scroll(to: NSPoint(x: 0, y: offset))
+                        case .top: scrollView.contentView.scroll(to: .zero)
                         }
-                        contentView.layoutSubtreeIfNeeded()
+                        scrollView.layoutSubtreeIfNeeded()
                         window.displayIfNeeded()
-                        let flush = (CACurrentMediaTime() - start) * 1000
-                        Self.atEndOfRunLoopTurn {
-                            let settle = (CACurrentMediaTime() - start) * 1000
-                            flushed.append(flush)
-                            settled.append(settle)
-                            presenceLog("presence: MOTION SEARCH flushed \\(flush) ms settled \\(settle) ms")
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { press(index + 1) }
+                        let draw = (CACurrentMediaTime() - start) * 1000
+                        Self.afterRunLoopTurn {
+                            let rest = (CACurrentMediaTime() - start) * 1000
+                            drawn.append(draw)
+                            idle.append(rest)
+                            benchmarkLog("scroll benchmark: drawn \\(draw) ms idle \\(rest) ms")
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { step(index + 1) }
                         }
                     }
-                    press(0)
+                    step(0)
                 }
             }
 
             """
     }
 
-    @Test func motionSearchProbeAsItStandsFlagsFlushed() {
-        #expect(Self.findings(Self.motionSearchProbe(summarizesFlushed: false)) == ["flushed"])
+    @Test func scrollBenchmarkSummarizingOnlyIdleFlagsDrawn() {
+        #expect(Self.findings(Self.scrollBenchmark(summarizesDrawn: false)) == ["drawn"])
     }
 
-    @Test func motionSearchProbeSummarizingBothIsClean() {
-        #expect(Self.findings(Self.motionSearchProbe(summarizesFlushed: true)) == [])
+    @Test func scrollBenchmarkSummarizingBothIsClean() {
+        #expect(Self.findings(Self.scrollBenchmark(summarizesDrawn: true)) == [])
     }
 
     // MARK: Every flagged shape
