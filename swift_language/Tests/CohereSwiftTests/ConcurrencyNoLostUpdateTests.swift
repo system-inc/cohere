@@ -7,12 +7,11 @@ import Testing
 
 /*
  `concurrency-no-lost-update` both ways. Each case parses a source string and reads back the text of every finding's
- span, which is the whole assignment. The real sites come first: AhraOS Presence's `StudioModel` seeding loop, whose
- save-and-restore must stay silent, and the same loop with the restore turned into an update, which must not; the
- awaited writes beside it in Presence's `WardrobePanel` and `MotionSpotlightView`; and the accumulator in macOS's
- `ProviderProxy`. Then the shapes measured with swiftc (the reason a compound assignment is silent in Swift), the
- TypeScript rule's cases carried over where Swift has them, and the Swift-only reasons for silence (a `mutating`
- method, an `inout` parameter, a captured local).
+ span, which is the whole assignment. Whole sites come first, written the way app code is: a preview loop whose
+ save-and-restore must stay silent, and the same loop with the restore turned into an update, which must not; two
+ probes of the same shape; awaited writes in two views; and a local accumulator. Then the shapes measured with
+ swiftc (the reason a compound assignment is silent in Swift), the TypeScript rule's cases carried over where Swift
+ has them, and the Swift-only reasons for silence (a `mutating` method, an `inout` parameter, a captured local).
  */
 struct ConcurrencyNoLostUpdateTests {
     /* The text of every finding's span, after checking what every finding must be. */
@@ -92,136 +91,136 @@ struct ConcurrencyNoLostUpdateTests {
         """
     }
 
-    // MARK: The real sites
+    // MARK: Whole sites
 
     /*
-     Presence's `StudioModel.swift:702` to `:723`, near verbatim: the appearance in front is kept, each preset is worn
-     and photographed with an await, and the kept appearance is put back. The variations move the read into the
-     `Task`, drop the loop's replacement, and change what is written back.
+     A theme gallery's previews: the theme in front is kept, each theme is applied and snapshotted with an await, and
+     the kept theme is put back. The variations move the read into the `Task`, drop the loop's replacement, and change
+     what is written back.
      */
-    static func studioSeeding(keptInsideTask: Bool = false, replaces: Bool = true, restore: String = "kept") -> String {
-        let kept = "let kept = self.appearance"
+    static func themePreviews(
+        keptInsideTask: Bool = false,
+        replaces: Bool = true,
+        restore: String = "original",
+    ) -> String {
+        let kept = "let original = self.activeTheme"
         return """
             @MainActor
-            final class StudioModel {
-                var appearance = 0
-                var undoStack: [Int] = []
-                func save() async -> URL? { nil }
+            final class ThemeGallery {
+                var activeTheme = 0
+                var history: [Int] = []
+                func snapshot() async -> URL? { nil }
 
-                func seedCharacters(presets: [Int]) {
+                func renderPreviews(themes: [Int]) {
                     \(keptInsideTask ? "" : kept)
                     Task { @MainActor in
                         \(keptInsideTask ? kept : "")
-                        for preset in presets {
-                            \(replaces ? "self.appearance = preset" : "")
-                            await self.save()
+                        for theme in themes {
+                            \(replaces ? "self.activeTheme = theme" : "")
+                            await self.snapshot()
                         }
-                        self.appearance = \(restore)
-                        self.undoStack.removeAll()
+                        self.activeTheme = \(restore)
+                        self.history.removeAll()
                     }
                 }
             }
             """
     }
 
-    /* As it stands: a verbatim restore, after this function's own replacement, of a value read outside the `Task` that writes it. Silent three times over. */
-    @Test func theStudioSeedingRestoreIsSilent() {
-        #expect(Self.spans(Self.studioSeeding()).isEmpty)
+    /* As written: a verbatim restore, after this function's own replacement, of a value read outside the `Task` that writes it. Silent three times over. */
+    @Test func theThemePreviewRestoreIsSilent() {
+        #expect(Self.spans(Self.themePreviews()).isEmpty)
     }
 
     /* With the kept value read inside the `Task`: still a verbatim restore after a replacement. */
-    @Test func theStudioRestoreReadInsideTheTaskIsSilent() {
-        #expect(Self.spans(Self.studioSeeding(keptInsideTask: true)).isEmpty)
-        #expect(Self.spans(Self.studioSeeding(keptInsideTask: true, replaces: false)).isEmpty)
+    @Test func theThemeRestoreReadInsideTheTaskIsSilent() {
+        #expect(Self.spans(Self.themePreviews(keptInsideTask: true)).isEmpty)
+        #expect(Self.spans(Self.themePreviews(keptInsideTask: true, replaces: false)).isEmpty)
     }
 
-    /* A derived restore is still a restore when the loop replaced the appearance before it awaited. */
+    /* A derived restore is still a restore when the loop replaced the theme before it awaited. */
     @Test func aDerivedRestoreAfterTheLoopsReplacementIsSilent() {
-        #expect(Self.spans(Self.studioSeeding(keptInsideTask: true, restore: "kept + 1")).isEmpty)
+        #expect(Self.spans(Self.themePreviews(keptInsideTask: true, restore: "original + 1")).isEmpty)
     }
 
-    /* The seeding loop with no replacement in it: the appearance it writes back was read before every photograph. */
-    @Test func theStudioLoopWithoutItsReplacementIsAnUpdate() {
-        #expect(
-            Self.spans(Self.studioSeeding(keptInsideTask: true, replaces: false, restore: "kept + presets.count")) == [
-                "self.appearance = kept + presets.count"
-            ]
-        )
+    /* The preview loop with no replacement in it: the theme it writes back was read before every snapshot. */
+    @Test func theThemeLoopWithoutItsReplacementIsAnUpdate() {
+        let source = Self.themePreviews(keptInsideTask: true, replaces: false, restore: "original + themes.count")
+        #expect(Self.spans(source) == ["self.activeTheme = original + themes.count"])
     }
 
     /*
-     Presence's `PresenceApplicationDelegate+GazeProbe.swift:203` to `:209`, near verbatim: a static saved, replaced,
-     awaited across, and put back. The variation drops the replacement and writes back a value computed from the
-     saved one, which is an update.
+     A camera demo: a static saved, replaced, awaited across, and put back. The variation drops the replacement and
+     writes back a value computed from the saved one, which is an update.
      */
-    static func gazeProbe(replaces: Bool = true, restore: String = "usedMediaPipe") -> String {
+    static func cameraDemo(replaces: Bool = true, restore: String = "usedHighQuality") -> String {
         """
-        extension PresenceApplicationDelegate {
-            func runGazeProbe(seconds: Double, source: RecordedFrames) {
+        extension DemoController {
+            func runCameraDemo(seconds: Double, source: RecordedClip) {
                 Task { @MainActor in
-                    let usedMediaPipe = LiveMirror.usesMediaPipe
-                    \(replaces ? "LiveMirror.usesMediaPipe = true" : "")
-                    await self.pane?.startLiveMirror(from: source)
+                    let usedHighQuality = CameraFeed.usesHighQuality
+                    \(replaces ? "CameraFeed.usesHighQuality = true" : "")
+                    await self.stage?.startPreview(from: source)
                     await Task.sleepUnlessCancelled(for: .seconds(seconds))
-                    let mirror = LiveMirror.source?.statistics
-                    self.pane?.stopLiveMirror()
-                    LiveMirror.usesMediaPipe = \(restore)
-                    presenceLog("GAZE FOOTAGE \\(mirror)")
+                    let statistics = CameraFeed.current?.statistics
+                    self.stage?.stopPreview()
+                    CameraFeed.usesHighQuality = \(restore)
+                    demoLog("camera demo \\(statistics)")
                 }
             }
         }
         """
     }
 
-    @Test func theGazeProbesRestoreIsSilent() {
-        #expect(Self.spans(Self.gazeProbe()).isEmpty)
-        #expect(Self.spans(Self.gazeProbe(restore: "!usedMediaPipe")).isEmpty)
-        #expect(Self.spans(Self.gazeProbe(replaces: false)).isEmpty)
+    @Test func theCameraDemosRestoreIsSilent() {
+        #expect(Self.spans(Self.cameraDemo()).isEmpty)
+        #expect(Self.spans(Self.cameraDemo(restore: "!usedHighQuality")).isEmpty)
+        #expect(Self.spans(Self.cameraDemo(replaces: false)).isEmpty)
     }
 
-    @Test func theGazeProbeWithoutItsReplacementIsAnUpdate() {
+    @Test func theCameraDemoWithoutItsReplacementIsAnUpdate() {
         #expect(
-            Self.spans(Self.gazeProbe(replaces: false, restore: "!usedMediaPipe")) == [
-                "LiveMirror.usesMediaPipe = !usedMediaPipe"
+            Self.spans(Self.cameraDemo(replaces: false, restore: "!usedHighQuality")) == [
+                "CameraFeed.usesHighQuality = !usedHighQuality"
             ]
         )
     }
 
     /*
-     Presence's `PresetColorProbe.swift:41` to `:68`, reduced: a parameter's object captured by a `Task`, its appearance
-     kept, each preset worn and photographed, and the kept one put back. The variation is the update.
+     A palette probe: a parameter's object captured by a `Task`, its palette kept, each sample applied and rendered,
+     and the kept one put back. The variation is the update.
      */
-    static func presetColorProbe(replaces: Bool = true, restore: String = "kept") -> String {
+    static func paletteProbe(replaces: Bool = true, restore: String = "kept") -> String {
         """
-        enum PresetColorProbe {
-            static func runIfAsked(model: StudioModel) {
+        enum PaletteProbe {
+            static func runIfAsked(canvas: Canvas) {
                 Task { @MainActor in
                     await Task.sleepUnlessCancelled(for: .seconds(5))
-                    guard let viewport = model.viewport else { return }
-                    let kept = model.appearance
-                    for preset in [Appearance()] + Randomiser.presets() {
-                        \(replaces ? "model.appearance = preset" : "")
+                    guard let renderer = canvas.renderer else { return }
+                    let kept = canvas.palette
+                    for palette in [Palette()] + Palette.samples() {
+                        \(replaces ? "canvas.palette = palette" : "")
                         await Task.sleepUnlessCancelled(for: .seconds(2.5))
-                        if let tiff = await viewport.snapshot()?.tiffRepresentation {
-                            presenceLog("presence: PRESET COLORS photographed \\(tiff.count)")
+                        if let png = await renderer.snapshot()?.pngData {
+                            paletteLog("palette probe: rendered \\(png.count) bytes")
                         }
                     }
-                    model.appearance = \(restore)
+                    canvas.palette = \(restore)
                 }
             }
         }
         """
     }
 
-    @Test func thePresetColorProbesRestoreIsSilent() {
-        #expect(Self.spans(Self.presetColorProbe()).isEmpty)
-        #expect(Self.spans(Self.presetColorProbe(restore: "kept.tinted()")).isEmpty)
+    @Test func thePaletteProbesRestoreIsSilent() {
+        #expect(Self.spans(Self.paletteProbe()).isEmpty)
+        #expect(Self.spans(Self.paletteProbe(restore: "kept.inverted()")).isEmpty)
     }
 
-    @Test func thePresetColorProbeWithoutItsReplacementIsAnUpdate() {
+    @Test func thePaletteProbeWithoutItsReplacementIsAnUpdate() {
         #expect(
-            Self.spans(Self.presetColorProbe(replaces: false, restore: "kept.tinted()")) == [
-                "model.appearance = kept.tinted()"
+            Self.spans(Self.paletteProbe(replaces: false, restore: "kept.inverted()")) == [
+                "canvas.palette = kept.inverted()"
             ]
         )
     }
@@ -239,17 +238,17 @@ struct ConcurrencyNoLostUpdateTests {
         #expect(Self.spans(source) == ["entry.retries = old + 1"])
     }
 
-    /* Presence's `WardrobePanel.swift:81`: a value read from an await, not computed from what was there. */
-    @Test func theWardrobesAwaitedPositionsAreSilent() {
+    /* A team panel's members: a value read from an await, not computed from what was there. */
+    @Test func theTeamPanelsAwaitedMembersAreSilent() {
         let source = """
-            struct WardrobePanel: View {
-                @State private var positions: [String] = []
-                @State private var isReading = true
+            struct TeamPanel: View {
+                @State private var members: [String] = []
+                @State private var isLoading = true
                 var body: some View {
-                    List(self.positions, id: \\.self) { Text($0) }
+                    List(self.members, id: \\.self) { Text($0) }
                         .task {
-                            self.positions = await Kingdom.positions()
-                            self.isReading = false
+                            self.members = await Directory.members()
+                            self.isLoading = false
                         }
                 }
             }
@@ -257,17 +256,17 @@ struct ConcurrencyNoLostUpdateTests {
         #expect(Self.spans(source).isEmpty)
     }
 
-    /* Presence's `MotionSpotlightView.swift:649`, and the same write handed the old clip: the callee's answer either way. */
-    @Test func theSpotlightsAwaitedClipIsSilent() {
+    /* A track row's waveform, and the same write handed the old waveform: the callee's answer either way. */
+    @Test func theTrackRowsAwaitedWaveformIsSilent() {
         let source = """
-            struct MotionSpotlightRow: View {
-                let skeletons: SkeletonLibrary
-                @State private var clip: SkeletonClip?
+            struct TrackRow: View {
+                let library: AudioLibrary
+                @State private var waveform: Waveform?
                 var body: some View {
-                    Image(systemName: "figure.dance")
+                    Image(systemName: "waveform")
                         .task(id: self.id) {
-                            self.clip = await self.skeletons.clip(self.id, readingFrom: self.fileUrl)
-                            self.clip = await self.skeletons.refine(self.clip)
+                            self.waveform = await self.library.waveform(self.id, readingFrom: self.fileUrl)
+                            self.waveform = await self.library.smooth(self.waveform)
                         }
                 }
             }
@@ -275,16 +274,16 @@ struct ConcurrencyNoLostUpdateTests {
         #expect(Self.spans(source).isEmpty)
     }
 
-    /* macOS's `ProviderProxy.swift:653`: a local accumulator, compound besides. */
-    @Test func theProxysCancelledCounterIsSilent() {
+    /* A shard router's drain count: a local accumulator, compound besides. */
+    @Test func theRoutersDrainedCounterIsSilent() {
         let source = """
-            actor ProviderProxy {
-                private func cancelAllInFlight() async -> Int {
-                    var cancelled = 0
-                    for entry in currentLanes() {
-                        cancelled += await entry.lane.cancelAll()
+            actor ShardRouter {
+                private func drainAll() async -> Int {
+                    var drained = 0
+                    for shard in activeShards() {
+                        drained += await shard.replica.drain()
                     }
-                    return cancelled
+                    return drained
                 }
             }
             """
