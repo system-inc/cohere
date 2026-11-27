@@ -141,7 +141,7 @@ struct ConsistencyRequireSeparatedFolderWordsTests {
     @Test(arguments: [
         ("AISTBench", ["AIST", "Bench"]),
         ("iOSTerminal", ["i", "OS", "Terminal"]),
-        ("AhraOsServices", ["Ahra", "Os", "Services"]),
+        ("MediaIoServices", ["Media", "Io", "Services"]),
         ("CohereSwiftTests", ["Cohere", "Swift", "Tests"]),
         ("GLTF2RealityKit", ["GLTF", "Reality", "Kit"]),
         ("URLSession", ["URL", "Session"]),
@@ -212,7 +212,7 @@ struct ConsistencyRequireSeparatedFolderWordsTests {
 
     /* Swift's own names: words its capitals already separate, acronyms, and a brand spelled as its owner spells it. */
     @Test(arguments: [
-        "AhraOsServices",
+        "MediaIoServices",
         "CohereSwiftTests",
         "GLTF2RealityKit",
         "AISTBench",
