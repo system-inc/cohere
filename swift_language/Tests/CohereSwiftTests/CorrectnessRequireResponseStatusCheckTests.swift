@@ -8,11 +8,11 @@ import Testing
 /*
  `correctness-require-response-status-check` both ways. The unit cases parse a source string and hand the rule
  symbols built by position, one occurrence at every token a case names, so each case says what the compiler would
- have resolved; a key `"<line>:<name>"` resolves that name on that line only. The three URLSession sites in
- ahraos-macos come first, as they stand (silent) and with their status check taken out (firing, or a miss the
- rule's comment names), then every shape the rule flags and every shape it leaves alone, the TypeScript rule's
- cases carried over where Swift has them. The end-to-end case builds a real package, so the symbols come from the
- index the build wrote.
+ have resolved; a key `"<line>:<name>"` resolves that name on that line only. Four whole sites, written the way an
+ app's client code is, come first, each with its status check (silent) and with the check taken out (firing, or a
+ miss the rule's comment names), then every shape the rule flags and every shape it leaves alone, the TypeScript
+ rule's cases carried over where Swift has them. The end-to-end case builds a real package, so the symbols come
+ from the index the build wrote.
  */
 @Suite(.serialized)
 struct CorrectnessRequireResponseStatusCheckTests {
@@ -102,33 +102,33 @@ struct CorrectnessRequireResponseStatusCheckTests {
         }
     }
 
-    // MARK: The real sites
+    // MARK: Whole sites
 
     /*
-     ahraos-macos `Sources/AhraOs/ProfileImageCache.swift:169` on 2026-10-03, `fetchImage(from:using:)`: the portrait
-     `GET`, which returns nil on a non-2xx so the caller negative-caches it. `check` is the guard on the cast and its
-     status; the unchecked version drops it and names the response `_`.
+     A thumbnail fetch in an image store: the `GET` returns nil on anything but a 2xx, so the caller remembers the
+     miss and does not ask again. `check` is the guard on the cast and its status; the unchecked version leaves it out
+     and names the response `_`.
      */
-    static func portrait(response: String, check: String) -> String {
+    static func thumbnail(response: String, check: String) -> String {
         """
         import AppKit
 
         @MainActor
-        final class ProfileImageCache {
-            private nonisolated static func fetchImage(from url: URL, using session: URLSession) async -> NSImage? {
+        final class ThumbnailStore {
+            private nonisolated static func loadThumbnail(at url: URL, session: URLSession) async -> NSImage? {
                 do {
                     let (data, \(response)) = try await session.data(from: url)
         \(check)
-                    guard let image = NSImage(data: data) else {
-                        portraitLog.error(
-                            "portrait \\(url.path, privacy: .public) decode failed bytes=\\(data.count, privacy: .public)")
+                    guard let thumbnail = NSImage(data: data) else {
+                        thumbnailLog.warning(
+                            "thumbnail \\(url.lastPathComponent, privacy: .public) is not an image, \\(data.count, privacy: .public) bytes")
                         return nil
                     }
-                    return image
+                    return thumbnail
                 }
                 catch {
-                    portraitLog.error(
-                        "portrait \\(url.path, privacy: .public) fetch failed: \\(error.localizedDescription, privacy: .public)")
+                    thumbnailLog.warning(
+                        "thumbnail \\(url.lastPathComponent, privacy: .public) did not load: \\(error.localizedDescription, privacy: .public)")
                     return nil
                 }
             }
@@ -137,36 +137,37 @@ struct CorrectnessRequireResponseStatusCheckTests {
         """
     }
 
-    static let portraitCheck = """
+    static let thumbnailCheck = """
                     guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                         return nil
                     }
         """
 
-    @Test func portraitFetchAsItStandsChecksFirst() {
+    @Test func thumbnailFetchThatChecksFirstIsSilent() {
         #expect(
             Self.findings(
-                Self.portrait(response: "response", check: Self.portraitCheck),
+                Self.thumbnail(response: "response", check: Self.thumbnailCheck),
                 resolving: Self.urlSession.merging(["data": Self.dataFrom]) { _, new in new },
             ).isEmpty
         )
     }
 
-    @Test func portraitFetchWithoutItsCheckCachesAnErrorPageAsAPortrait() {
-        /* A 404 or 500 body is handed to NSImage, and the decode-failure log reads it too, on its way to a normal return. */
-        #expect(Self.findings(Self.portrait(response: "_", check: "")) == ["body data", "body data"])
+    @Test func thumbnailFetchWithoutItsCheckTakesAnErrorPageForTheImage() {
+        /* A 404 or 500 body goes to NSImage, and the warning for a body that is no image reads it too, before a normal return. */
+        #expect(Self.findings(Self.thumbnail(response: "_", check: "")) == ["body data", "body data"])
     }
 
     /*
-     ahraos-macos `Sources/AhraOs/AhraOsHttpClient.swift:303` on 2026-10-03, the lifecycle `POST`: the body is read only
-     to describe a failure, on the branch the status check opened. `call` is the request's line.
+     An inventory client's `POST` of a stock change, sent from a `Task` with a completion that says whether it
+     landed: the body is read only to describe a failure, on the branch the status check opened. `call` is the
+     request's line.
      */
-    static func lifecyclePost(_ call: String, check: Bool) -> String {
+    static func stockUpdate(_ call: String, check: Bool) -> String {
         let checked = """
                         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                            let detail = String(decoding: data, as: UTF8.self)
+                            let reason = String(decoding: data, as: UTF8.self)
                             FileHandle.standardError.write(
-                                Data("[AhraOs] lifecycle POST \\(path) → HTTP \\(http.statusCode): \\(detail)\\n".utf8)
+                                Data("stock update to \\(path) refused with \\(http.statusCode): \\(reason)\\n".utf8)
                             )
                             completion?(false)
                             return
@@ -175,19 +176,19 @@ struct CorrectnessRequireResponseStatusCheckTests {
         return """
             import Foundation
 
-            final class AhraOsHttpClient: @unchecked Sendable {
-                private let baseUrl: URL
-                private let urlSession: URLSession
+            final class InventoryClient: @unchecked Sendable {
+                private let serviceUrl: URL
+                private let session: URLSession
 
-                func postLifecycle(_ path: String, body: [String: Any], completion: (@Sendable (Bool) -> Void)?) {
-                    let url = baseUrl.appendingPathComponent(path)
-                    let httpBody = try? JSONSerialization.data(withJSONObject: body)
+                func sendStockChange(_ path: String, change: [String: Any], completion: (@Sendable (Bool) -> Void)?) {
+                    let url = serviceUrl.appendingPathComponent(path)
+                    let payload = try? JSONSerialization.data(withJSONObject: change)
                     Task { [weak self] in
                         guard let self else { return }
                         var request = URLRequest(url: url)
                         request.httpMethod = "POST"
                         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                        request.httpBody = httpBody
+                        request.httpBody = payload
                         do {
             \(call)
             \(check ? checked : "")
@@ -195,7 +196,7 @@ struct CorrectnessRequireResponseStatusCheckTests {
                         }
                         catch {
                             FileHandle.standardError.write(
-                                Data("[AhraOs] lifecycle POST \\(path) failed: \\(error)\\n".utf8)
+                                Data("stock update to \\(path) did not send: \\(error)\\n".utf8)
                             )
                             completion?(false)
                         }
@@ -207,98 +208,95 @@ struct CorrectnessRequireResponseStatusCheckTests {
     }
 
     /* `JSONSerialization.data(withJSONObject:)` on line 9 is Foundation's, not URLSession's. */
-    static let lifecycleResolving = urlSession.merging(["9:data": jsonData]) { _, new in new }
+    static let stockUpdateResolving = urlSession.merging(["9:data": jsonData]) { _, new in new }
 
-    @Test func lifecyclePostAsItStandsReadsTheBodyOnlyBehindTheCheck() {
-        let source = Self.lifecyclePost(
-            "                let (data, response) = try await self.urlSession.data(for: request)",
+    @Test func stockUpdateReadsTheBodyOnlyBehindTheCheck() {
+        let source = Self.stockUpdate(
+            "                let (data, response) = try await self.session.data(for: request)",
             check: true,
         )
-        #expect(Self.findings(source, resolving: Self.lifecycleResolving).isEmpty)
+        #expect(Self.findings(source, resolving: Self.stockUpdateResolving).isEmpty)
     }
 
-    @Test func lifecyclePostWithoutItsCheckReportsSuccessWhateverTheStatus() {
-        let kept = Self.lifecyclePost(
-            "                let (data, response) = try await self.urlSession.data(for: request)",
+    @Test func stockUpdateWithoutItsCheckReportsSuccessWhateverTheStatus() {
+        let kept = Self.stockUpdate(
+            "                let (data, response) = try await self.session.data(for: request)",
             check: false,
         )
         #expect(
-            Self.findings(kept, resolving: Self.lifecycleResolving) == [
-                "discard try await self.urlSession.data(for: request)"
+            Self.findings(kept, resolving: Self.stockUpdateResolving) == [
+                "discard try await self.session.data(for: request)"
             ]
         )
-        let dropped = Self.lifecyclePost(
-            "                _ = try await self.urlSession.data(for: request)",
+        let dropped = Self.stockUpdate(
+            "                _ = try await self.session.data(for: request)",
             check: false,
         )
         #expect(
-            Self.findings(dropped, resolving: Self.lifecycleResolving) == [
-                "discard try await self.urlSession.data(for: request)"
+            Self.findings(dropped, resolving: Self.stockUpdateResolving) == [
+                "discard try await self.session.data(for: request)"
             ]
         )
     }
 
     /*
-     ahraos-macos `Sources/AhraOs/AhraOsHttpClient.swift:455` on 2026-10-03, `runEventStream`: the server-sent event
-     stream, checked before the byte stream is read in a child `Task` the liveness monitor can cancel. Trimmed to the
-     request, the check and the read.
+     A weather client following a server-sent alert feed: the stream is checked before its bytes are read, either in
+     a child `Task` a watchdog may cancel or in place. Cut down to the request, the check and the read.
      */
-    static func eventStream(check: Bool, readInTask: Bool) -> String {
+    static func alertFeed(check: Bool, readInTask: Bool) -> String {
         let checked = """
                             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                                httpLog.error(
-                                    "SSE \\(url.lastPathComponent, privacy: .public) HTTP \\(http.statusCode, privacy: .public)")
+                                feedLog.notice(
+                                    "alert feed \\(url.path, privacy: .public) answered \\(http.statusCode, privacy: .public)")
                                 throw URLError(.badServerResponse)
                             }
             """
         let read =
             readInTask
             ? """
-                            let readTask = Task { () -> Void in
-                                var lineBuffer = Data()
-                                for try await byte in byteStream {
-                                    if byte == 0x0A {
-                                        onPayload(String(decoding: lineBuffer, as: UTF8.self))
-                                        lineBuffer.removeAll(keepingCapacity: true)
+                            let reader = Task { () -> Void in
+                                var pending = Data()
+                                for try await byte in stream {
+                                    guard byte != 0x0A else {
+                                        onAlert(String(decoding: pending, as: UTF8.self))
+                                        pending.removeAll()
+                                        continue
                                     }
-                                    else {
-                                        lineBuffer.append(byte)
-                                    }
+                                    pending.append(byte)
                                 }
                             }
-                            try await readTask.value
+                            try await reader.value
             """
             : """
-                            var lineBuffer = Data()
-                            for try await byte in byteStream {
-                                if byte == 0x0A {
-                                    onPayload(String(decoding: lineBuffer, as: UTF8.self))
-                                    lineBuffer.removeAll(keepingCapacity: true)
+                            var pending = Data()
+                            for try await byte in stream {
+                                guard byte != 0x0A else {
+                                    onAlert(String(decoding: pending, as: UTF8.self))
+                                    pending.removeAll()
+                                    continue
                                 }
-                                else {
-                                    lineBuffer.append(byte)
-                                }
+                                pending.append(byte)
                             }
             """
         return """
             import Foundation
             import os
 
-            final class AhraOsHttpClient: @unchecked Sendable {
-                private let urlSession: URLSession
+            final class WeatherAlertsClient: @unchecked Sendable {
+                private let session: URLSession
 
-                private func runEventStream(url: URL, expectedEvent: String, onPayload: @escaping @Sendable (String) -> Void) async {
+                private func followAlerts(url: URL, onAlert: @escaping @Sendable (String) -> Void) async {
                     while !Task.isCancelled {
                         do {
                             var request = URLRequest(url: url)
                             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                             request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-                            let (byteStream, response) = try await urlSession.bytes(for: request)
+                            let (stream, response) = try await session.bytes(for: request)
             \(check ? checked : "")
             \(read)
                         }
                         catch {
-                            await Task.sleepUnlessCancelled(nanoseconds: 1_000_000_000)
+                            try? await Task.sleep(for: .seconds(2))
                         }
                     }
                 }
@@ -307,44 +305,44 @@ struct CorrectnessRequireResponseStatusCheckTests {
             """
     }
 
-    @Test func eventStreamAsItStandsChecksBeforeTheStreamIsRead() {
-        #expect(Self.findings(Self.eventStream(check: true, readInTask: true)).isEmpty)
+    @Test func alertFeedChecksBeforeTheStreamIsRead() {
+        #expect(Self.findings(Self.alertFeed(check: true, readInTask: true)).isEmpty)
     }
 
-    @Test func eventStreamWithoutItsCheckIsAKnownMissWhileATaskReadsTheStream() {
+    @Test func alertFeedWithoutItsCheckIsAKnownMissWhileATaskReadsTheStream() {
         /* The child `Task` refers to the stream, so the pair is dropped whole: the graph cannot say when the task runs. */
-        #expect(Self.findings(Self.eventStream(check: false, readInTask: true)).isEmpty)
+        #expect(Self.findings(Self.alertFeed(check: false, readInTask: true)).isEmpty)
     }
 
-    @Test func eventStreamWithoutItsCheckReadInPlaceDeliversAnErrorPageAsEvents() {
-        #expect(Self.findings(Self.eventStream(check: false, readInTask: false)) == ["body byteStream"])
-        #expect(Self.findings(Self.eventStream(check: true, readInTask: false)).isEmpty)
+    @Test func alertFeedWithoutItsCheckReadInPlaceDeliversAnErrorPageAsAlerts() {
+        #expect(Self.findings(Self.alertFeed(check: false, readInTask: false)) == ["body stream"])
+        #expect(Self.findings(Self.alertFeed(check: true, readInTask: false)).isEmpty)
     }
 
     /*
-     ahraos-macos `Sources/AhraOsServices/ProviderProxy.swift:843` on 2026-10-03: the header fetch runs in its own task
-     so the watchdog can cancel a stall, and the pair comes back through `headerFetch.value`, which the rule does not
-     follow. The status is read after the cast in any case.
+     A media relay opens its upstream stream in a task of its own, so a watchdog can cancel a stall while the headers
+     are awaited, and takes the pair back through `opening.value`, which the rule does not follow. The status is read
+     after the cast in any case.
      */
-    @Test func providerProxyHandsThePairBackThroughATask() {
+    @Test func aRelayHandsThePairBackThroughATask() {
         let source = """
             import Foundation
 
-            final class ProviderProxy {
-                func forward(session: URLSession, urlRequest: URLRequest, clientFd: Int32) async {
+            final class MediaRelay {
+                func relay(session: URLSession, upstream: URLRequest, to sink: OutputStream) async {
                     do {
-                        let headerFetch = Task { try await session.bytes(for: urlRequest) }
-                        let (byteStream, response) = try await headerFetch.value
-                        guard let httpResponse = response as? HTTPURLResponse else {
-                            byteStream.task.cancel()
+                        let opening = Task { try await session.bytes(for: upstream) }
+                        let (stream, response) = try await opening.value
+                        guard let http = response as? HTTPURLResponse else {
+                            stream.task.cancel()
                             return
                         }
-                        if httpResponse.statusCode == 429 || httpResponse.statusCode == 529 {
-                            for try await _ in byteStream {}
+                        if http.statusCode == 429 || http.statusCode == 503 {
+                            for try await _ in stream {}
                             return
                         }
-                        for try await byte in byteStream {
-                            write(clientFd, byte)
+                        for try await byte in stream {
+                            sink.write([byte], maxLength: 1)
                         }
                     }
                     catch {
