@@ -8,8 +8,8 @@ import SwiftSyntax
  repair is to write the branch that was meant, or, if both really are the same, to drop the conditional and keep one
  copy. There is no fix, because which branch was meant is the author's call.
 
- It ports `nexus/correctness-no-identical-branches`, whose first site was ahra's Kling request builder, where a
- quality flag picked `'pro'` either way. The shapes map one to one:
+ It ports `nexus/correctness-no-identical-branches`, whose first site was a request builder where a quality flag
+ picked `'pro'` either way. The shapes map one to one:
  - A ternary is a ternary. cohere-swift's tree is not operator-folded, so the rule folds its own copy with the standard
    operator table, as identical-operands does; folding moves no token, so positions are the file's. Parentheses
    around a whole branch are dropped, so `ready ? (count + 1) : count + 1` matches.
