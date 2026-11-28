@@ -211,7 +211,7 @@ func TestTheGateScriptMakesNoTemporaryFileOfBashsOwn(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	needs.Tool(test, "sandbox-exec", "the sandbox stands in for Shackler's, which denies writing /tmp")
+	sandbox := needs.Tool(test, "sandbox-exec", "the sandbox stands in for Shackler's, which denies writing /tmp")
 	// Denied: /tmp, /var/tmp and the user's temporary folder under /var/folders, which Apple's bash 3.2 also tries. The
 	// test's own directories stay writable, as an integrate job's `TMPDIR` is, and nothing wider: every t.TempDir of
 	// this test lies in one directory of its own, which may itself be under /tmp or /var/folders.
@@ -221,6 +221,14 @@ func TestTheGateScriptMakesNoTemporaryFileOfBashsOwn(test *testing.T) {
 	}
 	profile := `(version 1)(allow default)(deny file-write* (subpath "/private/tmp") (subpath "/private/var/tmp")` +
 		` (subpath "/private/var/folders"))(allow file-write* (subpath ` + strconv.Quote(temporary) + `))`
+	// A process already in a sandbox can't apply this profile: on Shackler, inside the integrate kind's own,
+	// sandbox-exec exits 71 with `sandbox_apply: Operation not permitted` (J-t6q02y9), though a profile allowing
+	// everything still applies. There the job's own sandbox is the real one this stands in for, so the test is skipped
+	// by name, and the Mac, where the profile applies, runs it.
+	if probe, probeError := exec.Command(sandbox, "-p", profile, "/usr/bin/true").CombinedOutput(); probeError != nil {
+		test.Skipf("sandbox-exec can't apply the profile here, so this runs inside a sandbox already: %v: %s",
+			probeError, strings.TrimSpace(string(probe)))
+	}
 	hold := func(tree string, bash *exec.Cmd) {
 		if changeError := os.Chmod(tree, 0o555); changeError != nil {
 			test.Fatal(changeError)
@@ -231,7 +239,7 @@ func TestTheGateScriptMakesNoTemporaryFileOfBashsOwn(test *testing.T) {
 			}
 		})
 		bash.Args = append([]string{"sandbox-exec", "-p", profile}, bash.Args...)
-		bash.Path = "/usr/bin/sandbox-exec"
+		bash.Path = sandbox
 	}
 	_, output, gateError := gateRunWith(test, hold, "GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=1")
 	if gateError != nil || strings.Contains(string(output), "cannot create temp file") {
