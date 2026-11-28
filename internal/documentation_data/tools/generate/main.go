@@ -35,7 +35,7 @@ import (
 )
 
 // capturedPackages are the tests that assert rule cases through the harness.
-const capturedPackages = "./internal/lint/..."
+const capturedPackages = "./" + capture.Root + "/..."
 
 // verbs are the subcommands with a flag set of their own.
 var verbs = []string{"rename"}

@@ -1200,6 +1200,17 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	return tested, 0
 }
 
+// replayDirectory is where the replay store keeps its passes between jobs, never in the laid tree: the integrate job's
+// kept cache, or else the runner's shared Go cache folder, which on Shackler is the one folder every integrate job
+// reads and writes in place (#ntrewm3), so a pass recorded there replays in the next job. Empty when neither is set,
+// and every step runs.
+func (job *integrateJobRun) replayDirectory() string {
+	if job.cache != "" {
+		return job.cache
+	}
+	return runnerSharedCache()
+}
+
 // runnerDeclaredCache reports whether the job's runner declared a Go cache, its layer and its program, which
 // sharedBoxCacheBlock then runs the tests on when no kept cache is named (#e94a6r4).
 func runnerDeclaredCache() bool {
@@ -1311,8 +1322,8 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		}},
 		{"docs-data", func() (int, string) {
 			say := func(line string) { job.say("%s", line) }
-			return integrateJobReplay{directory: job.cache, by: job.merge, say: say}.run("docs-data",
-				docsDataPlaceholderKey, job.tree, func() (int, string) {
+			return integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run("docs-data",
+				docsDataKey, job.tree, func() (int, string) {
 					docsCode, docsChecked := checkDocsData(job.tree,
 						func() []string { return gateEnvironment(share("the docs data check")) })
 					return docsCode, map[bool]string{true: "the docs data"}[docsChecked]
