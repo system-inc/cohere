@@ -7,8 +7,10 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"maps"
 	"os/exec"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,21 +35,39 @@ var landModuleFiles = []string{"go.mod", "go.sum", "go.work", "go.work.sum"}
 // landInputsDiffer names the first of land's inputs whose content differs between the worktree's `HEAD` and main,
 // or is empty when every one is the same.
 func landInputsDiffer(worktree string) string {
-	heads, headError := readTreeListing(worktree, "HEAD")
-	mains, mainError := readTreeListing(worktree, "main")
-	if headError != nil || mainError != nil {
-		return "the tree land is built from, which could not be read"
+	return buildInputsDiffer(worktree, "HEAD", "main", landSource, nil, "land", false)
+}
+
+// buildInputsDiffer names the first input of the binary built from start whose content differs between two
+// revisions, from and to, or is empty when every one is the same: the module and workspace files, every directory of
+// our own modules start's imports reach at either revision, and each of also, a path compared whole. Each directory
+// is compared whole, its tests and subdirectories with it, unless builtOnly, when it is compared by what a build of it
+// reads (builtInputs): a change to a test leaves the binary as it was. what names the binary in a reason the trees
+// couldn't be read for, which counts as differing, since a binary that can't be shown the same is not.
+func buildInputsDiffer(
+	worktree string,
+	from string,
+	to string,
+	start string,
+	also []string,
+	what string,
+	builtOnly bool,
+) string {
+	froms, fromError := readTreeListing(worktree, from)
+	tos, toError := readTreeListing(worktree, to)
+	if fromError != nil || toError != nil {
+		return "the tree " + what + " is built from, which could not be read"
 	}
-	for _, file := range landModuleFiles {
-		if heads.object(file) != mains.object(file) {
+	for _, file := range slices.Concat(landModuleFiles, also) {
+		if froms.object(file) != tos.object(file) {
 			return file
 		}
 	}
 	reached := map[string]bool{}
-	for _, listing := range []*treeListing{heads, mains} {
-		directories, closureError := listing.importClosure(worktree, landSource)
+	for _, listing := range []*treeListing{froms, tos} {
+		directories, closureError := listing.importClosure(worktree, start)
 		if closureError != nil {
-			return "the packages land links, which could not be read: " + closureError.Error()
+			return "the packages " + what + " links, which could not be read: " + closureError.Error()
 		}
 		for _, directory := range directories {
 			reached[directory] = true
@@ -59,11 +79,102 @@ func landInputsDiffer(worktree string) string {
 	}
 	sort.Strings(sorted)
 	for _, directory := range sorted {
-		if heads.object(directory) != mains.object(directory) {
+		if !builtOnly {
+			if froms.object(directory) != tos.object(directory) {
+				return directory
+			}
+			continue
+		}
+		fromInputs, fromError := froms.builtInputs(worktree, directory)
+		toInputs, toError := tos.builtInputs(worktree, directory)
+		if fromError != nil || toError != nil {
+			return "what a build of " + directory + " reads, which could not be read"
+		}
+		if fromInputs != toInputs {
 			return directory
 		}
 	}
 	return ""
+}
+
+// builtInputs is what a build of directory's package reads at listing's revision, as one string: each file directly
+// in it, by name and object, but its tests, and the whole of each path its Go files' `//go:embed` lines name, by the
+// object of the path's first element, so an embedded file or directory that changed is a change. Its subdirectories
+// are other packages, compared on their own when the build reaches them, or embedded, and named by an embed line.
+func (listing *treeListing) builtInputs(worktree string, directory string) (string, error) {
+	prefix := directory + "/"
+	if directory == "." || directory == "" {
+		prefix = ""
+	}
+	entries, sources := []string{}, map[string]string{}
+	for entryPath, object := range listing.objects {
+		name, inDirectory := strings.CutPrefix(entryPath, prefix)
+		if !inDirectory || name == "" || strings.Contains(name, "/") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		if listing.holdsBelow(entryPath) {
+			continue
+		}
+		entries = append(entries, name+" "+object)
+		if strings.HasSuffix(name, ".go") {
+			sources[name] = object
+		}
+	}
+	contents, readError := listing.readObjects(worktree, slices.Collect(maps.Values(sources)))
+	if readError != nil {
+		return "", readError
+	}
+	for _, object := range sources {
+		for line := range strings.SplitSeq(string(contents[object]), "\n") {
+			patterns, isEmbed := strings.CutPrefix(strings.TrimSpace(line), "//go:embed ")
+			if !isEmbed {
+				continue
+			}
+			for _, pattern := range strings.Fields(patterns) {
+				first, _, _ := strings.Cut(strings.TrimPrefix(strings.Trim(pattern, "\"`"), "all:"), "/")
+				entries = append(entries, "embed "+first+" "+listing.object(path.Join(directory, first)))
+			}
+		}
+	}
+	sort.Strings(entries)
+	return strings.Join(entries, "\n"), nil
+}
+
+// holdsBelow reports whether any path of listing lies under entryPath, which makes entryPath a directory.
+func (listing *treeListing) holdsBelow(entryPath string) bool {
+	if listing.directories == nil {
+		listing.directories = map[string]bool{}
+		for candidate := range listing.objects {
+			for parent := path.Dir(candidate); parent != "." && parent != "/" && !listing.directories[parent]; parent =
+				path.Dir(parent) {
+				listing.directories[parent] = true
+			}
+		}
+	}
+	return listing.directories[entryPath]
+}
+
+// readObjects is readObjects of objects, each read from git once for this listing and kept.
+func (listing *treeListing) readObjects(worktree string, objects []string) (map[string][]byte, error) {
+	if listing.read == nil {
+		listing.read = map[string][]byte{}
+	}
+	missing := []string{}
+	for _, object := range objects {
+		if _, kept := listing.read[object]; !kept {
+			missing = append(missing, object)
+		}
+	}
+	fresh, readError := readObjects(worktree, missing)
+	if readError != nil {
+		return nil, readError
+	}
+	maps.Copy(listing.read, fresh)
+	contents := map[string][]byte{}
+	for _, object := range objects {
+		contents[object] = listing.read[object]
+	}
+	return contents, nil
 }
 
 // treeListing is one commit's tree: every path's object, a directory's tree, a file's blob and a submodule's
@@ -71,6 +182,10 @@ func landInputsDiffer(worktree string) string {
 type treeListing struct {
 	commit  string
 	objects map[string]string
+	// directories is every path that holds another, made once when first asked (holdsBelow), and read every object
+	// this listing has read from git, by name, so a directory's files are read once however often they are asked.
+	directories map[string]bool
+	read        map[string][]byte
 }
 
 func readTreeListing(worktree string, revision string) (*treeListing, error) {
@@ -155,6 +270,17 @@ func (listing *treeListing) importClosure(worktree string, start string) ([]stri
 	if modulesError != nil {
 		return nil, modulesError
 	}
+	// Every Go file that isn't a test is read in one batch first: one `git cat-file` a directory, at two revisions,
+	// cost about 9 s on cohere's tree, nearly all of it starting processes.
+	sources := []string{}
+	for entryPath, object := range listing.objects {
+		if strings.HasSuffix(entryPath, ".go") && !strings.HasSuffix(entryPath, "_test.go") {
+			sources = append(sources, object)
+		}
+	}
+	if _, readError := listing.readObjects(worktree, sources); readError != nil {
+		return nil, readError
+	}
 	seen := map[string]bool{start: true}
 	queue := []string{start}
 	for len(queue) > 0 {
@@ -169,7 +295,7 @@ func (listing *treeListing) importClosure(worktree string, start string) ([]stri
 				objects = append(objects, object)
 			}
 		}
-		contents, readError := readObjects(worktree, objects)
+		contents, readError := listing.readObjects(worktree, objects)
 		if readError != nil {
 			return nil, readError
 		}
