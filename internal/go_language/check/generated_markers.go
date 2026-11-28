@@ -13,7 +13,7 @@ import (
 // same lines in place, in the reader's own buffer, and readGeneratedMarkers replaces the analyzer's Run as the package
 // initializes, in place as wrapRuns wraps it and for the same reason: every pass reads what it requires keyed by the
 // analyzer's own pointer, so a copy standing in for it would be read by nobody. The judgment is staticcheck's, line for
-// line (generated_markers.ScanGeneratedMarker), at the version go.mod links, v0.8.1; its result is the same type, so
+// line (generated_markers' scanner), at the version go.mod links, v0.8.1; its result is the same type, so
 // every reader of pass.ResultOf[generated.Analyzer] reads what it read before. The replacement lives here, not in
 // generated_markers, so that package's tests still hold staticcheck's own Run to compare the scanner with.
 
