@@ -1,10 +1,6 @@
 package check
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -65,9 +61,11 @@ func TestAFactListingReadsTheWholeClosure(test *testing.T) {
 // The deprecated facts analyzer is the one registered analyzer whose listing is read, one recorded question at a time
 // by the two that read its result (listingsRead): deprecated_use, the one rule, and standing_facts, which compares the
 // deprecation of each function the host's side holds and records the same Deprecated lookup for each of another
-// package's (#7v2bzvd). Every registered rule run over the fixture marks no package by a listing, and no source under
-// rules but theirs imports the deprecated facts, where it would take their result. The rules are dispatched, so every
-// one of them requires every listener's requirements, and only their source tells which reads the result.
+// package's (#7v2bzvd). Every registered rule run over the fixture marks no package by a listing. The rules are
+// dispatched, so every one of them requires every listener's requirements, and only their source tells which reads
+// the result: rules_source_repository's TestOnlyDeprecatedUseAndStandingFactsImportTheDeprecatedFacts holds that no
+// source under rules but theirs imports the deprecated facts, and lives apart so that check's tests never read the
+// rules' sources (#sqwjnbt).
 func TestOnlyTheDeprecatedFactsAreListed(test *testing.T) {
 	test.Parallel()
 
@@ -81,31 +79,5 @@ func TestOnlyTheDeprecatedFactsAreListed(test *testing.T) {
 			test.Errorf("%s's reads are never %q: a registered analyzer lists every fact, and its reads are not "+
 				"recorded", path, never)
 		}
-	}
-	var readers []string
-	walkError := filepath.WalkDir(filepath.Join(
-		"..",
-		"rules",
-	), func(path string, entry fs.DirEntry, walkError error) error {
-		if walkError != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return walkError
-		}
-		source, readError := os.ReadFile(path)
-		if readError != nil {
-			return readError
-		}
-		if strings.Contains(string(source), `"honnef.co/go/tools/analysis/facts/deprecated"`) {
-			readers = append(readers, filepath.ToSlash(path))
-		}
-		return nil
-	})
-	if walkError != nil {
-		test.Fatal(walkError)
-	}
-	want := []string{"../rules/deprecated_use/analyzer.go", "../rules/standing_facts/analyzer.go",
-		"../rules/standing_facts/pushed_facts.go"}
-	if !slices.Equal(readers, want) {
-		test.Errorf("the sources importing the deprecated facts are %v, want deprecated_use's and standing_facts', "+
-			"each recording a Deprecated lookup for every question it asks of the result: %v", readers, want)
 	}
 }
