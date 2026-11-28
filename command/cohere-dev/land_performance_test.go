@@ -784,7 +784,8 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		test.Helper()
 		bash := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds))
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(text)
-		bash.Env = slices.Concat(environment, []string{"HOME=" + home}, extra)
+		// One look at her load, never a wait for it to settle: the box running this test is loaded by the test run.
+		bash.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"}, extra)
 		output, bashError := bash.CombinedOutput()
 		measurement, problem := readPerformance(output, commit, bashError)
 		return output, measurement, problem
@@ -841,7 +842,8 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 				run.findingsSummarized, filesWalked, findings)
 		}
 	}
-	if fmt.Sprintf("%s %d", measurement.timeline.Stamps[0].Label, len(measurement.phases)) != "host.listing.end 9" ||
+	// Ten phases: mirror, lay, toolchain, modules, build, settle, and the four rows.
+	if fmt.Sprintf("%s %d", measurement.timeline.Stamps[0].Label, len(measurement.phases)) != "host.listing.end 10" ||
 		measurement.cores <= 0 || measurement.cpu == "" {
 		test.Errorf("the measurement read %d phases, cpu %q with %d cores and stamps %+v", len(measurement.phases),
 			measurement.cpu, measurement.cores, measurement.timeline.Stamps)
@@ -969,7 +971,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	same := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds),
 		mainBinary)
 	same.Dir, same.Stdin = test.TempDir(), strings.NewReader(script)
-	same.Env = slices.Concat(environment, []string{"HOME=" + home})
+	same.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"})
 	output, sameError := same.CombinedOutput()
 	isSame, platform, problem := sameBinaryAsMain(output, commit, mainBinary, sameError)
 	if !isSame || platform != "darwin/arm64" || problem != "" || len(readMaybeMissing(test, runs)) != ranBefore {
