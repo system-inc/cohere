@@ -266,23 +266,34 @@ func (listing *treeListing) modules(worktree string) (map[string]string, error) 
 // reading each package's Go files that are not tests, whatever their build tags, so the set holds every file any
 // build of land could link. A file that does not parse imports nothing; its directory is still compared whole.
 func (listing *treeListing) importClosure(worktree string, start string) ([]string, error) {
+	return listing.importClosureOf(worktree, []string{start}, false)
+}
+
+// importClosureOf is importClosure from every directory of starts, reading their tests' imports too when tests is
+// set, as a `go test` of them builds them: every directory any of them reaches, starts included.
+func (listing *treeListing) importClosureOf(worktree string, starts []string, tests bool) ([]string, error) {
 	modules, modulesError := listing.modules(worktree)
 	if modulesError != nil {
 		return nil, modulesError
 	}
-	// Every Go file that isn't a test is read in one batch first: one `git cat-file` a directory, at two revisions,
+	// Every Go file the closure reads is read in one batch first: one `git cat-file` a directory, at two revisions,
 	// cost about 9 s on cohere's tree, nearly all of it starting processes.
 	sources := []string{}
 	for entryPath, object := range listing.objects {
-		if strings.HasSuffix(entryPath, ".go") && !strings.HasSuffix(entryPath, "_test.go") {
+		if strings.HasSuffix(entryPath, ".go") && (tests || !strings.HasSuffix(entryPath, "_test.go")) {
 			sources = append(sources, object)
 		}
 	}
 	if _, readError := listing.readObjects(worktree, sources); readError != nil {
 		return nil, readError
 	}
-	seen := map[string]bool{start: true}
-	queue := []string{start}
+	seen, queue := map[string]bool{}, []string{}
+	for _, start := range starts {
+		if !seen[start] {
+			seen[start] = true
+			queue = append(queue, start)
+		}
+	}
 	for len(queue) > 0 {
 		directory := queue[0]
 		queue = queue[1:]
@@ -291,7 +302,7 @@ func (listing *treeListing) importClosure(worktree string, start string) ([]stri
 		for entryPath, object := range listing.objects {
 			name, inDirectory := strings.CutPrefix(entryPath, prefix)
 			if inDirectory && !strings.Contains(name, "/") && strings.HasSuffix(name, ".go") &&
-				!strings.HasSuffix(name, "_test.go") {
+				(tests || !strings.HasSuffix(name, "_test.go")) {
 				objects = append(objects, object)
 			}
 		}

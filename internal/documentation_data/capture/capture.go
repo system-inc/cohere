@@ -20,6 +20,11 @@ import (
 // Variable is the environment variable naming the directory records are written to.
 const Variable = "COHERE_DOCS_CAPTURE"
 
+// Root is the tree, from the module's root, whose tests assert rule cases through the harness, and so the tests the
+// generator reruns to recapture the examples: every package under it. Its one home, since the generator runs it and
+// cohere-dev's replay key reads it, and a copy of it in either went stale when the tree moved (#0g9pbgt).
+const Root = "internal/lint"
+
 // The outcomes a record can carry: the assertion that passed.
 const (
 	OutcomeFindings = "Findings"
