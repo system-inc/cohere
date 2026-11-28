@@ -270,8 +270,14 @@ fi
 # The packages of the shard table among the arguments run apart from the rest, each in shards (sharedBoxShards).
 ` + boxShardTableLine + `
 # tabled says whether a package is a row of the shard table, its import path the row's first word.
+#
+# The script never uses a here-string or a here-document, only process substitution
+# (TestTheGateScriptMakesNoTemporaryFileOfBashsOwn): the bash 3.2 a gate Mac runs makes a here-string's temporary file
+# in /tmp, /var/tmp or else the current directory, never in TMPDIR, so in Shackler's sandbox, which denies /tmp, each
+# one was made and removed in the laid tree's root, moving its time (#d49qcjg), and under the tests' read-only hold
+# the script failed there (J-me06cyr).
 tabled() {
-  while read -r tablePath tableRest; do [ "$tablePath" != "$1" ] || return 0; done <<< "$shardTable"
+  while read -r tablePath tableRest; do [ "$tablePath" != "$1" ] || return 0; done < <(printf '%s\n' "$shardTable")
   return 1
 }
 anyTabled=""; others=""
@@ -331,10 +337,10 @@ while read -r sharded shardsAsked shardPins; do
   ) < /dev/null > "$beside/sharded-$shardJob" 2>&1 &
   besideJob "$!"
   shardJobs="$shardJobs $shardJob:$sharded"
-done <<< "$shardTable"
+done < <(printf '%s\n' "$shardTable")
 if [ -n "$races" ]; then
   # Split on commas alone, never on a run's characters, and each run quoted, so nothing of it globs.
-  IFS=, read -r -a raceTokens <<< "$races"
+  IFS=, read -r -a raceTokens < <(printf '%s\n' "$races")
   plainRaces=""
   for race in "${raceTokens[@]}"; do
     case "$race" in *` + raceRunSeparator + `*) ;; *) plainRaces="$plainRaces $race" ;; esac

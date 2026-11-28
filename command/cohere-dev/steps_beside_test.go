@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,15 @@ func TestAStepBesideOthersIsListedAndNotAddedToTheWall(test *testing.T) {
 // run says what it tested, with the race tokens of TestTheGatesTestRunsRunBesideEachOther and the environment given.
 func gateRun(test *testing.T, environment ...string) (string, []byte, error) {
 	test.Helper()
+	return gateRunWith(test, nil, environment...)
+}
+
+// gateRunWith is gateRun with hold, when it isn't nil, handed the tree and the bash command before the run, to change
+// how the script runs: in a read-only tree, say, or inside a sandbox.
+func gateRunWith(test *testing.T, hold func(tree string, bash *exec.Cmd), environment ...string) (string, []byte,
+	error,
+) {
+	test.Helper()
 	goroot := filepath.Join(test.TempDir(), "go")
 	writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
 	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
@@ -185,8 +195,54 @@ func gateRun(test *testing.T, environment ...string) (string, []byte, error) {
 	gate.Dir = tree
 	gate.Env = append(append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
 		"TMPDIR="+test.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"), environment...)
+	if hold != nil {
+		hold(tree, gate)
+	}
 	output, gateError := gate.CombinedOutput()
 	return strings.TrimSpace(string(head)), output, gateError
+}
+
+// The gate script makes no temporary file of bash's own (#d49qcjg): it runs to its verdict in a tree held read-only,
+// as the integrate job's tests run (holdTreeStill), inside a sandbox that denies writing /tmp and /var/tmp, as
+// Shackler's does. The bash 3.2 a gate Mac runs makes a here-string's temporary file in /tmp, /var/tmp or else the
+// current directory, never in `TMPDIR`, so a here-string in the script failed there (J-me06cyr), and before the hold
+// made and removed its file in the tree's root, moving the root's time on every landing.
+func TestTheGateScriptMakesNoTemporaryFileOfBashsOwn(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	needs.Tool(test, "sandbox-exec", "the sandbox stands in for Shackler's, which denies writing /tmp")
+	// Denied: /tmp, /var/tmp and the user's temporary folder under /var/folders, which Apple's bash 3.2 also tries. The
+	// test's own directories stay writable, as an integrate job's `TMPDIR` is, and nothing wider: every t.TempDir of
+	// this test lies in one directory of its own, which may itself be under /tmp or /var/folders.
+	temporary, resolveError := filepath.EvalSymlinks(filepath.Dir(test.TempDir()))
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	profile := `(version 1)(allow default)(deny file-write* (subpath "/private/tmp") (subpath "/private/var/tmp")` +
+		` (subpath "/private/var/folders"))(allow file-write* (subpath ` + strconv.Quote(temporary) + `))`
+	hold := func(tree string, bash *exec.Cmd) {
+		if changeError := os.Chmod(tree, 0o555); changeError != nil {
+			test.Fatal(changeError)
+		}
+		test.Cleanup(func() {
+			if changeError := os.Chmod(tree, 0o755); changeError != nil {
+				test.Error(changeError)
+			}
+		})
+		bash.Args = append([]string{"sandbox-exec", "-p", profile}, bash.Args...)
+		bash.Path = "/usr/bin/sandbox-exec"
+	}
+	_, output, gateError := gateRunWith(test, hold, "GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=1")
+	if gateError != nil || strings.Contains(string(output), "cannot create temp file") {
+		test.Errorf("the gate in a read-only tree, /tmp denied, didn't reach its verdict (%v):\n%s", gateError, output)
+	}
+	for _, script := range []string{sharedBoxGate, macBoxScript, sharedBoxShards} {
+		if strings.Contains(script, "<<") {
+			test.Errorf("a gate script holds a here-string or a here-document, which bash 3.2 makes in the current " +
+				"directory when /tmp is denied")
+		}
+	}
 }
 
 // A job that ends before it says how it ended, its end file never written, fails the run in words, for a module job as
