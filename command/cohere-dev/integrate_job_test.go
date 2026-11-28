@@ -137,9 +137,14 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	cohere := filepath.Join(stand, "cohere")
 	fixture.cohereArguments = filepath.Join(stand, "cohere-arguments")
 	fixture.cohereSwiftResolved = filepath.Join(stand, "cohere-swift-resolved")
+	// With INTEGRATE_JOB_COHERE_KEEPS set, cohere also adds its value as a line of `.cache/cohere/kept` at the tree's
+	// root, as a real run leaves its cache there, so a test can read what a self-check kept for the next.
 	if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+
 		shellQuoted(fixture.cohereArguments)+"\nprintf '%s' \"${"+release.SwiftResolvedVariable+":-}\" > "+
-		shellQuoted(fixture.cohereSwiftResolved)+"\necho '"+performanceCleanSummary+"'\n"), 0o755); writeError != nil {
+		shellQuoted(fixture.cohereSwiftResolved)+"\n"+
+		"[ -z \"${INTEGRATE_JOB_COHERE_KEEPS:-}\" ] || { mkdir -p .cache/cohere && "+
+		"echo \"$INTEGRATE_JOB_COHERE_KEEPS\" >> .cache/cohere/kept; }\n"+
+		"echo '"+performanceCleanSummary+"'\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	testGit, lookError := exec.LookPath("git")
@@ -155,9 +160,10 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		shellQuoted(fixture.gitCalls)+"\nexec "+shellQuoted(testGit)+" \"$@\"\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	// A laid Swift set the test itself runs under, as in an integrate job, is never the fixture's: each test names its
-	// own.
-	fixture.environment = append(release.WithoutVariable(fixture.environment, release.SwiftResolvedVariable),
+	// A laid Swift set or a kept cohere cache the test itself runs under, as in an integrate job, is never the
+	// fixture's: each test names its own.
+	fixture.environment = append(release.WithoutVariable(release.WithoutVariable(fixture.environment,
+		release.SwiftResolvedVariable), runnerCohereCacheVariable),
 		"HOME="+fixture.home, integrateJobShellVariable+"="+shell,
 		"INTEGRATE_JOB_REPLIES="+fixture.replies, "INTEGRATE_JOB_PLATFORM="+runtime.GOOS+"/"+runtime.GOARCH,
 		gateCohereVariable+"="+cohere, integrateJobHistoryVariable+"="+fixture.history,
