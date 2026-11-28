@@ -159,6 +159,33 @@ found=$(cd "$goroot" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha
 [ "$found" = "$digest" ] || refuse "the Go toolchain at $goroot digests to $found, not the pinned $digest"
 `
 
+// boxDroppedMarker opens the line a box's run prints of the runner's variables it took out of the tests' environment
+// (sharedBoxRunnerVariablesBlock), their names after it.
+const boxDroppedMarker = "cohere-dev-gate: dropped "
+
+// sharedBoxTestsRunnerVariables are the runner's variables a test reads, which its environment keeps: the Swift
+// engine's shared folder and layer, read by the release's dispatch when a test resolves cohere-swift
+// (internal/release/dispatch's SwiftEngineSharedVariable and SwiftEngineLayerVariable, which
+// TestTheTestsSeeNoRunnerVariableThatMovesEveryJob holds these to).
+const sharedBoxTestsRunnerVariables = "LOOM_CACHE_SWIFT_SHARED LOOM_CACHE_SWIFT_LAYER"
+
+// sharedBoxRunnerVariablesBlock takes every other variable of Loom's runner, `LOOM_` and the rest of its name, out of
+// the environment the tests start in, and says which it took. The runner sets some to what moves every
+// job, the Go cache's size before and after its trim and the commit the job runs at, and Go keys a test that starts a
+// process with its own environment on every variable that process reads: J-95mbxe4 reran internal/go_language/load and
+// eight more on `LOOM_CACHE_GO_BYTES`, `LOOM_CACHE_GO_BYTES_BEFORE` and `LOOM_JOB_COMMIT` alone (#d49qcjg). The rest
+// are read by cohere-dev and this script before the tests start, never by a test.
+const sharedBoxRunnerVariablesBlock = `dropped=""
+for name in $(compgen -e | LC_ALL=C sort); do
+  case "$name" in
+  LOOM_*) case " ` + sharedBoxTestsRunnerVariables + ` " in *" $name "*) continue ;; esac ;;
+  *) continue ;;
+  esac
+  unset "$name"; dropped="$dropped $name"
+done
+[ -z "$dropped" ] || echo "` + boxDroppedMarker + `${dropped# }"
+`
+
 // boxSeriesMarker opens the line a box's run prints when it runs its test jobs one after another rather than beside
 // each other (#df7s7ej), the reason after it.
 const boxSeriesMarker = "cohere-dev-gate: series "
@@ -257,7 +284,8 @@ step toolchain
 downloaded=$(go mod download 2>&1) || refuse "go mod download failed: $(echo "$downloaded" | tail -n 1)"
 verified=$(go mod verify 2>&1) || refuse "go mod verify failed: $(echo "$verified" | tail -n 1)"
 step modules
-# In an integrate job, the environment the tests start with, a line a variable (boxEnvironmentMarker).
+` + sharedBoxRunnerVariablesBlock + `# In an integrate job, the environment the tests start with, a line a variable
+# (boxEnvironmentMarker).
 if [ -n "${integrateJob:-}" ]; then
   for name in $(compgen -e | LC_ALL=C sort); do
     case "$name" in

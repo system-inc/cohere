@@ -26,6 +26,7 @@ case "$1" in
 env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
 mod) [ "$2" = verify ] && echo "all modules verified"; exit 0 ;;
 test)
+  [ -z "${GATE_ENVIRONMENT:-}" ] || env > "$GATE_ENVIRONMENT"
   # A job whose end is planted unwritable, a directory in the end file's place, ends before it says how it ended.
   case " $* " in
   *" -race -run "*) ;;
