@@ -376,6 +376,19 @@ func runFakeGoChild(test *testing.T, body string) (string, int, error) {
 	return out.String(), exitCode, runError
 }
 
+// printedRecords is a runFakeGoChild body that prints records: they are written to a file of the test's own and the
+// child cats it. Never a here-document: Apple's /bin/sh, bash 3.2, writes each one to a temporary file in /var/tmp or
+// /tmp, which a land box with those denied refuses, so the child dies before its first record (#d49qcjg). A path
+// test.TempDir makes holds no single quote.
+func printedRecords(test *testing.T, records string) string {
+	test.Helper()
+	path := filepath.Join(test.TempDir(), "records.jsonl")
+	if writeError := os.WriteFile(path, []byte(records+"\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	return "cat '" + path + "'"
+}
+
 // Not parallel: its subtests drive check runs through contractRun, whose record acceptors set the
 // package-level activeSummary.
 func TestAGoChildThatDoesNotFinishChecksNothing(test *testing.T) {
@@ -522,15 +535,11 @@ func TestAGoRunThatExcludedEveryFileFails(test *testing.T) {
 			`{"kind":"summary","findings":0,"complete":true,"exitCode":0}`,
 		}, "\n")
 	}
-	printed := func(records string) string {
-		return "cat <<'RECORDS'\n" + records + "\nRECORDS"
-	}
-
 	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
 	test.Run("every file ignored by git", func(test *testing.T) {
 		// A process runs once, so nothing resets the summary between two runs in one test binary.
 		activeSummary = runSummary{}
-		out, exitCode, runError := runFakeGoChild(test, printed(stream(0,
+		out, exitCode, runError := runFakeGoChild(test, printedRecords(test, stream(0,
 			`{"file":"/project/value.go","reason":"ignored by git","source":".gitignore:1"}`)))
 		if runError != nil || exitCode != 1 {
 			test.Fatalf("a run that checked nothing exited %d, err %v, want 1\n%s", exitCode, runError, out)
@@ -549,7 +558,7 @@ func TestAGoRunThatExcludedEveryFileFails(test *testing.T) {
 	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
 	test.Run("the control: the file in scope", func(test *testing.T) {
 		activeSummary = runSummary{}
-		out, exitCode, runError := runFakeGoChild(test, printed(stream(1, "")))
+		out, exitCode, runError := runFakeGoChild(test, printedRecords(test, stream(1, "")))
 		if runError != nil || exitCode != 0 || len(activeSummary.Gaps.Excluded) != 0 {
 			test.Fatalf("a run with its file in scope exited %d, err %v, reasons %+v, want 0 and none\n%s",
 				exitCode, runError, activeSummary.Gaps.Excluded, out)
