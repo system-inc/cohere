@@ -3,10 +3,13 @@
 package main
 
 import (
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/documentation_data/capture"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
@@ -39,6 +42,8 @@ func TestTheDocsDataCheckReplaysWhenNothingItReadsChanged(test *testing.T) {
 			writeFixtureFile(test, filepath.Join(worktree, "internal", "documentation_data", "tools", "generate",
 				"main.go"), "package main\n\nfunc main() {}\n")
 			writeFixtureFile(test, filepath.Join(worktree, "CHANGELOG.md"), "# Changes\n")
+			writeFixtureFile(test, filepath.Join(worktree, filepath.FromSlash(capture.Root), "rule", "rule_test.go"),
+				"package rule\n\nimport \"testing\"\n\nfunc TestRule(test *testing.T) {}\n")
 			fixture.git(worktree, "add", ".")
 			fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the docs data's generator and change log"))
 			if first := fixture.integrateJob(fixture.merged(), kept...); first.exit != 0 {
@@ -62,5 +67,43 @@ func TestTheDocsDataCheckReplaysWhenNothingItReadsChanged(test *testing.T) {
 					second.errors)
 			}
 		})
+	}
+}
+
+// A tree that holds no Go package under the root the docs data recaptures from gets no key, so the check runs: its
+// examples come from those tests, and a key that tested nothing replayed a pass over every change to them once the
+// tree moved (the Go Square's must on #0g9pbgt). The same tree with a package there is keyed.
+func TestTheDocsDataKeyRefusesATreeWithNothingToRecapture(test *testing.T) {
+	test.Parallel()
+	tree := test.TempDir()
+	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
+		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
+	commit := func(message string) {
+		test.Helper()
+		for _, arguments := range [][]string{{"add", "."}, {"commit", "-q", "-m", message}} {
+			git := exec.Command("git", arguments...)
+			git.Dir, git.Env = tree, environment
+			if output, gitError := git.CombinedOutput(); gitError != nil {
+				test.Fatalf("git %v: %v\n%s", arguments, gitError, output)
+			}
+		}
+	}
+	initialize := exec.Command("git", "init", "-q", "-b", "main", tree)
+	initialize.Env = environment
+	if output, initializeError := initialize.CombinedOutput(); initializeError != nil {
+		test.Fatalf("git init: %v\n%s", initializeError, output)
+	}
+	writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
+	writeFixtureFile(test, filepath.Join(tree, "moved", "rule", "rule_test.go"), "package rule\n")
+	commit("the rules' tests somewhere else")
+	if key, _, keyError := docsDataKey(tree); keyError == nil || !strings.Contains(keyError.Error(), capture.Root) {
+		test.Errorf("a tree with nothing under %s keyed %q (%v), want a refusal naming it", capture.Root, key, keyError)
+	}
+	writeFixtureFile(test, filepath.Join(tree, filepath.FromSlash(capture.Root), "rule", "rule_test.go"),
+		"package rule\n")
+	commit("the rules' tests where the docs data recaptures them")
+	if key, _, keyError := docsDataKey(tree); keyError != nil || key == "" {
+		test.Errorf("a tree with a package under %s keyed %q (%v), want a key", capture.Root, key, keyError)
 	}
 }
