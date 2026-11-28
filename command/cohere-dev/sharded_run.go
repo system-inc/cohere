@@ -93,14 +93,15 @@ else
   shardNames=()
   shard=0
   for pin in $shardPins; do shardNames[shard]="$pin"; shard=$((shard + 1)); done
-  # The rest dealt round-robin in the listing's order, read a line at a time so no name is ever globbed.
+  # The rest dealt round-robin in the listing's order, read a line at a time so no name is ever globbed, from a process
+  # substitution, never a here-string, whose file bash 3.2 makes in the current directory when /tmp is denied (#d49qcjg).
   index=0
   while read -r name; do
     case " $shardPins " in *" $name "*) continue ;; esac
     shard=$((pinCount + index % restShards))
     shardNames[shard]="${shardNames[shard]:-}${shardNames[shard]:+ }$name"
     index=$((index + 1))
-  done <<< "$listed"
+  done < <(printf '%s\n' "$listed")
   shards=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-shards.XXXXXX")
   shardProcesses=""
   shard=0
