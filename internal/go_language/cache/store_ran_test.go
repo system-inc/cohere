@@ -3,6 +3,7 @@ package cache
 import (
 	"os"
 	"testing"
+	"time"
 )
 
 // A ran marker is kept once and outlives the packs (#s8e6z0n): it is missing until marked, there after, written only
@@ -30,6 +31,18 @@ func TestARanMarkerOutlivesTheSweepOfThePacks(test *testing.T) {
 	if again, againError := os.Stat(store.ranPath(samplePackPlace)); againError != nil ||
 		!again.ModTime().Equal(marked.ModTime()) || !os.SameFile(again, marked) {
 		test.Errorf("a second mark wrote the marker again: %v", againError)
+	}
+	// Two newer executables' packs beside the sample's, an hour older, so a sweep that keeps the most recently used few
+	// other identities (#frh9sp4) removes the sample's, as one that keeps none does.
+	for _, newer := range []string{"a newer executable", "another newer executable"} {
+		place := PackPlace{Identity: PackIdentity(newer), Name: PackName([]string{newer})}
+		if writeError := store.WritePack(place, nil, nil); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	aged := time.Now().Add(-time.Hour)
+	if timesError := os.Chtimes(store.packPath(samplePackPlace), aged, aged); timesError != nil {
+		test.Fatal(timesError)
 	}
 	store.RemoveOtherIdentitiesPacks(PackIdentity("another executable"))
 	if store.HasPack(samplePackPlace) || !store.HasRun(samplePackPlace) {
