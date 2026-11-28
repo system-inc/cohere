@@ -76,8 +76,8 @@ func TestAPlainCohereAtALinkedRootChecksWhatItsRealPathDoes(test *testing.T) {
 // Not parallel: it drives check runs through contractRun, whose record acceptors set the package-level activeSummary.
 func TestACensusThatMissedTheLoadIsNeverComplete(test *testing.T) {
 	restorePackageStateAfter(test)
-	stream := func(complete bool, exitCode int) string {
-		return "cat <<'RECORDS'\n" + strings.Join([]string{
+	stream := func(test *testing.T, complete bool, exitCode int) string {
+		return printedRecords(test, strings.Join([]string{
 			`{"kind":"provenance","contract":4,"program":"cohere-go","version":"0.1.0","commit":"dev",` +
 				`"sourceTreeModified":false,"toolchain":"go1.27.0 darwin/arm64"}`,
 			`{"kind":"project","root":"/project","package":"example.com/project","elapsedMilliseconds":1,` +
@@ -97,7 +97,7 @@ func TestACensusThatMissedTheLoadIsNeverComplete(test *testing.T) {
 			`{"kind":"phase","name":"unused","outcome":"skipped","elapsedMilliseconds":0,"detail":"not requested"}`,
 			`{"kind":"summary","findings":0,"complete":` + map[bool]string{true: "true", false: "false"}[complete] +
 				`,"exitCode":` + map[int]string{0: "0", 1: "1"}[exitCode] + `}`,
-		}, "\n") + "\nRECORDS\nexit " + map[int]string{0: "0", 1: "1"}[exitCode]
+		}, "\n")) + "\nexit " + map[int]string{0: "0", 1: "1"}[exitCode]
 	}
 	missed := "its load reached 2 files in the module that its census never counted, /project/a/a.go in " +
 		"example.com/project/a first"
@@ -105,7 +105,7 @@ func TestACensusThatMissedTheLoadIsNeverComplete(test *testing.T) {
 	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
 	test.Run("an incomplete run names the census", func(test *testing.T) {
 		activeSummary = runSummary{}
-		out, exitCode, runError := runFakeGoChild(test, stream(false, 1))
+		out, exitCode, runError := runFakeGoChild(test, stream(test, false, 1))
 		if runError != nil || exitCode != 1 {
 			test.Fatalf("exit %d, err %v, want 1 and no refusal\n%s", exitCode, runError, out)
 		}
@@ -126,7 +126,7 @@ func TestACensusThatMissedTheLoadIsNeverComplete(test *testing.T) {
 	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
 	test.Run("a run that calls itself complete is refused", func(test *testing.T) {
 		activeSummary = runSummary{}
-		out, exitCode, runError := runFakeGoChild(test, stream(true, 0))
+		out, exitCode, runError := runFakeGoChild(test, stream(test, true, 0))
 		if runError == nil || !strings.Contains(runError.Error(), "calls the run complete, and "+missed) {
 			test.Fatalf("exit %d, err %v, want the stream refused for calling itself complete\n%s", exitCode,
 				runError, out)
