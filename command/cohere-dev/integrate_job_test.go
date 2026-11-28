@@ -1483,7 +1483,8 @@ func TestAnIntegrateJobsTestsRunInTheTreeItLaid(test *testing.T) {
 			home := test.TempDir()
 			bash := exec.Command("bash", "-s", "--", row.commit, row.pin, "", "./...")
 			bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(script)
-			bash.Env = append(environment, "HOME="+home)
+			// Clipped, so each parallel row appends into an array of its own rather than the spare capacity they share.
+			bash.Env = append(slices.Clip(environment), "HOME="+home)
 			output, bashError := bash.CombinedOutput()
 			if bashError == nil || !strings.Contains(string(output), sharedBoxRefusedMarker+row.want) {
 				test.Errorf("the script didn't say %q (%v):\n%s", row.want, bashError, output)
