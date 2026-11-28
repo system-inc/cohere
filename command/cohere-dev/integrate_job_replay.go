@@ -1,10 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
@@ -13,13 +17,67 @@ import (
 // The integrate job's replay store (#etpnnw1): a check whose inputs are a passed run's needn't run again, so an
 // integrate job that keeps a directory (integrateJobCacheVariable) records each pass under the key its inputs read as,
 // and a later job whose key matches replays it. Keys are another hand's work, an inputKey for each step (docsDataKey,
-// swiftTestsKey), so the store takes a key function of that shape, and the docs data check is wired to a placeholder
-// that never keys it.
+// swiftTestsKey), so the store takes a key function of that shape.
 
-// docsDataPlaceholderKey keys the docs data check for the replay store until docsDataKey, being written beside this
-// as an inputKey, is integrated and takes its place: it gives no key, so the check always runs and nothing is recorded.
-func docsDataPlaceholderKey(string) (string, []string, error) {
-	return "", nil, nil
+// docsDataCapturedRoot is the tree the docs data's -check recaptures its examples from, `go test` of every package in
+// it (the generator's capturedPackages).
+const docsDataCapturedRoot = "internal/lint"
+
+// docsDataFiles are the paths the documentation data reads by path rather than by import (internal/documentation_data,
+// its sources.go and rules.go), each compared whole: what it writes, and checks against, the change log, the Swift
+// engine's rules and verdicts, the benchmark results, the rule names, and the TypeScript pin its packages build on.
+var docsDataFiles = []string{"documentation", "CHANGELOG.md", "swift_language", "bench/results", "internal/rule_names",
+	"TypeScript"}
+
+// docsDataKey keys the docs data check (checkDocsData) for the replay store by everything its -check reads, from the
+// tree's `HEAD` in git alone (#0g9pbgt): a change that touches none of it replays the check, which took 31 s on
+// Shackler for a change to tests outside it (J-ttynkm3). The check builds the generator and command/cohere, whose help
+// it reads, and runs `go test` of internal/lint/..., whose cases it recaptures; so its inputs are every directory those
+// reach, tests and testdata included, compared whole, and the files the documentation data reads by path. Each input
+// is a line, its path and its object, and the key their sha256. A key that moves when it needn't costs a run of the
+// check, never a stale pass, and a tree that can't be read gives no key, so the check runs.
+func docsDataKey(root string) (string, []string, error) {
+	listing, listError := readTreeListing(root, "HEAD")
+	if listError != nil {
+		return "", nil, listError
+	}
+	// What it builds and runs, the generator and the command whose help it reads, by what a build of each reads, so a
+	// test of the command is no input; what it tests, every package of internal/lint, whole, since their tests and
+	// testdata are what the examples are recaptured from.
+	built, builtError := listing.importClosureOf(root, []string{strings.TrimPrefix(docsDataGenerator, "./"),
+		measuredSource}, false)
+	if builtError != nil {
+		return "", nil, builtError
+	}
+	captured := []string{}
+	for entryPath := range listing.objects {
+		directory := path.Dir(entryPath)
+		if strings.HasSuffix(entryPath, ".go") &&
+			(directory == docsDataCapturedRoot || strings.HasPrefix(directory, docsDataCapturedRoot+"/")) {
+			captured = append(captured, directory)
+		}
+	}
+	tested, testedError := listing.importClosureOf(root, captured, true)
+	if testedError != nil {
+		return "", nil, testedError
+	}
+	inputs := []string{}
+	// A path the tree doesn't hold is an input as it is, with no object: one that appears later moves the key.
+	for _, input := range slices.Concat(landModuleFiles, docsDataFiles, tested) {
+		inputs = append(inputs, input+" "+listing.object(input))
+	}
+	for _, directory := range built {
+		reads, readsError := listing.builtInputs(root, directory)
+		if readsError != nil {
+			return "", nil, readsError
+		}
+		hash := sha256.Sum256([]byte(reads))
+		inputs = append(inputs, directory+" built "+hex.EncodeToString(hash[:]))
+	}
+	slices.Sort(inputs)
+	inputs = slices.Compact(inputs)
+	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
+	return hex.EncodeToString(hash[:]), inputs, nil
 }
 
 // integrateJobReplay is the integrate job's store of steps that passed, `<directory>/steps/<step>/<key>`, each written
