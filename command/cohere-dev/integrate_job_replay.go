@@ -12,16 +12,13 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/documentation_data/capture"
 )
 
 // The integrate job's replay store (#etpnnw1): a check whose inputs are a passed run's needn't run again, so an
 // integrate job that keeps a directory (integrateJobCacheVariable) records each pass under the key its inputs read as,
 // and a later job whose key matches replays it. Keys are another hand's work, an inputKey for each step (docsDataKey,
 // swiftTestsKey), so the store takes a key function of that shape.
-
-// docsDataCapturedRoot is the tree the docs data's -check recaptures its examples from, `go test` of every package in
-// it (the generator's capturedPackages).
-const docsDataCapturedRoot = "internal/lint"
 
 // docsDataFiles are the paths the documentation data reads by path rather than by import (internal/documentation_data,
 // its sources.go and rules.go), each compared whole: what it writes, and checks against, the change log, the Swift
@@ -53,9 +50,13 @@ func docsDataKey(root string) (string, []string, error) {
 	for entryPath := range listing.objects {
 		directory := path.Dir(entryPath)
 		if strings.HasSuffix(entryPath, ".go") &&
-			(directory == docsDataCapturedRoot || strings.HasPrefix(directory, docsDataCapturedRoot+"/")) {
+			(directory == capture.Root || strings.HasPrefix(directory, capture.Root+"/")) {
 			captured = append(captured, directory)
 		}
+	}
+	// A check that tests nothing is never a pass to replay: the tree it recaptures from moved, or isn't this one.
+	if len(captured) == 0 {
+		return "", nil, fmt.Errorf("the docs data recaptures from %s, which holds no Go package here", capture.Root)
 	}
 	tested, testedError := listing.importClosureOf(root, captured, true)
 	if testedError != nil {
