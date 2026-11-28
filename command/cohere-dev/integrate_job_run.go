@@ -1162,6 +1162,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		job.say("test environment %s", line)
 	}
 	job.sayPackages(output)
+	job.sayWhy(output, listing.packages, moved, testEnvironment(output), gateEnvironment(share("the test binaries")))
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, races)
 	for _, step := range verdict.steps {
 		job.say("step box %s", step)

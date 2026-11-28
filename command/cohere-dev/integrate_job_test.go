@@ -122,7 +122,10 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	// the docs data check, failing it when asked.
 	goStandIn := "#!/bin/sh\necho \"$* | proxy ${GOPROXY:-} | sum database ${GOSUMDB:-}\" >> '" + fixture.goCalls +
 		"'\n" +
-		"if [ \"$1\" = run ]; then [ -z \"$INTEGRATE_JOB_DOCS_FAILS\" ] || exit 1; exit 0; fi\n" + macBoxGoList
+		"if [ \"$1\" = run ]; then [ -z \"$INTEGRATE_JOB_DOCS_FAILS\" ] || exit 1; exit 0; fi\n" +
+		// A listing of the test binaries (testBinaries) answers from the replies' `binaries`, as go list -export would.
+		"case \" $* \" in *\" -export \"*) cat \"$INTEGRATE_JOB_REPLIES/binaries\" 2>/dev/null; exit 0 ;; esac\n" +
+		macBoxGoList
 	if writeError := executable_testing.WriteFile(filepath.Join(filepath.Dir(fixture.log), "go"), []byte(goStandIn),
 		0o755); writeError != nil {
 		test.Fatal(writeError)
