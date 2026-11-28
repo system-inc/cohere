@@ -44,8 +44,9 @@ import (
 //     those can differ by build while the lookup's candidates do not.
 //
 // A lookup only these rules ask is judged so, so a fourth rule that records one must be read first
-// (TestOnlyTheRulesReadForOneBitRecordMethodOrInterfaceLookups). The judgment is methodLookupHolds, over what the
-// verdict holds of a lookup (methodJudgment), read from the reads of this run (methodJudgmentOf).
+// (rules_source_repository's TestOnlyTheRulesReadForOneBitRecordMethodOrInterfaceLookups). The judgment is
+// methodLookupHolds, over what the verdict holds of a lookup (methodJudgment), read from the reads of this run
+// (methodJudgmentOf).
 
 // methodJudgment is what methodLookupHolds reads of a Method or Interface lookup, from the reads of this run: its query
 // and name, whether the host's rule found an answer, the subject's method shape, whether its receiver is an interface

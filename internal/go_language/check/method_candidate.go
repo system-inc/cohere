@@ -205,11 +205,11 @@ func concreteSubject(subject types.Object) bool {
 // rule could let fix the name of the lookup's subject: the interfaces alone when subjectConcrete (concreteSubject),
 // every one for any other subject. No rule lets a concrete type's method fix a concrete subject's, of any name:
 // abbreviated lets a concrete type's method fix an interface method's name alone, no-any pairs a concrete method of
-// ours with an interface's alone (#9bm8bdt), and initialism indexes interfaces alone (methodLookupRules). So a
-// concrete type name is no candidate on either side of the one-bit judgment (methodLookupHolds), and a build that
-// gains one, as an extra build checking a standard package from source gains the unexported types the host's export
-// data left out, holds (#swv3jbw, #njze5c0). The closure judgment counts every type name, unnarrowed, since it is kept
-// where that bit can flip with nothing the rules read changing (lookupHolds).
+// ours with an interface's alone (#9bm8bdt), and initialism indexes interfaces alone (rules_source_repository's
+// methodLookupRules). So a concrete type name is no candidate on either side of the one-bit judgment
+// (methodLookupHolds), and a build that gains one, as an extra build checking a standard package from source gains the
+// unexported types the host's export data left out, holds (#swv3jbw, #njze5c0). The closure judgment counts every type
+// name, unnarrowed, since it is kept where that bit can flip with nothing the rules read changing (lookupHolds).
 func countedCandidates(typeNames []*types.TypeName, subjectConcrete bool) []*types.TypeName {
 	counted := make([]*types.TypeName, 0, len(typeNames))
 	for _, typeName := range typeNames {

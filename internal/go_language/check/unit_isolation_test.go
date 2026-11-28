@@ -717,8 +717,15 @@ func TestEveryIsolatedRuleFindsTheSameInTheUnitsAVariantKeeps(test *testing.T) {
 	if rootError != nil {
 		test.Fatal(rootError)
 	}
-	fixtures, selectError := selectedFixtures(isolationFixtures(test, filepath.Join("..", "rules")),
-		os.Getenv(unitIsolationVariable), os.Getenv(unitIsolationRulesVariable), moduleRoot)
+	setting := os.Getenv(unitIsolationVariable)
+	candidates := []isolationFixture{gopathFixture(test, "unit_isolation", filepath.Join("testdata", "unit_isolation"))}
+	// The rules' fixtures are walked only when the setting can select them: Go's test cache keys check's result on
+	// every directory a test lists, so walking them on every run would rerun all of check on any edit under rules,
+	// for a test that then isolates its own fixture alone (#sqwjnbt).
+	if setting == "fixtures" || setting == "rules" {
+		candidates = isolationFixtures(test, filepath.Join("..", "rules"))
+	}
+	fixtures, selectError := selectedFixtures(candidates, setting, os.Getenv(unitIsolationRulesVariable), moduleRoot)
 	if selectError != nil {
 		test.Fatal(selectError)
 	}
