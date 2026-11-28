@@ -29,7 +29,7 @@ func ReadGeneratedMarkers(pass *analysis.Pass) map[string]generated.Generator {
 		if openError != nil {
 			continue
 		}
-		generator, marked := ScanGeneratedMarker(opened)
+		generator, marked := scanGeneratedMarker(opened)
 		// Ignored: the file was only read, and its judgment is made.
 		_ = opened.Close()
 		if marked {
@@ -39,11 +39,11 @@ func ReadGeneratedMarkers(pass *analysis.Pass) map[string]generated.Generator {
 	return generators
 }
 
-// ScanGeneratedMarker reads source a line at a time for the first marker, as staticcheck's isGenerated does, and
+// scanGeneratedMarker reads source a line at a time for the first marker, as staticcheck's isGenerated does, and
 // answers its generator, or false at the end of source or on a read that fails. Each line is a slice of the reader's
 // own buffer, which the next read writes over, and generatorOfLine, its last reader, keeps nothing of it: it answers a
 // Generator, never the bytes.
-func ScanGeneratedMarker(source io.Reader) (generated.Generator, bool) {
+func scanGeneratedMarker(source io.Reader) (generated.Generator, bool) {
 	reader := bufio.NewReader(source)
 	for {
 		line, readError := reader.ReadSlice('\n')
