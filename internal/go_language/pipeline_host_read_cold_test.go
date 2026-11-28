@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -239,11 +240,11 @@ func identifyingAs(systemRoot string, identity string) func(*pipeline) {
 	}
 }
 
-// Two executables taking turns over one root keep their hosts' hits (#s8e6z0n): the first pack write of each run
-// removes every other executable's packs, so A's run after B's finds every build's pack gone, though its builds'
-// entries are all still there, and their ran markers. The markers tell it its builds have run, so its host reads its
-// store as always and restores it whole, rather than read cold on every run while its builds restore from their own
-// warm store.
+// Two executables taking turns over one root keep their hosts' hits (#s8e6z0n), even once A's packs are swept: a
+// sweep keeps only the most recently used few other executables' packs (#frh9sp4), so A's run after later ones finds
+// every build's pack gone, though its builds' entries are all still there, and their ran markers. The markers tell it
+// its builds have run, so its host reads its store as always and restores it whole, rather than read cold on every
+// run while its builds restore from their own warm store.
 func TestTwoExecutablesTakingTurnsKeepTheirHostsHits(test *testing.T) {
 	test.Parallel()
 
@@ -254,16 +255,26 @@ func TestTwoExecutablesTakingTurnsKeepTheirHostsHits(test *testing.T) {
 		test.Fatalf("A's first run, over an empty store, read cold for %q, want %q", reason,
 			contract.HostReadColdBuildPacksMissing)
 	}
+	// The premise: A's first run wrote packs of its own, for a sweep to take.
+	identityOfA := cache.PackIdentity("executable A").String()
+	packsOfA := func() []string {
+		return slices.DeleteFunc(packFiles(test, projectStoreDirectory(root)), func(pack string) bool {
+			return filepath.Base(filepath.Dir(pack)) != identityOfA
+		})
+	}
+	if len(packsOfA()) == 0 {
+		test.Fatal("A's first run left no pack of its own in the project's store")
+	}
 	_, second := runOverConfigured(test, root, exitFindings, identifyingAs(systemRoot, "executable B"))
 	if reason := lintRecordOf(test, second).Cache.HostReadCold; reason != contract.HostReadColdBuildPacksMissing {
 		test.Fatalf("B's first run, its store's entries none of its own, read cold for %q, want %q", reason,
 			contract.HostReadColdBuildPacksMissing)
 	}
-	// The premise: B's run removed every pack of A's.
-	identityOfA := cache.PackIdentity("executable A").String()
-	for _, pack := range packFiles(test, projectStoreDirectory(root)) {
-		if filepath.Base(filepath.Dir(pack)) == identityOfA {
-			test.Fatalf("B's run left A's pack %s", pack)
+	// A's packs go, whatever of them B's sweep left, as the sweeps of later executables take them once A is no longer
+	// among the most recently used few (#frh9sp4), so only A's ran markers say its builds have run.
+	for _, pack := range packsOfA() {
+		if removeError := os.Remove(pack); removeError != nil {
+			test.Fatal(removeError)
 		}
 	}
 	_, third := runOverConfigured(test, root, exitFindings, identifyingAs(systemRoot, "executable A"))
