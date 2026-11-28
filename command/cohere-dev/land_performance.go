@@ -120,6 +120,24 @@ const performanceBuild = "CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldfl
 // schema 2.
 const performanceSchema = 3
 
+// performanceSettleBlock waits, before the measurement reads her load before, for Shackler's one-minute load to settle
+// at or under a quarter of her cores (performanceQuietShare, which TestTheMeasurementWaitsForItsOwnBuildToSettle holds
+// it to), for at most settleMost seconds, 180 unless set, looking every settlePause, 5 unless set, and says its wait
+// as the phase settle. The integrate job's own `go run` of cohere-dev and the script's own build of cohere load her
+// just before, and the one-minute average decays over about a minute, so read at once it read her as loaded with
+// nothing else on her: 10.62 on 16 cores on J-ttynkm3 (Machines' read on #s7esk3t). A box still loaded at the bound
+// is measured all the same, and the load before says so, so the record keeps no numbers.
+const performanceSettleBlock = `settleBound=$(awk -v cores="$(sysctl -n hw.ncpu)" 'BEGIN { printf "%.2f", cores * 0.25 }')
+settleStarted=$(date +%s)
+while :; do
+  one=$(loadNow | awk '{ print $1 }')
+  ! awk -v one="$one" -v bound="$settleBound" 'BEGIN { exit !(one != "" && one + 0 <= bound + 0) }' || break
+  [ $(( $(date +%s) - settleStarted )) -lt "${settleMost:-180}" ] || break
+  sleep "${settlePause:-5}"
+done
+phase settle
+`
+
 // performanceScript is what Shackler runs, from the land that runs it rather than from the tree it measures, so no
 // branch can change how it is measured. Its arguments are the commit, deeafbf4's commit, the counts of fills, cold
 // rounds, deeafbf4's rounds and warm rounds, and, from the integrate job alone, main's binary's sha256
@@ -251,7 +269,7 @@ say "go $(go env GOVERSION)"
 loadNow() {
   LC_ALL=C sysctl -n vm.loadavg 2>/dev/null </dev/null | tr -d '{}' | awk 'NF == 3 { print $1 " " $2 " " $3 }'
 }
-say "load before $(loadNow)"
+` + performanceSettleBlock + `say "load before $(loadNow)"
 say "top before $(LC_ALL=C ps -Ao pid,user,pcpu,comm -r 2>/dev/null </dev/null | awk 'NR > 1 && NR <= 6 {
   name = $4; sub(/.*\//, "", name); top = top (top == "" ? "" : "; ") $1 " " $2 " " $3 " " name } END { print top }' |
   cut -b 1-400)"
