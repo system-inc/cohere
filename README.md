@@ -386,7 +386,10 @@ under `skipped nested repositories`, and `nested repositories:` does not count i
 submodule, or run the gate inside it. A submodule your root's `ignorePatterns` name is someone else's code
 pinned at a commit, and isn't read either, with a note that says so.
 
-The format walk never enters `testdata`, whose fixtures are what tests read, byte for byte.
+The format walk never enters `testdata`, whose fixtures are what tests read, byte for byte. Nor does it enter
+a macOS package directory, one named `*.icon`, `*.xcassets`, `*.xcodeproj` or `*.xcworkspace`: Icon
+Composer, Xcode and actool write those bundles in their own format, and the scope line counts each one skipped
+under `macOS package`.
 
 Drop `--format-all` to check only the files not on record as formatted at their current bytes, or name
 paths to check only those. Without `--no-fix`, `cohere --format-only` formats and writes nothing else.

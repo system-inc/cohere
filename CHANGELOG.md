@@ -215,6 +215,9 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   a Go switch as having no Go project.
 - The format walk never enters `testdata`, whose fixtures are what their tests read, and the account counts
   each one it skipped.
+- The format walk never enters a macOS package directory, one named `*.icon`, `*.xcassets`, `*.xcodeproj` or
+  `*.xcworkspace`, whose JSON and plist Icon Composer, Xcode and actool write in their own format, and the scope
+  line counts each one it skipped under `macOS package`.
 - A declared submodule the root's `ignorePatterns` name isn't read by the nested format check, and a note
   says so.
 - A failure cohere prints is one sentence: its first letter capitalized and a closing period, as in

@@ -103,7 +103,22 @@ const (
 	FixturesLayer       = "testdata"
 	VendoredLayer       = "Vendor"
 	GoVendoredLayer     = "vendor"
+	PackageLayer        = "macOS package"
 )
+
+// packageExtensions are the extensions of the macOS package directories our repositories hold, each a bundle another
+// tool writes in its own format, so the format walk never enters one (#aj7s9kw). Its JSON and plist reformatted are
+// a diff nobody asked for, which the tool then writes back: a run reformatted Icon/AppIcon.icon/icon.json.
+var packageExtensions = map[string]bool{
+	// Icon Composer writes an icon's icon.json beside the layers it names.
+	".icon": true,
+	// Xcode's asset catalog editor writes the Contents.json files, and actool compiles them.
+	".xcassets": true,
+	// Xcode writes a project's project.pbxproj, its schemes and the workspace inside it.
+	".xcodeproj": true,
+	// Xcode writes a workspace's contents.xcworkspacedata, as SwiftPM writes the one under .swiftpm/xcode.
+	".xcworkspace": true,
+}
 
 // NeverEntered are the directory names no walk of cohere's enters, whatever any ignore file says: discovery's and the
 // format walk's alike. A repository that doesn't gitignore `.cache` still never has cohere's own scratch judged, which
@@ -317,6 +332,12 @@ func EnumerateListed(root string, handles func(fileName string) bool, listing gi
 			// project at the same root never judges what the Swift run there calls not ours (#fe4vr5s).
 			if info.Name() == VendoredLayer {
 				enumeration.IgnoredByLayer[VendoredLayer]++
+				return filepath.SkipDir
+			}
+			// A macOS package directory is its tool's bundle, never ours to format (see packageExtensions). Counted per
+			// directory, as Vendor is, with every file inside it left unwalked.
+			if packageExtensions[filepath.Ext(info.Name())] {
+				enumeration.IgnoredByLayer[PackageLayer]++
 				return filepath.SkipDir
 			}
 			// A vendor directory beside a go.mod or go.work is what `go mod vendor` or `go work vendor` copied in

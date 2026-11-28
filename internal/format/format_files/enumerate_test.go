@@ -960,3 +960,36 @@ func TestTheWalkNeverEntersAGoModulesVendorDirectory(test *testing.T) {
 		}
 	}
 }
+
+// A macOS package directory is its tool's bundle, so the walk never enters one, and each skip is counted under its
+// own layer (#aj7s9kw): a run reformatted Icon/AppIcon.icon/icon.json, a diff Icon Composer would only write
+// back. The asset catalog's nested AppIcon.appiconset goes with it, counted once. The controls are directories
+// named icon and assets, and a file named something.icon.json, whose JSON is ours and still offered.
+func TestTheWalkNeverEntersAMacOsPackageDirectory(test *testing.T) {
+	test.Parallel()
+	root := writeTree(test, map[string]string{
+		"README.md":                                            "# root\n",
+		"Resources/AppIcon.icon/icon.json":                     "{ }\n",
+		"App/Assets.xcassets/Contents.json":                    "{ }\n",
+		"App/Assets.xcassets/AppIcon.appiconset/Contents.json": "{ }\n",
+		"icon/settings.json":                                   "{ }\n",
+		"assets/colors.json":                                   "{ }\n",
+		"Resources/something.icon.json":                        "{ }\n",
+	})
+	enumeration, enumerateError := Enumerate(root, handlesEveryLanguage)
+	if enumerateError != nil {
+		test.Fatal(enumerateError)
+	}
+	want := map[string]bool{
+		"README.md":                     true,
+		"icon/settings.json":            true,
+		"assets/colors.json":            true,
+		"Resources/something.icon.json": true,
+	}
+	if survivors := survivorsOf(root, enumeration); !maps.Equal(survivors, want) {
+		test.Errorf("offered %v, want %v", survivors, want)
+	}
+	if skipped := enumeration.IgnoredByLayer[PackageLayer]; skipped != 2 {
+		test.Errorf("%d macOS package directories counted, want 2", skipped)
+	}
+}
