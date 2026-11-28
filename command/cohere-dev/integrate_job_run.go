@@ -1010,6 +1010,13 @@ func laidTypeScriptObjects(directory string) (string, error) {
 	return objects, nil
 }
 
+// measuredSource is the command the measurement builds and times, and measuredAlso what it reads beyond the Go it is
+// built from: the TypeScript pin, whose shims it links through the workspace, and the Swift engine, which the cold and
+// warm rows can run, each compared whole.
+const measuredSource = "command/cohere"
+
+var measuredAlso = []string{"TypeScript", "swift_language"}
+
 // measure measures the merge here, before any test runs (#6ex523f): performanceScript, handed the baseline's binary's
 // sha256 when baselineBinary trusts it, through the integrate job's own bash, read as a landing on the gap reads it,
 // and its record kept on job.record for landingLines to print once the checks pass. A merge that builds the baseline's
@@ -1024,9 +1031,31 @@ func (job *integrateJobRun) measure() (string, int) {
 		}
 		return said, code
 	}
+	baseline := readPerformanceBaseline()
+	// Nothing the measured binary is built from changed since main, so it is main's binary, already measured or skipped
+	// on main's own landing, and nothing is built or timed (#0g9pbgt). This reads git alone, so it needs no baseline:
+	// the baseline's own same-binary skip below never fired on Shackler, since none was handed and a record vouches for
+	// its binary only when taken quiet, which she rarely is (J-ttynkm3 timed 115 s for a test-only change).
+	if differs := buildInputsDiffer(job.repository, job.merge+"^1", job.merge, measuredSource, measuredAlso,
+		"the measured cohere", true); differs == "" {
+		record := performanceFile{
+			Schema:     performanceSchema,
+			Commit:     job.merge,
+			Parent:     job.running,
+			MeasuredAt: time.Now().UTC().Format(time.RFC3339),
+			Skipped: fmt.Sprintf("nothing the measured cohere is built from changed since %s: the packages "+
+				"command/cohere reaches, the module files, %s", shortCommit(job.running), strings.Join(measuredAlso,
+				" and ")),
+			Machine: performanceMachine{Name: performanceBox},
+			Against: baselineAgainst(baseline),
+		}
+		said := "Not measured: " + record.Skipped + ", so it is main's binary."
+		job.record, job.measured = &record, said
+		job.say("measure skipped: %s", said)
+		return said, 0
+	}
 	// A baseline whose binary can't be trusted, missing, unread, skipped, loaded or another box's, hands none, so the
 	// script measures, and the note says why it compares with nothing.
-	baseline := readPerformanceBaseline()
 	mainBinary := baselineBinary(baseline)
 	script, scriptError := withIntegrateJobMirrors(performanceScript, job.mirrors)
 	if scriptError == nil {
