@@ -741,6 +741,14 @@ func TestADependenceRunKeepsAPlainRunsWidth(test *testing.T) {
 // weight past its rules fails the test rather than hang it.
 func withinBesideWait(test *testing.T, what string, run func()) {
 	test.Helper()
+	withinWait(test, besideWait, what, run)
+}
+
+// withinWait is withinBesideWait under bound, through test, which a test of the wait stands in for. A run that hasn't
+// ended fails with every goroutine's stack, so a hang names the goroutine and the line it waits on, not only that it
+// waited (#m7menqp).
+func withinWait(test testing.TB, bound time.Duration, what string, run func()) {
+	test.Helper()
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)
@@ -748,8 +756,20 @@ func withinBesideWait(test *testing.T, what string, run func()) {
 	}()
 	select {
 	case <-ended:
-	case <-time.After(besideWait):
-		test.Fatalf("%s had not ended after %s", what, besideWait)
+	case <-time.After(bound):
+		test.Fatalf("%s had not ended after %s; every goroutine's stack:\n%s", what, bound, goroutineStacks())
+	}
+}
+
+// goroutineStacks is every goroutine's stack as runtime.Stack writes it, in a buffer grown until the whole fits.
+func goroutineStacks() string {
+	buffer := make([]byte, 1<<16)
+	for {
+		written := runtime.Stack(buffer, true)
+		if written < len(buffer) {
+			return string(buffer[:written])
+		}
+		buffer = make([]byte, 2*len(buffer))
 	}
 }
 
@@ -766,7 +786,7 @@ func awaitStepUnlessBroken(test *testing.T, ready <-chan struct{}, broken <-chan
 	case <-ready:
 	case <-broken:
 	case <-time.After(besideWait):
-		test.Errorf("%s never came within %s", what, besideWait)
+		test.Errorf("%s never came within %s; every goroutine's stack:\n%s", what, besideWait, goroutineStacks())
 	}
 }
 
