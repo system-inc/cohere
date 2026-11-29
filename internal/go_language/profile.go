@@ -13,7 +13,7 @@ import (
 //
 // The stop writes the profile out and closes the file. A file that can't be closed is said on standardError, since the
 // profile in it is incomplete, and the run's exit is left as the run decided: the verdict is true of the tree either
-// way, as the front door's own profile leaves it (exitProcess).
+// way, as the front door's own profile leaves it (finishProcess).
 func startProfile(path string) (stop func(standardError io.Writer), startError error) {
 	file, createError := os.Create(path)
 	if createError != nil {
