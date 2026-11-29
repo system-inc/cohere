@@ -1,10 +1,11 @@
 package dispatch
 
 import (
-	"maps"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 // The defect these tests exist for: the global cohere was built from the shared working tree, so a
 // rule one member had not committed was live in every project's gate. Each test lays out a miniature of
 // the real layout (a superproject pinning a compiler submodule and holding a rule), with git's answers
-// about it recorded, and asserts something about which tree the binary came from, measured by running it.
+// about it replayed, and asserts something about which tree the binary came from, measured by running it.
 
 // The committed fixture's commits, as git named them. Recorded on 2026-11-25 with git 2.54.0 (Apple Git-157) on this
 // Mac, isolated from any configuration and with fixed author and committer dates, by making the fixture once with git
@@ -35,10 +36,15 @@ const (
 	committedFixtureCompilerMoved = "87c2a257835e77b151ff456dc3b531397de3e7c1"
 )
 
-// Not parallel: it puts the recorded git first on PATH with test.Setenv.
+// statusArguments are what workingTreeModified asks git with no pathspec.
+var statusArguments = []string{
+	"--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=all",
+}
+
 func TestAnUncommittedEditDoesNotReachTheBuiltBinaryAndCommittingItDoes(test *testing.T) {
+	test.Parallel()
+
 	fixture := newCommittedFixture(test)
-	useRecordedGit(test)
 
 	first, firstCommit, built, resolveCommittedError := ResolveCommitted(fixture.paths, "./command/cohere")
 	if resolveCommittedError != nil {
@@ -199,11 +205,13 @@ func TestFrozenRunsOnlyCohereBinaries(test *testing.T) {
 type committedFixture struct {
 	superproject string
 	paths        Paths
+	// replay is git's recorded answers about the superproject and its compiler, which paths runs as its git.
+	replay *gitReplay
 }
 
-// newCommittedFixture lays out the superproject and its compiler as git left them: the working trees, the `.git`
-// files readHead reads, and a recording of what git answers about each (recorded_git_test.go). A test that resolves
-// through it asks git through the recorded git, never git itself.
+// newCommittedFixture lays out the superproject and its compiler as git left them, the working trees and the `.git`
+// files readHead reads, with a replay of what git printed about each (recorded_git_test.go) as the git its paths run,
+// and the compiler commit git recorded as the pin its paths read. A test that resolves through it starts no git.
 //
 // It compiles a real binary in most of its tests, so it is skipped under -short.
 func newCommittedFixture(test *testing.T) committedFixture {
@@ -262,22 +270,36 @@ func main() {
 		"\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n\tignorecase = true\n\tprecomposeunicode = true\n")
 	writeFile(test, filepath.Join(superproject, ".git", "HEAD"), "ref: refs/heads/main\n")
 	writeFile(test, filepath.Join(superproject, ".git", "refs", "heads", "main"), committedFixtureFirst+"\n")
-	writeRecordedRepository(test, superproject, recordedRepository{Commits: map[string]recordedCommit{
-		committedFixtureFirst: {
-			Files:    superprojectFiles,
-			Gitlinks: map[string]string{"TypeScript": committedFixturePin},
-		},
-	}})
-
 	// The compiler is a clone, so its branch is a loose ref beside the packed one the clone wrote for its origin.
 	compiler := filepath.Join(superproject, "TypeScript")
 	writeFile(test, filepath.Join(compiler, ".git", "HEAD"), "ref: refs/heads/main\n")
 	writeFile(test, filepath.Join(compiler, ".git", "refs", "heads", "main"), committedFixturePin+"\n")
 	writeFile(test, filepath.Join(compiler, ".git", "packed-refs"),
 		"# pack-refs with: peeled fully-peeled sorted \n"+committedFixturePin+" refs/remotes/origin/main\n")
-	writeRecordedRepository(test, compiler, recordedRepository{Commits: map[string]recordedCommit{
-		committedFixturePin: {Files: compilerFiles},
-	}})
+
+	// Every question the launcher asks of git about the fixture, and what git printed. The pin's reader is asked
+	// in process, and `ls-tree` is what it asks git in a launched child.
+	replay := newGitReplay(test, map[string]string{superproject: "{superproject}", compiler: "{compiler}"})
+	for _, commit := range []string{committedFixtureFirst, committedFixtureRulesTwo} {
+		replay.answer("{superproject}", recordedArchive(test, "cohere-"+commit+".tar"),
+			"archive", "--format=tar", commit)
+	}
+	for _, commit := range []string{committedFixtureFirst, committedFixtureRulesTwo, committedFixtureReadme} {
+		replay.answer("{superproject}", []byte("160000 commit "+committedFixturePin+"\tTypeScript\n"),
+			"ls-tree", commit, "TypeScript")
+	}
+	replay.answer("{compiler}", recordedArchive(test, "compiler-"+committedFixturePin+"-tsc.tar"),
+		"archive", "--format=tar", committedFixturePin, "tsc")
+	replay.answer("{superproject}", []byte(committedFixturePin+"\n"), "rev-parse", "HEAD:TypeScript")
+	replay.answer("{superproject}", nil, statusArguments...)
+	replay.answer("{compiler}", nil, statusArguments...)
+	pinned := func(moduleDirectory string, commit string) (string, error) {
+		if moduleDirectory != superproject || !slices.Contains(
+			[]string{committedFixtureFirst, committedFixtureRulesTwo, committedFixtureReadme}, commit) {
+			return "", fmt.Errorf("no pin is recorded for commit %s of %s", commit, moduleDirectory)
+		}
+		return committedFixturePin, nil
+	}
 
 	// The builds use the toolchain's own Go cache, as the launcher's do, so the fixture does not compile
 	// the standard library cold for every test.
@@ -288,7 +310,13 @@ func main() {
 
 	return committedFixture{
 		superproject: superproject,
-		paths:        Paths{ModuleDirectory: superproject, CacheDirectory: cache},
+		paths: Paths{
+			ModuleDirectory:      superproject,
+			CacheDirectory:       cache,
+			git:                  replay.run,
+			pinnedCompilerCommit: pinned,
+		},
+		replay: replay,
 	}
 }
 
@@ -298,24 +326,20 @@ func (fixture committedFixture) head(test *testing.T) string {
 	return strings.TrimSpace(readFile(test, filepath.Join(fixture.superproject, ".git", "refs", "heads", "main")))
 }
 
-// commit records path, as the working tree holds it, committed from the fixture's head as commit, the name git gave
-// that change when the fixture was recorded, and moves the branch to it.
+// commit moves the branch to commit, the name git gave path's change, as the working tree holds it, when the fixture
+// was recorded; git's answers about that commit are already replayed.
 func (fixture committedFixture) commit(test *testing.T, commit string, path string) {
 	test.Helper()
-	contents := readFile(test, filepath.Join(fixture.superproject, filepath.FromSlash(path)))
-	parent := fixture.head(test)
-	updateRecordedRepository(test, fixture.superproject, func(recorded *recordedRepository) {
-		files := maps.Clone(recorded.Commits[parent].Files)
-		files[path] = contents
-		recorded.Commits[commit] = recordedCommit{Files: files, Gitlinks: recorded.Commits[parent].Gitlinks}
-	})
+	if _, statError := os.Stat(filepath.Join(fixture.superproject, filepath.FromSlash(path))); statError != nil {
+		test.Fatalf("committing %s: %v", path, statError)
+	}
 	writeFile(test, filepath.Join(fixture.superproject, ".git", "refs", "heads", "main"), commit+"\n")
 }
 
-// state records what `git status` says of the repository at directory, the superproject or its compiler.
-func (fixture committedFixture) state(test *testing.T, directory string, status string) {
-	test.Helper()
-	updateRecordedRepository(test, directory, func(recorded *recordedRepository) { recorded.Status = status })
+// state is what `git status` prints of the repository the placeholder names, "{superproject}" or "{compiler}", from
+// now on: git's own words for the tree as the test leaves it.
+func (fixture committedFixture) state(placeholder string, status string) {
+	fixture.replay.answer(placeholder, []byte(status), statusArguments...)
 }
 
 // gitCommand runs git isolated from the machine's configuration, so a signing key or a hook in
@@ -346,11 +370,9 @@ func run(test *testing.T, binary string, arguments ...string) string {
 // machine, and keeps none of its own (#3kr3x59). The caller's cache here is the test's, empty before the
 // build, so its filling is the build's.
 //
-// Not parallel: it points `GOCACHE` at its own directory, and puts the recorded git first on PATH, with test.Setenv,
-// which a parallel test may not call.
+// Not parallel: it points `GOCACHE` at its own directory with test.Setenv, which a parallel test may not call.
 func TestALaunchedBuildUsesTheCallersGoCache(test *testing.T) {
 	fixture := newCommittedFixture(test)
-	useRecordedGit(test)
 	shared := test.TempDir()
 	own_go_cache.Set(test, shared)
 	if _, _, built, resolveCommittedError := ResolveCommitted(

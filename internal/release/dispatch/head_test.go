@@ -1,6 +1,8 @@
 package dispatch
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,37 +129,36 @@ func TestReadHeadRefusesWhatIsNotACommit(test *testing.T) {
 }
 
 // After the first run at a commit, cohere-swift's inputs are read from what that run kept, and git
-// is not asked again: the module directory here stops being a repository at all, and the answer holds.
+// is not asked again: git answers nothing after the first run here, and the answer holds.
 //
-// The first answer is the recorded git's (recorded_git_test.go): a module committing cohere-swift's three inputs,
+// The first answer is git's, replayed (recorded_git_test.go): a module committing cohere-swift's three inputs,
 // recorded on 2026-11-25 with git 2.54.0 on this Mac, isolated from any configuration and with fixed dates, by
 // committing `// package` as Package.swift, `{}` as Package.resolved and `let a = 1` as Sources/A.swift, and asking
-// `git rev-parse` for each `<commit>:<path>`.
-//
-// Not parallel: it puts the recorded git first on PATH with test.Setenv.
+// `git rev-parse` for each `<commit>:<path>` as swiftPackageInputObjects asks.
 func TestSwiftPackageInputsAreAskedOncePerCommit(test *testing.T) {
-	useRecordedGit(test)
+	test.Parallel()
+
 	module := test.TempDir()
 	const commit = "36b582fc0cc86ed0cd4b98d66b70099b39cd2633"
-	writeFile(test, filepath.Join(module, ".git", "HEAD"), "ref: refs/heads/main\n")
-	writeFile(test, filepath.Join(module, ".git", "refs", "heads", "main"), commit+"\n")
-	writeRecordedRepository(test, module, recordedRepository{Commits: map[string]recordedCommit{
-		commit: {Objects: map[string]string{
-			"swift_language/Package.swift":    "1125de73de912227664179db50aa7c4804a29eed",
-			"swift_language/Package.resolved": "0967ef424bce6791893e9a57bb952f80fd536e93",
-			"swift_language/Sources":          "3984ba837397a2c1f3df110681bcfaa17ea0296a",
-		}},
-	}})
+	replay := newGitReplay(test, map[string]string{module: "{module}"})
+	replay.answer("{module}",
+		[]byte("1125de73de912227664179db50aa7c4804a29eed\n"+
+			"0967ef424bce6791893e9a57bb952f80fd536e93\n"+
+			"3984ba837397a2c1f3df110681bcfaa17ea0296a\n"),
+		"rev-parse",
+		commit+":swift_language/Package.swift",
+		commit+":swift_language/Package.resolved",
+		commit+":swift_language/Sources",
+	)
 
-	paths := Paths{ModuleDirectory: module, CacheDirectory: test.TempDir()}
+	paths := Paths{ModuleDirectory: module, CacheDirectory: test.TempDir(), git: replay.run}
 	first, swiftPackageInputObjectsError := swiftPackageInputObjects(paths, commit)
 	if swiftPackageInputObjectsError != nil {
 		test.Fatal(swiftPackageInputObjectsError)
 	}
 
-	if renameError := os.Rename(filepath.Join(module, ".git"), filepath.Join(module, "not-git")); renameError != nil {
-		test.Fatal(renameError)
-	}
+	// From here git answers nothing.
+	paths.git = func(string, io.Writer, ...string) error { return errors.New("git answers nothing now") }
 	second, swiftPackageInputObjectsError := swiftPackageInputObjects(paths, commit)
 	if swiftPackageInputObjectsError != nil {
 		test.Fatalf("the second run asked git again: %v", swiftPackageInputObjectsError)
