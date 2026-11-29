@@ -2,6 +2,9 @@ package release
 
 import (
 	"errors"
+	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,40 +30,72 @@ func (answer *givenAnswer) contains(moduleDirectory string, commit string) (bool
 // and 1; about 0000000000000000000000000000000000000000, which it has never seen, this line and 128.
 const gitUnknownCommitOutput = "fatal: Not a valid commit name 0000000000000000000000000000000000000000\n"
 
-// errorGitCannotTell is what gitContainsCommit returns for git's exit 128 above, which is what a shallow clone
-// looks like.
-var _, errorGitCannotTell = judgeContainsCommit(128, []byte(gitUnknownCommitOutput))
+// errorGitCannotTell is what judgeAncestry makes of git's exit 128 above, which is what a shallow clone looks
+// like: exec's words for the exit, then what git printed.
+var errorGitCannotTell = errors.New("exit status 128\n" + strings.TrimSpace(gitUnknownCommitOutput))
 
-// TestGitsAncestryAnswersAreJudged holds the mapping from git's exit code to an answer: 0 contains, 1 does not,
-// and anything else cannot tell, saying what git printed.
+// exitCodeVariable asks a run of this test binary to exit with its value, from inside
+// TestGitsAncestryAnswersAreJudged, so the test holds a real *exec.ExitError for each of git's exit codes
+// without starting git.
+const exitCodeVariable = "COHERE_TEST_ANCESTRY_EXIT_CODE"
+
+// exitedWith runs this test binary to exit with code and returns the error exec gave for it.
+func exitedWith(test *testing.T, code int) error {
+	test.Helper()
+
+	command := exec.Command(os.Args[0], "-test.run=^TestGitsAncestryAnswersAreJudged$")
+	command.Env = append(os.Environ(), exitCodeVariable+"="+strconv.Itoa(code))
+	runError := command.Run()
+	var exitError *exec.ExitError
+	if !errors.As(runError, &exitError) || exitError.ExitCode() != code {
+		test.Fatalf("the test binary, asked to exit with %d, returned %v", code, runError)
+	}
+	return runError
+}
+
+// TestGitsAncestryAnswersAreJudged holds the mapping from git's answer to a verdict: exit 0 contains, 1 does
+// not, and anything else, or a git that never ran, cannot tell and says what git printed. The exits are this
+// test binary's own, run to exit with each code, so each is the *exec.ExitError a real git would give.
 func TestGitsAncestryAnswersAreJudged(test *testing.T) {
 	test.Parallel()
 
-	for _, testCase := range []struct {
-		exitCode    int
-		output      string
-		isContained bool
-	}{
-		{0, "", true},
-		{1, "", false},
-	} {
-		isContained, judgeError := judgeContainsCommit(testCase.exitCode, []byte(testCase.output))
-		if judgeError != nil || isContained != testCase.isContained {
-			test.Errorf(
-				"git's exit %d was judged contained %v (%v), want contained %v",
-				testCase.exitCode,
-				isContained,
-				judgeError,
-				testCase.isContained,
-			)
+	// The run exitedWith asks for: it exits here, before judging anything.
+	if code := os.Getenv(exitCodeVariable); code != "" {
+		exitCode, parseError := strconv.Atoi(code)
+		if parseError != nil {
+			test.Fatal(parseError)
 		}
+		os.Exit(exitCode)
 	}
 
-	if errorGitCannotTell == nil {
-		test.Fatal("git's exit 128 was judged an answer, so a commit git has never seen could pass")
+	if isContained, judgeError := judgeAncestry(nil, nil); judgeError != nil || !isContained {
+		test.Errorf("git's exit 0 was judged contained %v (%v), want contained", isContained, judgeError)
 	}
-	if !strings.Contains(errorGitCannotTell.Error(), strings.TrimSpace(gitUnknownCommitOutput)) {
-		test.Fatalf("the cannot-tell error drops what git printed: %v", errorGitCannotTell)
+	if isContained, judgeError := judgeAncestry(exitedWith(test, 1), nil); judgeError != nil || isContained {
+		test.Errorf("git's exit 1 was judged contained %v (%v), want not contained", isContained, judgeError)
+	}
+
+	for _, outputError := range []error{
+		exitedWith(test, 128),
+		errors.New("exec: \"git\": executable file not found"),
+	} {
+		isContained, judgeError := judgeAncestry(outputError, []byte(gitUnknownCommitOutput))
+		if judgeError == nil || isContained {
+			test.Errorf(
+				"%v was judged contained %v with no error, so git's silence could pass",
+				outputError,
+				isContained,
+			)
+			continue
+		}
+		if !errors.Is(judgeError, outputError) ||
+			!strings.Contains(judgeError.Error(), strings.TrimSpace(gitUnknownCommitOutput)) {
+			test.Errorf("the cannot-tell error drops git's exit or what it printed: %v", judgeError)
+		}
+	}
+	if _, judgeError := judgeAncestry(exitedWith(test, 128), []byte(gitUnknownCommitOutput)); judgeError == nil ||
+		judgeError.Error() != errorGitCannotTell.Error() {
+		test.Errorf("git's exit 128 was judged %v, and the refusal tests hand in %v", judgeError, errorGitCannotTell)
 	}
 }
 
