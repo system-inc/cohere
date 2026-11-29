@@ -431,8 +431,8 @@ enum PolicyShouting {
                     ]
                 },
                 {
-                    "reason": "Added through `ahra shouting`, which adds a token to this file and to Nexus's list at once: `GFCI`, a ground-fault circuit interrupter outlet; `ZAP`, a Zigbee access point; `RMA`, a returned-merchandise authorization. Each was refused as shouting in hardware prose, Nov 17.",
-                    "tokens": ["GFCI", "RMA", "ZAP"]
+                    "reason": "Added through `ahra shouting`, which adds a token to this file and to Nexus's list at once: `GFCI`, a ground-fault circuit interrupter outlet; `ZAP`, a Zigbee access point; `RMA`, a returned-merchandise authorization. Each was refused as shouting in hardware prose, Nov 17. `ETF`, `NYSE`, `OLED`, `CIDR`, `KVO`, `IME`, `RGA` and `YATA`, established initialisms written as their owners spell them: ETF (exchange-traded fund), NYSE (the New York Stock Exchange), OLED (organic light-emitting diode), CIDR (classless inter-domain routing), KVO (Apple's Key-Value Observing), IME (input method editor), and RGA and YATA, the names of two published sequence CRDT algorithms (Roh et al. 2011; the Yjs paper), ruled by system_cohere for Scratchpad's comments (#csb7ts9).",
+                    "tokens": ["CIDR", "ETF", "GFCI", "IME", "KVO", "NYSE", "OLED", "RGA", "RMA", "YATA", "ZAP"]
                 }
             ],
             "shoutedTwoLetterWords": {
