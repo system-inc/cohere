@@ -369,16 +369,22 @@ func (verdict *boxVerdict) finishShardedRuns() {
 	}
 }
 
-// shardRefusal is why a run's shards give no verdict, every gap named, or empty: when they covered each listing
-// exactly once, and when the run refused or is red, since a refusal or a failing test is said first and a red run's
-// shards can be short of their listing without the gate being any less red.
+// shardRefusal is why a run's shards give no verdict, its -race run's among them, every gap named, or empty: when
+// they covered each listing exactly once, and when the run refused or is red, since a refusal or a failing test is
+// said first and a red run's shards can be short of their listing without the gate being any less red.
 func (verdict boxVerdict) shardRefusal() string {
-	if len(verdict.shardGaps) == 0 || verdict.refused != "" || verdict.failed() ||
+	gaps := slices.Clone(verdict.shardGaps)
+	if verdict.race != nil {
+		for _, gap := range verdict.race.shardGaps {
+			gaps = append(gaps, "under -race, "+gap)
+		}
+	}
+	if len(gaps) == 0 || verdict.refused != "" || verdict.failed() ||
 		(verdict.race != nil && verdict.race.failed()) {
 		return ""
 	}
 	return fmt.Sprintf("%s's shards didn't run each listed test exactly once, so its verdict is none: %s",
-		verdict.box, strings.Join(verdict.shardGaps, "; "))
+		verdict.box, strings.Join(gaps, "; "))
 }
 
 // testsNeverCompiledOn is every top-level test, by import path, in a file of modules that the lander's platform
