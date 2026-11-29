@@ -91,8 +91,8 @@ libraries/structure/source/components/files/FileCarousel.tsx:36:8: error structu
 	if len(result.UnparsedLines) != 0 {
 		test.Errorf("real output produced unparsed lines: %v", result.UnparsedLines)
 	}
-	if result.Findings[0].Rule != "react-component-no-multiple-primary" {
-		test.Errorf("rule is %q, want the bare name with the plugin prefix stripped", result.Findings[0].Rule)
+	if result.Findings[0].Rule != "structure/react-component-no-multiple-primary" {
+		test.Errorf("rule is %q, want the plugin carried into the name as cohere spells it", result.Findings[0].Rule)
 	}
 	if result.Findings[0].File != "app/(os-layout)/finance/_components/FinanceLedgerTable.tsx" {
 		test.Errorf("relative path mangled to %q", result.Findings[0].File)
@@ -108,9 +108,11 @@ libraries/structure/source/components/files/FileCarousel.tsx:36:8: error structu
 // like, and it looks like working output.
 func TestTheTwoGatesAgreeOnOneFindingAfterParsing(test *testing.T) {
 	test.Parallel()
-	// Not a machine path: cohere's output copied verbatim but for its tree root, which the parser trims.
+	// Not a machine path: cohere's output copied verbatim but for its tree root, which the parser trims, and its
+	// tag. The build it was copied from printed rule names bare; cohere prints the registered name, plugin
+	// included, in the tag now (testdata/cohere_verbose_findings.txt), so the tag is respelled to it.
 	cohereResult, parseCohereError := ParseCohere(
-		`/work/tree/app/Component.tsx:198:1 - File contains a component with 96 lines. [react-component-no-multiple-primary/tooMany]`,
+		`/work/tree/app/Component.tsx:198:1 - File contains a component with 96 lines. [structure/react-component-no-multiple-primary/tooMany]`,
 		treeRoot,
 	)
 	if parseCohereError != nil {
@@ -141,8 +143,8 @@ func TestTheTwoGatesAgreeOnOneFindingAfterParsing(test *testing.T) {
 		GateFindings:     gateResult.Findings,
 		CoherePopulation: Population{Findings: 1, FilesWalked: 3407, Rules: 22},
 		GatePopulation:   Population{Findings: 1, FilesWalked: 3407, Rules: 181},
-		CohereRules:      map[string]bool{"react-component-no-multiple-primary": true},
-		ConfiguredRules:  map[string]bool{"react-component-no-multiple-primary": true},
+		CohereRules:      map[string]bool{"structure/react-component-no-multiple-primary": true},
+		ConfiguredRules:  map[string]bool{"structure/react-component-no-multiple-primary": true},
 	})
 	if len(report.Differences) != 0 {
 		test.Errorf(
@@ -175,7 +177,7 @@ func TestUnparsedLinesAreSurfacedNotDropped(test *testing.T) {
 
 // TestPluginSlashRuleNamesSurviveNormalization pins a real hazard in the shared normalizer.
 //
-// NormalizeRuleName strips everything after the first slash, to turn cohere's
+// NormalizeRuleName once stripped everything after the first slash, to turn cohere's
 // `rule-name/messageId` into `rule-name`. Oxlint's own catalog writes rules as `plugin/rule-name`
 // (`typescript/no-explicit-any`), where the part after the slash is the rule and the part before
 // it is the plugin. The two conventions collide, and the collision is silent: the name still
@@ -188,16 +190,15 @@ func TestUnparsedLinesAreSurfacedNotDropped(test *testing.T) {
 // junk names, and every rule read as unconfigured, so the per-rule table labelled an enabled rule
 // not-configured. It surfaced as one wrong word and would have excused every real disagreement.
 //
-// It is handled now. The two conventions are told apart by shape rather than by a plugin list, so
-// a new plugin needs no edit: rule names are hyphenated and message ids are camelCase, so the
-// segment containing a hyphen is the rule name. The assertions below now pin the fixed behavior.
+// It is handled now by position rather than by shape. The message id is the last segment of a cohere
+// finding's tag and ParseCohere takes it off there, so this function sees only names, and the rule is
+// the last segment of a name, with the plugin kept (#3yp57wc).
 func TestPluginSlashRuleNamesSurviveNormalization(test *testing.T) {
 	test.Parallel()
 	// The forms that actually appear in gate and cohere output today, which must keep working.
 	fromOutput := map[string]string{
-		"structure(react-component-no-multiple-primary)": "react-component-no-multiple-primary",
-		"nexus(consistency-require-constant-casing)":     "consistency-require-constant-casing",
-		"consistency-no-abbreviated-identifier/noParams": "consistency-no-abbreviated-identifier",
+		"structure(react-component-no-multiple-primary)": "structure/react-component-no-multiple-primary",
+		"nexus(consistency-require-constant-casing)":     "nexus/consistency-require-constant-casing",
 		"consistency-no-shouting":                        "consistency-no-shouting",
 	}
 	for raw, want := range fromOutput {
@@ -205,14 +206,18 @@ func TestPluginSlashRuleNamesSurviveNormalization(test *testing.T) {
 			test.Errorf("NormalizeRuleName(%q) = %q, want %q", raw, got, want)
 		}
 	}
+	if got := NormalizeRuleName(ruleOfCohereTag("nexus/consistency-no-abbreviated-identifier/noParams")); got !=
+		"nexus/consistency-no-abbreviated-identifier" {
+		test.Errorf("a cohere tag's rule normalized to %q, want nexus/consistency-no-abbreviated-identifier", got)
+	}
 
 	// The config form, which now survives. A regression here means the configured-rule set has gone
 	// back to holding plugin names, and every genuine disagreement would be excused as
 	// not-configured.
 	fromConfiguration := map[string]string{
-		"typescript/no-explicit-any":                    "no-explicit-any",
-		"nexus/consistency-no-enum":                     "consistency-no-enum",
-		"structure/react-component-no-multiple-primary": "react-component-no-multiple-primary",
+		"typescript/no-explicit-any":                    "@typescript-eslint/no-explicit-any",
+		"nexus/consistency-no-enum":                     "nexus/consistency-no-enum",
+		"structure/react-component-no-multiple-primary": "structure/react-component-no-multiple-primary",
 	}
 	for raw, want := range fromConfiguration {
 		if got := NormalizeRuleName(raw); got != want {

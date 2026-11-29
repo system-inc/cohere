@@ -34,59 +34,101 @@ const (
 	SideGate Side = "gate"
 )
 
-// NormalizeRuleName strips the decoration each gate puts around a rule name.
+// gateRuleSpellings maps a plugin name in the gate's dialect to cohere's name for the same plugin,
+// read from oxlint's crates/oxc_linter/src/config/plugins.rs: `plugin_display_name` names the plugin
+// in a printed finding, and the plugin names it accepts are the ones its config keys take. Each pair
+// is one plugin under two spellings, which is the only merge this key makes. A plugin missing here
+// keeps its own name. oxlint's JavaScript plugins print the name they declare, which the recorded
+// gate output in parse_test.go shows to be cohere's for `nexus` and `structure`, and a plugin cohere
+// does not have (`unicorn`, `jsx-a11y`) names rules cohere lacks, which then read as not-ported, the
+// true answer.
+var gateRuleSpellings = map[string]string{
+	// Core rules: oxlint prints `eslint(no-debugger)` for the rule cohere registers bare.
+	"eslint": "",
+	// oxlint prints `typescript(no-explicit-any)`, and its config takes `typescript/` and
+	// `typescript-eslint/`, for `@typescript-eslint/no-explicit-any`.
+	"typescript":        "@typescript-eslint",
+	"typescript-eslint": "@typescript-eslint",
+	// oxlint's nextjs plugin prints `next(no-img-element)` and its config keys `nextjs/no-img-element`.
+	"next":   "@next/next",
+	"nextjs": "@next/next",
+}
+
+// reactHooksRules are eslint-plugin-react-hooks' rules, the ones oxlint files under react. Listed
+// rather than derived because a gate that prints two plugins under one name cannot be told apart by
+// the name's shape. Each is registered in cohere as `react-hooks/<name>`.
+var reactHooksRules = map[string]bool{
+	"config":                       true,
+	"error-boundaries":             true,
+	"exhaustive-deps":              true,
+	"gating":                       true,
+	"globals":                      true,
+	"immutability":                 true,
+	"incompatible-library":         true,
+	"no-deriving-state-in-effects": true,
+	"preserve-manual-memoization":  true,
+	"purity":                       true,
+	"refs":                         true,
+	"rules-of-hooks":               true,
+	"set-state-in-effect":          true,
+	"set-state-in-render":          true,
+	"static-components":            true,
+	"unsupported-syntax":           true,
+	"use-memo":                     true,
+	"void-use-memo":                true,
+}
+
+// NormalizeRuleName spells a rule the way cohere registers it, whichever side wrote the name.
 //
-// The two formats decorate in opposite directions. The gate prints `structure(rule-name)` or
-// `nexus(rule-name)`, putting the plugin outside. cohere prints `rule-name/messageId`, putting the
-// message identifier after. Neither decoration is part of the rule's identity, and comparing
-// decorated names would report every single rule as a disagreement: a total mismatch that still
-// looks like well-formed output, which is the failure this whole package is built to refuse.
+// The key is the rule's whole identity, its plugin included: `@typescript-eslint/dot-notation` and
+// core's `dot-notation` are two rules, and so are `react/no-deprecated` and
+// `@typescript-eslint/no-deprecated`. cohere's own spelling is the one kept, because `cohere -rules`
+// prints it, cohere's findings carry it and a cohere config keys rules by it, so only the gate's
+// spellings need translating. The gate prints the plugin outside, `nexus(rule-name)`, and its config
+// keys `plugin/rule-name`; both become `plugin/rule-name` in cohere's plugin names.
+//
+// This once kept the bare rule name and dropped every plugin, which made the three dialects meet and
+// merged distinct rules where they did. A recorded `cohere -rules` list of 504 rules parsed to 490
+// names (#3yp57wc): nine typescript-eslint rules each fell onto the core rule of their name, the two
+// `no-deprecated` rules fell onto one, and so a finding of one rule could be counted as agreement on
+// the other. The same version told `rule-name/messageId` from `plugin/rule-name` by whether the part
+// after the slash was hyphenated, which read the six single-word `react-hooks` rules
+// (`react-hooks/refs`) as message ids and merged them into one `react-hooks`, and read a hyphenated
+// message id (`angle-bracket`, which `@typescript-eslint/consistent-type-assertions` reports) as a
+// rule. A message id is no longer this function's business: ParseCohere takes it off a finding by
+// position, where cohere's printer puts it.
+//
+// Every name cohere registers comes back unchanged, so distinct registered rules stay distinct. The
+// merges left are one rule under two spellings, each named with its reason in gateRuleSpellings or
+// at the react arm below.
 func NormalizeRuleName(raw string) string {
 	name := strings.TrimSpace(raw)
 
-	// `plugin(rule-name)`: take what is inside the parentheses.
+	// `plugin(rule-name)` is the gate's finding, and `plugin/rule-name` is a config key or a
+	// registered name. The rule is the last segment in both: a plugin's own name can hold slashes
+	// (`@next/next`, `@eslint-community/eslint-comments`) and a rule's never does.
+	plugin, rule := "", name
 	if open := strings.IndexByte(name, '('); open >= 0 && strings.HasSuffix(name, ")") {
-		name = name[open+1 : len(name)-1]
+		plugin, rule = strings.TrimSpace(name[:open]), strings.TrimSpace(name[open+1:len(name)-1])
+	} else if slash := strings.LastIndexByte(name, '/'); slash >= 0 {
+		plugin, rule = name[:slash], name[slash+1:]
 	}
 
-	// A slash means two opposite things depending on who wrote it, and an earlier version of this
-	// function assumed there was only one meaning:
-	//
-	//	rule-name/messageId          cohere's findings   the name is BEFORE the slash
-	//	plugin/rule-name             the config's keys   the name is AFTER the slash
-	//
-	// Taking the first segment unconditionally is right for the first and silently wrong for the
-	// second, and the wrongness does not look like a parse failure. Every config key collapses to
-	// its plugin, so the configured-rule set becomes `{nexus, structure, typescript}` and no real
-	// rule name is in it. Every rule then reads as unconfigured and every genuine disagreement is
-	// filed as not-configured, which is the harness excusing precisely the findings it exists to
-	// surface. It reached a live run and showed up as one wrong word in a table.
-	//
-	// The two are told apart by shape rather than by a plugin list, so a new plugin needs no edit
-	// here: rule names in both catalogs are hyphenated and message ids are camelCase.
-	//
-	// **A hyphen in the first segment is not enough**, and the one plugin that proves it is
-	// `better-tailwindcss`. Its name is hyphenated, so `better-tailwindcss/no-duplicate-classes`
-	// collapsed to `better-tailwindcss` and all eight of its rules became one entry. That is the
-	// exact failure this comment describes one paragraph above, surviving the fix that was written
-	// for it: every tailwind rule read as unconfigured, so a genuine disagreement in that family
-	// would have been excused as not-configured rather than surfaced.
-	//
-	// The distinguishing shape is the second segment rather than the first. A message id is
-	// camelCase and therefore never hyphenated, so a hyphen *after* the slash means the config's
-	// `plugin/rule-name` form and the name is after; anything else is cohere's `rule-name/messageId`
-	// form and the name is before. That reading is correct for both plugins whose names contain a
-	// hyphen and plugins whose names do not.
-	if slash := strings.IndexByte(name, '/'); slash >= 0 {
-		before, after := name[:slash], name[slash+1:]
-		if strings.Contains(after, "-") {
-			name = after
-		} else {
-			name = before
-		}
+	if spelled, found := gateRuleSpellings[plugin]; found {
+		plugin = spelled
+	}
+	// oxlint files eslint-plugin-react-hooks' rules under its react plugin, so the gate prints
+	// `react(exhaustive-deps)` and its config keys `react/exhaustive-deps` for the rule cohere
+	// registers as `react-hooks/exhaustive-deps`. No rule name is in both plugins, so the rule's own
+	// name says which one it is.
+	if plugin == "react" && reactHooksRules[rule] {
+		plugin = "react-hooks"
 	}
 
-	return strings.TrimSpace(name)
+	if plugin == "" {
+		return rule
+	}
+	return plugin + "/" + rule
 }
 
 // Population is what a run covered, as distinct from what it found.

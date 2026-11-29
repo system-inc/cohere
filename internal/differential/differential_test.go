@@ -24,22 +24,41 @@ func TestRuleNamesFromBothGatesCollapseToTheSameName(test *testing.T) {
 	cases := []struct {
 		raw    string
 		expect string
+		// fromCohereTag marks the tag closing a cohere finding, which carries a message id that
+		// ParseCohere takes off before normalizing.
+		fromCohereTag bool
 	}{
 		// The gate puts the plugin outside.
-		{"nexus(consistency-no-shouting)", "consistency-no-shouting"},
-		{"structure(react-component-no-multiple-primary)", "react-component-no-multiple-primary"},
-		{"typescript(no-explicit-any)", "no-explicit-any"},
+		{raw: "nexus(consistency-no-shouting)", expect: "nexus/consistency-no-shouting"},
+		{
+			raw:    "structure(react-component-no-multiple-primary)",
+			expect: "structure/react-component-no-multiple-primary",
+		},
+		{raw: "typescript(no-explicit-any)", expect: "@typescript-eslint/no-explicit-any"},
 		// cohere puts the message id after.
-		{"consistency-no-shouting/noShouting", "consistency-no-shouting"},
-		{"consistency-no-abbreviated-identifier/noParams", "consistency-no-abbreviated-identifier"},
-		// Already bare, from either side.
-		{"consistency-no-enum", "consistency-no-enum"},
-		{"  consistency-no-enum  ", "consistency-no-enum"},
+		{raw: "nexus/consistency-no-shouting/noShouting", expect: "nexus/consistency-no-shouting", fromCohereTag: true},
+		{
+			raw:           "react-component-no-multiple-primary/noMultiplePrimary",
+			expect:        "react-component-no-multiple-primary",
+			fromCohereTag: true,
+		},
+		{
+			raw:           "@typescript-eslint/no-explicit-any/unexpectedAny",
+			expect:        "@typescript-eslint/no-explicit-any",
+			fromCohereTag: true,
+		},
+		// Already cohere's spelling, from either side.
+		{raw: "nexus/consistency-no-enum", expect: "nexus/consistency-no-enum"},
+		{raw: "  consistency-no-enum  ", expect: "consistency-no-enum"},
 	}
 
 	for _, testCase := range cases {
-		if got := NormalizeRuleName(testCase.raw); got != testCase.expect {
-			test.Errorf("NormalizeRuleName(%q) = %q, want %q", testCase.raw, got, testCase.expect)
+		raw := testCase.raw
+		if testCase.fromCohereTag {
+			raw = ruleOfCohereTag(raw)
+		}
+		if got := NormalizeRuleName(raw); got != testCase.expect {
+			test.Errorf("the rule of %q normalized to %q, want %q", testCase.raw, got, testCase.expect)
 		}
 	}
 
@@ -48,7 +67,7 @@ func TestRuleNamesFromBothGatesCollapseToTheSameName(test *testing.T) {
 	// is the assertion that fails if someone "simplifies" normalization in a way that happens to
 	// satisfy every case above individually.
 	fromGate := NormalizeRuleName("nexus(consistency-no-enum)")
-	fromCohere := NormalizeRuleName("consistency-no-enum/noEnum")
+	fromCohere := NormalizeRuleName(ruleOfCohereTag("nexus/consistency-no-enum/noEnum"))
 	if fromGate != fromCohere {
 		test.Fatalf(
 			"the same rule normalized to %q from the gate and %q from cohere, so no finding could ever match",
@@ -361,18 +380,21 @@ func TestUnknownConfigurationDoesNotExcuseEveryRule(test *testing.T) {
 	}
 }
 
-// A slash means two different things depending on which side of it the rule name sits.
+// A slash means different things depending on who wrote it.
 //
-// cohere prints `rule-name/messageId`, so the name is before the slash. The lint config keys rules
-// as `plugin/rule-name`, so the name is after it. Taking the first segment unconditionally is
-// correct for the first and silently wrong for the second, and the wrongness does not look like a
-// parse failure: every config key collapses to its plugin, so `nexus/consistency-no-enum` and
+// cohere prints `rule-name/messageId`, so the name is before the last slash. The lint config keys
+// rules as `plugin/rule-name`. Taking the first segment unconditionally is correct for a bare
+// cohere name and silently wrong for a config key, and the wrongness does not look like a parse
+// failure: every config key collapses to its plugin, so `nexus/consistency-no-enum` and
 // `nexus/consistency-no-shouting` both become `nexus`.
 //
 // The consequence is not cosmetic. A configured-rule set built that way contains two junk entries
 // and no real rule names, so every rule reads as unconfigured, every genuine disagreement is filed
 // as not-configured, and the harness excuses exactly the findings it exists to surface. It reached
 // a real run and rendered as one wrong word in a table.
+//
+// The key keeps the plugin now (#3yp57wc), so a config key is cohere's spelling of its rule, with
+// the gate's plugin names translated.
 func TestAPluginPrefixedConfigKeyKeepsTheRuleName(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -380,14 +402,13 @@ func TestAPluginPrefixedConfigKeyKeepsTheRuleName(test *testing.T) {
 		expect string
 	}{
 		// Config keys: plugin first, rule after.
-		{"nexus/consistency-no-enum", "consistency-no-enum"},
-		{"structure/react-component-no-multiple-primary", "react-component-no-multiple-primary"},
-		{"typescript/no-explicit-any", "no-explicit-any"},
-		// cohere findings: rule first, message id after.
-		{"consistency-no-enum/noEnum", "consistency-no-enum"},
-		{"consistency-no-abbreviated-identifier/noParams", "consistency-no-abbreviated-identifier"},
+		{"nexus/consistency-no-enum", "nexus/consistency-no-enum"},
+		{"structure/react-component-no-multiple-primary", "structure/react-component-no-multiple-primary"},
+		{"typescript/no-explicit-any", "@typescript-eslint/no-explicit-any"},
+		{"eslint/no-debugger", "no-debugger"},
+		{"react/exhaustive-deps", "react-hooks/exhaustive-deps"},
 		// Gate findings: plugin in parentheses.
-		{"nexus(consistency-no-enum)", "consistency-no-enum"},
+		{"nexus(consistency-no-enum)", "nexus/consistency-no-enum"},
 	}
 	for _, testCase := range cases {
 		if got := NormalizeRuleName(testCase.raw); got != testCase.expect {
@@ -398,7 +419,7 @@ func TestAPluginPrefixedConfigKeyKeepsTheRuleName(test *testing.T) {
 	// The property, stated as a property: all three spellings of one rule must reach the same name,
 	// because a config key and a finding have to meet in the same map for classification to work.
 	fromConfiguration := NormalizeRuleName("nexus/consistency-no-enum")
-	fromCohere := NormalizeRuleName("consistency-no-enum/noEnum")
+	fromCohere := NormalizeRuleName(ruleOfCohereTag("nexus/consistency-no-enum/noEnum"))
 	fromGate := NormalizeRuleName("nexus(consistency-no-enum)")
 	if fromConfiguration != fromCohere || fromCohere != fromGate {
 		test.Fatalf(
