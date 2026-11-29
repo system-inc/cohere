@@ -1206,6 +1206,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		}
 	}()
 	before := job.readCache()
+	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, arguments)
 	if releaseError := releaseTree(); releaseError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: giving the laid tree back its modes after the tests: %v, so nothing "+
@@ -1214,6 +1215,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	job.testOutput = output
 	job.sayCache(before, job.readCache())
+	job.saySwiftEngines(swiftBefore, testsStarted)
 	moved := job.sayTree("after tests", trees)
 	for _, line := range testEnvironment(output) {
 		job.say("test environment %s", line)
