@@ -81,6 +81,12 @@ const (
 // tree and tested another, 328 packages run and 110 replayed (#ntrewm3).
 const macBoxLaidTreeLine = `laidTree=""`
 
+// macBoxTestWorkLine is macBoxScript's line naming where each go test keeps its work directory: empty on a gate box,
+// which keeps none, and in an integrate job a folder of the job's scratch, which the job alone replaces it with and
+// empties before and after the tests. There each test that ran leaves testlog.txt, the files and variables it read,
+// which the job reads to name what a rerun reread (testReads, #d49qcjg).
+const macBoxTestWorkLine = `testWork=""`
+
 // macBoxTemporaryBlock makes gatetemp, the tests' temporary directory: a new one each run on a gate box, under the
 // account's `TMPDIR`, and in an integrate job one path every job, made empty first: inside the kept cache when one is
 // kept, else under the script's base, which the integrate kind's fixed home holds at one path (#e94a6r4). go test's
@@ -144,6 +150,7 @@ commit="$1"; pin="$2"; races="$3"; shift 3
 ` + macBoxIntegrateCacheLine + `
 ` + integrateJobLine + `
 ` + macBoxLaidTreeLine + `
+` + macBoxTestWorkLine + `
 base=` + macBoxScratch + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
