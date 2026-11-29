@@ -143,11 +143,18 @@ found=$(cd "$goroot" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha
 // (sharedBoxRunnerVariablesBlock), their names after it.
 const boxDroppedMarker = "cohere-dev-gate: dropped "
 
+// swiftEngineSharedVariable and swiftEngineLayerVariable are the Swift engine's shared folder and the job's layer, as
+// the runner names them for dispatch (TestTheTestsSeeNoRunnerVariableThatMovesEveryJob holds them to dispatch's).
+const (
+	swiftEngineSharedVariable = "LOOM_CACHE_SWIFT_SHARED"
+	swiftEngineLayerVariable  = "LOOM_CACHE_SWIFT_LAYER"
+)
+
 // sharedBoxTestsRunnerVariables are the runner's variables a test reads, which its environment keeps: the Swift
 // engine's shared folder and layer, read by the release's dispatch when a test resolves cohere-swift
 // (internal/release/dispatch's SwiftEngineSharedVariable and SwiftEngineLayerVariable, which
 // TestTheTestsSeeNoRunnerVariableThatMovesEveryJob holds these to).
-const sharedBoxTestsRunnerVariables = "LOOM_CACHE_SWIFT_SHARED LOOM_CACHE_SWIFT_LAYER"
+const sharedBoxTestsRunnerVariables = swiftEngineSharedVariable + " " + swiftEngineLayerVariable
 
 // sharedBoxRunnerVariablesBlock takes every other variable of Loom's runner, `LOOM_` and the rest of its name, out of
 // the environment the tests start in, and says which it took. The runner sets some to what moves every
