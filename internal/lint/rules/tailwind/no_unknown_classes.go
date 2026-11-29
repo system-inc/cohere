@@ -110,8 +110,14 @@ var NoUnknownClasses = rule.Rule[NoUnknownClassesOptions]{
 		ignored := compileIgnorePatterns(ignore)
 
 		report := func(node *ast.Node) {
+			sourceText := ruleContext.SourceFile.Text()
+			// Each finding sits on its class, where upstream 4.11.0 puts it: `"block z-[1] notaclass"`
+			// reports `notaclass` at its own columns, and so does `'notaclass ' + x`. A literal whose
+			// source is not its decoded value has no class ranges to give, and its findings sit on the
+			// literal (literalClassTokens).
 			for _, literal := range reader.ClassLiteralsIn(node) {
 				classes := SplitClasses(literal.Text)
+				classTokens, _ := literalClassTokens(sourceText, literal, classes)
 				for index, className := range classes {
 					if isConcatenatedEdgeClass(literal, index, len(classes)) {
 						continue
@@ -120,13 +126,15 @@ var NoUnknownClasses = rule.Rule[NoUnknownClassesOptions]{
 						classExistsIn(className, designSystem.System) {
 						continue
 					}
-					ruleContext.ReportRange(literal.Range, messageUnknownClass(className))
+					ruleContext.ReportRange(
+						classFindingRange(literal, classTokens, index),
+						messageUnknownClass(className),
+					)
 				}
 			}
 			// The static runs of a template with holes, each class judged as upstream judges it, except
 			// a class a hole touches: `notaclass${x}` is half of a class the hole completes, and upstream
 			// skips it for the reason isConcatenatedEdgeClass gives.
-			sourceText := ruleContext.SourceFile.Text()
 			for _, segments := range reader.ClassTemplateSegmentsIn(node) {
 				for _, class := range TemplateClassesOf(sourceText, segments) {
 					if class.GluedLeading || class.GluedTrailing {
