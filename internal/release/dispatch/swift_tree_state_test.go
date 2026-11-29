@@ -250,16 +250,16 @@ func TestTheTreeStateReadsInAWorktreeWhoseSubmoduleIsASymlink(test *testing.T) {
 		test.Fatal(symlinkError)
 	}
 
-	if workingTreeModified(superproject) {
+	if workingTreeModified(Paths{}, superproject) {
 		test.Fatal("a clean worktree whose submodule is a symlink reads as modified")
 	}
 	writeFile(test, filepath.Join(superproject, "ignored.log"), "ignored\n")
 	writeFile(test, filepath.Join(superproject, ".git", "info", "exclude"), "ignored.log\n")
-	if workingTreeModified(superproject) {
+	if workingTreeModified(Paths{}, superproject) {
 		test.Fatal("an ignored file made the tree read as modified")
 	}
 	writeFile(test, filepath.Join(superproject, "notes.txt"), "uncommitted\n")
-	if !workingTreeModified(superproject) {
+	if !workingTreeModified(Paths{}, superproject) {
 		test.Fatal("an untracked file left the tree reading clean")
 	}
 }
