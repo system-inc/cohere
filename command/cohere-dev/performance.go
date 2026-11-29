@@ -526,9 +526,9 @@ var performanceRows = []struct {
 // cohereToMeasure says whether gating's tree has a cohere to measure, a command/cohere. A tree without one comes with
 // the sentence the job's account and the landing's body say of it, and a tree that can't be read with exit code 1,
 // said.
-func cohereToMeasure(worktree string, gating string) (string, bool, int) {
+func cohereToMeasure(git gitReader, worktree string, gating string) (string, bool, int) {
 	cohereDirectory := strings.TrimPrefix(cohereSource, "./")
-	mode, treeModeError := treeMode(worktree, gating, cohereDirectory)
+	mode, treeModeError := treeMode(git, worktree, gating, cohereDirectory)
 	if treeModeError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: reading whether there is a cohere to measure: %v\n", treeModeError)
 		return "", false, 1
