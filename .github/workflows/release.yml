@@ -52,9 +52,11 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
-    # What this run is: the version, and whether it publishes. A pushed tag names the version and publishes
-    # unless it carries a prerelease suffix; the button names the version and never publishes. Every job
-    # below reads both from here, so there is one answer for the whole run.
+    # What this run is: the version, whether it publishes, and the Go it builds with. A pushed tag names the
+    # version and publishes unless it carries a prerelease suffix; the button names the version and never
+    # publishes. The Go is the one the version's CHANGELOG.md section names, refused unless it is the newest
+    # patch of its minor (#v68jygt), so the notes and the binary cannot disagree. Every job below reads all
+    # three from here, so there is one answer for the whole run.
     plan:
         runs-on: ubuntu-latest
         timeout-minutes: 5
@@ -63,7 +65,10 @@ jobs:
         outputs:
             version: ${{ steps.plan.outputs.version }}
             publish: ${{ steps.plan.outputs.publish }}
+            go-version: ${{ steps.go.outputs.version }}
         steps:
+            - uses: actions/checkout@v4
+
             - id: plan
               env:
                   GH_TOKEN: ${{ github.token }}
@@ -89,6 +94,14 @@ jobs:
                   echo "version=$version" >> "$GITHUB_OUTPUT"
                   echo "publish=$publish" >> "$GITHUB_OUTPUT"
                   echo "cohere $version, publish: $publish"
+
+            # A released cohere lists Go packages in process only for a user whose go is the exact patch it
+            # was built with (#10jd42n), so the build is never left to whichever patch a runner has cached.
+            - id: go
+              run: |
+                  go=$(.github/scripts/release-go-version.sh "${{ steps.plan.outputs.version }}")
+                  echo "version=$go" >> "$GITHUB_OUTPUT"
+                  echo "built with go$go"
 
     release:
         needs: plan
@@ -137,7 +150,7 @@ jobs:
 
             - uses: actions/setup-go@v5
               with:
-                  go-version-file: go.mod
+                  go-version: ${{ needs.plan.outputs.go-version }}
                   cache: true
 
             # The module's tests run the launcher with Node, and the provenance proof calls the npm that
@@ -292,13 +305,20 @@ jobs:
             - name: Prove the binary this run produced actually runs
               # The build already checks that a file exists and is a plausible size. This checks
               # that the artifact for this machine executes and reports the version that was asked
-              # for. A binary that builds, packages, and cannot run is the failure that reaches
-              # users, and it is invisible to every check that does not execute it.
+              # for, and the Go its notes name. A binary that builds, packages, and cannot run is the
+              # failure that reaches users, and it is invisible to every check that does not execute it.
               run: |
                   ./dist/cohere-darwin-arm64/bin/cohere --version
                   reported=$(./dist/cohere-darwin-arm64/bin/cohere --version | head -1 | awk '{print $2}')
                   if [ "$reported" != "${{ needs.plan.outputs.version }}" ]; then
                       echo "the binary reports $reported but this release is ${{ needs.plan.outputs.version }}"
+                      exit 1
+                  fi
+                  # The indented `go:` field is cohere's own. Run in a Go module, as this workspace is,
+                  # --version adds a `go: cohere-go ...` line at the margin, which is not read.
+                  built=$(./dist/cohere-darwin-arm64/bin/cohere --version | awk '/^ +go:/ {print $2}')
+                  if [ "$built" != "go${{ needs.plan.outputs.go-version }}" ]; then
+                      echo "the binary was built with $built but CHANGELOG.md names go${{ needs.plan.outputs.go-version }}"
                       exit 1
                   fi
 
@@ -464,7 +484,7 @@ jobs:
 
             - uses: actions/setup-go@v5
               with:
-                  go-version-file: go.mod
+                  go-version: ${{ needs.plan.outputs.go-version }}
 
             - uses: actions/setup-node@v4
               with:

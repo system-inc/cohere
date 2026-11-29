@@ -8,6 +8,10 @@ changed in cohere outside the sets is written under the same heading.
 
 ## 0.2.0 (unreleased)
 
+Built with go1.27.4. A cohere lists your Go packages in its own process only when your `go` is that exact
+release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
+worth an upgrade (#10jd42n).
+
 ### `cohere:next`
 
 - Setting changed: `ignorePatterns`
