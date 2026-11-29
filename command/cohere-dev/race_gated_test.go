@@ -67,6 +67,49 @@ func TestTheParsedRaceListIsTheOneTheGateRuns(test *testing.T) {
 	}
 }
 
+// racePatterns writes a token for each raceGated directory the tree holds, in the list's order: `./<directory>` for an
+// entry whose -race run is its whole package, and `./<directory>@<run>` for one whose run, or kept list, narrows it.
+// Without its run, the integrate job's -race run of internal/go_language runs the whole package, about 28 minutes
+// under -race and past the box's timeout. A directory off the list gives no token, nor does a listed path that is a
+// file.
+func TestRacePatternsCarryEachNarrowedEntrysRun(test *testing.T) {
+	test.Parallel()
+	entryOf := func(directory string) raceEntry {
+		test.Helper()
+		index := slices.IndexFunc(raceGated, func(entry raceEntry) bool { return entry.directory == directory })
+		if index < 0 {
+			test.Fatalf("%s is not on the -race list", directory)
+		}
+		return raceGated[index]
+	}
+	goLanguage, check := entryOf("internal/go_language"), entryOf("internal/go_language/check")
+	if goLanguage.run == "" || check.kept == nil {
+		test.Fatal("internal/go_language names no run or internal/go_language/check keeps no list, so no token here " +
+			"carries one")
+	}
+	root := test.TempDir()
+	for _, directory := range []string{"internal/edit", "internal/go_language/check", "internal/unlisted"} {
+		if makeError := os.MkdirAll(filepath.Join(root, filepath.FromSlash(directory)), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+	// command/cohere is on the list, and here a file rather than a package.
+	if makeError := os.MkdirAll(filepath.Join(root, "command"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(root, "command", "cohere"), nil, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	want := []string{
+		"./internal/edit",
+		"./internal/go_language@" + goLanguage.run,
+		"./internal/go_language/check@" + check.keptRun(),
+	}
+	if got := racePatterns(root); !slices.Equal(got, want) {
+		test.Errorf("racePatterns writes %q, want %q", got, want)
+	}
+}
+
 // raceGateContext is the build a gate's -race run compiles a package's tests under: macBoxPlatform, the platform of
 // the toolchain the integrate job's script pins, with cgo on and the race tag the race detector sets.
 var raceGateContext = func() build.Context {
