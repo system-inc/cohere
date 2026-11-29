@@ -290,6 +290,44 @@ jobs:
                       --notary-profile "$notary_profile" \
                       --notary-keychain "$HOME/Library/Keychains/build.keychain-db"
 
+            - name: Prove the recorded codesign answers still describe live codesign
+              # VerifySignature's tests (signing_test.go) read codesign's answers from recordings, and their
+              # reading rests on two strings: a real signature's --display carries no `Signature=adhoc`, and an
+              # ad hoc one's does. This holds both to live codesign on every signed release: the binary this run
+              # signed and notarized, and a copy of it re-signed ad hoc, which is what Go's linker leaves and so
+              # what a signing step that did nothing would ship.
+              if: env.MACOS_CERTIFICATE != ''
+              run: |
+                  failures=0
+                  signed=$(codesign --display --verbose=2 dist/cohere-darwin-arm64/bin/cohere 2>&1)
+                  if grep -Fq "Signature=adhoc" <<< "$signed"; then
+                      echo "FAIL the signed binary's signature reads as ad hoc"
+                      echo "$signed"
+                      failures=$((failures + 1))
+                  elif ! grep -Fq "Authority=Developer ID Application" <<< "$signed"; then
+                      echo "FAIL the signed binary names no Developer ID Application authority"
+                      echo "$signed"
+                      failures=$((failures + 1))
+                  else
+                      echo "PASS the signed binary carries a Developer ID signature, not an ad hoc one"
+                  fi
+
+                  copy="$RUNNER_TEMP/cohere-ad-hoc"
+                  cp dist/cohere-darwin-arm64/bin/cohere "$copy"
+                  codesign --force --sign - "$copy"
+                  ad_hoc=$(codesign --display --verbose=2 "$copy" 2>&1)
+                  if grep -Fq "Signature=adhoc" <<< "$ad_hoc"; then
+                      echo "PASS a copy re-signed ad hoc reads as ad hoc"
+                  else
+                      echo "FAIL a copy re-signed ad hoc does not say Signature=adhoc"
+                      echo "$ad_hoc"
+                      failures=$((failures + 1))
+                  fi
+
+                  if [ "$failures" -gt 0 ]; then
+                      exit 1
+                  fi
+
             - name: Prove the binary this run produced actually runs
               # The build already checks that a file exists and is a plausible size. This checks
               # that the artifact for this machine executes and reports the version that was asked
