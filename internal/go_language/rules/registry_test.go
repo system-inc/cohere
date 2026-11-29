@@ -1245,8 +1245,11 @@ func TestNoCheckDuplicatesAVetPass(test *testing.T) {
 // load_memo keeps what the rules reading the import closure read off each package once for the whole load,
 // function_triviality judges which of a package's functions are trivial for the rule asking whether a callee does
 // real work, standing_facts settles which function bodies an extra build leaves to the host's findings, for every
-// rule to ask of a body before it lints it (#5vbs1np), and standing_presence takes out of that set the bodies a
-// package-wide rule reads along one edge, which standing_facts asks it of (#xeafx79).
+// rule to ask of a body before it lints it (#5vbs1np), standing_presence takes out of that set the bodies a
+// package-wide rule reads along one edge, which standing_facts asks it of (#xeafx79), link_names reads the local names
+// of a package's //go:linkname directives for the naming rules that leave them alone, and re_export tells a
+// package-level name that re-exports another package's object under its own name for the naming rules that judge it
+// where that object is declared.
 // One name a line, in a slice rather than a map, since gofmt aligns a map's values to its longest key and would rewrite
 // every line when a branch adds a longer one; a line of a slice is never rewritten for another's sake.
 var sharedReaders = []string{
@@ -1256,10 +1259,12 @@ var sharedReaders = []string{
 	"function_purity",
 	"function_triviality",
 	"inert_value",
+	"link_names",
 	"load_memo",
 	"marker",
 	"marker_type",
 	"positions",
+	"re_export",
 	"return_nil_ness",
 	"served",
 	"standing_facts",

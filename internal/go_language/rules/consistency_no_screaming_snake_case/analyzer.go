@@ -7,14 +7,19 @@
 // has no file-local casing to argue for one: Effective Go spells every name in MixedCaps. Where the underscore is
 // someone else's grammar it is left alone: the blank identifier, a test function's name as go test and go doc read
 // it (see testNameIsGo), a name cgo or the linker sees, a constant named exactly as one of syscall's or
-// golang.org/x/sys's it mirrors, and a name read from an external key spelled exactly as the name is,
+// golang.org/x/sys's it mirrors, a package-level alias, constant or variable that re-exports another package's object
+// under that object's own name, `const O_RDONLY = os.O_RDONLY` (internal/go_language/rules/re_export), which is judged
+// where that object is declared, and a name read from an external key spelled exactly as the name is,
 // `os.Getenv("DATABASE_URL")`. A local value's capital first letter would say exported, which a local never is, so it
 // is reported too.
 //
-// Both exemptions hold only at the other system's exact spelling (P4 of the text rules' decisions): the shouting form
-// earns its place by being greppable across the boundary, and a name spelled otherwise matches nothing on the other
-// side. So `O_RDONLY = syscall.O_RDONLY` is exempt, and `O_RDONLY_MODE = syscall.O_RDONLY` is reported (us08), as is
-// `O_RDONLY = syscall.O_WRONLY`, which spells a constant its value does not name.
+// The system constant, the re-export and the key hold only at the other side's exact spelling (P4 of the text rules'
+// decisions): the shouting form earns its place by being greppable across the boundary, and a name spelled otherwise
+// matches nothing on the other side. So `O_RDONLY = syscall.O_RDONLY` is exempt, and `O_RDONLY_MODE = syscall.O_RDONLY`
+// is reported (us08), as is `O_RDONLY = syscall.O_WRONLY`, which spells a constant its value does not name. The two
+// constant cases differ in what they read: a system constant is mirrored through a conversion,
+// `O_RDONLY = uint32(syscall.O_RDONLY)`, or by a comparison against it, in a file importing the system package, and a
+// re-export is only the qualified name itself, of any package but this one.
 package consistency_no_screaming_snake_case
 
 import (
@@ -33,6 +38,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
 	"github.com/system-inc/cohere/internal/go_language/rules/positions"
+	"github.com/system-inc/cohere/internal/go_language/rules/re_export"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -67,9 +73,10 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_screaming_snake_case"
 	"benchmark, fuzz test or example in a _test.go file with go test's signature for it, whose underscores separate "+
 	"UpperCamel words or digits (TestParser_Errors, TestTokenizer_310, ExampleClient_Send_withRetries), a name an "+
 	"//export or //go:linkname directive gives out, a constant named exactly as the constant of syscall or "+
-	"golang.org/x/sys it is assigned from or compared against, a name declared from a call whose constant string "+
-	"argument is exactly that name (os.Getenv(\"DATABASE_URL\")), and a name whose suggested form would not be an "+
-	"identifier (type_ would be the keyword type).", &listener)
+	"golang.org/x/sys it is assigned from or compared against, a package-level alias, constant or variable "+
+	"re-exporting another package's object of the same name, judged where that object is declared, a name "+
+	"declared from a call whose constant string argument is exactly that name (os.Getenv(\"DATABASE_URL\")), and a "+
+	"name whose suggested form would not be an identifier (type_ would be the keyword type).", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
 var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
@@ -160,7 +167,9 @@ func hearNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 			testWord = goTestWord(object)
 		}
 		diagnostic, found := judge(context, heard, isExported(object), testWord, isLocalValue(context, object))
-		if found {
+		// A re-export spells another package's name, which is judged where it is declared. It is asked only of a
+		// finding, since nearly every name has no underscore to report.
+		if found && !re_export.Declares(context, heard) {
 			state.held = append(state.held, heldFinding{object: object, diagnostic: diagnostic})
 		}
 	case *ast.TypeSwitchStmt:
