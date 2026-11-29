@@ -37,15 +37,13 @@ var testInvocation *cohereInvocation
 func TestMain(suite *testing.M) {
 	// Taken first, as cohere's main takes it, so this binary and every child it starts, its own among them, holds
 	// no verdict descriptor and finds no variable naming one. See takeVerdictFile.
-	verdictFile := takeVerdictFile()
+	verdictFile := takeVerdictFile(os.Getenv(VerdictVariable))
+	// Ignored: Unsetenv fails only for a name holding "=" or a NUL, and VerdictVariable holds neither.
+	_ = os.Unsetenv(VerdictVariable)
 	// A child a test started from this binary plays its role and runs no test (own_child_test.go).
 	if role, isOwnChild := os.LookupEnv(ownChildVariable); isOwnChild {
 		os.Exit(playOwnChild(ownChildRole(role), os.Args[1:]))
 	}
-	// In-process, the tests read the verbose account, as the binary tests do through verboseArguments, and print
-	// through the test process's own streams, as main hands a run the process's.
-	testInvocation = newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr), verdictFile)
-	testInvocation.output = outputSettings{Mode: outputVerbose}
 	pinGoEnvironment()
 	// Ignored: a machine with no user cache directory has none a test could reach, which the guard's test reads as
 	// nothing to compare with.
@@ -65,6 +63,16 @@ func TestMain(suite *testing.M) {
 	if isolateError != nil {
 		panic(isolateError)
 	}
+	// In-process, the tests read the verbose account, as the binary tests do through verboseArguments, and print
+	// through the test process's own streams, as main hands a run the process's. Made last, so the environment its
+	// runs hand their children is the one set above, with the tests' own home and caches.
+	testInvocation = newCohereInvocation(
+		newRunStreams(os.Stdin, os.Stdout, os.Stderr),
+		verdictFile,
+		os.Environ(),
+		processStart,
+	)
+	testInvocation.output = outputSettings{Mode: outputVerbose}
 	code := suite.Run()
 	stopWatching()
 	removeSystemCache()

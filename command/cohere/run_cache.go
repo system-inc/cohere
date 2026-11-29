@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
@@ -201,7 +200,7 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 		fmt.Sprintf("color=%t", invocation.output.Style.color),
 		// What the run leaves to nearer projects changes what it reports, and it arrives by a variable the
 		// arguments do not show. See ownership.go.
-		"yield="+activeProjectYieldFingerprint(),
+		"yield="+projectYieldFingerprint(invocation),
 	)
 	if session == nil {
 		return nil, replay
@@ -311,12 +310,14 @@ func beginRunCacheSession(
 	if startError := session.stdout.start(
 		&invocation.streams.outputFile,
 		invocation.streams.output,
+		&invocation.streams.delivery,
 	); startError != nil {
 		return nil, runCacheReplay{}
 	}
 	if startError := session.stderr.start(
 		&invocation.streams.errorsFile,
 		invocation.streams.errors,
+		&invocation.streams.delivery,
 	); startError != nil {
 		session.stdout.stop(&invocation.streams.outputFile, invocation.streams.output)
 		return nil, runCacheReplay{}
@@ -333,20 +334,6 @@ var answerOnlyFlags = []string{"version", "rules", "rules-enabled", "print-confi
 func answersOnly(given map[string]bool) bool {
 	return slices.ContainsFunc(answerOnlyFlags, func(name string) bool { return given[name] })
 }
-
-// prepareCacheDirectory creates the project's cache directory before anything is read or recorded, and
-// warns once when the project's .gitignore does not ignore it.
-//
-// Created first because the run cache records the project root's directory as an input, at modification
-// time. Creating `.cache` moves the root's time, and doing it after the inputs were recorded would make
-// the first replay of every project a miss that looks merely cold. Writes inside `.cache/cohere` move only
-// that directory's time, which no tsconfig enumerates, since a wildcard never matches a dot directory.
-//
-// A directory this run creates ignores itself (cache_directory.Make), so the warning is said only of one that
-// was there already without that file, as an older cohere made it. The warning is a warning rather than a
-// refusal: the cache is still the project's to keep, and the line to add is named so it is one edit away. What
-// it must never be is a silent write into tracked space.
-var prepareCacheDirectoryOnce sync.Once
 
 // startRunCacheClock starts the run cache's clock: after the cache directory exists, since creating it moves the
 // project root's time, and before discovery lists the tree. The clock was taken at the session's start, in
@@ -454,8 +441,20 @@ func filesystemStamp(directory string) (time.Time, error) {
 	return information.ModTime(), nil
 }
 
+// prepareCacheDirectory creates the project's cache directory before anything is read or recorded, and
+// warns once when the project's .gitignore does not ignore it.
+//
+// Created first because the run cache records the project root's directory as an input, at modification
+// time. Creating `.cache` moves the root's time, and doing it after the inputs were recorded would make
+// the first replay of every project a miss that looks merely cold. Writes inside `.cache/cohere` move only
+// that directory's time, which no tsconfig enumerates, since a wildcard never matches a dot directory.
+//
+// A directory this run creates ignores itself (cache_directory.Make), so the warning is said only of one that
+// was there already without that file, as an older cohere made it. The warning is a warning rather than a
+// refusal: the cache is still the project's to keep, and the line to add is named so it is one edit away. What
+// it must never be is a silent write into tracked space.
 func prepareCacheDirectory(invocation *cohereInvocation, root string) {
-	prepareCacheDirectoryOnce.Do(func() {
+	invocation.prepareCacheDirectoryOnce.Do(func() {
 		if createDirectoryError := cache_directory.Make(cache_directory.Of(root)); createDirectoryError != nil {
 			fmt.Fprintf(
 				accountOutput(invocation, invocation.streams.errors),
@@ -622,7 +621,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 	fmt.Fprintf(
 		account,
 		"  this run: %s, after checking %d inputs\n",
-		round(time.Since(processStart)),
+		round(time.Since(invocation.started)),
 		len(stored.Inputs),
 	)
 	fmt.Fprintf(account, "  %s\n", activeMemoryPolicy.line())
@@ -632,7 +631,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 	// The recorded run's own footer is not in the recording, since it would claim that run's time.
 	var summary runSummary
 	if len(stored.Summary) > 0 && json.Unmarshal(spelledOutput(stored.Summary, anchor), &summary) == nil {
-		summary = replayedSummary(summary, time.Since(processStart))
+		summary = replayedSummary(summary, time.Since(invocation.started))
 		// The run on record kept none, since what discovery found is this run's to say.
 		summary.IgnorePatterns = invocation.discoveredIgnores
 		summary.Findings += unusedIgnoreCount(invocation.discoveredIgnores)

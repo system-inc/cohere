@@ -36,16 +36,25 @@ var processStart = time.Now()
 // called and returned from, and the code goes through finishProcess, since os.Exit runs no deferred call.
 func main() {
 	// The dispatcher's verdict descriptor, taken first, whatever this process goes on to be, as the package's
-	// initializer took it: marked close-on-exec and its variable unset, so no process this one starts, cohere-go's
-	// children among them, holds the descriptor or finds the variable naming it. See takeVerdictFile.
-	verdictFile := takeVerdictFile()
+	// initializer took it: marked close-on-exec, and its variable unset in the process's environment, so no process
+	// this one starts, cohere-go's children and the tools dispatch runs among them, holds the descriptor or finds the
+	// variable naming it. main is the process's boundary, and this is the one write of the process's environment
+	// it makes, before anything runs; a run never writes it.
+	verdictFile := takeVerdictFile(os.Getenv(VerdictVariable))
+	// Ignored: Unsetenv fails only for a name holding "=" or a NUL, and VerdictVariable holds neither.
+	_ = os.Unsetenv(VerdictVariable)
 	// cohere-go is this binary in a hidden mode, matched before anything reads the command line or starts
 	// a run cache, since a child is neither a front door nor a run of its own. So it is handed the process's own
 	// streams, never a run's, and finishes package streams' pair, as cohere-dev and cohere-dispatch do.
 	if len(os.Args) > 1 && os.Args[1] == goLanguageVerb {
 		os.Exit(streams.Finish(runGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}
-	invocation := newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr), verdictFile)
+	invocation := newCohereInvocation(
+		newRunStreams(os.Stdin, os.Stdout, os.Stderr),
+		verdictFile,
+		os.Environ(),
+		processStart,
+	)
 	ending, runError := run(invocation)
 	if runError != nil {
 		// A failure of the tool is never recorded by the run cache, and the recording stops before the
@@ -68,8 +77,14 @@ func main() {
 
 // Mutates: invocation the run is what fills its own state, from its flags on
 func run(invocation *cohereInvocation) (runEnd, error) {
-	// First, before anything reads them or starts a process that would inherit them. See swift_toolchain.go.
-	trustInheritedSwiftResolution()
+	// A verdict descriptor the run's own environment names, taken before anything could start a child that would be
+	// given its variable: a run in process handed one. In cohere's own process main took it already. See
+	// takeRunVerdictFile.
+	if file := takeRunVerdictFile(invocation); file != nil {
+		invocation.verdictFile = file
+	}
+	// First, before anything reads them or starts a process that would be given them. See swift_toolchain.go.
+	trustInheritedSwiftResolution(invocation)
 	// A subcommand is matched before the flags are parsed, because the flag package stops at the first
 	// argument it does not recognize and would hand `rename` back as a positional while
 	// swallowing the flags meant for it. The dispatcher forwards unknown arguments untouched, so the
@@ -307,6 +322,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	if workingDirectoryError != nil {
 		return runEnd{}, fmt.Errorf("resolving the working directory: %w", workingDirectoryError)
 	}
+	invocation.workingDirectory = workingDirectory
 	given := map[string]bool{}
 	commandLine.Visit(func(set *flag.Flag) { given[set.Name] = true })
 	choice, languageChoiceError := languageChoiceOf(given, flagValue(languagesFlagName), flagValue(formatsFlagName))
@@ -733,9 +749,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 
 	// What this run leaves to nearer projects, when it is one project of several (see ownership.go).
-	yield, activeProjectYieldError := activeProjectYield()
-	if activeProjectYieldError != nil {
-		return runEnd{}, activeProjectYieldError
+	yield, yieldError := invocation.yield()
+	if yieldError != nil {
+		return runEnd{}, yieldError
 	}
 
 	// Under --timing the build says what it was made of, not only how long it took (#cazsft3).
@@ -918,7 +934,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	report := &pipelineReport{
 		invocation:     invocation,
 		graph:          buildDuration,
-		processStart:   processStart,
+		processStart:   invocation.started,
 		filesInScope:   len(projectFiles),
 		filesInProgram: wholeProgramCount,
 		graphSkipped:   graph == nil,
@@ -1412,7 +1428,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 	}
 
-	releaseEarlyTypeCheck()
+	releaseEarlyTypeCheck(invocation)
 
 	// The files the type phase reported in, which no readiness can call ready. See readiness.go.
 	typeErrorFiles := map[string]bool{}

@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
-	"github.com/system-inc/cohere/internal/release/dispatch"
 )
 
 // Swift coverage is how a repository with several Swift packages gets each package's files in one report
@@ -165,12 +164,12 @@ func querySwiftCoverage(
 	// writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(invocation.streams.output)
 	streams.Show(invocation.streams.errors)
-	dispatch.Report.SetVerbose(invocation.output.Mode == outputVerbose)
+	invocation.progress.SetVerbose(invocation.output.Mode == outputVerbose)
 	binaryPath, _, resolveSwiftBinaryError := resolvedSwiftBinary(
 		invocation,
 		projectLocation{Root: directories[0], Kind: projectKindSwiftPackage},
 	)
-	dispatch.Report.Clear()
+	invocation.progress.Clear()
 	if resolveSwiftBinaryError != nil {
 		for _, project := range projects {
 			answers[project.Directory] = coverageAnswer{
@@ -192,6 +191,7 @@ func querySwiftCoverage(
 				binaryPath,
 				directories[index],
 				invocation.cacheOff,
+				invocation.childEnvironment(),
 			)
 			<-querying
 			answer := coverageAnswer{queryError: queryCoveredPackagesError}
@@ -222,12 +222,20 @@ func querySwiftCoverage(
 // keeps in the package's `.cache/cohere/swift` unless it is told the run promised to write nothing, and then in
 // a scratch of its own that it removes. Without it, a `--no-cache` run of several Swift packages left that
 // cache in each of them.
-func queryCoveredPackages(binaryPath string, directory string, noCache bool) (coveredPackagesRecord, error) {
+//
+// environment is the run's, which carries the Swift resolution the run published (see swift_toolchain.go).
+func queryCoveredPackages(
+	binaryPath string,
+	directory string,
+	noCache bool,
+	environment []string,
+) (coveredPackagesRecord, error) {
 	arguments := []string{"--contract", fmt.Sprint(contractVersion), "--root", directory, "--covered-packages"}
 	if noCache {
 		arguments = append(arguments, "--no-cache")
 	}
 	command := exec.Command(binaryPath, arguments...)
+	command.Env = environment
 	command.Dir = directory
 	var standardOutput bytes.Buffer
 	var standardError bytes.Buffer

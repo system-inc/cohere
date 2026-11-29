@@ -30,8 +30,14 @@ type Progress struct {
 	showing bool
 }
 
-// Report is the launcher's progress, to stderr. NewProgress makes one a test can read.
-var Report = NewProgress(os.Stderr, false, isTerminal(os.Stderr))
+// Report is the launcher's progress, to stderr. NewProgress makes one a test can read. It is cohere-dispatch's, and
+// a cohere run makes its own over its own stderr (NewProgressOver), which it hands ResolveSwiftBinary.
+var Report = NewProgressOver(os.Stderr, false)
+
+// NewProgressOver reports to stream, in full when verbose, and as one rewritten line when stream is a terminal.
+func NewProgressOver(stream *os.File, verbose bool) *Progress {
+	return NewProgress(stream, verbose, isTerminal(stream))
+}
 
 // NewProgress reports to out, in full when verbose, and as one rewritten line when out is a terminal.
 func NewProgress(out io.Writer, verbose bool, terminal bool) *Progress {

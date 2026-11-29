@@ -142,6 +142,7 @@ func TestTheSwiftBuildIsHandedOnlyTheStatedTreeState(test *testing.T) {
 	stated := func(environment []string) string {
 		test.Helper()
 		if buildError := buildSwiftProductWithSwiftPm(
+			Report,
 			test.TempDir(),
 			test.TempDir(),
 			filepath.Join(test.TempDir(), "bin", "cohere-swift"),
@@ -201,7 +202,7 @@ func TestTheSwiftManifestPrefersTheStatedTreeState(test *testing.T) {
 	says := func(environment []string) string {
 		test.Helper()
 		binaryPath := filepath.Join(test.TempDir(), "cohere-swift")
-		buildError := buildSwiftProductWithSwiftPm(packageDirectory, scratch, binaryPath, environment)
+		buildError := buildSwiftProductWithSwiftPm(Report, packageDirectory, scratch, binaryPath, environment)
 		if buildError != nil {
 			test.Fatal(buildError)
 		}
@@ -258,7 +259,13 @@ func TestTheTreeStateReadsInAWorktreeWhoseSubmoduleIsASymlink(test *testing.T) {
 // resolveDevelopment resolves cohere-swift from the fixture's working tree, failing the test on error.
 func (fixture *swiftFixture) resolveDevelopment(test *testing.T) (string, bool) {
 	test.Helper()
-	binaryPath, built, resolveSwiftBinaryError := ResolveSwiftBinary(fixture.paths, "", 2, testSwiftVersionOutput)
+	binaryPath, built, resolveSwiftBinaryError := ResolveSwiftBinary(
+		Report,
+		fixture.paths,
+		"",
+		2,
+		testSwiftVersionOutput,
+	)
 	if resolveSwiftBinaryError != nil {
 		test.Fatalf("resolving the development binary: %v", resolveSwiftBinaryError)
 	}

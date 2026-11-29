@@ -43,11 +43,11 @@ func swiftEngineFolder(variable string) (string, error) {
 //
 // The binary is used only when the sha256 of the copy at destination is the one its sum file holds. The copy is what
 // gets run, so it is what is hashed: a shared file that changed between a check and the copy would otherwise run
-// bytes nothing vouched for. A sum that differs, or one missing or not a sha256, is a miss, said on stderr in one
-// line, any copy is removed, and the caller builds as it would have. A binary the folder doesn't hold is a miss said
-// nowhere, the ordinary case. Copied with copyExecutable, as a build's product is placed, so what follows is the
-// same either way.
-func takeSharedSwiftEngine(binaryPath string, destination string) (bool, error) {
+// bytes nothing vouched for. A sum that differs, or one missing or not a sha256, is a miss, said in one line on
+// progress, any copy is removed, and the caller builds as it would have. A binary the folder doesn't hold is a miss
+// said nowhere, the ordinary case. Copied with copyExecutable, as a build's product is placed, so what follows is
+// the same either way.
+func takeSharedSwiftEngine(progress *Progress, binaryPath string, destination string) (bool, error) {
 	shared, swiftEngineFolderError := swiftEngineFolder(SwiftEngineSharedVariable)
 	if swiftEngineFolderError != nil || shared == "" {
 		return false, swiftEngineFolderError
@@ -60,7 +60,7 @@ func takeSharedSwiftEngine(binaryPath string, destination string) (bool, error) 
 	sumPath := entry + swiftEngineSumSuffix
 	contents, readError := os.ReadFile(sumPath)
 	if readError != nil {
-		Report.Fail("cohere: the shared cohere-swift %s was not used, its sum %s could not be read (%v); building it",
+		progress.Fail("cohere: the shared cohere-swift %s was not used, its sum %s could not be read (%v); building it",
 			entry, sumPath, readError)
 		return false, nil
 	}
@@ -81,11 +81,11 @@ func takeSharedSwiftEngine(binaryPath string, destination string) (bool, error) 
 				destination, entry, removeError)
 		}
 		if fileSumError != nil {
-			Report.Fail("cohere: the shared cohere-swift %s was not used, its copy at %s could not be read (%v); "+
+			progress.Fail("cohere: the shared cohere-swift %s was not used, its copy at %s could not be read (%v); "+
 				"building it", entry, destination, fileSumError)
 			return false, nil
 		}
-		Report.Fail("cohere: the shared cohere-swift %s was not used, its copy's sha256 is %s and %s holds %q; "+
+		progress.Fail("cohere: the shared cohere-swift %s was not used, its copy's sha256 is %s and %s holds %q; "+
 			"building it", entry, actual, sumPath, recorded)
 		return false, nil
 	}

@@ -36,8 +36,8 @@ func Over(file **os.File) *bufio.Writer {
 	return bufio.NewWriter(following{file: file})
 }
 
-// sent is what is known about the run's output reaching its reader by any route beside Output and Errors.
-var sent delivery
+// sent is what is known about the output reaching its reader by any route beside Output and Errors.
+var sent Delivery
 
 // Show flushes a stream at a point where a person must see what was written so far: a line of progress before
 // a wait, a finding as it streams, and anything written before the stream's file is swapped or handed to a
@@ -52,7 +52,7 @@ func Show(stream *bufio.Writer) {
 // as a copy to the terminal made on another goroutine, so Finish counts it. Only the first failure is kept,
 // and Report is safe from any goroutine.
 func Report(failure error) {
-	sent.report(failure)
+	sent.Report(failure)
 }
 
 // Finish flushes both streams and returns the exit code the command should end with: the one it was going to
@@ -60,21 +60,27 @@ func Report(failure error) {
 // reached the reader is a run that did not finish. The failure is said once on stderr, as far as stderr still
 // works, however many times Finish runs, and every later Finish returns the same code for the same exitCode.
 func Finish(exitCode int) int {
-	return FinishOver(exitCode, Output, Errors, &os.Stderr)
+	return FinishOver(exitCode, Output, Errors, &os.Stderr, &sent)
 }
 
 // FinishOver is Finish for a pair of streams of the caller's own rather than Output and Errors, made with Over, as a
 // cohere run makes its own: it flushes output and errorStream and returns the exit code by the same contract, saying
-// a failure unbuffered on whichever file *errorsFile names at that moment. A failure reported through Report counts
-// here as in Finish, since the record of it is the package's.
-func FinishOver(exitCode int, output *bufio.Writer, errorStream *bufio.Writer, errorsFile **os.File) int {
-	return finish(exitCode, output, errorStream, following{file: errorsFile}, &sent)
+// a failure unbuffered on whichever file *errorsFile names at that moment. delivery is the caller's record of the
+// pair's other routes, where its failures were reported (Delivery.Report), never the package's.
+func FinishOver(
+	exitCode int,
+	output *bufio.Writer,
+	errorStream *bufio.Writer,
+	errorsFile **os.File,
+	delivery *Delivery,
+) int {
+	return finish(exitCode, output, errorStream, following{file: errorsFile}, delivery)
 }
 
 // finish is Finish with its streams and its record handed in, so a test can make one fail. lastResort is where
 // a failure of output is said, the unbuffered stderr, under the running program's name, since cohere,
 // cohere-dev and cohere-dispatch all finish here.
-func finish(exitCode int, output *bufio.Writer, errorStream *bufio.Writer, lastResort io.Writer, state *delivery) int {
+func finish(exitCode int, output *bufio.Writer, errorStream *bufio.Writer, lastResort io.Writer, state *Delivery) int {
 	outputError, errorsError := output.Flush(), errorStream.Flush()
 	failed, unsaid := state.settle(errors.Join(outputError, errorsError))
 	if !failed {
