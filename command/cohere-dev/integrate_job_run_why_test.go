@@ -103,3 +103,48 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 		test.Errorf("the second job says the command ran because %q, want %s:\n%s", said, want, second.errors)
 	}
 }
+
+// A test package whose binary is the last job's, and whose own test log says it read a laid path whose object moved
+// since the last job, is said to have rerun on that path by name (system_cohere's ask on #d49qcjg): a file it opened
+// whose blob changed, named once though it opened it twice, and a directory new since, which it opened after a chdir.
+// A file it only stat'd that didn't change, its own directory, which gained an entry but which it only stat'd, and a
+// path outside the tree aren't named.
+func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
+	worktree := fixture.worktree("a")
+	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "data.txt"), "one\n")
+	fixture.git(worktree, "add", ".")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the command's data"))
+	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", filepath.Join(tree, "command", "cohere")))
+	if first := fixture.integrateJob(fixture.merged(), kept); first.exit != 0 {
+		test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
+	}
+	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "data.txt"), "two\n")
+	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "more", "added.txt"), "added\n")
+	fixture.git(worktree, "add", ".")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the command's data changed"))
+	work := filepath.Join(fixture.replies, "tests.work", "go-build1", "b001")
+	writeFixtureFile(test, filepath.Join(work, "importcfg.link"),
+		"packagefile example.com/fixture/command/cohere.test=/cache/x-d\npackagefile os=/cache/y-d\n")
+	writeFixtureFile(test, filepath.Join(work, "testlog.txt"), "# test log\nopen data.txt\nstat main.go\nstat .\n"+
+		"getenv HOME\nopen /etc/hosts\nchdir ..\nopen cohere/more\nopen cohere/data.txt\n")
+	merge := fixture.mergedOntoMain()
+	fixture.historyHolds(merge)
+	second := fixture.integrateJob(merge, kept)
+	if second.exit != 0 {
+		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
+	}
+	want := "its test binary is the last job's, so an input it reads changed: it reads command/cohere/data.txt, " +
+		"command/cohere/more, which changed since the last job"
+	if said := whySaid(second.errors, "example.com/fixture/command/cohere"); said != want {
+		test.Errorf("the second job says the command ran because %q, want %q:\n%s", said, want, second.errors)
+	}
+	if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch, "test-work")); !errors.Is(statError,
+		os.ErrNotExist) {
+		test.Errorf("the tests' work directories were left behind: %v", statError)
+	}
+}
