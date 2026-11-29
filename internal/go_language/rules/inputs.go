@@ -16,8 +16,8 @@ import (
 // A rule's inputs live here, in a side table by its name, and not on rule.Rule (#qr19hvc): every plain run copies a
 // rule.Rule through the registry, the settings and the checker, and two more fields there leaned a long pair toward one
 // more garbage collection, though no plain run reads them. Only the registry test, the unit-isolation tier,
-// cohere-dev's land gate and block 4's judgment read the table, each through DeclaredInputs, which parses it on first
-// use, so a plain run never does.
+// cohere-dev's integrate job and block 4's judgment read the table, each through DeclaredInputs, which parses it on
+// first use, so a plain run never does.
 type Inputs string
 
 const (
@@ -42,8 +42,8 @@ const (
 
 // ruleInputsTable is rule_inputs.txt, the one home of every rule's declaration. It is the table rather than each
 // registration, since the table is what the inventory was read into, what the registry test holds every registered
-// rule to having a line in, and what cohere-dev's land gate reads at two commits to find the rules a landing widens:
-// with the declarations in the registrations too, each would have two homes that could drift.
+// rule to having a line in, and what cohere-dev's integrate job reads at two commits to find the rules a landing
+// widens: with the declarations in the registrations too, each would have two homes that could drift.
 //
 //go:embed rule_inputs.txt
 var ruleInputsTable string

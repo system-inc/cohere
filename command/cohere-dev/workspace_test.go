@@ -3,12 +3,49 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/go_language/project"
 )
+
+// A run says what it covers, so a module it missed shows as missing from its output: a go.work's modules by count and
+// directory, and the modules inside a submodule as not gated, whose tests are their upstream's. A lone module says
+// nothing, since the module is all there is.
+func TestAWorkspaceRunSaysWhichModulesItCovers(test *testing.T) {
+	test.Parallel()
+	said := func(covered project.Workspace) string {
+		var written bytes.Buffer
+		output := bufio.NewWriter(&written)
+		reportWorkspace(covered, output)
+		// Ignored: a buffer's write never fails, so neither does the flush into it.
+		_ = output.Flush()
+		return written.String()
+	}
+	if lone := said(project.Workspace{Modules: []project.Module{{Directory: "."}}}); lone != "" {
+		test.Errorf("a lone module's run said %q, want nothing", lone)
+	}
+	workspace := project.Workspace{
+		FromWorkspace: true,
+		Modules:       []project.Module{{Directory: "."}, {Directory: "inner"}, {Directory: "shims/typescript"}},
+		InSubmodule:   []string{"library/mod", "vendor/other"},
+	}
+	want := "cohere-dev: gating 3 modules from go.work: ., inner, shims/typescript\n" +
+		"cohere-dev: not gated, inside a submodule: library/mod, vendor/other\n"
+	if got := said(workspace); got != want {
+		test.Errorf("a workspace's run said:\n%s\nwant:\n%s", got, want)
+	}
+	workspace.InSubmodule = nil
+	if got, want := said(workspace), "cohere-dev: gating 3 modules from go.work: ., inner, shims/typescript\n"; got !=
+		want {
+		test.Errorf("a workspace with no module in a submodule said:\n%s\nwant:\n%s", got, want)
+	}
+}
 
 // The gate refuses a go.mod go.work doesn't use, by path and with the use line to add, rather than leave it
 // ungated, which is how the shims went untested. Reading the workspace itself refuses nothing, since the Go
