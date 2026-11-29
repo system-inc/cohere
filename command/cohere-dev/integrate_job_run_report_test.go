@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -186,6 +188,14 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 	if report.Packages == nil || report.Packages.Run == 0 || report.Packages.Failed != 0 || report.Tests == nil ||
 		report.Tests.Failed != 0 || string(keys["firstFailure"]) != "null" {
 		test.Errorf("the green job's report reads %#v, firstFailure %s", report, keys["firstFailure"])
+	}
+	// Every step a green job ran says its seconds, the build between the lay and the measurement (#kyrtfvq), each a
+	// key Zach's reader takes.
+	wantSteps := []string{"preflight", "lay", "build", "measure", "tests", "checks"}
+	if steps := slices.Sorted(maps.Keys(report.Steps)); !slices.Equal(steps, slices.Sorted(slices.Values(
+		wantSteps))) || !slices.Equal(reportSteps, wantSteps) {
+		test.Errorf("the green job's report says the steps %q in the order %q, want %q", steps, reportSteps,
+			wantSteps)
 	}
 	red := newIntegrateJobFixture(test)
 	red.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
