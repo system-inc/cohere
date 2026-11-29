@@ -39,7 +39,7 @@ func TestAQuietWindowRefusesEveryJobButTheRunItIsFor(test *testing.T) {
 		for _, want := range []string{
 			"holds until 20:50:00",
 			"cohere-go's timing pairs",
-			"no test, build, vet, exec or land starts",
+			"no test, build, vet or exec starts",
 			"only the run it is for, --through go-pairs",
 			"quiet wait",
 		} {
@@ -249,7 +249,7 @@ func TestAQuietWindowIsAWallWhereJobsStart(test *testing.T) {
 	held.release()
 	waitError := waiting.Wait()
 	if !errors.As(waitError, &exited) || exited.ExitCode() != quietRefusedExitCode ||
-		!strings.Contains(waitingOutput.String(), "no test, build, vet, exec or land starts") {
+		!strings.Contains(waitingOutput.String(), "no test, build, vet or exec starts") {
 		test.Errorf("a job waiting in line when the window opened ended with %v, want exit %d and the window "+
 			"named:\n%s", waitError, quietRefusedExitCode, waitingOutput.String())
 	}

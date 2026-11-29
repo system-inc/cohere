@@ -149,13 +149,13 @@ func shardMarkers(test *testing.T, output string, importPath string) [][]string 
 
 // The box's shards' block, run with bash as sharedBoxGate spells it, against a stand-in go: it lists the sharded
 // package's tests, keeping its tests, examples and fuzz targets and never its benchmark, makes the shards its row asks
-// for or, asking 0, a shard per two cores, the cores Marin's budget when she has one, else sysctl's count, else
-// nproc's on Linux, at least one and never more than the tests, deals each pin a shard of its own and the rest
-// round-robin in the listing's order, runs every shard at once on 2 threads, and prints the listing and each shard's
-// marker, its wall in it, before its JSON. Kirk's Mac reads that as one package, passed once, timed by its slowest
-// shard, every listed test run exactly once, every shard's wall said. A shard that fails fails the run; a pin naming
-// no listed test refuses it in words, naming the pin and the package; a listing that fails runs the package as one go
-// test, with no marker, whatever its pins.
+// for or, asking 0, a shard per two cores, the cores Marin's budget when she has one, else sysctl's count, else nproc's
+// on Linux, at least one and never more than the tests, deals each pin a shard of its own and the rest round-robin in
+// the listing's order, runs every shard at once on 2 threads, and prints the listing and each shard's marker, its wall
+// in it, before its JSON. The integrate job reads that as one package, passed once, timed by its slowest shard, every
+// listed test run exactly once, every shard's wall said. A shard that fails fails the run; a pin naming no listed test
+// refuses it in words, naming the pin and the package; a listing that fails runs the package as one go test, with no
+// marker, whatever its pins.
 func TestTheGatesShardsDealEveryListedTestOnceAcrossTwoThreadProcesses(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's script is a bash script")
@@ -376,7 +376,6 @@ func readShardTable(test *testing.T, table string) []shardTableRow {
 
 // The shard table holds to its grammar, as the script reads it: a row a package, said once, each asking for 0 or
 // more shards, each pin a top-level test's name said once, and nothing a single quote would end the script's line at.
-// Its first row is the package the split gate weighs as sharded, by its directory (gateShardedDirectory).
 func TestTheShardTableReads(test *testing.T) {
 	test.Parallel()
 	if strings.ContainsAny(boxShardTable, "'\t\r") || strings.Count(sharedBoxGate, boxShardTableLine) != 1 {
@@ -414,9 +413,6 @@ func TestTheShardTableReads(test *testing.T) {
 				pinned = append(pinned, name)
 			}
 		}
-	}
-	if len(rows) == 0 || !strings.HasSuffix(rows[0].importPath, "/"+gateShardedDirectory) {
-		test.Errorf("the shard table's first row is %v, want the package at %s", rows, gateShardedDirectory)
 	}
 }
 

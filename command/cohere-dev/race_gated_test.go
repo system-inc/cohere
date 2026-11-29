@@ -109,16 +109,6 @@ func concurrencyTestsInDirectory(test *testing.T, directory string) []string {
 	return tests
 }
 
-// raceGatedEntry is the -race list's entry for directory, failing test when the list holds none.
-func raceGatedEntry(test *testing.T, directory string) raceEntry {
-	test.Helper()
-	index := slices.IndexFunc(raceGated, func(entry raceEntry) bool { return entry.directory == directory })
-	if index < 0 {
-		test.Fatalf("%s is not on the -race list", directory)
-	}
-	return raceGated[index]
-}
-
 // raceRunRefusal is why the -race list can't carry run, a go test -run pattern, for its package's concurrency tests,
 // empty when it can: a run the wire or the shell can't carry, one that isn't a regular expression, or one that leaves
 // out any of tests, matched as go test matches a top-level test's name.

@@ -675,9 +675,9 @@ func TestAnUnearnedQuietNumberRefusesTheBuild(test *testing.T) {
 	}
 }
 
-// Every file under documentation/data is one the generator builds, so a file there is generated whole, which is what
-// lets cohere-dev land resolve a merge conflict confined to documentation/data by rerunning the generator (#y84h1te). A
-// hand-written file put there would be overwritten by that resolution, and fails here first.
+// Every file under documentation/data is one the generator builds, so a file there is generated whole and never
+// edited by hand, and a conflict there is settled by running the generator again (#y84h1te). A hand-written file put
+// there would be overwritten by the next run, and fails here first.
 func TestEveryFileUnderDocumentationDataIsGenerated(test *testing.T) {
 	test.Parallel()
 	files := built(test, sourceInputs(test))

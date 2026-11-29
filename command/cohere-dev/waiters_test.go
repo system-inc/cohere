@@ -134,53 +134,6 @@ func TestAWaiterNamesEachNewHolder(test *testing.T) {
 	}
 }
 
-// cohere-dev status shows land's lock beside the tokens: who holds it, or free, and who waits for it.
-func TestStatusShowsTheLandLock(test *testing.T) {
-	test.Parallel()
-	if runtime.GOOS == "windows" {
-		test.Skip("the land lock is a Unix lock")
-	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
-	home := privatePool(test)
-	land := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots", "land")
-	if createDirectoryError := os.MkdirAll(land, 0o755); createDirectoryError != nil {
-		test.Fatal(createDirectoryError)
-	}
-	status := func() string {
-		test.Helper()
-		command := exec.Command(wrapper, "status")
-		command.Env = append(outsideThePool(os.Environ()), homeVariable+"="+home)
-		output, outputError := command.CombinedOutput()
-		if outputError != nil {
-			test.Fatalf("cohere-dev status: %v\n%s", outputError, output)
-		}
-		return string(output)
-	}
-	if output := status(); !strings.Contains(output, "land lock: free") ||
-		!strings.Contains(output, "land line: 0 waiting") {
-		test.Errorf("status does not show a free land lock:\n%s", output)
-	}
-	held, takeSlotError := takeSlot(land, 1, "landing 1234abcd from a worktree")
-	if takeSlotError != nil || held == nil {
-		test.Fatalf("taking the land lock: %v", takeSlotError)
-	}
-	defer held.release()
-	ticket, joinQueueError := joinQueue(land)
-	if joinQueueError != nil {
-		test.Fatal(joinQueueError)
-	}
-	defer ticket.leave()
-	if output := status(); !strings.Contains(output, "land lock: pid") ||
-		!strings.Contains(output, "landing 1234abcd") ||
-		!strings.Contains(output, "land line: 1 waiting") {
-		test.Errorf("status does not show the land lock's holder and its line:\n%s", output)
-	}
-}
-
 // A held token whose holder file can't be read says so, rather than that its run has not named itself, which
 // is what a holder file not yet written means.
 func TestAHeldTokenWhoseHolderCannotBeReadSaysSo(test *testing.T) {
