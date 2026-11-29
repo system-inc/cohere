@@ -1,10 +1,12 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,11 +24,16 @@ import (
 // and it now follows them. A file the tree doesn't track, a build's output or a test's scratch, keeps the time it was
 // written, and reads as new, which it is.
 //
-// Every directory, the root among them, is given one time, directoryTime. Go keys a test that opens a directory on its
-// stat and on the name and stat of every entry in it (cmd/go's hashOpen), so its names and its files' times already
-// say what changed in it. A directory stamped by its tree's id moved whenever anything beneath it changed, and so did
-// the listing of every directory above it: one line changed in documentation/contract/Contract.md reran 30 of 427
-// packages on the Mac with tree-id times, and 14 with one time for every directory (#ntrewm3).
+// Every directory, the root among them, is given a time drawn from the names git tracks directly in it
+// (directoryTimes), whatever their kind, so it moves when an entry is added, removed or renamed there and at no other
+// change. Go keys a test that opens a directory on its stat and on the name and stat of every entry in it (cmd/go's
+// hashOpen), and one that only stats it on its own size, mode and time (hashStat), which is how a test keys on what a
+// directory holds without keying on every file in it (#pp8rm6e). A directory stamped by its tree's id moved whenever
+// anything beneath it changed, and so did the listing of every directory above it: one line changed in
+// documentation/contract/Contract.md reran 30 of 427 packages on the Mac with tree-id times, and 14 with one time for
+// every directory (#ntrewm3). An edit beneath a directory changes none of the names above it, so a time from names
+// reads like the one time there, while a stat of a directory a file was added to reads changed on any file system;
+// with one time it read the same, and on APFS only its size, which follows the count of entries, could tell.
 
 // objectTimeEpoch is where objectTime's range starts, and objectTimeSpan its width in seconds: 1980 to 1997, so a
 // stamped time is always years in the past and never meets Go's rule that a file younger than two seconds can't be
@@ -36,9 +43,49 @@ var (
 	objectTimeSpan  = uint64(17 * 365 * 24 * 60 * 60)
 )
 
-// directoryTime is the modification time stampTreeTimes gives every directory of a laid tree, the start of
-// objectTime's range, so it is as old as any stamped file and as safe from Go's two-second rule.
-var directoryTime = objectTimeEpoch
+// gitEntryTime is the modification time stampTreeTimes gives a laid tree's .git, which git doesn't track, the start
+// of objectTime's range, so it is as old as any stamped file and as safe from Go's two-second rule.
+var gitEntryTime = objectTimeEpoch
+
+// directoryTimes is the time stampTreeTimes gives each directory of a tree, the root as ".", from listing, the tree's
+// `git ls-tree -r -t -z --full-tree` output: objectTime of the sha256 of the names of the entries directly in it, in
+// order, each ended by a NUL. Every kind of entry is a name, a file, a directory, a symbolic link and a submodule's
+// gitlink alike, since each is an entry a listing of it holds.
+func directoryTimes(listing string) (map[string]time.Time, error) {
+	names := map[string][]string{".": {}}
+	for _, line := range strings.Split(listing, "\x00") {
+		if line == "" {
+			continue
+		}
+		header, entryPath, found := strings.Cut(line, "\t")
+		fields := strings.Fields(header)
+		if !found || len(fields) != 3 {
+			return nil, fmt.Errorf("git ls-tree said %q, not a mode, a type, an id and a path", line)
+		}
+		if fields[1] == "tree" {
+			if _, seen := names[entryPath]; !seen {
+				names[entryPath] = []string{}
+			}
+		}
+		parent := path.Dir(entryPath)
+		names[parent] = append(names[parent], path.Base(entryPath))
+	}
+	times := map[string]time.Time{}
+	for directory, entries := range names {
+		slices.Sort(entries)
+		digest := sha256.New()
+		for _, entry := range entries {
+			// Ignored: a hash's Write never fails.
+			_, _ = digest.Write([]byte(entry + "\x00"))
+		}
+		stamp, timeError := objectTime(hex.EncodeToString(digest.Sum(nil)))
+		if timeError != nil {
+			return nil, fmt.Errorf("stamping %s: %w", directory, timeError)
+		}
+		times[directory] = stamp
+	}
+	return times, nil
+}
 
 // objectTime is the modification time stampTreeTimes gives a git object, from its id: seconds past objectTimeEpoch from
 // the id's first eight bytes, within objectTimeSpan, and nanoseconds from its next eight, so two different objects of
@@ -68,10 +115,10 @@ type treeEntry struct {
 }
 
 // stampTreeTimes stamps tree, a checked-out worktree, by its `HEAD`: every tracked file by its blob's id, and every
-// directory and the root at directoryTime, the directories last and deepest first, since stamping a file leaves its
-// directory's time alone but nothing else must touch a directory once it is stamped. A symbolic link and a
-// submodule's gitlink are left as they are: the link's own time is the link's, and a submodule is a tree of its own,
-// stamped by its own call.
+// directory and the root by the names in it (directoryTimes), the directories last and deepest first, since stamping a
+// file leaves its directory's time alone but nothing else must touch a directory once it is stamped. A symbolic link
+// and a submodule's gitlink are left as they are: the link's own time is the link's, and a submodule is a tree of its
+// own, stamped by its own call.
 //
 // A blob's time is a claim that the bytes on disk are that blob, so a tracked file that differs from `HEAD` when the
 // stamp runs, written by the lay, by go or by a filter, is left the time it was written and returned, never stamped:
@@ -95,9 +142,9 @@ func stampTreeTimes(tree string) ([]string, error) {
 	if listError != nil {
 		return nil, fmt.Errorf("listing the tree to stamp: %w", listError)
 	}
-	rootId, rootError := gitOutput(tree, "rev-parse", "HEAD^{tree}")
-	if rootError != nil {
-		return nil, fmt.Errorf("reading the tree's root: %w", rootError)
+	directoryStamps, directoriesError := directoryTimes(listing)
+	if directoriesError != nil {
+		return nil, directoriesError
 	}
 	files, directories := []treeEntry{}, []treeEntry{}
 	for _, line := range strings.Split(listing, "\x00") {
@@ -122,17 +169,20 @@ func stampTreeTimes(tree string) ([]string, error) {
 		return strings.Count(second.path, "/") - strings.Count(first.path, "/")
 	})
 	// The tree's own .git, a worktree's file naming its git directory, is written whenever the tree is laid, and git
-	// never tracks it, so it is stamped at directoryTime too, before the root: a test that lists the root reads its
+	// never tracks it, so it is stamped at gitEntryTime, before the root: a test that lists the root reads its
 	// stat, and one that finds the repository opens it (#ntrewm3). Shackler lays each job's tree afresh, and a .git
 	// written anew each job reran every package whose tests read the root, 48 of 441 on an identical tree (J-pn426fv).
 	gitEntry := treeEntry{kind: "git", path: ".git"}
 	for _, entry := range slices.Concat(
 		files,
 		directories,
-		[]treeEntry{gitEntry, {kind: "tree", id: rootId, path: "."}},
+		[]treeEntry{gitEntry, {kind: "tree", path: "."}},
 	) {
-		when := directoryTime
-		if entry.kind == "blob" {
+		when := gitEntryTime
+		switch entry.kind {
+		case "tree":
+			when = directoryStamps[entry.path]
+		case "blob":
 			stamp, timeError := objectTime(entry.id)
 			if timeError != nil {
 				return nil, fmt.Errorf("stamping %s: %w", entry.path, timeError)

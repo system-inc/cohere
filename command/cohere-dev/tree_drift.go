@@ -28,7 +28,11 @@ func treeOffTheStamp(tree string) ([]string, error) {
 		return nil, fmt.Errorf("listing the tree's HEAD: %w", listError)
 	}
 	// What each tracked path's time should be, and the paths the walk passes over.
-	stamps := map[string]time.Time{".": directoryTime, ".git": directoryTime}
+	stamps, directoriesError := directoryTimes(listing)
+	if directoriesError != nil {
+		return nil, directoriesError
+	}
+	stamps[".git"] = gitEntryTime
 	passed := map[string]bool{}
 	for _, line := range strings.Split(listing, "\x00") {
 		if line == "" {
@@ -44,7 +48,7 @@ func treeOffTheStamp(tree string) ([]string, error) {
 		case kind == "commit" || mode == "120000":
 			passed[path] = true
 		case kind == "tree":
-			stamps[path] = directoryTime
+			// Stamped by the names in it, which directoryTimes read above.
 		default:
 			stamp, timeError := objectTime(id)
 			if timeError != nil {

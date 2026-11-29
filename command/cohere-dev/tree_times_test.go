@@ -44,10 +44,60 @@ func TestAnObjectsTimeFollowsItsId(test *testing.T) {
 	}
 }
 
+// A directory's time follows the names directly in it and nothing else (#pp8rm6e): an entry added, removed or renamed
+// there moves its time, and only its own, while an edit to a file beneath it, a new blob under the same name, moves
+// no directory's time, the root's included. A stat of a directory then keys a test on what the directory holds, and a
+// listing's order is not a name.
+func TestADirectorysTimeFollowsTheNamesInIt(test *testing.T) {
+	test.Parallel()
+	blob := func(name string, id string) string { return "100644 blob " + strings.Repeat(id, 40) + "\t" + name }
+	tree := func(name string) string { return "040000 tree " + strings.Repeat("e", 40) + "\t" + name }
+	timesOf := func(lines ...string) map[string]time.Time {
+		test.Helper()
+		times, timesError := directoryTimes(strings.Join(lines, "\x00") + "\x00")
+		if timesError != nil {
+			test.Fatal(timesError)
+		}
+		return times
+	}
+	base := []string{tree("source"), blob("source/a.go", "1"), blob("source/b.go", "2"), blob("go.mod", "3")}
+	before := timesOf(base...)
+	if len(before) != 2 {
+		test.Fatalf("the listing gave times for %d directories, want the root and source: %v", len(before), before)
+	}
+	for name, listing := range map[string][]string{
+		"a file edited":    {tree("source"), blob("source/a.go", "9"), blob("source/b.go", "2"), blob("go.mod", "3")},
+		"listed reordered": {blob("go.mod", "3"), tree("source"), blob("source/b.go", "2"), blob("source/a.go", "1")},
+	} {
+		if after := timesOf(listing...); !after["."].Equal(before["."]) || !after["source"].Equal(before["source"]) {
+			test.Errorf("%s moved a directory's time: %v, then %v", name, before, after)
+		}
+	}
+	for name, listing := range map[string][]string{
+		"a file added": {tree("source"), blob("source/a.go", "1"), blob("source/b.go", "2"), blob("source/c.go", "4"),
+			blob("go.mod", "3")},
+		"a file removed": {tree("source"), blob("source/a.go", "1"), blob("go.mod", "3")},
+		"a file renamed": {tree("source"), blob("source/a.go", "1"), blob("source/c.go", "2"), blob("go.mod", "3")},
+	} {
+		after := timesOf(listing...)
+		if after["source"].Equal(before["source"]) {
+			test.Errorf("%s in source left its time %v", name, before["source"])
+		}
+		if !after["."].Equal(before["."]) {
+			test.Errorf("%s in source moved the root's time, whose names are the same", name)
+		}
+	}
+	// A swap, one file gone and another come, keeps the count, which is all an APFS directory's size says.
+	swapped := timesOf(tree("source"), blob("source/a.go", "1"), blob("source/z.go", "2"), blob("go.mod", "3"))
+	if swapped["source"].Equal(before["source"]) {
+		test.Error("a file swapped for another of a new name left source's time, so a stat of it reads the same")
+	}
+}
+
 // An integrate job stamps the tree it lays by content (#e94a6r4): every tracked file carries the time its blob's id
 // gives, so the same content laid in another job reads the same to Go's test cache, every directory and the root carry
-// directoryTime, so a change beneath one moves no listing above it (#ntrewm3), and a file the tree doesn't track keeps
-// the time it was written.
+// the time the names in it give (directoryTimes), so a change beneath one moves no listing above it (#ntrewm3), and a
+// file the tree doesn't track keeps the time it was written.
 func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -62,12 +112,17 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 		test.Errorf("the lay step doesn't say it stamped the tree's times:\n%s", ran.errors)
 	}
 	listing := fixture.git(fixture.repository, "ls-tree", "-r", "-t", "--full-tree", merge)
+	directoryStamps, directoriesError := directoryTimes(
+		fixture.git(fixture.repository, "ls-tree", "-r", "-t", "-z", "--full-tree", merge))
+	if directoriesError != nil {
+		test.Fatal(directoriesError)
+	}
 	entries := map[string]string{".": ""}
 	for _, line := range strings.Split(strings.TrimSpace(listing), "\n") {
 		header, path, _ := strings.Cut(line, "\t")
 		fields := strings.Fields(header)
 		if len(fields) == 3 && fields[0] != "160000" && fields[0] != "120000" {
-			// A directory's entry is empty: it is stamped at directoryTime, never by its tree's id.
+			// A directory's entry is empty: it is stamped by the names in it, never by its tree's id.
 			entries[path] = map[bool]string{true: fields[2], false: ""}[fields[1] == "blob"]
 		}
 	}
@@ -77,7 +132,7 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 	}
 	directories := 0
 	for path, id := range entries {
-		want := directoryTime
+		want := directoryStamps[path]
 		if id == "" {
 			directories++
 		} else {
@@ -93,7 +148,7 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 			continue
 		}
 		if !information.ModTime().Equal(want) {
-			test.Errorf("%s is stamped %v, want %v (its blob %q's time, or directoryTime for a directory)", path,
+			test.Errorf("%s is stamped %v, want %v (its blob %q's time, or its names' for a directory)", path,
 				information.ModTime(), want, id)
 		}
 	}
@@ -102,13 +157,13 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 			"and a file", directories, len(entries))
 	}
 	// The tree's own .git, the worktree's file naming its git directory, written when the lay made the tree, is at
-	// directoryTime too: a job that lays its tree afresh writes it anew, and a test listing the root reads its stat.
+	// gitEntryTime: a job that lays its tree afresh writes it anew, and a test listing the root reads its stat.
 	gitFile, gitError := os.Lstat(filepath.Join(tree, ".git"))
 	if gitError != nil {
 		test.Fatalf("the laid tree has no .git: %v", gitError)
 	}
-	if !gitFile.ModTime().Equal(directoryTime) {
-		test.Errorf("the laid tree's .git is stamped %v, want directoryTime %v", gitFile.ModTime(), directoryTime)
+	if !gitFile.ModTime().Equal(gitEntryTime) {
+		test.Errorf("the laid tree's .git is stamped %v, want gitEntryTime %v", gitFile.ModTime(), gitEntryTime)
 	}
 }
 
