@@ -43,6 +43,11 @@ var (
 	objectTimeSpan  = uint64(17 * 365 * 24 * 60 * 60)
 )
 
+// treeStampScheme names how stampTreeTimes times a laid tree, kept in each job's rerun record, so a job after a change
+// of scheme names that as why its tests reread every path (#jcvkzkf): J-3ftea7k, the first job to stamp directories by
+// their names (#166), reran 297 packages that no path's object explained. Change it with the scheme.
+const treeStampScheme = "files by their blobs, directories by the names in them"
+
 // gitEntryTime is the modification time stampTreeTimes gives a laid tree's .git, which git doesn't track, the start
 // of objectTime's range, so it is as old as any stamped file and as safe from Go's two-second rule.
 var gitEntryTime = objectTimeEpoch
