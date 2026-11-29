@@ -37,9 +37,10 @@ the fixture lays that `.gitmodules` and the `.git` file git leaves in `module/` 
 
 ## `golden/`
 
-The answers `manifest_test.go`'s golden record holds, from Loom's manifest fixture in SHA-1: `top/` the
-tree's own repository, `sub/` its submodule, recorded in `top` by `git update-index` rather than
-`git submodule add`. Each holds `rev-parse-head` (`git rev-parse HEAD`), `cat-file-commit-head`
+The answers `manifest_test.go`'s golden record holds, from a small project written for it, in SHA-1:
+`project/` the project's own repository (a README, documents/guide.md, an executable check.sh and a link to
+the README), `library/` its submodule at vendor/library (a README and source/answer.ts), recorded in
+`project` by `git update-index` rather than `git submodule add`. Each holds `rev-parse-head` (`git rev-parse HEAD`), `cat-file-commit-head`
 (`git cat-file commit HEAD`) and `ls-tree-r-z-full-tree-head` (`git ls-tree -r -z --full-tree HEAD`).
 
 ## The script
@@ -203,29 +204,30 @@ for format in sha1 sha256; do
 	g ls-files --stage > "$out/$format/merge/ls-files-stage"
 done
 
-# manifest_test.go's golden record: Loom's manifest fixture, a submodule recorded by update-index.
-mkdir -p "$out/golden/top" "$out/golden/sub"
-g init -q "$work/golden-sub"
-cd "$work/golden-sub"
-write sub.txt 644 'sub
+# manifest_test.go's golden record: a small project, its library a submodule recorded by update-index.
+mkdir -p "$out/golden/project" "$out/golden/library"
+g init -q "$work/golden-library"
+cd "$work/golden-library"
+write README.md 644 '# library
 '
-write x/y.txt 644 'y
+write source/answer.ts 644 'export const answer = 42
 '
 g add -A
-g commit -q -m tree
-g init -q "$work/golden-top"
-cd "$work/golden-top"
-write top.txt 644 'top
+g commit -q -m 'a library'
+g init -q "$work/golden-project"
+cd "$work/golden-project"
+write README.md 644 'cohere
 '
-write a/b.txt 644 'b
+write documents/guide.md 644 'one pass
 '
-write z.txt 644 'z
+write check.sh 755 '#!/bin/sh
+echo checked
 '
-ln -s top.txt link
+ln -s README.md readme
 g add -A
-g update-index --add --cacheinfo "160000,$(g -C "$work/golden-sub" rev-parse HEAD),sub"
-g commit -q -m tree
-for repository in top sub; do
+g update-index --add --cacheinfo "160000,$(g -C "$work/golden-library" rev-parse HEAD),vendor/library"
+g commit -q -m 'a project'
+for repository in project library; do
 	cd "$work/golden-$repository"
 	g rev-parse HEAD > "$out/golden/$repository/rev-parse-head"
 	g cat-file commit HEAD > "$out/golden/$repository/cat-file-commit-head"
