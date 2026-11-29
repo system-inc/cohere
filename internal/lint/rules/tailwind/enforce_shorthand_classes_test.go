@@ -118,7 +118,7 @@ func TestEnforceShorthandClassesReports(test *testing.T) {
 //	`ps-4 ${x} pe-4`                    silent
 //	`ps-4 pe-2 ${x}`                    silent
 //
-// A finding sits on its run, as a literal's sits on the literal.
+// A finding sits on its run, where a literal's sits on its first longhand.
 func TestEnforceShorthandClassesInTemplateRuns(test *testing.T) {
 	test.Parallel()
 	testCases := []struct {
@@ -165,6 +165,56 @@ func TestEnforceShorthandClassesInTemplateRuns(test *testing.T) {
 					test.Errorf("finding %d covers %q, want %q", index, covered, testCase.covered[index])
 				}
 			}
+		})
+	}
+}
+
+// TestEnforceShorthandClassesReportsAtTheFirstLonghand pins where a plain literal's finding sits: on the
+// first written longhand of its group, where it used to cover the whole literal (classFindingCase says
+// how upstream 4.11.0 was measured). Upstream reports one finding per longhand, `pl-2 pr-2` at `pl-2`
+// and at `pr-2`, the first carrying the fix; this reports one per group, where upstream's first sits,
+// and the count is #spttmkt's.
+func TestEnforceShorthandClassesReportsAtTheFirstLonghand(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "a pair after another class",
+			source:  `const element = <div className="block pl-2 pr-2" />;`,
+			covered: []string{"pl-2"},
+		},
+		{
+			// The first written, not the first the table names: upstream reports `pr-2` first here.
+			name:    "a pair written in the other order",
+			source:  `const element = <div className="pr-2 pl-2" />;`,
+			covered: []string{"pr-2"},
+		},
+		{
+			// Upstream reports all four, `mt-1` first.
+			name:    "four longhands of one shorthand",
+			source:  `const element = <div className="mt-1 mb-1 ml-1 mr-1" />;`,
+			covered: []string{"mt-1"},
+		},
+		{
+			name:    "three longhands apart",
+			source:  `const element = <div className="block overflow-hidden px-2 text-ellipsis whitespace-nowrap" />;`,
+			covered: []string{"overflow-hidden"},
+		},
+		{
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`block\n    pl-2 pr-2`} />;",
+			covered: []string{"pl-2"},
+		},
+		{
+			// The fallback: upstream reports `pl-2` and `pr-2` here, each at its raw columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"pl-2 pr-2 \u0020block"} />;`,
+			covered: []string{`pl-2 pr-2 \u0020block`},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectFindingsCover(test, runShorthandFixture(test, testCase.source), testCase.covered)
 		})
 	}
 }
