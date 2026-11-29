@@ -30,6 +30,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
 )
 
 // staticDeclaration mirrors one declaration of enumerate.mjs's output.
@@ -255,9 +258,9 @@ func render(systems []staticsFile, shared []staticEntry, dropped []string) ([]by
 // `+"`max-w-screen`"+`, which the base descriptor table never carried. enumerate.mjs reads
 // `+"`utilities.keys('static')`"+` instead.
 //
-// Regenerate with:
+// Regenerate with, running enumerate.mjs once per design system:
 //
-//	node internal/lint/rules/tailwind/tools/generate_statics/enumerate.mjs <theme.css> > <system>.json   (once per system)
+//	node internal/lint/rules/tailwind/tools/generate_statics/enumerate.mjs <theme.css> > <system>.json
 //	go run ./internal/lint/rules/tailwind/tools/generate_statics -input <a.json> -input <b.json> -input <c.json> \
 //	    -output internal/lint/rules/tailwind/collapse/framework_statics_table.go
 
@@ -271,30 +274,67 @@ var FrameworkStaticDeclarations = map[string][]StaticDeclaration{
 `, systems[0].TailwindVersion, len(systems), strings.Join(sources, ", "),
 		len(shared), len(dropped), strings.Join(firstFew(dropped, 3), ", "))
 
+	// gofmt aligns an entry's value on the widest key among its neighbours, so an entry is measured at the widest key
+	// in the table, the most padding gofmt can give it. One whose line could pass the house's limit is written a
+	// declaration to a line, and no entry's line passes it whatever its neighbours.
+	keyWidth := 0
 	for _, entry := range shared {
-		fmt.Fprintf(&body, "\t%s: {", strconv.Quote(entry.Name))
-		for index, declaration := range entry.Declarations {
-			if index > 0 {
-				body.WriteString(", ")
-			}
-			value := ""
-			if declaration.Value != nil {
-				value = *declaration.Value
-			}
-			fmt.Fprintf(&body, "{Property: %s, Value: %s", strconv.Quote(declaration.Property), strconv.Quote(value))
-			if declaration.ValuePresent {
-				body.WriteString(", ValuePresent: true")
-			}
-			if declaration.Important {
-				body.WriteString(", Important: true")
-			}
-			body.WriteString("}")
+		keyWidth = max(keyWidth, utf8.RuneCountInString(strconv.Quote(entry.Name)))
+	}
+	for _, entry := range shared {
+		declarations := make([]string, 0, len(entry.Declarations))
+		for _, declaration := range entry.Declarations {
+			declarations = append(declarations, declarationLiteral(declaration))
 		}
-		body.WriteString("},\n")
+		oneLine := "{" + strings.Join(declarations, ", ") + "},"
+		// The tab, the key and its colon padded to the widest key, a space, and the value.
+		width := consistency_no_long_line.TabColumns + keyWidth + len(": ") + utf8.RuneCountInString(oneLine)
+		if width <= consistency_no_long_line.Limit {
+			fmt.Fprintf(&body, "\t%s: %s\n", strconv.Quote(entry.Name), oneLine)
+			continue
+		}
+		fmt.Fprintf(&body, "\t%s: {\n", strconv.Quote(entry.Name))
+		for index, literal := range declarations {
+			// Two tabs, the literal, and its comma.
+			if 2*consistency_no_long_line.TabColumns+utf8.RuneCountInString(literal)+len(",") <=
+				consistency_no_long_line.Limit {
+				fmt.Fprintf(&body, "\t\t%s,\n", literal)
+				continue
+			}
+			// A declaration too wide for its own line is written a field to a line, where a long value is a key and
+			// its string, which the limit leaves alone since nothing on the line could wrap.
+			body.WriteString("\t\t{\n")
+			for _, field := range declarationFields(entry.Declarations[index]) {
+				fmt.Fprintf(&body, "\t\t\t%s,\n", field)
+			}
+			body.WriteString("\t\t},\n")
+		}
+		body.WriteString("\t},\n")
 	}
 	body.WriteString("}\n")
 
 	return format.Source(body.Bytes())
+}
+
+// declarationFields is one declaration's fields as the table writes them in its StaticDeclaration literal.
+func declarationFields(declaration staticDeclaration) []string {
+	value := ""
+	if declaration.Value != nil {
+		value = *declaration.Value
+	}
+	fields := []string{"Property: " + strconv.Quote(declaration.Property), "Value: " + strconv.Quote(value)}
+	if declaration.ValuePresent {
+		fields = append(fields, "ValuePresent: true")
+	}
+	if declaration.Important {
+		fields = append(fields, "Important: true")
+	}
+	return fields
+}
+
+// declarationLiteral is one declaration's StaticDeclaration literal on one line.
+func declarationLiteral(declaration staticDeclaration) string {
+	return "{" + strings.Join(declarationFields(declaration), ", ") + "}"
 }
 
 func firstFew(values []string, count int) []string {

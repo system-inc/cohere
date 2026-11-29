@@ -20,12 +20,12 @@
 // repositories, an independent design system sharing no submodule, and a bare install. The
 // mechanism is Variants.set assigning kind onto an existing record without touching order, so a
 // repository redefining `dark` changes the selector it emits without moving where it sorts, while a
-// @custom-variant under a NEW name appends a position and stays live-loaded rather than being baked
+// @custom-variant under a *new* name appends a position and stays live-loaded rather than being baked
 // in here. Both halves were probed: two new names appended at 83 and 84 and moved no framework
 // registration, which is also the control proving the comparison can fail.
 //
 // Re-measured on this run against:
-//	tools/tailwind/generate_descriptor_base/testdata/independent_theme.css
+//	internal/lint/rules/tailwind/tools/generate_descriptor_base/testdata/independent_theme.css
 //	~/Projects/connected/www-connected-app/app/_theme/styles/theme.css
 //	~/Projects/phi/www-phi-health/app/_theme/styles/theme.css
 //

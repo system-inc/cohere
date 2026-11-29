@@ -4,7 +4,8 @@
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_collapse -entry-point <theme.css>
 //
-// Source: Tailwind 4.3.3, enumerated from internal/lint/rules/tailwind/tools/generate_descriptor_base/testdata/independent_theme.css.
+// Source: Tailwind 4.3.3, enumerated from
+// internal/lint/rules/tailwind/tools/generate_descriptor_base/testdata/independent_theme.css.
 // 316 functional roots produced 49770 candidate pairs, of which 45 collapse.
 //
 // Each entry is a fact about roots rather than about classes: `px + py => p`
