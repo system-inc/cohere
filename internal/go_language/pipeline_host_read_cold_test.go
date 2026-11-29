@@ -240,11 +240,11 @@ func identifyingAs(systemRoot string, identity string) func(*pipeline) {
 	}
 }
 
-// Two executables taking turns over one root keep their hosts' hits (#s8e6z0n), even once A's packs are swept: a
-// sweep keeps only the most recently used few other executables' packs (#frh9sp4), so A's run after later ones finds
-// every build's pack gone, though its builds' entries are all still there, and their ran markers. The markers tell it
-// its builds have run, so its host reads its store as always and restores it whole, rather than read cold on every
-// run while its builds restore from their own warm store.
+// Two executables taking turns over one root keep their hosts' hits (#s8e6z0n), even once A's packs are gone: a pack
+// can go where its build has run, so A's run after B's finds every build's pack gone, though its builds' entries are
+// all still there, and their ran markers, which a sweep keeps with A's packs while A is among the most recently used
+// few (#frh9sp4, #mqv5fbd). The markers tell it its builds have run, so its host reads its store as always and restores
+// it whole, rather than read cold on every run while its builds restore from their own warm store.
 func TestTwoExecutablesTakingTurnsKeepTheirHostsHits(test *testing.T) {
 	test.Parallel()
 
@@ -270,8 +270,8 @@ func TestTwoExecutablesTakingTurnsKeepTheirHostsHits(test *testing.T) {
 		test.Fatalf("B's first run, its store's entries none of its own, read cold for %q, want %q", reason,
 			contract.HostReadColdBuildPacksMissing)
 	}
-	// A's packs go, whatever of them B's sweep left, as the sweeps of later executables take them once A is no longer
-	// among the most recently used few (#frh9sp4), so only A's ran markers say its builds have run.
+	// A's packs go, by hand, B's sweep having kept them and A's markers with them (#frh9sp4, #mqv5fbd), so only A's ran
+	// markers say its builds have run.
 	for _, pack := range packsOfA() {
 		if removeError := os.Remove(pack); removeError != nil {
 			test.Fatal(removeError)
@@ -287,7 +287,8 @@ func TestTwoExecutablesTakingTurnsKeepTheirHostsHits(test *testing.T) {
 
 // Two executables taking turns over a tree whose every extra build is broken read cold on each one's first run alone
 // (#s8e6z0n): a broken build never saves, so it never writes an alias table, but it marks its run as it writes its
-// packs (check.CacheSession.WritePacksWithoutSave), and the marker outlives the other executable's sweep of them.
+// packs (check.CacheSession.WritePacksWithoutSave), and the other executable's sweep keeps the marker with its packs
+// (#mqv5fbd).
 func TestTwoExecutablesTakingTurnsOverEveryBuildBrokenReadColdOnceEach(test *testing.T) {
 	test.Parallel()
 
