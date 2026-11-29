@@ -44,6 +44,7 @@ var raceGated = []raceEntry{
 			"TestABuildsWaitAtTheShareGateIsNotItsLoadTime",
 			"TestAFailingMiddleBuildWritesWhatOneAtATimeWrites",
 			"TestAReloadingBuildIsAdmittedAtTheShareGateOnce",
+			"TestAWaitThatTimesOutShowsEveryGoroutinesStack",
 			"TestBuildsPassTheShareGateInTheOrderTheyStarted",
 			"TestEachBuildWritesItsMustCheckSet",
 			"TestEachBuildsDependenceIsTheLibrarysJudgment",
