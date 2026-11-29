@@ -157,12 +157,13 @@ func loadAt(test *testing.T, root string) *load.Loaded {
 }
 
 // comparableRestored is a restored package but for its export data reader, a function, which reflect.DeepEqual
-// equates only when both are nil.
+// equates only when both are nil. It keeps the digest its body is kept under: an entry's analyses are a list in slot
+// order and its facts are sorted (#g9kaytv), so in one process two encodings of one entry are the same bytes, and a
+// body written through whose bytes moved differs from the one the build writes from source. What could still move
+// them is gob's numbering of types, which follows the order a process first encodes them in (#h514zxb), and no
+// caller compares across processes.
 func comparableRestored(restored *restoredPackage) restoredPackage {
 	compared := *restored
-	// Where the body is kept is not what it says: gob writes a map in no set order, so two encodings of one body name
-	// two digests (#fq7dxvx).
-	compared.bodyDigest = nil
 	types := *restored.types
 	types.ReadExportData = nil
 	compared.types = &types
