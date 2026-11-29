@@ -242,6 +242,9 @@ func TestTheBuildListIsTheSameBytesUnderEveryBuild(test *testing.T) {
 // Every extra build a run checks at cohere's own root, under real go env answers, shares the host's build list, and
 // holds -pgo=off once, as the host does (#x8z9myf), and as modulesSharedWith says it shares: a toolchain whose go
 // env answers a name per target that the rule compares turns this red, naming it.
+// It reads every file of cohere's tree, so an edit anywhere reruns it, and that's what it judges (#pp8rm6e): the
+// builds are derived from the real tree's build constraints, test files included (coheresBuilds), and a fixed list in
+// their place would test a list, not the derivation.
 func TestCoheresOwnBuildsShareTheHostsBuildList(test *testing.T) {
 	test.Parallel()
 	workspace, builds := coheresBuilds(test)
