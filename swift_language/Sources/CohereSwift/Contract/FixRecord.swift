@@ -51,6 +51,13 @@ public struct FixRecord: Codable, Equatable, Sendable {
      writes it, `[]` when there were none, and a stream from a cohere-swift that predates it has none, which decodes as nil.
      */
     public var notWritten: [NotWrittenFile]?
+    /*
+     Why formatting the run asked for was skipped, so no file was formatted or reported unformatted: today only a
+     `.swift-format` at or above the files (#bj5egnw). Absent when nothing was skipped, `--no-format`'s own choice
+     included, so a stream from a run without the file is byte for byte what it was. Additive within contract 3: the
+     front door names it on the footer as formatting not checked, and reads a stream without it as nothing skipped.
+     */
+    public var formattingNotChecked: String?
 
     public init(
         filesConsidered: Int,
@@ -64,6 +71,7 @@ public struct FixRecord: Codable, Equatable, Sendable {
         formatScope: String,
         changedFiles: [ChangedFile]?,
         notWritten: [NotWrittenFile]?,
+        formattingNotChecked: String?,
     ) {
         self.filesConsidered = filesConsidered
         self.filesRewritten = filesRewritten
@@ -76,5 +84,6 @@ public struct FixRecord: Codable, Equatable, Sendable {
         self.formatScope = formatScope
         self.changedFiles = changedFiles
         self.notWritten = notWritten
+        self.formattingNotChecked = formattingNotChecked
     }
 }
