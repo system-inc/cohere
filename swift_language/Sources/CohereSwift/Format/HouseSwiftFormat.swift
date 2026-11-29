@@ -18,9 +18,9 @@ import SwiftFormat
  default cannot move the house with it. A setting carries its reason where it differs from swift-format's
  default.
 
- A `.swift-format` left at or above a file cohere-swift owns is refused by name, never merged: a file
+ A `.swift-format` left at or above a file cohere-swift owns is a finding by name, never merged: a file
  cohere does not read, which `Format.sh` or an editor still would, is two formatters pulling the same
- lines apart.
+ lines apart. While one is there no file is formatted, and the rest of the run goes on (#bj5egnw).
  */
 enum HouseSwiftFormat {
     static var configuration: Configuration {
@@ -129,7 +129,7 @@ enum HouseSwiftFormat {
      Every `.swift-format` at or above one of the files, up to and including the boundary (the repository
      root), sorted. Each directory is looked at once however many files sit below it. Nothing above the
      boundary is looked at, so a config belonging to some directory above the checkout is never ours to
-     refuse.
+     report.
      */
     static func leftoverConfigurationFiles(above files: [URL], boundary: URL) -> [URL] {
         let boundaryPath = boundary.resolvingSymlinksInPath().path
@@ -153,8 +153,25 @@ enum HouseSwiftFormat {
         return found.sorted { $0.path < $1.path }
     }
 
-    /* The refusal for one leftover file: what it is, why it is refused, and what to do. */
-    static func refusal(of leftover: URL) -> String {
-        "\(leftover.path) is a .swift-format, and Swift has one house format built into cohere-swift, so this file is never read and anything that still reads it formats differently from cohere; delete it, and bring any setting it needs to the house format (HouseSwiftFormat.swift)"
+    /*
+     The finding for one leftover file, at its first line: what it is, why it is a finding, what it costs the run,
+     and what to do. An error, so the run fails while the file is there.
+     */
+    static func finding(for leftover: URL) -> FindingRecord {
+        FindingRecord(
+            source: .format,
+            file: leftover.path,
+            line: 1,
+            column: 1,
+            severity: .error,
+            rule: "cohere-swift/consistency-require-formatting",
+            messageId: "leftoverConfiguration",
+            message:
+                "this is a .swift-format, and Swift has one house format built into cohere-swift, so this file is never read and anything that still reads it formats differently from cohere; no file is formatted while it is here, so delete it, and bring any setting it needs to the house format (HouseSwiftFormat.swift)",
+        )
     }
+
+    /* Why a run that asked for formatting formatted nothing: the fix record's reason and its `formattingNotChecked`. */
+    static let formattingSkipped =
+        "a .swift-format is at or above the files, so formatting was skipped until it is deleted"
 }

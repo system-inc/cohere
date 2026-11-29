@@ -426,6 +426,15 @@ so the rename never crosses a filesystem and the link stays a link. The field is
 cohere-go's shape: cohere-swift always writes it, `[]` when there were none, and a stream from a child before it has
 none, which the front door reads as nothing withheld.
 
+cohere-swift's fix record carries `formattingNotChecked` when formatting the run asked for was skipped: today only
+while a `.swift-format` stands at or above its files (#bj5egnw, see Config), as
+`"formattingNotChecked":"a .swift-format is at or above the files, so formatting was skipped until it is deleted"`.
+No file is formatted or reported unformatted, every file in scope counts in `filesNotFormatted` under that reason,
+and `formatScope` says formatting was skipped. The front door names it as the gap a TypeScript run without a
+formatter names, `💅 formatting not checked` on the footer and `gaps.formattingNotChecked` under `--json`. It does not
+move `complete`: every phase ran, and the leftover's own finding fails the run. The field is absent when nothing was
+skipped, `--no-format`'s choice included, and additive within contract 3: a stream without it reads as nothing skipped.
+
 ### `types`
 
 ```json
@@ -1408,12 +1417,12 @@ move, and the front door names each file under `--verbose`, as `go list may have
 
 ## Exit codes
 
-| Child exit       | Meaning                                                                                                                                          | Front door                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| 0                | summary written, `findings` 0, `complete` true                                                                                                   | exits 0                                                                                             |
-| 1                | summary written, findings or an incomplete run                                                                                                   | exits 1                                                                                             |
-| 2                | the child could not run: bad flag, contract mismatch, no package, toolchain missing, refused config (a leftover `.swift-format`, a `format` key) | prints the child's stderr, then `cohere: cohere-swift did not run, so nothing was checked`, exits 1 |
-| other, or killed | crash                                                                                                                                            | `cohere: cohere-swift exited <code> without a summary, so nothing was checked`, exits 1             |
+| Child exit       | Meaning                                                                                                              | Front door                                                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 0                | summary written, `findings` 0, `complete` true                                                                       | exits 0                                                                                             |
+| 1                | summary written, findings or an incomplete run                                                                       | exits 1                                                                                             |
+| 2                | the child could not run: bad flag, contract mismatch, no package, toolchain missing, refused config (a `format` key) | prints the child's stderr, then `cohere: cohere-swift did not run, so nothing was checked`, exits 1 |
+| other, or killed | crash                                                                                                                | `cohere: cohere-swift exited <code> without a summary, so nothing was checked`, exits 1             |
 
 An exit of 0 or 1 without a `summary` record is a crash. An exit code that disagrees with the
 summary is a protocol error. The front door owns the final exit code, and there is no path through
@@ -1460,15 +1469,20 @@ same way, as is any other key in the block (#naazhm0).
 **Formatting is not configured.** Swift has one house format, built into cohere-swift
 (`Sources/CohereSwift/Format/HouseSwiftFormat.swift`, ruled 2026-10-03 in #mg4dgjm), the way
 TypeScript's Prettier options live in one block of the Nexus tier. Every file cohere-swift owns is
-formatted with it, and nothing a repository carries changes it. Two things are refused by name, each
-with exit 2 before anything is checked, as a bad flag is:
+formatted with it, and nothing a repository carries changes it.
 
-- A `.swift-format` at or above any file cohere-swift owns, up to the repository root (the package
-  itself outside git). The refusal names each file and says to delete it, and to bring any setting it
-  needs to the house format instead. A `.swift-format` above the repository root belongs to someone
-  else and is not looked at.
-- A `format` key in the settings file, at the top level or in the `swift` block. The refusal names
-  the file and the key and says to remove it, and to bring any setting it needs to the house format.
+A `.swift-format` at or above any file cohere-swift owns, up to the repository root (the package itself
+outside git), is a finding, never a stop (#bj5egnw): one `format` finding at its line 1, an error, rule
+`cohere-swift/consistency-require-formatting`, messageId `leftoverConfiguration`, saying to delete it and
+to bring any setting it needs to the house format instead. Types and lint run as they would, so one run
+shows the whole tree. Only formatting is skipped while the file is there, since that is where the two
+formats would pull the same lines apart, and a writing run never formats: the fix record says so in
+`formattingNotChecked` (see `fix`). A `.swift-format` above the repository root belongs to someone else
+and is not looked at.
+
+A `format` key in the settings file, at the top level or in the `swift` block, is refused by name with
+exit 2 before anything is checked, as a bad flag is. The refusal names the file and the key and says to
+remove it, and to bring any setting it needs to the house format.
 
 **Where the config lives.** the child reads `CohereSettings.json` from beside `Package.swift`, or
 the file `--lint-config` names. When there is none, every house rule runs at `error`, and every run
