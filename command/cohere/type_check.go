@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -105,7 +104,7 @@ func startTypeCheck(
 	go func() {
 		// A test instrument: hold the check until the fix phase and any rebuild are over, so a test can put
 		// the rebuild ahead of the check every time rather than by luck. See releaseEarlyTypeCheck.
-		if os.Getenv("COHERE_TEST_HOLD_EARLY_CHECK") != "" {
+		if invocation.environmentValue("COHERE_TEST_HOLD_EARLY_CHECK") != "" {
 			<-invocation.earlyTypeCheckReleased
 		}
 		start := time.Now()

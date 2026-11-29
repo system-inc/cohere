@@ -37,7 +37,7 @@ func finishOpen(invocation *cohereInvocation) {
 		return
 	}
 	invocation.open = nil
-	if path := os.Getenv(openReportVariable); path != "" {
+	if path := invocation.environmentValue(openReportVariable); path != "" {
 		contents, reportError := json.Marshal(report)
 		if reportError == nil {
 			reportError = os.WriteFile(path, contents, 0o600)

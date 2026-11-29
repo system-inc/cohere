@@ -367,7 +367,7 @@ func TestTheFormattersRealParseErrorsAreRecognized(test *testing.T) {
 // changes who emits them. Measured by formatting malformed source, never written by hand.
 func TestTheNativeFormattersParseErrorsAreRecognized(test *testing.T) {
 	test.Parallel()
-	formatter, configuredFormatterError := configuredFormatter(true)
+	formatter, configuredFormatterError := configuredFormatter(testInvocation.workingDirectory, true)
 	if configuredFormatterError != nil {
 		test.Fatal(configuredFormatterError)
 	}
@@ -395,7 +395,7 @@ func TestTheNativeFormattersParseErrorsAreRecognized(test *testing.T) {
 // With formatting off there is no formatter, and saying so is the coverage line's job, not an error.
 func TestFormattingOffConfiguresNoFormatter(test *testing.T) {
 	test.Parallel()
-	formatter, configuredFormatterError := configuredFormatter(false)
+	formatter, configuredFormatterError := configuredFormatter("", false)
 	if configuredFormatterError != nil || formatter != nil {
 		test.Fatalf(
 			"formatting off configured %v, %v; want no formatter and no error",
