@@ -38,8 +38,9 @@ func runFakeSwiftBinary(test *testing.T, body string, mode contractMode) (string
 	var out bytes.Buffer
 	var standardError bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(stream, mode, swiftLanguage, "", time.Now())
+	run := newContractRun(testInvocation, stream, mode, swiftLanguage, "", time.Now())
 	exitCode, runContractBinaryError := runContractBinary(
+		testInvocation,
 		fakeSwiftBinary(test, body),
 		[]string{"--contract", "1"},
 		run,
@@ -49,8 +50,8 @@ func runFakeSwiftBinary(test *testing.T, body string, mode contractMode) (string
 	return out.String(), standardError.String(), exitCode, runContractBinaryError
 }
 
-// Not parallel: its subtests drive check runs through contractRun, whose record acceptors set the package-level
-// activeSummary
+// Not parallel: its subtests drive check runs through contractRun, whose record acceptors set testInvocation's
+// summary
 func TestRunContractBinaryEndings(test *testing.T) {
 	restorePackageStateAfter(test)
 	fixtures, absolutePathError := filepath.Abs(contractFixtureDirectory)
@@ -58,8 +59,8 @@ func TestRunContractBinaryEndings(test *testing.T) {
 		test.Fatal(absolutePathError)
 	}
 
-	// Not parallel: it drives a check run through contractRun, whose record acceptors set the package-level
-	// activeSummary
+	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
+	// summary
 	test.Run("a real stream streams and exits with its summary", func(test *testing.T) {
 		out, _, exitCode, runFakeSwiftBinaryError := runFakeSwiftBinary(
 			test,
@@ -74,8 +75,8 @@ func TestRunContractBinaryEndings(test *testing.T) {
 		}
 	})
 
-	// Not parallel: it drives a check run through contractRun, whose record acceptors set the package-level
-	// activeSummary
+	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
+	// summary
 	test.Run("the control: a clean stream exits 0", func(test *testing.T) {
 		_, _, exitCode, runFakeSwiftBinaryError := runFakeSwiftBinary(
 			test,
@@ -87,8 +88,8 @@ func TestRunContractBinaryEndings(test *testing.T) {
 		}
 	})
 
-	// Not parallel: it drives a check run through contractRun, whose record acceptors set the package-level
-	// activeSummary
+	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
+	// summary
 	test.Run("exit 2 passes stderr through and says nothing was checked", func(test *testing.T) {
 		_, standardError, exitCode, runFakeSwiftBinaryError := runFakeSwiftBinary(
 			test,
@@ -105,8 +106,8 @@ func TestRunContractBinaryEndings(test *testing.T) {
 		}
 	})
 
-	// Not parallel: it drives a check run through contractRun, whose record acceptors set the package-level
-	// activeSummary
+	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
+	// summary
 	test.Run("a signal is named as a signal, never as an exit code", func(test *testing.T) {
 		out, _, exitCode, runFakeSwiftBinaryError := runFakeSwiftBinary(
 			test,
@@ -127,8 +128,8 @@ func TestRunContractBinaryEndings(test *testing.T) {
 		}
 	})
 
-	// Not parallel: it drives a check run through contractRun, whose record acceptors set the package-level
-	// activeSummary
+	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
+	// summary
 	test.Run("a broken record kills the child rather than waiting on it", func(test *testing.T) {
 		// The child sleeps past any run, so a front door that waited on it hangs, a hang go test's -timeout fails.
 		_, _, exitCode, runFakeSwiftBinaryError := runFakeSwiftBinary(
@@ -146,8 +147,8 @@ func TestRunContractBinaryEndings(test *testing.T) {
 	// The child is started before the broken record, so it is always alive when the child is killed.
 	// Killing only the child left it holding the pipes, and the front door waited on it. It sleeps past any
 	// run, so a front door that waits on it again hangs, a hang go test's -timeout fails.
-	// Not parallel: it drives a check run through contractRun, whose record acceptors set the package-level
-	// activeSummary
+	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
+	// summary
 	test.Run("a broken child's children die with it", func(test *testing.T) {
 		childFile := filepath.Join(test.TempDir(), "child")
 		killChildAtCleanup(test, childFile)
@@ -169,8 +170,8 @@ func TestRunContractBinaryEndings(test *testing.T) {
 	// `SIGTERM` rather than an interrupt, because a POSIX shell starts a background job with interrupts
 	// ignored, and the stand-in's child must be one the signal can end. The child waits on a child that sleeps
 	// past any run, so a signal not passed on leaves the run waiting, a hang go test's -timeout fails.
-	// Not parallel: it drives a check run through contractRun, whose record acceptors set the package-level
-	// activeSummary
+	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
+	// summary
 	test.Run("a signal cohere receives is passed to the child and everything it started", func(test *testing.T) {
 		childFile := filepath.Join(test.TempDir(), "child")
 		killChildAtCleanup(test, childFile)
@@ -178,12 +179,13 @@ func TestRunContractBinaryEndings(test *testing.T) {
 		var out bytes.Buffer
 		var standardError bytes.Buffer
 		stream := bufio.NewWriter(&out)
-		run := newContractRun(stream, contractModeCheck, swiftLanguage, "", time.Now())
+		run := newContractRun(testInvocation, stream, contractModeCheck, swiftLanguage, "", time.Now())
 		go func() {
 			waitForFile(test, childFile)
 			interrupts <- syscall.SIGTERM
 		}()
 		exitCode, runContractBinaryUntilError := runContractBinaryUntil(
+			testInvocation,
 			fakeSwiftBinary(
 				test,
 				"sleep 100000 & echo $! > '"+childFile+"'; head -2 '"+filepath.Join(fixtures, "Clean.jsonl")+"'; wait",

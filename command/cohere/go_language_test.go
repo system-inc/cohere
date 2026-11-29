@@ -283,8 +283,8 @@ func TestGoContainerNamesAWorkspaceOrAModule(test *testing.T) {
 // TestRunGoProjectRefusesATsconfig: --tsconfig names a TypeScript program, which a Go root does not have.
 func TestRunGoProjectRefusesATsconfig(test *testing.T) {
 	test.Parallel()
-	_, runError := runGoProject(goTestLocation(test.TempDir()), map[string]bool{"tsconfig": true},
-		flagValueOf(newRunFlags()), nil)
+	_, runError := runGoProject(testInvocation, goTestLocation(test.TempDir()), map[string]bool{"tsconfig": true},
+		flagValueOf(newRunFlags(testInvocation)), nil)
 	if runError == nil || !strings.Contains(runError.Error(), "is a Go module, so there is no tsconfig to use") {
 		test.Fatalf("--tsconfig at a Go root was not refused: %v", runError)
 	}
@@ -371,8 +371,14 @@ func runFakeGoChild(test *testing.T, body string) (string, int, error) {
 	var out bytes.Buffer
 	var standardError bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(stream, contractModeCheck, goLanguage("module"), "", time.Now())
-	exitCode, runError := runContractBinary(path, []string{goLanguageVerb, "--contract", "4"}, run, &standardError)
+	run := newContractRun(testInvocation, stream, contractModeCheck, goLanguage("module"), "", time.Now())
+	exitCode, runError := runContractBinary(
+		testInvocation,
+		path,
+		[]string{goLanguageVerb, "--contract", "4"},
+		run,
+		&standardError,
+	)
 	flushStream(test, stream)
 	return out.String(), exitCode, runError
 }
@@ -390,8 +396,8 @@ func printedRecords(test *testing.T, records string) string {
 	return "cat '" + path + "'"
 }
 
-// Not parallel: its subtests drive check runs through contractRun, whose record acceptors set the
-// package-level activeSummary.
+// Not parallel: its subtests drive check runs through contractRun, whose record acceptors set
+// testInvocation's summary.
 func TestAGoChildThatDoesNotFinishChecksNothing(test *testing.T) {
 	restorePackageStateAfter(test)
 	fixture, absoluteError := filepath.Abs(filepath.Join(contractFixtureDirectory, "GoClean.jsonl"))
@@ -399,7 +405,7 @@ func TestAGoChildThatDoesNotFinishChecksNothing(test *testing.T) {
 		test.Fatal(absoluteError)
 	}
 
-	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
+	// Not parallel: it drives a check run through contractRun, which sets testInvocation's summary.
 	test.Run("the control: a whole clean stream is green", func(test *testing.T) {
 		out, exitCode, runError := runFakeGoChild(test, "cat '"+fixture+"'")
 		if runError != nil || exitCode != 0 {
@@ -419,7 +425,7 @@ func TestAGoChildThatDoesNotFinishChecksNothing(test *testing.T) {
 		{"a child killed by a signal", "head -2 '" + fixture + "'; kill -9 $$"},
 	}
 	for _, testCase := range cases {
-		// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
+		// Not parallel: it drives a check run through contractRun, which sets testInvocation's summary.
 		test.Run(testCase.name, func(test *testing.T) {
 			out, exitCode, runError := runFakeGoChild(test, testCase.body)
 			if exitCode != 1 || runError == nil || !strings.Contains(runError.Error(), "cohere-go") ||
@@ -512,7 +518,7 @@ func TestARealGoRunNamesTheFilesOnlyAnotherPlatformBuilds(test *testing.T) {
 // that decided it, and the footer saying so. The control, the same stream with the file in scope, keeps the child's
 // exit 0 (#08cv2mp).
 //
-// Not parallel: it drives check runs through contractRun, whose record acceptors set the package-level activeSummary.
+// Not parallel: it drives check runs through contractRun, whose record acceptors set testInvocation's summary.
 func TestAGoRunThatExcludedEveryFileFails(test *testing.T) {
 	restorePackageStateAfter(test)
 	stream := func(filesOurs int, excluded string) string {
@@ -536,33 +542,33 @@ func TestAGoRunThatExcludedEveryFileFails(test *testing.T) {
 			`{"kind":"summary","findings":0,"complete":true,"exitCode":0}`,
 		}, "\n")
 	}
-	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
+	// Not parallel: it drives a check run through contractRun, which sets testInvocation's summary.
 	test.Run("every file ignored by git", func(test *testing.T) {
 		// A process runs once, so nothing resets the summary between two runs in one test binary.
-		activeSummary = runSummary{}
+		testInvocation.summary = runSummary{}
 		out, exitCode, runError := runFakeGoChild(test, printedRecords(test, stream(0,
 			`{"file":"/project/value.go","reason":"ignored by git","source":".gitignore:1"}`)))
 		if runError != nil || exitCode != 1 {
 			test.Fatalf("a run that checked nothing exited %d, err %v, want 1\n%s", exitCode, runError, out)
 		}
 		want := []excludedReason{{Reason: "ignored by git", Count: 1, Source: ".gitignore:1"}}
-		if !slices.Equal(activeSummary.Gaps.Excluded, want) || !activeSummary.failed() {
+		if !slices.Equal(testInvocation.summary.Gaps.Excluded, want) || !testInvocation.summary.failed() {
 			test.Errorf("the summary's reasons are %+v and failed %t, want %+v and a failure",
-				activeSummary.Gaps.Excluded, activeSummary.failed(), want)
+				testInvocation.summary.Gaps.Excluded, testInvocation.summary.failed(), want)
 		}
-		if got := footer(activeSummary, plain, footerOptions{}); !strings.Contains(got,
+		if got := footer(testInvocation.summary, plain, footerOptions{}); !strings.Contains(got,
 			"no files checked: 1 file excluded, ignored by git (.gitignore:1)") {
 			test.Errorf("the footer does not say why nothing was checked: %q", got)
 		}
 	})
 
-	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
+	// Not parallel: it drives a check run through contractRun, which sets testInvocation's summary.
 	test.Run("the control: the file in scope", func(test *testing.T) {
-		activeSummary = runSummary{}
+		testInvocation.summary = runSummary{}
 		out, exitCode, runError := runFakeGoChild(test, printedRecords(test, stream(1, "")))
-		if runError != nil || exitCode != 0 || len(activeSummary.Gaps.Excluded) != 0 {
+		if runError != nil || exitCode != 0 || len(testInvocation.summary.Gaps.Excluded) != 0 {
 			test.Fatalf("a run with its file in scope exited %d, err %v, reasons %+v, want 0 and none\n%s",
-				exitCode, runError, activeSummary.Gaps.Excluded, out)
+				exitCode, runError, testInvocation.summary.Gaps.Excluded, out)
 		}
 	})
 }
@@ -571,7 +577,7 @@ func TestAGoRunThatExcludedEveryFileFails(test *testing.T) {
 // its reasons: an all-ignored package names the ignored file alone, and a package whose only file is its manifest has
 // no reason at all, a project with none of its language's files, which passes with the warning (#08cv2mp).
 //
-// Not parallel: it reads and sets the package-level activeSummary, as countExcludedWhenNothingChecked does.
+// Not parallel: it reads and sets testInvocation's summary, as countExcludedWhenNothingChecked does.
 func TestAManifestIsNoReasonANothingCheckedRunCounts(test *testing.T) {
 	restorePackageStateAfter(test)
 	type excludedEntry = struct {
@@ -590,19 +596,26 @@ func TestAManifestIsNoReasonANothingCheckedRunCounts(test *testing.T) {
 			[]excludedReason{{Reason: "ignored by git", Count: 1, Source: ".gitignore:2"}}},
 		{"a package of its manifest alone", []excludedEntry{manifest}, nil},
 	} {
-		// Not parallel: it reads and sets the package-level activeSummary.
+		// Not parallel: it reads and sets testInvocation's summary.
 		test.Run(testCase.name, func(test *testing.T) {
-			activeSummary = runSummary{}
-			activeSummary.Gaps.NothingToCheck = true
-			run := newContractRun(bufio.NewWriter(&bytes.Buffer{}), contractModeCheck, swiftLanguage, "", time.Now())
+			testInvocation.summary = runSummary{}
+			testInvocation.summary.Gaps.NothingToCheck = true
+			run := newContractRun(
+				testInvocation,
+				bufio.NewWriter(&bytes.Buffer{}),
+				contractModeCheck,
+				swiftLanguage,
+				"",
+				time.Now(),
+			)
 			run.project = &contractProjectRecord{Excluded: testCase.excluded}
 			run.countExcludedWhenNothingChecked()
-			if !slices.Equal(activeSummary.Gaps.Excluded, testCase.want) {
-				test.Errorf("the reasons are %+v, want %+v", activeSummary.Gaps.Excluded, testCase.want)
+			if !slices.Equal(testInvocation.summary.Gaps.Excluded, testCase.want) {
+				test.Errorf("the reasons are %+v, want %+v", testInvocation.summary.Gaps.Excluded, testCase.want)
 			}
-			if activeSummary.Gaps.nothingChecked() != (testCase.want != nil) {
-				test.Errorf("nothingChecked is %t with reasons %+v", activeSummary.Gaps.nothingChecked(),
-					activeSummary.Gaps.Excluded)
+			if testInvocation.summary.Gaps.nothingChecked() != (testCase.want != nil) {
+				test.Errorf("nothingChecked is %t with reasons %+v", testInvocation.summary.Gaps.nothingChecked(),
+					testInvocation.summary.Gaps.Excluded)
 			}
 		})
 	}

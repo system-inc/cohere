@@ -26,17 +26,23 @@ import (
 //
 // unnameable is why the child's run read what its record cannot name, empty when it did not: a Go load that
 // translated cgo. Such a run is declined, and said, since it would otherwise never replay with nothing to say why.
-func declareContractRunCacheInputs(run *contractRun, exitCode int, settingsFile string, unnameable string) bool {
-	session := activeRunCache
+func declareContractRunCacheInputs(
+	invocation *cohereInvocation,
+	run *contractRun,
+	exitCode int,
+	settingsFile string,
+	unnameable string,
+) bool {
+	session := invocation.runCache
 	if session == nil || run.inputs == nil {
 		return false
 	}
 	if reason := contractRunUnrecordable(run, exitCode); reason != "" {
-		declineRunCache(reason)
+		declineRunCache(invocation, reason)
 		return false
 	}
 	if unnameable != "" {
-		declineRunCache(unnameable)
+		declineRunCache(invocation, unnameable)
 		session.note("the run cache did not record this run: " + unnameable)
 		return false
 	}
@@ -48,24 +54,24 @@ func declareContractRunCacheInputs(run *contractRun, exitCode int, settingsFile 
 	); reason != "" {
 		// Said, and kept for the next run, since a record like this would never replay and nothing else would say
 		// why: it is the child's record that is wrong, and only a cold run every time shows it.
-		declineRunCache(reason)
+		declineRunCache(invocation, reason)
 		session.note("the run cache did not record this run: " + reason)
 		return false
 	}
-	declareRunCacheInputs(run.inputs.Files...)
+	declareRunCacheInputs(invocation, run.inputs.Files...)
 	session.extraDirectories = append(session.extraDirectories, run.inputs.Directories...)
 	session.extraAbsent = append(session.extraAbsent, run.inputs.Absent...)
 	for _, named := range run.inputs.TrackedIgnored {
 		session.trackedIgnored = append(session.trackedIgnored,
 			trackedIgnoredIndex{index: named.Index, root: named.Root, scope: named.Scope})
 	}
-	declareFileOrAbsent(settingsFile)
+	declareFileOrAbsent(invocation, settingsFile)
 	return true
 }
 
 // declareFileOrAbsent adds path to this run's inputs as a file when something is there, and as absent otherwise.
-func declareFileOrAbsent(path string) {
-	session := activeRunCache
+func declareFileOrAbsent(invocation *cohereInvocation, path string) {
+	session := invocation.runCache
 	if session == nil {
 		return
 	}

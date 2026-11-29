@@ -5,7 +5,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"flag"
 	"fmt"
@@ -13,12 +12,9 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/locale"
-	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/edit"
@@ -31,13 +27,9 @@ import (
 	"github.com/system-inc/cohere/internal/unused_exports"
 )
 
-// cacheOff is `--no-cache`: no cache is read or written for the project. Package-level because the
-// run cache, the format record and the types phase each consult it, and it has one writer, the flag.
-var cacheOff bool
-
 // processStart is stamped before anything else runs, so the phase line can say how much of the run
-// its own numbers explain. A package-level variable rather than a parameter because `run` already
-// takes none, and the value has exactly one writer, at initialization.
+// its own numbers explain. Package-level because it is stamped at initialization, before main can hand
+// anything down, and it has exactly one writer, there.
 var processStart = time.Now()
 
 // main is the one place the process exits: everything beneath it returns its exit code here, so a run can be
@@ -49,28 +41,29 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == goLanguageVerb {
 		os.Exit(streams.Finish(runGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}
-	activeStreams = newRunStreams(os.Stdin, os.Stdout, os.Stderr)
-	ending, runError := run()
+	invocation := newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr))
+	ending, runError := run(invocation)
 	if runError != nil {
 		// A failure of the tool is never recorded by the run cache, and the recording stops before the
 		// error prints so the message reaches the terminal rather than a pipe nobody is reading.
-		abandonRunCache()
-		if activeOpen != nil {
-			activeOpen.Checked = false
+		abandonRunCache(invocation)
+		if invocation.open != nil {
+			invocation.open.Checked = false
 		}
 		// The chain is lowercase clauses until here, the one place a person reads it, where it becomes a
 		// sentence (see package sentence).
-		fmt.Fprintf(activeStreams.errors, "cohere: %s\n", sentence.FromError(runError))
-		writeFailedRunSummary(activeStreams.output, runError)
-		os.Exit(finishProcess(1))
+		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.FromError(runError))
+		writeFailedRunSummary(invocation, invocation.streams.output, runError)
+		os.Exit(finishProcess(invocation, 1))
 	}
 	if !ending.skipsRunCache {
-		finishRunCache(ending.exitCode)
+		finishRunCache(invocation, ending.exitCode)
 	}
-	os.Exit(finishProcess(ending.exitCode))
+	os.Exit(finishProcess(invocation, ending.exitCode))
 }
 
-func run() (runEnd, error) {
+// Mutates: invocation the run is what fills its own state, from its flags on
+func run(invocation *cohereInvocation) (runEnd, error) {
 	// First, before anything reads them or starts a process that would inherit them. See swift_toolchain.go.
 	trustInheritedSwiftResolution()
 	// A subcommand is matched before the flags are parsed, because the flag package stops at the first
@@ -82,10 +75,10 @@ func run() (runEnd, error) {
 	// rename is imperative where every other write here is reactive, and it must not inherit the
 	// default-on mutation that `--fix` correctly has.
 	if isRenameVerb(os.Args[1:]) {
-		return runEnd{}, runRenameVerb(os.Args[2:])
+		return runEnd{}, runRenameVerb(invocation, os.Args[2:])
 	}
 
-	commandLine := newRunFlags()
+	commandLine := newRunFlags(invocation)
 	configurationFileName := commandLine.String("tsconfig", projectMarker,
 		"the tsconfig that defines the program, relative to --directory or else to where you typed it; unnamed, the file of this name in --directory, or else the nearest one at or above the working directory")
 	directory := commandLine.String("directory", "",
@@ -269,26 +262,30 @@ func run() (runEnd, error) {
 	}
 	flagValue := flagValueOf(commandLine)
 	if *openFiles {
-		activeOpen = &openReport{}
-		dropVerdict()
+		invocation.open = &openReport{}
+		dropVerdict(invocation)
 	}
-	cacheOff = *noCache
+	invocation.cacheOff = *noCache
 	if *verbose && *jsonOutput {
 		return runEnd{}, fmt.Errorf(
 			"--verbose and --json contradict each other: --verbose prints the human account in full, --json prints JSON for a program",
 		)
 	}
-	adamicReadinessRequested = *adamicReadiness
-	activeSummary.AdamicRequested = *adamicReadiness
-	activeOutput = outputSettings{Mode: outputHuman, Phases: *showPhases, Style: styleFor(activeStreams.outputFile)}
+	invocation.adamicReadinessRequested = *adamicReadiness
+	invocation.summary.AdamicRequested = *adamicReadiness
+	invocation.output = outputSettings{
+		Mode:   outputHuman,
+		Phases: *showPhases,
+		Style:  styleFor(invocation.streams.outputFile),
+	}
 	switch {
 	case *verbose:
-		activeOutput.Mode = outputVerbose
+		invocation.output.Mode = outputVerbose
 	case *jsonOutput:
-		activeOutput = outputSettings{Mode: outputJson}
+		invocation.output = outputSettings{Mode: outputJson}
 	}
 	if *profilePath != "" {
-		if startProfileError := startProfile(*profilePath); startProfileError != nil {
+		if startProfileError := startProfile(invocation, *profilePath); startProfileError != nil {
 			return runEnd{}, startProfileError
 		}
 	}
@@ -322,13 +319,13 @@ func run() (runEnd, error) {
 		Kind:                    projectKind(os.Getenv(projectKindVariable)),
 	})
 
-	startRunCacheClock(location, locateError, given)
+	startRunCacheClock(invocation, location, locateError, given)
 
 	// A root holding more than one project, TypeScript and Swift side by side or nested, checks each with
 	// its own child and reports them as one (#f9nftxz). One project is checked here, as it always was.
 	atNamedDirectory := namedDirectoryHoldsSeveral(given, commandLine.Args(), location, locateError)
 	discovers := discoveryApplies(given, commandLine.Args()) || atNamedDirectory
-	if chooseError := chooseNamedRunLanguages(discovers, choice, location, locateError, commandLine.Args(),
+	if chooseError := chooseNamedRunLanguages(invocation, discovers, choice, location, locateError, commandLine.Args(),
 		flagValue("stdin-filepath")); chooseError != nil {
 		return runEnd{}, chooseError
 	}
@@ -341,6 +338,7 @@ func run() (runEnd, error) {
 		formats := !given["no-format"] && (given["format"] || given["format-all"] || given["format-only"] ||
 			given["fix"] || !(given["types"] || given["lint"]))
 		exitCode, checked, checkDiscoveredProjectsError := checkDiscoveredProjects(
+			invocation,
 			location,
 			locateError,
 			workingDirectory,
@@ -379,6 +377,7 @@ func run() (runEnd, error) {
 		// Parsing stops at the first path, so the paths are the arguments' tail.
 		flags := os.Args[1 : len(os.Args)-len(commandLine.Args())]
 		exitCode, reported, checkNarrowedProjectFoldersError := checkNarrowedProjectFolders(
+			invocation,
 			location,
 			namedLintConfiguration,
 			flags,
@@ -393,19 +392,22 @@ func run() (runEnd, error) {
 		}
 	} else if len(commandLine.Args()) > 0 && lintsLocatedProject(given, locateError) {
 		// Paths below the root: the folder check is skipped, and the summary names it (#xd2q11d).
-		if noteFolderCheckSkippedError := noteFolderCheckSkipped(location); noteFolderCheckSkippedError != nil {
+		if noteFolderCheckSkippedError := noteFolderCheckSkipped(
+			invocation,
+			location,
+		); noteFolderCheckSkippedError != nil {
 			return runEnd{}, noteFolderCheckSkippedError
 		}
 	}
 
 	if locateError == nil && location.Kind == projectKindSwiftPackage {
 		// Through the run cache, which records a Swift verdict (see beginSwiftRunCache), as a Go run's exit goes.
-		return runSwiftProject(location, given, flagValue, commandLine.Args())
+		return runSwiftProject(invocation, location, given, flagValue, commandLine.Args())
 	}
 	if locateError == nil && location.Kind == projectKindGoModule {
 		// Through the run cache, which records a Go verdict (see beginGoRunCache): a failing tree's exit is one, and
 		// exiting around it would leave the run unrecorded and the last of its output in the tee's pipe.
-		return runGoProject(location, given, flagValue, commandLine.Args())
+		return runGoProject(invocation, location, given, flagValue, commandLine.Args())
 	}
 	if goOnlyError := refuseGoOnlySwitches(given, flagValue); goOnlyError != nil {
 		return runEnd{}, goOnlyError
@@ -420,7 +422,7 @@ func run() (runEnd, error) {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			fmt.Fprintln(activeStreams.output, name)
+			fmt.Fprintln(invocation.streams.output, name)
 		}
 		// The provenance travels with the list rather than waiting behind `-version`.
 		//
@@ -433,7 +435,7 @@ func run() (runEnd, error) {
 		//
 		// It goes to stderr so the rule list on stdout stays diffable between two binaries.
 		if provenance := release.Current(); provenance.IsDevelopment() {
-			fmt.Fprintln(activeStreams.errors, rulesProvenanceNote(provenance, len(names)))
+			fmt.Fprintln(invocation.streams.errors, rulesProvenanceNote(provenance, len(names)))
 		}
 		return runEnd{}, nil
 	}
@@ -469,13 +471,22 @@ func run() (runEnd, error) {
 		}
 		resolved := lintConfiguration.Resolve(probePath)
 		if resolved.Ignored {
-			fmt.Fprintf(activeStreams.errors, "note: %s is excluded by ignore pattern %q, so no rule applies to it\n",
-				probePath, resolved.IgnoredBy)
+			fmt.Fprintf(
+				invocation.streams.errors,
+				"note: %s is excluded by ignore pattern %q, so no rule applies to it\n",
+				probePath,
+				resolved.IgnoredBy,
+			)
 			return runEnd{}, nil
 		}
 		if *printConfiguration {
-			return runEnd{}, writeResolvedConfiguration(activeStreams.output, lintConfiguration, resolved, location,
-				probePath)
+			return runEnd{}, writeResolvedConfiguration(
+				invocation.streams.output,
+				lintConfiguration,
+				resolved,
+				location,
+				probePath,
+			)
 		}
 
 		// Only rules the binary actually implements. A config key naming a rule this build does not
@@ -506,13 +517,13 @@ func run() (runEnd, error) {
 		}
 		sort.Slice(enabled, func(first, second int) bool { return enabled[first].name < enabled[second].name })
 		for _, rule := range enabled {
-			fmt.Fprintf(activeStreams.output, "%s\t%s\n", rule.name, rule.severity)
+			fmt.Fprintf(invocation.streams.output, "%s\t%s\n", rule.name, rule.severity)
 		}
 
-		fmt.Fprintf(activeStreams.errors, "note: %d rules enabled for %s, of %d implemented by this binary\n",
+		fmt.Fprintf(invocation.streams.errors, "note: %d rules enabled for %s, of %d implemented by this binary\n",
 			len(enabled), probePath, len(implemented))
 		if unimplemented > 0 {
-			fmt.Fprintf(activeStreams.errors,
+			fmt.Fprintf(invocation.streams.errors,
 				"note: %d config keys name a rule this binary does not implement, so their setting applies to nothing\n",
 				unimplemented)
 		}
@@ -523,7 +534,7 @@ func run() (runEnd, error) {
 		// The full provenance rather than a bare number, because the number alone does not identify
 		// what ran: the pinned typescript-go commit is most of the code in this binary and moves
 		// independently of the version. A bug report that names all of it is reproducible.
-		fmt.Fprintln(activeStreams.output, versionReport())
+		fmt.Fprintln(invocation.streams.output, versionReport())
 		return runEnd{}, nil
 	}
 
@@ -531,7 +542,7 @@ func run() (runEnd, error) {
 		if locateError != nil {
 			return runEnd{}, locateError
 		}
-		return runEnd{}, dumpCacheTable(location)
+		return runEnd{}, dumpCacheTable(invocation, location)
 	}
 
 	// The format project at a root no TypeScript project holds is formatting and nothing else: there is no
@@ -542,7 +553,7 @@ func run() (runEnd, error) {
 		*fixOnly = false
 		*formatOnly = true
 		*unusedReport, *unusedAll, *unusedDeep, duplicatesRequested = false, false, false, false
-		activeSummary.FormatProject = true
+		invocation.summary.FormatProject = true
 	}
 
 	// A bare `cohere` runs the whole pipeline. The phase flags isolate one phase for someone
@@ -655,14 +666,14 @@ func run() (runEnd, error) {
 		if !*fixOnly || *noFix || *typesOnly || *lintOnly || len(commandLine.Args()) > 0 {
 			return runEnd{}, errorStdinNeedsFix
 		}
-		return runEnd{}, runStdin(backgroundContext, stdinRequest{
+		return runEnd{}, runStdin(invocation, backgroundContext, stdinRequest{
 			Location:         location,
 			WorkingDirectory: workingDirectory,
 			FilePath:         *stdinFilePath,
 			NoFormat:         *noFormat,
 			MaxPasses:        *maximumFixPasses,
 			SingleThreaded:   *singleThreaded,
-		}, activeStreams.inputFile, activeStreams.outputFile)
+		}, invocation.streams.inputFile, invocation.streams.outputFile)
 	}
 
 	// The repository's own way of printing, from its settings, under whatever the command line named.
@@ -671,12 +682,12 @@ func run() (runEnd, error) {
 		return runEnd{}, readOutputBlockError
 	}
 	if block.Phases != nil && !given["phases"] {
-		activeOutput.Phases = *block.Phases
+		invocation.output.Phases = *block.Phases
 	}
 
 	// The run cache: a bare run whose every input is unchanged replays its recorded report here and
 	// ends, before the graph is built. Otherwise this starts recording. See run_cache.go.
-	runCacheInputs, replay := beginRunCache(location)
+	runCacheInputs, replay := beginRunCache(invocation, location)
 	if replay.replayed {
 		return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
 	}
@@ -699,10 +710,10 @@ func run() (runEnd, error) {
 	if formatter != nil && len(commandLine.Args()) == 0 {
 		// Walked from discovery's listings where it has them (#g3046x5), when discovery ran.
 		var listing gitignore.Listing
-		if discoveredListings != nil {
-			listing = discoveredListings.Listing
+		if invocation.discoveredListings != nil {
+			listing = invocation.discoveredListings.Listing
 		}
-		startFormatWalkAhead(formatter, repositoryRoot, listing)
+		startFormatWalkAhead(invocation, formatter, repositoryRoot, listing)
 	}
 
 	// A bare run's format pass begins now, on the cores the graph build leaves idle, rather than with the walk
@@ -710,11 +721,11 @@ func run() (runEnd, error) {
 	var early *earlyFormat
 	if formatter != nil && len(commandLine.Args()) == 0 && runFix && !*formatAll && !*formatOnly &&
 		*explainFile == "" && parallelFormatWorkers() != 0 {
-		earlyRecord := formatRecordOff("the cache is off (--no-cache)")
-		if !cacheOff {
-			earlyRecord = loadFormatRecord(repositoryRoot)
+		earlyRecord := formatRecordOff(invocation, "the cache is off (--no-cache)")
+		if !invocation.cacheOff {
+			earlyRecord = loadFormatRecord(invocation, repositoryRoot)
 		}
-		early = startEarlyFormat(formatter, earlyRecord, repositoryRoot, *maximumFixPasses, mutate)
+		early = startEarlyFormat(invocation, formatter, earlyRecord, repositoryRoot, *maximumFixPasses, mutate)
 	}
 
 	// What this run leaves to nearer projects, when it is one project of several (see ownership.go).
@@ -742,13 +753,13 @@ func run() (runEnd, error) {
 		// The run cache records a run only once its inputs are declared. The format walk declares its own
 		// (declareFormatWalk), settings chain included, so there is nothing else to name: the run reads no
 		// tsconfig and no lint config.
-		declareRunCacheInputs()
+		declareRunCacheInputs(invocation)
 	} else {
 		if runFix || runLint {
 			lintAhead = startLintConfigAhead(location)
 		}
 		buildStart := time.Now()
-		contentPack := openContentPack(location.Root)
+		contentPack := openContentPack(invocation, location.Root)
 		contentPackOpened = time.Since(buildStart)
 		built, buildError := program.Build(program.Options{
 			ConfigFileName:   location.ConfigFileName,
@@ -756,10 +767,10 @@ func run() (runEnd, error) {
 			SingleThreaded:   *singleThreaded,
 			Inputs:           runCacheInputs,
 			ContentPack:      contentPack,
-			CheckedStats:     runCacheCheckStats,
+			CheckedStats:     invocation.runCacheCheckStats,
 			Timing:           graphTiming,
 			Yielded:          yield.yieldedFiles(),
-			Listings:         discoveredListings,
+			Listings:         invocation.discoveredListings,
 		})
 		if buildError != nil {
 			// A program that fails to build is a loud failure and never an empty result. An empty file list
@@ -788,8 +799,8 @@ func run() (runEnd, error) {
 
 		// The build saw every file the compiler read. The lint config is read by the command, not the
 		// compiler, so it is named here, with every file it extends: a base edited alone changes what runs.
-		declareLintConfigInputs(location.LintConfigFileName)
-		declareRunCacheInputs(location.ConfigFileName)
+		declareLintConfigInputs(invocation, location.LintConfigFileName)
+		declareRunCacheInputs(invocation, location.ConfigFileName)
 	}
 
 	var projectFiles []*ast.SourceFile
@@ -825,16 +836,16 @@ func run() (runEnd, error) {
 		}
 		writeScope = scope
 		if graph != nil {
-			lintScope, projectFiles = narrowToClosure(graph, scope, projectFiles)
+			lintScope, projectFiles = narrowToClosure(invocation, graph, scope, projectFiles)
 		}
 	}
 
 	switch {
 	case graph == nil:
-		printInvocation(accountOutput(activeStreams.output),
+		printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
 			"graph not built: --format-only reads the disk, not the program\n")
 	case lintScope.Everything:
-		printInvocation(accountOutput(activeStreams.output),
+		printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
 			"graph built in %s: %d files in the program, %d of them ours\n",
 			round(buildDuration), len(graph.SourceFiles()), wholeProgramCount,
 		)
@@ -850,13 +861,13 @@ func run() (runEnd, error) {
 		// for one file and sees eleven checked should be told why without having to know that this
 		// binary walks imports at all.
 		if lintScope.DependentCount > 0 {
-			printInvocation(accountOutput(activeStreams.output),
+			printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
 				"graph built in %s: %d files in the program, %d of them ours, %d in scope (%s plus %d that import it)\n",
 				round(buildDuration), len(graph.SourceFiles()), wholeProgramCount,
 				len(projectFiles), lintScope.RequestDescription, lintScope.DependentCount,
 			)
 		} else {
-			printInvocation(accountOutput(activeStreams.output),
+			printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
 				"graph built in %s: %d files in the program, %d of them ours, %d in scope (%s)\n",
 				round(buildDuration), len(graph.SourceFiles()), wholeProgramCount,
 				len(projectFiles), lintScope.RequestDescription,
@@ -868,24 +879,25 @@ func run() (runEnd, error) {
 	// says where the rest went (see ownership.go).
 	if graph != nil && graph.YieldedFiles > 0 {
 		printInvocation(
-			accountOutput(activeStreams.output),
+			invocation,
+			accountOutput(invocation, invocation.streams.output),
 			"left %d files the tsconfig includes to the nearer tsconfigs that own them, whose runs check them\n",
 			graph.YieldedFiles,
 		)
 	}
 
 	// The graph's line is out before the fix phase's wait.
-	streams.Show(activeStreams.output)
+	streams.Show(invocation.streams.output)
 
 	if graphTiming != nil && graph != nil {
-		printGraphTiming(activeStreams.output, graphTiming, buildDuration, contentPackOpened, graph.Workers())
+		printGraphTiming(invocation.streams.output, graphTiming, buildDuration, contentPackOpened, graph.Workers())
 	}
 
 	findings := 0
 	// What the footer says, filled in as the phases finish. Checked is what a phase examined, so it starts at none:
 	// the type check sets it to the files it reports on (finishScopedTypeCheck), and lint replaces the counts with
 	// its own (#1hva1ya). Whether that is nothing is decided once they are done (settleNothingChecked).
-	activeSummary.FilesInScope, activeSummary.FilesChecked = len(projectFiles), 0
+	invocation.summary.FilesInScope, invocation.summary.FilesChecked = len(projectFiles), 0
 
 	// A generated file the program asks for and nobody has generated yet (#wxsqavy) leads the output, and
 	// while one is missing every lint fix is held (#46ern7e): a rule reads the names that file declares as
@@ -896,17 +908,18 @@ func run() (runEnd, error) {
 	if graph != nil {
 		missingInputs = graph.MissingInputs(generatedOutputUnder(location.Root))
 	}
-	printMissingInputs(missingInputs)
-	activeSummary.Gaps.MissingGenerated = missingGeneratedTargets(missingInputs, location.Root)
-	activeSummary.Gaps.FormattingNotChecked = !runFix
+	printMissingInputs(invocation, missingInputs)
+	invocation.summary.Gaps.MissingGenerated = missingGeneratedTargets(missingInputs, location.Root)
+	invocation.summary.Gaps.FormattingNotChecked = !runFix
 	report := &pipelineReport{
+		invocation:     invocation,
 		graph:          buildDuration,
 		processStart:   processStart,
 		filesInScope:   len(projectFiles),
 		filesInProgram: wholeProgramCount,
 		graphSkipped:   graph == nil,
 		rootNote:       location.rootNote(),
-		cacheOff:       cacheOff,
+		cacheOff:       invocation.cacheOff,
 	}
 
 	// Phase 2: fix and format. Mutation runs before anything reports, so every phase downstream sees
@@ -925,18 +938,18 @@ func run() (runEnd, error) {
 
 	// `--format-only` proposes no fixes, so it reads no rules and its verdict cannot hang on their config.
 	if (runFix && !*formatOnly) || runLint {
-		loaded, configureLintError := configureLint(graph, location, lintAhead)
+		loaded, configureLintError := configureLint(invocation, graph, location, lintAhead)
 		if configureLintError != nil {
 			return runEnd{}, configureLintError
 		}
 		lintConfiguration = loaded
-		writeSetsLine(accountOutput(activeStreams.output), lintConfiguration)
+		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.
-		attachFindingsCache(graph, location)
+		attachFindingsCache(invocation, graph, location)
 	}
 	// A run the run cache does not record still replays and records the types section. See typesRecord.
 	if runTypes {
-		attachTypesCache(graph, location)
+		attachTypesCache(invocation, graph, location)
 	}
 	if graph != nil {
 		report.contentKeyedShapes = graph.ContentKeyedShapes
@@ -950,10 +963,11 @@ func run() (runEnd, error) {
 	// walk, the two fought over every checker. See program.FusedCheck.
 	var earlyTypeCheck *typeCheck
 	switch {
-	case runTypes && runFix && cacheOff && activeTypesReuse() == nil && !*formatOnly && len(projectFiles) > 0:
+	case runTypes && runFix && invocation.cacheOff && activeTypesReuse(invocation) == nil && !*formatOnly &&
+		len(projectFiles) > 0:
 		graph.FusedCheck = program.NewFusedCheck()
 	case runTypes && runFix:
-		earlyTypeCheck = startTypeCheck(backgroundContext, graph, !cacheOff)
+		earlyTypeCheck = startTypeCheck(invocation, backgroundContext, graph, !invocation.cacheOff)
 	}
 
 	switch {
@@ -979,7 +993,7 @@ func run() (runEnd, error) {
 		if formatterError != nil {
 			return runEnd{}, formatterError
 		}
-		activeSummary.Gaps.FormattingNotChecked = formatter == nil
+		invocation.summary.Gaps.FormattingNotChecked = formatter == nil
 		var formatLeftOut string
 		if formatter == nil && *noFormat {
 			formatLeftOut = "formatting left out (--no-format)"
@@ -991,13 +1005,13 @@ func run() (runEnd, error) {
 		switch {
 		case early != nil:
 			record = early.record
-		case formatter != nil && cacheOff:
-			record = formatRecordOff("the cache is off (--no-cache)")
+		case formatter != nil && invocation.cacheOff:
+			record = formatRecordOff(invocation, "the cache is off (--no-cache)")
 		case formatter != nil:
 			// The record lives with the repository the run writes, because saving it prunes every entry
 			// outside the universe it was saved with: a run inside a library keeping ahra's record would
 			// drop all of ahra's entries.
-			record = loadFormatRecord(repositoryRoot)
+			record = loadFormatRecord(invocation, repositoryRoot)
 		}
 		// Every file the default scope was drawn from, so the record can drop entries outside it. Nil for a
 		// narrower scope, which says nothing about the files it did not look at.
@@ -1069,8 +1083,8 @@ func run() (runEnd, error) {
 				if !writeScope.Everything {
 					scope = writeScope
 				}
-				declineRunCache("a formatter enumerated the tree")
-				enumeration, enumerateError := enumerateFormatTree(formatter, repositoryRoot)
+				declineRunCache(invocation, "a formatter enumerated the tree")
+				enumeration, enumerateError := enumerateFormatTree(invocation, formatter, repositoryRoot)
 				if enumerateError != nil {
 					// A failed walk withholds formatting and says why, rather than falling back to a universe
 					// that would format the wrong set. Fixing still runs.
@@ -1095,7 +1109,7 @@ func run() (runEnd, error) {
 				if early != nil {
 					scope, recordUniverse = early.formatScopeOf()
 				} else {
-					scope, recordUniverse = unformattedScope(formatter, record, repositoryRoot)
+					scope, recordUniverse = unformattedScope(invocation, formatter, record, repositoryRoot)
 				}
 			}
 
@@ -1108,13 +1122,13 @@ func run() (runEnd, error) {
 				held := adamicHeld(graph)
 				if graph == nil && len(scope.adamic) > 0 {
 					// The tsconfig is an input this run declared it never reads, so it is not replayed.
-					declineRunCache("the tsconfig says which .a files are source")
+					declineRunCache(invocation, "the tsconfig says which .a files are source")
 					included, includedError := adamicIncluded(location.ConfigFileName)
 					if includedError != nil {
 						// Said rather than swallowed: the `.a` files stay out of the scope, and the reason is the
 						// run's.
 						fmt.Fprintf(
-							activeStreams.errors,
+							invocation.streams.errors,
 							"⚠ the Adamic .a files were not formatted: reading the tsconfig to see which are source: %v\n",
 							includedError,
 						)
@@ -1126,8 +1140,12 @@ func run() (runEnd, error) {
 				if recordUniverse != nil {
 					recordUniverse = slices.Concat(recordUniverse, claimedAdamic)
 				}
-				activeSummary.Gaps.AdamicIgnored = reportIgnoredAdamic(activeStreams.errors, repositoryRoot, held)
-				showWarning()
+				invocation.summary.Gaps.AdamicIgnored = reportIgnoredAdamic(
+					invocation.streams.errors,
+					repositoryRoot,
+					held,
+				)
+				showWarning(invocation)
 			}
 		}
 		if early == nil {
@@ -1140,7 +1158,7 @@ func run() (runEnd, error) {
 		// paths has said which files it is about. It starts here, beside the fix phase, and is joined below.
 		var nestedCheck <-chan nestedCheckResult
 		if !mutate && formatter != nil && writeScope.Everything {
-			nestedCheck = startNestedCheck(formatter, repositoryRoot, *formatAll)
+			nestedCheck = startNestedCheck(invocation, formatter, repositoryRoot, *formatAll)
 		}
 
 		// `--format-only` asks no rule for a fix: no program files to walk, no rules to walk them with, so the
@@ -1154,7 +1172,7 @@ func run() (runEnd, error) {
 		fixesHeld := !*formatOnly && len(missingInputs) > 0
 		if fixesHeld {
 			fixFiles, fixRules = nil, nil
-			activeSummary.Gaps.FixesHeld = true
+			invocation.summary.Gaps.FixesHeld = true
 		}
 
 		fixStart := time.Now()
@@ -1170,10 +1188,11 @@ func run() (runEnd, error) {
 				scope.formatCandidates()
 		}
 		fixSummary, fixWalk, lineEndings, applyProposedFixesError := applyProposedFixes(
+			invocation,
 			backgroundContext, graph, fixFiles, fixRules,
 			formatPlan,
 			writeScope,
-			repositoryRoot, fixWriteRoot(location.Root, mutate),
+			repositoryRoot, fixWriteRoot(invocation, location.Root, mutate),
 			*maximumFixPasses,
 			mutate,
 			early,
@@ -1181,7 +1200,7 @@ func run() (runEnd, error) {
 		fixDuration := time.Since(fixStart)
 		// With no formatter the transform only declines each file, which is not formatting.
 		if formatter != nil {
-			activeSummary.Formatting = formatting.Total()
+			invocation.summary.Formatting = formatting.Total()
 		}
 		if applyProposedFixesError != nil {
 			// The bail condition here is a failure to produce valid output, never a finding. A fixer
@@ -1189,60 +1208,65 @@ func run() (runEnd, error) {
 			// is meaningless, so the pipeline stops and says which phases never ran.
 			report.record(phaseFix, outcomeRan, fixDuration, "")
 			report.markRemainingNotReachedFor(phaseFix, applyProposedFixesError.Error(), unusedRequest)
-			writeRunEnd(report, activeStreams.output)
+			writeRunEnd(invocation, report, invocation.streams.output)
 			return runEnd{}, fmt.Errorf("fix: %w", applyProposedFixesError)
 		}
 		// True of the tree and actionable, so a replay keeps it, but it says which run produced it.
-		printProvenance(accountOutput(activeStreams.output), "%v\n", fixSummary)
+		printProvenance(invocation, accountOutput(invocation, invocation.streams.output), "%v\n", fixSummary)
 		for _, refusal := range fixSummary.Refusals() {
-			printProvenance(accountOutput(activeStreams.output), "%s\n", "  "+refusal)
+			printProvenance(invocation, accountOutput(invocation, invocation.streams.output), "%s\n", "  "+refusal)
 		}
 		// The files the fix phase rewrote, above the findings, and those it would have and did not.
-		recordFixedFiles(fixSummary, location.Root, mutate)
+		recordFixedFiles(invocation, fixSummary, location.Root, mutate)
 		// The fix phase's line is out before the format record's write.
-		streams.Show(activeStreams.output)
+		streams.Show(invocation.streams.output)
 
 		// Not writing the record costs the next run a format of files already formatted, never a skip,
 		// so it is a note rather than a failure.
 		if saveError := record.save(recordUniverse); saveError != nil {
 			fmt.Fprintf(
-				accountOutput(activeStreams.errors),
+				accountOutput(invocation, invocation.streams.errors),
 				"note: the format record could not be written: %v\n",
 				firstLine(saveError.Error()),
 			)
-			showWarning()
+			showWarning(invocation)
 		}
 
 		// A run that rewrote files must not be replayed. The run cache stats inputs when it records, which
 		// is after the rewrite, so the manifest would match the fixed tree and the next run would replay
 		// "files rewritten" over a tree it never touched.
 		if mutate && fixSummary.FilesChanged > 0 {
-			declineRunCache("the fix phase rewrote files")
+			declineRunCache(invocation, "the fix phase rewrote files")
 		}
 
 		// The scope is stated on every run rather than inferred from a file count. Named paths, the whole
 		// tree, and what is not on record as formatted are three different answers to "what was
 		// formatted", and a reader cannot tell which one they got from a number alone. It describes the run
 		// that drew the scope, record included, so a replay says which run that was.
-		printProvenance(accountOutput(activeStreams.output), "format scope: %s\n", scope.Description)
+		printProvenance(
+			invocation,
+			accountOutput(invocation, invocation.streams.output),
+			"format scope: %s\n",
+			scope.Description,
+		)
 		// And its scope before the nested repositories' wait.
-		streams.Show(activeStreams.output)
+		streams.Show(invocation.streams.output)
 
 		// A run whose verdict is formatting alone counts every file it could not read: an empty scope from
 		// a failed walk, or a file the formatter declined because it does not parse, or broke on, would
 		// otherwise read as a clean tree. Other runs leave those to the phases that report them.
 		if *formatOnly {
-			findings += reportFormatOnly(activeStreams.output, fixSummary, scope, recordUniverse)
+			findings += reportFormatOnly(invocation, invocation.streams.output, fixSummary, scope, recordUniverse)
 		}
 		if mutate {
 			report.record(phaseFix, outcomeRan, fixDuration, "")
 		} else {
 			// Each file a writing run would change is a finding, and the count joins the verdict: a
 			// `--no-fix` run over a tree `--fix` would rewrite is not clean.
-			printWouldChange(activeStreams.output, fixSummary.ChangedFiles, lineEndings)
+			printWouldChange(invocation, invocation.streams.output, fixSummary.ChangedFiles, lineEndings)
 			findings += len(fixSummary.ChangedFiles)
-			activeSummary.WouldChange += len(fixSummary.ChangedFiles)
-			activeSummary.WouldChangeConsidered += fixSummary.FilesConsidered
+			invocation.summary.WouldChange += len(fixSummary.ChangedFiles)
+			invocation.summary.WouldChangeConsidered += fixSummary.FilesConsidered
 
 			// The nested check started beside the fix phase. What it adds to the phase is only the wait
 			// past the fix phase's own end.
@@ -1253,32 +1277,41 @@ func run() (runEnd, error) {
 				// A nested repository's drift is reported, never this project's to check, so a failure reading one is a
 				// gap the footer names, never a stop: at adamic's root one stopped the run before lint (#71njcj8).
 				if answer.checkError != nil {
-					activeSummary.Gaps.NestedUnread = sentence.FromError(answer.checkError)
+					invocation.summary.Gaps.NestedUnread = sentence.FromError(answer.checkError)
 				} else {
 					nested := answer.check
 					for _, walk := range nested.Walks {
-						declareFormatWalk(walk)
-						noteFormatWalkGaps(walk)
+						declareFormatWalk(invocation, walk)
+						noteFormatWalkGaps(invocation, walk)
 					}
 					for _, note := range nested.Notes {
-						fmt.Fprintln(accountOutput(activeStreams.errors), note)
+						fmt.Fprintln(accountOutput(invocation, invocation.streams.errors), note)
 					}
-					showWarning()
-					printNestedDrift(activeStreams.output, nested)
+					showWarning(invocation)
+					printNestedDrift(invocation, invocation.streams.output, nested)
 					findings += len(nested.Drift)
 					// In WouldChange, since each is a finding line, and apart in NestedWouldChange, so the footer
 					// sets it against the nested files read rather than this project's (#hb90yfp).
-					activeSummary.WouldChange += len(nested.Drift)
-					activeSummary.NestedWouldChange += len(nested.Drift)
-					activeSummary.NestedWouldChangeConsidered += nested.Checked
+					invocation.summary.WouldChange += len(nested.Drift)
+					invocation.summary.NestedWouldChange += len(nested.Drift)
+					invocation.summary.NestedWouldChangeConsidered += nested.Checked
 					// A nested file the formatter could not check is named in every mode and counted as a gap, never as
 					// a finding: the nested repository is read-only here, and its own run fails on it (#zmt3tv5).
 					for _, file := range nestedUnchecked(nested) {
-						fmt.Fprintf(accountOutput(activeStreams.errors), "note: %s not checked: %s\n", file.FileName,
-							file.Reason)
+						fmt.Fprintf(
+							accountOutput(invocation, invocation.streams.errors),
+							"note: %s not checked: %s\n",
+							file.FileName,
+							file.Reason,
+						)
 					}
-					activeSummary.Gaps.NestedUnchecked = len(nested.Unchecked)
-					printProvenance(accountOutput(activeStreams.output), "%s\n", nestedSummary(nested))
+					invocation.summary.Gaps.NestedUnchecked = len(nested.Unchecked)
+					printProvenance(
+						invocation,
+						accountOutput(invocation, invocation.streams.output),
+						"%s\n",
+						nestedSummary(nested),
+					)
 				}
 			}
 			report.recordChecked(phaseFix, fixDuration, len(fixSummary.ChangedFiles))
@@ -1300,6 +1333,7 @@ func run() (runEnd, error) {
 		// one level up.
 		if mutate && fixSummary.FilesChanged > 0 && (runTypes || runLint) {
 			rebuiltGraph, rebuildDuration, rebuildGraphError := rebuildGraph(
+				invocation,
 				location.ConfigFileName,
 				location.Root,
 				*singleThreaded,
@@ -1312,7 +1346,7 @@ func run() (runEnd, error) {
 					fmt.Sprintf("the graph could not be rebuilt after fixing: %v", rebuildGraphError),
 					unusedRequest,
 				)
-				writeRunEnd(report, activeStreams.output)
+				writeRunEnd(invocation, report, invocation.streams.output)
 				return runEnd{}, fmt.Errorf("rebuilding the type graph after fixing: %w", rebuildGraphError)
 			}
 			// The early check was of the bytes the fixer just replaced. It is retired and left to finish
@@ -1320,7 +1354,7 @@ func run() (runEnd, error) {
 			// way, which killed the gate itself (#sm79kfv). Its graph records nothing, and its result is
 			// dropped with the reference.
 			graph.Retire()
-			carryCaches(graph, rebuiltGraph)
+			carryCaches(invocation, graph, rebuiltGraph)
 			graph = rebuiltGraph
 			earlyTypeCheck = nil
 			// The scope survives the rebuild. Taking every project file here turned a run scoped to
@@ -1330,27 +1364,27 @@ func run() (runEnd, error) {
 			rescoped, lost := rescopeAfterRebuild(graph.ProjectFiles(), projectFiles, lintScope.Everything)
 			for _, fileName := range lost {
 				fmt.Fprintf(
-					accountOutput(activeStreams.errors),
+					accountOutput(invocation, invocation.streams.errors),
 					"note: %s was in scope and is not in the rebuilt program, so it is not checked\n",
 					fileName,
 				)
 			}
-			showWarning()
+			showWarning(invocation)
 			// The notes are --verbose's, so the footer says the gap they name.
-			if len(lost) > 0 && activeSummary.Gaps.Unread == "" {
-				activeSummary.Gaps.Unread = fmt.Sprintf(
+			if len(lost) > 0 && invocation.summary.Gaps.Unread == "" {
+				invocation.summary.Gaps.Unread = fmt.Sprintf(
 					"%d file%s in scope not in the rebuilt program",
 					len(lost),
 					plural(len(lost)),
 				)
 			}
 			projectFiles = rescoped
-			fmt.Fprintf(accountOutput(activeStreams.output),
+			fmt.Fprintf(accountOutput(invocation, invocation.streams.output),
 				"graph rebuilt in %s: %d files changed, so every later phase reads the new text\n",
 				round(rebuildDuration), fixSummary.FilesChanged,
 			)
 			// The rebuild's line is out before the types phase's wait.
-			streams.Show(activeStreams.output)
+			streams.Show(invocation.streams.output)
 		}
 
 		// The fix phase's walk is reusable by lint only when nothing was rewritten.
@@ -1389,9 +1423,10 @@ func run() (runEnd, error) {
 		// mtime of ahra's tsconfig.tsbuildinfo moved across a `--no-fix` run.
 		check := earlyTypeCheck
 		if check == nil {
-			check = startTypeCheck(backgroundContext, graph, !cacheOff)
+			check = startTypeCheck(invocation, backgroundContext, graph, !invocation.cacheOff)
 		}
 		typeChecked, typeDiagnostics, scopeError := finishScopedTypeCheck(
+			invocation,
 			backgroundContext, check, graph, location, lintConfiguration, projectFiles, !*noFix)
 		if scopeError != nil {
 			return runEnd{}, scopeError
@@ -1409,13 +1444,13 @@ func run() (runEnd, error) {
 				typeErrorFiles[file.FileName().AsString()] = true
 			}
 		}
-		if !foldTypeDiagnostics(missingInputs, typeDiagnostics) {
+		if !foldTypeDiagnostics(invocation, missingInputs, typeDiagnostics) {
 			for _, diagnostic := range typeDiagnostics {
-				printCompilerDiagnostic(diagnostic)
+				printCompilerDiagnostic(invocation, diagnostic)
 			}
 		}
 		findings += len(typeDiagnostics)
-		activeSummary.TypeErrors += len(typeDiagnostics)
+		invocation.summary.TypeErrors += len(typeDiagnostics)
 
 		// Counted among the files reported on: the check covers the whole program whatever the scope.
 		replayedClause := ""
@@ -1425,12 +1460,12 @@ func run() (runEnd, error) {
 					inScope, len(typeChecked))
 			}
 		}
-		printInvocation(accountOutput(activeStreams.output),
+		printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
 			"types: %d diagnostics over %d files in %s%s\n",
 			len(typeDiagnostics), len(typeChecked), round(typesDuration), replayedClause,
 		)
 		// The types phase's line is out before the lint phase's wait.
-		streams.Show(activeStreams.output)
+		streams.Show(invocation.streams.output)
 		report.record(phaseTypes, outcomeRan, typesDuration, "")
 
 		// Types gate lint. Rule findings against code whose semantics are wrong are noise the reader
@@ -1458,18 +1493,18 @@ func run() (runEnd, error) {
 			// Lint will not report, but the fix phase walked the same rules, and its skips are the ones lint
 			// would have named. A skip the types phase covers is a gap here, since that phase stopped the run.
 			if reusableWalk != nil {
-				activeSummary.Skips = rulesSkippingEveryFile(
+				invocation.summary.Skips = rulesSkippingEveryFile(
 					sumRuleNotes(reusableWalk.Notes),
 					reusableWalk.Coverage.RulesOffered,
 				)
-				declineRunCacheOnPatternTimeouts(patternTimeoutsIn(reusableWalk.Notes))
+				declineRunCacheOnPatternTimeouts(invocation, patternTimeoutsIn(reusableWalk.Notes))
 			}
-			if adamicReadinessRequested {
-				activeSummary.Adamic = notMeasured("types bailed")
+			if invocation.adamicReadinessRequested {
+				invocation.summary.Adamic = notMeasured("types bailed")
 			}
-			writeDuplicatesNotRun(duplicatesRequested,
+			writeDuplicatesNotRun(invocation, duplicatesRequested,
 				fmt.Sprintf("types bailed with %d type diagnostics", sourceDiagnostics))
-			writeRunEnd(report, activeStreams.output)
+			writeRunEnd(invocation, report, invocation.streams.output)
 			return runEnd{exitCode: 1}, nil
 		}
 	}
@@ -1518,7 +1553,7 @@ func run() (runEnd, error) {
 				return runEnd{}, fmt.Errorf("running rules: %w", walkError)
 			}
 			result = walked
-			reportForeignCheckers(graph, walked, len(projectFiles))
+			reportForeignCheckers(invocation, graph, walked, len(projectFiles))
 		}
 		lintDuration := time.Since(lintStart)
 
@@ -1534,13 +1569,13 @@ func run() (runEnd, error) {
 		}
 
 		findings += len(result.Diagnostics) - lintWarningCount(result.Diagnostics, lintConfiguration)
-		if adamicReadinessRequested {
-			activeSummary.Adamic = readinessOf(graph, result, runTypes, typeErrorFiles)
+		if invocation.adamicReadinessRequested {
+			invocation.summary.Adamic = readinessOf(graph, result, runTypes, typeErrorFiles)
 		}
 
 		// The findings, the lint line, and the coverage block, which prints unconditionally. See
 		// writeLintReport.
-		writeLintReport(activeStreams.output, lintReport{
+		writeLintReport(invocation, invocation.streams.output, lintReport{
 			Result:            result,
 			Rules:             rules,
 			LintConfiguration: lintConfiguration,
@@ -1548,7 +1583,7 @@ func run() (runEnd, error) {
 			Details:           *showCoverage,
 		})
 		// The lint phase's line and its coverage are out before whatever runs next, the unused report among it.
-		streams.Show(activeStreams.output)
+		streams.Show(invocation.streams.output)
 
 		// Every phase ran and a file still went unchecked. The phase line cannot express that, so the
 		// closing warning names it rather than letting a run that lost a file to a panic end on a clean
@@ -1558,7 +1593,7 @@ func run() (runEnd, error) {
 			report.incompleteBeyondPhases = namedGapsSentence
 		case len(result.Coverage.RulesCrashed) > 0:
 			report.incompleteBeyondPhases = namedRuleGapsSentence
-			activeSummary.Gaps.Unread = counted(
+			invocation.summary.Gaps.Unread = counted(
 				len(result.Coverage.RulesCrashed),
 				"rule crash left a file's verdict missing",
 				"rule crashes left files' verdicts missing",
@@ -1566,7 +1601,7 @@ func run() (runEnd, error) {
 		}
 
 		if *showTiming {
-			printTimings(activeStreams.output, result.Timings, lintDuration)
+			printTimings(invocation.streams.output, result.Timings, lintDuration)
 		}
 
 		if *explainFile != "" {
@@ -1585,7 +1620,7 @@ func run() (runEnd, error) {
 				// Naming the file that was not found rather than explaining nothing, because an
 				// empty explanation reads as a file with nothing to say.
 				fmt.Fprintf(
-					activeStreams.output,
+					invocation.streams.output,
 					"\nexplain: %s is not in the program, so there is nothing to explain\n",
 					*explainFile,
 				)
@@ -1594,7 +1629,7 @@ func run() (runEnd, error) {
 				if explainError != nil {
 					return runEnd{}, fmt.Errorf("explaining %s: %w", *explainFile, explainError)
 				}
-				printExplanation(activeStreams.output, explanation)
+				printExplanation(invocation.streams.output, explanation)
 			}
 		}
 
@@ -1624,7 +1659,7 @@ func run() (runEnd, error) {
 		// and is fully trustworthy either way, so refusing to run would withhold good findings over a
 		// caveat that only applies to the other half.
 		if !runTypes {
-			fmt.Fprintf(activeStreams.output,
+			fmt.Fprintf(invocation.streams.output,
 				"\nunused: types did not run, so the reference half of this report is UNRELIABLE: "+
 					"unresolved symbols look exactly like unreferenced ones. The unreachable half "+
 					"below needs no types and is unaffected.\n",
@@ -1637,7 +1672,7 @@ func run() (runEnd, error) {
 		}
 		unusedDuration := time.Since(unusedStart)
 
-		if writeError := unused_exports.Write(activeStreams.output, unusedResult, *unusedAll); writeError != nil {
+		if writeError := unused_exports.Write(invocation.streams.output, unusedResult, *unusedAll); writeError != nil {
 			return runEnd{}, writeError
 		}
 
@@ -1647,20 +1682,27 @@ func run() (runEnd, error) {
 		// read.
 		report.record(phaseUnused, outcomeRan, unusedDuration, "")
 	}
-	writeTypeScriptDuplicates(backgroundContext, duplicatesRequested, graph, projectFiles, lintConfiguration,
-		location)
-	settleNothingChecked(graph, projectFiles, lintConfiguration, location, runTypes, runLint)
+	writeTypeScriptDuplicates(
+		invocation,
+		backgroundContext,
+		duplicatesRequested,
+		graph,
+		projectFiles,
+		lintConfiguration,
+		location,
+	)
+	settleNothingChecked(invocation, graph, projectFiles, lintConfiguration, location, runTypes, runLint)
 
 	// The phase line prints on every run, success included. A run that checked nothing must not be
 	// able to print like a run that checked everything and found it clean, and a phase summary that
 	// only appeared on failure would reintroduce exactly that ambiguity for the successful case.
-	writeRunEnd(report, activeStreams.output)
+	writeRunEnd(invocation, report, invocation.streams.output)
 
 	// A crash fails the run as a finding does, though it is not one: see runCrash. So does a generated file
 	// the program asks for that does not exist, even with no type error after it, since what it declares
 	// was never checked (#wxsqavy), and so does a run that kept every file it had out of its checks (#08cv2mp).
-	if findings > 0 || activeSummary.Gaps.CrashedFiles > 0 || activeSummary.Gaps.RuleCrashes > 0 ||
-		len(activeSummary.Gaps.MissingGenerated) > 0 || activeSummary.Gaps.nothingChecked() {
+	if findings > 0 || invocation.summary.Gaps.CrashedFiles > 0 || invocation.summary.Gaps.RuleCrashes > 0 ||
+		len(invocation.summary.Gaps.MissingGenerated) > 0 || invocation.summary.Gaps.nothingChecked() {
 		return runEnd{exitCode: 1}, nil
 	}
 	return runEnd{}, nil
@@ -1675,6 +1717,7 @@ func run() (runEnd, error) {
 //
 // It costs a full rebuild, which is why it only happens when something actually changed.
 func rebuildGraph(
+	invocation *cohereInvocation,
 	configurationFileName string,
 	directory string,
 	singleThreaded bool,
@@ -1683,12 +1726,12 @@ func rebuildGraph(
 ) (*program.Graph, time.Duration, error) {
 	start := time.Now()
 	// The check's stats predate the rewrite. See distrustCheckStats.
-	distrustCheckStats()
+	distrustCheckStats(invocation)
 	rebuilt, buildError := program.Build(program.Options{
 		ConfigFileName:   configurationFileName,
 		CurrentDirectory: directory,
 		SingleThreaded:   singleThreaded,
-		ContentPack:      openContentPack(directory),
+		ContentPack:      openContentPack(invocation, directory),
 		Yielded:          yieldedFiles,
 	})
 	if buildError != nil {
@@ -1697,7 +1740,7 @@ func rebuildGraph(
 	rebuilt.LintConfiguration = lintConfiguration
 	rebuilt.RuleOptions = registry.OptionsAt(optionsBase(lintConfiguration, directory))
 	rebuilt.RegisteredRuleNames = directiveRuleNames()
-	rebuilt.Readiness = requestedReadiness()
+	rebuilt.Readiness = requestedReadiness(invocation)
 	return rebuilt, time.Since(start), nil
 }
 
@@ -1717,6 +1760,7 @@ func rebuildGraph(
 //
 // Mutates: graph the caller's graph is what fixes and lints, so it is handed the config, options and rules here
 func configureLint(
+	invocation *cohereInvocation,
 	graph *program.Graph,
 	location projectLocation,
 	ahead *lintConfigAhead,
@@ -1774,7 +1818,7 @@ func configureLint(
 	}
 	graph.LintConfiguration = lintConfiguration
 	graph.RegisteredRuleNames = directiveRuleNames()
-	graph.Readiness = requestedReadiness()
+	graph.Readiness = requestedReadiness(invocation)
 	return lintConfiguration, nil
 }
 
@@ -1785,90 +1829,6 @@ func optionsBase(lintConfiguration *configuration.Configuration, projectRoot str
 		base.Settings = lintConfiguration.Settings
 	}
 	return base
-}
-
-// printCompilerDiagnostic prints one of TypeScript's own findings, in the shape tsc uses so an
-// editor's problem matcher recognizes it.
-func printCompilerDiagnostic(diagnostic *ast.Diagnostic) {
-	sourceFile := diagnostic.File()
-	if sourceFile == nil {
-		printFinding(
-			activeStreams.output,
-			compilerFinding(diagnostic),
-			fmt.Sprintf("error TS%d: %s\n", diagnostic.Code(), diagnosticMessage(diagnostic)),
-		)
-		return
-	}
-
-	line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Loc().Pos())
-	printFinding(activeStreams.output, compilerFinding(diagnostic), fmt.Sprintf(
-		"%s:%d:%d - error TS%d: %s\n",
-		sourceFile.FileName(), line+1, character+1, diagnostic.Code(), diagnosticMessage(diagnostic),
-	))
-}
-
-// diagnosticMessage renders a compiler diagnostic's text.
-//
-// `MessageText()` is the wrong accessor and returns the empty string for every diagnostic the
-// checker produces. A compiler diagnostic carries a message template and its arguments separately,
-// and `messageText` is only populated for external diagnostics that arrive pre-localized. So a real
-// type error printed as `error TS2322: ` with nothing after the colon, which is worse than not
-// printing it: the reader is told a file is broken and not told how.
-//
-// `Localize` is what the compiler's own diagnostic writer uses. It renders the template with its
-// arguments, and falls back to `messageText` for the external case, so it is correct for both rather
-// than for the one that happened to be tested.
-//
-// The zero Locale selects the built-in English text, which is what this tool prints everywhere else.
-func diagnosticMessage(diagnostic *ast.Diagnostic) string {
-	return diagnostic.Localize(locale.Locale{})
-}
-
-// singleLineDescription collapses a message's internal newlines so one finding prints as one line.
-//
-// Named rather than inlined so a test can hold it. A test asserting `strings.ReplaceAll` on its own
-// input passes whatever the printer does, which is a test of the standard library rather than of
-// this program.
-func singleLineDescription(description string) string {
-	return strings.ReplaceAll(description, "\n", " ")
-}
-
-// printRuleDiagnostic prints one rule finding in the same shape, with the rule name where the error
-// code goes, since a reader should not have to learn two formats. The settings give it its severity.
-func printRuleDiagnostic(
-	out *bufio.Writer,
-	diagnostic rule.Diagnostic,
-	lintConfiguration *configuration.Configuration,
-) {
-	sourceFile := diagnostic.SourceFile
-	if sourceFile == nil {
-		printFinding(
-			out,
-			ruleFinding(diagnostic, lintConfiguration),
-			fmt.Sprintf("error %s: %s\n", diagnostic.RuleName, diagnostic.Message.Description),
-		)
-		return
-	}
-
-	line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Range.Pos())
-
-	// One finding is one line, whatever the message does internally.
-	//
-	// Two rules write a second paragraph into their description with an embedded newline, which put
-	// the rule tag on a line carrying no position. Any reader keyed on `position ... [rule]` then
-	// drops those findings silently, and it drops the longest messages, which are the ones carrying
-	// advice. Four of 5,312 findings on the ahra tree wrapped that way, and an extractor that missed
-	// them sent me four hours into a rule that was working correctly.
-	//
-	// Joining rather than forbidding the newline, because the rules are not wrong to want a second
-	// paragraph: the message is the rule's to write and the line discipline is the printer's to keep.
-	description := singleLineDescription(diagnostic.Message.Description)
-
-	printFinding(out, ruleFinding(diagnostic, lintConfiguration), fmt.Sprintf(
-		"%s:%d:%d - %s [%s/%s]\n",
-		sourceFile.FileName(), line+1, character+1,
-		description, diagnostic.RuleName, diagnostic.Message.Id,
-	))
 }
 
 // registeredRuleNames is every rule this binary runs, by name, which the config loader needs to tell a
@@ -1973,6 +1933,7 @@ func rescopeAfterRebuild(
 // be fast and silently miss findings, which is worse than being slow, and it is the one failure a
 // fast path must not introduce.
 func narrowToClosure(
+	invocation *cohereInvocation,
 	graph *program.Graph,
 	scope formatScope,
 	projectFiles []*ast.SourceFile,
@@ -1984,10 +1945,10 @@ func narrowToClosure(
 	seeds := filterToScope(projectFiles, scope)
 	closure, within := graph.DependentClosure(seeds)
 	if !within {
-		fmt.Fprintf(accountOutput(activeStreams.errors),
+		fmt.Fprintf(accountOutput(invocation, invocation.streams.errors),
 			"note: %s reaches more than %d files through imports, so the whole tree is checked\n",
 			scope.RequestDescription, program.DependentClosureLimit)
-		showWarning()
+		showWarning(invocation)
 		return formatScope{Everything: true}, projectFiles
 	}
 

@@ -28,11 +28,11 @@ func goStreamExtended(test *testing.T, lines []string, prefix string, addition s
 // under it, which only the lint record carries, so the line waits for it; a run of one build says the limit alone, and
 // a run that asked for no lint says it by its summary (#jrr6a5x).
 //
-// Not parallel: it renders through contractRun, whose record acceptors set the package-level activeOutput and
-// activeSummary.
+// Not parallel: it renders through contractRun, whose record acceptors set testInvocation's output and
+// summary.
 func TestAGoRunSaysItsMemoryWithTheBuildsAtOnce(test *testing.T) {
-	savedOutput, savedSummary := activeOutput, activeSummary
-	defer func() { activeOutput, activeSummary = savedOutput, savedSummary }()
+	savedOutput, savedSummary := testInvocation.output, testInvocation.summary
+	defer func() { testInvocation.output, testInvocation.summary = savedOutput, savedSummary }()
 	const memory = `,"memory":{"limitBytes":5750000000,"source":"Available","availableBytes":11500000000}`
 	const builds = `,"builds":[{"target":"darwin/arm64 cgo","host":true},{"target":"linux/arm64"},` +
 		`{"target":"windows/arm64"},{"target":"freebsd/arm64"}],"buildsAtOnce":3`

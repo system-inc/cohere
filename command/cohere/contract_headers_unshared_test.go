@@ -29,8 +29,8 @@ func goStreamWithTypesField(test *testing.T, field string) []string {
 	return nil
 }
 
-// Not parallel: it renders through contractRun, whose record acceptors set the package-level activeOutput and
-// activeSummary.
+// Not parallel: it renders through contractRun, whose record acceptors set testInvocation's output and
+// summary.
 func TestAGoRunWhoseHeadersWereNotSharedSaysWhy(test *testing.T) {
 	restorePackageStateAfter(test)
 

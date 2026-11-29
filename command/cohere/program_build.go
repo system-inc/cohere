@@ -3,7 +3,6 @@ package main
 import (
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -27,34 +26,33 @@ type programBuild struct {
 	Elapsed time.Duration
 }
 
-// programBuilds are this invocation's builds, in the order they ran.
-var programBuilds struct {
-	lock   sync.Mutex
-	builds []programBuild
-}
-
 // recordProgramBuild notes a build of program to binaryPath, which took elapsed. The key is what the binary's name
 // ends in after its last dash, the cache key a hash-named binary carries.
-func recordProgramBuild(program string, binaryPath string, elapsed time.Duration) {
+//
+// Mutates: invocation each build joins the run's record of its builds
+func recordProgramBuild(invocation *cohereInvocation, program string, binaryPath string, elapsed time.Duration) {
 	name := filepath.Base(binaryPath)
 	key := name[strings.LastIndex(name, "-")+1:]
-	programBuilds.lock.Lock()
-	defer programBuilds.lock.Unlock()
-	programBuilds.builds = append(programBuilds.builds, programBuild{Program: program, Key: key, Elapsed: elapsed})
+	invocation.programBuilds.lock.Lock()
+	defer invocation.programBuilds.lock.Unlock()
+	invocation.programBuilds.builds = append(
+		invocation.programBuilds.builds,
+		programBuild{Program: program, Key: key, Elapsed: elapsed},
+	)
 }
 
 // builtPrograms is this invocation's builds, a copy.
-func builtPrograms() []programBuild {
-	programBuilds.lock.Lock()
-	defer programBuilds.lock.Unlock()
-	return append([]programBuild(nil), programBuilds.builds...)
+func builtPrograms(invocation *cohereInvocation) []programBuild {
+	invocation.programBuilds.lock.Lock()
+	defer invocation.programBuilds.lock.Unlock()
+	return append([]programBuild(nil), invocation.programBuilds.builds...)
 }
 
 // checkStart is when this invocation's check began: when the process did, plus whatever it spent building
 // children, so a project's time is the check's alone.
-func checkStart() time.Time {
+func checkStart(invocation *cohereInvocation) time.Time {
 	start := processStart
-	for _, build := range builtPrograms() {
+	for _, build := range builtPrograms(invocation) {
 		start = start.Add(build.Elapsed)
 	}
 	return start
