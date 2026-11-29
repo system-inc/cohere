@@ -142,7 +142,7 @@ func TestSwiftPackageInputsAreAskedOncePerCommit(test *testing.T) {
 	commit := run("rev-parse", "HEAD")
 
 	paths := Paths{ModuleDirectory: module, CacheDirectory: test.TempDir()}
-	first, swiftPackageInputObjectsError := swiftPackageInputObjects(paths, commit)
+	first, swiftPackageInputObjectsError := swiftPackageInputObjects(nil, paths, commit)
 	if swiftPackageInputObjectsError != nil {
 		test.Fatal(swiftPackageInputObjectsError)
 	}
@@ -150,7 +150,7 @@ func TestSwiftPackageInputsAreAskedOncePerCommit(test *testing.T) {
 	if renameError := os.Rename(filepath.Join(module, ".git"), filepath.Join(module, "not-git")); renameError != nil {
 		test.Fatal(renameError)
 	}
-	second, swiftPackageInputObjectsError := swiftPackageInputObjects(paths, commit)
+	second, swiftPackageInputObjectsError := swiftPackageInputObjects(nil, paths, commit)
 	if swiftPackageInputObjectsError != nil {
 		test.Fatalf("the second run asked git again: %v", swiftPackageInputObjectsError)
 	}
@@ -165,6 +165,7 @@ func TestSwiftPackageInputsAreAskedOncePerCommit(test *testing.T) {
 	}
 	writeFile(test, filepath.Join(paths.CacheDirectory, "swift-inputs", entries[0].Name()), first[0]+"\n")
 	if _, swiftPackageInputObjectsError := swiftPackageInputObjects(
+		nil,
 		paths,
 		commit,
 	); swiftPackageInputObjectsError == nil {

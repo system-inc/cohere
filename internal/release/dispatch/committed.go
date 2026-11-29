@@ -461,9 +461,11 @@ func extractTar(stream io.Reader, destination string) (int, error) {
 	}
 }
 
-// gitOutput runs git in a directory and returns its standard output, carrying stderr into the error.
-func gitOutput(directory string, arguments ...string) (string, error) {
+// gitOutput runs git in a directory and returns its standard output, carrying stderr into the error. environment is
+// what git is given (Run.Environment), nil for the process's own.
+func gitOutput(environment []string, directory string, arguments ...string) (string, error) {
 	command := exec.Command("git", append([]string{"-C", directory}, arguments...)...)
+	command.Env = environment
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, outputError := command.Output()

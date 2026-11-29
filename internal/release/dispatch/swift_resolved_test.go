@@ -40,7 +40,7 @@ func TestTheSwiftBuildCarriesTheLaidSetsFlags(test *testing.T) {
 		}
 		scratch := filepath.Join(test.TempDir(), "swift-build")
 		if buildError := buildSwiftProductWithSwiftPm(
-			Report,
+			Run{Progress: Report},
 			test.TempDir(),
 			scratch,
 			filepath.Join(test.TempDir(), "bin", "cohere-swift"),

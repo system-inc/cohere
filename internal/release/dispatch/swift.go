@@ -32,7 +32,8 @@ import (
 const SwiftBinaryOverrideVariable = "COHERE_SWIFT_BINARY"
 
 // buildSwiftProduct builds the Swift package at packageDirectory and copies the product to binaryPath,
-// with environment added to the build's own, saying its step and SwiftPM's lines on progress. A development build
+// with environment added to the build's own, which is run's (Run.Environment) or the process's, saying its step and
+// SwiftPM's lines on run's progress. A development build
 // states the tree's state there; a committed build states nothing, so its manifest reads git, and its proof checks
 // what it read.
 //
@@ -89,13 +90,14 @@ func swiftBuildIdentity() string {
 // A binary missing from the cache is taken from a shared folder when one names it and vouches for its bytes, and one
 // built here is left in the job's layer for that folder: see SwiftEngineSharedVariable.
 //
-// progress is where what the resolution does while the caller waits is said: a build's step, SwiftPM's own lines
-// under --verbose, and a shared binary it could not use. cohere-dispatch hands it Report, the process's; a cohere run
-// hands it the run's own, so two runs in one process each say theirs on their own stderr.
+// run is where what the resolution does while the caller waits is said, a build's step, SwiftPM's own lines under
+// --verbose and a shared binary it could not use, and the environment every child it starts is given (see Run).
+// cohere-dispatch hands it Report and no environment; a cohere run hands it the run's own, so two runs in one process
+// each say theirs on their own stderr and give their children their own environment.
 //
 // The returned boolean reports whether a build ran.
 func ResolveSwiftBinary(
-	progress *Progress,
+	run Run,
 	paths Paths,
 	commit string,
 	contract int,
@@ -107,10 +109,10 @@ func ResolveSwiftBinary(
 	}
 
 	if commit != "" {
-		return resolveCommittedSwiftBinary(progress, paths, commit, toolchain, contract)
+		return resolveCommittedSwiftBinary(run, paths, commit, toolchain, contract)
 	}
 
-	modified := SwiftPackageTreeModified(paths.ModuleDirectory)
+	modified := SwiftPackageTreeModified(run.Environment, paths.ModuleDirectory)
 	hash, swiftPackageHashError := swiftPackageHash(paths.SwiftPackageDirectory(), toolchain, modified)
 	if swiftPackageHashError != nil {
 		return "", false, swiftPackageHashError
@@ -120,7 +122,7 @@ func ResolveSwiftBinary(
 	if _, statError := os.Stat(binaryPath); statError == nil {
 		return binaryPath, false, nil
 	}
-	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(progress, binaryPath, binaryPath)
+	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(run.Progress, binaryPath, binaryPath)
 	if takeSharedSwiftEngineError != nil {
 		return "", false, takeSharedSwiftEngineError
 	}
@@ -129,7 +131,7 @@ func ResolveSwiftBinary(
 	}
 
 	if buildSwiftProductError := buildSwiftProduct(
-		progress,
+		run,
 		paths.SwiftPackageDirectory(),
 		paths.SwiftBuildDirectory(),
 		binaryPath,
@@ -303,7 +305,7 @@ func runBuildToolUntil(command *exec.Cmd, signals <-chan os.Signal) error {
 // With release.SwiftResolvedVariable naming a laid resolved set, as in an integrate job, it builds from that set with
 // no network (release.SwiftResolvedArguments).
 func buildSwiftProductWithSwiftPm(
-	progress *Progress,
+	run Run,
 	packageDirectory string,
 	scratchDirectory string,
 	binaryPath string,
@@ -313,7 +315,7 @@ func buildSwiftProductWithSwiftPm(
 		return fmt.Errorf("creating the binary cache directory: %w", createDirectoryError)
 	}
 
-	progress.Step(
+	run.Progress.Step(
 		"cohere: building cohere-swift from %s (its sources or the toolchain changed; a cold build takes minutes)",
 		packageDirectory,
 	)
@@ -337,15 +339,19 @@ func buildSwiftProductWithSwiftPm(
 	arguments = append(arguments, offline...)
 	// SwiftPM's own lines stream under --verbose. Otherwise they are kept, so a default run prints cohere's
 	// report alone (#ytqqv8v), and a build that fails quotes their end in its error.
-	// The tree's state comes from the caller alone. One inherited from this process's environment would be a
-	// stated answer nobody here computed.
-	inherited := release.WithoutVariable(os.Environ(), release.SwiftSourceTreeModifiedVariable)
+	// The tree's state comes from the caller alone. One inherited from the environment would be a stated answer nobody
+	// here computed. The environment is the run's when it handed one, and otherwise the process's.
+	base := run.Environment
+	if base == nil {
+		base = os.Environ()
+	}
+	inherited := release.WithoutVariable(base, release.SwiftSourceTreeModifiedVariable)
 	buildEnvironment := append(inherited, environment...)
 	build := exec.Command("swift", arguments...)
 	build.Env = buildEnvironment
 	var kept bytes.Buffer
 	build.Stdout, build.Stderr = &kept, &kept
-	if stream := progress.ToolOutput(); stream != nil {
+	if stream := run.Progress.ToolOutput(); stream != nil {
 		build.Stdout, build.Stderr = stream, stream
 	}
 	if runBuildToolError := runBuildTool(build); runBuildToolError != nil {
