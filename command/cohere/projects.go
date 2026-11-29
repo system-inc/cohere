@@ -515,8 +515,8 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 		failRunProjects(invocation, out, fmt.Errorf("finding this binary to run each project: %w", executableError))
 		return 1
 	}
-	// In the run's temporary directory, as its environment names one, and otherwise the system's.
-	yieldDirectory, temporaryDirectoryError := os.MkdirTemp(invocation.environmentValue("TMPDIR"), "cohere-yield-")
+	// In the run's temporary directory, as os.TempDir would name it from the run's environment.
+	yieldDirectory, temporaryDirectoryError := os.MkdirTemp(invocation.temporaryDirectory(), "cohere-yield-")
 	if temporaryDirectoryError != nil {
 		failRunProjects(
 			invocation,
@@ -929,11 +929,13 @@ func runProject(
 	return run
 }
 
-// withoutVariable is an environment with one variable removed.
+// withoutVariable is an environment with one variable removed, its name matched as this system matches one
+// (variableNamesMatch).
 func withoutVariable(environment []string, name string) []string {
 	kept := make([]string, 0, len(environment))
 	for _, entry := range environment {
-		if !strings.HasPrefix(entry, name+"=") {
+		if entryName, _, hasValue := strings.Cut(entry, "="); !hasValue ||
+			!variableNamesMatch(runtime.GOOS, entryName, name) {
 			kept = append(kept, entry)
 		}
 	}
