@@ -9,6 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/fact_reach"
 	"github.com/system-inc/cohere/internal/go_language/rules/standing_facts"
+	"github.com/system-inc/cohere/internal/go_language/rules/standing_presence"
 )
 
 // A package's variable initializers are one synthetic function, cut after a call that never returns, and a rule reads
@@ -308,5 +309,106 @@ var _, _ = dep.Other(1)
 					strings.Join(found[0], "\n"), slices.Equal(streams[0], streams[1]))
 			}
 		})
+	}
+}
+
+// An object only a variable's initializer uses is among the package's used objects (fact_reach.Host.Used), so a build
+// judges it and the initializers leave by it (#1ryqa5j). SYS_LIMIT is an underscored constant of a file that imports
+// syscall, which the screaming row of presence names in any build that finds it (standing_presence), and limit's
+// initializer is the one thing of the package that names it. The facts' functions and pushed objects are met for an
+// initializer's uses whatever the used objects hold, so a row that reads the used objects alone is what tells them
+// apart. The tagged build's settlement names SYS_LIMIT for the row, the initializers leave by it, the differential
+// counting limit alone taken out, and idle, which names nothing, still stands.
+func TestAnObjectOnlyAnInitializerUsesIsJudgedAndTheInitializersLeaveByIt(test *testing.T) {
+	test.Parallel()
+	// The reach and its census judge what each build checks from source, the standard library's packages among them,
+	// so the run computes them rather than restore them from the template.
+	coldSystemCacheFor(test)
+
+	files := map[string]string{
+		"shared.go": "// Package audit holds one variable initializer, which alone names SYS_LIMIT, and a function " +
+			"that names nothing.\npackage audit\n\nimport \"syscall\"\n\n" +
+			"// SYS_LIMIT is named as a system constant is, in a file that imports syscall.\n" +
+			"const SYS_LIMIT = syscall.O_RDONLY\n\n// limit is SYS_LIMIT's one user.\nvar limit = SYS_LIMIT\n\n" +
+			"// idle names nothing.\nfunc idle() int {\n\treturn 1\n}\n",
+		// dep is the pair that makes the tagged build, which the audit package never imports, so nothing of it is
+		// reached.
+		"dep/mode_a.go": "//go:build !audit_b\n\n// Package dep is the host's.\npackage dep\n\n" +
+			"// Mode is the host's.\nfunc Mode() int { return 1 }\n",
+		"dep/mode_b.go": "//go:build audit_b\n\n// Package dep is the tagged build's.\npackage dep\n\n" +
+			"// Mode is the tagged build's.\nfunc Mode() int { return 2 }\n",
+	}
+	root := copyFixture(test, filepath.Join("testdata", "body-reach-initializer-causes"))
+	for name, contents := range files {
+		if makeError := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	on, _ := runOverConfigured(test, root, exitFindings, func(pipeline *pipeline) {
+		pipeline.bodyReachCensus = filepath.Join(test.TempDir(), "reach.txt")
+		pipeline.bodyDifferential = true
+	}, "--no-cache", "--no-fix", "--build-dependence")
+
+	tagged := slices.IndexFunc(on.buildRuns, func(run buildRun) bool {
+		return slices.Contains(run.build.Tags, "audit_b")
+	})
+	if tagged < 0 {
+		test.Fatalf("want a build under the audit_b tag, got %d runs", len(on.buildRuns))
+	}
+	run := on.buildRuns[tagged]
+	if run.bodyReach == nil || run.bodyDifferential == nil {
+		test.Fatal("the tagged run has no census or no body differential")
+	}
+	hosted := run.factHosts["example.com/audit"]
+	if hosted == nil {
+		test.Fatal("the tagged build handed its passes no side of the package")
+	}
+
+	// SYS_LIMIT is a used object, though no function's body names it.
+	var limitKey fact_reach.Object
+	for _, object := range hosted.Used() {
+		if object.Identity.PackagePath == "example.com/audit" && object.Identity.Path == "SYS_LIMIT" {
+			limitKey = object.Object
+		}
+	}
+	if limitKey == "" {
+		test.Errorf("the used objects are %+v, want SYS_LIMIT, which limit's initializer alone names", hosted.Used())
+	}
+	settled, _ := run.result.FactReachSettled["example.com/audit"].(*standing_facts.Result)
+	if settled == nil || !settled.Partial || settled.Settlement == nil {
+		test.Fatalf("the package's settled result is %+v, want one settled", settled)
+	}
+	// Read by the row's reason, so a settlement that never judged SYS_LIMIT reads as naming nothing for it.
+	var screaming []fact_reach.Named
+	for _, named := range settled.Settlement.Named {
+		if named.Reason == standing_presence.Screaming.Reason() {
+			screaming = append(screaming, named)
+		}
+	}
+	if len(screaming) != 1 || limitKey == "" || screaming[0].Object != limitKey {
+		test.Errorf("the settlement names %+v for the screaming row, want SYS_LIMIT alone, %q", screaming, limitKey)
+	}
+
+	// The initializers leave by SYS_LIMIT, limit the one body taken out, and idle stands.
+	var failures []string
+	for _, failure := range run.bodyDifferential.failures {
+		failures = append(failures, strings.ReplaceAll(failure, root+string(filepath.Separator), ""))
+	}
+	if len(failures) > 0 {
+		test.Errorf("want the body differential to read no failure, got\n%s", strings.Join(failures, "\n"))
+	}
+	if run.bodyDifferential.takenOut != 1 {
+		test.Errorf("the body differential counts %d bodies taken out by the facts' reach, want limit alone",
+			run.bodyDifferential.takenOut)
+	}
+	isIdleStanding := slices.ContainsFunc(run.bodyReach.bodies, func(body reachedBody) bool {
+		return body.packageIdentifier == "example.com/audit" && body.name == "idle" &&
+			settled.Stands(body.file, body.offset)
+	})
+	if !isIdleStanding {
+		test.Error("idle, which names nothing, is no body standing settled, want it standing")
 	}
 }
