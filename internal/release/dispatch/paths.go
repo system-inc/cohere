@@ -2,8 +2,11 @@ package dispatch
 
 import (
 	"fmt"
+	"io"
 	"path/filepath"
 	"runtime"
+
+	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // Paths locates the pieces of the cache relative to a module.
@@ -15,6 +18,34 @@ type Paths struct {
 	// module so that other Go work neither shares it nor evicts it: Go's default cache trims
 	// entries unused for about five days, which would silently turn a warm rebuild into a cold one.
 	CacheDirectory string
+
+	// git is the git every question to git goes through; runGit when this is nil. A test stands in a replay of git's
+	// recorded answers.
+	git gitRunner
+
+	// pinnedCompilerCommit reads the compiler commit a commit pins; release.PinnedCompilerCommit when this is nil. A
+	// test stands in the commit git recorded.
+	pinnedCompilerCommit func(moduleDirectory string, commit string) (string, error)
+}
+
+// gitRunner runs git in directory with arguments, writing what it prints to standardOutput as it prints it, and
+// returns an error carrying git's standard error when git fails.
+type gitRunner func(directory string, standardOutput io.Writer, arguments ...string) error
+
+// runner is the git these paths run.
+func (paths Paths) runner() gitRunner {
+	if paths.git != nil {
+		return paths.git
+	}
+	return runGit
+}
+
+// pinReader is how these paths read the compiler commit a commit pins.
+func (paths Paths) pinReader() func(moduleDirectory string, commit string) (string, error) {
+	if paths.pinnedCompilerCommit != nil {
+		return paths.pinnedCompilerCommit
+	}
+	return release.PinnedCompilerCommit
 }
 
 // BinaryDirectory holds the hash-named binaries.
