@@ -99,18 +99,26 @@ var EnforceConsistentImportantPosition = rule.Rule[EnforceConsistentImportantPos
 		reader := surfaces.ReaderFor(ruleContext.FileCache)
 
 		report := func(node *ast.Node) {
+			sourceText := ruleContext.SourceFile.Text()
+			// Each finding sits on its class, where upstream 4.11.0 puts it: `"px-2 !font-bold"` reports
+			// `!font-bold` at its own columns. A literal whose source is not its decoded value has no
+			// class ranges to give, and its findings sit on the literal (literalClassTokens).
 			for _, literal := range reader.ClassLiteralsIn(node) {
-				for _, className := range SplitClasses(literal.Text) {
+				classes := SplitClasses(literal.Text)
+				classTokens, _ := literalClassTokens(sourceText, literal, classes)
+				for index, className := range classes {
 					corrected, isMisplaced := correctedImportantPosition(className, position)
 					if !isMisplaced {
 						continue
 					}
-					ruleContext.ReportRange(literal.Range, messageImportantPosition(className, corrected))
+					ruleContext.ReportRange(
+						classFindingRange(literal, classTokens, index),
+						messageImportantPosition(className, corrected),
+					)
 				}
 			}
 			// The static runs of a template with holes, each class judged as upstream judges it, a class
 			// glued to a hole included: `!flex${x}` reports. This rule offers no fix.
-			sourceText := ruleContext.SourceFile.Text()
 			for _, segments := range reader.ClassTemplateSegmentsIn(node) {
 				for _, class := range TemplateClassesOf(sourceText, segments) {
 					corrected, isMisplaced := correctedImportantPosition(class.Text, position)
