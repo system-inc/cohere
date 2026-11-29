@@ -224,13 +224,15 @@ func runList(
 		listed = append(listed, listedPackage)
 	}
 	// What go list read in its process, read again in this one, so a test that loads fixtures has its result keyed
-	// on them (#cmpsz8p).
+	// on them (#cmpsz8p). The ignored files, test files and other files among them, since the load reports each as
+	// excluded and an edit in place that flips one in changes what it loads (#pp8rm6e).
 	reads := make([]listed_directories.Package, 0, len(listed))
 	for _, listedPackage := range listed {
 		each := listed_directories.Package{
-			ImportPath: listedPackage.ImportPath,
-			Directory:  listedPackage.Directory,
-			Root:       !listedPackage.DepOnly,
+			ImportPath:   listedPackage.ImportPath,
+			Directory:    listedPackage.Directory,
+			Root:         !listedPackage.DepOnly,
+			IgnoredFiles: slices.Concat(listedPackage.IgnoredGoFiles, listedPackage.IgnoredOtherFiles),
 		}
 		if listedPackage.Module != nil && listedPackage.Module.Main {
 			each.MainModule, each.MainGoMod = true, listedPackage.Module.GoMod
