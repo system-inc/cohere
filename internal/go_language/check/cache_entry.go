@@ -551,7 +551,7 @@ func carriesExportData(saved *packages.Package) bool {
 	return saved.PkgPath != "unsafe"
 }
 
-// storedFiles is the walk of a package's syntax, as walk, generatedFiles and copiedFiles read it.
+// storedFiles is the walk of a package's syntax, as walk and withheldFiles read it.
 func storedFiles(saved *packages.Package) []storedFile {
 	files := make([]storedFile, 0, len(saved.Syntax))
 	for _, file := range saved.Syntax {
