@@ -32,7 +32,8 @@ import (
 //  1. Preflight: the job's own mirrors laid, borrowing the history, and what no gate needs to run for, refused in
 //     seconds (integrateJobPreflight), and the laid resolved set of cohere-swift's packages named for every child
 //     after, so Swift is built and checked here offline (nameSwiftResolved).
-//  2. Lay: the merge's tree and its TypeScript pin under the scratch.
+//  2. Lay: the merge's tree and its TypeScript pin under the scratch, the tree the job before kept moved onto the
+//     merge when it proves the merge's, and laid afresh when it doesn't (integrate_job_run_kept_tree.go).
 //  3. Measure: performanceScript run here with bash, before any test, handed the baseline's binary's sha256, so a
 //     merge that builds main's binary times nothing. Its record is printed on the job's last lines once the checks
 //     pass, where Loom reads it and keeps it by main's commit, and its baseline is main's last landed record, which
@@ -197,6 +198,9 @@ type integrateJobRun struct {
 	subject string
 	// mergeTree is the merge's tree, the tree tested and integrated: nothing is written into it.
 	mergeTree string
+	// laidAt is when the lay began, zero when it never ran: the job's end keeps the tree it laid for the next job,
+	// every tracked file changed since hashed into its index first (keepTree).
+	laidAt time.Time
 	// measured is what the measurement says in the landing's body, and ran what the gate ran, as its account says it.
 	measured string
 	ran      []string
@@ -324,6 +328,7 @@ func integrateJob(arguments []string) int {
 	}
 	job.sayDisk("before")
 	code := job.integrate()
+	job.keepTree()
 	job.say("step total %s", integrateJobSeconds(time.Since(job.started)))
 	job.sayReport(code)
 	job.sayDisk("after")
@@ -859,69 +864,81 @@ func (job *integrateJobRun) sayHistoryCount() {
 		shortCommit(job.candidate), filepath.Join(job.history, "cohere.git"), pullRequest)
 }
 
-// lay checks the merge's tree out under the integrate job's scratch, a worktree of its own cohere.git, borrowing the
-// history, kept across jobs, with its TypeScript at the pin it records.
+// lay lays the merge's tree under the integrate job's scratch, a worktree of its own cohere.git, borrowing the
+// history, with its TypeScript at the pin it records, every tracked file's time its content's (stampTreeTimes). The
+// tree the job before kept (restoreKeptTree) is moved to the merge in place, only what the merge changed checked out
+// and stamped, and proven the merge's (moveKeptTree); with none kept, or any doubt of the one kept, the tree is laid
+// afresh, the account saying why. Either way one account line says each part's seconds.
 func (job *integrateJobRun) lay() (string, int) {
-	// A job killed while its tests held the tree still left it read-only, which the checkout below can't write over.
-	if giveBackError := giveTreeBack(job.tree); giveBackError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: laying the merge's tree at %s: %v\n", job.tree, giveBackError)
-		return "", 1
-	}
-	if _, statError := os.Stat(filepath.Join(job.tree, ".git")); statError != nil {
-		// Ignored: a prune with nothing to prune says nothing, and the add below says why it failed if it does.
-		_, _ = gitCombined(job.repository, "worktree", "prune")
-		if output, addError := gitCombined(job.repository, "worktree", "add", "--quiet", "--force", "--detach",
-			job.tree, job.merge); addError != nil {
-			fmt.Fprintf(streams.Errors, "cohere-dev: laying the merge's tree at %s: %v\n%s\n", job.tree, addError,
-				output)
-			return "", 1
-		}
-	}
-	for _, arguments := range [][]string{
-		{"checkout", "--quiet", "--detach", "--force", job.merge},
-		{"clean", "-q", "-f", "-d", "-x", "-e", "TypeScript"},
-	} {
-		if output, gitError := gitCombined(job.tree, arguments...); gitError != nil {
-			fmt.Fprintf(streams.Errors, "cohere-dev: laying the merge's tree at %s: %v\n%s\n", job.tree, gitError,
-				output)
-			return "", 1
-		}
-	}
+	job.laidAt = time.Now()
 	// Ignored: a tree with no TypeScript gitlink needs no pin.
 	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":TypeScript")
+	times := &layTimes{}
+	restored, doubt := job.restoreKeptTree(times)
+	if restored {
+		said, moveDoubt := job.moveKeptTree(pin, times)
+		if moveDoubt == "" {
+			job.say("lay parts %s", times)
+			return said, 0
+		}
+		doubt = moveDoubt
+	}
+	job.say("lay afresh: %s", doubt)
+	if discardError := times.timed("discard", job.discardTree); discardError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: laying the merge's tree at %s: %v\n", job.tree, discardError)
+		return "", 1
+	}
+	if addError := times.timed("worktree", func() error {
+		if output, addError := gitCombined(job.repository, "worktree", "add", "--quiet", "--force", "--detach",
+			job.tree, job.merge); addError != nil {
+			return fmt.Errorf("%w\n%s", addError, output)
+		}
+		return nil
+	}); addError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: laying the merge's tree at %s: %v\n", job.tree, addError)
+		return "", 1
+	}
 	if pin != "" {
-		if layError := layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, pin); layError != nil {
+		if layError := times.timed("TypeScript", func() error {
+			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, pin)
+		}); layError != nil {
 			fmt.Fprintf(streams.Errors, "cohere-dev: laying TypeScript at %s: %v\n", shortCommit(pin), layError)
 			return "", 1
 		}
 	}
-	if checkSubmodulesError := checkSubmodules(job.tree); checkSubmodulesError != nil {
+	if checkSubmodulesError := times.timed("submodules", func() error {
+		return checkSubmodules(job.tree)
+	}); checkSubmodulesError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", checkSubmodulesError)
 		return "", 1
 	}
 	// Every tracked file's time is its content's (stampTreeTimes), so a test whose inputs this merge didn't change
-	// replays from the Go cache in a job that laid the tree fresh, as each does (#e94a6r4).
-	stamped := []string{job.tree}
-	if pin != "" {
-		stamped = append(stamped, filepath.Join(job.tree, "TypeScript"))
-	}
+	// replays from the Go cache in a job that laid the tree fresh (#e94a6r4).
 	left := []string{}
-	for _, tree := range stamped {
-		unstamped, stampError := stampTreeTimes(tree)
-		if stampError != nil {
-			fmt.Fprintf(streams.Errors, "cohere-dev: stamping %s's times by content: %v\n", tree, stampError)
-			return "", 1
-		}
-		for _, path := range unstamped {
-			left = append(left, filepath.Join(tree, path))
-		}
+	if stampError := times.timed("stamp", func() (stampError error) {
+		left, stampError = job.stampLaidTrees(pin)
+		return stampError
+	}); stampError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", stampError)
+		return "", 1
 	}
-	said := shortCommit(job.merge) + " at " + job.tree + ", its times by content"
+	job.say("lay parts %s", times)
+	said := shortCommit(job.merge) + " at " + job.tree + ", laid afresh, its times by content"
 	if len(left) > 0 {
 		said += fmt.Sprintf(" but for %d that differ from its HEAD, left their own: %s", len(left),
 			strings.Join(left, ", "))
 	}
 	return said, 0
+}
+
+// laidTrees are the trees the lay checks out and stamps: the merge's, and its TypeScript beneath it when the merge
+// pins one.
+func (job *integrateJobRun) laidTrees(pin string) []string {
+	trees := []string{job.tree}
+	if pin != "" {
+		trees = append(trees, filepath.Join(job.tree, "TypeScript"))
+	}
+	return trees
 }
 
 // layTypeScript checks tree's TypeScript out at pin, a worktree of the integrate job's TypeScript mirror kept across
