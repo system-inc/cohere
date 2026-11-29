@@ -235,8 +235,7 @@ func queryCoveredPackages(
 		arguments = append(arguments, "--no-cache")
 	}
 	command := exec.Command(binaryPath, arguments...)
-	command.Env = environment
-	command.Dir = directory
+	placeChild(command, environment, directory)
 	var standardOutput bytes.Buffer
 	var standardError bytes.Buffer
 	command.Stdout = &standardOutput

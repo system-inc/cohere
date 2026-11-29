@@ -70,7 +70,7 @@ func builtSwiftBinary(test *testing.T) string {
 			return
 		}
 		realSwiftBinary.path, _, realSwiftBinary.resolveError = dispatch.ResolveSwiftBinary(
-			testInvocation.progress,
+			dispatch.Run{Progress: testInvocation.progress, Environment: testInvocation.childEnvironment()},
 			dispatch.Paths{ModuleDirectory: moduleDirectory, CacheDirectory: cacheDirectory},
 			"",
 			contractVersion,

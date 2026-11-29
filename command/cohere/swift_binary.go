@@ -232,8 +232,10 @@ func resolveSwiftBinary(
 		return "", "", swiftVersionOutputError
 	}
 	started := time.Now()
+	// The run's progress and its environment, which carries the Swift resolution it published and none a shell left
+	// behind, for every child the resolution starts: git, `swift build` and the built binary's proof.
 	binaryPath, built, resolveSwiftBinaryError := resolveDevelopmentSwiftBinary(
-		invocation.progress,
+		dispatch.Run{Progress: invocation.progress, Environment: invocation.childEnvironment()},
 		dispatch.DefaultPaths(moduleDirectory),
 		commit,
 		contractVersion,
