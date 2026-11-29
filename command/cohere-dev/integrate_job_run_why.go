@@ -28,9 +28,18 @@ import (
 //   - an input it reads changed while its binary didn't: a path the last job's tests left off the stamp, which the
 //     next lookup then misses, or a variable of the tests' environment whose value isn't the last job's, named as a
 //     candidate, since the record can't say which package read which;
+//   - an input it reads changed while its binary didn't, named: a path its own test log says it opened or stat'd
+//     whose object in the laid tree isn't the last job's, so "it reads <path>, which changed" (testReads,
+//     readsChanged);
 //   - unexplained: its binary is the last job's and nothing named moved, the case that says something not yet known.
 //
 // The -race run's packages are compiled under other flags and aren't explained.
+
+// testLogHeader opens every test log, as the testing package writes it.
+const testLogHeader = "# test log"
+
+// readsChangedShown is how many changed paths a why-line names before it counts the rest.
+const readsChangedShown = 5
 
 // rerunRecordName is the record's file in rerunRecordDirectory.
 const rerunRecordName = "cohere-dev-test-binaries.json"
@@ -41,6 +50,9 @@ type rerunRecord struct {
 	Binaries    map[string]string `json:"binaries"`
 	Moved       []string          `json:"moved"`
 	Environment []string          `json:"environment"`
+	// Tree is the laid tree's every path and its object (laidTreeObjects), so the next job can say which path a
+	// rerun's test log names changed since, nil in a record from before it.
+	Tree map[string]string `json:"tree,omitempty"`
 }
 
 // rerunRecordDirectory is where the record is kept between jobs, never in the laid tree: the integrate job's kept
@@ -53,30 +65,37 @@ func (job *integrateJobRun) rerunRecordDirectory() string {
 	return runnerSharedCache()
 }
 
-// testBinaries lists each test package of packages by its fingerprint: the sha256 of its test main's build ID and
-// the build ID of every package that main is built from, in `go list -test -export -deps` of them in the gate's
+// testBinaries lists each test package of packages by its fingerprint, and each package by its directory: the sha256
+// of its test main's build ID and the build ID of every package that main is built from, in `go list -test -export
+// -deps` of them in the gate's
 // environment, after the tests, so every compile is a cache hit. A test package's key is its own import path.
-func testBinaries(worktree string, packages []string, environment []string) (map[string]string, error) {
+func testBinaries(worktree string, packages []string, environment []string) (map[string]string, map[string]string,
+	error,
+) {
 	command := exec.Command("go", append([]string{"list", "-e", "-test", "-export", "-deps", "-f",
-		`{{.ImportPath}}{{"\t"}}{{.BuildID}}{{"\t"}}{{join .Deps "|"}}`}, packages...)...)
+		`{{.ImportPath}}{{"\t"}}{{.BuildID}}{{"\t"}}{{.Dir}}{{"\t"}}{{join .Deps "|"}}`}, packages...)...)
 	command.Dir, command.Env = worktree, environment
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, listError := command.Output()
 	if listError != nil {
-		return nil, fmt.Errorf("go list -test -export: %w: %s", listError, strings.TrimSpace(standardError.String()))
+		return nil, nil, fmt.Errorf("go list -test -export: %w: %s", listError,
+			strings.TrimSpace(standardError.String()))
 	}
-	buildIds, dependencies := map[string]string{}, map[string][]string{}
+	buildIds, dependencies, directories := map[string]string{}, map[string][]string{}, map[string]string{}
 	// Each line on its own, never the whole output trimmed: a package built from nothing ends its line on the tab
 	// before an empty list, and trimming the output dropped the last one's.
 	for line := range strings.SplitSeq(string(output), "\n") {
-		fields := strings.SplitN(line, "\t", 3)
-		if len(fields) != 3 {
+		fields := strings.SplitN(line, "\t", 4)
+		if len(fields) != 4 {
 			continue
 		}
 		buildIds[fields[0]] = fields[1]
+		if !strings.Contains(fields[0], " ") {
+			directories[fields[0]] = fields[2]
+		}
 		// Joined by `|`, never a space: a test variant's import path holds one, as `x [x.test]`.
-		dependencies[fields[0]] = strings.FieldsFunc(fields[2], func(character rune) bool { return character == '|' })
+		dependencies[fields[0]] = strings.FieldsFunc(fields[3], func(character rune) bool { return character == '|' })
 	}
 	binaries := map[string]string{}
 	for importPath, own := range buildIds {
@@ -91,12 +110,15 @@ func testBinaries(worktree string, packages []string, environment []string) (map
 		}
 		binaries[tested] = hex.EncodeToString(hash.Sum(nil))
 	}
-	return binaries, nil
+	return binaries, directories, nil
 }
 
 // rerunCause is why ran, a test package that ran rather than replayed, ran this job, against last, the record the last
-// job left, nil when none was read: one line, never a guess.
-func rerunCause(ran string, binaries map[string]string, last *rerunRecord, environment []string) string {
+// job left, nil when none was read, and changed, the laid paths its own test log says it read whose object moved
+// since (readsChanged): one line, never a guess.
+func rerunCause(ran string, binaries map[string]string, last *rerunRecord, environment []string,
+	changed []string,
+) string {
 	if last == nil {
 		return "no record of the last job's test binaries, so no cause is read"
 	}
@@ -108,6 +130,14 @@ func rerunCause(ran string, binaries map[string]string, last *rerunRecord, envir
 		return "its test binary changed: its own code or a package it imports"
 	}
 	causes := []string{}
+	if len(changed) > 0 {
+		shown := changed[:min(len(changed), readsChangedShown)]
+		reads := "it reads " + strings.Join(shown, ", ")
+		if rest := len(changed) - len(shown); rest > 0 {
+			reads += fmt.Sprintf(" and %d more", rest)
+		}
+		causes = append(causes, reads+", which changed since the last job")
+	}
 	if len(last.Moved) > 0 {
 		causes = append(causes, fmt.Sprintf("the last job's tests left %d path(s) off the stamp, %s", len(last.Moved),
 			strings.Join(last.Moved, ", ")))
@@ -150,7 +180,7 @@ func changedVariables(before []string, after []string) []string {
 // last job left in rerunRecordDirectory, then leaves this job's record there for the next. Nothing it can't read stops
 // the job: the account says what it couldn't read, and the tests' verdict is the tests'.
 func (job *integrateJobRun) sayWhy(output []byte, packages []string, moved []string, environment []string,
-	listing []string,
+	listing []string, reads map[string][]string,
 ) {
 	plain, _, _ := bytes.Cut(output, []byte("\n"+boxRaceMarker+"\n"))
 	_, _, ran := packagesCached(plain)
@@ -160,7 +190,7 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, moved []str
 		return
 	}
 	started := time.Now()
-	binaries, listError := testBinaries(job.tree, packages, listing)
+	binaries, directories, listError := testBinaries(job.tree, packages, listing)
 	if listError != nil {
 		job.say("why tests not read: %v", listError)
 		return
@@ -178,13 +208,19 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, moved []str
 	case !errors.Is(readError, fs.ErrNotExist):
 		job.say("why tests the last job's record at %s is unread: %v", place, readError)
 	}
-	job.say("why tests %d test binaries read, against the record at %s (%s)", len(binaries), place,
-		integrateJobSeconds(time.Since(started)))
+	tree, treeError := laidTreeObjects(job.repository, job.merge)
+	if treeError != nil {
+		job.say("why tests the laid tree's objects are unread, so no read is named: %v", treeError)
+	}
+	job.say("why tests %d test binaries read, %d test logs, against the record at %s (%s)", len(binaries),
+		len(reads), place, integrateJobSeconds(time.Since(started)))
 	for _, line := range ran {
 		ranPackage, _, _ := strings.Cut(line, " ")
-		job.say("why tests %s: %s", ranPackage, rerunCause(ranPackage, binaries, last, environment))
+		changed := readsNamed(reads[ranPackage], directories[ranPackage], job.tree, last, tree)
+		job.say("why tests %s: %s", ranPackage, rerunCause(ranPackage, binaries, last, environment, changed))
 	}
-	encoded, encodeError := json.Marshal(rerunRecord{Binaries: binaries, Moved: moved, Environment: environment})
+	encoded, encodeError := json.Marshal(rerunRecord{Binaries: binaries, Moved: moved, Environment: environment,
+		Tree: tree})
 	if encodeError == nil {
 		encodeError = os.MkdirAll(directory, 0o755)
 	}
@@ -211,4 +247,178 @@ func writeFileByRename(place string, contents []byte) error {
 		return joined
 	}
 	return os.Rename(temporary.Name(), place)
+}
+
+// testReads reads every test log the go tests left in work, each package's by its import path: each work directory's
+// b-folder holding testlog.txt, the test that ran there, whose importcfg.link names its main `<import path>.test`.
+// Each log is its lines as the test wrote them, `open <path>`, `stat <path>`, `chdir <path>` and `getenv <name>`, after
+// its `# test log` header, so a reader starts each log from the package's directory again. A -race binary's log,
+// whose importcfg.link links runtime/race, is left out: the -race run's packages aren't explained (the Go Square's
+// should). A package whose test replayed was never linked or run, so it left none. A work directory that isn't there
+// reads as none.
+func testReads(work string) (map[string][]string, error) {
+	logs, globError := filepath.Glob(filepath.Join(work, "*", "b*", "testlog.txt"))
+	if globError != nil {
+		return nil, globError
+	}
+	reads := map[string][]string{}
+	for _, log := range logs {
+		configuration, readError := os.ReadFile(filepath.Join(filepath.Dir(log), "importcfg.link"))
+		if readError != nil {
+			return nil, readError
+		}
+		tested, raced := "", false
+		for line := range strings.SplitSeq(string(configuration), "\n") {
+			name, _, found := strings.Cut(strings.TrimPrefix(line, "packagefile "), "=")
+			if !found || !strings.HasPrefix(line, "packagefile ") {
+				continue
+			}
+			if name == "runtime/race" {
+				raced = true
+			}
+			if path, isMain := strings.CutSuffix(name, ".test"); isMain && tested == "" {
+				tested = path
+			}
+		}
+		if tested == "" || raced {
+			continue
+		}
+		contents, logError := os.ReadFile(log)
+		if logError != nil {
+			return nil, logError
+		}
+		reads[tested] = append(reads[tested], testLogHeader)
+		for line := range strings.SplitSeq(string(contents), "\n") {
+			if line != "" && !strings.HasPrefix(line, "#") {
+				reads[tested] = append(reads[tested], line)
+			}
+		}
+	}
+	return reads, nil
+}
+
+// laidTreeObjects is every path of merge's tree, its submodules' gitlinks among them, and each one's mode, type and
+// object, `100644 blob <id>`, `040000 tree <id>` or `160000 commit <id>`, read in one ls-tree, so the next job compares
+// what a test read by its object, as the tree stamp times each file by its object (stampTreeTimes).
+func laidTreeObjects(repository string, merge string) (map[string]string, error) {
+	listing, listError := gitOutput(repository, "ls-tree", "-r", "-t", "-z", merge)
+	if listError != nil {
+		return nil, listError
+	}
+	objects := map[string]string{}
+	for entry := range strings.SplitSeq(listing, "\x00") {
+		header, path, found := strings.Cut(entry, "\t")
+		fields := strings.Fields(header)
+		if !found || len(fields) != 3 {
+			continue
+		}
+		objects[path] = header
+	}
+	return objects, nil
+}
+
+// readsNamed is what rerunCause names a rerun reread: readsChanged of its log, once the last job's record holds the
+// laid tree and this job read its own; nil when either is missing, so a record from before the tree, or a tree that
+// couldn't be read, names nothing rather than every path the log holds as changed (the Go Square's must).
+func readsNamed(log []string, directory string, root string, last *rerunRecord, now map[string]string) []string {
+	if last == nil || last.Tree == nil || now == nil {
+		return nil
+	}
+	return readsChanged(log, directory, root, last.Tree, now)
+}
+
+// isDirectoryObject reports whether a laid tree's object is a directory on disk: a tree, or a submodule's gitlink,
+// which the lay checks out as one.
+func isDirectoryObject(object string) bool {
+	fields := strings.Fields(object)
+	return len(fields) == 3 && (fields[1] == "tree" || fields[1] == "commit")
+}
+
+// readsChanged is each laid path a test log says its test read whose key moved since the last job, in the order it
+// read them, each once, as go test's key reads it (computeTestInputsID): a file it opened or stat'd by its mode and
+// blob, since the stamp times it by its blob; a directory it stat'd by its size, which on APFS follows how many
+// entries it holds, since the stamp gives every directory one time (the Go Square's must, measured 64, 96, 128 and
+// 160 bytes); and a directory it opened by each entry's stat, its entries' names, its files' modes and blobs and its
+// subdirectories' counts. A path is the log's own, read from the package's directory and each chdir after it, every
+// log starting from that directory again, and named from the laid tree's root; a path outside the tree, the module
+// cache's or the system's, isn't named.
+func readsChanged(log []string, directory string, root string, last map[string]string, now map[string]string) []string {
+	roots := []string{filepath.Clean(root)}
+	if resolved, resolveError := filepath.EvalSymlinks(root); resolveError == nil && resolved != roots[0] {
+		roots = append(roots, resolved)
+	}
+	within := func(path string) (string, bool) {
+		for _, candidate := range roots {
+			if relative, relativeError := filepath.Rel(candidate, path); relativeError == nil &&
+				relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				return filepath.ToSlash(relative), true
+			}
+		}
+		return "", false
+	}
+	before, after := directoryEntries(last), directoryEntries(now)
+	working := directory
+	changed, said := []string{}, map[string]bool{}
+	for _, line := range log {
+		if line == testLogHeader {
+			working = directory
+			continue
+		}
+		kind, path, found := strings.Cut(line, " ")
+		if !found || (kind != "open" && kind != "stat" && kind != "chdir") {
+			continue
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(working, path)
+		}
+		path = filepath.Clean(path)
+		if kind == "chdir" {
+			working = path
+			continue
+		}
+		relative, inTree := within(path)
+		if !inTree || said[relative] {
+			continue
+		}
+		moved := last[relative] != now[relative]
+		if isDirectoryObject(last[relative]) || isDirectoryObject(now[relative]) {
+			moved = len(before[relative]) != len(after[relative])
+			if kind == "open" {
+				moved = !maps.Equal(entryKeys(before, before[relative]), entryKeys(after, after[relative]))
+			}
+		}
+		if moved {
+			said[relative] = true
+			changed = append(changed, relative)
+		}
+	}
+	return changed
+}
+
+// directoryEntries is each directory of a laid tree's objects, the root as `.`, by the entries it holds, each by its
+// whole path and its object.
+func directoryEntries(objects map[string]string) map[string]map[string]string {
+	entries := map[string]map[string]string{}
+	for path, object := range objects {
+		parent := filepath.ToSlash(filepath.Dir(path))
+		if entries[parent] == nil {
+			entries[parent] = map[string]string{}
+		}
+		entries[parent][path] = object
+	}
+	return entries
+}
+
+// entryKeys is what go test's key reads of a directory it opened, entry by entry: a file's mode and blob, which its
+// stamped stat follows, and a subdirectory's or a submodule's count of entries, which its size follows.
+func entryKeys(directories map[string]map[string]string, entries map[string]string) map[string]string {
+	keys := map[string]string{}
+	for path, object := range entries {
+		if isDirectoryObject(object) {
+			keys[filepath.Base(path)] = fmt.Sprintf("directory of %d", len(directories[path]))
+			continue
+		}
+		keys[filepath.Base(path)] = object
+	}
+	return keys
 }

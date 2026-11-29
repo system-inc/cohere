@@ -7,17 +7,20 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
 
 // fixtureBinaries is what the stand-in go answers a listing of the test binaries with (testBinaries), alpha's own
 // package built as alphaBuild and the command's test main as commandBuild: a line a package, its import path, its
-// build ID and the packages it is built from.
-func fixtureBinaries(alphaBuild string, commandBuild string) string {
-	return "example.com/fixture/alpha.test\talpha-main\texample.com/fixture/alpha [example.com/fixture/alpha.test]\n" +
-		"example.com/fixture/alpha [example.com/fixture/alpha.test]\t" + alphaBuild + "\t\n" +
-		"example.com/fixture/command/cohere.test\t" + commandBuild + "\t\n"
+// build ID, its directory and the packages it is built from. The command's directory is commandDirectory.
+func fixtureBinaries(alphaBuild string, commandBuild string, commandDirectory string) string {
+	alphaVariant := "example.com/fixture/alpha [example.com/fixture/alpha.test]"
+	return "example.com/fixture/alpha.test\talpha-main\t\t" + alphaVariant + "\n" +
+		alphaVariant + "\t" + alphaBuild + "\t\t\n" +
+		"example.com/fixture/command/cohere.test\t" + commandBuild + "\t\t\n" +
+		"example.com/fixture/command/cohere\tcommand-own\t" + commandDirectory + "\t\n"
 }
 
 // whySaid is the cause the account gives for ranPackage, one of the fixture's, after `why tests <package>: `.
@@ -41,7 +44,7 @@ func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 	cache := filepath.Join(test.TempDir(), "kept")
 	kept := integrateJobCacheVariable + "=" + cache
 	merge := fixture.merged()
-	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1"))
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
 	first := fixture.integrateJob(merge, kept)
 	if first.exit != 0 {
 		test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
@@ -56,7 +59,7 @@ func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 	if _, statError := os.Lstat(filepath.Join(tree, rerunRecordName)); !errors.Is(statError, os.ErrNotExist) {
 		test.Errorf("the record is in the laid tree: %v", statError)
 	}
-	fixture.reply("binaries", fixtureBinaries("alpha-2", "command-1"))
+	fixture.reply("binaries", fixtureBinaries("alpha-2", "command-1", ""))
 	second := fixture.integrateJob(merge, kept)
 	if second.exit != 0 {
 		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
@@ -81,7 +84,7 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
 	merge := fixture.merged()
-	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1"))
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	fixture.reply("tests.grows", filepath.Join(tree, "command", "cohere", "main.go"))
 	// Refused, since its tests moved the tree, and its record kept all the same.
@@ -99,5 +102,131 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 		`tests left 1 path\(s\) off the stamp, moved command/cohere/main\.go `)
 	if said := whySaid(second.errors, "example.com/fixture/command/cohere"); !want.MatchString(said) {
 		test.Errorf("the second job says the command ran because %q, want %s:\n%s", said, want, second.errors)
+	}
+}
+
+// A test package whose binary is the last job's, and whose own test log says it read a laid path whose object moved
+// since the last job, is said to have rerun on that path by name (system_cohere's ask on #d49qcjg): a file it opened
+// whose blob changed, named once though it opened it twice; its own directory, which it only stat'd, since it gained
+// an entry and so its size on APFS; and a directory new since, which it opened after a chdir. A file it only stat'd
+// that didn't change and a path outside the tree aren't named, and a log a killed job left in the work folder is
+// never read, since the job empties it before its tests.
+func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
+	worktree := fixture.worktree("a")
+	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "data.txt"), "one\n")
+	fixture.git(worktree, "add", ".")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the command's data"))
+	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", filepath.Join(tree, "command", "cohere")))
+	if first := fixture.integrateJob(fixture.merged(), kept); first.exit != 0 {
+		test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
+	}
+	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "data.txt"), "two\n")
+	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "more", "added.txt"), "added\n")
+	fixture.git(worktree, "add", ".")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the command's data changed"))
+	work := filepath.Join(fixture.replies, "tests.work", "go-build1", "b001")
+	writeFixtureFile(test, filepath.Join(work, "importcfg.link"),
+		"packagefile example.com/fixture/command/cohere.test=/cache/x-d\npackagefile os=/cache/y-d\n")
+	writeFixtureFile(test, filepath.Join(work, "testlog.txt"), "# test log\nopen data.txt\nstat main.go\nstat .\n"+
+		"getenv HOME\nopen /etc/hosts\nchdir ..\nopen cohere/more\nopen cohere/data.txt\n")
+	stale := filepath.Join(fixture.home, integrateJobScratch, "test-work", "go-build9", "b001")
+	writeFixtureFile(test, filepath.Join(stale, "importcfg.link"), "packagefile example.com/fixture/alpha.test=/x\n")
+	writeFixtureFile(test, filepath.Join(stale, "testlog.txt"), "# test log\nopen "+
+		filepath.Join(tree, "command", "cohere", "data.txt")+"\n")
+	merge := fixture.mergedOntoMain()
+	fixture.historyHolds(merge)
+	second := fixture.integrateJob(merge, kept)
+	if second.exit != 0 {
+		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
+	}
+	want := "its test binary is the last job's, so an input it reads changed: it reads command/cohere/data.txt, " +
+		"command/cohere, command/cohere/more, which changed since the last job"
+	if said := whySaid(second.errors, "example.com/fixture/command/cohere"); said != want {
+		test.Errorf("the second job says the command ran because %q, want %q:\n%s", said, want, second.errors)
+	}
+	if said := whySaid(second.errors, "example.com/fixture/alpha"); !strings.HasPrefix(said, "unexplained") {
+		test.Errorf("alpha's rerun read a log a job before left: %q", said)
+	}
+	if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch, "test-work")); !errors.Is(statError,
+		os.ErrNotExist) {
+		test.Errorf("the tests' work directories were left behind: %v", statError)
+	}
+}
+
+// What a rerun's log names, read alone: nothing against a record with no tree, as the first job after the tree joined
+// the record has, or with no tree read this job; a directory's stat by its count of entries alone, so one entry
+// renamed moves nothing until the directory is opened; a submodule's gitlink moved, which the stat of its checkout
+// never reads; every log starting again from the package's directory, whatever a log before it chdir'd to; and past
+// readsChangedShown paths, the rest counted.
+func TestAReadIsNamedAsGoTestsKeyReadsIt(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	directory := filepath.Join(root, "package")
+	last := map[string]string{
+		"package":            "040000 tree a",
+		"package/data.txt":   "100644 blob one",
+		"package/renamed.go": "100644 blob same",
+		"TypeScript":         "160000 commit pin-one",
+	}
+	now := map[string]string{
+		"package":          "040000 tree b",
+		"package/data.txt": "100644 blob two",
+		"package/named.go": "100644 blob same",
+		"TypeScript":       "160000 commit pin-two",
+	}
+	log := []string{testLogHeader, "chdir ..", testLogHeader, "open data.txt", "stat .", "stat ../TypeScript"}
+	for _, row := range []struct {
+		name string
+		last *rerunRecord
+		now  map[string]string
+		log  []string
+		want []string
+	}{
+		{"no record", nil, now, log, nil},
+		{"a record with no tree", &rerunRecord{}, now, log, nil},
+		{"no tree read this job", &rerunRecord{Tree: last}, nil, log, nil},
+		{"a stat'd directory, one entry renamed", &rerunRecord{Tree: last}, now, log, []string{"package/data.txt"}},
+		{"the same directory opened", &rerunRecord{Tree: last}, now, []string{testLogHeader, "open ."},
+			[]string{"package"}},
+	} {
+		if said := readsNamed(row.log, directory, root, row.last, row.now); !slices.Equal(said, row.want) {
+			test.Errorf("%s: named %q, want %q", row.name, said, row.want)
+		}
+	}
+	changed := []string{"a", "b", "c", "d", "e", "f", "g"}
+	said := rerunCause("x", map[string]string{"x": "same"}, &rerunRecord{Binaries: map[string]string{"x": "same"}},
+		nil, changed)
+	if want := "it reads a, b, c, d, e and 2 more, which changed since the last job"; !strings.HasSuffix(said, want) {
+		test.Errorf("seven changed paths read %q, want it to end %q", said, want)
+	}
+}
+
+// A -race binary's log is left out of the reads, its work directory's importcfg.link linking runtime/race, and the
+// plain run's is read by the package its main names.
+func TestTheTestLogsOfTheRaceRunAreLeftOut(test *testing.T) {
+	test.Parallel()
+	work := test.TempDir()
+	for directory, configuration := range map[string]string{
+		"go-build1/b001": "packagefile example.com/m/a.test=/x\npackagefile os=/y\n",
+		"go-build2/b001": "packagefile example.com/m/a.test=/x\npackagefile runtime/race=/z\n",
+	} {
+		writeFixtureFile(test, filepath.Join(work, directory, "importcfg.link"), configuration)
+		writeFixtureFile(test, filepath.Join(work, directory, "testlog.txt"), "# test log\nopen "+directory+"\n")
+	}
+	reads, readsError := testReads(work)
+	if readsError != nil {
+		test.Fatal(readsError)
+	}
+	if want := []string{
+		testLogHeader,
+		"open go-build1/b001",
+	}; len(reads) != 1 || !slices.Equal(reads["example.com/m/a"],
+		want) {
+		test.Errorf("the reads are %q, want a's plain log alone, %q", reads, want)
 	}
 }
