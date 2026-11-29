@@ -1,6 +1,6 @@
 // Package product_store_manifest is the manifest of one product in Loom's artifacts store, the format
-// two programs share: Loom's builder writes it (builder/held.go, HeldProducts.prepare) and Adamic's
-// buildcache reads it (internal/buildcache/store.go, fetch).
+// two programs share: Loom's builder writes it and Adamic's buildcache reads it
+// (internal/buildcache/store.go, fetch).
 //
 // A product is a manifest blob naming one blob per file, and refs/build/<key> holds the sha256 of the
 // manifest's encoded bytes. So the encoding is the format: a byte that moves moves every product's sum.
@@ -8,8 +8,8 @@
 // written. The goldens in testdata are those bytes, and its tests hold Encode and Decode to them.
 //
 // It holds the manifest and nothing about where one lives. The paths refs/build/<key>,
-// refs/build-candidate/<key> and blobs/<sha256> are loom/protocol's, with the product key's pattern and
-// who may write each namespace, since they are Loom's knowledge of its store and not the format's.
+// refs/build-candidate/<key> and blobs/<sha256> are Loom's, with the product key's pattern and who may
+// write each namespace, since they are Loom's knowledge of its store and not the format's.
 //
 // It is a module of its own because Adamic and Loom import it by reference, and Go forbids importing
 // cohere's internal/ from another module.
@@ -34,8 +34,8 @@ const Version = 1
 // Manifest is one product: its key and every file it holds.
 //
 // The fields, their JSON names and their order are the format, the same as both sides' structs had
-// before this module (adamic's manifest, loom's heldManifest). None is omitted when empty, so a product
-// with no files encodes "files":[] and one with no name "name":"".
+// before this module. None is omitted when empty, so a product with no files encodes "files":[] and one
+// with no name "name":"".
 type Manifest struct {
 	Version int    `json:"version"`
 	Key     string `json:"key"`
