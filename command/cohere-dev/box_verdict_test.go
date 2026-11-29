@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -411,10 +410,10 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 }
 
 // A passed gate's skip count is kept for the next job and read back: none read as unknown, saying why, where there is
-// no directory to keep it in, no record yet, or one that doesn't read, never as a count. verdictKept reads the last
-// count, says a jump against it, keeps its own when it passes, and keeps nothing when it refuses.
-// Not parallel: verdictKept writes the package-wide streams, which the test reads.
+// no directory to keep it in, no record yet, or one that doesn't read, never as a count. A count kept replaces the
+// last, and with no directory nothing is kept.
 func TestAPassedGatesSkipCountIsKeptForTheNextJob(test *testing.T) {
+	test.Parallel()
 	directory := test.TempDir()
 	place := filepath.Join(directory, gateSkipsName)
 	for _, row := range []struct {
@@ -427,6 +426,7 @@ func TestAPassedGatesSkipCountIsKeptForTheNextJob(test *testing.T) {
 		{"no record yet", directory, "", "no job before this one kept its gate's count at " + place},
 		{"a record that doesn't read", directory, "{", "the last gate's count at " + place + " doesn't read"},
 		{"a record naming no merge", directory, `{"skipped":3}`, "doesn't read"},
+		{"a count below none", directory, `{"skipped":-1,"merge":"` + strings.Repeat("5", 40) + `"}`, "doesn't read"},
 	} {
 		if row.contents != "" {
 			writeFixtureFile(test, place, row.contents)
@@ -435,52 +435,17 @@ func TestAPassedGatesSkipCountIsKeptForTheNextJob(test *testing.T) {
 			test.Errorf("%s read as %+v, want unknown saying %q", row.name, read, row.unknown)
 		}
 	}
-	writeFixtureFile(test, place, `{"skipped":3,"merge":"`+strings.Repeat("5", 40)+`"}`)
-	if read := readGateSkips(directory); read != (previousSkips{count: 3, merge: strings.Repeat("5", 40)}) {
-		test.Errorf("a kept record read as %+v", read)
-	}
-	// Two gates in turn: the first, after a job that kept 3, skips 25 and says the jump, then keeps its 25 for the
-	// second, which skips the same and says none. A gate that fails keeps nothing.
-	worktree := test.TempDir()
-	writeFixtureFile(test, filepath.Join(worktree, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
-	covered, coveredError := readGatedWorkspace(worktree)
-	if coveredError != nil {
-		test.Fatal(coveredError)
-	}
-	skipping := boxMarker + strings.Repeat("6", 40) + " on " + runtime.GOOS + "/" + runtime.GOARCH + "\n" +
-		`{"Action":"pass","Package":"example.com/fixture"}` + "\n"
-	for index := range 25 {
-		skipping += fmt.Sprintf(`{"Action":"skip","Package":"example.com/fixture","Test":"TestSkip%02d"}`, index) +
-			"\n"
-	}
-	jump := "look before trusting this green: 25 tests skipped, against 3 at the last passed gate (55555555)"
-	for _, gate := range []struct {
-		merge  string
-		output string
-		code   int
-		jumps  bool
-		keeps  gateSkips
-	}{
-		{strings.Repeat("6", 40), skipping, 0, true, gateSkips{Skipped: 25, Merge: strings.Repeat("6", 40)}},
-		{strings.Repeat("7", 40), skipping, 0, false, gateSkips{Skipped: 25, Merge: strings.Repeat("7", 40)}},
-		{strings.Repeat("8", 40), strings.Replace(skipping, `"pass"`, `"fail"`, 1), 1, false,
-			gateSkips{Skipped: 25, Merge: strings.Repeat("7", 40)}},
-	} {
-		code, where := 0, ""
-		said := capturedErrors(func() {
-			code, where = verdictKept(directory, gate.merge, worktree, covered, readTestJson([]byte(gate.output)),
-				"scratch box")
-		})
-		if code != gate.code || strings.Contains(said, jump) != gate.jumps || strings.Contains(where, jump) !=
-			gate.jumps {
-			test.Errorf("the gate at %s exited %d, want %d, and said a jump %t:\n%s\n%s", shortCommit(gate.merge),
-				code, gate.code, gate.jumps, said, where)
+	for _, kept := range []gateSkips{{Skipped: 3, Merge: strings.Repeat("5", 40)},
+		{Skipped: 25, Merge: strings.Repeat("6", 40)}} {
+		if keepError := keepGateSkips(directory, kept); keepError != nil {
+			test.Fatal(keepError)
 		}
-		kept := readGateSkips(directory)
-		if kept != (previousSkips{count: gate.keeps.Skipped, merge: gate.keeps.Merge}) {
-			test.Errorf("after the gate at %s, the kept count reads %+v, want %+v", shortCommit(gate.merge), kept,
-				gate.keeps)
+		if read := readGateSkips(directory); read != (previousSkips{count: kept.Skipped, merge: kept.Merge}) {
+			test.Errorf("a kept %+v read as %+v", kept, read)
 		}
+	}
+	if keepError := keepGateSkips("", gateSkips{Skipped: 1, Merge: "x"}); keepError != nil {
+		test.Errorf("keeping with no directory failed: %v", keepError)
 	}
 }
 

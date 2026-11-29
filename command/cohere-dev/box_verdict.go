@@ -652,7 +652,7 @@ func describeEnd(runError error) string {
 // they ran, as the job's account says it after what was tested, trust saying what the verdict holds against: a
 // refusal, a failing test or a failing -race run refuses the landing, saying why, and a pass is said with its packages,
 // the tests it skipped or never compiled and where its time went, and a jump in its skips against previous, or that
-// previous holds no count to read one against. The integrate job says its verdict through it (verdictKept).
+// previous holds no count to read one against. The integrate job says its verdict through it (integrate_job_run.go).
 func verdictLine(
 	worktree string,
 	covered project.Workspace,
@@ -742,28 +742,6 @@ func verdictLine(
 		}
 	}
 	return 0, where
-}
-
-// verdictKept is verdictLine read against the skip count the last passed gate left in directory, and, when this
-// gate passes, this one's count left there in its place for the next job, which a count that can't be kept says.
-func verdictKept(
-	directory string,
-	merge string,
-	worktree string,
-	covered project.Workspace,
-	verdict boxVerdict,
-	trust string,
-) (int, string) {
-	code, where := verdictLine(worktree, covered, verdict, trust, readGateSkips(directory))
-	if code != 0 {
-		return code, where
-	}
-	if keepError := keepGateSkips(directory, gateSkips{Skipped: len(testsNamed(verdict.skipped)),
-		Merge: merge}); keepError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: this gate's skip count wasn't kept for the next job: %v\n",
-			keepError)
-	}
-	return code, where
 }
 
 // printRaceReports prints the first raceReportsShown of a run's race reports whole, and counts the rest, so a refused
