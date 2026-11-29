@@ -14,7 +14,7 @@ import (
 
 // ruleHost is a host's go env answer as modulesSharedWith reads it, every name of goEnvironmentNames answered, and
 // ruleBuild a tag build's beside it that shares its build list: the same answer but its flags, the host's with its own
-// -tags and -pgo=off twice, as cohere-go makes them (project.Build.Environment, ReadGoEnvironment).
+// -tags and -pgo=off once, as cohere-go makes them (project.Build.Environment, ReadGoEnvironment).
 func ruleHost() *GoEnvironment {
 	answer := map[string]string{}
 	for _, name := range goEnvironmentNames {
@@ -30,7 +30,7 @@ func ruleHost() *GoEnvironment {
 func ruleBuild() *GoEnvironment {
 	build := ruleHost()
 	build.answer["GOFLAGS"] = "-p=4 -pgo=off -tags=cohere_extra"
-	build.reported.goFlags = []string{"-p=4", "-pgo=off", "-tags=cohere_extra", "-pgo=off"}
+	build.reported.goFlags = []string{"-p=4", "-pgo=off", "-tags=cohere_extra"}
 	return build
 }
 
@@ -240,8 +240,8 @@ func TestTheBuildListIsTheSameBytesUnderEveryBuild(test *testing.T) {
 }
 
 // Every extra build a run checks at cohere's own root, under real go env answers, shares the host's build list, and
-// holds -pgo=off once more than the host, as modulesSharedWith says: a toolchain whose go env answers a name per
-// target that the rule compares turns this red, naming it.
+// holds -pgo=off once, as the host does (#x8z9myf), and as modulesSharedWith says it shares: a toolchain whose go
+// env answers a name per target that the rule compares turns this red, naming it.
 func TestCoheresOwnBuildsShareTheHostsBuildList(test *testing.T) {
 	test.Parallel()
 	workspace, builds := coheresBuilds(test)
@@ -261,8 +261,8 @@ func TestCoheresOwnBuildsShareTheHostsBuildList(test *testing.T) {
 				test.Errorf("the build lists its own build list; go env answers %s", strings.Join(differing, ", "))
 			}
 			built, hosted := countFlag(build.reported.goFlags, "-pgo=off"), countFlag(host.reported.goFlags, "-pgo=off")
-			if built != hosted+1 {
-				test.Errorf("the build holds -pgo=off %d times and the host %d, want one more", built, hosted)
+			if built != 1 || hosted != 1 {
+				test.Errorf("the build holds -pgo=off %d times and the host %d, want once each", built, hosted)
 			}
 		})
 	}
