@@ -36,8 +36,8 @@ var tsDecisionsAllowed = map[string]string{
 	"internal/lint/ecmascript/nextjs/contract.go: .ts":         "Next's default pageExtensions",
 
 	// Not a file's extension: what markdown's fenced code names.
-	"internal/format/native/native.go: .ts":                "markdown fence parsers, keyed by the fence's language",
-	"internal/format/markdown/languages_generated.go: .ts": "linguist's language table, generated, for markdown fences",
+	"internal/format/native/native.go: .ts":            "markdown fence parsers, keyed by the fence's language",
+	"internal/format/markdown/languages_table.go: .ts": "linguist's language table, captured, for markdown fences",
 }
 
 // tsDecision is one place cohere decides something on a name's `.ts` ending without asking
