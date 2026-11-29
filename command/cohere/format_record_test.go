@@ -543,9 +543,10 @@ func sourceSnapshot(test *testing.T) string {
 	for _, name := range []string{"go.mod", "go.sum", "go.work", "go.work.sum"} {
 		copySnapshotFile(test, filepath.Join(moduleRoot, name), filepath.Join(snapshot, name))
 	}
-	// Every directory holding source go builds: the module's own, and every module go.work names, read from go.work
-	// itself so a module added there is never one the snapshot names and cannot find (#wy3dbnz).
-	directories := []string{"command", "internal", "policy"}
+	// Every directory holding source go builds: the root module's own, found by walking the root so a new top-level
+	// package is never one the snapshot leaves out (#530x61y), and every module go.work names, read from go.work itself
+	// so a module added there is never one the snapshot names and cannot find (#wy3dbnz).
+	directories := rootModuleDirectories(test, moduleRoot)
 	for _, directory := range goWorkModuleDirectories(test, filepath.Join(moduleRoot, "go.work")) {
 		if !slices.Contains(directories, directory) {
 			directories = append(directories, directory)
@@ -586,10 +587,68 @@ func sourceSnapshot(test *testing.T) string {
 	return snapshot
 }
 
+// rootModuleDirectories is each top-level directory of moduleRoot holding a .go file of the root module: one outside
+// a testdata directory and outside every directory with a go.mod of its own, which go.work names instead. A directory
+// whose name begins with a dot is a cache or a tool's state, and TypeScript is the snapshot's link, so neither is read.
+//
+// It was a hand-kept list, and twice a new top-level package was missing from it: unicodeproperties failed the landing
+// gate with "no required module provides package" (#7zm085y), and rule_runner and tools sat outside it unnoticed only
+// because nothing cohere builds imports them yet.
+func rootModuleDirectories(test *testing.T, moduleRoot string) []string {
+	test.Helper()
+	entries, readError := os.ReadDir(moduleRoot)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	var directories []string
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || entry.Name() == "TypeScript" {
+			continue
+		}
+		if holdsRootModuleGo(test, filepath.Join(moduleRoot, entry.Name())) {
+			directories = append(directories, entry.Name())
+		}
+	}
+	if len(directories) == 0 {
+		test.Fatalf("%s holds no top-level directory of the root module's Go source", moduleRoot)
+	}
+	return directories
+}
+
+// holdsRootModuleGo reports whether directory, a top-level directory of the module root, holds a .go file of the root
+// module, below no testdata directory and no directory with a go.mod of its own.
+func holdsRootModuleGo(test *testing.T, directory string) bool {
+	test.Helper()
+	found := false
+	walkError := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil {
+			return pathError
+		}
+		if entry.IsDir() {
+			if entry.Name() == "testdata" {
+				return filepath.SkipDir
+			}
+			if _, statError := os.Stat(filepath.Join(path, "go.mod")); statError == nil {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(entry.Name(), ".go") {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatalf("reading %s: %v", directory, walkError)
+	}
+	return found
+}
+
 // goWorkModuleDirectories is the top directory of every module go.work's use block names beside the
-// root, the root itself and TypeScript left out: the root's source is copied by name, and TypeScript is
-// linked, not copied. A use line is read as go.work's own grammar has it, one path to a line inside the
-// block, a // comment ignored.
+// root, the root itself and TypeScript left out: the root module's directories are rootModuleDirectories',
+// and TypeScript is linked, not copied. A use line is read as go.work's own grammar has it, one path to a
+// line inside the block, a // comment ignored.
 func goWorkModuleDirectories(test *testing.T, goWork string) []string {
 	test.Helper()
 	contents, readError := os.ReadFile(goWork)
@@ -630,5 +689,27 @@ func copySnapshotFile(test *testing.T, source string, destination string) {
 	}
 	if writeError := os.WriteFile(destination, contents, 0o644); writeError != nil {
 		test.Fatal(writeError)
+	}
+}
+
+// rootModuleDirectories finds a new top-level package with nothing to keep in step: a planted `fresh` directory
+// holding one .go file is found beside `command`, while a directory whose Go source sits only in its own module, in
+// testdata, or in a dot-directory is not. Fails if the directories are kept by hand again, or if nested modules or
+// testdata are walked into.
+func TestTheSnapshotFindsEveryTopLevelPackageOfTheRootModule(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"go.mod":                      "module example.com/root\n",
+		"command/main.go":             "package main\n",
+		"fresh/fresh.go":              "package fresh\n",
+		"nested/module/go.mod":        "module example.com/nested\n",
+		"nested/module/inner.go":      "package inner\n",
+		"fixtures/testdata/sample.go": "package sample\n",
+		".cache/build/cached.go":      "package cached\n",
+		"documents/notes.md":          "notes\n",
+	})
+	if got, want := rootModuleDirectories(test, root), []string{"command", "fresh"}; !slices.Equal(got, want) {
+		test.Fatalf("the root module's directories are %v, want %v", got, want)
 	}
 }
