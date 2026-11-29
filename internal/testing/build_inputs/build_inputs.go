@@ -78,14 +78,17 @@ var recordings sync.Map
 // reads the environment variables that shape that build, so Go's test cache keys the test's result on all of
 // them. arguments are what the build is given after `go build`, less its -o: its flags and its packages, such as
 // "-tags", "cohere_planted_panic", ".". For a `go test`, add -test, so the test files and what they import are
-// listed too. It returns how many files it opened.
+// listed too. It returns how many files it opened and directories it statted.
 //
-// Opened are every non-standard package's directory, whose listing Go hashes with each entry's size and
-// modification time, so an added or removed file is a miss too; each of its Go, cgo, assembly, embedded and
-// build-ignored files, the last so no build tag leaves a file out; and the go.mod, go.sum, go.work and go.work.sum
-// the build resolves through. A standard package changes only with the toolchain, which the test binary carries.
-// Go rechecks only files inside the test's own module, so a module from the module cache is covered by the go.sum
-// that pins it.
+// Statted is every non-standard package's directory, whose size, mode and modification time Go hashes, and whose time
+// moves when an entry is added, removed or renamed in it: a file system moves it so, and an integrate job's laid tree
+// is stamped so (command/cohere-dev's directoryTimes). So a file added to a package is a miss, while an edit to a file
+// the build doesn't read, a test file of a package only built, is not. Opening the directory instead would key on the
+// time of every entry in it, so such an edit reran every test that recorded the package (#pp8rm6e). Opened are each of
+// its Go, cgo, assembly, embedded and build-ignored files, the last so no build tag leaves a file out, and the go.mod,
+// go.sum, go.work and go.work.sum the build resolves through. A standard package changes only with the toolchain, which
+// the test binary carries. Go rechecks only files inside the test's own module, so a module from the module cache is
+// covered by the go.sum that pins it.
 func Record(test testing.TB, directory string, arguments ...string) int {
 	test.Helper()
 	key := directory + "\x00" + strings.Join(arguments, "\x00")
@@ -117,13 +120,13 @@ func record(directory string, arguments []string) (int, error) {
 	if listError != nil {
 		return 0, listError
 	}
-	paths := []string{}
+	directories, paths := []string{}, []string{}
 	modules := map[string]bool{}
 	for _, listed := range packages {
 		if listed.Standard {
 			continue
 		}
-		paths = append(paths, listed.Directory)
+		directories = append(directories, listed.Directory)
 		for _, file := range listed.SourceFiles(listedFiles) {
 			// A test main go generates is named by its path in the build cache: go's own, not ours.
 			if !filepath.IsAbs(file) {
@@ -145,6 +148,16 @@ func record(directory string, arguments []string) (int, error) {
 	opened := 0
 	// With -test a package is listed again as its test variant, so its files come twice.
 	seen := map[string]bool{}
+	for _, packageDirectory := range directories {
+		if seen[packageDirectory] {
+			continue
+		}
+		seen[packageDirectory] = true
+		if _, statError := os.Stat(packageDirectory); statError != nil {
+			return opened, fmt.Errorf("statting %s: %w", packageDirectory, statError)
+		}
+		opened++
+	}
 	for _, path := range paths {
 		if seen[path] {
 			continue
