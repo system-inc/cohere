@@ -13,8 +13,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
 // A run that returns early gives its caller exactly what a run that waits gives: every byte of stdout and
@@ -128,20 +126,9 @@ func TestReturningEarlyChangesNothingTheCallerSees(test *testing.T) {
 	}
 }
 
-// buildDispatcherAndCohere builds this dispatcher and cohere it runs, from the working tree.
+// buildDispatcherAndCohere returns this dispatcher and cohere it runs, built from the working tree.
 func buildDispatcherAndCohere(test *testing.T) (dispatcher string, cohere string) {
-	return buildBinary(test, "cohere-dispatch", "."), buildBinary(test, "cohere", "../cohere")
-}
-
-// buildBinary builds the package at packagePath, from the working tree, into a directory of its own.
-func buildBinary(test *testing.T, output string, packagePath string) string {
-	binary := filepath.Join(test.TempDir(), output)
-	build_inputs.Record(test, ".", packagePath)
-	combined, outputError := exec.Command("go", "build", "-o", binary, packagePath).CombinedOutput()
-	if outputError != nil {
-		test.Fatalf("building %s: %v\n%s", packagePath, outputError, combined)
-	}
-	return binary
+	return buildBinary(test, "."), buildBinary(test, "../cohere")
 }
 
 // writeEarlyReturnProject writes a small project with one lint rule on, plus the given files, and returns
