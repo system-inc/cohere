@@ -1,91 +1,113 @@
 package dispatch
 
 import (
-	"archive/tar"
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 )
 
-// The launcher asks git four things beside the `HEAD` it reads from files: a commit's tree (`git archive`), the
-// compiler commit a commit pins (`git ls-tree`), an object a commit names (`git rev-parse <commit>:<path>`), and
-// whether the working tree is modified (`git status`). A test answers them from a recording instead of starting git:
-// this test binary, reached through a link named git (recordedGitDirectory), plays git (playRecordedGit) from what
-// the test wrote into the repository's `.git` (writeRecordedRepository). Every answer is printed in the shape git
-// 2.54.0 printed it on this Mac, recorded on 2026-11-25 by making each fixture once with git, as each fixture's
-// comment says.
+// The launcher asks git beside the `HEAD` it reads from files: a commit's tree (`git archive`), an object a commit
+// names (`git rev-parse`), and whether a working tree is modified (`git status`). A test answers from a replay of what
+// git really printed, a table keyed by the exact argument list, so every flag the launcher passes is held: an argument
+// list the table has no answer for fails the test, naming it. In process the replay is the git a Paths runs; in a
+// launched child it is this test binary, reached through a link named git on the child's own PATH, reading the same
+// table from the file gitReplayVariable names.
+//
+// Every answer was recorded on 2026-11-25 with git 2.54.0 (Apple Git-157) on this Mac, isolated from any configuration
+// and with fixed author and committer dates, over fixtures made once by hand, as each fixture's comment says. The
+// archives alone are not git's bytes: cohere is public, so no tree is kept as a binary fixture, and each is built at
+// run time from the files its test invents, in the shape git archive prints (inventedTree.archive).
 
-// recordedGitFile is where a repository's recording sits, inside its `.git`.
-const recordedGitFile = "recorded-git.json"
+// gitReplayVariable names the file a launched child's git replays from.
+const gitReplayVariable = "COHERE_DISPATCH_TEST_GIT_REPLAY"
 
-// recordedRepository is what git answers about one repository.
-type recordedRepository struct {
-	// Commits are the repository's commits by their full object name.
-	Commits map[string]recordedCommit `json:"commits"`
+// gitReplay is git's recorded answers.
+type gitReplay struct {
+	test *testing.T
+	lock sync.Mutex
 
-	// Status is what `git status --porcelain=v1` prints for the working tree, as the test states it: an empty
-	// string is a clean tree.
-	Status string `json:"status"`
+	// Directories name each directory git is asked in by the placeholder the keys use for it.
+	Directories map[string]string `json:"directories"`
+
+	// Answers are what git printed, by key: the directory's placeholder and every argument, one space apart.
+	Answers map[string][]byte `json:"answers"`
 }
 
-// recordedCommit is one commit's tree.
-type recordedCommit struct {
-	// Files are the tree's files by slash path, and their contents.
-	Files map[string]string `json:"files"`
-
-	// Gitlinks are the submodule commits the tree pins, by path, the way the superproject pins its compiler at
-	// TypeScript.
-	Gitlinks map[string]string `json:"gitlinks"`
-
-	// Objects are the other object names `rev-parse <commit>:<path>` answers, by path.
-	Objects map[string]string `json:"objects"`
+// newGitReplay is a replay with no answers yet, for git asked in directories, each named by its placeholder.
+//
+// Each directory is named as given and with its links resolved, the way a launched child finds it (macOS's /tmp and
+// /var are links to /private).
+func newGitReplay(test *testing.T, directories map[string]string) *gitReplay {
+	named := map[string]string{}
+	for directory, placeholder := range directories {
+		named[directory] = placeholder
+		if resolved, resolveError := filepath.EvalSymlinks(directory); resolveError == nil {
+			named[resolved] = placeholder
+		}
+	}
+	return &gitReplay{test: test, Directories: named, Answers: map[string][]byte{}}
 }
 
-// writeRecordedRepository records what git answers about repository, whose `.git` directory the test has laid out.
-func writeRecordedRepository(test *testing.T, repository string, recorded recordedRepository) {
-	test.Helper()
-	contents, marshalError := json.Marshal(recorded)
+// answer records what git printed when asked arguments in the directory placeholder names.
+func (replay *gitReplay) answer(placeholder string, output []byte, arguments ...string) {
+	replay.lock.Lock()
+	defer replay.lock.Unlock()
+	replay.Answers[strings.Join(append([]string{placeholder}, arguments...), " ")] = output
+}
+
+// run is git asked arguments in directory, as Paths runs it: the recorded answer written to standardOutput, or an
+// error, and a failed test, naming the argument list nothing recorded.
+func (replay *gitReplay) run(directory string, standardOutput io.Writer, arguments ...string) error {
+	replay.lock.Lock()
+	output, refusal := replayGit(replay.Directories, replay.Answers, directory, arguments)
+	replay.lock.Unlock()
+	if refusal != nil {
+		replay.test.Error(refusal)
+		return refusal
+	}
+	_, writeError := standardOutput.Write(output)
+	return writeError
+}
+
+// writeFile writes the table where a launched child's git reads it, returning the variable that names it.
+func (replay *gitReplay) writeFile() string {
+	replay.test.Helper()
+	replay.lock.Lock()
+	defer replay.lock.Unlock()
+	contents, marshalError := json.Marshal(replay)
 	if marshalError != nil {
-		test.Fatal(marshalError)
+		replay.test.Fatal(marshalError)
 	}
-	writeFile(test, filepath.Join(repository, ".git", recordedGitFile), string(contents))
+	path := filepath.Join(replay.test.TempDir(), "git-replay.json")
+	writeFile(replay.test, path, string(contents))
+	return gitReplayVariable + "=" + path
 }
 
-// readRecordedRepository reads what git answers about repository.
-func readRecordedRepository(repository string) (recordedRepository, error) {
-	contents, readError := os.ReadFile(filepath.Join(repository, ".git", recordedGitFile))
-	if readError != nil {
-		return recordedRepository{}, readError
+// replayGit is the recorded answer to git asked arguments in directory.
+func replayGit(directories map[string]string, answers map[string][]byte, directory string, arguments []string) (
+	[]byte,
+	error,
+) {
+	placeholder, named := directories[directory]
+	if !named {
+		return nil, fmt.Errorf("git was asked %q in %s, a directory no recording names", arguments, directory)
 	}
-	recorded := recordedRepository{}
-	if unmarshalError := json.Unmarshal(contents, &recorded); unmarshalError != nil {
-		return recordedRepository{}, unmarshalError
+	key := strings.Join(append([]string{placeholder}, arguments...), " ")
+	output, recorded := answers[key]
+	if !recorded {
+		return nil, fmt.Errorf("git was asked `%s`, which no recording answers", key)
 	}
-	return recorded, nil
+	return output, nil
 }
 
-// updateRecordedRepository changes what git answers about repository.
-func updateRecordedRepository(test *testing.T, repository string, change func(recorded *recordedRepository)) {
-	test.Helper()
-	recorded, readError := readRecordedRepository(repository)
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	change(&recorded)
-	writeRecordedRepository(test, repository, recorded)
-}
-
-// recordedGitDirectory is a directory holding one file, git, a link to this test binary, which plays git from the
-// recordings when it is run by that name. Put first on a PATH, it is the git every child on that PATH runs.
+// recordedGitDirectory is a directory holding one file, git, a link to this test binary, which replays git when it is
+// run by that name. Put first on a launched child's PATH, it is the git that child runs.
 func recordedGitDirectory(test *testing.T) string {
 	test.Helper()
 	executable, executableError := os.Executable()
@@ -99,160 +121,28 @@ func recordedGitDirectory(test *testing.T) string {
 	return directory
 }
 
-// useRecordedGit puts the recorded git first on this process's PATH, for a test that asks git in process.
-func useRecordedGit(test *testing.T) {
-	test.Helper()
-	test.Setenv("PATH", recordedGitDirectory(test)+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
 // playsRecordedGit reports whether this test binary was run as git.
 func playsRecordedGit() bool {
 	return strings.TrimSuffix(filepath.Base(os.Args[0]), executableSuffix) == "git"
 }
 
-// playRecordedGit answers one git command from the recording in the repository `-C` names, returning what git would
-// print. What it has no recording for it refuses by name, so a launcher that starts asking git something new fails
-// here rather than reading an answer nobody recorded.
-func playRecordedGit(arguments []string) (string, error) {
+// playRecordedGit is git run as `git -C <directory> <arguments>` in a launched child: the answer the table in the file
+// gitReplayVariable names holds for it.
+func playRecordedGit(arguments []string) ([]byte, error) {
 	if len(arguments) < 2 || arguments[0] != "-C" {
-		return "", fmt.Errorf("asked %q without -C, so no recording is named", arguments)
+		return nil, fmt.Errorf("git was asked %q without -C, so no directory is named", arguments)
 	}
-	repository := arguments[1]
-	asked := slices.DeleteFunc(slices.Clone(arguments[2:]), func(argument string) bool {
-		return argument == "--no-optional-locks"
-	})
-	recorded, readError := readRecordedRepository(repository)
+	path := os.Getenv(gitReplayVariable)
+	if path == "" {
+		return nil, errors.New(gitReplayVariable + " names no replay")
+	}
+	contents, readError := os.ReadFile(path)
 	if readError != nil {
-		return "", fmt.Errorf("%s holds no recording: %w", repository, readError)
+		return nil, readError
 	}
-	if len(asked) == 0 {
-		return "", errors.New("asked nothing")
+	replay := gitReplay{}
+	if unmarshalError := json.Unmarshal(contents, &replay); unmarshalError != nil {
+		return nil, unmarshalError
 	}
-
-	// commitOf resolves `HEAD` from the layout's files, and takes any other name as a full object name.
-	commitOf := func(name string) (recordedCommit, string, bool) {
-		resolved := name
-		if name == "HEAD" {
-			head, readHeadError := readHead(repository)
-			if readHeadError != nil {
-				return recordedCommit{}, "", false
-			}
-			resolved = head
-		}
-		commit, known := recorded.Commits[resolved]
-		return commit, resolved, known
-	}
-
-	switch command := asked[0]; {
-	case command == "ls-tree" && len(asked) == 3:
-		commit, _, known := commitOf(asked[1])
-		if !known {
-			return "", fmt.Errorf("ls-tree of %s, a commit not recorded", asked[1])
-		}
-		gitlink, pinned := commit.Gitlinks[asked[2]]
-		if !pinned {
-			return "", fmt.Errorf("ls-tree of %s in %s, a path that is no recorded gitlink", asked[2], asked[1])
-		}
-		return "160000 commit " + gitlink + "\t" + asked[2] + "\n", nil
-	case command == "rev-parse" && len(asked) >= 2:
-		answers := ""
-		for _, specification := range asked[1:] {
-			name, path, isPath := strings.Cut(specification, ":")
-			commit, _, known := commitOf(name)
-			object, named := commit.Objects[path]
-			if gitlink, pinned := commit.Gitlinks[path]; pinned {
-				object, named = gitlink, true
-			}
-			if !isPath || !known || !named {
-				return "", fmt.Errorf("rev-parse of %s, an object not recorded", specification)
-			}
-			answers += object + "\n"
-		}
-		return answers, nil
-	case command == "archive" && (len(asked) == 3 || len(asked) == 4) && asked[1] == "--format=tar":
-		commit, name, known := commitOf(asked[2])
-		if !known {
-			return "", fmt.Errorf("archive of %s, a commit not recorded", asked[2])
-		}
-		subdirectory := ""
-		if len(asked) == 4 {
-			subdirectory = asked[3]
-		}
-		var archive bytes.Buffer
-		if archiveError := writeRecordedArchive(&archive, name, commit, subdirectory); archiveError != nil {
-			return "", fmt.Errorf("writing the archive of %s: %w", name, archiveError)
-		}
-		return archive.String(), nil
-	case command == "status" && slices.Equal(
-		asked[1:min(len(asked), 4)],
-		[]string{"--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=all"},
-	):
-		pathspecs := []string{}
-		if len(asked) > 4 {
-			if asked[4] != "--" {
-				return "", fmt.Errorf("status with %q, which is not a pathspec list", asked[4:])
-			}
-			pathspecs = asked[5:]
-		}
-		status := ""
-		for line := range strings.SplitSeq(recorded.Status, "\n") {
-			// `XY path`, two columns of state, a space, and the path.
-			if len(line) > 3 && (len(pathspecs) == 0 || slices.ContainsFunc(pathspecs, func(pathspec string) bool {
-				return line[3:] == pathspec || strings.HasPrefix(line[3:], pathspec+"/")
-			})) {
-				status += line + "\n"
-			}
-		}
-		return status, nil
-	}
-	return "", fmt.Errorf("no recording answers %q", asked)
-}
-
-// writeRecordedArchive writes a commit's tree, or one subdirectory of it, as `git archive --format=tar` does: a pax
-// header naming the commit, then each directory before what it holds, in path order, files at mode 0664.
-func writeRecordedArchive(stream io.Writer, name string, commit recordedCommit, subdirectory string) error {
-	archive := tar.NewWriter(stream)
-	modified := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	if headerError := archive.WriteHeader(&tar.Header{
-		Typeflag:   tar.TypeXGlobalHeader,
-		Name:       "pax_global_header",
-		PAXRecords: map[string]string{"comment": name},
-	}); headerError != nil {
-		return headerError
-	}
-	entries := map[string]bool{}
-	for path := range commit.Files {
-		if subdirectory != "" && !strings.HasPrefix(path, subdirectory+"/") {
-			continue
-		}
-		entries[path] = false
-		for directory := filepath.ToSlash(filepath.Dir(path)); directory != "."; directory = filepath.ToSlash(
-			filepath.Dir(directory),
-		) {
-			entries[directory+"/"] = true
-		}
-	}
-	// A gitlink is an empty directory in an archive of its superproject.
-	for gitlink := range commit.Gitlinks {
-		if subdirectory == "" {
-			entries[gitlink+"/"] = true
-		}
-	}
-	for _, path := range slices.Sorted(maps.Keys(entries)) {
-		header := &tar.Header{Name: path, ModTime: modified, Uname: "root", Gname: "root"}
-		if entries[path] {
-			header.Typeflag, header.Mode = tar.TypeDir, 0o775
-		} else {
-			header.Typeflag, header.Mode, header.Size = tar.TypeReg, 0o664, int64(len(commit.Files[path]))
-		}
-		if headerError := archive.WriteHeader(header); headerError != nil {
-			return headerError
-		}
-		if !entries[path] {
-			if _, writeError := io.WriteString(archive, commit.Files[path]); writeError != nil {
-				return writeError
-			}
-		}
-	}
-	return archive.Close()
+	return replayGit(replay.Directories, replay.Answers, arguments[1], arguments[2:])
 }
