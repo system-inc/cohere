@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -180,11 +181,13 @@ func runInProcess(
 
 // inProcessRun is what a test's run in process is beyond its directory, environment and arguments: the build it runs
 // as, the stamps a linker would have written into a binary built for the test, this test binary's when it names
-// none; and the cohere it starts as its children, none when it names none. A run that starts none is keyed on this
-// test binary and fails loudly where it would start a child, cohere-go or a project's run, rather than starting the
-// test binary: a root with Go or several projects names a built cohere (buildCohere).
+// none; the binary it is keyed on, a file the run cache and the format record read as the running binary, this test
+// binary when it names none; and the cohere it starts as its children, none when it names none, which it is then keyed
+// on too. A run that starts none fails loudly where it would start a child, cohere-go or a project's run, rather than
+// starting the test binary: a root with Go or several projects names a built cohere (buildCohere).
 type inProcessRun struct {
 	provenance release.Provenance
+	executable string
 	children   string
 }
 
@@ -283,8 +286,8 @@ func runRequestForTest(
 			append([]string{"HOME=" + inProcessHome(test), "XDG_CACHE_HOME="}, environment...)...,
 		),
 		workingDirectory: directory,
-		// Keyed on the test binary it runs in, which it must never start as a child.
-		executable: testInvocation.executable,
+		// Keyed on the test binary it runs in unless run names another, and never started as a child.
+		executable: cmp.Or(run.executable, testInvocation.executable),
 		executableError: errors.New("a test's run in process starts no cohere child, and this run would: " +
 			"hand it a built cohere (inProcessRun.children)"),
 		input:      input,

@@ -318,20 +318,29 @@ func TestDeclaredSubmodulesReadsTheGitmodulesPaths(test *testing.T) {
 }
 
 // The record follows the formatter, not the binary. Three builds of this command, each handed to a run in this
-// process as the stamps its linker would have written: two from different commits stamped with the same formatter
-// identity, and a third whose formatter differs. The second must read what the first recorded, and the third must
-// start over. This is the property that keeps a lint-only cohere commit from reformatting the tree, and the one that
-// must not keep a record across a printer change. It used to link three binaries, most of its 9 seconds (#nxgt2ca).
+// process as the stamps its linker would have written and keyed on a binary file of its own: two from different
+// commits stamped with the same formatter identity, and a third whose formatter differs. The second must read what
+// the first recorded, though its binary is another file, and the third must start over. This is the property that
+// keeps a lint-only cohere commit from reformatting the tree, and the one that must not keep a record across a printer
+// change. It used to link three binaries, most of its 9 seconds (#nxgt2ca). The stamp's own way in, the linker's
+// variable to release.Current, is TestCurrentCarriesTheStampedFormatterIdentity's.
 func TestTheRecordFollowsTheFormatterNotTheBinary(test *testing.T) {
 	test.Parallel()
-	stamped := func(selfCommit string, formatter string) release.Provenance {
+	// Each build's binary, a file of its own size, which the run cache and the format record stat and never start.
+	binaries := test.TempDir()
+	writeTree(test, binaries, map[string]string{
+		"first/cohere":           "the first build\n",
+		"lint-only/cohere":       "a build from a lint-only commit\n",
+		"printer-changed/cohere": "a build whose printer changed\n",
+	})
+	stamped := func(selfCommit string, formatter string, binary string) inProcessRun {
 		provenance := release.Current()
 		provenance.SelfCommit, provenance.FormatterIdentity = selfCommit, formatter
-		return provenance
+		return inProcessRun{provenance: provenance, executable: filepath.Join(binaries, binary, "cohere")}
 	}
-	first := stamped(strings.Repeat("1", 40), "formatterA")
-	lintOnly := stamped(strings.Repeat("2", 40), "formatterA")
-	printerChanged := stamped(strings.Repeat("2", 40), "formatterB")
+	first := stamped(strings.Repeat("1", 40), "formatterA", "first")
+	lintOnly := stamped(strings.Repeat("2", 40), "formatterA", "lint-only")
+	printerChanged := stamped(strings.Repeat("2", 40), "formatterB", "printer-changed")
 
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
@@ -341,10 +350,9 @@ func TestTheRecordFollowsTheFormatterNotTheBinary(test *testing.T) {
 		"Tidy.ts":                  "export const tidy = 1;\n",
 		"Ugly.ts":                  "export const ugly   =   1\n",
 	})
-	run := func(provenance release.Provenance, arguments ...string) string {
+	run := func(build inProcessRun, arguments ...string) string {
 		test.Helper()
-		output, _ := runInProcessAs(test, inProcessRun{provenance: provenance}, root, nil,
-			verboseArguments(arguments)...)
+		output, _ := runInProcessAs(test, build, root, nil, verboseArguments(arguments)...)
 		return output
 	}
 
