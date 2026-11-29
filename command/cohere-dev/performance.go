@@ -294,6 +294,19 @@ recorded() {
 cohereSaid() {
   awk '/ real +[0-9.]+ user +[0-9.]+ sys/ { exit } { last = $0 } END { print last }' run.err
 }
+# unrecordedSaid is why a run left no record the measure reads, from what the run left (#9q210cs): its exit, the lint
+# phase's own outcome and detail, its first finding by place and the message's first line, and cohere's last words
+# on stderr. A run whose types bail ends before lint, saying so only in its records, so a refusal that quoted stderr
+# alone said nothing (J-2gcpc6k, a type error #151's merge with main brought).
+unrecordedSaid() {
+  phase=$(grep -m 1 '"kind":"phase","name":"lint"' run.jsonl |
+    sed -E 's/.*"outcome":"([^"]*)".*"detail":"([^"\\]*).*/lint \1: \2/' || true)
+  finding=$(grep -m 1 '"kind":"finding"' run.jsonl |
+    sed -E 's/.*"file":"([^"]*)","line":([0-9]+).*"message":"([^"\\]*).*/first finding \1:\2 \3/' || true)
+  case "$finding" in "first finding "*) finding=${finding/ $where\// } ;; *) finding="no finding" ;; esac
+  said=$(cohereSaid)
+  echo "exit $runCode; ${phase:-no lint phase record}; $finding; its last words: ${said:-none}"
+}
 # run runs cohere once at the tree $2 for the row $1, round $3 ("fill" for an untimed one), with the flags after,
 # and says its wall, user and system milliseconds from /usr/bin/time, its exit, how many findings it printed, and what
 # cohere's own records say it checked: the lint record's files walked and the summary's findings. A run that
@@ -315,10 +328,10 @@ run() {
   findings=$(grep -c '"kind":"finding"' run.jsonl || true)
   walked=$(recorded lint filesWalked)
   [ -n "$walked" ] ||
-    refuse "the $runMode run at $runTree, round $runRound, printed no lint record: $(cohereSaid)"
+    refuse "the $runMode run at $runTree, round $runRound, printed no lint record: $(unrecordedSaid)"
   summarized=$(recorded summary findings)
   [ -n "$summarized" ] ||
-    refuse "the $runMode run at $runTree, round $runRound, printed no summary record: $(cohereSaid)"
+    refuse "the $runMode run at $runTree, round $runRound, printed no summary record: $(unrecordedSaid)"
   say "run $runMode $runTree $runRound $times $runCode $findings $walked $summarized"
 }
 # rounds runs the row $1 at the tree $2, $3 untimed fills and then $4 timed rounds, with the flags after.

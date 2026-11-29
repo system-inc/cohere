@@ -741,7 +741,9 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	// and its proxy, records each build, and builds a stand-in for cohere that records each run, walks 2 files at the
 	// root and finds 1 thing in 1 file at deeafbf4, exiting 1 there as the real one does, its lint and summary records
 	// saying so. With PERFORMANCE_COHERE_UNLINTED set it prints no lint
-	// record, and with PERFORMANCE_COHERE_UNSUMMARIZED no summary.
+	// record, with PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a
+	// run whose types bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and
+	// nothing on stderr (J-2gcpc6k).
 	builds := filepath.Join(directory, "builds")
 	modules := filepath.Join(directory, "modules")
 	runs := filepath.Join(directory, "runs")
@@ -755,6 +757,12 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		"\"wallMicroseconds\":4000,\"userMicroseconds\":0,\"systemMicroseconds\":0}]}'\n" +
 		"[ -z \"$PERFORMANCE_COHERE_UNLINTED\" ] || { echo 'the lint phase never ran' >&2; " +
 		"echo '{\"kind\":\"summary\",\"findings\":0,\"complete\":false,\"exitCode\":0}'; exit 0; }\n" +
+		"[ -z \"$PERFORMANCE_COHERE_TYPES_BAILED\" ] || { " +
+		"echo '{\"kind\":\"finding\",\"source\":\"compiler\",\"file\":\"'\"$root\"'/a.go\",\"line\":71,' " +
+		"'\"column\":58,\"message\":\"not enough arguments in call to CompiledModules\\n\\thave (string)\"}'; " +
+		"echo '{\"kind\":\"phase\",\"name\":\"lint\",\"outcome\":\"notReached\",\"elapsedMilliseconds\":0,' " +
+		"'\"detail\":\"types bailed: 1 type errors\"}'; " +
+		"echo '{\"kind\":\"summary\",\"findings\":1,\"complete\":false,\"exitCode\":1}'; exit 1; }\n" +
 		"[ -z \"$PERFORMANCE_COHERE_UNSUMMARIZED\" ] || { echo 'cohere was killed' >&2; " +
 		"echo '{\"kind\":\"lint\",\"findings\":0,\"rulesRun\":237,\"filesWalked\":2,\"nodesVisited\":80}'; " +
 		"exit 0; }\n" +
@@ -929,8 +937,13 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 			record.Machine.Unsampled, record.Machine.OthersCores)
 	}
 	for _, unrecorded := range []struct{ variable, want string }{
-		{"PERFORMANCE_COHERE_UNLINTED", "no lint record: the lint phase never ran"},
-		{"PERFORMANCE_COHERE_UNSUMMARIZED", "no summary record: cohere was killed"},
+		{"PERFORMANCE_COHERE_UNLINTED",
+			"no lint record: exit 0; no lint phase record; no finding; its last words: the lint phase never ran"},
+		{"PERFORMANCE_COHERE_UNSUMMARIZED",
+			"no summary record: exit 0; no lint phase record; no finding; its last words: cohere was killed"},
+		// A run whose types bail says why only in its records, and the refusal reads them (#9q210cs).
+		{"PERFORMANCE_COHERE_TYPES_BAILED", "no lint record: exit 1; lint notReached: types bailed: 1 type errors; " +
+			"first finding a.go:71 not enough arguments in call to CompiledModules; its last words: none"},
 	} {
 		output, _, problem := read(unrecorded.variable + "=1")
 		if want := "Shackler refused to measure it: the cold run at root, round fill, printed " +
