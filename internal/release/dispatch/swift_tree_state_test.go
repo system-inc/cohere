@@ -3,9 +3,7 @@ package dispatch
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -160,18 +158,33 @@ func TestTheSwiftBuildIsHandedOnlyTheStatedTreeState(test *testing.T) {
 	}
 }
 
-// cohere-swift's real manifest takes the stated answer over git's, both ways, and reads git when nothing is
-// stated. The stand-in package's manifest is the real one's `sourceTreeModified`, copied from it here, so
-// the expression under test is the one cohere-swift builds with.
+// recordedSourceTreeModifiedExpression is cohere-swift's manifest's `sourceTreeModified` as it read when swift's
+// answers below were recorded.
+const recordedSourceTreeModifiedExpression = `let sourceTreeModified =
+    switch Context.environment["COHERE_SWIFT_SOURCE_TREE_MODIFIED"] {
+    case "true": true
+    case "false": false
+    // Committed and release builds only, whose trees are clean: see above.
+    default: Context.gitInformation?.hasUncommittedChanges ?? true
+    }
+`
+
+// cohere-swift's real manifest takes the stated answer over git's, both ways, and reads git when nothing is stated.
+//
+// What swift makes of the expression is recorded rather than built here, since a real `swift build` took ten seconds
+// a test. Recorded on 2026-11-25 with Apple Swift 6.4.2 (swiftlang-6.4.2.1.9) on this Mac: a stand-in package whose
+// manifest was `// swift-tools-version:6.2`, `import PackageDescription`, the expression above, and a package whose
+// one executable target defines TREE_MODIFIED when sourceTreeModified is true, with a main.swift printing "modified"
+// under TREE_MODIFIED and "clean" otherwise, committed in a git repository of its own. It was built four times as
+// buildSwiftProductWithSwiftPm builds (`swift build -c release --manifest-cache none --product cohere-swift`, one
+// scratch path), with COHERE_SWIFT_SOURCE_TREE_MODIFIED set as each row states, and the built binary's answer is the
+// row's. The tree was clean for the first two, and dirty, with an untracked notes.txt, for the last two.
+//
+// So the manifest is held to the expression that was recorded, and an edit to it fails here until swift's answers are
+// recorded again by those steps; and each answer swift gave is held to what the launcher needs: the stated state when
+// one is stated, git's when none is.
 func TestTheSwiftManifestPrefersTheStatedTreeState(test *testing.T) {
 	test.Parallel()
-	// A land job, where cohere-swift can't be built, skips it by name.
-	if runtime.GOOS != "darwin" {
-		test.Skip("cohere-swift is built only on macOS")
-	}
-	if _, lookPathError := exec.LookPath("swift"); lookPathError != nil {
-		test.Skip("no swift toolchain on PATH")
-	}
 
 	manifest := readFile(test, filepath.Join("..", "..", "..", "swift_language", "Package.swift"))
 	start := strings.Index(manifest, "let sourceTreeModified =")
@@ -181,48 +194,28 @@ func TestTheSwiftManifestPrefersTheStatedTreeState(test *testing.T) {
 			"swift_language/Package.swift holds no `let sourceTreeModified =` closed by `    }`, so this test reads nothing",
 		)
 	}
-	expression := manifest[start : start+end+len("\n    }\n")]
+	if expression := manifest[start : start+end+len("\n    }\n")]; expression != recordedSourceTreeModifiedExpression {
+		test.Fatalf("the manifest's sourceTreeModified is not the one swift's answers were recorded for; "+
+			"record them again as this test's comment says, then update the recording:\n%s", expression)
+	}
 
-	module := test.TempDir()
-	packageDirectory := filepath.Join(module, "swift_language")
-	writeFile(test, filepath.Join(packageDirectory, "Package.swift"), "// swift-tools-version:6.2\n"+
-		"import PackageDescription\n"+expression+
-		"let package = Package(name: \"Stand\",\n"+
-		"    products: [.executable(name: \"cohere-swift\", targets: [\"Stand\"])],\n"+
-		"    targets: [.executableTarget(name: \"Stand\", swiftSettings: sourceTreeModified ? [.define(\"TREE_MODIFIED\")] : [])])\n")
-	writeFile(test, filepath.Join(packageDirectory, "Sources", "Stand", "main.swift"),
-		"#if TREE_MODIFIED\nprint(\"modified\")\n#else\nprint(\"clean\")\n#endif\n")
-	writeFile(test, filepath.Join(module, ".gitignore"), ".scratch/\n")
-	gitCommand(test, module, "init", "-q")
-	gitCommand(test, module, "add", ".")
-	gitCommand(test, module, "commit", "-q", "-m", "stand-in binary")
-
-	scratch := filepath.Join(module, ".scratch")
-	says := func(environment []string) string {
-		test.Helper()
-		binaryPath := filepath.Join(test.TempDir(), "cohere-swift")
-		buildError := buildSwiftProductWithSwiftPm(packageDirectory, scratch, binaryPath, environment)
-		if buildError != nil {
-			test.Fatal(buildError)
+	for _, recorded := range []struct {
+		dirty bool
+		// stated is COHERE_SWIFT_SOURCE_TREE_MODIFIED, empty when it was not set.
+		stated string
+		// says is what the binary swift built printed.
+		says string
+	}{
+		{dirty: false, stated: "", says: "clean"},
+		{dirty: false, stated: "true", says: "modified"},
+		{dirty: true, stated: "false", says: "clean"},
+		{dirty: true, stated: "", says: "modified"},
+	} {
+		modified := recorded.stated == "true" || recorded.stated == "" && recorded.dirty
+		if want := map[bool]string{false: "clean", true: "modified"}[modified]; recorded.says != want {
+			test.Errorf("a tree dirty=%v stated %q built a binary that says %q, want %q",
+				recorded.dirty, recorded.stated, recorded.says, want)
 		}
-		return strings.TrimSpace(run(test, binaryPath))
-	}
-	stating := func(modified string) []string {
-		return []string{release.SwiftSourceTreeModifiedVariable + "=" + modified}
-	}
-
-	if got := says(nil); got != "clean" {
-		test.Fatalf("a clean tree with nothing stated built a binary that says %q", got)
-	}
-	if got := says(stating("true")); got != "modified" {
-		test.Errorf("a clean tree stated modified built a binary that says %q", got)
-	}
-	writeFile(test, filepath.Join(module, "notes.txt"), "uncommitted\n")
-	if got := says(stating("false")); got != "clean" {
-		test.Errorf("a dirty tree stated clean built a binary that says %q", got)
-	}
-	if got := says(nil); got != "modified" {
-		test.Errorf("a dirty tree with nothing stated built a binary that says %q", got)
 	}
 }
 
