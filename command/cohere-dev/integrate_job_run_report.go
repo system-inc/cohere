@@ -16,7 +16,8 @@ import (
 // the pull request's comments (LandReportLine.ts in loom). Schema 1 is
 // `{schema, packages: {run, replayed, failed}, tests: {passed, failed}, firstFailure}`:
 //   - packages counts every package that ended in the tests' script, its -race run's among them, by run: a package
-//     run plainly and under -race is two. replayed is those that replayed `(cached)`, failed those that failed.
+//     run plainly and under -race is two. replayed is those that replayed `(cached)`, failed those that failed. Under
+//     schema 2 it counts the plain run's alone, and the -race run's are race's own.
 //   - tests counts each top-level test once, by package and name, across both runs: failed when any run of it failed,
 //     passed otherwise. A subtest is its parent's.
 //   - firstFailure is null on a job that passed. On a red tests step it is the first top-level test that failed, in
@@ -28,11 +29,12 @@ import (
 // whole at most reportBytesMost. A part the job never reached, the tests' counts when it refused before them, is left
 // out, as the reader allows.
 //
-// Schema 2 adds steps, race and measured (integrateJobReportSchema), which Zach reads once API's head 5 is live there.
-// Until then the job says schema 1, which the reader of either reads.
+// Schema 2 adds steps, each step's seconds, race, the -race run's packages run and replayed, and measured, how the
+// measure ended (Measured, MainsBinary or NotQuiet), and its packages are the plain run's alone (the should on #121).
+// Zach's reader takes either schema, so the job says 2 (system_cohere, #rfthhkg).
 
-// integrateJobReportSchema is the schema the report says: 1 until Loom's API says head 5 reads schema 2 on Zach.
-const integrateJobReportSchema = 1
+// integrateJobReportSchema is the schema the report says.
+const integrateJobReportSchema = 2
 
 // reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost).
 const reportBytesMost = 16 * 1024
@@ -220,7 +222,12 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			runs = append(runs, readReportRun(race))
 		}
 		report.Packages, report.Tests = &reportPackages{}, &reportTests{}
-		for _, run := range runs {
+		// Schema 2 says the -race run's packages as race, so its packages are the plain run's alone.
+		counted := runs
+		if schema >= 2 {
+			counted = runs[:1]
+		}
+		for _, run := range counted {
 			report.Packages.Run += run.ended
 			report.Packages.Replayed += run.replayed
 			report.Packages.Failed += run.failed
