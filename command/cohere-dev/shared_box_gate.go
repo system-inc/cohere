@@ -124,6 +124,10 @@ const (
 	macBoxNodeDigest = "27db838bb204ef7c21df2931f5656e4c8fb32e6e947f363a402b49714d32b5b1"
 )
 
+// boxWorkUnmovedMarker opens the line a box's run prints of a test work directory it couldn't move into testWork, its
+// path after it: the job then names nothing that test read, and the verdict is the tests' as ever.
+const boxWorkUnmovedMarker = "cohere-dev-gate: work unmoved "
+
 // sharedBoxTestTimeout is how long one package's tests may run on a shared box, past go test's default of 10 minutes:
 // there every package builds and runs on an empty cache beside every other, and internal/go_language alone took 484s on
 // an idle Sun2, so in the whole run it crossed 600s and failed a landing that changed none of it (#er5mbvc, Nov 16).
@@ -284,12 +288,19 @@ step toolchain
 downloaded=$(go mod download 2>&1) || refuse "go mod download failed: $(echo "$downloaded" | tail -n 1)"
 verified=$(go mod verify 2>&1) || refuse "go mod verify failed: $(echo "$verified" | tail -n 1)"
 step modules
-` + sharedBoxRunnerVariablesBlock + `# In an integrate job each go test keeps its work directory in testWork
-# (macBoxTestWorkLine), its test logs among it, for the job to read what each test that ran opened. -work names no
-# input of a test's key, so it moves none.
+` + sharedBoxRunnerVariablesBlock + `# In an integrate job each go test keeps its work directory, its test logs
+# among it, which the script moves into testWork (macBoxTestWorkLine) once the tests end, for the job to read what each test that ran opened. -work names
+# no input of a test's key, so it moves none. Go makes its work directory under TMPDIR, the tests' own temporary
+# directory, never under a GOTMPDIR the script sets: go hands its own environment to every test binary, and Go's
+# testing.T.TempDir makes its directory under GOTMPDIR when it is set, so a test that moves TMPDIR to steer its own
+# temporary directories no longer could (#132, J-ntn32ae, internal/go_language's user cache test). The work
+# directories there before the tests are named, so only the ones the tests made are moved.
+workBefore=""
 if [ -n "${testWork:-}" ]; then
-  export GOTMPDIR="$testWork"
+  [ -n "${TMPDIR:-}" ] || refuse "an integrate job's tests keep their work directories under TMPDIR, and it is unset"
+  unset GOTMPDIR
   countFlag="$countFlag -work"
+  for work in "$TMPDIR"/go-build*; do [ ! -d "$work" ] || workBefore="$workBefore ${work##*/}"; done
 fi
 # In an integrate job, the environment the tests start with, a line a variable
 # (boxEnvironmentMarker).
@@ -426,6 +437,14 @@ if [ -n "$races" ]; then
 fi
 # Each job's own exit is its end file, so the waits never end the script, and every job is waited for.
 for besideJob in $besideJobs; do wait "$besideJob" || true; done
+# The work directories the tests made, moved into testWork before the script's end removes TMPDIR.
+if [ -n "${testWork:-}" ]; then
+  for work in "$TMPDIR"/go-build*; do
+    [ -d "$work" ] || continue
+    case " $workBefore " in *" ${work##*/} "*) continue ;; esac
+    mv "$work" "$testWork/" || echo "` + boxWorkUnmovedMarker + `$work"
+  done
+fi
 # printJob prints a job's output and its step, named by its second argument when it has one, its own seconds marked
 # beside, which the stage's wall counts once. A job whose end isn't a regular file holding a 0 or a 1 and its whole
 # seconds ended before saying how it ended: it fails, and is named in unspoken, which the script refuses on once the
