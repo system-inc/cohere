@@ -226,26 +226,6 @@ func TestAProfiledRunIsWholeWhenTheCallerHasItsAnswer(test *testing.T) {
 	}
 }
 
-// writeRepositoryProject writes a project that records its runs: a repository with its cache ignored.
-func writeRepositoryProject(test *testing.T) string {
-	root := writeEarlyReturnProject(
-		test,
-		map[string]string{"Clean.ts": "export const clean = 1;\n", ".gitignore": ".cache/\n"},
-	)
-	for _, arguments := range [][]string{
-		{"init", "--quiet"},
-		{"add", "-A"},
-		{"-c", "user.email=fixture@example.com", "-c", "user.name=fixture", "commit", "--quiet", "-m", "initial"},
-	} {
-		git := exec.Command("git", arguments...)
-		git.Dir = root
-		if output, outputError := git.CombinedOutput(); outputError != nil {
-			test.Fatalf("git %v: %v\n%s", arguments, outputError, output)
-		}
-	}
-	return root
-}
-
 // A run holds off reading the table while another run holds the table's lock, and goes ahead the moment
 // the lock is released. A caller may run the fix step and then the check back to back, and the first of a pair
 // like that writes the table after its caller has its answer, so without the wait the second would read
@@ -255,10 +235,17 @@ func writeRepositoryProject(test *testing.T) string {
 //
 // Whether the second run then replays is deliberately not asserted: the run cache records the project's
 // ancestor directories, and the shared temporary directory above a test's moves under other processes.
+//
+// The project is no repository, because the lock and the table need none: run in a project with no `.git`, cohere
+// still writes table.lock, findings.gob and its run-*.gob, and replays the run after it, as in one git made. Its
+// `.gitignore` ignores the cache all the same, so the run says nothing about a cache that would be tracked.
 func TestARunWaitsForAWriterStillHoldingTheTable(test *testing.T) {
 	test.Parallel()
 	dispatcher, cohere := buildDispatcherAndCohere(test)
-	root := writeRepositoryProject(test)
+	root := writeEarlyReturnProject(
+		test,
+		map[string]string{"Clean.ts": "export const clean = 1;\n", ".gitignore": ".cache/\n"},
+	)
 	if output, outputError := earlyReturnCommand(
 		dispatcher,
 		cohere,
