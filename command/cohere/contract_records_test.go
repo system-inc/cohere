@@ -1448,10 +1448,9 @@ func TestContractRunNamesEachGoWorkSumGoListMayHaveRewritten(test *testing.T) {
 // and the way out: in the account `--verbose` prints, as one note in the footer every view ends with, and in
 // `--json`'s summary. It is no gap and fails nothing, the exit 0 and the pass unmoved, since go list's listing is exact
 // (#10jd42n), and a run whose summary says nothing of the versions says nothing.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestContractRunSaysTheGoVersionsWhenTheyDiffer(test *testing.T) {
-	saved, savedSummary := activeOutput, activeSummary
-	defer func() { activeOutput, activeSummary = saved, savedSummary }()
+	restorePackageStateAfter(test)
 	differing := contractFixture(test, "GoClean.jsonl")
 	summaryIndex := slices.IndexFunc(differing, func(line string) bool {
 		return strings.HasPrefix(line, `{"kind":"summary"`)

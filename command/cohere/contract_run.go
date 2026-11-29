@@ -1548,9 +1548,9 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 	// Neither a gap nor a failure, and so whatever the run's completeness: go list's listing is exact, and only the
 	// time moves. The invocation's, as the headers line is, since it is of the binary and the go command, never the
 	// tree.
-	activeSummary.GoVersionsDiffer = record.GoVersionsDiffer
+	run.invocation.summary.GoVersionsDiffer = record.GoVersionsDiffer
 	if record.GoVersionsDiffer != nil {
-		printInvocation(accountOutput(run.out), "  listing: %s\n",
+		printInvocation(run.invocation, accountOutput(run.invocation, run.out), "  listing: %s\n",
 			strings.TrimPrefix(record.GoVersionsDiffer.segment(), "⚠ "))
 	}
 
