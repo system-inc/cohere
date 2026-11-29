@@ -27,8 +27,10 @@ func budgetThreadCpu() time.Duration {
 	return time.Duration(spec.Nano())
 }
 
-// The sleeper waits longer than the CPU budget but less than the safety deadline.
-// The spinner supplies the positive control using the same thread clock as --timing.
+// The sleeper waits more than three times the CPU budget, so it passes only while the
+// safety deadline is wall time in seconds and its CPU is the verdict. The spinner
+// supplies the positive control using the same thread clock as --timing, and must be
+// refused by the CPU it spent, never by reaching the deadline on a loaded box.
 func TestRuleBudgetRejectsCpuWorkAndDoesNotBillWaiting(test *testing.T) {
 	test.Parallel()
 	graph := buildBudgetGraph(test, map[string]string{"file.ts": "export const value = 1;\n"})
@@ -42,7 +44,8 @@ func TestRuleBudgetRejectsCpuWorkAndDoesNotBillWaiting(test *testing.T) {
 		test,
 		graph,
 		rule_testing.EntriesOf(test, sleeper),
-		250*time.Millisecond,
+		100*time.Millisecond,
+		ruleWallDeadline,
 	)
 	if checkRuleBudgetError != nil ||
 		len(rows) != 1 ||
@@ -64,10 +67,12 @@ func TestRuleBudgetRejectsCpuWorkAndDoesNotBillWaiting(test *testing.T) {
 		test,
 		graph,
 		rule_testing.EntriesOf(test, spinner),
-		250*time.Millisecond,
+		100*time.Millisecond,
+		ruleWallDeadline,
 	)
 	if checkRuleBudgetError == nil ||
-		!strings.Contains(checkRuleBudgetError.Error(), "rule CPU budget exceeded: planted-spinner") {
+		!strings.Contains(checkRuleBudgetError.Error(), "rule CPU budget exceeded: planted-spinner ") ||
+		!strings.HasSuffix(checkRuleBudgetError.Error(), "ms > 100.000ms") {
 		test.Fatalf("spinner was not refused: %v %+v", checkRuleBudgetError, rows)
 	}
 	test.Logf("waiter passed; spinner refused: %v", checkRuleBudgetError)
@@ -91,6 +96,7 @@ func TestRuleBudgetBoundsANonReturningListener(test *testing.T) {
 			graph,
 			rule_testing.EntriesOf(test, stuck),
 			20*time.Millisecond,
+			60*time.Millisecond,
 		)
 		if checkRuleBudgetError != nil {
 			test.Fatal(checkRuleBudgetError)
