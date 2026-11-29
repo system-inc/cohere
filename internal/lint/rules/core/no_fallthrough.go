@@ -18,8 +18,8 @@ import (
 // `deny_unknown_fields`, so the two agree and there is nothing else to support.
 type NoFallthroughOptions struct {
 	// CommentPattern replaces the default set of accepted fallthrough comments with a regular
-	// expression. Compiled case-insensitively, matching oxc, which prepends `(?iu)` to whatever the
-	// caller wrote. An unparseable pattern falls back to the default set rather than matching
+	// expression. Compiled as ESLint compiles it, `new RegExp(commentPattern, "u")`, so it is
+	// case-sensitive (#fkdgrgw). An unparseable pattern falls back to the default set rather than matching
 	// everything, because a rule that silently stops reporting is worse than one that ignores a
 	// misconfiguration.
 	CommentPattern string `json:"commentPattern"`
@@ -163,16 +163,16 @@ var NoFallthrough = rule.Rule[NoFallthroughOptions]{
 // compile, which falls through to the default set. Treating it as "matches everything" would take the rule silent
 // across every file the option touches, which is the failure mode a misconfiguration must not be able to cause.
 //
-// oxc prepends `(?iu)`, so a lower-case pattern matches an upper-case comment, and the `i` is kept. The dialect is
-// JavaScript's rather than the Rust crate's or RE2's: the pattern was written for ESLint's
-// `new RegExp(commentPattern, "u")`, so it compiles as `new RegExp(pattern, "iu")`, oxc's case-insensitivity read the
-// way JavaScript reads it. RE2 refused a lookaround or a backreference its user wrote, and read `\s` and `\b`
-// differently (#7mztrdd).
+// The pattern was written for ESLint's `new RegExp(commentPattern, "u")` (eslint 10.15's lib/rules/no-fallthrough.js),
+// so it compiles as exactly that: case-sensitive, in JavaScript's dialect. oxc prepends `(?iu)`, and cohere kept the
+// `i` while oxc was the gate it replaced; a lower-case pattern then excused an upper-case comment ESLint reports, a
+// silence the user never asked for (#fkdgrgw). RE2 refused a lookaround or a backreference its user wrote, and read
+// `\s` and `\b` differently (#7mztrdd).
 func fallthroughCommentPattern(pattern string) *esregexp.RegExp {
 	if pattern == "" {
 		return nil
 	}
-	compiled, compileError := esregexp.Compile(pattern, "iu")
+	compiled, compileError := esregexp.Compile(pattern, "u")
 	if compileError != nil {
 		return nil
 	}
