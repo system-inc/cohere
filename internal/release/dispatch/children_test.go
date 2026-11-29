@@ -1,0 +1,88 @@
+package dispatch
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"testing"
+	"time"
+)
+
+// testChildVariable makes this test binary one of the children a test here starts, in the role it names, so the
+// tests start no program but their own: a build tool and the compiler it starts (build_group_unix_test.go), and a
+// tool that ends with a given exit code.
+const testChildVariable = "COHERE_DISPATCH_TEST_CHILD"
+
+// compilerLifetime bounds a stand-in compiler. It is the only cleanup a compiler that outlived its signal gets, since a
+// test signals no process it did not start itself, and it is far longer than a test waits for one to end.
+const compilerLifetime = 45 * time.Second
+
+// TestMain runs the tests, or, started with testChildVariable set, the child that role names.
+func TestMain(suite *testing.M) {
+	role := os.Getenv(testChildVariable)
+	if role == "" {
+		os.Exit(suite.Run())
+	}
+	os.Exit(runTestChild(role, os.Args[1:]))
+}
+
+// runTestChild is a child's whole life, returning the code it exits with.
+//
+//   - "build-tool" starts a "compiler" in its own process group, the way `swift build` starts its compilers, hands it
+//     the descriptor it was handed as its first extra file, and waits for it.
+//   - "compiler" writes a line to that descriptor, the sign it is running, and holds it open until it ends: a signal
+//     ends it, and otherwise it ends after compilerLifetime.
+//   - "exit" ends at once with the code in its first argument.
+func runTestChild(role string, arguments []string) int {
+	switch role {
+	case "build-tool":
+		held := os.NewFile(3, "lifeline")
+		executable, executableError := os.Executable()
+		if executableError != nil {
+			fmt.Fprintln(os.Stderr, executableError)
+			return 1
+		}
+		compiler := exec.Command(executable)
+		compiler.Env = append(os.Environ(), testChildVariable+"=compiler")
+		compiler.ExtraFiles = []*os.File{held}
+		if startError := compiler.Start(); startError != nil {
+			fmt.Fprintln(os.Stderr, startError)
+			return 1
+		}
+		// The compiler holds its own copy, so it alone keeps the line open.
+		// Ignored: a descriptor this child holds no longer is closed by its exit either way.
+		held.Close()
+		if waitError := compiler.Wait(); waitError != nil {
+			return 1
+		}
+		return 0
+	case "compiler":
+		held := os.NewFile(3, "lifeline")
+		if _, writeError := held.WriteString("started\n"); writeError != nil {
+			return 1
+		}
+		time.Sleep(compilerLifetime)
+		return 0
+	case "exit":
+		code, parseError := strconv.Atoi(arguments[0])
+		if parseError != nil {
+			return 2
+		}
+		return code
+	}
+	fmt.Fprintf(os.Stderr, "%s names no child this test binary plays: %q\n", testChildVariable, role)
+	return 2
+}
+
+// testChild is this test binary, unstarted, set to play role with arguments.
+func testChild(test *testing.T, role string, arguments ...string) *exec.Cmd {
+	test.Helper()
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	command := exec.Command(executable, arguments...)
+	command.Env = append(os.Environ(), testChildVariable+"="+role)
+	return command
+}
