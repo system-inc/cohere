@@ -106,8 +106,8 @@ func processGroupPart(test *testing.T, role string) *exec.Cmd {
 	return command
 }
 
-// startSleeperAndWait is the starter's part: it starts the sleeper, which stays in the starter's process group, hands it
-// the lifeline it was handed as its first extra file, closes its own copy, and waits for it.
+// startSleeperAndWait is the starter's part: it starts the sleeper, which stays in the starter's process group, hands
+// it the lifeline it was handed as its first extra file, closes its own copy, and waits for it.
 func startSleeperAndWait(test *testing.T) {
 	held := os.NewFile(3, "lifeline")
 	sleeper := processGroupPart(test, processGroupSleeper)
