@@ -69,6 +69,41 @@ func classTokensOf(value string, start int) []classToken {
 	return tokens
 }
 
+// literalClassTokens is a literal's classes at their own source ranges, one token for each class
+// SplitClasses reads from it, in the same order, so a rule's class index is a token index.
+//
+// False when there is no such token for every class: the literal's source is not its decoded value
+// (classTokensIn says why), or the two splits disagree. They can, because SplitClasses splits on
+// JavaScript's whitespace and drops a fragment holding `${`, where the tokens split on isSpace. A
+// caller that gets false reports at the literal, as every rule here did before tokens existed.
+func literalClassTokens(sourceText string, literal ClassLiteral, classes []string) ([]classToken, bool) {
+	tokens, tokenized := classTokensIn(sourceText, literal.Range, literal.Text)
+	if !tokenized {
+		return nil, false
+	}
+	classTokens := classesOf(tokens)
+	if len(classTokens) != len(classes) {
+		return nil, false
+	}
+	for index, token := range classTokens {
+		if token.Text != classes[index] {
+			return nil, false
+		}
+	}
+	return classTokens, true
+}
+
+// classFindingRange is where a finding about a literal's class sits: on the class itself, as upstream's
+// lintClasses reports each class at its own range, and on the whole literal when the literal has no
+// tokens to place it by. classTokens is literalClassTokens's answer, nil when it said false. An index
+// that names no class, such as a search's -1, falls back to the literal too.
+func classFindingRange(literal ClassLiteral, classTokens []classToken, index int) core.TextRange {
+	if index >= 0 && index < len(classTokens) {
+		return classTokens[index].Range
+	}
+	return literal.Range
+}
+
 // classesOf is the class tokens alone, in source order.
 func classesOf(tokens []classToken) []classToken {
 	classes := make([]classToken, 0, len(tokens)/2+1)
