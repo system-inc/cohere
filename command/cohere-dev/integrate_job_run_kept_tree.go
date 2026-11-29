@@ -3,8 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,6 +42,9 @@ const (
 	keptTreeName  = "cohere-dev-kept-tree"
 	keptTreeAside = "kept-tree"
 )
+
+// keptTreeDiscarded is the folder under the job's scratch a discard moves what it can't remove into (discardTree).
+const keptTreeDiscarded = "discarded"
 
 // keptTreeDoubtsSaid is how many paths a doubt of a kept tree names before it counts the rest.
 const keptTreeDoubtsSaid = 5
@@ -108,10 +111,15 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 	aside := job.keptTreeAsidePath()
 	// A job killed while its tests held the tree left it read-only, though such a job keeps nothing, and a tree left
 	// where it was laid is the one a scratch that outlives the job holds.
-	if giveBackError := times.timed("give back", func() error {
-		return giveTreeBack(aside)
-	}); giveBackError != nil {
-		return "", giveBackError.Error()
+	links := []string{}
+	if walkError := times.timed("give back", func() (walkError error) {
+		links, walkError = giveBackFindingLinks(aside)
+		return walkError
+	}); walkError != nil {
+		return "", fmt.Sprintf("its walk failed: %v", walkError)
+	}
+	if doubt := job.linksWhereTracked(links, pin); doubt != "" {
+		return "", doubt
 	}
 	checkouts := []keptCheckout{{label: "", repository: job.repository, aside: aside, place: job.tree,
 		commit: job.merge, passed: []string{"TypeScript"}}}
@@ -274,19 +282,15 @@ func settleWorkingFiles(times *layTimes, checkout keptCheckout) string {
 	}{
 		{"index", []string{"read-tree", checkout.commit}},
 		// The fresh index's entries hold no stat, so the refresh hashes every file's bytes against its blob, and a
-		// file whose bytes differ is left with none. Its exit of 1 for such a file is what the checkout then writes.
+		// file whose bytes differ, or that can't be read, is left with none, for the checkout to write. Quiet, it
+		// exits 0 for those, so any other exit is a hash that couldn't finish.
 		{"hash", []string{"update-index", "-q", "--refresh"}},
 		{"checkout", []string{"checkout", "--quiet", "--detach", "--force", checkout.commit}},
 		// Twice forced, so an untracked repository a test made inside the tree goes too.
 		{"clean", cleaned},
 	} {
 		if partError := times.timed(checkout.label+part.name, func() error {
-			output, gitError := gitCombined(checkout.place, part.arguments...)
-			var exited *exec.ExitError
-			if part.name == "hash" && errors.As(gitError, &exited) && exited.ExitCode() == 1 {
-				return nil
-			}
-			if gitError != nil {
+			if output, gitError := gitCombined(checkout.place, part.arguments...); gitError != nil {
 				return fmt.Errorf("%w: %s", gitError, output)
 			}
 			return nil
@@ -333,18 +337,113 @@ func firstOf(lines []string, count int) []string {
 
 // discardTree removes the tree at job.tree, the working files aside and any kept between jobs, and prunes what the
 // job's mirrors keep of the checkouts removed, so the lay lays the tree afresh where nothing of an earlier one stands.
+// A place holding a path that can't be removed, one a test made immutable among them, is renamed whole under the
+// scratch's keptTreeDiscarded instead, said, where the runner's wipe at the job's end takes it, so it never stands in
+// the way of the fresh lay and is never kept.
 func (job *integrateJobRun) discardTree() error {
 	places := []string{job.tree, job.keptTreeAsidePath()}
 	if kept := job.keptTreeDirectory(); kept != "" {
 		places = append(places, kept)
 	}
 	for _, place := range places {
-		if removeError := removeTree(place); removeError != nil {
-			return removeError
+		removeError := removeTree(place)
+		if removeError == nil {
+			continue
 		}
+		discarded := filepath.Join(job.scratch, keptTreeDiscarded, fmt.Sprintf("%s-%d", filepath.Base(place),
+			time.Now().UnixNano()))
+		if moveError := errors.Join(os.MkdirAll(filepath.Dir(discarded), 0o755),
+			os.Rename(place, discarded)); moveError != nil {
+			return fmt.Errorf("%s couldn't be removed (%w), nor moved out of the lay's way: %w", place, removeError,
+				moveError)
+		}
+		job.say("lay afresh: %s couldn't be removed (%v), so it is moved whole to %s, for the runner's wipe", place,
+			removeError, discarded)
 	}
 	job.pruneMirrors()
 	return nil
+}
+
+// giveBackFindingLinks gives every directory under aside its owner's write back, as giveTreeBack does, and returns
+// every symbolic link beneath it, named from aside, passing over any `.git`, which no move takes. It follows no link.
+func giveBackFindingLinks(aside string) ([]string, error) {
+	links := []string{}
+	walkError := filepath.WalkDir(aside, func(place string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil {
+			return pathError
+		}
+		if entry.Name() == ".git" && place != aside {
+			return skipped(entry)
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			relative, relativeError := filepath.Rel(aside, place)
+			if relativeError != nil {
+				return relativeError
+			}
+			links = append(links, filepath.ToSlash(relative))
+			return nil
+		}
+		if !entry.IsDir() {
+			return nil
+		}
+		information, informationError := entry.Info()
+		if informationError != nil {
+			return informationError
+		}
+		if mode := information.Mode().Perm(); mode&0o200 == 0 {
+			return os.Chmod(place, mode|0o200)
+		}
+		return nil
+	})
+	return links, walkError
+}
+
+// linksWhereTracked is the doubt the tree is laid afresh for when a symbolic link among links stands at a path the
+// merge, or TypeScript's pin beneath it, holds as a file, a directory or a submodule, which a test could only have put
+// there in its place; or nothing. A link the merge tracks as a link is its own, and one at a path it doesn't track is
+// untracked, which the clean removes as a link, never following it.
+func (job *integrateJobRun) linksWhereTracked(links []string, pin string) string {
+	if len(links) == 0 {
+		return ""
+	}
+	// kinds is what the merge holds at each path it tracks but its links: a file, a directory or a submodule.
+	kinds := map[string]string{}
+	listings := [][3]string{{job.repository, job.merge, ""}}
+	if pin != "" {
+		listings = append(listings, [3]string{filepath.Join(job.mirrors, "TypeScript.git"), pin, "TypeScript/"})
+	}
+	for _, listing := range listings {
+		entries, listError := gitOutput(listing[0], "ls-tree", "-r", "-t", "-z", "--full-tree", listing[1])
+		if listError != nil {
+			return fmt.Sprintf("its links couldn't be read against the merge: %v", listError)
+		}
+		for _, entry := range strings.Split(entries, "\x00") {
+			header, path, found := strings.Cut(entry, "\t")
+			fields := strings.Fields(header)
+			if !found || len(fields) != 3 || fields[0] == "120000" {
+				continue
+			}
+			kind := "file"
+			switch fields[0] {
+			case "040000":
+				kind = "directory"
+			case "160000":
+				kind = "submodule"
+			}
+			kinds[listing[2]+path] = kind
+		}
+	}
+	standing := []string{}
+	for _, link := range links {
+		if kind := kinds[link]; kind != "" {
+			standing = append(standing, link+" where the merge has a "+kind)
+		}
+	}
+	if len(standing) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d symbolic link(s) stand where the merge tracks no link: %s", len(standing),
+		strings.Join(firstOf(standing, keptTreeDoubtsSaid), ", "))
 }
 
 // removeTree removes tree and everything beneath it, given its owner's write back first, since a job killed while its

@@ -33,7 +33,7 @@ func newKeptTreeFixture(test *testing.T) *keptTreeFixture {
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	worktree := fixture.worktree("a")
 	for path, contents := range map[string]string{
-		".gitignore":          "*.log\n",
+		".gitignore":          "*.log\n.cache/\n*.local.json\n",
 		"alpha/unchanged.txt": "unchanged\n",
 		"alpha/changed.txt":   "one\n",
 		"alpha/removed.txt":   "removed\n",
@@ -279,7 +279,10 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	if _, statError := os.Lstat(filepath.Join(tree, ".git")); !errors.Is(statError, fs.ErrNotExist) {
 		test.Fatalf("the first job kept its tree's .git: %v", statError)
 	}
-	leftovers := []string{"leftover.txt", "alpha/scratch.log", "alpha/made/deep.txt", "TypeScript/leftover.txt"}
+	// Ignored ones among them, as the tree's .gitignore reads: a script in .cache and a config beside the tracked
+	// files, which a clean without -x would leave (Loom's condition 3 on #qwm3wc2).
+	leftovers := []string{"leftover.txt", "alpha/scratch.log", "alpha/made/deep.txt", "TypeScript/leftover.txt",
+		".cache/run.sh", "alpha/settings.local.json"}
 	for _, path := range leftovers {
 		writeFixtureFile(test, filepath.Join(tree, path), "left by the last job\n")
 	}
@@ -314,6 +317,65 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 		!information.ModTime().Equal(want) {
 		test.Errorf("changed.txt doesn't carry its new blob's stamp %v: %v", want, statError)
 	}
+}
+
+// A symbolic link standing in the kept files where the merge has a file or a directory, which only something the last
+// job ran could have put there, has the lay doubt the kept files and lay the tree afresh, saying so (Loom's condition
+// 4 on #qwm3wc2), never following the link: what it points to outside the tree is left as it was, and the tree the
+// job judges is the merge's.
+func TestAKeptTreesLinkWhereAFileStoodIsLaidAfresh(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name string
+		path string
+	}{
+		{"a file", "alpha/unchanged.txt"},
+		{"a directory", "alpha"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newKeptTreeFixture(test)
+			fixture.keptJob(fixture.merged(), nil)
+			outside := filepath.Join(test.TempDir(), "outside")
+			kept := filepath.Join(fixture.keptTree(), filepath.FromSlash(row.path))
+			if renameError := os.Rename(kept, outside); renameError != nil {
+				test.Fatal(renameError)
+			}
+			if linkError := os.Symlink(outside, kept); linkError != nil {
+				test.Fatal(linkError)
+			}
+			before := listingOf(test, outside)
+			next := fixture.nextMerge()
+			ran := fixture.keptJob(next, nil)
+			want := integrateJobMarker + "lay afresh: 1 symbolic link(s) stand where the merge tracks no link: " +
+				row.path + " where the merge has a "
+			if !strings.Contains(ran.errors, want) {
+				test.Errorf("the job didn't lay its tree afresh saying %q:\n%s", want, ran.errors)
+			}
+			if after := listingOf(test, outside); after != before {
+				test.Errorf("what the link pointed to outside the tree changed:\n%s\nthen\n%s", before, after)
+			}
+			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+		})
+	}
+}
+
+// listingOf is every path under root with its bytes, one a line, so two readings compare whole.
+func listingOf(test *testing.T, root string) string {
+	test.Helper()
+	var listing strings.Builder
+	walkError := filepath.WalkDir(root, func(place string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil || entry.IsDir() {
+			return pathError
+		}
+		contents, readError := os.ReadFile(place)
+		listing.WriteString(place + " " + string(contents) + "\n")
+		return readError
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	return listing.String()
 }
 
 // keptGitPlanted makes the kept working files a repository's checkout with a .git of their own, as a test of the last
