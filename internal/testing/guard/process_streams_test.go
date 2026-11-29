@@ -24,21 +24,22 @@ var processStreams = map[string][]string{
 	"syscall": {"Setenv", "Unsetenv", "Clearenv", "Exec", "ForkExec", "StartProcess"},
 }
 
-// processReads are the reads of the process a run shares with every other run in it, by the import path that
-// declares them: the environment and the answers taken from it, the user's cache and home directories and the
-// temporary directory; the working directory; and exec.LookPath, which searches the process's PATH.
+// processReads are the reads of the process a run must take from its request instead (cohereRequest), by the import
+// path that declares them: the environment and the answers taken from it, the user's cache and home directories and
+// the temporary directory; the command line; the working directory, and filepath.Abs, which resolves against it; the
+// executable; and exec.LookPath, which searches the process's PATH.
 var processReads = map[string][]string{
-	"os":      {"Getenv", "LookupEnv", "Environ", "ExpandEnv", "UserCacheDir", "UserHomeDir", "TempDir", "Getwd"},
-	"syscall": {"Getenv", "Environ"},
-	"os/exec": {"LookPath"},
+	"os": {
+		"Getenv", "LookupEnv", "Environ", "ExpandEnv", "UserCacheDir", "UserHomeDir", "TempDir", "Args", "Getwd",
+		"Executable",
+	},
+	"path/filepath": {"Abs"},
+	"syscall":       {"Getenv", "Environ"},
+	"os/exec":       {"LookPath"},
 }
 
 // childStarters are the functions of os/exec that make a child, which a run must place (placeChild).
 var childStarters = []string{"Command", "CommandContext"}
-
-// fiveA is why each of command/cohere's own reads in processReadsLeft is still the process's: every one is in
-// cohere's own run, and landing 5a of #5e6zvke moves them onto the run's copy and its request's working directory.
-const fiveA = "command/cohere's own run; landing 5a of #5e6zvke moves it onto the run's request"
 
 // beneath is why a read in a package of ours beneath cohere's run is still the process's.
 const beneath = "another team's package beneath the run, which a later unit of #5e6zvke hands the run's own"
@@ -46,110 +47,71 @@ const beneath = "another team's package beneath the run, which a later unit of #
 // searchesThePath is why a lookup of a child by name still searches the process's PATH, not the run's.
 const searchesThePath = "searches the process's PATH; a later unit of #5e6zvke searches the run's"
 
-// memoryPolicyIsTheProcesss is why memory.go still reads the process's environment.
-const memoryPolicyIsTheProcesss = "the memory policy is the process's, decided once at initialization from the " +
-	"machine, so every run shares it"
-
 // portsAreTheChilds is why go_language/project's ListPorts still gives its child the process's environment.
 const portsAreTheChilds = "cohere-go's alone: the front door imports the package for its records, and only the " +
 	"child's early start lists ports"
+
+// finishIsTheProcesss is why streams.Finish still reads the process's command line.
+const finishIsTheProcesss = "Finish finishes the process's own pair, for cohere-dev, cohere-dispatch and main's " +
+	"cohere-go verb; a run finishes its own streams through FinishOver, under the program its request names"
+
+// dispatchsModuleLookup is why dispatch's FindModuleDirectory still reads the process.
+const dispatchsModuleLookup = "cohere-dispatch's lookup from its own process; a cohere run calls " +
+	"FindModuleDirectoryFrom with its request's executable and directory"
 
 // dispatchsFallback is why dispatch's Swift build still reads the process's environment.
 const dispatchsFallback = "cohere-dispatch's fallback when it hands no environment; a cohere run hands its own " +
 	"(Run.Environment)"
 
-// moduleFromTheRequest is why dispatch's FindModuleDirectory still reads the process's working directory.
-const moduleFromTheRequest = "landing 5a hands cohere's run FindModuleDirectoryFrom, with its request's executable " +
-	"and directory; FindModuleDirectory stays cohere-dispatch's"
-
 // processReadsLeft is each read of the process a cohere run still makes, in command/cohere outside func main or in a
-// package of ours it imports, keyed per read: `path: function: what(argument)`, with ` #2` and on for a function's
-// second read of the same argument, and why it stays. The guard fails on a read not named and on a name no read stands
-// at, so a read moved to the run's own cannot quietly move back.
+// package of ours it imports, outside initialization, keyed per read: `path: function: what(argument)`, with ` #2` and
+// on for a function's second read of the same argument, and why it stays. The guard fails on a read not named and on
+// a name no read stands at, so a read moved to the run's own cannot quietly move back.
 var processReadsLeft = map[string]string{
 	// command/cohere's own run.
-	"command/cohere/combined_footer.go: handSummaryToRoot: os.Getenv(projectSummaryVariable)": fiveA,
-
-	"command/cohere/early_format.go: startEarlyFormat: os.Getenv(\"COHERE_TEST_LATE_EARLY_FORMAT\")": fiveA,
-
-	"command/cohere/format.go: configuredFormatter: os.Getwd()": fiveA,
-
-	"command/cohere/go_language.go: runGoProject: os.Getenv(\"COHERE_TEST_WRITE_AFTER_GO_CHILD\")": fiveA,
-
-	"command/cohere/go_language.go: runGoProject: os.Getenv(\"COHERE_TEST_WRITE_AFTER_GO_CHILD_TEXT\")": fiveA,
-
-	"command/cohere/go_language.go: runGoProject: os.Getenv(goChildVariable)": fiveA,
-
 	"command/cohere/go_run_cache.go: beginGoRunCache: exec.LookPath as a value": searchesThePath,
-
-	"command/cohere/human_output.go: styleFor: os.LookupEnv(\"NO_COLOR\")": fiveA,
-
-	"command/cohere/json_output.go: writeFailedRunSummary: os.Getenv(projectLabelVariable)": fiveA,
-
-	"command/cohere/main.go: run: os.Getenv(\"COHERE_TEST_CREATE_AFTER_DISCOVERY\")": fiveA,
-
-	"command/cohere/main.go: run: os.Getenv(\"COHERE_TEST_FOREIGN_CHECKERS\")": fiveA,
-
-	"command/cohere/main.go: run: os.Getenv(projectKindVariable)": fiveA,
-
-	"command/cohere/main.go: run: os.Getwd()": fiveA,
-
-	"command/cohere/main.go: run: os.LookupEnv(\"COHERE_TEST_CREATE_AFTER_DISCOVERY_TEXT\")": fiveA,
-
-	"command/cohere/memory.go: package level: os.LookupEnv as a value": memoryPolicyIsTheProcesss,
-
-	"command/cohere/open.go: finishOpen: os.Getenv(openReportVariable)": fiveA,
 
 	"command/cohere/open.go: launchEditor: exec.LookPath(\"code\")": searchesThePath,
 
-	"command/cohere/output_mode.go: writeRunEnd: os.Getenv(projectLabelVariable)": fiveA,
-
-	"command/cohere/projects.go: lintsLocatedProject: os.Getenv(projectKindVariable)": fiveA,
-
-	"command/cohere/projects.go: namedDirectoryHoldsSeveral: os.Getenv(projectKindVariable)": fiveA,
-
-	"command/cohere/projects.go: runProjects: os.Getenv(runDepthVariable)": fiveA,
-
-	"command/cohere/rename.go: absolutePath: os.Getwd()": fiveA,
-
-	"command/cohere/run_cache.go: beginRunCacheSession: os.Getenv(projectKindVariable)": fiveA,
-
-	"command/cohere/run_cache.go: beginRunCacheSession: os.Getenv(projectLabelVariable)": fiveA,
-
-	"command/cohere/run_cache.go: runCacheEligible: os.Getenv(projectKindVariable)": fiveA,
-
-	"command/cohere/run_cache.go: startRunCacheClock: os.Getenv(\"COHERE_TEST_NO_CLOCK_STAMP\")": fiveA,
-
-	"command/cohere/scope.go: namedPathsScope: os.Getwd()": fiveA,
-
-	"command/cohere/swift_binary.go: resolveSwiftBinary: os.Getenv(dispatch.SwiftBinaryOverrideVariable)": fiveA,
-
-	"command/cohere/swift_binary.go: runSwiftProject: os.Getenv(\"COHERE_TEST_WRITE_AFTER_SWIFT_CHILD\")": fiveA,
-
-	"command/cohere/swift_binary.go: runSwiftProject: os.Getenv(\"COHERE_TEST_WRITE_AFTER_SWIFT_CHILD_TEXT\")": fiveA,
-
-	"command/cohere/swift_binary.go: runSwiftProject: os.Getenv(dispatch.SwiftBinaryOverrideVariable)": fiveA,
-
 	"command/cohere/swift_run_cache.go: beginSwiftRunCache: exec.LookPath as a value": searchesThePath,
-
-	"command/cohere/swift_run_cache.go: beginSwiftRunCache: os.Getenv(dispatch.SwiftBinaryOverrideVariable)": fiveA,
 
 	"command/cohere/swift_run_cache.go: declareSwiftRunCacheInputs: exec.LookPath(\"swift\")": searchesThePath,
 
 	"command/cohere/swift_toolchain.go: readSwiftVersionOutput: exec.Command(\"xcrun\")'s PATH lookup": searchesThePath,
 
-	"command/cohere/swift_toolchain.go: resolvedSwiftBinary: os.Getenv(dispatch.SwiftBinaryOverrideVariable)": fiveA,
-
-	"command/cohere/type_check.go: startTypeCheck: os.Getenv(\"COHERE_TEST_HOLD_EARLY_CHECK\")": fiveA,
-
 	// The packages beneath it.
+	"internal/command_line/streams/streams.go: Finish: os.Args": finishIsTheProcesss,
+
+	"internal/edit/write_root/write_root.go: New: filepath.Abs(root)": beneath,
+
+	"internal/format/format_options/resolver.go: Resolve: filepath.Abs(directory)": beneath,
+
+	"internal/gitignore/gitignore.go: New: filepath.Abs(repositoryRoot)": beneath,
+
 	"internal/go_language/project/port.go: ListPorts: os.Environ()": portsAreTheChilds,
+
+	"internal/go_language/project/workspace.go: ReadWorkspace: filepath.Abs(root)": beneath,
+
+	"internal/lint/configuration/house.go: LoadHouse: filepath.Abs(filepath.Dir(path))": beneath,
+
+	"internal/lint/configuration/load.go: LoadFor: filepath.Abs(filepath.Dir(path))": beneath,
+
+	"internal/lint/configuration/load.go: readConfigLayers: filepath.Abs(path)": beneath,
+
+	"internal/lint/rules/tailwind/collapse/stylesheet_collector.go: LoadDesignSystem: " +
+		"filepath.Abs(options.EntryPoint)": beneath,
+
+	"internal/lint/rules/tailwind/collapse/stylesheet_collector.go: loadFile: filepath.Abs(path)": beneath,
+
+	"internal/lint/rules/tailwind/collapse/theme_loader.go: loadFile: filepath.Abs(path)": beneath,
 
 	"internal/release/dispatch/committed.go: goBuildSnapshot: os.Environ()": beneath,
 
 	"internal/release/dispatch/formatter.go: FormatterInputs: os.Environ()": beneath,
 
-	"internal/release/dispatch/module.go: FindModuleDirectory: os.Getwd()": moduleFromTheRequest,
+	"internal/release/dispatch/module.go: FindModuleDirectory: os.Executable()": dispatchsModuleLookup,
+
+	"internal/release/dispatch/module.go: FindModuleDirectory: os.Getwd()": dispatchsModuleLookup,
 
 	"internal/release/dispatch/prebuilt.go: HasToolchain: exec.LookPath(\"go\")": searchesThePath,
 
@@ -163,9 +125,17 @@ var processReadsLeft = map[string]string{
 
 	"internal/release/packaging/build.go: GoBuildCommand: os.Environ()": beneath,
 
+	"internal/release/packaging/build.go: checkedOutCompilerCommit: filepath.Abs(submoduleDirectory)": beneath,
+
+	"internal/release/packaging/build.go: swiftScratchDirectory: filepath.Abs(options.OutputDirectory)": beneath,
+
+	"internal/release/packaging/build.go: swiftScratchDirectory: filepath.Abs(scratch)": beneath,
+
 	"internal/release/packaging/build.go: swiftScratchDirectory: os.UserCacheDir()": beneath,
 
 	"internal/release/packaging/resolve.go: Resolve: os.Getenv(BinaryOverrideVariable)": beneath,
+
+	"internal/release/packaging/resolve.go: resolveOverride: filepath.Abs(path)": beneath,
 
 	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ()": beneath,
 
@@ -219,11 +189,14 @@ func TestCoheresRunUsesNoProcessStream(test *testing.T) {
 	}
 }
 
-// A run reads the process only where named (#5e6zvke). This reads command/cohere and every package of ours it imports,
-// as TestOnlyCoheresMainExitsTheProcess does, stopping at the child's root, and names each read processReads lists
-// outside command/cohere's func main, keyed per read, and each child command/cohere starts by a bare name, which
-// exec.Command looks up in the process's PATH. Each must be one processReadsLeft names with why it stays, and each name
-// must still stand.
+// A run reads the process only through its request (#5e6zvke): main hands runRequest the command line, environment,
+// working directory and executable, and everything beneath reads the run's own (invocation.arguments,
+// invocation.environmentValue, invocation.workingDirectory with absoluteFrom, invocation.cohereExecutable), so two
+// runs in one process, each with a request of its own, read nothing of each other's. This reads command/cohere and
+// every package of ours it imports, as TestOnlyCoheresMainExitsTheProcess does, stopping at the child's root, and names
+// each read processReads lists outside command/cohere's func main and any package's initialization, keyed per read,
+// and each child command/cohere starts by a bare name, which exec.Command looks up in the process's PATH. Each must be
+// one processReadsLeft names with why it stays, and each name must still stand.
 func TestTheRunReadsTheProcessOnlyWhereNamed(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
@@ -344,8 +317,9 @@ var _ = os.Stdout
 	}
 }
 
-// The read guard keys each read by what it reads, follows the run into the packages it imports, and leaves main's own
-// and what only the child's root reaches.
+// The read guard keys each read by what it reads, follows the run into the packages it imports, names a function
+// literal an initializer keeps for later, and leaves main's own, initialization's, and what only the child's root
+// reaches.
 func TestTheReadGuardKeysEachReadAndFollowsTheRun(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -354,12 +328,17 @@ func TestTheReadGuardKeysEachReadAndFollowsTheRun(test *testing.T) {
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 
 	"github.com/system-inc/cohere/internal/child"
 	"github.com/system-inc/cohere/internal/helper"
 )
 
 const nameVariable = "NAME"
+
+var policy = func() string { value, _ := os.LookupEnv("GOGC"); return value }()
+
+func init() { _ = os.Getenv("AT_INITIALIZATION") }
 
 func main() {
 	helper.Run(os.Getenv("MAIN"))
@@ -373,6 +352,8 @@ func run() {
 	_ = os.LookupEnv
 	_ = exec.Command("xcrun", "--find", "swift") // want, a PATH lookup
 	_ = exec.Command("/usr/bin/true")
+	_ = os.Args // want
+	_, _ = filepath.Abs("relative") // want
 }
 `)
 	writeFixture(test, root, "internal/helper/helper.go", `package helper
@@ -380,7 +361,10 @@ func run() {
 import (
 	environment "os"
 	"os/exec"
+	"sync"
 )
+
+var later = sync.OnceValue(func() string { return environment.Getenv("LATER") }) // want
 
 func Run(string) { _, _ = environment.Getwd(); _, _ = exec.LookPath("code") } // want, twice
 `)
@@ -396,12 +380,15 @@ func Main() { _ = os.Getenv("THE_CHILD'S") }
 	}
 	want := []string{
 		"command/tool/main.go: run: exec.Command(\"xcrun\")'s PATH lookup",
+		"command/tool/main.go: run: filepath.Abs(\"relative\")",
+		"command/tool/main.go: run: os.Args",
 		"command/tool/main.go: run: os.Getenv(\"OTHER\")",
 		"command/tool/main.go: run: os.Getenv(nameVariable)",
 		"command/tool/main.go: run: os.Getenv(nameVariable) #2",
 		"command/tool/main.go: run: os.LookupEnv as a value",
 		"internal/helper/helper.go: Run: exec.LookPath(\"code\")",
 		"internal/helper/helper.go: Run: os.Getwd()",
+		"internal/helper/helper.go: package level: os.Getenv(\"LATER\")",
 	}
 	if strings.Join(reads, "\n") != strings.Join(want, "\n") || packages != 2 {
 		test.Errorf("read %d packages and found\n  %s\nwant 2 packages and\n  %s", packages,
@@ -548,16 +535,39 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 		if isFunction {
 			where = function.Name.Name
 		}
-		// The selectors a call is made through, so a read handed on as a value is told from one called.
+		// Initialization, func init and the package-level initializers, is the process's before any run starts, so
+		// its reads are not named, but a function literal an initializer holds and does not call there runs later.
+		atInitialization := !isFunction || (function.Recv == nil && function.Name.Name == "init")
+		// The selectors a call is made through, so a read handed on as a value is told from one called, and the
+		// function literals called where they stand.
 		called := map[*ast.SelectorExpr]*ast.CallExpr{}
+		calledLiterals := map[*ast.FuncLit]bool{}
 		ast.Inspect(declaration, func(node ast.Node) bool {
 			if call, isCall := node.(*ast.CallExpr); isCall {
 				if selector, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr); isSelector {
 					called[selector] = call
 				}
+				if literal, isLiteral := ast.Unparen(call.Fun).(*ast.FuncLit); isLiteral {
+					calledLiterals[literal] = true
+				}
 			}
 			return true
 		})
+		// laterLiterals are the function literals an initializer keeps for later, whose reads are named.
+		laterLiterals := map[ast.Node]bool{}
+		if atInitialization {
+			ast.Inspect(declaration, func(node ast.Node) bool {
+				if literal, isLiteral := node.(*ast.FuncLit); isLiteral && !calledLiterals[literal] {
+					ast.Inspect(literal.Body, func(inner ast.Node) bool {
+						if inner != nil {
+							laterLiterals[inner] = true
+						}
+						return true
+					})
+				}
+				return true
+			})
+		}
 		seen := map[string]int{}
 		read := func(what string) {
 			seen[what]++
@@ -577,8 +587,12 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 				return true
 			}
 			what := filepath.Base(importPath) + "." + name
+			isRead := slices.Contains(processReads[importPath], name)
 			switch {
-			case slices.Contains(processReads[importPath], name) && !inMain:
+			case isRead && atInitialization && !laterLiterals[selector]:
+			case isRead && !inMain && name == "Args":
+				read(what)
+			case isRead && !inMain:
 				if call, isCall := called[selector]; isCall {
 					argument := ""
 					if len(call.Args) > 0 {

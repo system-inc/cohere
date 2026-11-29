@@ -31,10 +31,9 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*con
 	if ownSettingsOfError != nil {
 		return nil, ownSettingsOfError
 	}
-	settingsDirectory, absolutePathError := filepath.Abs(filepath.Dir(location.LintConfigFileName))
-	if absolutePathError != nil {
-		return nil, absolutePathError
-	}
+	// Against the run's working directory, never the process's: the settings file is absolute once the project is
+	// located, and a relative one resolves where the run was asked to stand.
+	settingsDirectory := absoluteFrom(location.WorkingDirectory, filepath.Dir(location.LintConfigFileName))
 	detection := house_sets.Detect(
 		graph.ProjectFiles(),
 		location.Root,

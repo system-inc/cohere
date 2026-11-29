@@ -122,7 +122,9 @@ func runCacheEligible(invocation *cohereInvocation) bool {
 	if invocation.cacheOff {
 		return false
 	}
-	return runCacheAdmits(runCacheArguments(os.Args[1:], os.Getenv(projectKindVariable) != ""))
+	return runCacheAdmits(
+		runCacheArguments(invocation.commandArguments(), invocation.environmentValue(projectKindVariable) != ""),
+	)
 }
 
 // runCacheArguments is the part of a command line the run cache judges. For one of discovery's children (child, its
@@ -231,8 +233,13 @@ func beginRunCacheSession(
 ) (*runCacheSession, runCacheReplay) {
 	// The label a project of several is run under, which its summary carries and so a replay prints: the same project
 	// run from another root is another label, and must not replay this one's. Empty for a run that is no child.
-	labeled := append(slices.Clone(facts), "label="+os.Getenv(projectLabelVariable))
-	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOf(os.Args[1:], anchor.Resolved(), labeled...)
+	labeled := append(slices.Clone(facts), "label="+invocation.environmentValue(projectLabelVariable))
+	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOf(
+		invocation.executable,
+		invocation.commandArguments(),
+		anchor.Resolved(),
+		labeled...,
+	)
 	if runCacheKeyPartsOfError != nil {
 		return nil, runCacheReplay{}
 	}
@@ -252,8 +259,8 @@ func beginRunCacheSession(
 	// A child of discovery's is named by the child too. A Go workspace and the format project at one root are
 	// given the same arguments, and they share this directory's table, so one name would hold whichever
 	// recorded last and each would miss the other's run every time.
-	invocationArguments := os.Args[1:]
-	if kind := os.Getenv(projectKindVariable); kind != "" {
+	invocationArguments := invocation.commandArguments()
+	if kind := invocation.environmentValue(projectKindVariable); kind != "" {
 		invocationArguments = append(slices.Clone(invocationArguments), projectKindVariable+"="+kind)
 	}
 	tableInvocation := program.CacheTableInvocation(invocationArguments)
@@ -369,7 +376,7 @@ func startRunCacheClock(
 	directory := cache_directory.Of(location.Root)
 	// A test instrument: a directory no stamp can be taken in, as a cache directory that can't be written is.
 	// See TestARunWhoseClockIsNoStampIsNeverRecorded.
-	if os.Getenv("COHERE_TEST_NO_CLOCK_STAMP") != "" {
+	if invocation.environmentValue("COHERE_TEST_NO_CLOCK_STAMP") != "" {
 		directory = filepath.Join(directory, "no-clock-stamp-here")
 	}
 	stamp, filesystemClockError := filesystemClock(directory)
@@ -1094,7 +1101,7 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	if session == nil || graph == nil {
 		return
 	}
-	parts, findingsCacheKeyError := findingsCacheKey(graph, location)
+	parts, findingsCacheKeyError := findingsCacheKey(invocation.executable, graph, location)
 	if findingsCacheKeyError != nil {
 		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded.
 		return
@@ -1124,7 +1131,11 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	if graph.Readiness != nil {
 		session.findings.MeasureReadiness()
 	}
-	if typesKey, typesCacheKeyError := typesCacheKey(graph, location); typesCacheKeyError == nil {
+	if typesKey, typesCacheKeyError := typesCacheKey(
+		invocation.executable,
+		graph,
+		location,
+	); typesCacheKeyError == nil {
 		session.types = program.NewTypeDiagnosticsReuse(session.table.Types, typesKey)
 	}
 }
@@ -1177,7 +1188,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 	if invocation.cacheOff || invocation.runCache != nil || graph == nil {
 		return
 	}
-	typesKey, typesCacheKeyError := typesCacheKey(graph, location)
+	typesKey, typesCacheKeyError := typesCacheKey(invocation.executable, graph, location)
 	if typesCacheKeyError != nil {
 		return
 	}
@@ -1225,7 +1236,11 @@ func anyRuleKeyedOnShapes(rules []rule.Entry) bool {
 //
 // The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the
 // parse. Rule options come from the lint config and the root, both already here.
-func findingsCacheKey(graph *program.Graph, location projectLocation) (program.RunCacheKeyParts, error) {
+func findingsCacheKey(
+	executable string,
+	graph *program.Graph,
+	location projectLocation,
+) (program.RunCacheKeyParts, error) {
 	facts := []string{}
 	// Every file in the lint config's extends chain, as the tsconfig's chain is below: a base edited
 	// alone changes which rules run and with what options.
@@ -1255,18 +1270,23 @@ func findingsCacheKey(graph *program.Graph, location projectLocation) (program.R
 		names = append(names, registered.Name)
 	}
 	facts = append(facts, "rules="+strings.Join(names, "\x00"))
-	return program.RunCacheKeyPartsOf(nil, anchor.Resolved(), facts...)
+	return program.RunCacheKeyPartsOf(executable, nil, anchor.Resolved(), facts...)
 }
 
 // typesCacheKey covers what a file's semantic diagnostics depend on that no shape fingerprint sees: the
 // binary, the project root, and the compiler options, as the bytes of the tsconfig and every file it extends.
 // The lint config and the rules are left out, since the compiler reads neither.
-func typesCacheKey(graph *program.Graph, location projectLocation) ([sha256.Size]byte, error) {
+func typesCacheKey(executable string, graph *program.Graph, location projectLocation) ([sha256.Size]byte, error) {
 	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
 	if compilerOptionsFactsError != nil {
 		return [sha256.Size]byte{}, compilerOptionsFactsError
 	}
-	key, runCacheKeyError := program.RunCacheKey(nil, program.NewPathAnchor(location.Root).Resolved(), facts...)
+	key, runCacheKeyError := program.RunCacheKey(
+		executable,
+		nil,
+		program.NewPathAnchor(location.Root).Resolved(),
+		facts...,
+	)
 	if runCacheKeyError != nil {
 		return [sha256.Size]byte{}, runCacheKeyError
 	}
