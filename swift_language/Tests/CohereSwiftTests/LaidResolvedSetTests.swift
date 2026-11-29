@@ -33,13 +33,18 @@ struct LaidResolvedSetTests {
     }
 
     /*
-     A set laid as Shackler lays one: its Package.resolved, and a scratch with a checkout, a repository and a state,
-     every file and folder of the scratch without write permission, since the set is read-only.
+     A set laid as Shackler lays one: its Package.resolved, and a scratch with a checkout (holding a symbolic link, as
+     some packages do), a repository and a state, every file and folder of the scratch without write permission, since
+     the set is read-only.
      */
     static func laidSet() throws -> URL {
         let set = try folder("set")
         try write(resolved, "Package.resolved", under: set)
         try write("laid\n", "scratch/checkouts/swift-example/marker", under: set)
+        try FileManager.default.createSymbolicLink(
+            atPath: set.appendingPathComponent("scratch/checkouts/swift-example/link").path,
+            withDestinationPath: "marker",
+        )
         try write("ref: refs/heads/main\n", "scratch/repositories/swift-example-1a2b3c4d/HEAD", under: set)
         try write(#"{ "version" : 7, "laid" : true }"#, "scratch/workspace-state.json", under: set)
         let scratch = set.appendingPathComponent("scratch", isDirectory: true)
@@ -66,6 +71,52 @@ struct LaidResolvedSetTests {
 
     static func environment(naming set: URL) -> [String: String] {
         ["PATH": "/usr/bin", LaidResolvedSet.variable: set.path]
+    }
+
+    /* Every entry under `root` by its path beneath it: a file's text, a link's destination, or that it is a folder. */
+    static func tree(_ root: URL) throws -> [String: String] {
+        var entries: [String: String] = [:]
+        for relative in FileManager.default.enumerator(atPath: root.path)?.allObjects as? [String] ?? [] {
+            let path = root.appendingPathComponent(relative).path
+            switch try FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType {
+                case .typeDirectory?:
+                    entries[relative] = "folder"
+                case .typeSymbolicLink?:
+                    entries[relative] = "link to \(try FileManager.default.destinationOfSymbolicLink(atPath: path))"
+                default:
+                    entries[relative] =
+                        "file \(String(decoding: FileManager.default.contents(atPath: path) ?? Data(), as: UTF8.self))"
+            }
+        }
+        return entries
+    }
+
+    /* The sources a test's `cloning` was handed, by their last path component, in the order it was handed them. */
+    final class Clones: Sendable {
+        let sources = Mutex<[String]>([])
+
+        func record(_ source: URL) {
+            sources.withLock { $0.append(source.lastPathComponent) }
+        }
+    }
+
+    /*
+     What a refused clone may leave at its target: part of the tree, a folder holding one partial file or the start of
+     a file, read-only as the set is.
+     */
+    static func leavePartial(cloning source: URL, at target: URL) throws {
+        guard (try source.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true else {
+            try "par".write(to: target, atomically: false, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: target.path)
+            return
+        }
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+        try "par".write(to: target.appendingPathComponent("partial"), atomically: false, encoding: .utf8)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o444],
+            ofItemAtPath: target.appendingPathComponent("partial").path,
+        )
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: target.path)
     }
 
     static func describeArguments(root: URL, scratch: URL, _ laidResolvedSet: LaidResolvedSet) throws -> [String] {
@@ -213,6 +264,81 @@ struct LaidResolvedSetTests {
         )
         let entries = try FileManager.default.contentsOfDirectory(atPath: scratch.path).sorted()
         #expect(entries == ["checkouts", "laid-resolved-set.lock", "repositories", "workspace-state.json"])
+    }
+
+    /*
+     Every clone refused with `EPERM`, as Shackler's job sandbox refuses them (J-pjh3d4h), each leaving part of a tree
+     at its target: the scratch is still seeded, by copying, whole and writable, holding exactly the set's scratch and
+     nothing the refused clones left.
+     */
+    @Test func aRefusedCloneThatLeavesAPartialTargetStillSeedsTheScratch() throws {
+        let set = try Self.laidSet()
+        let clones = Clones()
+        let laidResolvedSet = LaidResolvedSet(environment: Self.environment(naming: set)) { source, target in
+            clones.record(source)
+            do {
+                try Self.leavePartial(cloning: source, at: target)
+            }
+            catch {
+                Issue.record("no partial target was left at \(target.path): \(error)")
+            }
+            return EPERM
+        }
+        let root = try Self.root(resolved: Self.resolved)
+        let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+
+        #expect(
+            try Self.describeArguments(root: root, scratch: scratch, laidResolvedSet) == [
+                "package", "--scratch-path", scratch.path, "--disable-sandbox", "--skip-update",
+                "describe", "--type", "json",
+            ]
+        )
+        #expect(clones.sources.withLock { $0 } == ["repositories", "workspace-state.json", "checkouts"])
+        var seeded = try Self.tree(scratch)
+        #expect(seeded.removeValue(forKey: "laid-resolved-set.lock") != nil)
+        #expect(seeded == (try Self.tree(set.appendingPathComponent("scratch", isDirectory: true))))
+        for (relative, entry) in seeded where !entry.hasPrefix("link to ") {
+            #expect(
+                FileManager.default.isWritableFile(atPath: scratch.appendingPathComponent(relative).path),
+                "\(relative) is not writable",
+            )
+        }
+    }
+
+    /* A clone that succeeds is what the scratch holds: each entry is cloned once, and nothing is copied over it. */
+    @Test func aCloneThatSucceedsIsUsedAndNothingIsCopied() throws {
+        let clones = Clones()
+        let set = try Self.laidSet()
+        let laidResolvedSet = LaidResolvedSet(environment: Self.environment(naming: set)) { source, target in
+            clones.record(source)
+            do {
+                if (try source.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true {
+                    try Self.write("cloned\n", "cloned", under: target)
+                }
+                else {
+                    try "cloned\n".write(to: target, atomically: false, encoding: .utf8)
+                }
+            }
+            catch {
+                Issue.record("\(target.path) could not be written as cloned: \(error)")
+            }
+            return 0
+        }
+        let root = try Self.root(resolved: Self.resolved)
+        let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+
+        _ = try Self.serverArguments(root: root, scratch: scratch, laidResolvedSet)
+        #expect(clones.sources.withLock { $0 } == ["repositories", "workspace-state.json", "checkouts"])
+        #expect(
+            try Self.tree(scratch) == [
+                "checkouts": "folder",
+                "checkouts/cloned": "file cloned\n",
+                "laid-resolved-set.lock": "file ",
+                "repositories": "folder",
+                "repositories/cloned": "file cloned\n",
+                "workspace-state.json": "file cloned\n",
+            ]
+        )
     }
 
     /*
