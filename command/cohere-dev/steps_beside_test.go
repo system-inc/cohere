@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -194,7 +195,12 @@ func gateRunWith(test *testing.T, hold func(tree string, bash *exec.Cmd), enviro
 	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
 		strings.Repeat("0", 64), "./internal/edit,./internal/go_language@AtOnce", "./...")
 	gate.Dir = tree
-	gate.Env = append(append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
+	// The runner's variables the test itself runs under, on Shackler inside an integrate job, are never the run's: the
+	// script drops them, so a test naming what it drops would name Shackler's too (J-7dqqs66). Each test names its own.
+	inherited := slices.DeleteFunc(withoutModuleCache(os.Environ()), func(variable string) bool {
+		return strings.HasPrefix(variable, "LOOM_")
+	})
+	gate.Env = append(append(own_go_cache.Environment(inherited, test.TempDir()),
 		"TMPDIR="+test.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"), environment...)
 	if hold != nil {
 		hold(tree, gate)
