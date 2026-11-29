@@ -1,0 +1,156 @@
+package typescript
+
+import "testing"
+
+// noDeprecatedSettingsDeclarations is the subject most rows below share: one deprecated member, one
+// that is not, and a function whose parameter gives a literal argument its contextual type.
+const noDeprecatedSettingsDeclarations = "" +
+	"interface SettingsInterface {\n" +
+	"  /** @deprecated Use timeoutMilliseconds instead. */\n" +
+	"  timeout?: number;\n" +
+	"  timeoutMilliseconds?: number;\n" +
+	"}\n" +
+	"declare function configure(settings: SettingsInterface): void;\n"
+
+// TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType covers upstream's Property listener,
+// `checkObjectLiteralProperty` in typescript-eslint 8.73 (#6asy9e8).
+//
+// A key in an object literal names a property of the type the literal is written to, and the tag is
+// on that type's member. The literal's own type has a property of the same name declared by the key
+// itself, untagged, so a rule that asks it is silent on every row that reports here while the control
+// read keeps reporting: that was this rule until this test, and the generic `Readonly` intersection
+// row is the shape typescript-eslint's own RuleCreator takes, `defaultOptions` beside `create`.
+//
+// Every expectation, place included, is what typescript-eslint 8.73.0 printed through ESLint 10.15
+// for the same text under the harness's compiler options.
+func TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType(test *testing.T) {
+	test.Parallel()
+
+	timeoutFinding := func(line int, column int) noDeprecatedFinding {
+		return noDeprecatedFinding{
+			messageId: "deprecatedWithReason",
+			name:      "timeout",
+			reason:    "Use timeoutMilliseconds instead.",
+			line:      line,
+			column:    column,
+		}
+	}
+
+	cases := []noDeprecatedCase{
+		{
+			name:       "a key in an argument, against a plain parameter type",
+			sourceText: noDeprecatedSettingsDeclarations + "configure({ timeout: 5, timeoutMilliseconds: 5 });\n",
+			expected:   []noDeprecatedFinding{timeoutFinding(7, 13)},
+		},
+		{
+			name: "a key in an argument, against a generic Readonly intersection",
+			sourceText: "" +
+				"interface BuilderInterface<Value> {\n" +
+				"  build: (value: Value) => Value;\n" +
+				"  /** @deprecated Use meta.defaults instead. */\n" +
+				"  defaults?: Readonly<Value>;\n" +
+				"}\n" +
+				"declare function makeBuilder<Value>(\n" +
+				"  options: Readonly<BuilderInterface<Value> & { label: string }>,\n" +
+				"): string;\n" +
+				"makeBuilder({\n" +
+				"  label: 'first',\n" +
+				"  defaults: [1],\n" +
+				"  build(value: number[]) {\n" +
+				"    return value;\n" +
+				"  },\n" +
+				"});\n",
+			// `label` and `build` sit beside it untagged, through the same mapped type and
+			// intersection, and stay silent.
+			expected: []noDeprecatedFinding{{
+				messageId: "deprecatedWithReason",
+				name:      "defaults",
+				reason:    "Use meta.defaults instead.",
+				line:      11,
+				column:    3,
+			}},
+		},
+		{
+			name:       "a key in a literal written to an annotated variable",
+			sourceText: noDeprecatedSettingsDeclarations + "const annotated: SettingsInterface = { timeout: 3 };\n",
+			expected:   []noDeprecatedFinding{timeoutFinding(7, 40)},
+		},
+		{
+			name: "a shorthand key, whose binding is not deprecated",
+			sourceText: noDeprecatedSettingsDeclarations +
+				"const timeout = 1;\n" +
+				"configure({ timeout });\n",
+			// Once: the key reports through the contextual type, and the binding it reads, an
+			// untagged local, does not.
+			expected: []noDeprecatedFinding{timeoutFinding(8, 13)},
+		},
+		{
+			name: "a method shorthand",
+			sourceText: "" +
+				"interface RunnerInterface {\n" +
+				"  /** @deprecated */\n" +
+				"  start(): void;\n" +
+				"  stop(): void;\n" +
+				"}\n" +
+				"const runner: RunnerInterface = { start() {}, stop() {} };\n",
+			expected: []noDeprecatedFinding{{messageId: "deprecated", name: "start", line: 6, column: 35}},
+		},
+		{
+			name: "a getter",
+			sourceText: noDeprecatedSettingsDeclarations +
+				"const reader: SettingsInterface = {\n" +
+				"  get timeout() {\n" +
+				"    return 1;\n" +
+				"  },\n" +
+				"};\n",
+			expected: []noDeprecatedFinding{timeoutFinding(8, 7)},
+		},
+		{
+			name:       "a computed key with a literal type, reported inside the brackets",
+			sourceText: noDeprecatedSettingsDeclarations + "configure({ ['timeout']: 1 });\n",
+			expected:   []noDeprecatedFinding{timeoutFinding(7, 14)},
+		},
+		{
+			name: "a key in a literal nested in another",
+			sourceText: noDeprecatedSettingsDeclarations +
+				"interface OuterInterface {\n" +
+				"  settings: SettingsInterface;\n" +
+				"}\n" +
+				"const outer: OuterInterface = { settings: { timeout: 1 } };\n",
+			expected: []noDeprecatedFinding{timeoutFinding(10, 45)},
+		},
+		{
+			name: "the control, a read of the deprecated member",
+			sourceText: noDeprecatedSettingsDeclarations +
+				"function read(settings: SettingsInterface) {\n" +
+				"  return settings.timeout;\n" +
+				"}\n",
+			expected: []noDeprecatedFinding{timeoutFinding(8, 19)},
+		},
+		{
+			name:       "a key the contextual type does not deprecate",
+			sourceText: noDeprecatedSettingsDeclarations + "configure({ timeoutMilliseconds: 5 });\n",
+			expected:   nil,
+		},
+		{
+			name:       "a deprecated name in a literal with no contextual type",
+			sourceText: noDeprecatedSettingsDeclarations + "const loose = { timeout: 1 };\n",
+			expected:   nil,
+		},
+		{
+			name: "a destructuring assignment, which is a pattern rather than a literal",
+			sourceText: noDeprecatedSettingsDeclarations +
+				"let local: number | undefined;\n" +
+				"declare const source: SettingsInterface;\n" +
+				"({ timeout: local } = source);\n",
+			expected: nil,
+		},
+		{
+			name:       "a contextual type on the allowlist",
+			sourceText: noDeprecatedSettingsDeclarations + "configure({ timeout: 5 });\n",
+			options:    `{"allow":[{"from":"file","name":"SettingsInterface"}]}`,
+			expected:   nil,
+		},
+	}
+	runNoDeprecatedCases(test, cases)
+}
