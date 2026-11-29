@@ -20,6 +20,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
@@ -54,9 +55,15 @@ var fixtures struct {
 	failure   error
 }
 
-// TestMain removes the fixtures once every test is done with them, or, when sessionChildVariable is set, runs the one
-// session it asks for in this process instead of the tests (see sessionInAnotherProcess).
+// TestMain seals git's configuration (sealed_git), then removes the fixtures once every test is done with them, or,
+// when sessionChildVariable is set, runs the one session it asks for in this process instead of the tests (see
+// sessionInAnotherProcess).
 func TestMain(tests *testing.M) {
+	// Every git this process starts, and every one its children start, reads no configuration of the machine's
+	// (sealed_git): cohere-go's `git ls-files` at a go.work's root sets no environment of its own.
+	if sealError := sealed_git.Seal(); sealError != nil {
+		panic(sealError)
+	}
 	if request := os.Getenv(sessionChildVariable); request != "" {
 		if childError := runSessionChild(request); childError != nil {
 			// Ignored: the exit code already says the session did not run, and standard error is the last place to

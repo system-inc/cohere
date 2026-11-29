@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
 
@@ -44,8 +45,13 @@ var sharedFixture = sync.OnceValues(func() (fixture, error) {
 	return buildFixture(base)
 })
 
-// TestMain removes the fixture once every test is done with it.
+// TestMain seals git's configuration (sealed_git) and removes the fixture once every test is done with it.
 func TestMain(suite *testing.M) {
+	// Every git this process starts, and every one its children start, reads no configuration of the machine's
+	// (sealed_git): cohere-go's `git ls-files` at a go.work's root sets no environment of its own.
+	if sealError := sealed_git.Seal(); sealError != nil {
+		panic(sealError)
+	}
 	code := suite.Run()
 	if fixtureBase != "" {
 		// Ignored: a leftover temporary directory fails nothing, and the exit code is the run's.
