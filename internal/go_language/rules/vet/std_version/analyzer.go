@@ -7,14 +7,15 @@
 // It is translated, not copied, from golang.org/x/tools@v0.50.0 go/analysis/passes/stdversion/stdversion.go, with
 // the judgment of internal/typesinternal/toonew.go's TooNewStdSymbols it calls, whose logic it keeps and whose
 // message it reports word for word, at the same position. The original reads x/tools' internal/stdlib manifest for
-// each symbol's version, which cohere cannot import, so the port reads its own table, symbols_generated.go, which
-// generate_symbols writes from the toolchain's `$GOROOT/api` files as x/tools' generator writes the manifest, and
-// which TestTheCommittedTableIsTheToolchainsTable keeps current. The table holds every symbol the manifest gives a
-// version after go1.0, the same 6,784 entries in the same order, and nothing else, since the pass never reports a
-// symbol of go1.0. x/tools' internal/versions helpers are the public go/version they copy. The registry runs the port
-// in the original's place, and the original stays the oracle: the parity tests beside this file run both over the
-// same packages. The two agree everywhere, so there is no differences fixture. It sits on cohere-go's syntax
-// dispatcher, hearing each file and each identifier on the walk the dispatcher makes once for every syntax rule.
+// each symbol's version, which cohere cannot import, so the port reads its own table, symbols_generated.go joining
+// the symbols_part_<n>_generated.go beside it, which tools/generate_symbols writes from the toolchain's `$GOROOT/api`
+// files as x/tools' generator writes the manifest, and which TestTheCommittedTableIsTheToolchainsTable keeps current.
+// The table holds every symbol the manifest gives a version after go1.0, the same 6,784 entries in the same order,
+// and nothing else, since the pass never reports a symbol of go1.0. x/tools' internal/versions helpers are the public
+// go/version they copy. The registry runs the port in the original's place, and the original stays the oracle: the
+// parity tests beside this file run both over the same packages. The two agree everywhere, so there is no
+// differences fixture. It sits on cohere-go's syntax dispatcher, hearing each file and each identifier on the walk
+// the dispatcher makes once for every syntax rule.
 package std_version
 
 import (
