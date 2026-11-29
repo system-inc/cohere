@@ -159,10 +159,11 @@ func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
 }
 
 // What a rerun's log names, read alone: nothing against a record with no tree, as the first job after the tree joined
-// the record has, or with no tree read this job; a directory's stat by its count of entries alone, so one entry
-// renamed moves nothing until the directory is opened; a submodule's gitlink moved, which the stat of its checkout
-// never reads; every log starting again from the package's directory, whatever a log before it chdir'd to; and past
-// readsChangedShown paths, the rest counted.
+// the record has, or with no tree read this job; a directory's stat by the names in it, as the stamp times it, so one
+// entry renamed moves it and an entry's content changed doesn't; a directory opened by its entries, a subdirectory by
+// the names in it; a submodule's gitlink moved, which the stat of its checkout never reads; every log starting again
+// from the package's directory, whatever a log before it chdir'd to; and past readsChangedShown paths, the rest
+// counted.
 func TestAReadIsNamedAsGoTestsKeyReadsIt(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -190,7 +191,14 @@ func TestAReadIsNamedAsGoTestsKeyReadsIt(test *testing.T) {
 		{"no record", nil, now, log, nil},
 		{"a record with no tree", &rerunRecord{}, now, log, nil},
 		{"no tree read this job", &rerunRecord{Tree: last}, nil, log, nil},
-		{"a stat'd directory, one entry renamed", &rerunRecord{Tree: last}, now, log, []string{"package/data.txt"}},
+		{"a stat'd directory, one entry renamed", &rerunRecord{Tree: last}, now, log,
+			[]string{"package/data.txt", "package"}},
+		{"a stat'd directory, one entry's content changed", &rerunRecord{Tree: last}, map[string]string{
+			"package": "040000 tree c", "package/data.txt": "100644 blob two", "package/renamed.go": "100644 blob same",
+			"TypeScript": "160000 commit pin-one",
+		}, []string{testLogHeader, "stat ."}, nil},
+		{"a directory opened, a subdirectory's names moved", &rerunRecord{Tree: last}, now,
+			[]string{testLogHeader, "open .."}, []string{"."}},
 		{"the same directory opened", &rerunRecord{Tree: last}, now, []string{testLogHeader, "open ."},
 			[]string{"package"}},
 	} {
@@ -203,6 +211,29 @@ func TestAReadIsNamedAsGoTestsKeyReadsIt(test *testing.T) {
 		nil, changed)
 	if want := "it reads a, b, c, d, e and 2 more, which changed since the last job"; !strings.HasSuffix(said, want) {
 		test.Errorf("seven changed paths read %q, want it to end %q", said, want)
+	}
+}
+
+// A change of the stamp's scheme between jobs is named as the cause, since every directory's time moved with it and
+// no path's object did (#jcvkzkf, J-3ftea7k); a record that names no scheme, from before the scheme was kept, claims
+// nothing, so a rerun it can't explain stays unexplained rather than blamed on a change it can't see.
+func TestAChangeOfTheStampIsNamedAsTheCause(test *testing.T) {
+	test.Parallel()
+	binaries := map[string]string{"x": "same"}
+	for _, row := range []struct {
+		name  string
+		stamp string
+		want  string
+	}{
+		{"another scheme", "every directory at one time", "the laid tree's stamp changed since the last job, from " +
+			`"every directory at one time" to "` + treeStampScheme + `"`},
+		{"the same scheme", treeStampScheme, "unexplained"},
+		{"no scheme recorded", "", "unexplained"},
+	} {
+		said := rerunCause("x", binaries, &rerunRecord{Binaries: binaries, Stamp: row.stamp}, nil, nil)
+		if !strings.Contains(said, row.want) {
+			test.Errorf("%s: the cause reads %q, want it to say %q", row.name, said, row.want)
+		}
 	}
 }
 
