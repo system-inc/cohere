@@ -2,7 +2,6 @@ package dispatch
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,12 +21,10 @@ import (
 func TestReadHeadAgreesWithGitInEveryLayout(test *testing.T) {
 	test.Parallel()
 
-	const (
-		first  = "47b0bbc5834b4d828aa7c00f1ddf189cd928d636"
-		second = "2c069cfc44b1d07d42b536b56dfd74e3129c844e"
-		third  = "ee598a435e88d6fb16e3814f403f4afced91d530"
-		side   = "d3fd25e6910dd257c8983c08ffb70ea16bef6fe1"
-	)
+	const first = "47b0bbc5834b4d828aa7c00f1ddf189cd928d636"
+	const second = "2c069cfc44b1d07d42b536b56dfd74e3129c844e"
+	const third = "ee598a435e88d6fb16e3814f403f4afced91d530"
+	const side = "d3fd25e6910dd257c8983c08ffb70ea16bef6fe1"
 	configuration := "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n" +
 		"\tlogallrefupdates = true\n\tignorecase = true\n\tprecomposeunicode = true\n"
 	packedSecond := "# pack-refs with: peeled fully-peeled sorted \n" + second + " refs/heads/main\n"
@@ -131,33 +128,26 @@ func TestReadHeadRefusesWhatIsNotACommit(test *testing.T) {
 
 // After the first run at a commit, cohere-swift's inputs are read from what that run kept, and git
 // is not asked again: the module directory here stops being a repository at all, and the answer holds.
+//
+// The first answer is the recorded git's (recorded_git_test.go): a module committing cohere-swift's three inputs,
+// recorded on 2026-11-25 with git 2.54.0 on this Mac, isolated from any configuration and with fixed dates, by
+// committing `// package` as Package.swift, `{}` as Package.resolved and `let a = 1` as Sources/A.swift, and asking
+// `git rev-parse` for each `<commit>:<path>`.
+//
+// Not parallel: it puts the recorded git first on PATH with test.Setenv.
 func TestSwiftPackageInputsAreAskedOncePerCommit(test *testing.T) {
-	test.Parallel()
-
-	if _, lookPathError := exec.LookPath("git"); lookPathError != nil {
-		test.Skip("git is needed for the first answer")
-	}
+	useRecordedGit(test)
 	module := test.TempDir()
-	run := func(arguments ...string) string {
-		test.Helper()
-		command := exec.Command("git", arguments...)
-		command.Dir = module
-		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
-			"GIT_AUTHOR_NAME=fixture", "GIT_AUTHOR_EMAIL=fixture@example.com",
-			"GIT_COMMITTER_NAME=fixture", "GIT_COMMITTER_EMAIL=fixture@example.com")
-		output, outputError := command.CombinedOutput()
-		if outputError != nil {
-			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), outputError, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	run("init", "--quiet")
-	writeFile(test, filepath.Join(module, "swift_language", "Package.swift"), "// package\n")
-	writeFile(test, filepath.Join(module, "swift_language", "Package.resolved"), "{}\n")
-	writeFile(test, filepath.Join(module, "swift_language", "Sources", "A.swift"), "let a = 1\n")
-	run("add", ".")
-	run("commit", "--quiet", "-m", "cohere-swift")
-	commit := run("rev-parse", "HEAD")
+	const commit = "36b582fc0cc86ed0cd4b98d66b70099b39cd2633"
+	writeFile(test, filepath.Join(module, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(test, filepath.Join(module, ".git", "refs", "heads", "main"), commit+"\n")
+	writeRecordedRepository(test, module, recordedRepository{Commits: map[string]recordedCommit{
+		commit: {Objects: map[string]string{
+			"swift_language/Package.swift":    "1125de73de912227664179db50aa7c4804a29eed",
+			"swift_language/Package.resolved": "0967ef424bce6791893e9a57bb952f80fd536e93",
+			"swift_language/Sources":          "3984ba837397a2c1f3df110681bcfaa17ea0296a",
+		}},
+	}})
 
 	paths := Paths{ModuleDirectory: module, CacheDirectory: test.TempDir()}
 	first, swiftPackageInputObjectsError := swiftPackageInputObjects(paths, commit)
