@@ -546,6 +546,17 @@ func unportedConfiguredRules(rules []rule.Entry, lintConfiguration *configuratio
 	return missing
 }
 
+// implementsConfiguredRule reports whether a config entry names a rule this binary contains.
+func implementsConfiguredRule(configured string, implemented map[string]bool) bool {
+	if implemented[configured] {
+		return true
+	}
+	if slash := strings.LastIndexByte(configured, '/'); slash >= 0 {
+		return implemented[configured[slash+1:]]
+	}
+	return false
+}
+
 // wantedConfiguredRules counts the rules the config turns on, the parity line's denominator.
 func wantedConfiguredRules(lintConfiguration *configuration.Configuration) int {
 	wanted := 0

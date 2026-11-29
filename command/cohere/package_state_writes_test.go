@@ -15,10 +15,9 @@ import (
 // packageStateLeftOut is each package-level variable this package's own code writes that packageState leaves out, and
 // why a test needs no restore of it.
 var packageStateLeftOut = map[string]string{
-	"programBuilds":       "resetProgramBuilds empties the record of builds for each test that reads it, and puts it back",
-	"profileFile":         "only main's run opens it, for --profile, and exitProcess closes it, and no test calls either",
-	"duplicatesRequested": "the --duplicates flag, which only main's run writes, after flag.Parse, and no test calls run",
-	"readinessLoaded":     "its once loads the readiness set the binary holds, the same answer for every test",
+	"programBuilds":   "resetProgramBuilds empties the record of builds for each test that reads it, and puts it back",
+	"profileFile":     "only main's run opens it, for --profile, and exitProcess closes it, and no test calls either",
+	"readinessLoaded": "its once loads the readiness set the binary holds, the same answer for every test",
 }
 
 // packageSeams is each package-level variable of this package's own code that only tests write, swapping it on
