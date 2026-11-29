@@ -2,6 +2,7 @@ package load
 
 import (
 	"bytes"
+	"cmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,15 +74,20 @@ func listedAsTheUserWould(test *testing.T, root string, environment []string) []
 // (#ycf4240): under -mod=mod go list writes a requirement the go.mod lacks, and the sums the go.sum lacks, so a
 // `--no-fix` check would edit tracked files. The load runs its go commands at -mod=readonly instead, so go reports the
 // missing requirement or sums as the load's diagnostics rather than writing them, the cgo tool's go list -compiled
-// included. Each fixture rewrites its file when go list runs under the user's flags alone, so the fixtures can fail.
+// included, and so is a user's whose flags turn profiles off already, which the load gives no -pgo=off of its own
+// (loadGoFlags, #x8z9myf). Each fixture rewrites its file when go list runs under the user's flags alone, so the
+// fixtures can fail.
 func TestALoadUnderModModLeavesAModuleRootsFilesAsTheyWere(test *testing.T) {
 	test.Parallel()
 	for _, each := range []struct {
-		name  string
-		files map[string]string
-		cgo   bool
+		name    string
+		files   map[string]string
+		cgo     bool
+		goFlags string
 	}{
 		{name: "a requirement go.mod lacks", files: missingRequirementFiles},
+		{name: "a requirement go.mod lacks, under flags that turn profiles off", files: missingRequirementFiles,
+			goFlags: "-modcacherw -pgo=off -mod=mod"},
 		{name: "sums go.sum lacks", files: missingSumFiles},
 		{name: "sums go.sum lacks, read by the cgo tool's translation", files: missingSumCgoFiles, cgo: true},
 	} {
@@ -93,7 +99,7 @@ func TestALoadUnderModModLeavesAModuleRootsFilesAsTheyWere(test *testing.T) {
 			}
 			workspace, environment := writeStaleWorkspace(test, files)
 			// The fixture's own -modcacherw kept, so the test's cleanup can remove the module cache go writes.
-			environment = append(environment, "GOWORK=off", "GOFLAGS=-modcacherw -mod=mod")
+			environment = append(environment, "GOWORK=off", "GOFLAGS="+cmp.Or(each.goFlags, "-modcacherw -mod=mod"))
 			if each.cgo {
 				environment = append(environment, "CGO_ENABLED=1")
 			}
