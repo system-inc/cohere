@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,20 +14,6 @@ import (
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 )
-
-// gitInRepository runs git in repository with git's global and system configuration read from nowhere, so no
-// person's excludes file decides what the test sees, and returns its output.
-func gitInRepository(test *testing.T, repository string, arguments ...string) string {
-	test.Helper()
-	command := exec.Command("git", arguments...)
-	command.Dir = repository
-	command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
-	output, runError := command.CombinedOutput()
-	if runError != nil {
-		test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), runError, output)
-	}
-	return string(output)
-}
 
 // statusPaths is what `git status --porcelain --untracked-files=all` lists at root, decided without git, slash
 // separated: every file below root its index does not track (gitignore.TrackedPaths) and git's ignore rules do not

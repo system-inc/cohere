@@ -5,20 +5,19 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 )
 
 // A plain cohere at a Go root reached through a symbolic link checks what it checks at the root's real path
 // (#yyv7nr2): the same finding, the same count of files checked and the same exit, its output the same but for how
-// long each run took. Before the child resolved its root, the run at the link counted no file and passed green.
+// long each run took. Before the child resolved its root, the run at the link counted no file and passed green. The
+// runs are in process, and a Go root's cohere-go is their child, the built cohere.
 func TestAPlainCohereAtALinkedRootChecksWhatItsRealPathDoes(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	children := buildCohere(test)
 	base, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
 		test.Fatalf("resolving the temporary directory: %v", resolveError)
@@ -30,22 +29,22 @@ func TestAPlainCohereAtALinkedRootChecksWhatItsRealPathDoes(test *testing.T) {
 		"beta/beta.go": "// Package beta is two.\npackage beta\n\nimport \"example.com/linked/alpha\"\n\n" +
 			"// Size reads alpha.\nconst Size = alpha.MAX_SIZE\n",
 	})
-	// cohere-go reads the repository's index, so the fixture is a repository git knows.
-	initialize := exec.Command("git", "init", "--quiet")
-	initialize.Dir = real
-	if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-		test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
-	}
+	// A repository, as the binary's fixture made one with git init; its run reads nothing of it (markRepository).
+	markRepository(test, real)
 	if linkError := os.Symlink(real, linked); linkError != nil {
 		test.Fatalf("linking the root: %v", linkError)
 	}
 	// The child mark is emptied, since a front door that inherited it would refuse to start the child at all.
 	environment := []string{goChildVariable + "="}
-	atReal, realExit := runCohereWithEnvironment(test, binary, real, environment, "--no-fix", "--no-cache")
-	// PWD names the link, as a shell that changed into it says: os.Getwd answers with it, and a child given the
-	// parent's PWD would read the kernel's answer instead, which is the real path, and never meet the link at all.
-	atLink, linkExit := runCohereWithEnvironment(test, binary, linked,
-		append(slices.Clone(environment), "PWD="+linked), "--no-fix", "--no-cache")
+	run := func(directory string) (string, int) {
+		test.Helper()
+		return runInProcessAs(test, inProcessRun{children: children}, directory, environment,
+			verboseArguments([]string{"--no-fix", "--no-cache"})...)
+	}
+	atReal, realExit := run(real)
+	// The run stands at the link, as a shell that changed into it hands a process its directory, PWD naming the link;
+	// a child given the parent's PWD would read the kernel's answer instead, the real path, and never meet the link.
+	atLink, linkExit := run(linked)
 	if realExit != 1 || !strings.Contains(atReal, "consistency-no-screaming-snake-case") {
 		test.Fatalf("the run at the real path exited %d, want 1 with its finding:\n%s", realExit, atReal)
 	}
@@ -137,10 +136,10 @@ func TestACensusThatMissedTheLoadIsNeverComplete(test *testing.T) {
 // A run through a linked root and a run at its real path share one replay key, and a link pointed at another tree
 // shares none with the first (#hd5bsqh): the key holds the resolved root and the child names its inputs at it, so the
 // run at the link replays the real path's run, and once the link names another tree its run checks that tree and
-// writes that tree's verdict, never the first tree's.
+// writes that tree's verdict, never the first tree's. The runs are in process, with the built cohere as cohere-go.
 func TestARunThroughALinkedRootReplaysItsRealPathsRunAndNoOtherTreesRun(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	children := buildCohere(test)
 	base, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
 		test.Fatalf("resolving the temporary directory: %v", resolveError)
@@ -152,25 +151,25 @@ func TestARunThroughALinkedRootReplaysItsRealPathsRunAndNoOtherTreesRun(test *te
 			"alpha/alpha.go": "// Package alpha is one.\npackage alpha\n\n// " + constant + " is a size.\nconst " +
 				constant + " = 1\n",
 		})
-		initialize := exec.Command("git", "init", "--quiet")
-		initialize.Dir = root
-		if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-			test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
-		}
+		markRepository(test, root)
 	}
 	if linkError := os.Symlink(first, linked); linkError != nil {
 		test.Fatalf("linking the root: %v", linkError)
 	}
 	environment := []string{goChildVariable + "="}
-	atLink := append(slices.Clone(environment), "PWD="+linked)
+	run := func(directory string) (string, int) {
+		test.Helper()
+		return runInProcessAs(test, inProcessRun{children: children}, directory, environment,
+			verboseArguments([]string{"--no-fix"})...)
+	}
 	// The footer's marker, since the account says "not replayed" of a run that was not.
 	replayedMarker := "• replayed"
-	if output, exitCode := runCohereWithEnvironment(test, binary, first, environment, "--no-fix"); exitCode != 1 ||
+	if output, exitCode := run(first); exitCode != 1 ||
 		strings.Contains(output, replayedMarker) {
 		test.Fatalf("the first run at the real path exited %d, want 1, checked rather than replayed:\n%s", exitCode,
 			output)
 	}
-	if output, exitCode := runCohereWithEnvironment(test, binary, linked, atLink, "--no-fix"); exitCode != 1 ||
+	if output, exitCode := run(linked); exitCode != 1 ||
 		!strings.Contains(output, replayedMarker) {
 		test.Errorf("the run at the link exited %d, want 1, the real path's run replayed:\n%s", exitCode, output)
 	}
@@ -180,7 +179,7 @@ func TestARunThroughALinkedRootReplaysItsRealPathsRunAndNoOtherTreesRun(test *te
 	if linkError := os.Symlink(second, linked); linkError != nil {
 		test.Fatalf("pointing the link at the second tree: %v", linkError)
 	}
-	if output, exitCode := runCohereWithEnvironment(test, binary, linked, atLink, "--no-fix"); exitCode != 0 ||
+	if output, exitCode := run(linked); exitCode != 0 ||
 		strings.Contains(output, replayedMarker) {
 		test.Errorf("the run at the link, now naming a clean tree, exited %d, want 0 and checked:\n%s", exitCode,
 			output)

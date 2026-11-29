@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,7 +22,6 @@ import (
 // (TS2882, next-env.d.ts being a declaration file it then checks), which folds with the rest.
 func TestAMissingGeneratedFileLeadsAsOneCause(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	routes := "declare global {\n    type PageProps<Route extends string> = { route: Route };\n}\nexport {};\n"
 	project := func(test *testing.T, nextEnvironment string, page string) string {
 		test.Helper()
@@ -35,26 +33,13 @@ func TestAMissingGeneratedFileLeadsAsOneCause(test *testing.T) {
 			"next-env.d.ts":       nextEnvironment,
 			"app/page.ts":         page,
 		})
-		command := exec.Command("git", "init", "--quiet")
-		command.Dir = root
-		if output, outputError := command.CombinedOutput(); outputError != nil {
-			test.Fatalf("git init: %v\n%s", outputError, output)
-		}
+		// A repository, as the binary's fixture made one with git init; the ignore rules are its `.gitignore`.
+		markRepository(test, root)
 		return root
 	}
 	run := func(test *testing.T, root string, arguments ...string) (string, int) {
 		test.Helper()
-		command := exec.Command(binary, append([]string{"--no-fix", "--no-format", "--no-cache"}, arguments...)...)
-		command.Dir = root
-		output, outputError := command.CombinedOutput()
-		if outputError == nil {
-			return string(output), 0
-		}
-		exitError, isExit := outputError.(*exec.ExitError)
-		if !isExit {
-			test.Fatalf("running cohere: %v\n%s", outputError, output)
-		}
-		return string(output), childExitCode(test, exitError)
+		return runInProcess(test, root, nil, append([]string{"--no-fix", "--no-format", "--no-cache"}, arguments...)...)
 	}
 	usesPageProperties := "export function title(props: PageProps<'/'>): string {\n    return props.route;\n}\n"
 
@@ -128,11 +113,8 @@ func TestAMissingGeneratedFileLeadsAsOneCause(test *testing.T) {
 		root := project(test, "import \"./.next/types/routes.d.ts\";\n", inferrable)
 		write := func() string {
 			test.Helper()
-			command := exec.Command(binary, "--no-format", "--no-cache")
-			command.Dir = root
-			output, runError := command.CombinedOutput()
-			requireChildRan(test, runError)
-			return string(output)
+			output, _ := runInProcess(test, root, nil, "--no-format", "--no-cache")
+			return output
 		}
 		page := func() string {
 			test.Helper()
@@ -195,7 +177,6 @@ func TestAMissingGeneratedFileLeadsAsOneCause(test *testing.T) {
 // a type error in code that loaded holds nothing.
 func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	inferrable := "export const answer: number = 1;\n"
 	fixed := "export const answer = 1;\n"
 	project := func(test *testing.T, types string, page string) string {
@@ -209,20 +190,14 @@ func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 			".gitignore":          "node_modules/\n",
 			"app/page.ts":         page,
 		})
-		command := exec.Command("git", "init", "--quiet")
-		command.Dir = root
-		if output, outputError := command.CombinedOutput(); outputError != nil {
-			test.Fatalf("git init: %v\n%s", outputError, output)
-		}
+		// A repository, as the binary's fixture made one with git init; the ignore rules are its `.gitignore`.
+		markRepository(test, root)
 		return root
 	}
 	write := func(test *testing.T, root string) string {
 		test.Helper()
-		command := exec.Command(binary, "--no-format", "--no-cache")
-		command.Dir = root
-		output, runError := command.CombinedOutput()
-		requireChildRan(test, runError)
-		return string(output)
+		output, _ := runInProcess(test, root, nil, "--no-format", "--no-cache")
+		return output
 	}
 	page := func(test *testing.T, root string) string {
 		test.Helper()

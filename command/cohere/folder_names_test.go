@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/lint/configuration"
+	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 )
 
 // folderDirectories are the findings' folders, in the order discovery keeps them.
@@ -69,7 +70,8 @@ func TestTheFolderCheckReportsTheOutermostAbbreviatedFolder(test *testing.T) {
 // removed its tracked files at a rename. So a docs/ holding only an ignored file passes, and so does one whose only
 // content is a folder of ignored files, or a folder with no file at all; the same docs/ with one untracked file that
 // is not ignored, or one tracked file the ignore rules would otherwise match, fails. A docs/ holding a covered file
-// only deeper down, in a docs/ of its own, qualifies by it, and is the one reported, outermost.
+// only deeper down, in a docs/ of its own, qualifies by it, and is the one reported, outermost. The index is the claim
+// for the tracked one, so it is recorded as `git add --force tracked/docs/.DS_Store` leaves it, written without git.
 func TestTheFolderCheckJudgesOnlyFoldersHoldingAFileTheRunCovers(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -87,8 +89,9 @@ func TestTheFolderCheckJudgesOnlyFoldersHoldingAFileTheRunCovers(test *testing.T
 	if createDirectoryError := os.MkdirAll(filepath.Join(root, "empty", "docs"), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
-	gitInRepository(test, root, "init", "--quiet")
-	gitInRepository(test, root, "add", "--force", "tracked/docs/.DS_Store")
+	if writeError := git_index_testing.Write(filepath.Join(root, ".git"), "tracked/docs/.DS_Store"); writeError != nil {
+		test.Fatalf("writing the index: %v", writeError)
+	}
 	found, discoverProjectsError := discoverProjects(root, nil)
 	if discoverProjectsError != nil {
 		test.Fatal(discoverProjectsError)
@@ -282,9 +285,11 @@ type folderRun struct {
 // the folder between two runs gives the next run a fresh verdict, green, and renaming it back red, though the
 // project's own run between them is replayed from the run cache: a project's recorded run never holds the folders'
 // verdict, which each run judges from its own walk. With the check off in the project's settings, the folder passes.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	// Each settings file in the house format, so the formatter has nothing to say.
 	settings := "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n        \"" +
@@ -299,7 +304,7 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 		"docs/README.md": "# Documentation\n",
 	})
 	run := func(arguments ...string) folderRun {
-		output, exit := runCohere(test, binary, root, append([]string{"--no-fix"}, arguments...)...)
+		output, exit := runCohereInProcessAs(test, withChildren, root, append([]string{"--no-fix"}, arguments...)...)
 		return folderRun{output: output, exit: exit}
 	}
 	rename := func(from string, to string) {
@@ -314,7 +319,7 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 		test.Fatalf("with docs/ the run exited %d, want 1 naming the folder and counting it:\n%s", red.exit,
 			red.output)
 	}
-	oneLine, exit := runCohereWithEnvironment(test, binary, root, nil, "--no-fix", "--json")
+	oneLine, exit := runCohereInProcessWithEnvironmentAs(test, withChildren, root, nil, "--no-fix", "--json")
 	if exit != 1 {
 		test.Errorf("--json exited %d, want 1", exit)
 	}
@@ -379,7 +384,6 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 // failed closed, this exact root read green.
 func TestAFolderCheckWhoseSettingsDoNotLoadFailsTheRun(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"go.mod":         "module example.com/toy\n\ngo 1.24\n",
@@ -388,7 +392,7 @@ func TestAFolderCheckWhoseSettingsDoNotLoadFailsTheRun(test *testing.T) {
 		"CohereSettings.json": "{\n    \"rules\": {\n        \"" + configuration.AbbreviatedFolderName +
 			"\": \"error\",\n        \"nexus/no-such-rule\": \"error\"\n    }\n}\n",
 	})
-	output, exit := runCohere(test, binary, root, "--no-fix")
+	output, exit := runCohereInProcess(test, root, "--no-fix")
 	if exit == 0 || !strings.Contains(output, "for the folder check") ||
 		!strings.Contains(output, filepath.Join(root, "CohereSettings.json")) {
 		test.Errorf("the run exited %d, want nonzero naming the settings the folder check could not read:\n%s",
@@ -399,9 +403,11 @@ func TestAFolderCheckWhoseSettingsDoNotLoadFailsTheRun(test *testing.T) {
 // A run discovery does not apply to still judges its project's folders when it lints the project whole: `--directory`
 // into one language's project and `--tsconfig` each read red over a docs/ of Markdown, naming the folder, and green
 // once it is renamed, as the discovery path does (#zyq63kk, front door's review). Before, both printed green.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestANarrowedRunJudgesItsProjectsFolders(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	for name, testCase := range map[string]struct {
 		directory string
 		arguments []string
@@ -422,7 +428,8 @@ func TestANarrowedRunJudgesItsProjectsFolders(test *testing.T) {
 				"apps/web/docs/README.md": "# Documentation\n",
 			})
 			folder := filepath.Join(root, "apps", "web", "docs")
-			output, exit := runCohere(test, binary, filepath.Join(root, testCase.directory), testCase.arguments...)
+			directory := filepath.Join(root, testCase.directory)
+			output, exit := runCohereInProcessAs(test, withChildren, directory, testCase.arguments...)
 			if exit != 1 || !strings.Contains(output, folder+"/ - error "+configuration.AbbreviatedFolderName) ||
 				!strings.Contains(output, "1 folder finding") {
 				test.Fatalf("over docs/ the run exited %d, want 1 naming the folder and counting it:\n%s", exit,
@@ -432,7 +439,7 @@ func TestANarrowedRunJudgesItsProjectsFolders(test *testing.T) {
 			if renameError := os.Rename(folder, renamed); renameError != nil {
 				test.Fatal(renameError)
 			}
-			output, exit = runCohere(test, binary, filepath.Join(root, testCase.directory), testCase.arguments...)
+			output, exit = runCohereInProcessAs(test, withChildren, directory, testCase.arguments...)
 			if exit != 0 || strings.Contains(output, configuration.AbbreviatedFolderName) {
 				test.Errorf("with docs/ renamed the run exited %d, want 0 and no folder named:\n%s", exit, output)
 			}
@@ -444,9 +451,11 @@ func TestANarrowedRunJudgesItsProjectsFolders(test *testing.T) {
 // the root's absolute path and a symbolic link to it each read red over a planted vars/. A path below the root
 // narrows the run to its files, and skips the check, saying so: the footer names `folders not checked`, and
 // `--json` names the gap, so it never reads as a clean pass. Before, `cohere .` read green and named nothing.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestARunGivenTheRootAsItsPathJudgesItsFolders(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		".gitignore":          ".cache/\n",
@@ -463,17 +472,17 @@ func TestARunGivenTheRootAsItsPathJudgesItsFolders(test *testing.T) {
 	folderLine := filepath.Join(root, "vars") + "/ - error " + configuration.AbbreviatedFolderName + ": " +
 		`Folder name "vars" is an abbreviation.`
 	for _, path := range []string{".", "./", root, link} {
-		output, exit := runCohere(test, binary, root, "--no-fix", path)
+		output, exit := runCohereInProcessAs(test, withChildren, root, "--no-fix", path)
 		if exit != 1 || !strings.Contains(output, folderLine) || !strings.Contains(output, "1 folder finding") {
 			test.Errorf("given %s the run exited %d, want 1 naming vars/ and counting it:\n%s", path, exit, output)
 		}
 	}
 
-	output, exit := runCohere(test, binary, root, "--no-fix", "source")
+	output, exit := runCohereInProcessAs(test, withChildren, root, "--no-fix", "source")
 	if strings.Contains(output, folderLine) || !strings.Contains(output, "⚠ folders not checked") {
 		test.Errorf("given source the run exited %d, want the folder check named as skipped:\n%s", exit, output)
 	}
-	records, _ := runCohere(test, binary, root, "--no-fix", "--json", "source")
+	records, _ := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--json", "source")
 	named := false
 	for _, line := range strings.Split(strings.TrimSpace(records), "\n") {
 		var record struct {
