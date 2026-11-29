@@ -249,7 +249,13 @@ func childArguments(arguments []string, lintConfigFileName string, atNamedDirect
 	if atNamedDirectory {
 		dropped = append(dropped, "directory")
 	}
-	kept := withoutValuedFlags(arguments, dropped)
+	// Without the terminator `--`, since what follows these flags, the lint config below, `--no-cache` and a project's
+	// paths (runProjects), would read as paths behind it: a run given `--` once handed each project's run
+	// `-- --lint-config <path>`, and that run refused, finding no file named `--lint-config`. Every path a project's
+	// run is handed is absolute, so none reads as a flag.
+	kept := slices.DeleteFunc(withoutValuedFlags(arguments, dropped), func(argument string) bool {
+		return argument == "--"
+	})
 	if lintConfigFileName == "" {
 		return kept
 	}
@@ -687,6 +693,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 	facts.FolderFindings, facts.FolderWarnings = folderSummary.Findings, folderSummary.WarningFindings
 	facts.ProgramBuilds = builtPrograms(invocation)
 	facts.LeftOut = found.LeftOutLanguages
+	facts.UncheckedNamedPaths, facts.NoNamedPathChecked = found.UncheckedNamedPaths, found.NoNamedPathChecked
 	switch {
 	case oneLine:
 		fmt.Fprintln(out, combinedFooter(runs, facts, facts.Total, invocation.output.Style))
