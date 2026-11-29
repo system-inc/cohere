@@ -229,18 +229,20 @@ func (store *Store) WritePack(place PackPlace, entries []PackEntry, stamps map[b
 // executables taking turns over one tree each read the other's last packs again at its next run (#frh9sp4). A pack's
 // time is when a run last wrote or read it (MarkPackUsed), so the identities kept are the most recently used; one
 // whose directory holds no pack reads as the oldest, and identities as new are chosen by their directories' names, so
-// every sweep keeps the same ones. Its own identity's packs are never removed. The project's store calls it, which
-// nothing else trims; the system cache's trim ages its packs out. A directory that is not an identity's, or a file in
-// one that is neither a pack nor a pack's temporary file, is left alone. It removes nothing recursively, so a link or a
-// directory where a pack goes stays, and keeps its identity's directory with it.
+// every sweep keeps the same ones. Its own identity's packs are never removed. It removes the ran markers of every
+// identity whose packs it does not keep with them (removeRanMarkersBut, #mqv5fbd), so each executable gone leaves no
+// directory of markers behind. The project's store calls it, which nothing else trims; the system cache's trim ages
+// its packs out. A directory that is not an identity's, or a file in one that is neither a pack nor a pack's temporary
+// file, is left alone. It removes nothing recursively, so a link or a directory where a pack goes stays, and keeps its
+// identity's directory with it.
 func (store *Store) RemoveOtherIdentitiesPacks(identity Key) {
 	if !store.stamps.firstSweep(store.directory) {
 		return
 	}
 	directory := filepath.Join(store.directory, packDirectoryName)
-	// Ignored: a store with no packs directory has nothing to remove, and one that cannot be listed is swept by a
-	// later run's, its packs never read meanwhile.
-	identities, _ := os.ReadDir(directory)
+	// A store with no packs directory has nothing to remove, and one that cannot be listed is swept by a later run's,
+	// its packs never read meanwhile: the error decides only whether the markers are swept, below.
+	identities, listError := os.ReadDir(directory)
 	var others []otherIdentityPacks
 	for _, other := range identities {
 		if !other.IsDir() || !isKeyName(other.Name()) || other.Name() == identity.String() {
@@ -259,6 +261,17 @@ func (store *Store) RemoveOtherIdentitiesPacks(identity Key) {
 		}
 		return strings.Compare(left.directory, right.directory)
 	})
+	// The identities whose ran markers the sweep keeps are those whose packs it keeps, its own and the kept others, so
+	// an identity's packs and markers live and die together: one decision, by its newest pack (#mqv5fbd).
+	kept := map[string]bool{identity.String(): true}
+	for _, other := range others[:min(keptOtherIdentities, len(others))] {
+		kept[filepath.Base(other.directory)] = true
+	}
+	// Only a listing of the packs tells which identities are kept, so a store whose packs could not be listed keeps
+	// every marker, rather than remove those of identities whose packs it kept unseen.
+	if listError == nil {
+		store.removeRanMarkersBut(kept)
+	}
 	for _, other := range others[min(keptOtherIdentities, len(others)):] {
 		for _, pack := range other.packs {
 			if !pack.Type().IsRegular() || !isKeyName(strings.Split(pack.Name(), ".")[0]) {
