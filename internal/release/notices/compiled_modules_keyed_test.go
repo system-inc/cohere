@@ -68,7 +68,7 @@ func TestCompiledModulesChild(test *testing.T) {
 	if fixture == "" {
 		return
 	}
-	modules, compiledModulesError := CompiledModules(fixture)
+	modules, compiledModulesError := CompiledModules(fixture, os.Environ())
 	if compiledModulesError != nil {
 		test.Fatal(compiledModulesError)
 	}
