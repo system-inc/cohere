@@ -32,7 +32,8 @@ import (
 // each call and lists the module's packages; cohere on the tree by a clean run, keeping its arguments one a line in
 // cohereArguments and the laid Swift set it was named in cohereSwiftResolved; bash, for the integrate job's two
 // scripts, by integrateJobShell, answering from replies; and the integrate job's git by gitStandIn, in a directory
-// whose name a shell has to quote, which records each call in gitCalls and runs the test's own git.
+// whose name a shell has to quote, which records each call in gitCalls and runs the test's own git; and the machine's
+// reads (integrateJobMachineVariable) by one that says integrateJobFixtureChip and fails every other.
 type integrateJobFixture struct {
 	*landFixture
 	replies    string
@@ -156,6 +157,7 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		"echo '"+performanceCleanSummary+"'\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
+	machine := writeMachineStandIn(test, stand)
 	testGit, lookError := exec.LookPath("git")
 	if lookError != nil {
 		test.Fatal(lookError)
@@ -176,7 +178,8 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		"HOME="+fixture.home, integrateJobShellVariable+"="+shell,
 		"INTEGRATE_JOB_REPLIES="+fixture.replies, "INTEGRATE_JOB_PLATFORM="+runtime.GOOS+"/"+runtime.GOARCH,
 		gateCohereVariable+"="+cohere, integrateJobHistoryVariable+"="+fixture.history,
-		integrateJobHouseMirrorsVariable+"="+fixture.house, integrateJobGitVariable+"="+fixture.gitStandIn)
+		integrateJobHouseMirrorsVariable+"="+fixture.house, integrateJobGitVariable+"="+fixture.gitStandIn,
+		integrateJobMachineVariable+"="+machine)
 	worktree := fixture.worktree("a")
 	writeFixtureFile(test, filepath.Join(worktree, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
 	writeFixtureFile(test, filepath.Join(worktree, "alpha", "alpha_test.go"),

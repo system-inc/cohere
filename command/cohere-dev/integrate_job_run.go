@@ -70,6 +70,10 @@ const integrateJobShellVariable = "COHERE_DEV_INTEGRATE_JOB_SHELL"
 // job finds it.
 const integrateJobGitVariable = "COHERE_DEV_INTEGRATE_JOB_GIT"
 
+// integrateJobMachineVariable names a command run in place of each of the integrate job's reads of its machine
+// (readReportMachine), for a test: it is handed the command and its arguments. Unset, each command runs itself.
+const integrateJobMachineVariable = "COHERE_DEV_INTEGRATE_JOB_MACHINE"
+
 // integrateJobHistoryVariable names the directory Loom's runner lays the job's history in before the job runs, root's
 // and read-only to the job (#tbtmxpd, Machines' layout): cohere.git, a bare repository at the merge, shallow at main,
 // holding the merge, the commits it brings, its tree and its first parent's commit; and beside it TypeScript.git, only
@@ -219,6 +223,10 @@ type integrateJobRun struct {
 	// when there was nothing to measure.
 	testOutput []byte
 	measuredAs string
+	// machine is what the job runs on, read at its start (readReportMachine), as schema 3's report says it, nil when
+	// nothing of it could be read. machineRead brings it from the read beside the steps until machineOf has taken it.
+	machine     *reportMachine
+	machineRead <-chan *reportMachine
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -325,6 +333,13 @@ func integrateJob(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "cohere-dev: making the integrate job's scratch: %v\n", makeError)
 		return 1
 	}
+	// Read beside the steps, so its commands, each bounded, swift's among them, are off the job's critical path
+	// (#x9a988v); the report waits for it at the end (machineOf).
+	machineRead := make(chan *reportMachine, 1)
+	job.machineRead = machineRead
+	go func() {
+		machineRead <- readReportMachine(runtime.GOOS, integrateJobMachineRunner(), machineSwift(filepath.Dir(git)))
+	}()
 	job.sayDisk("before")
 	code := job.integrate()
 	job.say("step total %s", integrateJobSeconds(time.Since(job.started)))
@@ -430,6 +445,19 @@ func xcodeDeveloperDirectory() (string, error) {
 		return "", fmt.Errorf("it said %q, no directory's whole path", developer)
 	}
 	return developer, nil
+}
+
+// integrateJobMachineRunner runs the integrate job's reads of its machine, each bounded by machineReadBound: through
+// the stand-in integrateJobMachineVariable names, handed the command and its arguments, or each command itself.
+func integrateJobMachineRunner() machineRunner {
+	bounded := boundedMachineRunner(machineReadBound)
+	standIn := strings.TrimSpace(os.Getenv(integrateJobMachineVariable))
+	if standIn == "" {
+		return bounded
+	}
+	return func(name string, environment []string, arguments ...string) ([]byte, error) {
+		return bounded(standIn, environment, append([]string{name}, arguments...)...)
+	}
 }
 
 // settingOr is the setting variable holds, or fallback when it holds none.
