@@ -15,6 +15,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
 // fixtureFiles are the modules the tests load. clean has a package with in-package and external tests, whose
@@ -77,8 +78,13 @@ var fixtures struct {
 	failure error
 }
 
-// TestMain removes the fixtures once every test is done with them.
+// TestMain seals git's configuration (sealed_git) and removes the fixtures once every test is done with them.
 func TestMain(tests *testing.M) {
+	// Every git this process starts, and every one its children start, reads no configuration of the machine's
+	// (sealed_git): cohere-go's `git ls-files` at a go.work's root sets no environment of its own.
+	if sealError := sealed_git.Seal(); sealError != nil {
+		panic(sealError)
+	}
 	code := tests.Run()
 	for _, root := range []string{fixtures.root, cgoFixtures.root, inputsFixture.root} {
 		if root != "" {

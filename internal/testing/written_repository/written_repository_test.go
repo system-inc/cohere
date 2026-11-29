@@ -11,22 +11,17 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
-// sealedGitEnvironment is what TestMain sets so that the oracle's git reads no configuration but a repository's own:
-// no global file, and no system one.
-var sealedGitEnvironment = map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1"}
-
-// TestMain seals every git child of the process from the machine's git configuration, as internal/go_language's
-// does: the person's global config sets hooks, the default branch and what is ignored, which the oracle must never
-// read.
+// TestMain seals every git child of the process from the machine's git configuration (sealed_git), as
+// internal/go_language's does: the person's global config sets hooks, the default branch and what is ignored, which the
+// oracle must never read.
 func TestMain(suite *testing.M) {
-	for name, value := range sealedGitEnvironment {
-		if setError := os.Setenv(name, value); setError != nil {
-			// Ignored: the process exits failed whether or not the reason reaches standard error.
-			_, _ = fmt.Fprintln(os.Stderr, setError)
-			os.Exit(1)
-		}
+	if sealError := sealed_git.Seal(); sealError != nil {
+		// Ignored: the process exits failed whether or not the reason reaches standard error.
+		_, _ = fmt.Fprintln(os.Stderr, sealError)
+		os.Exit(1)
 	}
 	os.Exit(suite.Run())
 }

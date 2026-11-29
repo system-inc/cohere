@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
 )
 
@@ -38,10 +39,6 @@ var testsSystemCache string
 // testsEnvironment is the process's environment as TestMain left it, sorted, which the system cache's template is
 // filled under (seededSystemCache).
 var testsEnvironment []string
-
-// sealedGitEnvironment is what TestMain sets so that git reads no configuration but a repository's own: no global
-// file, and no system one.
-var sealedGitEnvironment = map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1"}
 
 func TestMain(suite *testing.M) {
 	if os.Getenv(timingMarginChildVariable) != "" {
@@ -66,10 +63,8 @@ func TestMain(suite *testing.M) {
 	// this process's one git child, sealed here so it reads none of the machine's git configuration (#2htryg8), which
 	// signs, hooks and ignores as the person set it. Set before testsEnvironment is taken, so the template and every
 	// guard that compares the environment with it hold these too.
-	for name, value := range sealedGitEnvironment {
-		if setError := os.Setenv(name, value); setError != nil {
-			os.Exit(refuse(os.Stderr, setError))
-		}
+	if sealError := sealed_git.Seal(); sealError != nil {
+		os.Exit(refuse(os.Stderr, sealError))
 	}
 	testsEnvironment = slices.Sorted(slices.Values(os.Environ()))
 	code := suite.Run()
