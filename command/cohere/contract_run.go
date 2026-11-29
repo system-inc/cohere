@@ -134,6 +134,10 @@ type contractFixRecord struct {
 	// path outside the root. Additive within contract 3: a child from before it sends none, and a pointer, as
 	// ChangedFiles is, keeps that apart from a list that is empty.
 	NotWritten *[]notWrittenFile `json:"notWritten"`
+	// FormattingNotChecked is why formatting the run asked for was skipped, cohere-swift's while a `.swift-format`
+	// stands at or above its files (#bj5egnw). Additive within contract 3: absent when nothing was skipped, and from
+	// a child before it, either way read as nothing skipped.
+	FormattingNotChecked string `json:"formattingNotChecked"`
 }
 
 // contractChangedFile is one file the fix phase wrote: its fixes by the rule that made them, and whether the
@@ -801,6 +805,11 @@ func (run *contractRun) acceptFix(record *contractFixRecord) error {
 	printProvenance(accountOutput(run.out), "%s\n", summary.String())
 	printProvenance(accountOutput(run.out), "format scope: %s\n", record.FormatScope)
 	run.filesRewritten += record.FilesRewritten
+	// The gap a TypeScript run without a formatter names, said in the same marker: the fix line above counts every
+	// file not formatted with the child's reason, and the footer says formatting was not checked.
+	if record.FormattingNotChecked != "" {
+		activeSummary.Gaps.FormattingNotChecked = true
+	}
 	// Each by name with where it really is, as the files nothing checked are named, since a gap nobody can find is
 	// half a gap. The footer counts them.
 	if record.NotWritten != nil {

@@ -277,17 +277,19 @@ public struct Pipeline {
         let fileSet = try FileSet.build(package: package)
         let scope = try FileScope.resolve(options: options, fileSet: fileSet, workingDirectory: workingDirectory)
         /*
-         A `.swift-format` left at or above any file of ours refuses the run, whatever phases were asked for, as a
-         leftover Prettier config refuses a TypeScript run: Swift has one house format, and a file still there is
-         one that `Format.sh` or an editor reads and cohere never will.
+         A `.swift-format` left at or above any file of ours is a finding, whatever phases were asked for: Swift has
+         one house format, and a file still there is one that `Format.sh` or an editor reads and cohere never will.
+         It never stops the run (#bj5egnw): types and lint still say what they find, so one run shows the whole
+         tree. Only formatting is skipped while it is there, since that is where the two formats pull the same lines
+         apart, and the fix record names the skip (`formattingNotChecked`).
          */
         let leftovers = HouseSwiftFormat.leftoverConfigurationFiles(
             above: fileSet.owned.map(\.url),
             boundary: repositoryRoot(of: root),
         )
-        guard leftovers.isEmpty else {
-            throw RunFailure(description: leftovers.map(HouseSwiftFormat.refusal(of:)).joined(separator: "\n"))
-        }
+        /* Why formatting the run asked for is skipped, nil when nothing stands in its way. */
+        let formattingNotChecked: String? =
+            leftovers.isEmpty || !options.runFormat ? nil : HouseSwiftFormat.formattingSkipped
         if !fileSet.note.isEmpty {
             FileHandle.standardError.write(Data("note: \(fileSet.note)\n".utf8))
         }
@@ -299,6 +301,10 @@ public struct Pipeline {
                 elapsed: Self.milliseconds(since: describeStart),
             )
         )
+        /* Before the fix phase's record, so the front door counts them with the findings that phase wrote. */
+        for leftover in leftovers {
+            try writer.write(HouseSwiftFormat.finding(for: leftover))
+        }
 
         /*
          Every ending of a run that described the project: what its verdict was read from, then the summary, so the
@@ -490,6 +496,7 @@ public struct Pipeline {
                     reformatted: 0,
                     notFormatted: ["a file in scope does not parse, so nothing was rewritten": parsed.files.count],
                     notWritten: [],
+                    formattingNotChecked: nil,
                 )
             )
             try writer.write(
@@ -569,7 +576,7 @@ public struct Pipeline {
              or kept.
              */
             let formatting: FormatPhase.Result
-            if !options.runFormat {
+            if !options.runFormat || formattingNotChecked != nil {
                 formatting = FormatPhase.Result(outcomes: toFormat.map { (file: $0, outcome: .unchanged) })
             }
             else if options.mutate {
@@ -590,6 +597,9 @@ public struct Pipeline {
             var changedFiles: [FixRecord.ChangedFile] = []
             var reformatted = 0
             var notFormatted: [String: Int] = [:]
+            if let formattingNotChecked, !toFormat.isEmpty {
+                notFormatted[formattingNotChecked] = toFormat.count
+            }
             var notWritten: [FixRecord.NotWrittenFile] = []
             /*
              The root with every link resolved, which no file the phase writes may lie outside (#723rzxm). A root that
@@ -641,7 +651,7 @@ public struct Pipeline {
                     notWritten.append(FixRecord.NotWrittenFile(file: file.url.path, realPath: realPath))
                     complete = false
                     fixesApplied -= (fixedByFile[file.url.path] ?? [:]).values.reduce(0, +)
-                    if options.runFormat, let original = originals[file.url.path],
+                    if options.runFormat, formattingNotChecked == nil, let original = originals[file.url.path],
                         case let .changed(formatted) = FormatPhase.format(
                             source: original,
                             url: file.url,
@@ -704,6 +714,7 @@ public struct Pipeline {
                     reformatted: reformatted,
                     notFormatted: notFormatted,
                     notWritten: notWritten.sorted { $0.file < $1.file },
+                    formattingNotChecked: formattingNotChecked,
                 )
             )
             try writer.write(
@@ -1245,6 +1256,7 @@ public struct Pipeline {
         reformatted: Int,
         notFormatted: [String: Int],
         notWritten: [FixRecord.NotWrittenFile],
+        formattingNotChecked: String?,
     ) -> FixRecord {
         FixRecord(
             filesConsidered: considered,
@@ -1257,9 +1269,12 @@ public struct Pipeline {
             notFormattedReasons: notFormatted,
             formatScope: !options.runFormat
                 ? "none: formatting was left out (--no-format)"
-                : scope.everything ? "every file in the package" : scope.description,
+                : formattingNotChecked != nil
+                    ? "none: formatting was skipped while a .swift-format is there"
+                    : scope.everything ? "every file in the package" : scope.description,
             changedFiles: rewritten,
             notWritten: notWritten,
+            formattingNotChecked: formattingNotChecked,
         )
     }
 

@@ -6,9 +6,9 @@ import Testing
 
 /*
  The house Swift format holds exactly what was ruled (#mg4dgjm, 2026-10-03), and nothing configures it
- anywhere else: a `.swift-format` at or above a file of ours, or a format key in the project's settings, is
- refused by name. The values are written out here rather than read from the house, so changing a setting
- fails this test before it reformats every repository.
+ anywhere else: a `.swift-format` at or above a file of ours is a finding by name that skips formatting, and a
+ format key in the project's settings is refused by name. The values are written out here rather than read from
+ the house, so changing a setting fails this test before it reformats every repository.
  */
 struct HouseSwiftFormatTests {
     @Test func theHouseHoldsTheRuledSettings() {
@@ -114,35 +114,145 @@ struct HouseSwiftFormatTests {
         )
     }
 
-    @Test func aRunOverAPackageWithASwiftFormatIsRefusedByName() async throws {
+    /*
+     One run over a package in a repository, with a `.swift-format` at its root when `leftover` is true: the source
+     as `Control.swift`, the records by kind in order, and the source as the run left it on disk.
+     */
+    static func run(
+        source: String,
+        leftover: Bool,
+        arguments: [String] = ["--no-fix"],
+    ) async throws -> (run: PipelineControlTests.Run, root: URL, onDisk: String) {
         let root = try Self.directory(repository: true)
+        defer {
+            do {
+                try FileManager.default.removeItem(at: root)
+            }
+            catch {
+                /* Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing a test that already answered would hide its answer. */
+            }
+        }
         try Self.write(PipelineControlTests.manifest, to: root.appendingPathComponent("Package.swift"))
-        try Self.write(
-            PipelineControlTests.cleanSource,
-            to: root.appendingPathComponent("Sources/Control/Control.swift"),
-        )
-        let leftover = root.appendingPathComponent(".swift-format")
-        try Self.write(#"{"version":1,"lineLength":120}"#, to: leftover)
+        let file = root.appendingPathComponent("Sources/Control/Control.swift")
+        try Self.write(source, to: file)
+        if leftover {
+            try Self.write(#"{"version":1,"lineLength":100}"#, to: root.appendingPathComponent(".swift-format"))
+        }
         let options = try CommandOptions.parse(
-            ["--contract", "\(ProgramVersion.contract)", "--root", root.path, "--no-fix"],
+            ["--contract", "\(ProgramVersion.contract)", "--root", root.path] + arguments,
             workingDirectory: root,
         )
         var lines = Data()
         let writer = ContractWriter { lines.append($0) }
-        do {
-            _ = try await Pipeline(options: options, writer: writer, workingDirectory: root).run()
-            Issue.record("a package with a .swift-format was checked as if the file were not there")
+        _ = try await Pipeline(options: options, writer: writer, workingDirectory: root).run()
+        let records = try lines.split(separator: UInt8(ascii: "\n")).map { line in
+            try #require(try JSONSerialization.jsonObject(with: Data(line)) as? [String: Any])
         }
-        catch let failure as Pipeline.RunFailure {
-            #expect(failure.description.hasPrefix(leftover.path + " is a .swift-format"))
-            #expect(failure.description.contains("delete it"))
+        return (
+            PipelineControlTests.Run(records: records),
+            root,
+            String(decoding: try Data(contentsOf: file), as: UTF8.self),
+        )
+    }
+
+    /* A compiler warning on line 5, a force unwrap lint reports on line 6, and a line the house format would rewrite. */
+    static let faultySource = """
+        struct Control {
+            let value: Int
+
+            func doubled() -> Int {
+                var copy = value
+                return copy  *  Int("2")!
+            }
         }
-        /* Refused before anything is checked: no phase and no summary, so the front door says nothing was. */
-        let kinds = String(decoding: lines, as: UTF8.self).split(separator: "\n").compactMap { line in
-            (try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])?["kind"] as? String
+
+        """
+
+    /*
+     A `.swift-format` is one finding among the rest, never a stop (#bj5egnw): the run still type-checks and lints, so
+     its finding, the compiler's and lint's arrive in one run, and only formatting is skipped while the file is there,
+     named in the fix record as the gap the footer says. The run fails on the finding, and stays complete: every phase
+     ran, and the skip is said, as `--no-format`'s is.
+     */
+    @Test func aSwiftFormatIsOneFindingAmongTheRest() async throws {
+        let (run, root, onDisk) = try await Self.run(source: Self.faultySource, leftover: true)
+        let leftover = root.appendingPathComponent(".swift-format").path
+        let findings = run.of("finding").map {
+            "\($0["file"] as? String == leftover ? ".swift-format" : "Control.swift"):\($0["line"] as? Int ?? 0) \($0["rule"] as? String ?? "")/\($0["messageId"] as? String ?? "")"
         }
-        #expect(!kinds.contains("phase"))
-        #expect(!kinds.contains("summary"))
+        #expect(
+            findings.sorted()
+                == [
+                    ".swift-format:1 cohere-swift/consistency-require-formatting/leftoverConfiguration",
+                    "Control.swift:5 VariableNeverMutated/",
+                    "Control.swift:6 cohere-swift/force-unwrapping/forceUnwrap",
+                ].sorted(),
+            "the leftover, the compiler's warning and lint's finding, and no format finding: \(findings)",
+        )
+        let finding = try #require(run.of("finding").first { $0["file"] as? String == leftover })
+        #expect(finding["severity"] as? String == "error")
+        #expect((finding["message"] as? String)?.contains("delete it") == true)
+        #expect(run.phase("fix") == "ran" && run.phase("types") == "ran" && run.phase("lint") == "ran")
+        let fix = try #require(run.of("fix").first)
+        #expect(fix["formattingNotChecked"] as? String == HouseSwiftFormat.formattingSkipped)
+        #expect(fix["notFormattedReasons"] as? [String: Int] == [HouseSwiftFormat.formattingSkipped: 1])
+        #expect((fix["formatScope"] as? String)?.contains(".swift-format") == true)
+        let summary = try #require(run.of("summary").first)
+        #expect(summary["exitCode"] as? Int == 1)
+        #expect(summary["complete"] as? Bool == true)
+        #expect(summary["findings"] as? Int == 3)
+        #expect(onDisk == Self.faultySource, "a --no-fix run wrote to the package")
+    }
+
+    /* A type error still stops lint, as it does in any run; the leftover's finding and the compiler's arrive together. */
+    @Test func aSwiftFormatBesideATypeErrorReportsBoth() async throws {
+        let source = PipelineControlTests.cleanSource.replacingOccurrences(
+            of: "        value * 2",
+            with: "        let text: Int = \"two\"\n        return value * text",
+        )
+        let (run, root, _) = try await Self.run(source: source, leftover: true)
+        let leftover = root.appendingPathComponent(".swift-format").path
+        #expect(run.of("finding").contains { $0["file"] as? String == leftover })
+        #expect(
+            run.of("finding").contains { $0["source"] as? String == "compiler" && $0["severity"] as? String == "error" }
+        )
+        #expect(run.phase("types") == "ran")
+        #expect(run.phase("lint") == "notReached")
+        #expect(run.of("summary").first?["exitCode"] as? Int == 1)
+    }
+
+    /* A writing run never formats while the file is there: the fixers still write, and the layout is left as it was. */
+    @Test func aFixRunNeverFormatsWhileASwiftFormatIsThere() async throws {
+        let source = PipelineControlTests.cleanSource.replacingOccurrences(of: "value * 2", with: "value  *  2")
+        let (run, _, onDisk) = try await Self.run(source: source, leftover: true, arguments: ["--fix"])
+        #expect(onDisk == source, "the file was formatted while a .swift-format was there")
+        let fix = try #require(run.of("fix").first)
+        #expect(fix["filesReformatted"] as? Int == 0)
+        #expect(fix["formattingNotChecked"] as? String == HouseSwiftFormat.formattingSkipped)
+        #expect(
+            run.findings == ["cohere-swift/consistency-require-formatting:1"],
+            "the leftover alone: \(run.findings)",
+        )
+        #expect(run.of("summary").first?["exitCode"] as? Int == 1)
+
+        let formatOnly = try await Self.run(source: source, leftover: true, arguments: ["--format-only"])
+        #expect(formatOnly.onDisk == source)
+        #expect(formatOnly.run.findings == ["cohere-swift/consistency-require-formatting:1"])
+    }
+
+    /* Without the file the same package runs as it always did: formatted, no leftover finding, no skip in the fix record. */
+    @Test func withoutASwiftFormatNothingIsSkipped() async throws {
+        let (run, _, _) = try await Self.run(source: Self.faultySource, leftover: false)
+        #expect(!run.of("finding").contains { $0["messageId"] as? String == "leftoverConfiguration" })
+        #expect(run.of("finding").contains { $0["messageId"] as? String == "notFormatted" })
+        let fix = try #require(run.of("fix").first)
+        #expect(fix["formattingNotChecked"] == nil, "a run with nothing skipped writes no formattingNotChecked")
+        #expect(fix["notFormattedReasons"] as? [String: Int] == [:])
+
+        let source = PipelineControlTests.cleanSource.replacingOccurrences(of: "value * 2", with: "value  *  2")
+        let written = try await Self.run(source: source, leftover: false, arguments: ["--fix"])
+        #expect(written.onDisk == PipelineControlTests.cleanSource)
+        #expect(written.run.of("fix").first?["filesReformatted"] as? Int == 1)
     }
 
     @Test func aFormatKeyInTheProjectSettingsIsRefusedByName() {
