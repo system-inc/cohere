@@ -6,6 +6,7 @@
 //	go run ./internal/lint/rules/tailwind/tools/generate_descriptor_base \
 //	    -input <table.json> [-input <table.json> ...] \
 //	    -context <context.json> [-context <context.json> ...] \
+//	    -resolve-root <directory holding node_modules/tailwindcss> \
 //	    -output <base_table.go>
 //
 // The inputs are what `internal/lint/rules/tailwind/tools/generate_descriptors/extract.mjs --json` and
@@ -75,7 +76,20 @@
 // Structure submodule that declares them. Deriving it live is the only answer that is right for a
 // repository this command never saw.
 //
-// Node is required to produce the inputs and never to use the result.
+// # Which rows are printed
+//
+// Only the roots whose reading a row gives. Table.Lookup asks the ported registration tables first
+// (FrameworkFunctionalUtilities and FrameworkMultiDeclarationUtilities), and a row is read only when they
+// decline, so a row the registrations answer in full is a second copy of an answer. A root no registration
+// routes keeps its row, a negative root a registration routes keeps none, and a routed positive root keeps
+// its row while some class of it is answered by the row alone: kept_rows.go writes a class for each cell of
+// the row, asks Tailwind through compiles.mjs which of them it compiles, and looks each compiled one up on
+// the independent theme with the row and without it. This is be8a13a99's shrink measured on every run
+// rather than done once by hand. Its first run dropped seven of the 78 rows be8a13a99 kept, routed roots that
+// commit had no fixture to measure and whose rows the registrations answer in full: bg-position, bg-size,
+// flex-grow, flex-shrink, font-features, mask-position and mask-size.
+//
+// Node is required to produce the inputs and to say which classes compile, and never to use the result.
 package main
 
 import (
@@ -145,11 +159,17 @@ func main() {
 	)
 	outputPath := flag.String("output", "", "path to write the generated Go file to; - writes to stdout")
 	packageName := flag.String("package", "tailwind", "package clause of the generated file")
+	resolveRoot := flag.String(
+		"resolve-root",
+		"",
+		"directory holding node_modules/tailwindcss, the engine that says which measured shapes compile",
+	)
+	explain := flag.Bool("explain", false, "print each dropped row's compiled shapes and both answers to each")
 	flag.Parse()
 
-	if len(inputPaths) == 0 || *outputPath == "" {
+	if len(inputPaths) == 0 || *outputPath == "" || *resolveRoot == "" {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-		fmt.Fprintln(os.Stderr, "generate_descriptor_base: -input and -output are required")
+		fmt.Fprintln(os.Stderr, "generate_descriptor_base: -input, -output and -resolve-root are required")
 		os.Exit(2)
 	}
 	if len(inputPaths) != len(contextPaths) {
@@ -213,7 +233,7 @@ func main() {
 		systems = append(systems, loaded)
 	}
 
-	generated, stats := generate(systems, *packageName)
+	generated, stats := generate(systems, *packageName, *resolveRoot)
 
 	formatted, sourceError := format.Source(generated)
 	if sourceError != nil {
@@ -256,6 +276,27 @@ func main() {
 		stats.frameworkNamespaces, stats.statics, stats.staticsDropped)
 	// Ignored: the rest of the same summary, which changes nothing already written.
 	fmt.Printf("  readings %d interned, output %s\n", stats.distinctReadings, humanSize(len(formatted)))
+	// Ignored: the rest of the same summary, which changes nothing already written.
+	fmt.Printf("  %d rows kept of %d shared roots\n", stats.rowsKept, stats.roots)
+	for _, root := range sortedKeys(stats.measurements) {
+		measurement := stats.measurements[root]
+		if measurement.keepingShape != "" {
+			// Ignored: the rest of the same summary, which changes nothing already written.
+			fmt.Printf("    %s keeps its row: Tailwind compiles %s, and the row alone answers it\n", root,
+				measurement.keepingShape)
+			continue
+		}
+		if !*explain {
+			continue
+		}
+		// Ignored: the rest of the same summary, which changes nothing already written.
+		fmt.Printf("    %s drops its row, the registration answering each of its %d compiled shapes as the row does:\n",
+			root, len(measurement.shapes))
+		for _, shape := range measurement.shapes {
+			// Ignored: the rest of the same summary, which changes nothing already written.
+			fmt.Printf("      %s: row %s, registration %s\n", shape.className, shape.withRow, shape.registration)
+		}
+	}
 }
 
 func systems0Version(systems []system) string {
@@ -289,6 +330,10 @@ type generationStats struct {
 	statics             int
 	staticsDropped      int
 	distinctReadings    int
+	// rowsKept is how many shared roots keep their row in baseDescriptors (keptRows).
+	rowsKept int
+	// measurements is each measured root's account, which the summary prints.
+	measurements map[string]rowMeasurement
 }
 
 // readingPool interns readings so that many buckets share one.
@@ -368,7 +413,49 @@ const (
 	namespaceNone         = "@none"
 )
 
-func generate(systems []system, packageName string) ([]byte, generationStats) {
+// unseenRepositorySection is the header's account of what cohere answers on a repository it has never seen, a
+// comment of its own between the header and the package clause, as #twany wrote it.
+var unseenRepositorySection = []string{
+	"// # What `cohere` answers on a repository it has never seen, and what it does not",
+	"//",
+	"// The question `#twany` asked, answered at the end of that tree rather than left in commit messages.",
+	"// Measured against `internal/lint/rules/tailwind/tools/generate_descriptor_base/testdata/independent_theme.css`, a design",
+	"// system sharing no submodule with either corpus repository.",
+	"//",
+	"// Answered correctly on an arbitrary repository:",
+	"//",
+	"//   - What a class declares. `no-conflicting-classes` computes it from the ported handle bodies",
+	"//     rather than reading `RootDeclaredProperties`, which knew only the repository it was generated",
+	"//     from. The two roots that file declares were 2 of 2 invisible when `#twany` opened and are 2 of",
+	"//     2 answered now.",
+	"//   - Whether two utilities of one root layer or overwrite. Computed from two emissions rather than",
+	"//     read from `ComposingRoots`, 81 of that table's 82 rows reproduced before it was deleted.",
+	"//   - Whether a value names a colour. Asked of the theme in front of the linter, which is what",
+	"//     upstream does; the generated `ColorNames` was missing three keys www-connected-app declares.",
+	"//   - The selector a utility lands under, read off the nested rule its handle body emits.",
+	"//   - Whether a class resolves at all. `no-unknown-classes` asks the resolution pipeline, so a root",
+	"//     that exists with a value that does not is reported.",
+	"//",
+	"// Not answered, and the honest statement of it:",
+	"//",
+	"//   - A repository `@utility` root's reading. `synthetic-fn-small` parses and its value resolves,",
+	"//     and `Table.Lookup` declines it, because a measured row needs Tailwind and nothing in shipped",
+	"//     Go can probe 527 value shapes. `addRepositoryFunctionalRoots` makes that an explicit decline",
+	"//     rather than a wrong answer, and the `@utility` evaluator answers it instead. Measured:",
+	"//     declining moves 180 fixture cases from answered to declined and every one is recoverable.",
+	"//   - The 18 `PerDeclaration` roots, where a value can satisfy several resolution paths at once so",
+	"//     no row can answer them. That is #4f04x54 and is unchanged by this tree.",
+	"//   - This file's own rows. `baseDescriptors` stays because `InferDataType` returns the first match",
+	"//     in `TypeList` and the order decides which cell a class lands in: `bg` infers `3px` as a",
+	"//     position and `border` as a length. The readings in these rows are redundant, measured at 396",
+	"//     of 399 cells agreeing with the emitters, and the type lists are not.",
+	"//",
+	"// So the claim is: every question a generated table used to answer for one repository is now",
+	"// computed for the repository in front of the linter, and the two things still read from a table are",
+	"// Tailwind's own data and a set of ordered type lists that no emitter can rank.",
+}
+
+func generate(systems []system, packageName string, resolveRoot string) ([]byte, generationStats) {
 	stats := generationStats{}
 	pool := newReadingPool()
 
@@ -470,9 +557,25 @@ func generate(systems []system, packageName string) ([]byte, generationStats) {
 	stats.roots = len(sharedRoots)
 	stats.frameworkNamespaces = len(frameworkNamespaces)
 
+	kept, measurements, measureError := keptRows(sharedRoots, rootIndex[0], frameworkNamespaces, resolveRoot,
+		systems[0].table.TailwindVersion)
+	if measureError != nil {
+		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+		fmt.Fprintf(os.Stderr, "generate_descriptor_base: measuring the rows: %v\n", measureError)
+		os.Exit(1)
+	}
+	stats.rowsKept = len(kept)
+	stats.measurements = measurements
+
+	// Every shared root's readings are interned, printed or not, so an index names the same reading whichever
+	// rows a run keeps, and a row reads the same in every regeneration that keeps it.
 	var rootsBuffer bytes.Buffer
 	for _, root := range sharedRoots {
-		writeDescriptor(&rootsBuffer, rootIndex[0][root], frameworkNamespaces, pool)
+		var rowBuffer bytes.Buffer
+		writeDescriptor(&rowBuffer, rootIndex[0][root], frameworkNamespaces, pool)
+		if kept[root] {
+			rootsBuffer.Write(rowBuffer.Bytes())
+		}
 	}
 
 	// Statics every system agrees on, by name and by reading. A static one system has and another
@@ -532,7 +635,7 @@ func generate(systems []system, packageName string) ([]byte, generationStats) {
 // This is the half of the descriptor table that is a fact about Tailwind rather than about any one
 // repository, and it is checked in because it was measured to be invariant rather than assumed to
 // be. The other half `+"\u2014"+` which theme namespaces exist, which keys are in them, and the repository's
-// own `+"`@utility` blocks \u2014"+` is read off the live design system by NewTable in descriptor_live.go.
+// own `+"`@utility` blocks \u2014"+` is read off the live design system by NewTable in table_descriptor_live.go.
 //
 // The seam is measured, and the measurement is the reason the split is exactly here:
 //
@@ -555,8 +658,10 @@ func generate(systems []system, packageName string) ([]byte, generationStats) {
 //	go run ./internal/lint/rules/tailwind/tools/generate_descriptor_base \
 //	    -input <a.json> -context <a-context.json> \
 //	    -input <b.json> -context <b-context.json> \
+//	    -resolve-root <directory holding node_modules/tailwindcss> \
 //	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go
 
+%s
 package %s
 
 // baseReadings holds every distinct reading in the invariant table exactly once.
@@ -565,7 +670,8 @@ package %s
 // out of this array, it points at them, which is what keeps building a table per run cheap.
 var baseReadings = []Reading{
 `, systems[0].table.TailwindVersion, len(systems), strings.Join(sources, ", "),
-		stats.roots, stats.consumedBuckets, stats.frameworkNamespaces, stats.noneBuckets, packageName)
+		stats.roots, stats.consumedBuckets, stats.frameworkNamespaces, stats.noneBuckets,
+		strings.Join(unseenRepositorySection, "\n")+"\n", packageName)
 
 	for _, value := range pool.readings {
 		if len(value.Order) == 0 {
@@ -620,13 +726,15 @@ var baseStatics = map[string]Reading{
 	body.Write(staticsBuffer.Bytes())
 	fmt.Fprintf(&body, "}\n\n")
 
-	fmt.Fprintf(&body, `// baseDescriptors is every functional root the framework registers, keyed by root.
+	fmt.Fprintf(&body, `// baseDescriptors is every functional root whose reading a row gives, keyed by root.
 //
-// %d roots. The namespace maps hold only the framework namespaces plus the two pseudo-namespaces;
-// NewTable adds nothing to them and instead consults FrameworkNamespaces to decide whether a theme
-// namespace the repository declared reads here or falls through to `+"`@none`"+`.
+// %d of the %d roots every system registers. A root no registration table routes keeps its row, and a
+// routed one keeps it while Tailwind compiles a class of it that the row alone answers, which the
+// generator measures on every run. The namespace maps hold only the framework namespaces plus the two
+// pseudo-namespaces; NewTable adds nothing to them and instead consults FrameworkNamespaces to decide
+// whether a theme namespace the repository declared reads here or falls through to `+"`@none`"+`.
 var baseDescriptors = map[string]*Descriptor{
-`, stats.roots)
+`, stats.rowsKept, stats.roots)
 	body.Write(rootsBuffer.Bytes())
 	fmt.Fprintf(&body, "}\n")
 

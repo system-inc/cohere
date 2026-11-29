@@ -28,6 +28,7 @@
 //	go run ./internal/lint/rules/tailwind/tools/generate_descriptor_base \
 //	    -input <a.json> -context <a-context.json> \
 //	    -input <b.json> -context <b-context.json> \
+//	    -resolve-root <directory holding node_modules/tailwindcss> \
 //	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go
 
 // # What `cohere` answers on a repository it has never seen, and what it does not
@@ -1362,11 +1363,13 @@ var baseStatics = map[string]Reading{
 	"wrap-normal":                  baseReadings[373],
 }
 
-// baseDescriptors is every functional root the framework registers, keyed by root.
+// baseDescriptors is every functional root whose reading a row gives, keyed by root.
 //
-// 315 roots. The namespace maps hold only the framework namespaces plus the two pseudo-namespaces;
-// NewTable adds nothing to them and instead consults FrameworkNamespaces to decide whether a theme
-// namespace the repository declared reads here or falls through to `@none`.
+// 71 of the 315 roots every system registers. A root no registration table routes keeps its row, and a
+// routed one keeps it while Tailwind compiles a class of it that the row alone answers, which the
+// generator measures on every run. The namespace maps hold only the framework namespaces plus the two
+// pseudo-namespaces; NewTable adds nothing to them and instead consults FrameworkNamespaces to decide
+// whether a theme namespace the repository declared reads here or falls through to `@none`.
 var baseDescriptors = map[string]*Descriptor{
 	"-bg-conic": {
 		Root: "-bg-conic",
@@ -1537,12 +1540,6 @@ var baseDescriptors = map[string]*Descriptor{
 			},
 		},
 	},
-	"bg-position": {
-		Root: "bg-position",
-		Absent: AxisReadings{
-			Fallback: baseReadings[89],
-		},
-	},
 	"bg-radial": {
 		Root: "bg-radial",
 		Absent: AxisReadings{
@@ -1554,12 +1551,6 @@ var baseDescriptors = map[string]*Descriptor{
 		},
 		Themed: AxisReadings{
 			Empty: &baseReadings[1],
-		},
-	},
-	"bg-size": {
-		Root: "bg-size",
-		Absent: AxisReadings{
-			Fallback: baseReadings[87],
 		},
 	},
 	"block": {
@@ -1975,26 +1966,6 @@ var baseDescriptors = map[string]*Descriptor{
 			},
 		},
 	},
-	"flex-grow": {
-		Root: "flex-grow",
-		Absent: AxisReadings{
-			ByNamespace: map[string]Reading{
-				"@none": baseReadings[139],
-			},
-			Fallback: baseReadings[139],
-			Empty:    &baseReadings[139],
-		},
-	},
-	"flex-shrink": {
-		Root: "flex-shrink",
-		Absent: AxisReadings{
-			ByNamespace: map[string]Reading{
-				"@none": baseReadings[140],
-			},
-			Fallback: baseReadings[140],
-			Empty:    &baseReadings[140],
-		},
-	},
 	"font": {
 		Root:     "font",
 		TypeList: []DataType{"generic-name", "ratio", "number", "family-name", "color", "length", "percentage", "url", "position", "bg-size", "line-width", "image", "absolute-size", "relative-size", "angle"},
@@ -2008,12 +1979,6 @@ var baseDescriptors = map[string]*Descriptor{
 				"--font-weight": baseReadings[142],
 			},
 			Fallback: baseReadings[142],
-		},
-	},
-	"font-features": {
-		Root: "font-features",
-		Absent: AxisReadings{
-			Fallback: baseReadings[143],
 		},
 	},
 	"from": {
@@ -2309,12 +2274,6 @@ var baseDescriptors = map[string]*Descriptor{
 			},
 		},
 	},
-	"mask-position": {
-		Root: "mask-position",
-		Absent: AxisReadings{
-			Fallback: baseReadings[165],
-		},
-	},
 	"mask-r-from": {
 		Root:     "mask-r-from",
 		TypeList: []DataType{"color", "family-name"},
@@ -2409,12 +2368,6 @@ var baseDescriptors = map[string]*Descriptor{
 				"--color":       baseReadings[191],
 				"@colorKeyword": baseReadings[191],
 			},
-		},
-	},
-	"mask-size": {
-		Root: "mask-size",
-		Absent: AxisReadings{
-			Fallback: baseReadings[164],
 		},
 	},
 	"mask-t-from": {
