@@ -252,7 +252,7 @@ func main() {
 	)
 	output := flag.String(
 		"output",
-		filepath.Join("internal", "tailwind", "framework_variant_table.go"),
+		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "framework_variant_table.go"),
 		"where to write the generated table",
 	)
 	check := flag.Bool("check", false, "regenerate and fail if the committed table disagrees, instead of writing it")
