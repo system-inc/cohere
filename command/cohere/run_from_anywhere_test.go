@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -312,6 +312,20 @@ func inProcessHome(test *testing.T) string {
 	return home
 }
 
+// childRefusal is why a test's run in process starts no cohere child. The run reads its message only where it would
+// start one, since each caller of cohereExecutable wraps it with fmt.Errorf, which formats it at once. So a read is
+// the run reaching a child it was never handed, and runRequestForTest fails the test then: the refusal exits 1, and a
+// test that only wants a nonzero exit would otherwise pass on the seam's refusal instead of the path it tests.
+type childRefusal struct {
+	reached atomic.Bool
+}
+
+func (refusal *childRefusal) Error() string {
+	refusal.reached.Store(true)
+	return "a test's run in process starts no cohere child, and this run would: " +
+		"hand it a built cohere (inProcessRun.children)"
+}
+
 // runRequestForTest runs one request in this process as run names and closes the run's output and errors, which may
 // be one file, before returning its exit code. The request is the test's own: directory, a home of the test's own
 // (inProcessHome), and environment, where a later "NAME=value" wins over the process's, as it does in a child's.
@@ -339,6 +353,7 @@ func runRequestForTest(
 	}
 	// Ignored: read from, never written, and the run is over by the close.
 	defer input.Close()
+	refusal := &childRefusal{}
 	request := cohereRequest{
 		arguments: append([]string{"cohere"}, arguments...),
 		environment: append(
@@ -347,19 +362,22 @@ func runRequestForTest(
 		),
 		workingDirectory: directory,
 		// Keyed on the test binary it runs in unless run names another, and never started as a child.
-		executable: cmp.Or(run.executable, testInvocation.executable),
-		executableError: errors.New("a test's run in process starts no cohere child, and this run would: " +
-			"hand it a built cohere (inProcessRun.children)"),
-		input:      input,
-		output:     output,
-		errors:     errorsFile,
-		started:    time.Now(),
-		provenance: run.provenance,
+		executable:      cmp.Or(run.executable, testInvocation.executable),
+		executableError: refusal,
+		input:           input,
+		output:          output,
+		errors:          errorsFile,
+		started:         time.Now(),
+		provenance:      run.provenance,
 	}
 	if run.children != "" {
 		request.executable, request.executableError = run.children, nil
 	}
 	exitCode := runRequest(request)
+	if refusal.reached.Load() {
+		test.Errorf("the run in %s reached a cohere child it was never handed, so its exit %d is the seam's refusal, "+
+			"not the path the test holds: hand it a built cohere (inProcessRun.children)", directory, exitCode)
+	}
 	files := []*os.File{output}
 	if errorsFile != output {
 		files = append(files, errorsFile)
