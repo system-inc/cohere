@@ -30,10 +30,22 @@ func startProfile(path string) error {
 	return nil
 }
 
-// exitProcess ends the process with code, finishing the profile first. os.Exit runs no deferred call, so
-// every exit goes through here, or a profiled run would leave a truncated profile behind, and the streams a
-// person reads would never be flushed.
-func exitProcess(code int) {
+// runEnd is how a run that did not fail as a tool ends.
+type runEnd struct {
+	// exitCode is the code the process ends with, before finishProcess makes 1 of a 0 the streams or a dead
+	// ignore fail.
+	exitCode int
+	// skipsRunCache is whether the run ends without finishing the run cache: a replay, which printed a recorded
+	// run, and a run of several projects or of a project's folders, whose children each finish their own. Every
+	// other end finishes it, which records the run when it may.
+	skipsRunCache bool
+}
+
+// finishProcess finishes what the process owes before it ends, the profile and the streams a person reads among
+// it, and returns the code it ends with: code, or what the streams and discovery's dead ignores make of it. os.Exit
+// runs no deferred call, so main's one os.Exit takes its code from here, or a profiled run would leave a truncated
+// profile behind, and the streams would never be flushed.
+func finishProcess(code int) int {
 	// A run whose path wrote no run end still says a dead ignore it fails on. See writeDiscoveredIgnores.
 	if unusedIgnoreCount(discoveredIgnores) > 0 {
 		writeDiscoveredIgnores(streams.Output)
@@ -56,5 +68,5 @@ func exitProcess(code int) {
 	// in the content pack and the heap's teardown, is nothing the caller waits for. See sendVerdict.
 	sendVerdict(exitCode)
 	saveContentPack()
-	os.Exit(exitCode)
+	return exitCode
 }

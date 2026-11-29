@@ -40,13 +40,16 @@ var cacheOff bool
 // takes none, and the value has exactly one writer, at initialization.
 var processStart = time.Now()
 
+// main is the one place the process exits: everything beneath it returns its exit code here, so a run can be
+// called and returned from, and the code goes through finishProcess, since os.Exit runs no deferred call.
 func main() {
 	// cohere-go is this binary in a hidden mode, matched before anything reads the command line or starts
 	// a run cache, since a child is neither a front door nor a run of its own.
 	if len(os.Args) > 1 && os.Args[1] == goLanguageVerb {
 		os.Exit(streams.Finish(runGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}
-	if runError := run(); runError != nil {
+	ending, runError := run()
+	if runError != nil {
 		// A failure of the tool is never recorded by the run cache, and the recording stops before the
 		// error prints so the message reaches the terminal rather than a pipe nobody is reading.
 		abandonRunCache()
@@ -57,12 +60,15 @@ func main() {
 		// sentence (see package sentence).
 		fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.FromError(runError))
 		writeFailedRunSummary(streams.Output, runError)
-		exitProcess(1)
+		os.Exit(finishProcess(1))
 	}
-	finishRunCache(0)
+	if !ending.skipsRunCache {
+		finishRunCache(ending.exitCode)
+	}
+	os.Exit(finishProcess(ending.exitCode))
 }
 
-func run() error {
+func run() (runEnd, error) {
 	// First, before anything reads them or starts a process that would inherit them. See swift_toolchain.go.
 	trustInheritedSwiftResolution()
 	// A subcommand is matched before flag.Parse, because the flag package stops at the first
@@ -74,7 +80,7 @@ func run() error {
 	// rename is imperative where every other write here is reactive, and it must not inherit the
 	// default-on mutation that `--fix` correctly has.
 	if isRenameVerb(os.Args[1:]) {
-		return runRenameVerb(os.Args[2:])
+		return runEnd{}, runRenameVerb(os.Args[2:])
 	}
 
 	configurationFileName := flag.String("tsconfig", projectMarker,
@@ -262,7 +268,7 @@ func run() error {
 	}
 	cacheOff = *noCache
 	if *verbose && *jsonOutput {
-		return fmt.Errorf(
+		return runEnd{}, fmt.Errorf(
 			"--verbose and --json contradict each other: --verbose prints the human account in full, --json prints JSON for a program",
 		)
 	}
@@ -277,7 +283,7 @@ func run() error {
 	}
 	if *profilePath != "" {
 		if startProfileError := startProfile(*profilePath); startProfileError != nil {
-			return startProfileError
+			return runEnd{}, startProfileError
 		}
 	}
 
@@ -292,13 +298,13 @@ func run() error {
 	// them is cohere-swift's question: `cohere --rules` there lists the rules that would run there.
 	workingDirectory, workingDirectoryError := os.Getwd()
 	if workingDirectoryError != nil {
-		return fmt.Errorf("resolving the working directory: %w", workingDirectoryError)
+		return runEnd{}, fmt.Errorf("resolving the working directory: %w", workingDirectoryError)
 	}
 	given := map[string]bool{}
 	flag.Visit(func(set *flag.Flag) { given[set.Name] = true })
 	choice, languageChoiceError := languageChoiceOf(given, *languagesFlag, *formatsFlag)
 	if languageChoiceError != nil {
-		return languageChoiceError
+		return runEnd{}, languageChoiceError
 	}
 	location, locateError := locateProject(locationRequest{
 		WorkingDirectory:        workingDirectory,
@@ -317,7 +323,7 @@ func run() error {
 	atNamedDirectory := namedDirectoryHoldsSeveral(given, flag.Args(), location, locateError)
 	discovers := discoveryApplies(given, flag.Args()) || atNamedDirectory
 	if chooseError := chooseNamedRunLanguages(discovers, choice, location, locateError); chooseError != nil {
-		return chooseError
+		return runEnd{}, chooseError
 	}
 	if discovers {
 		namedLintConfiguration := ""
@@ -338,10 +344,10 @@ func run() error {
 			choice,
 		)
 		if checkDiscoveredProjectsError != nil {
-			return checkDiscoveredProjectsError
+			return runEnd{}, checkDiscoveredProjectsError
 		}
 		if checked {
-			exitProcess(exitCode)
+			return runEnd{exitCode: exitCode, skipsRunCache: true}, nil
 		}
 		// A test instrument: a file created in the moment after discovery listed the tree and before anything else
 		// reads it, holding COHERE_TEST_CREATE_AFTER_DISCOVERY_TEXT when that is set. See
@@ -352,7 +358,7 @@ func run() error {
 				text = given
 			}
 			if writeError := os.WriteFile(created, []byte(text), 0o644); writeError != nil {
-				return writeError
+				return runEnd{}, writeError
 			}
 		}
 	} else if lintsWholeLocatedProject(given, flag.Args(), locateError, location) {
@@ -371,43 +377,29 @@ func run() error {
 			given,
 		)
 		if checkNarrowedProjectFoldersError != nil {
-			return checkNarrowedProjectFoldersError
+			return runEnd{}, checkNarrowedProjectFoldersError
 		}
 		if reported {
-			exitProcess(exitCode)
+			return runEnd{exitCode: exitCode, skipsRunCache: true}, nil
 		}
 	} else if len(flag.Args()) > 0 && lintsLocatedProject(given, locateError) {
 		// Paths below the root: the folder check is skipped, and the summary names it (#xd2q11d).
 		if noteFolderCheckSkippedError := noteFolderCheckSkipped(location); noteFolderCheckSkippedError != nil {
-			return noteFolderCheckSkippedError
+			return runEnd{}, noteFolderCheckSkippedError
 		}
 	}
 
 	if locateError == nil && location.Kind == projectKindSwiftPackage {
-		exitCode, runSwiftProjectError := runSwiftProject(location, given, flag.Args())
-		if runSwiftProjectError != nil {
-			return runSwiftProjectError
-		}
 		// Through the run cache, which records a Swift verdict (see beginSwiftRunCache), as a Go run's exit goes.
-		if exitCode != 0 {
-			finishRunCache(exitCode)
-		}
-		return nil
+		return runSwiftProject(location, given, flag.Args())
 	}
 	if locateError == nil && location.Kind == projectKindGoModule {
-		exitCode, runGoProjectError := runGoProject(location, given, flag.Args())
-		if runGoProjectError != nil {
-			return runGoProjectError
-		}
 		// Through the run cache, which records a Go verdict (see beginGoRunCache): a failing tree's exit is one, and
 		// exiting around it would leave the run unrecorded and the last of its output in the tee's pipe.
-		if exitCode != 0 {
-			finishRunCache(exitCode)
-		}
-		return nil
+		return runGoProject(location, given, flag.Args())
 	}
 	if goOnlyError := refuseGoOnlySwitches(given, flagValue); goOnlyError != nil {
-		return goOnlyError
+		return runEnd{}, goOnlyError
 	}
 
 	if *listRules {
@@ -434,23 +426,23 @@ func run() error {
 		if provenance := release.Current(); provenance.IsDevelopment() {
 			fmt.Fprintln(streams.Errors, rulesProvenanceNote(provenance, len(names)))
 		}
-		return nil
+		return runEnd{}, nil
 	}
 
 	if *listRulesEnabled || *printConfiguration {
 		lintConfigPath := location.LintConfigFileName
 		if locateError != nil {
 			if !given["lint-config"] {
-				return locateError
+				return runEnd{}, locateError
 			}
 			lintConfigPath = absoluteFrom(absoluteFrom(workingDirectory, *directory), *lintConfigFileName)
 		}
 		if locateError == nil && usesHouseSets(location) {
-			return errorHouseSetsPerFile
+			return runEnd{}, errorHouseSetsPerFile
 		}
 		lintConfiguration, loadForError := configuration.LoadFor(lintConfigPath, registeredRuleNames())
 		if loadForError != nil {
-			return fmt.Errorf("reading %s: %w", lintConfigPath, loadForError)
+			return runEnd{}, fmt.Errorf("reading %s: %w", lintConfigPath, loadForError)
 		}
 
 		// Resolution is per file, because an override can turn a rule off for one path and leave it
@@ -470,10 +462,11 @@ func run() error {
 		if resolved.Ignored {
 			fmt.Fprintf(streams.Errors, "note: %s is excluded by ignore pattern %q, so no rule applies to it\n",
 				probePath, resolved.IgnoredBy)
-			return nil
+			return runEnd{}, nil
 		}
 		if *printConfiguration {
-			return writeResolvedConfiguration(streams.Output, lintConfiguration, resolved, location, probePath)
+			return runEnd{}, writeResolvedConfiguration(streams.Output, lintConfiguration, resolved, location,
+				probePath)
 		}
 
 		// Only rules the binary actually implements. A config key naming a rule this build does not
@@ -514,7 +507,7 @@ func run() error {
 				"note: %d config keys name a rule this binary does not implement, so their setting applies to nothing\n",
 				unimplemented)
 		}
-		return nil
+		return runEnd{}, nil
 	}
 
 	if *showVersion {
@@ -522,14 +515,14 @@ func run() error {
 		// what ran: the pinned typescript-go commit is most of the code in this binary and moves
 		// independently of the version. A bug report that names all of it is reproducible.
 		fmt.Fprintln(streams.Output, versionReport())
-		return nil
+		return runEnd{}, nil
 	}
 
 	if *cacheDump {
 		if locateError != nil {
-			return locateError
+			return runEnd{}, locateError
 		}
-		return dumpCacheTable(location)
+		return runEnd{}, dumpCacheTable(location)
 	}
 
 	// The format project at a root no TypeScript project holds is formatting and nothing else: there is no
@@ -576,7 +569,7 @@ func run() error {
 	// asked about (#sm79kfv). Naming it with `--fix`, which only writes, is refused by name.
 	if *explainFile != "" {
 		if *fixOnly {
-			return fmt.Errorf(
+			return runEnd{}, fmt.Errorf(
 				"--explain and --fix contradict each other: --explain reads the file as it stands and writes nothing, --fix only writes",
 			)
 		}
@@ -590,7 +583,7 @@ func run() error {
 			flag  string
 		}{{*format, "--format"}, {*formatAll, "--format-all"}, {*formatOnly, "--format-only"}} {
 			if other.named {
-				return fmt.Errorf(
+				return runEnd{}, fmt.Errorf(
 					"--no-format and %s contradict each other: --no-format leaves formatting out, and %s asks for it",
 					other.flag,
 					other.flag,
@@ -614,7 +607,7 @@ func run() error {
 			{*explainFile != "", "--explain", "explains what the rules did"},
 		} {
 			if other.named {
-				return fmt.Errorf(
+				return runEnd{}, fmt.Errorf(
 					"--format-only and %s contradict each other: --format-only runs formatting alone, and %s %s",
 					other.flag,
 					other.flag,
@@ -632,7 +625,7 @@ func run() error {
 	if *noFix && *fixOnly {
 		// Naming both is a contradiction the user should hear about rather than have silently
 		// resolved, since one of the two was certainly not what they meant.
-		return fmt.Errorf(
+		return runEnd{}, fmt.Errorf(
 			"--fix and --no-fix contradict each other: --fix runs only the mutating phase, --no-fix mutates nothing",
 		)
 	}
@@ -642,7 +635,7 @@ func run() error {
 	// Everything from here checks a project, so standing outside one stops the run, naming where it
 	// looked.
 	if locateError != nil {
-		return locateError
+		return runEnd{}, locateError
 	}
 
 	if given["stdin-filepath"] {
@@ -650,9 +643,9 @@ func run() error {
 		// is the file's text. --fix is required rather than implied, so the command line says what the
 		// output means.
 		if !*fixOnly || *noFix || *typesOnly || *lintOnly || len(flag.Args()) > 0 {
-			return errorStdinNeedsFix
+			return runEnd{}, errorStdinNeedsFix
 		}
-		return runStdin(backgroundContext, stdinRequest{
+		return runEnd{}, runStdin(backgroundContext, stdinRequest{
 			Location:         location,
 			WorkingDirectory: workingDirectory,
 			FilePath:         *stdinFilePath,
@@ -665,15 +658,18 @@ func run() error {
 	// The repository's own way of printing, from its settings, under whatever the command line named.
 	block, readOutputBlockError := readOutputBlock(location.LintConfigFileName)
 	if readOutputBlockError != nil {
-		return readOutputBlockError
+		return runEnd{}, readOutputBlockError
 	}
 	if block.Phases != nil && !given["phases"] {
 		activeOutput.Phases = *block.Phases
 	}
 
 	// The run cache: a bare run whose every input is unchanged replays its recorded report here and
-	// exits, before the graph is built. Otherwise this starts recording. See run_cache.go.
-	runCacheInputs := beginRunCache(location)
+	// ends, before the graph is built. Otherwise this starts recording. See run_cache.go.
+	runCacheInputs, replay := beginRunCache(location)
+	if replay.replayed {
+		return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
+	}
 
 	// The formatter, built here rather than in the fix phase, so a bare run can start the format walk now,
 	// beside the graph build, instead of after it: the walk reads only the disk, and on ahra it was about
@@ -714,7 +710,7 @@ func run() error {
 	// What this run leaves to nearer projects, when it is one project of several (see ownership.go).
 	yield, activeProjectYieldError := activeProjectYield()
 	if activeProjectYieldError != nil {
-		return activeProjectYieldError
+		return runEnd{}, activeProjectYieldError
 	}
 
 	// Under --timing the build says what it was made of, not only how long it took (#cazsft3).
@@ -759,7 +755,7 @@ func run() error {
 			// A program that fails to build is a loud failure and never an empty result. An empty file list
 			// is indistinguishable from a clean tree, and that confusion is what let the gate this replaces
 			// print green over zero files for days.
-			return fmt.Errorf("building the type graph: %w", buildError)
+			return runEnd{}, fmt.Errorf("building the type graph: %w", buildError)
 		}
 		graph = built
 		buildDuration = time.Since(buildStart)
@@ -815,7 +811,7 @@ func run() error {
 	if len(flag.Args()) > 0 && !*listRules && !*listRulesEnabled {
 		scope, namedPathsScopeError := namedPathsScope(location.ArgumentBase, location.Root, flag.Args())
 		if namedPathsScopeError != nil {
-			return namedPathsScopeError
+			return runEnd{}, namedPathsScopeError
 		}
 		writeScope = scope
 		if graph != nil {
@@ -921,7 +917,7 @@ func run() error {
 	if (runFix && !*formatOnly) || runLint {
 		loaded, configureLintError := configureLint(graph, location, lintAhead)
 		if configureLintError != nil {
-			return configureLintError
+			return runEnd{}, configureLintError
 		}
 		lintConfiguration = loaded
 		writeSetsLine(accountOutput(streams.Output), lintConfiguration)
@@ -971,7 +967,7 @@ func run() error {
 		// format all in one call"), unless --no-format leaves it out or the run is --explain, which explains
 		// the rules on one file and writes nothing.
 		if formatterError != nil {
-			return formatterError
+			return runEnd{}, formatterError
 		}
 		activeSummary.Gaps.FormattingNotChecked = formatter == nil
 		var formatLeftOut string
@@ -1184,7 +1180,7 @@ func run() error {
 			report.record(phaseFix, outcomeRan, fixDuration, "")
 			report.markRemainingNotReachedFor(phaseFix, applyProposedFixesError.Error(), unusedRequest)
 			writeRunEnd(report, streams.Output)
-			return fmt.Errorf("fix: %w", applyProposedFixesError)
+			return runEnd{}, fmt.Errorf("fix: %w", applyProposedFixesError)
 		}
 		// True of the tree and actionable, so a replay keeps it, but it says which run produced it.
 		printProvenance(accountOutput(streams.Output), "%v\n", fixSummary)
@@ -1307,7 +1303,7 @@ func run() error {
 					unusedRequest,
 				)
 				writeRunEnd(report, streams.Output)
-				return fmt.Errorf("rebuilding the type graph after fixing: %w", rebuildGraphError)
+				return runEnd{}, fmt.Errorf("rebuilding the type graph after fixing: %w", rebuildGraphError)
 			}
 			// The early check was of the bytes the fixer just replaced. It is retired and left to finish
 			// rather than cancelled: the compiler's whole-program check panics when its context ends part
@@ -1388,7 +1384,7 @@ func run() error {
 		typeChecked, typeDiagnostics, scopeError := finishScopedTypeCheck(
 			backgroundContext, check, graph, location, lintConfiguration, projectFiles, !*noFix)
 		if scopeError != nil {
-			return scopeError
+			return runEnd{}, scopeError
 		}
 		// The check's own time plus what finishing it took, rather than the wait here, which is nothing when the
 		// check ran alongside the walk. The phase line can then add up to more than the run, and says by how much.
@@ -1463,7 +1459,7 @@ func run() error {
 			}
 			writeDuplicatesNotRun(fmt.Sprintf("types bailed with %d type diagnostics", sourceDiagnostics))
 			writeRunEnd(report, streams.Output)
-			finishRunCache(1)
+			return runEnd{exitCode: 1}, nil
 		}
 	}
 
@@ -1504,11 +1500,11 @@ func run() error {
 			// the walk's bare "the file set is empty", which could not say that the file was left out
 			// by the tsconfig or ignored by git. See explainNamedPathsOutsideProgram.
 			if len(projectFiles) == 0 && !lintScope.Everything && len(flag.Args()) > 0 {
-				return namedPathsOutsideProgramError(location, flag.Args())
+				return runEnd{}, namedPathsOutsideProgramError(location, flag.Args())
 			}
 			walked, walkError := graph.Walk(backgroundContext, projectFiles, rules)
 			if walkError != nil {
-				return fmt.Errorf("running rules: %w", walkError)
+				return runEnd{}, fmt.Errorf("running rules: %w", walkError)
 			}
 			result = walked
 			reportForeignCheckers(graph, walked, len(projectFiles))
@@ -1585,7 +1581,7 @@ func run() error {
 			} else {
 				explanation, explainError := graph.Explain(backgroundContext, subject, rules)
 				if explainError != nil {
-					return fmt.Errorf("explaining %s: %w", *explainFile, explainError)
+					return runEnd{}, fmt.Errorf("explaining %s: %w", *explainFile, explainError)
 				}
 				printExplanation(streams.Output, explanation)
 			}
@@ -1626,12 +1622,12 @@ func run() error {
 
 		unusedResult, runError := unused_exports.Run(backgroundContext, graph, projectFiles, *unusedDeep)
 		if runError != nil {
-			return fmt.Errorf("running the unused report: %w", runError)
+			return runEnd{}, fmt.Errorf("running the unused report: %w", runError)
 		}
 		unusedDuration := time.Since(unusedStart)
 
 		if writeError := unused_exports.Write(streams.Output, unusedResult, *unusedAll); writeError != nil {
-			return writeError
+			return runEnd{}, writeError
 		}
 
 		// Deliberately not added to `findings`. The exit code is the gate's verdict, and this phase
@@ -1653,9 +1649,9 @@ func run() error {
 	// was never checked (#wxsqavy), and so does a run that kept every file it had out of its checks (#08cv2mp).
 	if findings > 0 || activeSummary.Gaps.CrashedFiles > 0 || activeSummary.Gaps.RuleCrashes > 0 ||
 		len(activeSummary.Gaps.MissingGenerated) > 0 || activeSummary.Gaps.nothingChecked() {
-		finishRunCache(1)
+		return runEnd{exitCode: 1}, nil
 	}
-	return nil
+	return runEnd{}, nil
 }
 
 // rebuildGraph reconstructs the type graph after files on disk have changed.

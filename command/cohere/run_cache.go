@@ -189,12 +189,12 @@ func runCacheAdmits(arguments []string) bool {
 	return !(seen["--format"] && seen["--no-format"]) && !(seen["--verbose"] && seen["--json"])
 }
 
-// beginRunCache replays a recorded run and exits if every input is unchanged, and otherwise starts
-// recording this one. It returns the recorder the graph build should report its inputs to, or nil
-// when this run is not eligible.
-func beginRunCache(location projectLocation) *program.InputRecorder {
+// beginRunCache replays a recorded run if every input is unchanged, and otherwise starts recording this
+// one. It returns the recorder the graph build should report its inputs to, or nil when this run is not
+// eligible, and the replay, after which the run ends with the replay's code.
+func beginRunCache(location projectLocation) (*program.InputRecorder, runCacheReplay) {
 	if !runCacheEligible() {
-		return nil
+		return nil, runCacheReplay{}
 	}
 	// No format scope is in the key. Without a formatter (`--no-format`) the scope is a constant. With one,
 	// the scope is drawn from a walk that declares every file and directory it read, so a change that would
@@ -206,7 +206,7 @@ func beginRunCache(location projectLocation) *program.InputRecorder {
 	// directory has the same key (#547dhjz).
 	anchor := program.NewPathAnchor(location.Root)
 	walkSections := program.CacheTableSections{Findings: true, Signatures: true, Types: true}
-	session := beginRunCacheSession(location.Root, anchor, walkSections,
+	session, replay := beginRunCacheSession(location.Root, anchor, walkSections,
 		"root="+anchor.Resolved(),
 		"tsconfig="+anchor.Stable(location.ConfigFileName),
 		"lint-config="+anchor.Stable(location.LintConfigFileName),
@@ -216,28 +216,35 @@ func beginRunCache(location projectLocation) *program.InputRecorder {
 		"yield="+activeProjectYieldFingerprint(),
 	)
 	if session == nil {
-		return nil
+		return nil, replay
 	}
-	return session.recorder
+	return session.recorder, replay
+}
+
+// runCacheReplay is whether a run cache's beginning replayed a recorded run in place of this one, and the code
+// the run then ends with, the recorded run's.
+type runCacheReplay struct {
+	replayed bool
+	exitCode int
 }
 
 // beginRunCacheSession is the half of beginning a run cache every language shares: the key, from this invocation's
-// arguments and the facts the child names; the recorded run's check, which replays it and exits on a hit; and
-// otherwise the session that records this run, its streams teed. sections are the parts of the table beyond the
-// run that the child's walk reuses, read only on a miss, since a replay needs nothing else. Nil when no session
-// could begin, and then nothing is recorded.
+// arguments and the facts the child names; the recorded run's check, which replays it on a hit and returns the
+// replay, which the caller ends the run with at once; and otherwise the session that records this run, its streams
+// teed. sections are the parts of the table beyond the run that the child's walk reuses, read only on a miss, since
+// a replay needs nothing else. The session is nil when none began, and then nothing is recorded.
 func beginRunCacheSession(
 	root string,
 	anchor program.PathAnchor,
 	sections program.CacheTableSections,
 	facts ...string,
-) *runCacheSession {
+) (*runCacheSession, runCacheReplay) {
 	// The label a project of several is run under, which its summary carries and so a replay prints: the same project
 	// run from another root is another label, and must not replay this one's. Empty for a run that is no child.
 	labeled := append(slices.Clone(facts), "label="+os.Getenv(projectLabelVariable))
 	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOf(os.Args[1:], anchor.Resolved(), labeled...)
 	if runCacheKeyPartsOfError != nil {
-		return nil
+		return nil, runCacheReplay{}
 	}
 	key := keyParts.Key()
 
@@ -273,7 +280,7 @@ func beginRunCacheSession(
 	checked := stored.CheckNoting(key, runCacheCheckStats)
 	if checked == nil {
 		release()
-		replayRunCache(stored, anchor)
+		return nil, runCacheReplay{replayed: true, exitCode: replayRunCache(stored, anchor)}
 	}
 	var sectionsError error
 	if sections.Findings || sections.Signatures || sections.Types {
@@ -310,14 +317,14 @@ func beginRunCacheSession(
 		clockUnstamped: runCacheClockUnstamped,
 	}
 	if startError := session.stdout.start(&os.Stdout, streams.Output); startError != nil {
-		return nil
+		return nil, runCacheReplay{}
 	}
 	if startError := session.stderr.start(&os.Stderr, streams.Errors); startError != nil {
 		session.stdout.stop(&os.Stdout, streams.Output)
-		return nil
+		return nil, runCacheReplay{}
 	}
 	activeRunCache = session
-	return session
+	return session, runCacheReplay{}
 }
 
 // answerOnlyFlags are the flags whose run prints an answer about cohere or its configuration and exits, checking
@@ -591,8 +598,9 @@ func runCacheMiss(stored *program.RunCache, checked error, parts program.RunCach
 }
 
 // replayRunCache prints a recorded run, framed so its durations cannot be read as this run's, and
-// exits with its exit code. Its paths are printed as this run spells the root (see recordedOutput).
-func replayRunCache(stored *program.RunCache, anchor program.PathAnchor) {
+// returns its exit code, which the run ends with. Its paths are printed as this run spells the root (see
+// recordedOutput).
+func replayRunCache(stored *program.RunCache, anchor program.PathAnchor) int {
 	recorded := time.Unix(0, stored.RecordedUnixNanoseconds).Format("15:04:05")
 	account := accountOutput(streams.Output)
 	fmt.Fprintf(account,
@@ -640,7 +648,7 @@ func replayRunCache(stored *program.RunCache, anchor program.PathAnchor) {
 			}
 		}
 	}
-	exitProcess(stored.ExitCode)
+	return stored.ExitCode
 }
 
 // replayedSummary is a recorded run's summary as its replay says it: the same findings and gaps, this
@@ -796,11 +804,11 @@ func abandonRunCache() {
 	session.stderr.stop(&os.Stderr, streams.Errors)
 }
 
-// finishRunCache ends a run whose exit is a verdict about the tree: it records the run if it may, then
-// exits with the code. Every verdict exit goes through here, or the cache would record a run with the
-// wrong exit code, and a failing tree replayed as exit 0 passes CI while printing a failure. The record keeps
-// the tree's own code and the caller is answered with ignoreVerdict's, since discovery says its dead ignores
-// again on every run, a replayed one included.
+// finishRunCache ends a run whose exit is a verdict about the tree: it records the run if it may, and the
+// process then finishes with the code (finishProcess). Every verdict exit goes through here, or the cache would
+// record a run with the wrong exit code, and a failing tree replayed as exit 0 passes CI while printing a
+// failure. The record keeps the tree's own code and the caller is answered with ignoreVerdict's, since discovery
+// says its dead ignores again on every run, a replayed one included.
 func finishRunCache(exitCode int) {
 	finishOpen()
 	session := activeRunCache
@@ -834,7 +842,6 @@ func finishRunCache(exitCode int) {
 		record.write()
 		release()
 	}
-	exitProcess(exitCode)
 }
 
 // signatureGraduationBudget is how long a run spends giving content-keyed shapes real signatures after its
