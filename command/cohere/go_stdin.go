@@ -19,6 +19,7 @@ import (
 func runGoStdin(
 	location projectLocation,
 	given map[string]bool,
+	flagValue func(name string) string,
 	positionals []string,
 	input io.Reader,
 	output io.Writer,

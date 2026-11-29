@@ -96,8 +96,8 @@ func namedDirectoryHoldsSeveral(
 // lintConfigFileName is the lint config the command line named, absolute, or empty: every project's run
 // gets it, since a path typed here would resolve against each project's directory there. formats is whether
 // the run formats, which decides whether a root no TypeScript project holds gets its format project. given is
-// the flags the command line set, by name. choice is the languages the two flags named, nil for every one, whose
-// projects alone run; the rest are named as left out (#s7gt4bj).
+// the flags the command line set, by name, and flagValue reads one's value. choice is the languages the two
+// flags named, nil for every one, whose projects alone run; the rest are named as left out (#s7gt4bj).
 func checkDiscoveredProjects(
 	location projectLocation,
 	locateError error,
@@ -105,6 +105,7 @@ func checkDiscoveredProjects(
 	lintConfigFileName string,
 	formats bool,
 	given map[string]bool,
+	flagValue func(name string) string,
 	atNamedDirectory bool,
 	choice languageChoice,
 ) (int, bool, error) {
@@ -298,14 +299,16 @@ func lintsWholeLocatedProject(
 // path does; reported is then true. With none, the run goes on in this process as it always did.
 //
 // flags are the run's arguments less its paths, which are the root's alone when it has any, and which the project's
-// run, named by its directory, needs no more. given is the flags the run was typed, read for a switch only a Go run
-// takes, which a project that is no Go one's refuses here rather than run without (refuseGoOnlySwitchesWithoutGo):
-// the project's run is handed none of them, and would read as one that did what was asked.
+// run, named by its directory, needs no more. given is the flags the run was typed, and flagValue reads one's value,
+// both read for a switch only a Go run takes, which a project that is no Go one's refuses here rather than run
+// without (refuseGoOnlySwitchesWithoutGo): the project's run is handed none of them, and would read as one that did
+// what was asked.
 func checkNarrowedProjectFolders(
 	location projectLocation,
 	lintConfigFileName string,
 	flags []string,
 	given map[string]bool,
+	flagValue func(name string) string,
 ) (int, bool, error) {
 	ignoreEntries, rootIgnoreEntriesError := rootIgnoreEntries(location.Root)
 	if rootIgnoreEntriesError != nil {

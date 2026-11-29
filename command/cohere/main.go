@@ -71,7 +71,7 @@ func main() {
 func run() (runEnd, error) {
 	// First, before anything reads them or starts a process that would inherit them. See swift_toolchain.go.
 	trustInheritedSwiftResolution()
-	// A subcommand is matched before flag.Parse, because the flag package stops at the first
+	// A subcommand is matched before the flags are parsed, because the flag package stops at the first
 	// argument it does not recognize and would hand `rename` back as a positional while
 	// swallowing the flags meant for it. The dispatcher forwards unknown arguments untouched, so the
 	// verb arrives here intact.
@@ -83,31 +83,32 @@ func run() (runEnd, error) {
 		return runEnd{}, runRenameVerb(os.Args[2:])
 	}
 
-	configurationFileName := flag.String("tsconfig", projectMarker,
+	commandLine := newRunFlags()
+	configurationFileName := commandLine.String("tsconfig", projectMarker,
 		"the tsconfig that defines the program, relative to --directory or else to where you typed it; unnamed, the file of this name in --directory, or else the nearest one at or above the working directory")
-	directory := flag.String("directory", "",
+	directory := commandLine.String("directory", "",
 		"the project root, which every relative path resolves against (default: the directory of the nearest tsconfig.json or Package.swift at or above the working directory)")
-	typesOnly := flag.Bool(
+	typesOnly := commandLine.Bool(
 		"types",
 		false,
 		"report TypeScript's own diagnostics only, running no rules and writing no fixes",
 	)
-	lintOnly := flag.Bool(
+	lintOnly := commandLine.Bool(
 		"lint",
 		false,
 		"run the lint rules only, reporting their findings without fixing them and without TypeScript's diagnostics",
 	)
-	openFiles := flag.Bool(
+	openFiles := commandLine.Bool(
 		"open",
 		false,
 		"open files with remaining findings in code after the run (composes with --types and --lint)",
 	)
-	lintConfigFileName := flag.String("lint-config", "CohereSettings.json",
+	lintConfigFileName := commandLine.String("lint-config", "CohereSettings.json",
 		"the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the file of this name at the project root")
-	singleThreaded := flag.Bool("single-threaded", false, "use one checker instead of several")
+	singleThreaded := commandLine.Bool("single-threaded", false, "use one checker instead of several")
 	// The whole mutating phase, fixes and format (Kirk's ruling, 2026-10-04, reversing b617c98b's fix-only
 	// reading), narrowed from the rest of the run; --no-format leaves formatting out.
-	fixOnly := flag.Bool(
+	fixOnly := commandLine.Bool(
 		"fix",
 		false,
 		"apply fixes and format, running no other phase (--no-format to leave formatting out)",
@@ -117,21 +118,21 @@ func run() (runEnd, error) {
 	// own and which `--no-cache` turns off. And the launcher rebuilds cohere itself when its rules
 	// changed, into the gitignored `.cache/cohere/` of the cohere checkout; withholding that would run a
 	// binary that does not match the rules on disk. See recordDevelopmentHash in internal/release/dispatch.
-	noFix := flag.Bool("no-fix", false,
+	noFix := commandLine.Bool("no-fix", false,
 		"mutate no source in the checked project: report what would change, fixes and formatting both, without "+
 			"writing a byte of it, and exit nonzero if anything would (cohere still keeps its own cache in the "+
 			"project's .cache/cohere, unless --no-cache)")
 	// The opt-out from formatting by default, for a run that wants fixes, types and lint alone.
-	noFormat := flag.Bool("no-format", false,
+	noFormat := commandLine.Bool("no-format", false,
 		"leave formatting out of a bare run, --fix or --no-fix: fix, type-check and lint only")
-	formatAll := flag.Bool(
+	formatAll := commandLine.Bool(
 		"format-all",
 		false,
 		"format every file, not only the ones not on record as formatted (implies --format)",
 	)
 	// The fix phase narrowed to formatting, the way --types and --lint narrow the run to theirs, for a gate
 	// whose question is formatting alone: a lint finding has no say in its exit.
-	formatOnly := flag.Bool("format-only", false,
+	formatOnly := commandLine.Bool("format-only", false,
 		"format only, proposing no fixes and running no other phase (implies --format); with --no-fix, the commit "+
 			"gate's format check: every file formatting would change here or in a nested repository is a finding, and "+
 			"so is one the formatter could not read, and the exit is 0 only when there are none")
@@ -139,11 +140,11 @@ func run() (runEnd, error) {
 	// keeps for a project is named here, so a cold number cannot be read as a warm one: the cache table
 	// (the run replay, the per-file findings, the signatures, the format record) and the tsconfig's
 	// incremental build info.
-	noCache := flag.Bool("no-cache", false,
+	noCache := commandLine.Bool("no-cache", false,
 		"read nothing from and write nothing to this project's caches (the cache table and the tsconfig's incremental build info), so every phase computes from source")
 	// Go's alone for now, forwarded to the child (goFlags), and accepted by the others, which keep no system cache:
 	// Swift's run answers it at the front door and forwards nothing (swiftFlags), and TypeScript's reads nothing of it.
-	flag.Bool("no-system-cache", false,
+	commandLine.Bool("no-system-cache", false,
 		"in a Go project, neither read nor write cohere-go's system cache, the standard library's entries it "+
 			"keeps in the user's cache directory for every project, so the standard library is computed; changes "+
 			"nothing in TypeScript and Swift projects yet")
@@ -151,19 +152,19 @@ func run() (runEnd, error) {
 	// A Go run checks every build its files name by default (#qqyq61s), so a file only another platform, cgo setting
 	// or build tag compiles is checked; this narrows the run to the machine's own build, and names each such file as
 	// a gap (#72n9mq0).
-	flag.Bool("host-build-only", false,
+	commandLine.Bool("host-build-only", false,
 		"in a Go project, check only this machine's build, not every build its files name (another GOOS, cgo, a "+
 			"build tag), and name each file only another build compiles as not checked")
 	// Go's alone, forwarded to the child and to nothing else (goFlags, withoutGoOnlySwitches), and read through given.
 	// It changes nothing of the run, where --timing turns the cache off and runs the builds one at a time, so the map
 	// it prints is of the run a person makes (#3v2zp7g).
-	flag.Bool("timeline", false,
+	commandLine.Bool("timeline", false,
 		"in a Go project, report when each phase and each build began and ended on the run's clock, with the "+
 			"process's CPU at each")
 	// A binary that implements no rule and a binary whose rule found nothing produce the same empty
 	// finding list, and the differential harness cannot tell them apart from the outside. This is how
 	// it asks.
-	listRules := flag.Bool(
+	listRules := commandLine.Bool(
 		"rules",
 		false,
 		"print the rules this cohere implements for the project's language, one per line, and exit",
@@ -177,19 +178,19 @@ func run() (runEnd, error) {
 	// against this config meant walking a nested rules block, then the overrides, then deciding
 	// whether a scoped `off` counts, and the hand-derived set was wrong on 29 of 356 rules when
 	// finally checked against the real resolver. ESLint has had `--print-config` for this reason.
-	listRulesEnabled := flag.Bool("rules-enabled", false,
+	listRulesEnabled := commandLine.Bool("rules-enabled", false,
 		"print the rules the lint config resolves for one file (the path given, else index.ts at the project root), with severity, and exit")
-	printConfiguration := flag.Bool("print-config", false,
+	printConfiguration := commandLine.Bool("print-config", false,
 		"print resolved rules, registered settings, language options and matching overrides as JSON for one file (the path given, else index.ts at the project root), and exit; globals name their TypeScript declaration files; ESLint plugin package versions, parser names and settings.react have no cohere meaning (settings.react is refused)")
 	// A bare run, --fix and --no-fix format by default, so naming --format there changes nothing. It is
 	// accepted rather than refused, so the commands written before the default still mean what they did.
-	format := flag.Bool(
+	format := commandLine.Bool(
 		"format",
 		false,
 		"format the files not on record as formatted, or the paths named; a bare run, "+
 			"--fix and --no-fix already do, so naming it there changes nothing",
 	)
-	maximumFixPasses := flag.Int(
+	maximumFixPasses := commandLine.Int(
 		"fix-passes",
 		edit.DefaultMaxPasses,
 		"how many times a file may be re-linted while fixes keep landing",
@@ -197,14 +198,14 @@ func run() (runEnd, error) {
 	// Readiness is measured only when asked (#9tgm3dq): unasked, none of cohere:adamic's measure-only rules runs,
 	// so a default run pays nothing for it. The set's own findings report whenever a project enables it; this
 	// flag governs only the measurement.
-	adamicReadiness := flag.Bool("adamic-readiness", false,
+	adamicReadiness := commandLine.Bool("adamic-readiness", false,
 		"say what share of the files are Adamic-ready, measured with cohere:adamic at the set's own options, in the footer and in --json")
-	showTiming := flag.Bool(
+	showTiming := commandLine.Bool(
 		"timing",
 		false,
 		"report what building the graph cost and the CPU each rule cost, most expensive rule first",
 	)
-	explainFile := flag.String(
+	explainFile := commandLine.String(
 		"explain",
 		"",
 		"report what every rule did on one file, and why it did or did not run, writing nothing",
@@ -212,17 +213,17 @@ func run() (runEnd, error) {
 	// The counts print on every run; this names every rule once under the one coverage fact that
 	// describes it. Behind a flag because 170 per-rule notes on a clean run buried the lines that need
 	// action, and in front of nobody's habit because the counts that add up stay on the default line.
-	showCoverage := flag.Bool(
+	showCoverage := commandLine.Bool(
 		"coverage",
 		false,
 		"name every rule once under the coverage fact that describes it, rather than only counting them",
 	)
-	unusedReport := flag.Bool(
+	unusedReport := commandLine.Bool(
 		"unused",
 		false,
 		"report code that was written and never used: unreferenced exports, and statements nothing can reach",
 	)
-	unusedAll := flag.Bool(
+	unusedAll := commandLine.Bool(
 		"unused-all",
 		false,
 		"list the unused findings already marked cohere-keep rather than only counting them (implies --unused)",
@@ -231,37 +232,40 @@ func run() (runEnd, error) {
 	// differently: a wrong root mis-reports one file in the flat view and cascades here, going dark
 	// across everything that was alive only through it. Keeping both means the two numbers can be
 	// read against each other before the bigger one is trusted.
-	unusedDeep := flag.Bool(
+	unusedDeep := commandLine.Bool(
 		"unused-deep",
 		false,
 		"also compute the transitive closure of unused code and group it into islands (implies --unused)",
 	)
-	showVersion := flag.Bool(
+	showVersion := commandLine.Bool(
 		"version",
 		false,
 		"print the version, what this binary was built from, and the Swift contract it speaks, and exit",
 	)
-	cacheDump := flag.Bool("cache-dump", false, "print what the cache table for this project holds, and exit")
+	cacheDump := commandLine.Bool("cache-dump", false, "print what the cache table for this project holds, and exit")
 	// The editor's save: the buffer arrives on stdin and what --fix (and --format) would write for this
 	// path leaves on stdout, with nothing written to disk. See stdin.go.
-	stdinFilePath := flag.String("stdin-filepath", "",
+	stdinFilePath := commandLine.String("stdin-filepath", "",
 		"with --fix, read one file's text from stdin and print what --fix (and --format, if named) would write for the file at this path, writing nothing to disk")
 	// A profile of a cold run: a profiled run is never one the run cache replays, since only a bare run
 	// or `--no-fix` is. cohere-go child writes its own beside it, the child's name before the extension
 	// (contractProfilePath), since a Go run's work is the child's (#r33n96f).
 	// The backquoted word is the argument's name in the help, which is how the flag package spells one.
-	profilePath := flag.String("profile", "",
+	profilePath := commandLine.String("profile", "",
 		"write a Go CPU profile of the run to `file`, for go tool pprof, and cohere-go's beside it, named go")
 	// The view. A run prints the files it rewrote, its findings and one footer line; these widen it.
-	verbose := flag.Bool("verbose", false,
+	verbose := commandLine.Bool("verbose", false,
 		"print everything a run can say: each phase, the coverage summary, overrides, skips, notes, memory and the total")
-	showPhases := flag.Bool("phases", false, "put where the time went first in the footer's parentheses")
-	jsonOutput := flag.Bool(
+	showPhases := commandLine.Bool("phases", false, "put where the time went first in the footer's parentheses")
+	jsonOutput := commandLine.Bool(
 		"json",
 		false,
 		"print newline-delimited JSON for a program to read, described by schema/CohereOutput.schema.json",
 	)
-	flag.Parse()
+	if ending, parsed := parseRunFlags(commandLine, os.Args[1:]); !parsed {
+		return ending, nil
+	}
+	flagValue := flagValueOf(commandLine)
 	if *openFiles {
 		activeOpen = &openReport{}
 		dropVerdict()
@@ -301,8 +305,8 @@ func run() (runEnd, error) {
 		return runEnd{}, fmt.Errorf("resolving the working directory: %w", workingDirectoryError)
 	}
 	given := map[string]bool{}
-	flag.Visit(func(set *flag.Flag) { given[set.Name] = true })
-	choice, languageChoiceError := languageChoiceOf(given, *languagesFlag, *formatsFlag)
+	commandLine.Visit(func(set *flag.Flag) { given[set.Name] = true })
+	choice, languageChoiceError := languageChoiceOf(given, flagValue(languagesFlagName), flagValue(formatsFlagName))
 	if languageChoiceError != nil {
 		return runEnd{}, languageChoiceError
 	}
@@ -320,9 +324,10 @@ func run() (runEnd, error) {
 
 	// A root holding more than one project, TypeScript and Swift side by side or nested, checks each with
 	// its own child and reports them as one (#f9nftxz). One project is checked here, as it always was.
-	atNamedDirectory := namedDirectoryHoldsSeveral(given, flag.Args(), location, locateError)
-	discovers := discoveryApplies(given, flag.Args()) || atNamedDirectory
-	if chooseError := chooseNamedRunLanguages(discovers, choice, location, locateError); chooseError != nil {
+	atNamedDirectory := namedDirectoryHoldsSeveral(given, commandLine.Args(), location, locateError)
+	discovers := discoveryApplies(given, commandLine.Args()) || atNamedDirectory
+	if chooseError := chooseNamedRunLanguages(discovers, choice, location, locateError, commandLine.Args(),
+		flagValue("stdin-filepath")); chooseError != nil {
 		return runEnd{}, chooseError
 	}
 	if discovers {
@@ -340,6 +345,7 @@ func run() (runEnd, error) {
 			namedLintConfiguration,
 			formats,
 			given,
+			flagValue,
 			atNamedDirectory,
 			choice,
 		)
@@ -361,20 +367,21 @@ func run() (runEnd, error) {
 				return runEnd{}, writeError
 			}
 		}
-	} else if lintsWholeLocatedProject(given, flag.Args(), locateError, location) {
+	} else if lintsWholeLocatedProject(given, commandLine.Args(), locateError, location) {
 		// A narrowed run of a whole project judges its folders as discovery would (#zyq63kk), and so does one given
 		// its root as its path, which is the bare run (#xd2q11d).
 		namedLintConfiguration := ""
 		if given["lint-config"] {
 			namedLintConfiguration = absoluteFrom(workingDirectory, *lintConfigFileName)
 		}
-		// flag.Parse stops at the first path, so the paths are the arguments' tail.
-		flags := os.Args[1 : len(os.Args)-len(flag.Args())]
+		// Parsing stops at the first path, so the paths are the arguments' tail.
+		flags := os.Args[1 : len(os.Args)-len(commandLine.Args())]
 		exitCode, reported, checkNarrowedProjectFoldersError := checkNarrowedProjectFolders(
 			location,
 			namedLintConfiguration,
 			flags,
 			given,
+			flagValue,
 		)
 		if checkNarrowedProjectFoldersError != nil {
 			return runEnd{}, checkNarrowedProjectFoldersError
@@ -382,7 +389,7 @@ func run() (runEnd, error) {
 		if reported {
 			return runEnd{exitCode: exitCode, skipsRunCache: true}, nil
 		}
-	} else if len(flag.Args()) > 0 && lintsLocatedProject(given, locateError) {
+	} else if len(commandLine.Args()) > 0 && lintsLocatedProject(given, locateError) {
 		// Paths below the root: the folder check is skipped, and the summary names it (#xd2q11d).
 		if noteFolderCheckSkippedError := noteFolderCheckSkipped(location); noteFolderCheckSkippedError != nil {
 			return runEnd{}, noteFolderCheckSkippedError
@@ -391,12 +398,12 @@ func run() (runEnd, error) {
 
 	if locateError == nil && location.Kind == projectKindSwiftPackage {
 		// Through the run cache, which records a Swift verdict (see beginSwiftRunCache), as a Go run's exit goes.
-		return runSwiftProject(location, given, flag.Args())
+		return runSwiftProject(location, given, flagValue, commandLine.Args())
 	}
 	if locateError == nil && location.Kind == projectKindGoModule {
 		// Through the run cache, which records a Go verdict (see beginGoRunCache): a failing tree's exit is one, and
 		// exiting around it would leave the run unrecorded and the last of its output in the tee's pipe.
-		return runGoProject(location, given, flag.Args())
+		return runGoProject(location, given, flagValue, commandLine.Args())
 	}
 	if goOnlyError := refuseGoOnlySwitches(given, flagValue); goOnlyError != nil {
 		return runEnd{}, goOnlyError
@@ -455,7 +462,7 @@ func run() (runEnd, error) {
 		// to its own directory, so asking about `Thing.ts` from `modules/tasks` answered for a file at
 		// the root that does not exist.
 		probePath := "index.ts"
-		if arguments := flag.Args(); len(arguments) > 0 {
+		if arguments := commandLine.Args(); len(arguments) > 0 {
 			probePath = absoluteFrom(absoluteFrom(workingDirectory, *directory), arguments[0])
 		}
 		resolved := lintConfiguration.Resolve(probePath)
@@ -528,10 +535,11 @@ func run() (runEnd, error) {
 	// The format project at a root no TypeScript project holds is formatting and nothing else: there is no
 	// program to type-check or lint, so whatever its parent was given, a bare run, `--fix` or `--no-fix`, it
 	// formats alone, writing or not as the parent's run does. Discovery adds it only to a run that formats.
+	duplicatesRequested := flagValue("duplicates") == "true"
 	if locateError == nil && location.Kind == projectKindFolder {
 		*fixOnly = false
 		*formatOnly = true
-		*unusedReport, *unusedAll, *unusedDeep, *duplicatesRequested = false, false, false, false
+		*unusedReport, *unusedAll, *unusedDeep, duplicatesRequested = false, false, false, false
 		activeSummary.FormatProject = true
 	}
 
@@ -642,7 +650,7 @@ func run() (runEnd, error) {
 		// One file, from stdin, to stdout: no other phase runs and no report is printed, because stdout
 		// is the file's text. --fix is required rather than implied, so the command line says what the
 		// output means.
-		if !*fixOnly || *noFix || *typesOnly || *lintOnly || len(flag.Args()) > 0 {
+		if !*fixOnly || *noFix || *typesOnly || *lintOnly || len(commandLine.Args()) > 0 {
 			return runEnd{}, errorStdinNeedsFix
 		}
 		return runEnd{}, runStdin(backgroundContext, stdinRequest{
@@ -686,7 +694,7 @@ func run() (runEnd, error) {
 	// check still reads the whole program. See nested_repository.go. Computed once, here, since the format
 	// walk ahead and the early format pass read the tree it names before the fix phase does.
 	repositoryRoot := writeRepositoryRoot(location.ArgumentBase, location.Root)
-	if formatter != nil && len(flag.Args()) == 0 {
+	if formatter != nil && len(commandLine.Args()) == 0 {
 		// Walked from discovery's listings where it has them (#g3046x5), when discovery ran.
 		var listing gitignore.Listing
 		if discoveredListings != nil {
@@ -698,8 +706,8 @@ func run() (runEnd, error) {
 	// A bare run's format pass begins now, on the cores the graph build leaves idle, rather than with the walk
 	// (#g3046x5). Only the default scope, the one a bare run takes below. See earlyFormat.
 	var early *earlyFormat
-	if formatter != nil && len(flag.Args()) == 0 && runFix && !*formatAll && !*formatOnly && *explainFile == "" &&
-		parallelFormatWorkers() != 0 {
+	if formatter != nil && len(commandLine.Args()) == 0 && runFix && !*formatAll && !*formatOnly &&
+		*explainFile == "" && parallelFormatWorkers() != 0 {
 		earlyRecord := formatRecordOff("the cache is off (--no-cache)")
 		if !cacheOff {
 			earlyRecord = loadFormatRecord(repositoryRoot)
@@ -808,8 +816,8 @@ func run() (runEnd, error) {
 	// outside them is reported, not repaired. With nothing named the whole project is the caller's.
 	writeScope := formatScope{Everything: true}
 
-	if len(flag.Args()) > 0 && !*listRules && !*listRulesEnabled {
-		scope, namedPathsScopeError := namedPathsScope(location.ArgumentBase, location.Root, flag.Args())
+	if len(commandLine.Args()) > 0 && !*listRules && !*listRulesEnabled {
+		scope, namedPathsScopeError := namedPathsScope(location.ArgumentBase, location.Root, commandLine.Args())
 		if namedPathsScopeError != nil {
 			return runEnd{}, namedPathsScopeError
 		}
@@ -1457,7 +1465,8 @@ func run() (runEnd, error) {
 			if adamicReadinessRequested {
 				activeSummary.Adamic = notMeasured("types bailed")
 			}
-			writeDuplicatesNotRun(fmt.Sprintf("types bailed with %d type diagnostics", sourceDiagnostics))
+			writeDuplicatesNotRun(duplicatesRequested,
+				fmt.Sprintf("types bailed with %d type diagnostics", sourceDiagnostics))
 			writeRunEnd(report, streams.Output)
 			return runEnd{exitCode: 1}, nil
 		}
@@ -1499,8 +1508,8 @@ func run() (runEnd, error) {
 			// Named paths that reached no program file are refused with the reason rather than with
 			// the walk's bare "the file set is empty", which could not say that the file was left out
 			// by the tsconfig or ignored by git. See explainNamedPathsOutsideProgram.
-			if len(projectFiles) == 0 && !lintScope.Everything && len(flag.Args()) > 0 {
-				return runEnd{}, namedPathsOutsideProgramError(location, flag.Args())
+			if len(projectFiles) == 0 && !lintScope.Everything && len(commandLine.Args()) > 0 {
+				return runEnd{}, namedPathsOutsideProgramError(location, commandLine.Args())
 			}
 			walked, walkError := graph.Walk(backgroundContext, projectFiles, rules)
 			if walkError != nil {
@@ -1636,7 +1645,8 @@ func run() (runEnd, error) {
 		// read.
 		report.record(phaseUnused, outcomeRan, unusedDuration, "")
 	}
-	writeTypeScriptDuplicates(backgroundContext, graph, projectFiles, lintConfiguration, location)
+	writeTypeScriptDuplicates(backgroundContext, duplicatesRequested, graph, projectFiles, lintConfiguration,
+		location)
 	settleNothingChecked(graph, projectFiles, lintConfiguration, location, runTypes, runLint)
 
 	// The phase line prints on every run, success included. A run that checked nothing must not be
@@ -1889,17 +1899,6 @@ func lintConfigSources(path string) []string {
 // anything at.
 func round(duration time.Duration) time.Duration {
 	return duration.Round(time.Millisecond)
-}
-
-// implementsConfiguredRule reports whether a config entry names a rule this binary contains.
-func implementsConfiguredRule(configured string, implemented map[string]bool) bool {
-	if implemented[configured] {
-		return true
-	}
-	if slash := strings.LastIndexByte(configured, '/'); slash >= 0 {
-		return implemented[configured[slash+1:]]
-	}
-	return false
 }
 
 // filterToScope keeps the project files a scope names, in their original order.

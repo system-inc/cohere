@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -84,16 +83,7 @@ func TestOnlyCoheresMainExitsTheProcess(test *testing.T) {
 func TestTheExitGuardTellsMainFromBelowIt(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	write := func(relative string, contents string) {
-		path := filepath.Join(root, filepath.FromSlash(relative))
-		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
-			test.Fatal(makeError)
-		}
-		if writeError := os.WriteFile(path, []byte(contents), 0o600); writeError != nil {
-			test.Fatal(writeError)
-		}
-	}
-	write("command/tool/main.go", `package main
+	writeFixture(test, root, "command/tool/main.go", `package main
 
 import (
 	"log"
@@ -122,13 +112,13 @@ func run() {
 	records.Read()
 }
 `)
-	write("command/tool/main_test.go", `package main
+	writeFixture(test, root, "command/tool/main_test.go", `package main
 
 import "os"
 
 func TestMain() { os.Exit(0) }
 `)
-	write("internal/helper/helper.go", `package helper
+	writeFixture(test, root, "internal/helper/helper.go", `package helper
 
 import (
 	standardLog "log"
@@ -146,7 +136,7 @@ func Run() error {
 
 var _ = Getpid
 `)
-	write("internal/child/child.go", `package child
+	writeFixture(test, root, "internal/child/child.go", `package child
 
 import (
 	"log"
@@ -160,19 +150,19 @@ func Main() error {
 	return nil
 }
 `)
-	write("internal/child/check/check.go", `package check
+	writeFixture(test, root, "internal/child/check/check.go", `package check
 
 import "log"
 
 func Merge() { log.Fatalf("the child's own, reached only through it") }
 `)
-	write("internal/child/records/records.go", `package records
+	writeFixture(test, root, "internal/child/records/records.go", `package records
 
 import "os"
 
 func Read() { os.Exit(6) }
 `)
-	write("internal/unimported/unimported.go", `package unimported
+	writeFixture(test, root, "internal/unimported/unimported.go", `package unimported
 
 import "os"
 
