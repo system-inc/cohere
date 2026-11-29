@@ -46,10 +46,16 @@ var NewProgram = compiler.NewProgram
 type Program = compiler.Program
 
 // Unsafe: binds upstream's unexported method Program.getSemanticDiagnosticsWithChecker, which extra-shim.json lists
-// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are
+// unnamed, since a declaration with no body reads none. Upstream names them, after the receiver: ctx, c, sourceFile.
 //
 //go:linkname Program_getSemanticDiagnosticsWithChecker github.com/microsoft/TypeScript/tsc/internal/compiler.(*Program).getSemanticDiagnosticsWithChecker
-func Program_getSemanticDiagnosticsWithChecker(recv *compiler.Program, ctx context.Context, c *checker.Checker, sourceFile *ast.SourceFile) []*ast.Diagnostic
+func Program_getSemanticDiagnosticsWithChecker(
+	*compiler.Program,
+	context.Context,
+	*checker.Checker,
+	*ast.SourceFile,
+) []*ast.Diagnostic
 
 type ProgramConfig = compiler.ProgramConfig
 type ProgramFactories = compiler.ProgramFactories
@@ -65,7 +71,8 @@ type WriteFile = compiler.WriteFile
 type WriteFileData = compiler.WriteFileData
 
 // Unsafe: binds upstream's unexported compiler.filterAndSortDiagnostics, which extra-shim.json lists under
-// ExtraFunctions. The signature below is upstream's at the pin this shim was generated from.
+// ExtraFunctions. The signature below is upstream's at the pin this shim was generated from. Its parameters are
+// unnamed, since a declaration with no body reads none. Upstream names them: diags.
 //
 //go:linkname FilterAndSortDiagnostics github.com/microsoft/TypeScript/tsc/internal/compiler.filterAndSortDiagnostics
-func FilterAndSortDiagnostics(diags []*ast.Diagnostic) []*ast.Diagnostic
+func FilterAndSortDiagnostics([]*ast.Diagnostic) []*ast.Diagnostic

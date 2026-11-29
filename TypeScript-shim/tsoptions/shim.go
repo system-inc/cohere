@@ -44,7 +44,8 @@ var ConvertOptionToAbsolutePath = tsoptions.ConvertOptionToAbsolutePath
 var ConvertToTSConfig = tsoptions.ConvertToTSConfig
 var CreateDiagnosticAtReferenceSyntax = tsoptions.CreateDiagnosticAtReferenceSyntax
 var CreateDiagnosticForNodeInSourceFile = tsoptions.CreateDiagnosticForNodeInSourceFile
-var CreateDiagnosticForNodeInSourceFileOrCompilerDiagnostic = tsoptions.CreateDiagnosticForNodeInSourceFileOrCompilerDiagnostic
+var CreateDiagnosticForNodeInSourceFileOrCompilerDiagnostic = tsoptions.
+	CreateDiagnosticForNodeInSourceFileOrCompilerDiagnostic
 
 type DidYouMeanOptionsDiagnostics = tsoptions.DidYouMeanOptionsDiagnostics
 type ExtendedConfigCache = tsoptions.ExtendedConfigCache
