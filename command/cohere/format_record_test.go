@@ -587,62 +587,41 @@ func sourceSnapshot(test *testing.T) string {
 	return snapshot
 }
 
-// rootModuleDirectories is each top-level directory of moduleRoot holding a .go file of the root module: one outside
-// a testdata directory and outside every directory with a go.mod of its own, which go.work names instead. A directory
-// whose name begins with a dot is a cache or a tool's state, and TypeScript is the snapshot's link, so neither is read.
+// rootModuleDirectories is each top-level directory of moduleRoot holding a package `./command/cohere` builds, asked of
+// `go list -deps`: Go's own answer to which directories the build reads, testdata, `_` and `.` directories and other
+// modules left out by Go's rules, and a new top-level package counted the moment cohere imports one. TypeScript is the
+// snapshot's link, so it is not named here.
 //
-// It was a hand-kept list, and twice a new top-level package was missing from it: unicodeproperties failed the landing
-// gate with "no required module provides package" (#7zm085y), and rule_runner and tools sat outside it unnoticed only
-// because nothing cohere builds imports them yet.
+// It was a hand-kept list, and a new top-level package was missing from it: unicodeproperties failed the landing gate
+// with "no required module provides package" (#7zm085y). Walking the tree instead opened every directory of every
+// top-level directory with no Go in it, documentation and swift_language among them, and Go's test cache keys on every
+// listing a test opens, so an edit to a markdown file reran this test. A listing go reads in a process of its own keys
+// nothing (#530x61y).
 func rootModuleDirectories(test *testing.T, moduleRoot string) []string {
 	test.Helper()
-	entries, readError := os.ReadDir(moduleRoot)
-	if readError != nil {
-		test.Fatal(readError)
+	list := exec.Command("go", "list", "-deps", "-f", "{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}",
+		"./command/cohere")
+	list.Dir = moduleRoot
+	output, listError := list.CombinedOutput()
+	if listError != nil {
+		test.Fatalf("listing what ./command/cohere builds: %v\n%s", listError, output)
 	}
 	var directories []string
-	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || entry.Name() == "TypeScript" {
+	for line := range strings.Lines(string(output)) {
+		relative, relativePathError := filepath.Rel(moduleRoot, strings.TrimSpace(line))
+		if strings.TrimSpace(line) == "" || relativePathError != nil {
 			continue
 		}
-		if holdsRootModuleGo(test, filepath.Join(moduleRoot, entry.Name())) {
-			directories = append(directories, entry.Name())
+		top, _, _ := strings.Cut(filepath.ToSlash(relative), "/")
+		if top != "." && top != ".." && top != "TypeScript" && !slices.Contains(directories, top) {
+			directories = append(directories, top)
 		}
 	}
 	if len(directories) == 0 {
-		test.Fatalf("%s holds no top-level directory of the root module's Go source", moduleRoot)
+		test.Fatalf("go list names no package of %s that ./command/cohere builds:\n%s", moduleRoot, output)
 	}
+	slices.Sort(directories)
 	return directories
-}
-
-// holdsRootModuleGo reports whether directory, a top-level directory of the module root, holds a .go file of the root
-// module, below no testdata directory and no directory with a go.mod of its own.
-func holdsRootModuleGo(test *testing.T, directory string) bool {
-	test.Helper()
-	found := false
-	walkError := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, pathError error) error {
-		if pathError != nil {
-			return pathError
-		}
-		if entry.IsDir() {
-			if entry.Name() == "testdata" {
-				return filepath.SkipDir
-			}
-			if _, statError := os.Stat(filepath.Join(path, "go.mod")); statError == nil {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.HasSuffix(entry.Name(), ".go") {
-			found = true
-			return filepath.SkipAll
-		}
-		return nil
-	})
-	if walkError != nil {
-		test.Fatalf("reading %s: %v", directory, walkError)
-	}
-	return found
 }
 
 // goWorkModuleDirectories is the top directory of every module go.work's use block names beside the
@@ -692,22 +671,20 @@ func copySnapshotFile(test *testing.T, source string, destination string) {
 	}
 }
 
-// rootModuleDirectories finds a new top-level package with nothing to keep in step: a planted `fresh` directory
-// holding one .go file is found beside `command`, while a directory whose Go source sits only in its own module, in
-// testdata, or in a dot-directory is not. Fails if the directories are kept by hand again, or if nested modules or
-// testdata are walked into.
+// rootModuleDirectories finds a new top-level package the moment cohere imports one, with nothing to keep in step: a
+// planted `fresh` package that `command/cohere` imports is found beside `command`, while `unused`, a package nothing
+// imports, and `documentation`, with no Go at all, are not. Fails if the directories are kept by hand again, or are
+// read from the tree rather than from what the build imports.
 func TestTheSnapshotFindsEveryTopLevelPackageOfTheRootModule(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"go.mod":                      "module example.com/root\n",
-		"command/main.go":             "package main\n",
-		"fresh/fresh.go":              "package fresh\n",
-		"nested/module/go.mod":        "module example.com/nested\n",
-		"nested/module/inner.go":      "package inner\n",
-		"fixtures/testdata/sample.go": "package sample\n",
-		".cache/build/cached.go":      "package cached\n",
-		"documents/notes.md":          "notes\n",
+		"go.mod":                    "module example.com/root\n\ngo 1.25\n",
+		"command/cohere/main.go":    "package main\n\nimport _ \"example.com/root/fresh\"\n\nfunc main() {}\n",
+		"fresh/fresh.go":            "package fresh\n",
+		"unused/unused.go":          "package unused\n",
+		"documentation/contract.md": "notes\n",
+		"fresh/testdata/sample.go":  "package sample\n",
 	})
 	if got, want := rootModuleDirectories(test, root), []string{"command", "fresh"}; !slices.Equal(got, want) {
 		test.Fatalf("the root module's directories are %v, want %v", got, want)
