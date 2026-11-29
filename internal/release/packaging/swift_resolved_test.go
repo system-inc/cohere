@@ -174,7 +174,8 @@ func TestAReleasesSwiftPmCallsCarryTheLaidSetsFlags(test *testing.T) {
 			test.Fatal(makeError)
 		}
 		buildError := buildSwiftBinary(module, test.TempDir(), Target{GoOperatingSystem: "darwin",
-			GoArchitecture: runtime.GOARCH}, filepath.Join(test.TempDir(), SwiftBinaryFileName), "0123456789abcdef")
+			GoArchitecture: runtime.GOARCH}, filepath.Join(test.TempDir(), SwiftBinaryFileName), "0.2.0",
+			"0123456789abcdef")
 		if buildError == nil || strings.Contains(buildError.Error(), "cohere-swift's dependencies") ||
 			strings.Contains(buildError.Error(), "building cohere-swift") ||
 			strings.Contains(buildError.Error(), "asking SwiftPM") {
