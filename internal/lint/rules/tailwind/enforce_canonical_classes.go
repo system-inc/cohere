@@ -358,8 +358,12 @@ func reportTemplateCanonical(
 	}
 }
 
-// reportSingles reports each class Tailwind rewrites on its own, at the literal, with a fix that rewrites
-// that class's own text and nothing else.
+// reportSingles reports each class Tailwind rewrites on its own, at that class, with a fix that rewrites
+// the class's own text and nothing else.
+//
+// The finding sits on the class, where upstream 4.11.0 puts it: `"block z-[1] notaclass"` reports
+// `z-[1]` at its own columns. A literal whose source is not its decoded value has no class ranges to
+// give, and its findings sit on the literal (literalClassTokens).
 //
 // Filtered as upstream filters before asking: an ignored class is not asked about, and neither is one the
 // design system cannot compile, which better-tailwindcss drops because Tailwind's canonicalizer crashes on
@@ -382,22 +386,8 @@ func reportSingles(
 		return
 	}
 
-	var tokens []classToken
-	tokenized := false
-	if ruleContext.SourceFile != nil {
-		tokens, tokenized = classTokensIn(ruleContext.SourceFile.Text(), literal.Range, literal.Text)
-	}
-	classTokens := classesOf(tokens)
-	if tokenized && len(classTokens) == len(classes) {
-		for index, token := range classTokens {
-			if token.Text != classes[index] {
-				tokenized = false
-				break
-			}
-		}
-	} else {
-		tokenized = false
-	}
+	// The rule declines a file with no source before it listens, so the source is always here.
+	classTokens, tokenized := literalClassTokens(ruleContext.SourceFile.Text(), literal, classes)
 	// A literal holding a template hole is only partly known, so its classes are reported and its text is
 	// never rewritten from the fragments the reader saw.
 	canFix := tokenized && !strings.Contains(literal.Text, "${")
@@ -417,7 +407,7 @@ func reportSingles(
 			fixes = []rule.Fix{rule.ReplaceRange(classTokens[index].Range, canonical)}
 		}
 		ruleContext.Report(rule.Diagnostic{
-			Range:      literal.Range,
+			Range:      classFindingRange(literal, classTokens, index),
 			Message:    messageCanonicalSingle(className, canonical),
 			SourceFile: ruleContext.SourceFile,
 			Fixes:      fixes,
