@@ -930,6 +930,45 @@ func TestAnIntegrateJobWithNoMessageTakesThePullRequestsTitle(test *testing.T) {
 	}
 }
 
+// The account counts the candidate's commits from main in the history Loom's runner laid, and names the pull request
+// the merge group's commit names, so one line of the log holds the history to GitHub's count (#tbtmxpd). A pull request
+// shaped like #30, a commit, main merged into its branch, then a commit, counts every commit GitHub lists for it, the
+// merge of main among them and main's own commit not, here 4: the branch's two, the merge and the one after. A
+// history cut at the merge of main counts what it holds, 2, so a runner that lays such a pull request short reads
+// short.
+func TestAnIntegrateJobCountsThePullRequestsCommitsInItsHistory(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	worktree := fixture.worktree("a")
+	fixture.commit(fixture.repository, "main.txt")
+	fixture.git(worktree, "merge", "-q", "--no-edit", "-m", "Merge main into a", "main")
+	mergeOfMain := fixture.git(worktree, "rev-parse", "HEAD")
+	fixture.commit(worktree, "after.txt")
+	candidate := fixture.git(worktree, "rev-parse", "HEAD")
+	tree := strings.Fields(fixture.git(fixture.repository, "merge-tree", "--write-tree", "main", candidate))[0]
+	merge := fixture.git(fixture.repository, "commit-tree", tree, "-p", "main", "-p", candidate, "-m",
+		"Merge pull request #30 from system-inc/branch", "-m", "a pull request that merged main (#"+fixtureTask+")")
+	fixture.historyHolds(merge)
+	main := fixture.git(fixture.repository, "rev-parse", "main")
+	count := func(want string) {
+		test.Helper()
+		ran := fixture.runJob([]string{"--merge", merge, "--task", fixtureTask})
+		if ran.exit != 0 {
+			test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
+		}
+		line := integrateJobMarker + "history commits " + want + " from main " + shortCommit(main) + " to " +
+			shortCommit(candidate) + ", rev-list --count in " + fixture.historyRepository() +
+			", for pull request #30\n"
+		if !strings.Contains(ran.errors, line) {
+			test.Errorf("the account doesn't say %q:\n%s", line, ran.errors)
+		}
+	}
+	count("4")
+	writeFixtureFile(test, filepath.Join(fixture.historyRepository(), "shallow"), mergeOfMain+"\n")
+	count("2")
+}
+
 // An integrate job with no history to read its merge from refuses before anything is laid, saying so (#tbtmxpd): one
 // whose LOOM_JOB_HISTORY is unset, and one whose history holds no cohere.git. No scratch is made, and no script runs.
 func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsLaid(test *testing.T) {
