@@ -807,6 +807,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			ConfigFileName:   location.ConfigFileName,
 			CurrentDirectory: location.Root,
 			SingleThreaded:   *singleThreaded,
+			Checkers:         testCheckerCount(invocation),
 			Inputs:           runCacheInputs,
 			ContentPack:      contentPack,
 			CheckedStats:     invocation.runCacheCheckStats,
@@ -1773,6 +1774,7 @@ func rebuildGraph(
 		ConfigFileName:   configurationFileName,
 		CurrentDirectory: directory,
 		SingleThreaded:   singleThreaded,
+		Checkers:         testCheckerCount(invocation),
 		ContentPack:      openContentPack(invocation, directory),
 		Yielded:          yieldedFiles,
 	})

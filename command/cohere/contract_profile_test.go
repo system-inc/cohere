@@ -69,6 +69,9 @@ func TestOnlyAProfiledRunSendsTheChildAProfile(test *testing.T) {
 
 // cohere-go refuses a profile it can't create with exit 2 and no record, before the run reads anything, so a
 // caller never finds a run that read as profiled and left no profile (#r33n96f).
+//
+// The built binary, run as the child: cohere-go is a process of its own, whose Main refuses a second run in one
+// process, so the test binary cannot be it.
 func TestTheGoChildRefusesAProfileItCannotCreate(test *testing.T) {
 	test.Parallel()
 	binary := buildCohere(test)
@@ -93,6 +96,9 @@ func TestTheGoChildRefusesAProfileItCannotCreate(test *testing.T) {
 // named `go`, the TypeScript program's in the front door's file, since it runs in that process, and cohere-swift's
 // not at all, said in a line rather than left as an empty file. A profiled run is never replayed, and the unprofiled
 // run after it replays the one before it, so its key did not move and the profiled run recorded nothing over it.
+//
+// The built binary: a CPU profile is its process's, one at a time, so a run in this process would profile every
+// test running beside it, and two profiled runs at once would refuse the second.
 func TestAProfiledRunWritesAProfileForEachProcessThatDidTheWork(test *testing.T) {
 	test.Parallel()
 	binary := buildCohere(test)
@@ -126,11 +132,8 @@ func TestAProfiledRunWritesAProfileForEachProcessThatDidTheWork(test *testing.T)
 	})
 	writeTree(test, profiles, map[string]string{".keep": ""})
 	for _, root := range []string{goRoot, swiftRoot, typeScriptRoot} {
-		initialize := exec.Command("git", "init", "--quiet")
-		initialize.Dir = root
-		if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-			test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
-		}
+		// A repository, as the binary's fixture made one with git init.
+		markRepository(test, root)
 	}
 	// The child mark is emptied, since a front door that inherited it would refuse to start the child at all.
 	environment := []string{goChildVariable + "=", "COHERE_SWIFT_BINARY=" + swiftBinary}
@@ -207,6 +210,8 @@ func TestAProfiledRunWritesAProfileForEachProcessThatDidTheWork(test *testing.T)
 // its own (#r33n96f): the run that walked the folders to the file named, and the project's run beside it named
 // `project`. Before, the project's run was handed the same file, and two processes writing one file left neither
 // profile whole.
+//
+// The built binary, for the reason TestAProfiledRunWritesAProfileForEachProcessThatDidTheWork gives.
 func TestAProfiledRunsProjectRunProfilesToAFileOfItsOwn(test *testing.T) {
 	test.Parallel()
 	binary := buildCohere(test)

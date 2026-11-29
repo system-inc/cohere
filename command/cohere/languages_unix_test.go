@@ -6,11 +6,7 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
-	"errors"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,10 +50,11 @@ func (run languagesRun) summaries() int {
 // `--languages go` checks the Go module alone; `--formats json` checks the program's JSON through a format project of
 // its directory, and finds the file that is not formatted, and never the program's Markdown, which is not formatted
 // either; everything here named checks what a plain run checks; a name a flag does not take is refused; a named
-// format nothing here is is said; and naming only such formats is refused.
+// format nothing here is is said; and naming only such formats is refused. In process; each project's run is a child,
+// the built cohere.
 func TestLanguagesCheckWhatTheyNameWhereverItLives(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	children := buildCohere(test)
 	fixture, absoluteError := filepath.Abs(filepath.Join(contractFixtureDirectory, "Clean.jsonl"))
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
@@ -87,25 +84,13 @@ func TestLanguagesCheckWhatTheyNameWhereverItLives(test *testing.T) {
 		"web/NOTES.MD": "* two\n",
 		"Notes.md":     "# Notes\n",
 	})
-	initialize := exec.Command("git", "init", "--quiet")
-	initialize.Dir = root
-	if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-		test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
-	}
+	// A repository, as the binary's fixture made one with git init.
+	markRepository(test, root)
 	run := func(test *testing.T, arguments ...string) languagesRun {
 		test.Helper()
-		command := exec.Command(binary, arguments...)
-		command.Dir = root
-		command.Env = append(os.Environ(), "COHERE_SWIFT_BINARY="+swiftBinary, goChildVariable+"=")
-		var standardOutput bytes.Buffer
-		var standardError bytes.Buffer
-		command.Stdout, command.Stderr = &standardOutput, &standardError
-		runError := command.Run()
-		var exitError *exec.ExitError
-		if runError != nil && !errors.As(runError, &exitError) {
-			test.Fatalf("cohere did not run: %v", runError)
-		}
-		return languagesRun{standardOutput.String(), standardError.String(), command.ProcessState.ExitCode()}
+		standardOutput, standardError, exitCode := runInProcessApartAs(test, inProcessRun{children: children}, root,
+			[]string{"COHERE_SWIFT_BINARY=" + swiftBinary, goChildVariable + "="}, arguments...)
+		return languagesRun{standardOutput, standardError, exitCode}
 	}
 	// Not parallel: the subtests share one tree, whose cache each run writes and the next may replay.
 	test.Run("go checks the Go module alone", func(test *testing.T) {
@@ -208,9 +193,11 @@ func TestLanguagesCheckWhatTheyNameWhereverItLives(test *testing.T) {
 // A project's run under `--languages` is that project's plain run, so it replays the plain run's record, while the
 // run that named languages, which never replays, names what it left out each time, and the plain run after it names
 // nothing left out (#s7gt4bj). So a narrowed run never reads as a whole one, nor a whole one as narrowed.
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestANarrowedRunNamesWhatItLeftOutWhileItsProjectReplays(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	fixture, absoluteError := filepath.Abs(filepath.Join(contractFixtureDirectory, "Clean.jsonl"))
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
@@ -230,29 +217,26 @@ func TestANarrowedRunNamesWhatItLeftOutWhileItsProjectReplays(test *testing.T) {
 		"alpha/alpha.go":      "// Package alpha is one.\npackage alpha\n\n// MaxSize is a size.\nconst MaxSize = 1\n",
 		"swift/Package.swift": "// swift-tools-version: 6.0\n",
 	})
-	initialize := exec.Command("git", "init", "--quiet")
-	initialize.Dir = root
-	if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-		test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
-	}
+	// A repository, as the binary's fixture made one with git init.
+	markRepository(test, root)
 	environment := []string{"COHERE_SWIFT_BINARY=" + swiftBinary, goChildVariable + "="}
 	leftOut := "⚠ left out: swift"
 	// Twice: the first plain run's Go project is never recorded, since the Swift project's run beside it makes
 	// swift/.cache while the Go census reads that directory, which the Go run then refuses to vouch for. The second
 	// finds the directory settled and records.
 	for range 2 {
-		if output, exitCode := runCohereWithEnvironment(test, binary, root, environment, "--no-fix",
+		if output, exitCode := runCohereInProcessWithEnvironmentAs(test, withChildren, root, environment, "--no-fix",
 			"--verbose"); exitCode != 0 || strings.Contains(output, leftOut) {
 			test.Fatalf("the plain run exited %d, want 0 and nothing left out:\n%s", exitCode, output)
 		}
 	}
-	output, exitCode := runCohereWithEnvironment(test, binary, root, environment, "--no-fix", "--verbose",
-		"--languages", "go")
+	output, exitCode := runCohereInProcessWithEnvironmentAs(test, withChildren, root, environment, "--no-fix",
+		"--verbose", "--languages", "go")
 	if exitCode != 0 || !strings.Contains(output, leftOut) || !strings.Contains(output, "• replayed") {
 		test.Errorf("the run naming go exited %d, want 0, naming swift left out, its Go project replayed:\n%s",
 			exitCode, output)
 	}
-	if output, exitCode := runCohereWithEnvironment(test, binary, root, environment, "--no-fix",
+	if output, exitCode := runCohereInProcessWithEnvironmentAs(test, withChildren, root, environment, "--no-fix",
 		"--verbose"); exitCode != 0 || strings.Contains(output, leftOut) {
 		test.Errorf("the plain run after it exited %d, want 0 and nothing left out:\n%s", exitCode, output)
 	}
@@ -262,9 +246,11 @@ func TestANarrowedRunNamesWhatItLeftOutWhileItsProjectReplays(test *testing.T) {
 // process, so its format walk leaves out what was not named and the footer names it (#s7gt4bj): the program's
 // Markdown is neither formatted nor reported under `typescript`, and its tsconfig, which is JSON, is named left out
 // beside it.
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestASingleProgramUnderLanguagesLeavesOutWhatWasNotNamed(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		".gitignore":     ".cache/\n",
@@ -272,7 +258,7 @@ func TestASingleProgramUnderLanguagesLeavesOutWhatWasNotNamed(test *testing.T) {
 		"source/Tidy.ts": "export const tidy = 1;\n",
 		"Steps.md":       "* one\n",
 	})
-	output, exitCode := runCohere(test, binary, root, "--no-fix", "--languages", "typescript")
+	output, exitCode := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--languages", "typescript")
 	if exitCode != 0 || strings.Contains(output, "Steps.md") ||
 		!strings.Contains(output, "⚠ left out: json, markdown") {
 		test.Errorf("exit %d, want 0, the Markdown left out and named:\n%s", exitCode, output)
@@ -282,18 +268,20 @@ func TestASingleProgramUnderLanguagesLeavesOutWhatWasNotNamed(test *testing.T) {
 // Adamic's files are TypeScript's until Adamic has a checker of its own (#s7gt4bj, the Square's ruling): `typescript`
 // type-checks the program's `.a` files, finding the planted type error between two of them, and `adamic` is no name
 // `--languages` takes.
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestAdamicFilesAreCheckedAsTypeScript(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := adamicProject(test, nil)
-	output, exitCode := runCohere(test, binary, root, "--no-fix", "--languages", "typescript")
+	output, exitCode := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--languages", "typescript")
 	if exitCode == 0 || !strings.Contains(output, "src/main.a:3:14") ||
 		!strings.Contains(output, "⚠ left out: json") {
 		test.Errorf("exit %d, want the type error between the .a files found, and only the JSON left out:\n%s",
 			exitCode, output)
 	}
-	if output, exitCode := runCohere(test, binary, root, "--no-fix", "--languages", "adamic"); exitCode == 0 ||
-		!strings.Contains(output, "names adamic, which it does not take") {
+	if output, exitCode := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--languages",
+		"adamic"); exitCode == 0 || !strings.Contains(output, "names adamic, which it does not take") {
 		test.Errorf("--languages adamic exited %d:\n%s", exitCode, output)
 	}
 }
