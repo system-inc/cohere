@@ -56,20 +56,6 @@ import (
 // they would claim this run took seconds and built a graph it did not build. So a replay says when the
 // report is from before it, and what this run actually cost after it.
 
-// activeRunCache is the recording in progress, nil when this run is not being recorded.
-var activeRunCache *runCacheSession
-
-// runCacheClock is when the run began reading its inputs, the time a recording's inputs must not have changed
-// since. Set by startRunCacheClock.
-var runCacheClock time.Time
-
-// runCacheClockUnstamped is why runCacheClock is the process's clock rather than a filesystem stamp, empty when it
-// is a stamp. A run whose clock is not a stamp is never recorded (see runCacheSession.record).
-var runCacheClockUnstamped string
-
-// pendingTypes is the types section of a run the run cache does not record, nil for every other run.
-var pendingTypes *typesRecord
-
 // invocationTag marks a line that is true of this invocation and false of any replay of it.
 //
 // A recorded report says "graph built in 436ms" and "types ran in 409ms". Replayed, those lines claim
@@ -89,12 +75,14 @@ var invocationTag = []byte("\x1ecohere-invocation\x1e")
 var provenanceTag = []byte("\x1ecohere-provenance\x1e")
 
 // recordRunSummary keeps the run's summary for the record, when this run is being recorded.
-func recordRunSummary(summary runSummary) {
-	if activeRunCache == nil {
+//
+// Mutates: invocation the summary the run's recording keeps is encoded here
+func recordRunSummary(invocation *cohereInvocation, summary runSummary) {
+	if invocation.runCache == nil {
 		return
 	}
 	if encoded, encodeError := json.Marshal(summary); encodeError == nil {
-		activeRunCache.summary = encoded
+		invocation.runCache.summary = encoded
 	}
 }
 
@@ -131,8 +119,8 @@ func recordRunSummary(summary runSummary) {
 // arguments happen to be admitted next.
 //
 // One of discovery's children is judged by the command line its parent was given (see runCacheArguments).
-func runCacheEligible() bool {
-	if cacheOff {
+func runCacheEligible(invocation *cohereInvocation) bool {
+	if invocation.cacheOff {
 		return false
 	}
 	return runCacheAdmits(runCacheArguments(os.Args[1:], os.Getenv(projectKindVariable) != ""))
@@ -189,12 +177,12 @@ func runCacheAdmits(arguments []string) bool {
 	return !(seen["--format"] && seen["--no-format"]) && !(seen["--verbose"] && seen["--json"])
 }
 
-// beginRunCache replays a recorded run and exits if every input is unchanged, and otherwise starts
-// recording this one. It returns the recorder the graph build should report its inputs to, or nil
-// when this run is not eligible.
-func beginRunCache(location projectLocation) *program.InputRecorder {
-	if !runCacheEligible() {
-		return nil
+// beginRunCache replays a recorded run if every input is unchanged, and otherwise starts recording this
+// one. It returns the recorder the graph build should report its inputs to, or nil when this run is not
+// eligible, and the replay, after which the run ends with the replay's code.
+func beginRunCache(invocation *cohereInvocation, location projectLocation) (*program.InputRecorder, runCacheReplay) {
+	if !runCacheEligible(invocation) {
+		return nil, runCacheReplay{}
 	}
 	// No format scope is in the key. Without a formatter (`--no-format`) the scope is a constant. With one,
 	// the scope is drawn from a walk that declares every file and directory it read, so a change that would
@@ -206,44 +194,54 @@ func beginRunCache(location projectLocation) *program.InputRecorder {
 	// directory has the same key (#547dhjz).
 	anchor := program.NewPathAnchor(location.Root)
 	walkSections := program.CacheTableSections{Findings: true, Signatures: true, Types: true}
-	session := beginRunCacheSession(location.Root, anchor, walkSections,
+	session, replay := beginRunCacheSession(invocation, location.Root, anchor, walkSections,
 		"root="+anchor.Resolved(),
 		"tsconfig="+anchor.Stable(location.ConfigFileName),
 		"lint-config="+anchor.Stable(location.LintConfigFileName),
-		fmt.Sprintf("color=%t", activeOutput.Style.color),
+		fmt.Sprintf("color=%t", invocation.output.Style.color),
 		// What the run leaves to nearer projects changes what it reports, and it arrives by a variable the
 		// arguments do not show. See ownership.go.
 		"yield="+activeProjectYieldFingerprint(),
 	)
 	if session == nil {
-		return nil
+		return nil, replay
 	}
-	return session.recorder
+	return session.recorder, replay
+}
+
+// runCacheReplay is whether a run cache's beginning replayed a recorded run in place of this one, and the code
+// the run then ends with, the recorded run's.
+type runCacheReplay struct {
+	replayed bool
+	exitCode int
 }
 
 // beginRunCacheSession is the half of beginning a run cache every language shares: the key, from this invocation's
-// arguments and the facts the child names; the recorded run's check, which replays it and exits on a hit; and
-// otherwise the session that records this run, its streams teed. sections are the parts of the table beyond the
-// run that the child's walk reuses, read only on a miss, since a replay needs nothing else. Nil when no session
-// could begin, and then nothing is recorded.
+// arguments and the facts the child names; the recorded run's check, which replays it on a hit and returns the
+// replay, which the caller ends the run with at once; and otherwise the session that records this run, its streams
+// teed. sections are the parts of the table beyond the run that the child's walk reuses, read only on a miss, since
+// a replay needs nothing else. The session is nil when none began, and then nothing is recorded.
+//
+// Mutates: invocation the recording and the stats its check took are the run's, read by everything after
 func beginRunCacheSession(
+	invocation *cohereInvocation,
 	root string,
 	anchor program.PathAnchor,
 	sections program.CacheTableSections,
 	facts ...string,
-) *runCacheSession {
+) (*runCacheSession, runCacheReplay) {
 	// The label a project of several is run under, which its summary carries and so a replay prints: the same project
 	// run from another root is another label, and must not replay this one's. Empty for a run that is no child.
 	labeled := append(slices.Clone(facts), "label="+os.Getenv(projectLabelVariable))
 	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOf(os.Args[1:], anchor.Resolved(), labeled...)
 	if runCacheKeyPartsOfError != nil {
-		return nil
+		return nil, runCacheReplay{}
 	}
 	key := keyParts.Key()
 
-	prepareCacheDirectory(root)
+	prepareCacheDirectory(invocation, root)
 	directory := cache_directory.Of(root)
-	printPreviousNotes(directory)
+	printPreviousNotes(invocation, directory)
 	// The run before this one may still be writing the table after answering its caller, and reading
 	// before its renames would miss what it recorded, or see its run beside the findings before them. So the
 	// lock is held shared across every file read here. See table_lock.go.
@@ -259,21 +257,21 @@ func beginRunCacheSession(
 	if kind := os.Getenv(projectKindVariable); kind != "" {
 		invocationArguments = append(slices.Clone(invocationArguments), projectKindVariable+"="+kind)
 	}
-	invocation := program.CacheTableInvocation(invocationArguments)
+	tableInvocation := program.CacheTableInvocation(invocationArguments)
 	table, readCacheTableError := program.ReadCacheTable(
 		directory,
 		identity,
-		program.CacheTableSections{Runs: []string{invocation}},
+		program.CacheTableSections{Runs: []string{tableInvocation}},
 		anchor,
 	)
-	stored := table.Runs[invocation]
+	stored := table.Runs[tableInvocation]
 	// Every input's stat is noted as it is checked, so a run that misses hands them to the content pack rather
 	// than statting each file again (#kdee854). See program.StatSnapshot.
-	runCacheCheckStats = program.NewStatSnapshot()
-	checked := stored.CheckNoting(key, runCacheCheckStats)
+	invocation.runCacheCheckStats = program.NewStatSnapshot()
+	checked := stored.CheckNoting(key, invocation.runCacheCheckStats)
 	if checked == nil {
 		release()
-		replayRunCache(stored, anchor)
+		return nil, runCacheReplay{replayed: true, exitCode: replayRunCache(invocation, stored, anchor)}
 	}
 	var sectionsError error
 	if sections.Findings || sections.Signatures || sections.Types {
@@ -288,36 +286,43 @@ func beginRunCacheSession(
 			// Said once, before the recording starts, so it reaches the terminal and never a replay. A table
 			// thrown away on every run would otherwise look like a cache that is merely cold.
 			fmt.Fprintf(
-				accountOutput(streams.Errors),
+				accountOutput(invocation, invocation.streams.errors),
 				"note: %v; this run starts cold and writes what it drops anew\n",
 				readError,
 			)
-			showWarning()
+			showWarning(invocation)
 		}
 	}
 
 	session := &runCacheSession{
-		directory:  directory,
-		invocation: invocation,
-		table:      table,
-		key:        key,
-		keyParts:   keyParts,
-		missed:     runCacheMiss(stored, checked, keyParts, readCacheTableError),
-		anchor:     anchor,
-		recorder:   program.NewInputRecorder(),
+		invocation:      invocation,
+		directory:       directory,
+		tableInvocation: tableInvocation,
+		table:           table,
+		key:             key,
+		keyParts:        keyParts,
+		missed:          runCacheMiss(stored, checked, keyParts, readCacheTableError),
+		anchor:          anchor,
+		recorder:        program.NewInputRecorder(),
 		// See startRunCacheClock: before discovery reads anything, after the cache directory exists.
-		readSince:      runCacheClock,
-		clockUnstamped: runCacheClockUnstamped,
+		readSince:      invocation.runCacheClock,
+		clockUnstamped: invocation.runCacheClockUnstamped,
 	}
-	if startError := session.stdout.start(&os.Stdout, streams.Output); startError != nil {
-		return nil
+	if startError := session.stdout.start(
+		&invocation.streams.outputFile,
+		invocation.streams.output,
+	); startError != nil {
+		return nil, runCacheReplay{}
 	}
-	if startError := session.stderr.start(&os.Stderr, streams.Errors); startError != nil {
-		session.stdout.stop(&os.Stdout, streams.Output)
-		return nil
+	if startError := session.stderr.start(
+		&invocation.streams.errorsFile,
+		invocation.streams.errors,
+	); startError != nil {
+		session.stdout.stop(&invocation.streams.outputFile, invocation.streams.output)
+		return nil, runCacheReplay{}
 	}
-	activeRunCache = session
-	return session
+	invocation.runCache = session
+	return session, runCacheReplay{}
 }
 
 // answerOnlyFlags are the flags whose run prints an answer about cohere or its configuration and exits, checking
@@ -354,16 +359,23 @@ var prepareCacheDirectoryOnce sync.Once
 // A run that only answers, given one of answerOnlyFlags, checks nothing, so it makes no cache anywhere: `cohere
 // --version` in a checkout with submodules made each library's `.cache/cohere`, which the quiet bench, running it
 // in its copy to pin the child, read as the copy's tree changing under it (#spdcohere).
-func startRunCacheClock(location projectLocation, locateError error, given map[string]bool) {
-	eligible := locateError == nil && runCacheEligible()
+//
+// Mutates: invocation the run cache's clock is the run's, read when it records
+func startRunCacheClock(
+	invocation *cohereInvocation,
+	location projectLocation,
+	locateError error,
+	given map[string]bool,
+) {
+	eligible := locateError == nil && runCacheEligible(invocation)
 	if eligible {
-		prepareCacheDirectory(location.Root)
+		prepareCacheDirectory(invocation, location.Root)
 	}
 	// Any run that checks and keeps a cache may read the libraries' records, eligible for replay or not.
-	if locateError == nil && !cacheOff && !answersOnly(given) {
+	if locateError == nil && !invocation.cacheOff && !answersOnly(given) {
 		prepareNestedCacheDirectories(writeRepositoryRoot(location.ArgumentBase, location.Root))
 	}
-	runCacheClock = time.Now()
+	invocation.runCacheClock = time.Now()
 	if !eligible {
 		return
 	}
@@ -375,10 +387,10 @@ func startRunCacheClock(location projectLocation, locateError error, given map[s
 	}
 	stamp, filesystemClockError := filesystemClock(directory)
 	if filesystemClockError != nil {
-		runCacheClockUnstamped = filesystemClockError.Error()
+		invocation.runCacheClockUnstamped = filesystemClockError.Error()
 		return
 	}
-	runCacheClock = stamp
+	invocation.runCacheClock = stamp
 }
 
 // clockTickLongest is how long filesystemClock waits for the filesystem's time to move: past the 4 to 10ms tick
@@ -442,16 +454,16 @@ func filesystemStamp(directory string) (time.Time, error) {
 	return information.ModTime(), nil
 }
 
-func prepareCacheDirectory(root string) {
+func prepareCacheDirectory(invocation *cohereInvocation, root string) {
 	prepareCacheDirectoryOnce.Do(func() {
 		if createDirectoryError := cache_directory.Make(cache_directory.Of(root)); createDirectoryError != nil {
 			fmt.Fprintf(
-				accountOutput(streams.Errors),
+				accountOutput(invocation, invocation.streams.errors),
 				"note: the cache directory %s could not be created: %v\n",
 				cache_directory.Of(root),
 				firstLine(createDirectoryError.Error()),
 			)
-			showWarning()
+			showWarning(invocation)
 			return
 		}
 		ignoreFile := filepath.Join(root, gitignore.IgnoreFileName)
@@ -473,12 +485,12 @@ func prepareCacheDirectory(root string) {
 			false,
 		); ignoredPathError == nil && !ignored {
 			fmt.Fprintf(
-				accountOutput(streams.Errors),
+				accountOutput(invocation, invocation.streams.errors),
 				"note: %s does not ignore .cache/, so cohere's cache in %s would be tracked: add the line `.cache/` to it\n",
 				ignoreFile,
 				cache_directory.Of(root),
 			)
-			showWarning()
+			showWarning(invocation)
 		}
 	})
 }
@@ -499,8 +511,8 @@ func ignoreRulesRoot(root string) string {
 
 // readFormatSection is the format record's section of this root's table, nil when there is none or the
 // table was discarded. The caller decides whether its key still holds.
-func readFormatSection(root string) *program.FormatSection {
-	if cacheOff {
+func readFormatSection(invocation *cohereInvocation, root string) *program.FormatSection {
+	if invocation.cacheOff {
 		return nil
 	}
 	release, _ := holdTableReadLock(cache_directory.Of(root), tableWriterWait)
@@ -520,11 +532,11 @@ func readFormatSection(root string) *program.FormatSection {
 // format phase ends, mid-run, for any run that formats, writing or not; its own file makes that a write of
 // the record alone, about a megabyte on ahra, where it used to be a read and a write of the whole table
 // (#45ekc65).
-func writeFormatSection(root string, section *program.FormatSection) error {
-	if cacheOff {
+func writeFormatSection(invocation *cohereInvocation, root string, section *program.FormatSection) error {
+	if invocation.cacheOff {
 		return nil
 	}
-	prepareCacheDirectory(root)
+	prepareCacheDirectory(invocation, root)
 	directory := cache_directory.Of(root)
 	release := holdTableLock(directory)
 	defer release()
@@ -534,7 +546,7 @@ func writeFormatSection(root string, section *program.FormatSection) error {
 
 // dumpCacheTable is `--cache-dump`: what this project's table holds, read by the same build that would use
 // it, so a table this binary would discard says so rather than printing as though it were in use.
-func dumpCacheTable(location projectLocation) error {
+func dumpCacheTable(invocation *cohereInvocation, location projectLocation) error {
 	directory := cache_directory.Of(location.Root)
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	table, readCacheTableError := program.ReadCacheTable(
@@ -546,15 +558,15 @@ func dumpCacheTable(location projectLocation) error {
 	release()
 	if readCacheTableError != nil {
 		if errors.Is(readCacheTableError, os.ErrNotExist) {
-			fmt.Fprintf(streams.Output, "no cache table for %s (looked in %s)\n", location.Root, directory)
+			fmt.Fprintf(invocation.streams.output, "no cache table for %s (looked in %s)\n", location.Root, directory)
 			return nil
 		}
-		fmt.Fprintf(streams.Output, "%v\n", readCacheTableError)
+		fmt.Fprintf(invocation.streams.output, "%v\n", readCacheTableError)
 		if !errors.Is(readCacheTableError, program.ErrCacheTablePartlyKept) {
 			return nil
 		}
 	}
-	program.DumpCacheTable(streams.Output, directory, table, cacheTableIdentity())
+	program.DumpCacheTable(invocation.streams.output, directory, table, cacheTableIdentity())
 	return nil
 }
 
@@ -591,20 +603,21 @@ func runCacheMiss(stored *program.RunCache, checked error, parts program.RunCach
 }
 
 // replayRunCache prints a recorded run, framed so its durations cannot be read as this run's, and
-// exits with its exit code. Its paths are printed as this run spells the root (see recordedOutput).
-func replayRunCache(stored *program.RunCache, anchor program.PathAnchor) {
+// returns its exit code, which the run ends with. Its paths are printed as this run spells the root (see
+// recordedOutput).
+func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anchor program.PathAnchor) int {
 	recorded := time.Unix(0, stored.RecordedUnixNanoseconds).Format("15:04:05")
-	account := accountOutput(streams.Output)
+	account := accountOutput(invocation, invocation.streams.output)
 	fmt.Fprintf(account,
 		"cached: no input has changed since the run at %s, so graph, types and lint did not run; its verdict follows\n",
 		recorded)
-	streams.Output.Write(replayLines(spelledOutput(stored.Output, anchor), recorded))
+	invocation.streams.output.Write(replayLines(spelledOutput(stored.Output, anchor), recorded))
 	// The recording's stdout before its stderr, the order a replay always printed them in.
-	streams.Show(streams.Output)
-	streams.Errors.Write(spelledOutput(stored.Errors, anchor))
-	streams.Show(streams.Errors)
+	streams.Show(invocation.streams.output)
+	invocation.streams.errors.Write(spelledOutput(stored.Errors, anchor))
+	streams.Show(invocation.streams.errors)
 	// This invocation's, never the recording's (see ignore_account.go).
-	writeDiscoveredIgnores(streams.Output)
+	writeDiscoveredIgnores(invocation, invocation.streams.output)
 	fmt.Fprintf(account, "phases: replayed the run at %s · fix, types and lint did not run\n", recorded)
 	fmt.Fprintf(
 		account,
@@ -621,26 +634,30 @@ func replayRunCache(stored *program.RunCache, anchor program.PathAnchor) {
 	if len(stored.Summary) > 0 && json.Unmarshal(spelledOutput(stored.Summary, anchor), &summary) == nil {
 		summary = replayedSummary(summary, time.Since(processStart))
 		// The run on record kept none, since what discovery found is this run's to say.
-		summary.IgnorePatterns = discoveredIgnores
-		summary.Findings += unusedIgnoreCount(discoveredIgnores)
-		switch activeOutput.Mode {
+		summary.IgnorePatterns = invocation.discoveredIgnores
+		summary.Findings += unusedIgnoreCount(invocation.discoveredIgnores)
+		switch invocation.output.Mode {
 		case outputVerbose:
 			fmt.Fprintln(
-				streams.Output,
-				footer(summary, activeOutput.Style, footerOptions{Phases: activeOutput.Phases, Verbose: true}),
+				invocation.streams.output,
+				footer(
+					summary,
+					invocation.output.Style,
+					footerOptions{Phases: invocation.output.Phases, Verbose: true},
+				),
 			)
 		case outputJson:
-			writeSummaryLine(streams.Output, summaryAsJson(summary))
+			writeSummaryLine(invocation, invocation.streams.output, summaryAsJson(summary))
 		default:
-			if !handSummaryToRoot(summary) {
+			if !handSummaryToRoot(invocation, summary) {
 				fmt.Fprintln(
-					streams.Output,
-					footer(summary, activeOutput.Style, footerOptions{Phases: activeOutput.Phases}),
+					invocation.streams.output,
+					footer(summary, invocation.output.Style, footerOptions{Phases: invocation.output.Phases}),
 				)
 			}
 		}
 	}
-	exitProcess(stored.ExitCode)
+	return stored.ExitCode
 }
 
 // replayedSummary is a recorded run's summary as its replay says it: the same findings and gaps, this
@@ -674,20 +691,22 @@ func replayedSummary(recorded runSummary, elapsed time.Duration) runSummary {
 }
 
 // declareRunCacheInputs marks the build as having succeeded, and adds inputs the command reads itself.
-func declareRunCacheInputs(files ...string) {
-	if activeRunCache == nil {
+//
+// Mutates: invocation the recording's inputs are declared here, so the run may be recorded
+func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
+	if invocation.runCache == nil {
 		return
 	}
-	activeRunCache.declared = true
-	activeRunCache.extraFiles = append(activeRunCache.extraFiles, files...)
+	invocation.runCache.declared = true
+	invocation.runCache.extraFiles = append(invocation.runCache.extraFiles, files...)
 }
 
 // declareLintConfigInputs adds the lint config and every file it extends to this run's inputs, each present or
 // absent by what is on disk. Zero config is the default settings file missing (#e0tybvv): declared as a file the
 // run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
 // replayed. Its absence is the input, since creating the file changes what runs.
-func declareLintConfigInputs(path string) {
-	session := activeRunCache
+func declareLintConfigInputs(invocation *cohereInvocation, path string) {
+	session := invocation.runCache
 	if session == nil {
 		return
 	}
@@ -703,9 +722,11 @@ func declareLintConfigInputs(path string) {
 // noteFormatWalkGaps says, in the run's gaps, what a format walk the run used could not decide: a repository's index
 // it fell back from (#14skmqy). Every walk a run uses is declared (declareFormatWalk), and this is called beside it,
 // whether or not the run is recorded.
-func noteFormatWalkGaps(enumeration format_files.Enumeration) {
-	if enumeration.IndexFallback != "" && activeSummary.Gaps.IndexFallback == "" {
-		activeSummary.Gaps.IndexFallback = enumeration.IndexFallback
+//
+// Mutates: invocation the format walk's index fallback is a gap the run's summary names
+func noteFormatWalkGaps(invocation *cohereInvocation, enumeration format_files.Enumeration) {
+	if enumeration.IndexFallback != "" && invocation.summary.Gaps.IndexFallback == "" {
+		invocation.summary.Gaps.IndexFallback = enumeration.IndexFallback
 	}
 }
 
@@ -725,8 +746,8 @@ func noteFormatWalkGaps(enumeration format_files.Enumeration) {
 // info/exclude and the index sit in .git, a directory the walk never lists. An index the walk read whole is keyed on
 // what it decides for the walk rather than on its bytes (runCacheSession.trackedIgnored).
 // The formatter's own identity needs no input: the run's key covers the running binary (see beginRunCache).
-func declareFormatWalk(enumeration format_files.Enumeration) {
-	session := activeRunCache
+func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.Enumeration) {
+	session := invocation.runCache
 	if session == nil {
 		return
 	}
@@ -778,63 +799,68 @@ func declareFormatWalk(enumeration format_files.Enumeration) {
 }
 
 // declineRunCache records why this run must not be replayed. The first reason stands.
-func declineRunCache(reason string) {
-	if activeRunCache != nil && activeRunCache.declined == "" {
-		activeRunCache.declined = reason
+//
+// Mutates: invocation why the run is not recorded is the recording's, said where it would have been
+func declineRunCache(invocation *cohereInvocation, reason string) {
+	if invocation.runCache != nil && invocation.runCache.declined == "" {
+		invocation.runCache.declined = reason
 	}
 }
 
 // abandonRunCache stops recording without writing anything, for a run that failed as a tool. It
 // restores the real streams first, so the error about to be printed reaches the terminal.
-func abandonRunCache() {
-	session := activeRunCache
+//
+// Mutates: invocation the run's recording stops here, unwritten
+func abandonRunCache(invocation *cohereInvocation) {
+	session := invocation.runCache
 	if session == nil {
 		return
 	}
-	activeRunCache = nil
-	session.stdout.stop(&os.Stdout, streams.Output)
-	session.stderr.stop(&os.Stderr, streams.Errors)
+	invocation.runCache = nil
+	session.stdout.stop(&invocation.streams.outputFile, invocation.streams.output)
+	session.stderr.stop(&invocation.streams.errorsFile, invocation.streams.errors)
 }
 
-// finishRunCache ends a run whose exit is a verdict about the tree: it records the run if it may, then
-// exits with the code. Every verdict exit goes through here, or the cache would record a run with the
-// wrong exit code, and a failing tree replayed as exit 0 passes CI while printing a failure. The record keeps
-// the tree's own code and the caller is answered with ignoreVerdict's, since discovery says its dead ignores
-// again on every run, a replayed one included.
-func finishRunCache(exitCode int) {
-	finishOpen()
-	session := activeRunCache
+// finishRunCache ends a run whose exit is a verdict about the tree: it records the run if it may, and the
+// process then finishes with the code (finishProcess). Every verdict exit goes through here, or the cache would
+// record a run with the wrong exit code, and a failing tree replayed as exit 0 passes CI while printing a
+// failure. The record keeps the tree's own code and the caller is answered with ignoreVerdict's, since discovery
+// says its dead ignores again on every run, a replayed one included.
+//
+// Mutates: invocation the run's recording, or its types section, is written and let go here
+func finishRunCache(invocation *cohereInvocation, exitCode int) {
+	finishOpen(invocation)
+	session := invocation.runCache
 	if session != nil {
-		activeRunCache = nil
-		session.stdout.stop(&os.Stdout, streams.Output)
-		session.stderr.stop(&os.Stderr, streams.Errors)
+		invocation.runCache = nil
+		session.stdout.stop(&invocation.streams.outputFile, invocation.streams.output)
+		session.stderr.stop(&invocation.streams.errorsFile, invocation.streams.errors)
 		// The report is out, so the caller can have its answer while the run is recorded. See sendVerdict.
 		// The answer is the code the process will exit with, which is 1 when the report never reached the
 		// terminal, while the record keeps the tree's own code: a replay that prints it whole exits as the tree
 		// does. The table's lock is taken first and held until the table is in place, so a run the caller
 		// starts next waits for this write rather than reading around it. See table_lock.go.
 		release := holdTableLock(session.directory)
-		answered := sendVerdict(streams.Finish(ignoreVerdict(exitCode)))
+		answered := sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode)))
 		var recorded *program.RunCache
 		if session.declared && session.declined == "" {
 			recorded = session.record(exitCode)
 		}
 		if answered {
-			graduateSignatures(session.directory, session.shapesGraph, session.shapes)
+			graduateSignatures(invocation, session.directory, session.shapesGraph, session.shapes)
 		}
 		session.write(recorded)
 		release()
-	} else if record := pendingTypes; record != nil {
+	} else if record := invocation.pendingTypes; record != nil {
 		// A run nothing records still leaves the types section for the next, after its caller has the answer.
-		pendingTypes = nil
+		invocation.pendingTypes = nil
 		release := holdTableLock(record.directory)
-		if sendVerdict(streams.Finish(ignoreVerdict(exitCode))) {
-			record.computedShapes += graduateSignatures(record.directory, record.shapesGraph, record.shapes)
+		if sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode))) {
+			record.computedShapes += graduateSignatures(invocation, record.directory, record.shapesGraph, record.shapes)
 		}
 		record.write()
 		release()
 	}
-	exitProcess(exitCode)
 }
 
 // signatureGraduationBudget is how long a run spends giving content-keyed shapes real signatures after its
@@ -848,7 +874,12 @@ var signatureGraduationBudget = time.Second
 // answered early is still a caller's wait. A project with no build info used to keep every shape keyed on
 // content, so a comment in one file re-ran its importers' shape-keyed rules and re-checked their types; on ahra,
 // 3,974 of 3,976 files, and an edit run's types phase of about 250ms against about 50ms once they graduate.
-func graduateSignatures(directory string, graph *program.Graph, shapes map[string]program.SignatureEntry) int {
+func graduateSignatures(
+	invocation *cohereInvocation,
+	directory string,
+	graph *program.Graph,
+	shapes map[string]program.SignatureEntry,
+) int {
 	if graph == nil || shapes == nil {
 		return 0
 	}
@@ -859,6 +890,7 @@ func graduateSignatures(directory string, graph *program.Graph, shapes map[strin
 	)
 	if abandoned != "" {
 		cacheNote(
+			invocation,
 			directory,
 			fmt.Sprintf("%s's declaration emit ran past %s, so its shape stays keyed on content until its bytes change",
 				abandoned, signatureGraduationBudget/2),
@@ -870,10 +902,10 @@ func graduateSignatures(directory string, graph *program.Graph, shapes map[strin
 
 // cacheNote says something about the cache in directory: on stderr while the caller is still waiting, and to
 // the next run once it has its verdict.
-func cacheNote(directory string, text string) {
-	if !verdictSent {
-		fmt.Fprintf(accountOutput(streams.Errors), "note: %s\n", text)
-		showWarning()
+func cacheNote(invocation *cohereInvocation, directory string, text string) {
+	if !invocation.verdictSent {
+		fmt.Fprintf(accountOutput(invocation, invocation.streams.errors), "note: %s\n", text)
+		showWarning(invocation)
 		return
 	}
 	file, openError := os.OpenFile(previousNotesPath(directory), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
@@ -893,7 +925,7 @@ func previousNotesPath(directory string) string {
 
 // printPreviousNotes says, once, what the last run recorded after it had already returned, and clears it.
 // A cache write that failed in the background otherwise fails silently forever, the saving quietly gone.
-func printPreviousNotes(directory string) {
+func printPreviousNotes(invocation *cohereInvocation, directory string) {
 	path := previousNotesPath(directory)
 	contents, readError := os.ReadFile(path)
 	if readError != nil {
@@ -904,10 +936,14 @@ func printPreviousNotes(directory string) {
 	_ = os.Remove(path)
 	for line := range strings.SplitSeq(strings.TrimSpace(string(contents)), "\n") {
 		if line != "" {
-			fmt.Fprintf(accountOutput(streams.Errors), "note: after the last run returned, %s\n", line)
+			fmt.Fprintf(
+				accountOutput(invocation, invocation.streams.errors),
+				"note: after the last run returned, %s\n",
+				line,
+			)
 		}
 	}
-	showWarning()
+	showWarning(invocation)
 }
 
 func firstLine(text string) string {
@@ -919,21 +955,21 @@ func firstLine(text string) string {
 
 // printInvocation prints a line that describes this invocation rather than the tree. While a recording is in
 // progress each of its lines is tagged (see invocationTag); without one it prints exactly what it always did.
-func printInvocation(out *bufio.Writer, format string, arguments ...any) {
-	printTagged(out, invocationTag, fmt.Sprintf(format, arguments...))
+func printInvocation(invocation *cohereInvocation, out *bufio.Writer, format string, arguments ...any) {
+	printTagged(invocation, out, invocationTag, fmt.Sprintf(format, arguments...))
 }
 
 // printProvenance prints a line that is true of the tree and was produced by a phase, tagged while a recording
 // is in progress (see provenanceTag).
-func printProvenance(out *bufio.Writer, format string, arguments ...any) {
-	printTagged(out, provenanceTag, fmt.Sprintf(format, arguments...))
+func printProvenance(invocation *cohereInvocation, out *bufio.Writer, format string, arguments ...any) {
+	printTagged(invocation, out, provenanceTag, fmt.Sprintf(format, arguments...))
 }
 
 // printTagged prints text, tagged when a recording is in progress. The text is whole before it is tagged, so every
 // line of it starts with the tag however the stream later splits its writes.
-func printTagged(out *bufio.Writer, tag []byte, text string) {
+func printTagged(invocation *cohereInvocation, out *bufio.Writer, tag []byte, text string) {
 	printed := text
-	if activeRunCache != nil {
+	if invocation.runCache != nil {
 		printed = tagLines(text, tag)
 	}
 	fmt.Fprint(out, printed)
@@ -1054,8 +1090,8 @@ func continuesName(next byte) bool {
 // Only a run being recorded gets one, so it is exactly as narrow as the run cache.
 //
 // Mutates: graph the caller's graph is what lints and checks, so the caches it reads are attached to it here
-func attachFindingsCache(graph *program.Graph, location projectLocation) {
-	session := activeRunCache
+func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, location projectLocation) {
+	session := invocation.runCache
 	if session == nil || graph == nil {
 		return
 	}
@@ -1104,17 +1140,17 @@ func attachFindingsCache(graph *program.Graph, location projectLocation) {
 // findings cache is per file on bytes and fingerprints, so the one cache serves both graphs.
 //
 // Mutates: rebuilt the graph the caller lints after the fix is handed the caches the replaced graph had
-func carryCaches(replaced *program.Graph, rebuilt *program.Graph) {
+func carryCaches(invocation *cohereInvocation, replaced *program.Graph, rebuilt *program.Graph) {
 	rebuilt.FindingsReuse = replaced.FindingsReuse
 	if replaced.Shapes == nil {
 		return
 	}
 	shapes, computed := rebuilt.Signatures(context.Background(), replaced.Shapes)
 	rebuilt.Shapes = shapes
-	if session := activeRunCache; session != nil && session.shapes != nil {
+	if session := invocation.runCache; session != nil && session.shapes != nil {
 		session.shapes, session.shapesGraph = shapes, rebuilt
 	}
-	if record := pendingTypes; record != nil {
+	if record := invocation.pendingTypes; record != nil {
 		record.shapes, record.shapesGraph = shapes, rebuilt
 		record.computedShapes += computed
 	}
@@ -1122,12 +1158,12 @@ func carryCaches(replaced *program.Graph, rebuilt *program.Graph) {
 
 // activeTypesReuse is the types section a check in this run reads and records, nil when the cache is off
 // or the run never reached a check.
-func activeTypesReuse() *program.TypeDiagnosticsReuse {
-	if activeRunCache != nil {
-		return activeRunCache.types
+func activeTypesReuse(invocation *cohereInvocation) *program.TypeDiagnosticsReuse {
+	if invocation.runCache != nil {
+		return invocation.runCache.types
 	}
-	if pendingTypes != nil {
-		return pendingTypes.reuse
+	if invocation.pendingTypes != nil {
+		return invocation.pendingTypes.reuse
 	}
 	return nil
 }
@@ -1136,15 +1172,17 @@ func activeTypesReuse() *program.TypeDiagnosticsReuse {
 // on. A recorded run already has both from attachFindingsCache.
 //
 // Mutates: graph the caller's graph is what checks, so the shapes the types section is keyed on are set on it
-func attachTypesCache(graph *program.Graph, location projectLocation) {
-	if cacheOff || activeRunCache != nil || graph == nil {
+//
+// Mutates: invocation the types section this run records is the run's, kept for finishRunCache
+func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, location projectLocation) {
+	if invocation.cacheOff || invocation.runCache != nil || graph == nil {
 		return
 	}
 	typesKey, typesCacheKeyError := typesCacheKey(graph, location)
 	if typesCacheKeyError != nil {
 		return
 	}
-	prepareCacheDirectory(location.Root)
+	prepareCacheDirectory(invocation, location.Root)
 	directory := cache_directory.Of(location.Root)
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	anchor := program.NewPathAnchor(location.Root)
@@ -1158,9 +1196,10 @@ func attachTypesCache(graph *program.Graph, location projectLocation) {
 	)
 	release()
 	record := &typesRecord{
-		directory: directory,
-		anchor:    anchor,
-		reuse:     program.NewTypeDiagnosticsReuse(table.Types, typesKey),
+		invocation: invocation,
+		directory:  directory,
+		anchor:     anchor,
+		reuse:      program.NewTypeDiagnosticsReuse(table.Types, typesKey),
 	}
 	record.shapes, record.computedShapes = graph.Signatures(
 		context.Background(),
@@ -1168,7 +1207,7 @@ func attachTypesCache(graph *program.Graph, location projectLocation) {
 	)
 	record.shapesGraph = graph
 	graph.Shapes = record.shapes
-	pendingTypes = record
+	invocation.pendingTypes = record
 }
 
 // anyRuleKeyedOnShapes reports whether any rule declares rule.TypeReachShapes.

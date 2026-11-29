@@ -25,13 +25,6 @@ import (
 // run of several says it before the projects' sections, being no project's. A run that names a directory, a
 // file or a tsconfig does not discover, and says nothing of its ignores: it never considered the whole tree.
 
-// discoveredIgnores are the root's ignorePatterns as this run's discovery counted them, then cohere's defaults,
-// nil when the run did not discover.
-var discoveredIgnores []ignoreAccount
-
-// discoveredIgnoresWritten is whether this run has said them, which it does once (see writeDiscoveredIgnores).
-var discoveredIgnoresWritten bool
-
 // ignoreAccount is one ignorePatterns entry as a run reports it: the entry, the settings file or set that wrote
 // it, and how many paths it matched this run.
 type ignoreAccount struct {
@@ -153,24 +146,26 @@ func (account ignoreAccount) line() string {
 
 // writeDiscoveredIgnores says discovery's account, once: each dead ignore as a finding, in every view, and
 // every entry under `--verbose`, as lines of this invocation's that a recording leaves out.
-func writeDiscoveredIgnores(out *bufio.Writer) {
-	if discoveredIgnoresWritten || len(discoveredIgnores) == 0 {
+//
+// Mutates: invocation the run says its dead ignores once, and notes here that it has
+func writeDiscoveredIgnores(invocation *cohereInvocation, out *bufio.Writer) {
+	if invocation.discoveredIgnoresWritten || len(invocation.discoveredIgnores) == 0 {
 		return
 	}
-	discoveredIgnoresWritten = true
+	invocation.discoveredIgnoresWritten = true
 	var buffer bytes.Buffer
 	rendered := bufio.NewWriter(&buffer)
-	writeIgnoreAccounts(rendered, discoveredIgnores)
+	writeIgnoreAccounts(invocation, rendered, invocation.discoveredIgnores)
 	streams.Show(rendered)
-	printInvocation(out, "%s", buffer.String())
+	printInvocation(invocation, out, "%s", buffer.String())
 	streams.Show(out)
 }
 
 // writeIgnoreAccounts prints each dead ignore as a finding, in every view (see writeUnusedIgnores), and lists
 // every entry under `--verbose`.
-func writeIgnoreAccounts(out *bufio.Writer, accounts []ignoreAccount) {
-	writeUnusedIgnores(out, accounts)
-	account := accountOutput(out)
+func writeIgnoreAccounts(invocation *cohereInvocation, out *bufio.Writer, accounts []ignoreAccount) {
+	writeUnusedIgnores(invocation, out, accounts)
+	account := accountOutput(invocation, out)
 	for _, entry := range accounts {
 		fmt.Fprint(account, entry.line())
 	}

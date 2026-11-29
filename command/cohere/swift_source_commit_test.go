@@ -25,7 +25,7 @@ func TestTheSwiftVersionLineNamesACommitOnlyWhenOneIsVouchedFor(test *testing.T)
 	render := func(sourceCommit string) string {
 		var out bytes.Buffer
 		stream := bufio.NewWriter(&out)
-		run := newContractRun(stream, contractModeVersion, swiftLanguage, "", time.Now())
+		run := newContractRun(testInvocation, stream, contractModeVersion, swiftLanguage, "", time.Now())
 		run.swiftSourceCommit = sourceCommit
 		if acceptError := run.accept([]byte(provenance)); acceptError != nil {
 			test.Fatal(acceptError)
@@ -81,7 +81,7 @@ func TestASwiftBinaryNamedByTheOverrideVouchesForNoCommit(test *testing.T) {
 
 	// A clean named commit, so a resolver that handed the committed source to the override would show it.
 	clean := release.Provenance{SelfCommit: "a97349d9534c52c831ec0835fe7ceba880637fd1"}
-	binaryPath, sourceCommit, resolveSwiftBinaryError := resolveSwiftBinary(projectLocation{}, clean)
+	binaryPath, sourceCommit, resolveSwiftBinaryError := resolveSwiftBinary(testInvocation, projectLocation{}, clean)
 	if resolveSwiftBinaryError != nil {
 		test.Fatal(resolveSwiftBinaryError)
 	}

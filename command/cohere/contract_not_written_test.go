@@ -33,13 +33,13 @@ func goStreamNotWritten(test *testing.T, complete bool) []string {
 // a stream that exits with exitCode.
 func renderGoStreamExiting(test *testing.T, mode outputMode, lines []string, exitCode int) (string, runSummary) {
 	test.Helper()
-	activeOutput, activeSummary = outputSettings{Mode: mode}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: mode}, runSummary{}
 	output, gotExitCode, renderRecordsInError := renderRecordsIn(test, goLanguage("module"), contractModeCheck, lines,
 		exitCode, nil)
 	if renderRecordsInError != nil || gotExitCode != exitCode {
 		test.Fatalf("exit %d, err %v, want exit %d\n%s", gotExitCode, renderRecordsInError, exitCode, output)
 	}
-	return output, activeSummary
+	return output, testInvocation.summary
 }
 
 // A Go run whose fix phase did not write a file, since it is reached through a link outside the root (#hwz114g), names
@@ -47,7 +47,7 @@ func renderGoStreamExiting(test *testing.T, mode outputMode, lines []string, exi
 // with, the list in `--json`'s gaps, and an incomplete run reads as one whose records say where it fell short, never as
 // one that fell short without saying where. A summary that calls such a run complete is refused, since its own fix
 // record shows what it did not do.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestAGoRunNamesTheFilesItDidNotWrite(test *testing.T) {
 	restorePackageStateAfter(test)
 	stream := goStreamNotWritten(test, false)
@@ -86,7 +86,7 @@ func TestAGoRunNamesTheFilesItDidNotWrite(test *testing.T) {
 		test.Errorf("under --json the gap is %v, want %v:\n%s", decoded.Gaps.NotWritten, wantGap, summaryLine)
 	}
 
-	activeOutput, activeSummary = outputSettings{Mode: outputHuman}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: outputHuman}, runSummary{}
 	output, _, refusal := renderRecordsIn(test, goLanguage("module"), contractModeCheck,
 		goStreamNotWritten(test, true), 0, nil)
 	if refusal == nil || !strings.Contains(refusal.Error(), "calls the run complete") {
@@ -97,7 +97,7 @@ func TestAGoRunNamesTheFilesItDidNotWrite(test *testing.T) {
 
 // A clean Go run writes an empty list, and a child from before the field writes none: neither names a gap, under
 // `--json` or in the footer.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestAGoRunThatWroteEverythingNamesNoFileNotWritten(test *testing.T) {
 	restorePackageStateAfter(test)
 	empty := contractFixture(test, "GoClean.jsonl")

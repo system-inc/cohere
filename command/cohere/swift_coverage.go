@@ -70,7 +70,7 @@ type coveredPackagesRecord struct {
 // and drops the projects a running project covers. found.Projects is rewritten to the projects that run.
 //
 // Mutates: found the caller runs the projects found holds, so its list becomes the ones that run here
-func resolveSwiftCoverage(found *discovery) swiftCoverage {
+func resolveSwiftCoverage(invocation *cohereInvocation, found *discovery) swiftCoverage {
 	decided := swiftCoverage{}
 	var swiftProjects []discoveredProject
 	for _, project := range found.Projects {
@@ -82,7 +82,7 @@ func resolveSwiftCoverage(found *discovery) swiftCoverage {
 		return decided
 	}
 
-	answers := querySwiftCoverage(found.Root, swiftProjects)
+	answers := querySwiftCoverage(invocation, found.Root, swiftProjects)
 	for _, project := range swiftProjects {
 		if answer := answers[project.Directory]; answer.queryError != nil {
 			decided.FailedQueries = append(
@@ -149,7 +149,11 @@ type coverageAnswer struct {
 
 // querySwiftCoverage asks every Swift project's coverage, several at once, by the project's directory. A
 // cohere-swift that cannot be resolved fails every query with the same reason, which the runs would meet too.
-func querySwiftCoverage(root string, projects []discoveredProject) map[string]coverageAnswer {
+func querySwiftCoverage(
+	invocation *cohereInvocation,
+	root string,
+	projects []discoveredProject,
+) map[string]coverageAnswer {
 	answers := map[string]coverageAnswer{}
 	directories := make([]string, len(projects))
 	for index, project := range projects {
@@ -159,10 +163,11 @@ func querySwiftCoverage(root string, projects []discoveredProject) map[string]co
 	// Resolved the way a Swift run resolves it, so the answer comes from the child that will check. A
 	// development cohere may build it here, a step its progress shows and clears before the report. The progress
 	// writes to the terminal itself, so what this run said first is delivered first.
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
-	dispatch.Report.SetVerbose(activeOutput.Mode == outputVerbose)
+	streams.Show(invocation.streams.output)
+	streams.Show(invocation.streams.errors)
+	dispatch.Report.SetVerbose(invocation.output.Mode == outputVerbose)
 	binaryPath, _, resolveSwiftBinaryError := resolvedSwiftBinary(
+		invocation,
 		projectLocation{Root: directories[0], Kind: projectKindSwiftPackage},
 	)
 	dispatch.Report.Clear()
@@ -183,7 +188,11 @@ func querySwiftCoverage(root string, projects []discoveredProject) map[string]co
 		go func() {
 			defer group.Done()
 			querying <- struct{}{}
-			record, queryCoveredPackagesError := queryCoveredPackages(binaryPath, directories[index], cacheOff)
+			record, queryCoveredPackagesError := queryCoveredPackages(
+				binaryPath,
+				directories[index],
+				invocation.cacheOff,
+			)
 			<-querying
 			answer := coverageAnswer{queryError: queryCoveredPackagesError}
 			if queryCoveredPackagesError == nil {

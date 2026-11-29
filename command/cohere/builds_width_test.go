@@ -12,14 +12,21 @@ import (
 // A Go run's --json summary forwards the live heap the extra builds' width was decided from, beside buildsAtOnce, and
 // whether that heap alone decided it at the share gate (#ghb3rcn), so a reader sees why the width was chosen without
 // running the child alone (#qwb6ns8), and writes none when the lint record carries none.
-// Not parallel: acceptLint sets the package-level activeSummary.
+// Not parallel: acceptLint sets testInvocation's summary.
 func TestASummaryForwardsTheHeapTheBuildsWidthWasDecidedFrom(test *testing.T) {
 	restorePackageStateAfter(test)
 	summaryOf := func(lint string) string {
 		test.Helper()
-		activeSummary = runSummary{}
+		testInvocation.summary = runSummary{}
 		var out bytes.Buffer
-		run := newContractRun(bufio.NewWriter(&out), contractModeCheck, goLanguage("module"), "", time.Now())
+		run := newContractRun(
+			testInvocation,
+			bufio.NewWriter(&out),
+			contractModeCheck,
+			goLanguage("module"),
+			"",
+			time.Now(),
+		)
 		var record contractLintRecord
 		if decodeError := json.Unmarshal([]byte(lint), &record); decodeError != nil {
 			test.Fatal(decodeError)
@@ -27,7 +34,7 @@ func TestASummaryForwardsTheHeapTheBuildsWidthWasDecidedFrom(test *testing.T) {
 		if acceptError := run.acceptLint(&record); acceptError != nil {
 			test.Fatal(acceptError)
 		}
-		encoded, encodeError := json.Marshal(summaryAsJson(activeSummary))
+		encoded, encodeError := json.Marshal(summaryAsJson(testInvocation.summary))
 		if encodeError != nil {
 			test.Fatal(encodeError)
 		}

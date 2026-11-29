@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -12,13 +13,32 @@ import (
 	"testing"
 )
 
-// packageStateLeftOut is each package-level variable this package's own code writes that packageState leaves out, and
-// why a test needs no restore of it.
+// packageStateLeftOut is each package-level variable this package's own code writes, and why it is not run state a
+// test restores. A run's state is a field of cohereInvocation (#5e6zvke), so a variable a run writes is named here
+// only when every run would write it the same.
 var packageStateLeftOut = map[string]string{
-	"programBuilds":       "resetProgramBuilds empties the record of builds for each test that reads it, and puts it back",
-	"profileFile":         "only main's run opens it, for --profile, and exitProcess closes it, and no test calls either",
-	"duplicatesRequested": "the --duplicates flag, which only main's run writes, after flag.Parse, and no test calls run",
-	"readinessLoaded":     "its once loads the readiness set the binary holds, the same answer for every test",
+	"readinessLoaded": "its once loads the readiness set the binary holds, the same answer for every test",
+	"globalMemoryStatus": "on Windows the lazy procedure finds GlobalMemoryStatusEx in kernel32 once, the same " +
+		"procedure for every run",
+	// The onces below are run state left package-level until the seam's landing 4b moves them onto the invocation
+	// (#5e6zvke). A once fires for the first run in a process and for no later one, and no test restores a once.
+	"prepareCacheDirectoryOnce": "a once: the first run in the process prepares its cache directory, until 4b",
+	"releaseEarlyTypeCheckOnce": "a once: the first run in the process releases its held type check, until 4b",
+	"earlyTypeCheckReleased":    "closed by releaseEarlyTypeCheckOnce, for the first run in the process, until 4b",
+	"activeProjectYield": "a once, until 4b: it reads COHERE_PROJECT_YIELD from the process's environment, so a " +
+		"second run in the process would read the first run's yield and key its run cache on it",
+	"swiftVersionOutput": "a once, until 4b: it asks the toolchain and publishes the answer in the process's " +
+		"environment, which 4b moves onto each run's own",
+	// Not run state: what it answers depends on nothing a run is handed.
+	"folderRuleNames": "the same answer in every run, since it reads only the rule names compiled into the binary",
+}
+
+// invocationStateLeftOut is each field of cohereInvocation that packageState leaves out, and why a test needs no
+// restore of it.
+var invocationStateLeftOut = map[string]string{
+	"programBuilds": "program_build_test.go is the one test that records a build, and resetProgramBuilds puts the " +
+		"record back after it; every other test reads it as no build left it, which holds while that stays the one",
+	"profileFile": "only main's run opens it, for --profile, and finishProcess closes it, and no test calls either",
 }
 
 // packageSeams is each package-level variable of this package's own code that only tests write, swapping it on
@@ -75,7 +95,12 @@ func isTestFile(fileSet *token.FileSet, position token.Pos) bool {
 // checkedPackage type-checks files with no import resolved, keeping what the checker could resolve. Its errors, every
 // imported name and every platform's second declaration of a name, are expected, and dropped.
 func checkedPackage(fileSet *token.FileSet, files []*ast.File) (*types.Package, *types.Info) {
-	information := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}}
+	information := &types.Info{
+		Uses:       map[*ast.Ident]types.Object{},
+		Defs:       map[*ast.Ident]types.Object{},
+		Types:      map[ast.Expr]types.TypeAndValue{},
+		Selections: map[*ast.SelectorExpr]*types.Selection{},
+	}
 	configuration := types.Config{Importer: failedImporter{}, Error: func(error) {
 		// Dropped: an Error function keeps the checker going past the first error, and each is one named above.
 	}}
@@ -84,41 +109,76 @@ func checkedPackage(fileSet *token.FileSet, files []*ast.File) (*types.Package, 
 	return checked, information
 }
 
-// writtenRootOf is the package-level variable of checked, declared in this package's own code rather than its tests,
-// that a write to location lands in, through its fields, its elements, what it points to and its address, or nil when
-// the location is rooted in anything else: a local, a parameter, a call's result, an import or a test's own variable.
-func writtenRootOf(
-	fileSet *token.FileSet,
-	checked *types.Package,
-	information *types.Info,
-	location ast.Expr,
-) *types.Var {
-	current := location
-	for {
-		switch typed := current.(type) {
-		case *ast.Ident:
-			variable, isVariable := information.Uses[typed].(*types.Var)
-			if isVariable && variable.Parent() == checked.Scope() && !isTestFile(fileSet, variable.Pos()) {
-				return variable
+// importedMethodCall is the hand's decision on one method call the guard cannot see into.
+type importedMethodCall struct {
+	// writes is whether the call writes the variable it is made on.
+	writes bool
+	// why is the method's receiver, which decides it.
+	why string
+}
+
+// onceDoWrites is why a sync.Once's Do writes the once it is called on.
+const onceDoWrites = "sync.Once's Do has a pointer receiver and marks the once done"
+
+// importedMethodCalls is each method call on a package-level variable, or on a local holding a reference into one,
+// whose method the guard cannot see, since its receiver's type is another package's and the guard imports none, keyed
+// `variable.Method` by the package-level variable the call reaches, as the type checker resolves it, never by what
+// the call's receiver is named. Each says from the method's receiver whether the call writes the variable, and one
+// that does counts as a write like any other. A key whose variable is no package-level variable of the package's
+// code fails, so an exemption cannot name what the guard never resolves.
+var importedMethodCalls = map[string]importedMethodCall{
+	"prepareCacheDirectoryOnce.Do": {writes: true, why: onceDoWrites},
+	"releaseEarlyTypeCheckOnce.Do": {writes: true, why: onceDoWrites},
+	"readinessLoaded.Do":           {writes: true, why: onceDoWrites},
+	"globalMemoryStatus.Call": {writes: true, why: "syscall.LazyProc's Call has a pointer receiver, and finds the " +
+		"procedure into it the first time"},
+	"processStart.Add": {writes: false, why: "time.Time's Add has a value receiver, so checkStart's copy of " +
+		"processStart, start, moves and processStart does not"},
+}
+
+// onceMakers are the functions of package sync that make a function holding a once: its first call runs the
+// function handed to it and keeps the answer, and every later call returns that.
+var onceMakers = []string{"OnceFunc", "OnceValue", "OnceValues"}
+
+// onceMadeVariablesOf is each package-level variable files declare whose initializer is a call of one of onceMakers
+// in package sync, the package resolved by the type checker from the file's import rather than by the name it is
+// imported under.
+func onceMadeVariablesOf(files []*ast.File, information *types.Info) map[*types.Var]bool {
+	made := map[*types.Var]bool{}
+	for _, file := range files {
+		for _, declaration := range file.Decls {
+			general, isGeneral := declaration.(*ast.GenDecl)
+			if !isGeneral || general.Tok != token.VAR {
+				continue
 			}
-			return nil
-		case *ast.SelectorExpr:
-			current = typed.X
-		case *ast.IndexExpr:
-			current = typed.X
-		case *ast.StarExpr:
-			current = typed.X
-		case *ast.ParenExpr:
-			current = typed.X
-		case *ast.UnaryExpr:
-			if typed.Op != token.AND {
-				return nil
+			for _, spec := range general.Specs {
+				value, isValue := spec.(*ast.ValueSpec)
+				if !isValue || len(value.Names) != len(value.Values) {
+					continue
+				}
+				for index, initializer := range value.Values {
+					call, isCall := ast.Unparen(initializer).(*ast.CallExpr)
+					if !isCall {
+						continue
+					}
+					maker, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+					if !isSelector || !slices.Contains(onceMakers, maker.Sel.Name) {
+						continue
+					}
+					holder, isIdentifier := maker.X.(*ast.Ident)
+					if !isIdentifier {
+						continue
+					}
+					imported, isImport := information.Uses[holder].(*types.PkgName)
+					variable, isVariable := information.Defs[value.Names[index]].(*types.Var)
+					if isImport && imported.Imported().Path() == "sync" && isVariable {
+						made[variable] = true
+					}
+				}
 			}
-			current = typed.X
-		default:
-			return nil
 		}
 	}
+	return made
 }
 
 // variableWrites is where function bodies write one package-level variable, in the package's own code and in its
@@ -129,60 +189,116 @@ type variableWrites struct {
 }
 
 // packageVariableWritesOf is each package-level variable of checked's own code that a function body in files writes,
-// by name: an assignment to it, an increment or decrement of it, a range assigning it, or its address taken, each
-// reaching through its fields and elements too. A package-level initializer writes nothing, but a function literal
-// inside one is a function body like any other.
+// by name, and each method call on one that the guard cannot see into, by its selector, with where each is made. A
+// write is an assignment, an increment or decrement, a range assigning, or the address taken, each reaching through
+// its fields and elements too; a sort, slices, maps or builtin call that writes in place what it is handed; and a
+// method called on it whose receiver is a pointer, which takes its address, or a slice or map; a send on it; and a
+// call of a function a sync once made (onceMadeVariablesOf), whose hidden once the first call writes. Each reaches the
+// variable directly or through a local holding a reference into it (findAliases), which a write must reach through
+// to land in the variable. A package-level initializer writes nothing, but a function literal inside one is a
+// function body like any other.
+//
+// What the guard does not follow: a variable handed to a function of this package that writes it, a reference into
+// one returned and written by the caller, a method value taken from an imported type, and a value receiver that
+// writes through a pointer, slice or map field of its struct.
 func packageVariableWritesOf(
 	fileSet *token.FileSet,
 	files []*ast.File,
 	checked *types.Package,
 	information *types.Info,
-) map[string]variableWrites {
+) (map[string]variableWrites, map[string][]string) {
+	reader := &writeReader{fileSet: fileSet, checked: checked, information: information,
+		aliases: map[*types.Var]*types.Var{}}
+	reader.findAliases(files)
+	onceMade := onceMadeVariablesOf(files, information)
 	writes := map[string]variableWrites{}
-	record := func(location ast.Expr) {
-		variable := writtenRootOf(fileSet, checked, information, location)
-		if variable == nil {
-			return
-		}
+	undecided := map[string][]string{}
+	note := func(variable *types.Var, at ast.Node) {
 		written := writes[variable.Name()]
-		position := fileSet.Position(location.Pos()).String()
-		if isTestFile(fileSet, location.Pos()) {
+		position := fileSet.Position(at.Pos()).String()
+		if isTestFile(fileSet, at.Pos()) {
 			written.fromTests = append(written.fromTests, position)
 		} else {
 			written.fromCode = append(written.fromCode, position)
 		}
 		writes[variable.Name()] = written
 	}
-	for _, file := range files {
-		inspectBody := func(body *ast.BlockStmt) {
-			ast.Inspect(body, func(node ast.Node) bool {
-				switch typed := node.(type) {
-				case *ast.AssignStmt:
-					// A short declaration declares its new names and assigns its old ones, which are locals of the
-					// same scope, never a package-level variable.
-					if typed.Tok != token.DEFINE {
-						for _, written := range typed.Lhs {
+	// record notes a write to location, which through an aliasing local lands in the variable only when it reaches
+	// memory the local shares.
+	record := func(location ast.Expr) {
+		if variable, shared := reader.rootOf(location); variable != nil && shared {
+			note(variable, location)
+		}
+	}
+	// recordHanded notes a write into what operand holds, which an aliasing local shares by being one.
+	recordHanded := func(operand ast.Expr) {
+		if variable, _ := reader.rootOf(operand); variable != nil {
+			note(variable, operand)
+		}
+	}
+	inspectBody := func(body *ast.BlockStmt) {
+		ast.Inspect(body, func(node ast.Node) bool {
+			switch typed := node.(type) {
+			case *ast.AssignStmt:
+				// A short declaration declares its new names and assigns its old ones, which are locals of the
+				// same scope, never a package-level variable.
+				if typed.Tok != token.DEFINE {
+					for _, written := range typed.Lhs {
+						record(written)
+					}
+				}
+			case *ast.IncDecStmt:
+				record(typed.X)
+			case *ast.RangeStmt:
+				if typed.Tok == token.ASSIGN {
+					for _, written := range []ast.Expr{typed.Key, typed.Value} {
+						if written != nil {
 							record(written)
 						}
 					}
-				case *ast.IncDecStmt:
-					record(typed.X)
-				case *ast.RangeStmt:
-					if typed.Tok == token.ASSIGN {
-						for _, written := range []ast.Expr{typed.Key, typed.Value} {
-							if written != nil {
-								record(written)
+				}
+			case *ast.UnaryExpr:
+				if typed.Op == token.AND {
+					record(typed)
+				}
+			case *ast.SendStmt:
+				recordHanded(typed.Chan)
+			case *ast.CallExpr:
+				// A function a once made holds the once's state, which its first call writes.
+				if called, isIdentifier := ast.Unparen(typed.Fun).(*ast.Ident); isIdentifier {
+					if variable := reader.packageVariableOf(called); variable != nil && onceMade[variable] {
+						note(variable, typed)
+					}
+				}
+				if reader.mutatingCallee(typed) && len(typed.Args) > 0 {
+					handed := typed.Args[0]
+					// sort.Sort and sort.Stable are handed the slice inside a conversion the guard may not see.
+					if conversion, isCall := handed.(*ast.CallExpr); isCall && len(conversion.Args) == 1 {
+						handed = conversion.Args[0]
+					}
+					recordHanded(handed)
+				}
+				if selector, isSelector := ast.Unparen(typed.Fun).(*ast.SelectorExpr); isSelector {
+					if _, decided := reader.methodWrites(selector); !decided {
+						if variable, _ := reader.rootOf(selector.X); variable != nil {
+							key := variable.Name() + "." + selector.Sel.Name
+							undecided[key] = append(undecided[key], fileSet.Position(selector.Pos()).String())
+							if importedMethodCalls[key].writes {
+								note(variable, selector)
 							}
 						}
 					}
-				case *ast.UnaryExpr:
-					if typed.Op == token.AND {
-						record(typed)
-					}
 				}
-				return true
-			})
-		}
+			case *ast.SelectorExpr:
+				// A method call or method value: either takes the receiver as the method declares it.
+				if writes, _ := reader.methodWrites(typed); writes {
+					recordHanded(typed.X)
+				}
+			}
+			return true
+		})
+	}
+	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch typed := node.(type) {
 			case *ast.FuncDecl:
@@ -197,7 +313,7 @@ func packageVariableWritesOf(
 			return true
 		})
 	}
-	return writes
+	return writes, undecided
 }
 
 // stateFunctionNamed is the declaration of the function or method name in packageStateFile, one of files, or nil.
@@ -215,29 +331,52 @@ func stateFunctionNamed(fileSet *token.FileSet, files []*ast.File, name string) 
 	return nil
 }
 
-// packageVariablesIn is each package-level variable of checked's own code that node names, or, when assignedOnly, that
-// an assignment under node writes, sorted, once each.
-func packageVariablesIn(
-	fileSet *token.FileSet,
-	checked *types.Package,
-	information *types.Info,
-	node ast.Node,
-	assignedOnly bool,
-) []string {
+// invocationFieldsOf is the name of each field cohereInvocation, declared in checked, holds.
+func invocationFieldsOf(test *testing.T, checked *types.Package) []string {
+	test.Helper()
+	declared := checked.Scope().Lookup("cohereInvocation")
+	if declared == nil {
+		test.Fatal("this package declares no cohereInvocation")
+	}
+	structure, isStructure := declared.Type().Underlying().(*types.Struct)
+	if !isStructure {
+		test.Fatalf("cohereInvocation is a %s, not a struct", declared.Type().Underlying())
+	}
+	var names []string
+	for index := range structure.NumFields() {
+		names = append(names, structure.Field(index).Name())
+	}
+	return names
+}
+
+// invocationFieldsIn is each field of cohereInvocation, one of fields, that a selector under node names on a variable
+// holding one, or, when assignedOnly, that an assignment under node writes so, sorted, once each.
+func invocationFieldsIn(information *types.Info, fields []string, node ast.Node, assignedOnly bool) []string {
 	var names []string
 	ast.Inspect(node, func(current ast.Node) bool {
 		var candidates []ast.Expr
 		switch typed := current.(type) {
 		case *ast.AssignStmt:
 			candidates = typed.Lhs
-		case *ast.Ident:
+		case *ast.SelectorExpr:
 			if !assignedOnly {
 				candidates = []ast.Expr{typed}
 			}
 		}
 		for _, candidate := range candidates {
-			if variable := writtenRootOf(fileSet, checked, information, candidate); variable != nil {
-				names = append(names, variable.Name())
+			selector, isSelector := candidate.(*ast.SelectorExpr)
+			if !isSelector {
+				continue
+			}
+			holder, isIdentifier := selector.X.(*ast.Ident)
+			if !isIdentifier {
+				continue
+			}
+			held, isVariable := information.Uses[holder].(*types.Var)
+			field, isField := information.Uses[selector.Sel].(*types.Var)
+			if isVariable && isInvocation(held.Type()) && isField && field.IsField() &&
+				slices.Contains(fields, field.Name()) {
+				names = append(names, field.Name())
 			}
 		}
 		return true
@@ -246,51 +385,130 @@ func packageVariablesIn(
 	return slices.Compact(names)
 }
 
-// Every package-level variable this package's own code writes from a function body is one packageState captures and
-// restores, or one packageStateLeftOut names with why no test restores it (#9b9d4x3), so a new variable a run writes
-// cannot leak from one serial test into the parallel ones without the guard going red. Every other package-level
-// variable a test writes is a seam packageSeams names, which the package's own code never writes. Each list holds
-// only names that still are package-level variables written so, so none goes stale, and packageState's restore
-// assigns each variable its capture reads. The guard reads this package's own files and nothing else, so the test
-// cache keys on what it read (#0zdyk51).
+// restoredFromElsewhere is each assignment in restore of a field of cohereInvocation, one of fields, from anything but
+// the same field of the state restore is called on, as a sentence saying so. A restore that assigns
+// `testInvocation.summaryWritten = true` names the field and puts back nothing.
+func restoredFromElsewhere(information *types.Info, fields []string, restore *ast.FuncDecl) []string {
+	if restore.Recv == nil || len(restore.Recv.List) != 1 || len(restore.Recv.List[0].Names) != 1 {
+		return []string{"restore has no one named receiver to put each field back from"}
+	}
+	state := restore.Recv.List[0].Names[0].Name
+	var mismatches []string
+	ast.Inspect(restore.Body, func(node ast.Node) bool {
+		assignment, isAssignment := node.(*ast.AssignStmt)
+		if !isAssignment {
+			return true
+		}
+		for index, written := range assignment.Lhs {
+			field := invocationFieldsIn(information, fields, written, false)
+			if len(field) != 1 {
+				continue
+			}
+			value, fromState := "a call's results", false
+			if len(assignment.Rhs) == len(assignment.Lhs) {
+				value = types.ExprString(assignment.Rhs[index])
+				if selector, isSelector := assignment.Rhs[index].(*ast.SelectorExpr); isSelector {
+					holder, isIdentifier := selector.X.(*ast.Ident)
+					fromState = isIdentifier && holder.Name == state && selector.Sel.Name == field[0]
+				}
+			}
+			if !fromState {
+				mismatches = append(mismatches, fmt.Sprintf("restore assigns testInvocation.%s from %s, not %s.%s",
+					field[0], value, state, field[0]))
+			}
+		}
+		return true
+	})
+	return mismatches
+}
+
+// isInvocation reports whether selected is cohereInvocation or a pointer to it.
+func isInvocation(selected types.Type) bool {
+	held := selected
+	if pointer, isPointer := selected.(*types.Pointer); isPointer {
+		held = pointer.Elem()
+	}
+	named, isNamed := held.(*types.Named)
+	return isNamed && named.Obj().Name() == "cohereInvocation"
+}
+
+// A run's state is a field of cohereInvocation (#5e6zvke), and every field is one packageState captures from
+// testInvocation and restores, or one invocationStateLeftOut names with why no test restores it (#9b9d4x3), so a new
+// field cannot leak from one serial test into the parallel ones without the guard going red. Every package-level
+// variable this package's own code writes from a function body is one packageStateLeftOut names with why it is not
+// run state, so state a run writes cannot go back to the package without the guard going red either. Every other
+// package-level variable a test writes is a seam packageSeams names, which the package's own code never writes. Each
+// list holds only names that still are fields, or package-level variables written so, so none goes stale, and
+// packageState's restore assigns each field its capture reads. The guard reads this package's own files and nothing
+// else, so the test cache keys on what it read (#0zdyk51).
 func TestEveryPackageVariableARunWritesIsRestoredOrLeftOutForAReason(test *testing.T) {
 	test.Parallel()
 
 	fileSet := token.NewFileSet()
 	files := parsedPackage(test, fileSet)
 	checked, information := checkedPackage(fileSet, files)
-	writes := packageVariableWritesOf(fileSet, files, checked, information)
+	writes, undecided := packageVariableWritesOf(fileSet, files, checked, information)
+	fields := invocationFieldsOf(test, checked)
 
 	capture := stateFunctionNamed(fileSet, files, "capturePackageState")
 	restore := stateFunctionNamed(fileSet, files, "restore")
 	if capture == nil || restore == nil {
 		test.Fatalf("%s declares no capturePackageState or no restore", packageStateFile)
 	}
-	captured := packageVariablesIn(fileSet, checked, information, capture.Body, false)
-	restored := packageVariablesIn(fileSet, checked, information, restore.Body, true)
+	captured := invocationFieldsIn(information, fields, capture.Body, false)
+	restored := invocationFieldsIn(information, fields, restore.Body, true)
 	if !slices.Equal(captured, restored) {
 		test.Errorf("capturePackageState reads %v, and restore assigns %v", captured, restored)
+	}
+	for _, mismatch := range restoredFromElsewhere(information, fields, restore) {
+		test.Error(mismatch)
+	}
+
+	for _, field := range fields {
+		_, isLeftOut := invocationStateLeftOut[field]
+		isCaptured := slices.Contains(captured, field)
+		switch {
+		case !isCaptured && !isLeftOut:
+			test.Errorf("cohereInvocation's %s is run state, which packageState neither captures nor "+
+				"invocationStateLeftOut names", field)
+		case isCaptured && isLeftOut:
+			test.Errorf("cohereInvocation's %s is captured in packageState and named in invocationStateLeftOut; "+
+				"keep one", field)
+		}
+	}
+	for field := range invocationStateLeftOut {
+		if !slices.Contains(fields, field) {
+			test.Errorf("invocationStateLeftOut names %s, which is no field of cohereInvocation", field)
+		}
 	}
 
 	for name, written := range writes {
 		_, isLeftOut := packageStateLeftOut[name]
 		_, isSeam := packageSeams[name]
-		isCaptured := slices.Contains(captured, name)
 		switch {
-		case len(written.fromCode) > 0 && !isCaptured && !isLeftOut:
-			test.Errorf("%s is a package-level variable written at %v, which packageState neither captures nor "+
-				"packageStateLeftOut names", name, written.fromCode)
-		case len(written.fromCode) == 0 && !isCaptured && !isLeftOut && !isSeam:
+		case len(written.fromCode) > 0 && !isLeftOut:
+			test.Errorf("%s is a package-level variable written at %v, which is run state for cohereInvocation, or "+
+				"one packageStateLeftOut names with why it is not", name, written.fromCode)
+		case len(written.fromCode) == 0 && !isLeftOut && !isSeam:
 			test.Errorf("%s is a package-level variable only tests write, at %v, which packageSeams does not name",
 				name, written.fromTests)
 		}
 	}
-	for _, name := range captured {
-		if _, isLeftOut := packageStateLeftOut[name]; isLeftOut {
-			test.Errorf("%s is captured in packageState and named in packageStateLeftOut; keep one", name)
+	for call, positions := range undecided {
+		if _, isDecided := importedMethodCalls[call]; !isDecided {
+			test.Errorf("%s, at %v, calls a method the guard cannot see on a package-level variable: say in "+
+				"importedMethodCalls whether its receiver writes it", call, positions)
 		}
-		if len(writes[name].fromCode) == 0 {
-			test.Errorf("packageState captures %s, which no function body of this package's code writes", name)
+	}
+	for call := range importedMethodCalls {
+		if len(undecided[call]) == 0 {
+			test.Errorf("importedMethodCalls names %s, which no function body calls on a package-level variable", call)
+		}
+		root, _, _ := strings.Cut(call, ".")
+		declared, isVariable := checked.Scope().Lookup(root).(*types.Var)
+		if !isVariable || isTestFile(fileSet, declared.Pos()) {
+			test.Errorf("importedMethodCalls names %s, whose root %s is no package-level variable of this package's "+
+				"code, so the call it exempts is not the one it names", call, root)
 		}
 	}
 	for name := range packageStateLeftOut {

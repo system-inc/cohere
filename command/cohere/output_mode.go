@@ -38,24 +38,22 @@ type outputSettings struct {
 	Style textStyle
 }
 
-var activeOutput = outputSettings{Mode: outputHuman}
-
 // accountOutput is where a line that accounts for the run goes: the phase lines, the coverage block, the
 // scopes and notes. Under `--verbose` that is out; in the human view and under `--json` it is nowhere,
 // since the footer says what a reader needs and `--json` prints nothing a program did not ask for.
-func accountOutput(out *bufio.Writer) *bufio.Writer {
-	if activeOutput.Mode == outputVerbose {
+func accountOutput(invocation *cohereInvocation, out *bufio.Writer) *bufio.Writer {
+	if invocation.output.Mode == outputVerbose {
 		return out
 	}
 	return discardedOutput()
 }
 
-// showWarning delivers a warning or note just written to streams.Errors where it happened, among the findings, as
-// it landed when stderr was written straight to the terminal: stdout first, so nothing said before the warning
-// on stdout is left behind it, then stderr. Main goroutine only, as the streams are.
-func showWarning() {
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
+// showWarning delivers a warning or note just written to the run's streams.errors where it happened, among the
+// findings, as it landed when stderr was written straight to the terminal: stdout first, so nothing said before the
+// warning on stdout is left behind it, then stderr. Main goroutine only, as the streams are.
+func showWarning(invocation *cohereInvocation) {
+	streams.Show(invocation.streams.output)
+	streams.Show(invocation.streams.errors)
 }
 
 // discardedOutput is a stream for a line no one reads, a stream rather than io.Discard so that every print through
@@ -66,21 +64,18 @@ func discardedOutput() *bufio.Writer {
 	return bufio.NewWriterSize(io.Discard, 16)
 }
 
-// activeSummary is the run's summary, filled as the phases finish and rendered at the end.
-var activeSummary runSummary
-
 // printFinding prints one finding in the view the run asked for: as it always printed under `--verbose`,
 // as `path:line:col severity rule message` in the human view, as a line of JSON under `--json`. Each is shown
 // as it is printed, since what follows a finding is often seconds of work, and a person watches them arrive.
-func printFinding(out *bufio.Writer, finding runFinding, verboseLine string) {
-	activeOpen.add(finding.Path)
-	switch activeOutput.Mode {
+func printFinding(invocation *cohereInvocation, out *bufio.Writer, finding runFinding, verboseLine string) {
+	invocation.open.add(finding.Path)
+	switch invocation.output.Mode {
 	case outputVerbose:
 		fmt.Fprint(out, verboseLine)
 	case outputJson:
 		writeJsonLine(out, findingAsJson(finding))
 	default:
-		fmt.Fprintln(out, findingLine(finding, activeOutput.Style))
+		fmt.Fprintln(out, findingLine(finding, invocation.output.Style))
 	}
 	streams.Show(out)
 }
@@ -130,15 +125,17 @@ func ruleFinding(diagnostic rule.Diagnostic, lintConfiguration *configuration.Co
 // account, then the footer; in the human view the footer; under `--json` the summary line. The footer is
 // written as describing this invocation, since its time is this run's, so the run cache never replays it
 // as recorded; a replay renders its own from the stored summary.
-func writeRunEnd(report *pipelineReport, out *bufio.Writer) {
-	summary := activeSummary
+//
+// Mutates: invocation the run's open report learns here whether the run checked everything
+func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufio.Writer) {
+	summary := invocation.summary
 	summary.Phases = report.records
 	summary.Graph = report.graph
 	if !report.processStart.IsZero() {
 		summary.Total = time.Since(report.processStart)
 	}
 	summary.Cache.Off = report.cacheOff
-	if session := activeRunCache; session != nil {
+	if session := invocation.runCache; session != nil {
 		summary.Cache.MissReason = session.missed
 		summary.Cache.FindingsMissReason = session.findingsMissed
 		if summary.Cache.FindingsMissReason == "" {
@@ -160,43 +157,48 @@ func writeRunEnd(report *pipelineReport, out *bufio.Writer) {
 		summary.Gaps.ProgramFiles = report.filesInProgram
 	}
 	// Recorded, since the key covers the paths and the settings that decide it, so a replay names it too.
-	summary.Gaps.FolderCheckSkipped = folderCheckSkipped
+	summary.Gaps.FolderCheckSkipped = invocation.folderCheckSkipped
 	// In a repository with several projects each is its own run, told its path, the root's as ".".
 	if label := os.Getenv(projectLabelVariable); label != "" {
 		summary.Label = label
 	}
-	if activeOpen != nil {
-		activeOpen.Checked = summary.Gaps.CrashedFiles == 0 && summary.Gaps.RuleCrashes == 0 &&
+	if invocation.open != nil {
+		invocation.open.Checked = summary.Gaps.CrashedFiles == 0 && summary.Gaps.RuleCrashes == 0 &&
 			!summary.Gaps.NothingToCheck && summary.Gaps.Unread == ""
 	}
-	recordRunSummary(summary)
+	recordRunSummary(invocation, summary)
 	// After the record, since it is what this invocation's discovery found and not part of the run: discovery's
 	// ignores and their counts would otherwise be said, or left out, by every replay, and so would an ignore
 	// that matched nothing (see ignore_account.go).
-	summary.IgnorePatterns = discoveredIgnores
-	summary.Findings += unusedIgnoreCount(discoveredIgnores)
-	summary.ProgramBuilds = builtPrograms()
+	summary.IgnorePatterns = invocation.discoveredIgnores
+	summary.Findings += unusedIgnoreCount(invocation.discoveredIgnores)
+	summary.ProgramBuilds = builtPrograms(invocation)
 
 	// Discovery's ignores come after everything a recording keeps, just before the footer, which is where a
 	// replay says them too: after the recorded report (see replayRunCache).
-	switch activeOutput.Mode {
+	switch invocation.output.Mode {
 	case outputVerbose:
 		report.Write(out)
 		if line := summary.Cache.missLine(); line != "" {
-			printInvocation(out, "%s\n", line)
+			printInvocation(invocation, out, "%s\n", line)
 		}
-		writeDiscoveredIgnores(out)
-		printInvocation(out, "%s\n",
-			footer(summary, activeOutput.Style, footerOptions{Phases: activeOutput.Phases, Verbose: true}))
+		writeDiscoveredIgnores(invocation, out)
+		printInvocation(invocation, out, "%s\n",
+			footer(summary, invocation.output.Style, footerOptions{Phases: invocation.output.Phases, Verbose: true}))
 	case outputJson:
-		writeDiscoveredIgnores(out)
-		printInvocation(out, "%s", programBuildLines(summary.ProgramBuilds)+summaryJsonLine(summaryAsJson(summary)))
+		writeDiscoveredIgnores(invocation, out)
+		printInvocation(
+			invocation,
+			out,
+			"%s",
+			programBuildLines(summary.ProgramBuilds)+summaryJsonLine(invocation, summaryAsJson(summary)),
+		)
 	default:
-		writeDiscoveredIgnores(out)
+		writeDiscoveredIgnores(invocation, out)
 		// One of several projects hands its summary to the root's one line instead (combined_footer.go).
-		if !handSummaryToRoot(summary) {
-			printInvocation(out, "%s\n",
-				footer(summary, activeOutput.Style, footerOptions{Phases: activeOutput.Phases}))
+		if !handSummaryToRoot(invocation, summary) {
+			printInvocation(invocation, out, "%s\n",
+				footer(summary, invocation.output.Style, footerOptions{Phases: invocation.output.Phases}))
 		}
 	}
 }
@@ -229,14 +231,14 @@ func changedFilesFrom(files []edit.ChangedFile, root string) []changedFile {
 
 // printChangedFiles lists the files the fix phase rewrote, above the findings, in the human view, and as
 // lines of JSON under `--json`. `--verbose` has the fix phase's own line for it instead.
-func printChangedFiles(out *bufio.Writer, changed []changedFile) {
-	switch activeOutput.Mode {
+func printChangedFiles(invocation *cohereInvocation, out *bufio.Writer, changed []changedFile) {
+	switch invocation.output.Mode {
 	case outputJson:
 		for _, line := range changedFilesAsJson(changed) {
 			writeJsonLine(out, line)
 		}
 	case outputHuman:
-		for _, line := range changedFileLines(changed, activeOutput.Style) {
+		for _, line := range changedFileLines(changed, invocation.output.Style) {
 			fmt.Fprintln(out, line)
 		}
 	}

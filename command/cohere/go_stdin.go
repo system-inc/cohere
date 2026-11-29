@@ -17,8 +17,10 @@ import (
 // is held to one promise before it is: exit 0 with no text for a buffer that had some would empty the file, so it is a
 // failure, never a save.
 func runGoStdin(
+	invocation *cohereInvocation,
 	location projectLocation,
 	given map[string]bool,
+	flagValue func(name string) string,
 	positionals []string,
 	input io.Reader,
 	output io.Writer,
@@ -42,8 +44,14 @@ func runGoStdin(
 	if readError != nil {
 		return 1, fmt.Errorf("reading the buffer from stdin: %w", readError)
 	}
-	text, exitCode, ended, runError := runContractForText(executable, append([]string{goLanguageVerb}, arguments...),
-		[]string{goChildVariable + "=1"}, buffer, os.Stderr)
+	text, exitCode, ended, runError := runContractForText(
+		invocation,
+		executable,
+		append([]string{goLanguageVerb}, arguments...),
+		[]string{goChildVariable + "=1"},
+		buffer,
+		invocation.streams.errorsFile,
+	)
 	if runError != nil {
 		return 1, runError
 	}

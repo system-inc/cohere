@@ -1,0 +1,194 @@
+package guard
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// flagPackageApart are the names package flag declares that never touch the process's own set, flag.CommandLine:
+// the types, the constructor of a set of one's own, the error handlings, ErrHelp, and UnquoteUsage, which reads a flag
+// it is handed. Every other name the package declares is CommandLine or works on it: flag.String, flag.Bool, flag.Int
+// and the rest of the definitions, flag.Var and flag.Func, flag.Parse, flag.Args, flag.Arg, flag.NArg, flag.Lookup,
+// flag.Visit, flag.VisitAll, flag.Set, flag.Usage, flag.PrintDefaults.
+var flagPackageApart = map[string]bool{
+	"Flag": true, "FlagSet": true, "Value": true, "Getter": true, "ErrorHandling": true, "NewFlagSet": true,
+	"ContinueOnError": true, "ExitOnError": true, "PanicOnError": true, "ErrHelp": true, "UnquoteUsage": true,
+}
+
+// A run's flags are its own (#5e6zvke): command/cohere defines, parses and reads them on a flag set the run builds
+// (newRunFlags), so a run can be called twice in one process, as the seam `run(arguments, environment, streams)`
+// will be by tests running cohere in process. A flag defined on flag.CommandLine is defined once per process, and
+// the second run panics on its redefinition; one read from it reads whatever the last parse left there.
+//
+// This reads every Go file of command/cohere that is not a test and names, by path and line, each use of a name
+// package flag declares outside flagPackageApart, under whatever name the file imports the package by, a function
+// value as much as a call. A dot import of package flag is named too, since its names then read bare.
+func TestCoheresRunUsesNoProcessFlag(test *testing.T) {
+	test.Parallel()
+	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
+	if absolutePathError != nil {
+		test.Fatal(absolutePathError)
+	}
+	uses, read, readError := readProcessFlagUses(root, "command/cohere")
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	// A walk that read too few files would pass over code nobody read: command/cohere holds well over a hundred.
+	if read < 100 {
+		test.Fatalf("read %d Go files in command/cohere, too few to be the command", read)
+	}
+	if len(uses) > 0 {
+		test.Errorf(
+			"%d uses of the process's own flag set in command/cohere, which a second run in one process panics on "+
+				"or reads stale: define and read the flag on the run's own set (newRunFlags), or hand the value to "+
+				"the code that needs it:\n  %s",
+			len(uses),
+			strings.Join(uses, "\n  "),
+		)
+	}
+}
+
+// The guard names each use of the process's set under any name package flag is imported by, and leaves a set of the
+// file's own, its methods, the package's types and constants, and test files alone.
+func TestTheFlagGuardTellsTheProcessSetFromARunsOwn(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFixture(test, root, "command/tool/main.go", `package main
+
+import (
+	"flag"
+	"fmt"
+	options "flag"
+)
+
+var verbose = flag.Bool("verbose", false, "say more") // want
+
+func run(arguments []string) error {
+	commandLine := flag.NewFlagSet("tool", flag.ContinueOnError)
+	name := commandLine.String("name", "", "a name")
+	if parseError := commandLine.Parse(arguments); parseError != nil && parseError != flag.ErrHelp {
+		return parseError
+	}
+	commandLine.Visit(func(set *flag.Flag) { fmt.Println(set.Name) })
+	_ = commandLine.Args()
+	options.Parse() // want
+	_ = flag.Args() // want
+	usage := flag.Usage // want
+	_, _ = name, usage
+	return nil
+}
+`)
+	writeFixture(test, root, "command/tool/other.go", `package other
+
+import . "flag"
+
+var _ = NewFlagSet
+`)
+	writeFixture(test, root, "command/tool/main_test.go", `package main
+
+import "flag"
+
+var _ = flag.CommandLine
+`)
+	uses, read, readError := readProcessFlagUses(root, "command/tool")
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	want := []string{
+		"command/tool/main.go:9: flag.Bool",
+		"command/tool/main.go:19: flag.Parse",
+		"command/tool/main.go:20: flag.Args",
+		"command/tool/main.go:21: flag.Usage",
+		"command/tool/other.go:3: a dot import of flag",
+	}
+	if strings.Join(uses, "\n") != strings.Join(want, "\n") || read != 2 {
+		test.Errorf("read %d files and found\n  %s\nwant 2 files and\n  %s", read, strings.Join(uses, "\n  "),
+			strings.Join(want, "\n  "))
+	}
+}
+
+// readProcessFlagUses reads every Go file in directory, relative to root, that is not a test, and returns each use of
+// the process's flag set as `path:line: what`, sorted, and how many files it read.
+func readProcessFlagUses(root string, directory string) (uses []string, read int, readError error) {
+	paths, globError := filepath.Glob(filepath.Join(root, filepath.FromSlash(directory), "*.go"))
+	if globError != nil {
+		return nil, 0, globError
+	}
+	files := token.NewFileSet()
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		parsed, parseError := parser.ParseFile(files, path, nil, parser.SkipObjectResolution)
+		if parseError != nil {
+			return nil, read, parseError
+		}
+		read++
+		fileUses, fileError := processFlagUsesOf(files, parsed, directory+"/"+filepath.Base(path))
+		if fileError != nil {
+			return nil, read, fileError
+		}
+		uses = append(uses, fileUses...)
+	}
+	sort.Slice(uses, func(first int, second int) bool { return processExitLess(uses[first], uses[second]) })
+	return uses, read, nil
+}
+
+// processFlagUsesOf is each use of the process's flag set in one file, as `relative:line: what`.
+func processFlagUsesOf(files *token.FileSet, file *ast.File, relative string) ([]string, error) {
+	uses := []string{}
+	// The local names package flag goes by in this file.
+	flagNames := map[string]bool{}
+	for _, spec := range file.Imports {
+		importPath, unquoteError := strconv.Unquote(spec.Path.Value)
+		if unquoteError != nil {
+			return nil, fmt.Errorf("reading an import path in %s: %w", relative, unquoteError)
+		}
+		if importPath != "flag" {
+			continue
+		}
+		name := importPath
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		if name == "." {
+			uses = append(uses, fmt.Sprintf("%s:%d: a dot import of flag", relative, files.Position(spec.Pos()).Line))
+			continue
+		}
+		flagNames[name] = true
+	}
+	ast.Inspect(file, func(node ast.Node) bool {
+		selector, isSelector := node.(*ast.SelectorExpr)
+		if !isSelector {
+			return true
+		}
+		owner, isIdentifier := selector.X.(*ast.Ident)
+		if !isIdentifier || !flagNames[owner.Name] || flagPackageApart[selector.Sel.Name] {
+			return true
+		}
+		uses = append(uses, fmt.Sprintf("%s:%d: flag.%s", relative, files.Position(selector.Pos()).Line,
+			selector.Sel.Name))
+		return true
+	})
+	return uses, nil
+}
+
+// writeFixture writes contents to relative below root, making its directories, for a guard's planted tree.
+func writeFixture(test *testing.T, root string, relative string, contents string) {
+	test.Helper()
+	path := filepath.Join(root, filepath.FromSlash(relative))
+	if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(path, []byte(contents), 0o600); writeError != nil {
+		test.Fatal(writeError)
+	}
+}

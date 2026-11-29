@@ -32,21 +32,23 @@ import (
 // no toolchain anything and starts no process: one stat of each recorded input. The one exception is a child built from
 // the working tree, whose key takes the tree's clean or dirty state from git (see swiftRunCacheFacts).
 
-// beginSwiftRunCache replays a recorded Swift run and exits when every input is unchanged, and otherwise starts
-// recording this one. It does nothing for a run the run cache does not admit, `--no-cache` among them.
-func beginSwiftRunCache(location projectLocation) {
-	if !runCacheEligible() {
-		return
+// beginSwiftRunCache replays a recorded Swift run when every input is unchanged, returning the replay the run
+// ends with, and otherwise starts recording this one. It does nothing for a run the run cache does not admit,
+// `--no-cache` among them.
+func beginSwiftRunCache(invocation *cohereInvocation, location projectLocation) runCacheReplay {
+	if !runCacheEligible(invocation) {
+		return runCacheReplay{}
 	}
 	anchor := program.NewPathAnchor(location.Root)
-	facts := swiftRunCacheFacts(anchor, location.LintConfigFileName, activeOutput.Style.color,
+	facts := swiftRunCacheFacts(anchor, location.LintConfigFileName, invocation.output.Style.color,
 		activeProjectYieldFingerprint(), swiftBinaryChoice(os.Getenv(dispatch.SwiftBinaryOverrideVariable),
 			release.Current()), workingTreeModified, os.Environ(), exec.LookPath, os.Readlink)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk.
-	session := beginRunCacheSession(location.Root, anchor, program.CacheTableSections{}, facts...)
+	session, replay := beginRunCacheSession(invocation, location.Root, anchor, program.CacheTableSections{}, facts...)
 	if session != nil {
 		session.projectRoots = []string{anchor.Root(), anchor.Resolved()}
 	}
+	return replay
 }
 
 // swiftKeyedVariables are the variables a Swift run's key takes by name, beside every one whose name starts with
@@ -170,21 +172,28 @@ func swiftBinaryChoice(override string, provenance release.Provenance) string {
 // No directory holding a file is recorded beyond those the child listed: it lists every directory whose listing it
 // read, so a file outside them, a git config in `.git` or a toolchain's binary, is decided by its own signature, and
 // its directory, which moves with every lock file git writes or every tool installed beside it, is no input.
-func declareSwiftRunCacheInputs(run *contractRun, exitCode int, settingsFile string, binaryPath string, choice string) {
-	if !declareContractRunCacheInputs(run, exitCode, settingsFile, "") {
+func declareSwiftRunCacheInputs(
+	invocation *cohereInvocation,
+	run *contractRun,
+	exitCode int,
+	settingsFile string,
+	binaryPath string,
+	choice string,
+) {
+	if !declareContractRunCacheInputs(invocation, run, exitCode, settingsFile, "") {
 		return
 	}
-	session := activeRunCache
+	session := invocation.runCache
 	session.recordedWithin = []string{}
-	declareFileOrAbsent(binaryPath)
+	declareFileOrAbsent(invocation, binaryPath)
 	if swift, lookPathError := exec.LookPath("swift"); lookPathError == nil {
 		if absolute, absoluteError := filepath.Abs(swift); absoluteError == nil {
-			declareFileOrAbsent(absolute)
+			declareFileOrAbsent(invocation, absolute)
 		}
 	}
 	if choice == swiftBinaryFromWorkingTree {
-		if reason := declareSwiftPackageSources(); reason != "" {
-			declineRunCache(reason)
+		if reason := declareSwiftPackageSources(invocation); reason != "" {
+			declineRunCache(invocation, reason)
 		}
 	}
 }
@@ -192,15 +201,15 @@ func declareSwiftRunCacheInputs(run *contractRun, exitCode int, settingsFile str
 // declareSwiftPackageSources declares what a child built from the working tree is built from, as
 // dispatch.ResolveSwiftBinary hashes it: the child package's manifest and resolved file, and every file and directory
 // under its `Sources`. Empty when declared, and otherwise why not.
-func declareSwiftPackageSources() string {
+func declareSwiftPackageSources(invocation *cohereInvocation) string {
 	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectory()
 	if findModuleDirectoryError != nil {
 		return "cohere-swift's sources could not be found to declare: " + findModuleDirectoryError.Error()
 	}
 	packageDirectory := dispatch.DefaultPaths(moduleDirectory).SwiftPackageDirectory()
-	declareFileOrAbsent(filepath.Join(packageDirectory, "Package.swift"))
-	declareFileOrAbsent(filepath.Join(packageDirectory, "Package.resolved"))
-	session := activeRunCache
+	declareFileOrAbsent(invocation, filepath.Join(packageDirectory, "Package.swift"))
+	declareFileOrAbsent(invocation, filepath.Join(packageDirectory, "Package.resolved"))
+	session := invocation.runCache
 	walkError := filepath.WalkDir(
 		filepath.Join(packageDirectory, "Sources"),
 		func(path string, entry fs.DirEntry, pathError error) error {

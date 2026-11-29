@@ -46,7 +46,13 @@ type stdinRequest struct {
 //     typo; the gate reports it.
 //   - An error on stderr and nothing on stdout, exit 1, for a formatter or fixer that broke. The hook
 //     shows it and saves the buffer as typed.
-func runStdin(callerContext context.Context, request stdinRequest, input io.Reader, output io.Writer) error {
+func runStdin(
+	invocation *cohereInvocation,
+	callerContext context.Context,
+	request stdinRequest,
+	input io.Reader,
+	output io.Writer,
+) error {
 	buffer, readError := io.ReadAll(input)
 	if readError != nil {
 		return fmt.Errorf("reading the buffer from stdin: %w", readError)
@@ -65,7 +71,7 @@ func runStdin(callerContext context.Context, request stdinRequest, input io.Read
 		return configuredFormatterError
 	}
 
-	propose, held, stdinProposalsError := stdinProposals(callerContext, request, path, text)
+	propose, held, stdinProposalsError := stdinProposals(invocation, callerContext, request, path, text)
 	if stdinProposalsError != nil {
 		return stdinProposalsError
 	}
@@ -130,6 +136,7 @@ func stdinTransform(
 // and only the format transform applies, which is what the gate does with a .md or a .css. held is the
 // program's Adamic `.a` files, for the format transform to know whether this one is source.
 func stdinProposals(
+	invocation *cohereInvocation,
 	callerContext context.Context,
 	request stdinRequest,
 	path string,
@@ -163,7 +170,7 @@ func stdinProposals(
 		return none, held, nil
 	}
 
-	if _, configureLintError := configureLint(graph, request.Location, nil); configureLintError != nil {
+	if _, configureLintError := configureLint(invocation, graph, request.Location, nil); configureLintError != nil {
 		return nil, nil, configureLintError
 	}
 	rules := registry.All()

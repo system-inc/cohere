@@ -129,7 +129,7 @@ func TestTheProjectReadsItsLibrariesDrift(test *testing.T) {
 	}
 	before := treeSnapshot(test, root)
 
-	check, checkNestedRepositoriesError := checkNestedRepositories(formatter, root, false)
+	check, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}
@@ -167,7 +167,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	}
 	check := func(label string, wantChecked int, wantDrift ...string) {
 		test.Helper()
-		result, checkNestedRepositoriesError := checkNestedRepositories(formatter, root, false)
+		result, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -209,7 +209,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 
 	// Each repository holds its own files and no other's; the parent holds none of them.
 	entries := func(repository string) []string {
-		section := readFormatSection(repository)
+		section := readFormatSection(testInvocation, repository)
 		if section == nil {
 			return nil
 		}
@@ -260,10 +260,14 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	}
 	vouch := func(key string, options string) {
 		test.Helper()
-		section := readFormatSection(library)
+		section := readFormatSection(testInvocation, library)
 		section.Key = key
 		section.Entries[thing] = program.FormatEntry{Sum: formatRecordSum([]byte(contents)), Options: options}
-		if writeFormatSectionError := writeFormatSection(library, section); writeFormatSectionError != nil {
+		if writeFormatSectionError := writeFormatSection(
+			testInvocation,
+			library,
+			section,
+		); writeFormatSectionError != nil {
 			test.Fatal(writeFormatSectionError)
 		}
 	}
@@ -277,7 +281,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	// `--format-all` reads every nested file: an entry vouching for Thing.ts's misformatted bytes, under
 	// this formatter's key and options, says nothing to it.
 	vouch(key, options)
-	all, checkNestedRepositoriesError := checkNestedRepositories(formatter, root, true)
+	all, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, true)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}
@@ -312,7 +316,7 @@ func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	}
 	drifted := func() []string {
 		test.Helper()
-		check, checkNestedRepositoriesError := checkNestedRepositories(formatter, root, false)
+		check, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -326,7 +330,7 @@ func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	// Recorded, then signed on the next check, which finds its bytes on record.
 	drifted()
 	drifted()
-	if entry := readFormatSection(library).Entries[tidy]; entry.ModifiedNanoseconds != past.UnixNano() {
+	if entry := readFormatSection(testInvocation, library).Entries[tidy]; entry.ModifiedNanoseconds != past.UnixNano() {
 		test.Fatalf("Tidy.ts was not signed with its modification time: %+v", entry)
 	}
 
@@ -504,7 +508,7 @@ func TestAFreshClonesLibrariesGetTheirCacheAtStartup(test *testing.T) {
 
 	checked := func(label string) int {
 		test.Helper()
-		result, checkNestedRepositoriesError := checkNestedRepositories(formatter, root, false)
+		result, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -552,7 +556,7 @@ func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 		return format_files.Enumerate(walkRoot, formatter.Handles)
 	}
 
-	check, checkNestedRepositoriesError := checkNestedRepositories(formatter, root, false)
+	check, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}

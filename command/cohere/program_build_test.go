@@ -16,14 +16,14 @@ import (
 // resetProgramBuilds empties this process's record of builds, and restores it when the test ends.
 func resetProgramBuilds(test *testing.T) {
 	test.Helper()
-	programBuilds.lock.Lock()
-	kept := programBuilds.builds
-	programBuilds.builds = nil
-	programBuilds.lock.Unlock()
+	testInvocation.programBuilds.lock.Lock()
+	kept := testInvocation.programBuilds.builds
+	testInvocation.programBuilds.builds = nil
+	testInvocation.programBuilds.lock.Unlock()
 	test.Cleanup(func() {
-		programBuilds.lock.Lock()
-		programBuilds.builds = kept
-		programBuilds.lock.Unlock()
+		testInvocation.programBuilds.lock.Lock()
+		testInvocation.programBuilds.builds = kept
+		testInvocation.programBuilds.lock.Unlock()
 	})
 }
 
@@ -55,13 +55,14 @@ func TestAProgramBuildIsRecordedAndLeftOutOfTheCheck(test *testing.T) {
 				return "/cache/bin/cohere-swift-darwin-arm64-9ff2b6ea1bf8967f", resolve.built, nil
 			}
 			if _, _, resolveError := resolveSwiftBinary(
+				testInvocation,
 				projectLocation{},
 				release.Provenance{Version: "dev"},
 			); resolveError != nil {
 				test.Fatal(resolveError)
 			}
-			builds := builtPrograms()
-			run := swiftContractRun(bufio.NewWriter(os.Stdout), contractModeCheck, projectLocation{})
+			builds := builtPrograms(testInvocation)
+			run := swiftContractRun(testInvocation, bufio.NewWriter(os.Stdout), contractModeCheck, projectLocation{})
 			offset := run.report.processStart.Sub(processStart)
 			if !resolve.built {
 				if len(builds) != 0 || offset != 0 {
