@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,33 +12,19 @@ import (
 	"github.com/system-inc/cohere/internal/format/native"
 )
 
-// runCohereWithStdin runs the binary from a directory with text on stdin, and returns stdout, stderr
-// and the exit code separately: stdout is the file's text in this mode, and mixing a note into it would
+// runCohereWithStdin runs cohere in process as run names, from a directory with text on stdin, and returns stdout,
+// stderr and the exit code separately: stdout is the file's text in this mode, and mixing a note into it would
 // corrupt the save.
 func runCohereWithStdin(
 	test *testing.T,
-	binary string,
+	run inProcessRun,
 	directory string,
 	stdin string,
 	arguments ...string,
 ) (string, string, int) {
 	test.Helper()
-	command := exec.Command(binary, arguments...)
-	command.Dir = directory
-	command.Stdin = strings.NewReader(stdin)
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	command.Stdout = &stdout
-	command.Stderr = &stderr
-	runError := command.Run()
-	if runError == nil {
-		return stdout.String(), stderr.String(), 0
-	}
-	exitError, isExit := runError.(*exec.ExitError)
-	if !isExit {
-		test.Fatalf("running cohere: %v\n%s", runError, stderr.String())
-	}
-	return stdout.String(), stderr.String(), childExitCode(test, exitError)
+	run.input = stdin
+	return runInProcessApartAs(test, run, directory, nil, arguments...)
 }
 
 // moduleTypeScriptBuffer is the text a `.mts` or `.cts` fixture holds (#9v2x63d), and moduleTypeScriptFormatted
@@ -64,7 +48,6 @@ const (
 // is the format-only path, and the one the gate itself used to bail on.
 func TestStdinAnswersWhatTheGateWrites(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 
 	for _, testCase := range []struct {
 		name     string
@@ -104,7 +87,7 @@ func TestStdinAnswersWhatTheGateWrites(test *testing.T) {
 			onDisk := readForTest(test, path)
 
 			arguments := []string{"--fix", "--format"}
-			saved, stderr, code := runCohereWithStdin(test, binary, root, testCase.buffer,
+			saved, stderr, code := runCohereWithStdin(test, inProcessRun{}, root, testCase.buffer,
 				append(arguments, "--stdin-filepath", testCase.name)...)
 			if code != 0 {
 				test.Fatalf("exit %d:\n%s", code, stderr)
@@ -117,7 +100,7 @@ func TestStdinAnswersWhatTheGateWrites(test *testing.T) {
 			}
 
 			writeTree(test, root, map[string]string{testCase.name: testCase.buffer})
-			output, gateCode := runCohere(test, binary, root, append(arguments, testCase.name)...)
+			output, gateCode := runCohereInProcess(test, root, append(arguments, testCase.name)...)
 			if gateCode != 0 {
 				test.Fatalf("the gate exited %d:\n%s", gateCode, output)
 			}
@@ -133,7 +116,6 @@ func TestStdinAnswersWhatTheGateWrites(test *testing.T) {
 // reported, and a file cohere does not handle saves untouched.
 func TestStdinDeclinesWithoutAComplaint(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	fixScopeProject(test, root, map[string]string{"Data.txt": "plain\n"})
 
@@ -141,7 +123,7 @@ func TestStdinDeclinesWithoutAComplaint(test *testing.T) {
 		"Producer.ts": "export function value(: number {\n",
 		"Data.txt":    "plain   text\n",
 	} {
-		saved, stderr, code := runCohereWithStdin(test, binary, root, buffer,
+		saved, stderr, code := runCohereWithStdin(test, inProcessRun{}, root, buffer,
 			"--fix", "--format", "--stdin-filepath", name)
 		if code != 0 || saved != buffer {
 			test.Errorf("%s: exit %d, wanted the buffer back unchanged:\n%s\nstderr:\n%s", name, code, saved, stderr)
@@ -152,7 +134,6 @@ func TestStdinDeclinesWithoutAComplaint(test *testing.T) {
 // TestStdinNeedsFix: the mode answers what --fix writes, so without --fix there is no question.
 func TestStdinNeedsFix(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	fixScopeProject(test, root, nil)
 	for _, arguments := range [][]string{
@@ -162,7 +143,7 @@ func TestStdinNeedsFix(test *testing.T) {
 	} {
 		if saved, stderr, code := runCohereWithStdin(
 			test,
-			binary,
+			inProcessRun{},
 			root,
 			"",
 			arguments...,

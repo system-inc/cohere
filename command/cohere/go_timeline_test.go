@@ -139,9 +139,11 @@ func TestTimelineIsRefusedAtARootWithNoGoProject(test *testing.T) {
 // child's start through the host's load to the run's end; without it the table is on the terminal, ending at the
 // run's end. No other test reaches the two lines that make this work in a real run: the child's recorder made in
 // runOverlapping, and the front door's run told it asked (runGoProject).
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestARealGoRunUnderTheTimelinePrintsIt(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		goModuleMarker: "module example.com/mapped\n\ngo 1.27\n",
@@ -149,7 +151,7 @@ func TestARealGoRunUnderTheTimelinePrintsIt(test *testing.T) {
 			"// Mapped is one.\nfunc Mapped() int {\n\treturn 1\n}\n",
 	})
 	// A finding of a house rule would exit 1 and still be a whole run, so only a run that did not end is refused here.
-	output, exit := runCohere(test, binary, root, "--no-fix", "--timeline", "--json")
+	output, exit := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--timeline", "--json")
 	if exit != 0 && exit != 1 {
 		test.Fatalf("the run exited %d, want a run that ended:\n%s", exit, output)
 	}
@@ -174,7 +176,7 @@ func TestARealGoRunUnderTheTimelinePrintsIt(test *testing.T) {
 			lines[timeline])
 	}
 
-	output, exit = runCohere(test, binary, root, "--no-fix", "--timeline")
+	output, exit = runCohereInProcessAs(test, withChildren, root, "--no-fix", "--timeline")
 	if exit != 0 && exit != 1 || !strings.Contains(output, "\ntimeline: when each step began or ended") ||
 		!strings.Contains(output, "\n  run.end ") {
 		test.Errorf("the run without --json exited %d, want a run that ended with the timeline's table through the "+
@@ -188,9 +190,11 @@ func TestARealGoRunUnderTheTimelinePrintsIt(test *testing.T) {
 // only a Go run takes, so `--timeline` and `--host-build-only` there would reach no run and the run would read as one
 // that did what was asked. Each is refused before the project runs, by name, and the same run without either judges
 // the folder, so the refusal is that path's.
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestANarrowedRunOfNoGoProjectRefusesAGoOnlySwitch(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		".gitignore": ".cache/\n",
@@ -202,7 +206,7 @@ func TestANarrowedRunOfNoGoProjectRefusesAGoOnlySwitch(test *testing.T) {
 		"apps/web/docs/README.md": "# Documentation\n",
 	})
 	folder := filepath.Join(root, "apps", "web", "docs")
-	output, exit := runCohere(test, binary, root, "--no-fix", "--directory", "apps/web")
+	output, exit := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--directory", "apps/web")
 	if exit != 1 || !strings.Contains(output, folder+"/ - error "+configuration.AbbreviatedFolderName) {
 		test.Fatalf("the control exited %d, want 1 naming the folder, so the run reaches the folder check:\n%s", exit,
 			output)
@@ -213,7 +217,8 @@ func TestANarrowedRunOfNoGoProjectRefusesAGoOnlySwitch(test *testing.T) {
 		"host-build-only": "--host-build-only narrows which builds of a Go project's files are checked, and this " +
 			"is no Go project",
 	} {
-		output, exit := runCohere(test, binary, root, "--no-fix", "--directory", "apps/web", "--"+switchName)
+		output, exit := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--directory", "apps/web",
+			"--"+switchName)
 		if exit == 0 || !strings.Contains(output, refusal) || strings.Contains(output, folder+"/ - error") {
 			test.Errorf("--%s over a TypeScript project with a folder finding exited %d, want it refused before "+
 				"the project ran:\n%s", switchName, exit, output)

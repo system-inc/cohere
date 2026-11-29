@@ -52,10 +52,9 @@ var adamicAliasPattern = regexp.MustCompile(`[\w/.-]+\.a\.[a-z]+\b`)
 // a static library named `.a` outside the program is never read, named or written.
 func TestAnAdamicProjectIsCheckedUnderItsOwnNames(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := adamicProject(test, nil)
 
-	output, code := runCohere(test, binary, root, "--no-fix")
+	output, code := runCohereInProcess(test, root, "--no-fix")
 	if code == 0 {
 		test.Fatalf("the planted type error and formatting passed:\n%s", output)
 	}
@@ -73,7 +72,7 @@ func TestAnAdamicProjectIsCheckedUnderItsOwnNames(test *testing.T) {
 		test.Errorf("a file with nothing to report was named, or the static library was read:\n%s", output)
 	}
 
-	if output, _ := runCohere(test, binary, root, "--format-only"); adamicAliasPattern.MatchString(output) {
+	if output, _ := runCohereInProcess(test, root, "--format-only"); adamicAliasPattern.MatchString(output) {
 		test.Errorf("the writing run printed an alias:\n%s", output)
 	}
 	for name, want := range map[string]string{
@@ -87,7 +86,7 @@ func TestAnAdamicProjectIsCheckedUnderItsOwnNames(test *testing.T) {
 			test.Errorf("%s after the writing run:\n%s\nwant:\n%s", name, got, want)
 		}
 	}
-	if output, code := runCohere(test, binary, root, "--no-fix", "--format-only"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--no-fix", "--format-only"); code != 0 {
 		test.Errorf("the formatted tree does not pass its own format check, exit %d:\n%s", code, output)
 	}
 }
@@ -98,10 +97,9 @@ func TestAnAdamicProjectIsCheckedUnderItsOwnNames(test *testing.T) {
 // them, the control that the walk and not the formatter is what left them out.
 func TestAnAdamicFileGitIgnoresIsANamedGap(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := adamicProject(test, map[string]string{".gitignore": ".cache/\n*.a\n"})
 
-	output, _ := runCohere(test, binary, root, "--no-fix")
+	output, _ := runCohereInProcess(test, root, "--no-fix")
 	if !strings.Contains(
 		output,
 		"src/messy.a is in the program, but git's ignore rules leave it out of the format walk (.gitignore line 2, `*.a`): checked, not formatted",
@@ -114,17 +112,14 @@ func TestAnAdamicFileGitIgnoresIsANamedGap(test *testing.T) {
 	if !strings.Contains(output, "TS2322") {
 		test.Errorf("the ignored files were not type-checked:\n%s", output)
 	}
-	if output, _ := runCohere(
-		test,
-		binary,
-		root,
+	if output, _ := runCohereInProcess(test, root,
 		"--format-only",
 	); readForTest(test, filepath.Join(root, "src/messy.a")) != "export const   messy  =  1;\n" {
 		test.Errorf("a file git ignores was formatted:\n%s", output)
 	}
 
 	writeTree(test, root, map[string]string{".gitignore": ".cache/\n"})
-	if output, _ := runCohere(test, binary, root, "--no-fix"); strings.Contains(output, "git ignores") {
+	if output, _ := runCohereInProcess(test, root, "--no-fix"); strings.Contains(output, "git ignores") {
 		test.Errorf("with the ignore line gone, the gap is still reported:\n%s", output)
 	}
 }
@@ -192,12 +187,11 @@ func TestTheScopeClaimsTheAdamicFilesTheProgramHolds(test *testing.T) {
 // as on a run (#6mhafvb).
 func TestAnEditorSaveFormatsOnlyTheAdamicFilesTheProgramHolds(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := adamicProject(test, map[string]string{"scratch/notes.a": "export const   notes  =  1;\n"})
 
 	stdout, stderr, code := runCohereWithStdin(
 		test,
-		binary,
+		inProcessRun{},
 		root,
 		"export const   messy  =  1;\n",
 		"--fix",
@@ -210,7 +204,7 @@ func TestAnEditorSaveFormatsOnlyTheAdamicFilesTheProgramHolds(test *testing.T) {
 	}
 	stdout, stderr, code = runCohereWithStdin(
 		test,
-		binary,
+		inProcessRun{},
 		root,
 		"export const   notes  =  1;\n",
 		"--fix",

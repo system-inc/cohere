@@ -7,12 +7,9 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -241,16 +238,15 @@ func TestHostBuildOnlyIsRefusedAtARootWithNoGoProject(test *testing.T) {
 		})
 	}
 
-	// The real binary at a root of two TypeScript projects, so the refusal is proven where discovery calls it,
-	// before either project's run starts.
-	binary := buildCohere(test)
+	// The whole command, in process, at a root of two TypeScript projects, so the refusal is proven where discovery
+	// calls it, before either project's run starts, which is why it needs no child.
 	root := newRepository(test, map[string]string{
 		"web/tsconfig.json":   discoveryTsconfig,
 		"web/source/a.ts":     "export const a = 1;\n",
 		"admin/tsconfig.json": discoveryTsconfig,
 		"admin/source/b.ts":   "export const b = 2;\n",
 	})
-	output, exitCode := runCohere(test, binary, root, "--no-fix", "--host-build-only")
+	output, exitCode := runCohereInProcess(test, root, "--no-fix", "--host-build-only")
 	if exitCode == 0 || !strings.Contains(output, "--host-build-only narrows which builds of a Go project's files") ||
 		strings.Contains(output, "(TypeScript) ==") || strings.Contains(output, "✓") {
 		test.Errorf("a root with no Go project exited %d over --host-build-only, want it refused before any run:\n%s",
@@ -290,12 +286,11 @@ func TestRunGoProjectRefusesATsconfig(test *testing.T) {
 	}
 }
 
-// runRealCohereAtAGoRoot runs the real cohere binary, not a stand-in, at a directory holding only a go.mod,
-// with the environment entries given, and a deadline. A front door that started children without end would
-// otherwise hang the test and the pool with it, so running past the deadline fails the test instead.
-func runRealCohereAtAGoRoot(test *testing.T, environment ...string) (string, int) {
+// runRealCohereAtAGoRoot runs the whole command, in process as run names, not a stand-in, at a directory holding
+// only a go.mod, with the environment entries given, and a deadline. A front door that started children without end
+// would otherwise hang the test and the pool with it, so running past the deadline fails the test instead.
+func runRealCohereAtAGoRoot(test *testing.T, run inProcessRun, environment ...string) (string, int) {
 	test.Helper()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	moduleFile := filepath.Join(root, goModuleMarker)
 	moduleContents := []byte("module example.com/lonely\n\ngo 1.27\n")
@@ -308,34 +303,35 @@ func runRealCohereAtAGoRoot(test *testing.T, environment ...string) (string, int
 	if writeError := os.WriteFile(filepath.Join(root, "lonely.go"), sourceContents, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	deadline, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	command := exec.CommandContext(deadline, binary, "--no-fix")
-	command.Dir = root
-	// Never a replay: the run record lives in the root's own .cache/cohere, and the root is new.
-	command.Env = withoutVariable(os.Environ(), goChildVariable)
-	command.Env = append(command.Env, environment...)
-	output, runError := command.CombinedOutput()
-	if deadline.Err() != nil {
-		test.Fatalf("cohere at a Go root was still running after 2 minutes, so it was killed:\n%s", output)
+	type ended struct {
+		output   string
+		exitCode int
 	}
-	var exitError *exec.ExitError
-	if runError != nil && !errors.As(runError, &exitError) {
-		test.Fatalf("cohere did not run: %v", runError)
+	done := make(chan ended, 1)
+	// Never a replay: the run record lives in the root's own .cache/cohere, and the root is new. The child mark is
+	// emptied unless environment names it, since the run under test reads it from its own environment.
+	go func() {
+		output, exitCode := runInProcessAs(test, run, root, append([]string{goChildVariable + "="}, environment...),
+			"--no-fix")
+		done <- ended{output: output, exitCode: exitCode}
+	}()
+	select {
+	case run := <-done:
+		return run.output, run.exitCode
+	case <-time.After(2 * time.Minute):
+		test.Fatalf("cohere at a Go root was still running after 2 minutes")
+		return "", 0
 	}
-	exitCode := 0
-	if exitError != nil {
-		exitCode = exitError.ExitCode()
-	}
-	return string(output), exitCode
 }
 
 // TestARealCohereAtAGoRootStartsOneGoChild: the front door starts cohere-go once, the hidden dispatch
 // answers it, and the child checks the module: vet's printf rule finds the mismatched verb, and the run fails
 // for it. The guard against a second child never trips, because the dispatch is what answered.
+//
+// In process; cohere-go is the run's child, the built cohere, whose main is the dispatch that answers.
 func TestARealCohereAtAGoRootStartsOneGoChild(test *testing.T) {
 	test.Parallel()
-	output, exitCode := runRealCohereAtAGoRoot(test)
+	output, exitCode := runRealCohereAtAGoRoot(test, inProcessRun{children: buildCohere(test)})
 	if exitCode != 1 || !strings.Contains(output, "lonely.go:6:") || !strings.Contains(output, "cohere-go/printf") {
 		test.Fatalf("exit %d, expected 1 with the child's printf finding on lonely.go:6:\n%s", exitCode, output)
 	}
@@ -351,7 +347,8 @@ func TestARealCohereAtAGoRootStartsOneGoChild(test *testing.T) {
 // door's Go branch refuses to start a child and exits 2, the contract's "did not run".
 func TestAFrontDoorStartedAsTheGoChildStartsNoOther(test *testing.T) {
 	test.Parallel()
-	output, exitCode := runRealCohereAtAGoRoot(test, goChildVariable+"=1")
+	// In process with no child to start: the guard refuses before the run would need one.
+	output, exitCode := runRealCohereAtAGoRoot(test, inProcessRun{}, goChildVariable+"=1")
 	if exitCode != 2 || !strings.Contains(output, "was about to start another, so it refused") {
 		test.Fatalf("exit %d, expected 2 with the guard's sentence:\n%s", exitCode, output)
 	}
@@ -445,9 +442,11 @@ func TestAGoChildThatDoesNotFinishChecksNothing(test *testing.T) {
 // with the exit a clean module has, its footer says "⚠ 3 Go files not checked", the account names each file with the
 // child's reason, and `--json` lists each under the gaps with its reason. Windows and plan9 are never the host a unix
 // test runs on, so the proof holds on Linux as on a Mac (#72n9mq0, #qqyq61s).
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestARealGoRunNamesTheFilesOnlyAnotherPlatformBuilds(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	finding := "\treturn fmt.Sprintf(\"%d\", \"text\")\n"
 	for name, contents := range map[string]string{
@@ -472,8 +471,8 @@ func TestARealGoRunNamesTheFilesOnlyAnotherPlatformBuilds(test *testing.T) {
 		"plan9.go":        "excluded by build constraints on ",
 	}
 
-	output, exitCode := runCohereWithEnvironment(test, binary, root, environment, "--no-fix", "--no-cache",
-		"--host-build-only")
+	output, exitCode := runCohereInProcessWithEnvironmentAs(test, withChildren, root, environment, "--no-fix",
+		"--no-cache", "--host-build-only")
 	if exitCode != 0 || strings.Contains(output, "cohere-go/printf") {
 		test.Fatalf("exit %d, want the 0 of a clean module whose only findings are in files no host build reads:\n%s",
 			exitCode, output)
@@ -487,8 +486,8 @@ func TestARealGoRunNamesTheFilesOnlyAnotherPlatformBuilds(test *testing.T) {
 		}
 	}
 
-	output, exitCode = runCohereWithEnvironment(test, binary, root, environment, "--no-fix", "--no-cache",
-		"--host-build-only", "--json")
+	output, exitCode = runCohereInProcessWithEnvironmentAs(test, withChildren, root, environment, "--no-fix",
+		"--no-cache", "--host-build-only", "--json")
 	if exitCode != 0 {
 		test.Fatalf("under --json the run exited %d, want 0:\n%s", exitCode, output)
 	}
@@ -626,9 +625,11 @@ func TestAManifestIsNoReasonANothingCheckedRunCounts(test *testing.T) {
 // run, though a windows-only file fails to type-check (#rw6tg3a, #ytnvt8k). The windows build's load found that type
 // error and analyzed no package, so its files were compiled and never linted: they are named as not checked, with
 // why, never as checked by the windows build.
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestADiscoveredGoProjectNamesItsBuildsAndWhatNoRuleRanOn(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := newRepository(test, map[string]string{
 		"tsconfig.json":       discoveryTsconfig,
 		"source/a.ts":         "export const a = 1;\n",
@@ -639,13 +640,10 @@ func TestADiscoveredGoProjectNamesItsBuildsAndWhatNoRuleRanOn(test *testing.T) {
 		"sep/broken_windows.go": "// Package sep joins.\npackage sep\n\n// Broken names what nothing declares.\n" +
 			"const Broken = Missing\n",
 	})
-	// cohere-go reads the repository's index, so the fixture is a repository git knows, not an empty `.git`.
-	initialize := exec.Command("git", "init", "--quiet")
-	initialize.Dir = root
-	if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-		test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
-	}
-	output, _ := runCohere(test, binary, root, "--no-fix", "--no-cache", "--json")
+	// cohere-go reads the repository's index, so the fixture is a repository git knows, not an empty `.git`: git
+	// init's layout, written without git (writeInitializedRepository).
+	writeInitializedRepository(test, root)
+	output, _ := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--no-cache", "--json")
 	type goSummaryRecord struct {
 		Kind   string         `json:"kind"`
 		Label  string         `json:"label"`
@@ -693,9 +691,11 @@ func TestADiscoveredGoProjectNamesItsBuildsAndWhatNoRuleRanOn(test *testing.T) {
 // a go.work, adamic's shape, checks both projects and the TypeScript project nested below them, as `cd` there and
 // `cohere` would, never TypeScript's alone in silence (#pswhv5q). `--host-build-only`, a Go switch, then reaches the Go
 // project rather than being refused as no Go project.
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestANamedDirectoryHoldingSeveralProjectsChecksEach(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := newRepository(test, map[string]string{
 		"tsconfig.json":     discoveryTsconfig,
 		"source/a.ts":       "export const a = 1;\n",
@@ -705,14 +705,11 @@ func TestANamedDirectoryHoldingSeveralProjectsChecksEach(test *testing.T) {
 		"web/tsconfig.json": discoveryTsconfig,
 		"web/source/b.ts":   "export const b = 1;\n",
 	})
-	// cohere-go reads the repository's index, so the fixture is a repository git knows, not an empty `.git`.
-	initialize := exec.Command("git", "init", "--quiet")
-	initialize.Dir = root
-	if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-		test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
-	}
+	// cohere-go reads the repository's index, so the fixture is a repository git knows, not an empty `.git`: git
+	// init's layout, written without git (writeInitializedRepository).
+	writeInitializedRepository(test, root)
 	// The TypeScript fixture's own findings fail the run, which is beside the point: each project's summary is.
-	output, _ := runCohere(test, binary, test.TempDir(), "--directory", root, "--no-fix", "--no-cache",
+	output, _ := runCohereInProcessAs(test, withChildren, test.TempDir(), "--directory", root, "--no-fix", "--no-cache",
 		"--host-build-only", "--json")
 	var labels []string
 	for _, line := range strings.Split(output, "\n") {
@@ -734,9 +731,11 @@ func TestANamedDirectoryHoldingSeveralProjectsChecksEach(test *testing.T) {
 // child of a run over several projects does, checks that one project at the directory and starts no run of its own,
 // though the directory holds a tsconfig.json beside the go.work (#pswhv5q). Asked of the one process: it writes the Go
 // project's summary alone, with the label its parent gave it.
+//
+// In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestAChildRunAtADirectoryOfSeveralProjectsChecksItsOwnAlone(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := newRepository(test, map[string]string{
 		"tsconfig.json": discoveryTsconfig,
 		"source/a.ts":   "export const a = 1;\n",
@@ -744,12 +743,10 @@ func TestAChildRunAtADirectoryOfSeveralProjectsChecksItsOwnAlone(test *testing.T
 		"go.mod":        "module example.com/mixed\n\ngo 1.27\n",
 		"sep/sep.go":    "// Package sep joins.\npackage sep\n\n// Separator joins.\nconst Separator = \"/\"\n",
 	})
-	initialize := exec.Command("git", "init", "--quiet")
-	initialize.Dir = root
-	if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-		test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
-	}
-	output, exitCode := runCohereWithEnvironment(test, binary, test.TempDir(),
+	// A go.work root's cohere-go asks git for its gitlinks, so the repository is one git knows: git init's layout,
+	// written without git (writeInitializedRepository).
+	writeInitializedRepository(test, root)
+	output, exitCode := runCohereInProcessWithEnvironmentAs(test, withChildren, test.TempDir(),
 		[]string{projectKindVariable + "=" + string(projectKindGoModule), projectLabelVariable + "=. (Go)"},
 		"--directory", root, "--no-fix", "--no-cache", "--json")
 	var labels []string
@@ -775,7 +772,6 @@ func TestAChildRunAtADirectoryOfSeveralProjectsChecksItsOwnAlone(test *testing.T
 // ends one level down.
 func TestARunAProjectsRunStartedNeverStartsRunsOfItsOwn(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := newRepository(test, map[string]string{
 		"tsconfig.json": discoveryTsconfig,
 		"source/a.ts":   "export const a = 1;\n",
@@ -783,7 +779,7 @@ func TestARunAProjectsRunStartedNeverStartsRunsOfItsOwn(test *testing.T) {
 		"go.mod":        "module example.com/mixed\n\ngo 1.27\n",
 		"sep/sep.go":    "// Package sep joins.\npackage sep\n\n// Separator joins.\nconst Separator = \"/\"\n",
 	})
-	output, exitCode := runCohereWithEnvironment(test, binary, root, []string{runDepthVariable + "=1"},
+	output, exitCode := runCohereInProcessWithEnvironment(test, root, []string{runDepthVariable + "=1"},
 		"--no-fix", "--no-cache", "--json")
 	summaries := 0
 	for _, line := range strings.Split(output, "\n") {

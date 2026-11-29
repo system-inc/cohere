@@ -25,6 +25,20 @@ func newRepository(test *testing.T, files map[string]string) string {
 	return root
 }
 
+// writeInitializedRepository makes root a repository as `git init` leaves one, written without git, for a run whose
+// child asks git about it, as a go.work root's cohere-go lists its gitlinks with `git ls-files`: a `.git` holding the
+// `HEAD` naming an unborn branch and the empty object and reference stores git needs to call it a repository, and no
+// index, since nothing is staged.
+func writeInitializedRepository(test *testing.T, root string) {
+	test.Helper()
+	writeTree(test, root, map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+	for _, store := range []string{"objects", "refs/heads"} {
+		if makeError := os.MkdirAll(filepath.Join(root, ".git", store), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+}
+
 // markRepository makes root a repository's root by the `.git` directory discovery reads, as newRepository does, for a
 // directory already written. Nothing in it: a run that reads no index, no `HEAD` and no object needs none, which a
 // `git init` layout in its place, and no `.git` at all, both showed by passing alike.

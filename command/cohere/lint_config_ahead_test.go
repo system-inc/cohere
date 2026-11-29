@@ -11,7 +11,6 @@ import (
 // it is the error reported even when the settings are bad too, since the selectors were always checked first.
 func TestAConfigReadAheadOfTheGraphRefusesWhatItAlwaysRefused(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	project := func(test *testing.T, settings string) string {
 		test.Helper()
 		root := test.TempDir()
@@ -38,10 +37,7 @@ func TestAConfigReadAheadOfTheGraphRefusesWhatItAlwaysRefused(test *testing.T) {
 	for _, refused := range cases {
 		test.Run(refused.name, func(test *testing.T) {
 			test.Parallel()
-			output, exitCode := runCohere(
-				test,
-				binary,
-				project(test, refused.settings),
+			output, exitCode := runCohereInProcess(test, project(test, refused.settings),
 				"--no-fix",
 				"--no-cache",
 			)
@@ -59,10 +55,7 @@ func TestAConfigReadAheadOfTheGraphRefusesWhatItAlwaysRefused(test *testing.T) {
 	}
 	// The control: the same project with a config it can run with is checked, so the refusals above are about the
 	// config and not the project. It has findings of its own, so what it must not do is refuse.
-	output, _ := runCohere(
-		test,
-		binary,
-		project(test, `{"extends": ["cohere:react"]}`),
+	output, _ := runCohereInProcess(test, project(test, `{"extends": ["cohere:react"]}`),
 		"--no-fix",
 		"--no-cache",
 	)

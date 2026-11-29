@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -13,14 +12,13 @@ import (
 // findings and the same type diagnostics. The walk lets a worker whose group is done take files from
 // another group and walk and type-check them on its own checker (program.walkQueue, FusedCheck); this is the
 // instrument that proves a file's answers do not depend on which checker gives them, by forcing every file
-// to be stolen. The baseline is one checker, which steals nothing, and the forced runs have 4 and 16
-// threads, so 4 and 12 checkers, each of which has met different files first (#tcbrgdx).
+// to be stolen. The baseline is one checker, which steals nothing, and the forced runs have 4 and 12 checkers,
+// each of which has met different files first (#tcbrgdx). The runs are in process, each given its checker count
+// by the COHERE_TEST_CHECKERS instrument where a binary was given it by its `GOMAXPROCS`.
 //
-// A fixture with type-aware findings and one with a type error always run. COHERE_FOREIGN_TREES, a list of
-// project roots separated by the platform's list separator, runs the same comparison on real trees.
+// A fixture with type-aware findings, one with a type error and one whose diagnostics depend on check order run.
 func TestEveryFileWalkedOnAForeignCheckerFindsTheSame(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	fixture := func(files map[string]string) string {
 		root := test.TempDir()
 		for name, contents := range files {
@@ -84,32 +82,24 @@ func TestEveryFileWalkedOnAForeignCheckerFindsTheSame(test *testing.T) {
 		"type errors":         fixture(typeErrorTree),
 		"check history":       fixture(historyTree),
 	}
-	for index, root := range filepath.SplitList(os.Getenv("COHERE_FOREIGN_TREES")) {
-		roots["tree "+string(rune('1'+index))+" "+filepath.Base(root)] = root
-	}
 
 	reported := regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
 	moved := regexp.MustCompile(`foreign checkers: (\d+) of (\d+) files walked`)
-	// threads is the process's `GOMAXPROCS`, which sets the checker count (one per thread, at most 12).
-	run := func(test *testing.T, root string, foreign bool, threads string) []string {
+	// checkers is the run's checker count (testCheckerCount).
+	run := func(test *testing.T, root string, foreign bool, checkers string) []string {
 		test.Helper()
-		command := exec.Command(binary, "--verbose", "--no-fix", "--no-cache")
-		command.Dir = root
-		command.Env = append(os.Environ(), "COHERE_TEST_FOREIGN_CHECKERS=", "GOMAXPROCS="+threads)
+		environment := []string{"COHERE_TEST_FOREIGN_CHECKERS=", "COHERE_TEST_CHECKERS=" + checkers}
 		if foreign {
-			command.Env = append(command.Env, "COHERE_TEST_FOREIGN_CHECKERS=1")
+			environment[0] = "COHERE_TEST_FOREIGN_CHECKERS=1"
 		}
-		output, runError := command.CombinedOutput()
-		requireChildRan(test, runError)
+		output, _ := runInProcess(test, root, environment, "--verbose", "--no-fix", "--no-cache")
 		if foreign {
 			// The instrument has to have moved the files, or an identical run proves nothing.
-			if match := moved.FindStringSubmatch(
-				string(output),
-			); match == nil || match[1] == "0" || match[1] != match[2] {
+			if match := moved.FindStringSubmatch(output); match == nil || match[1] == "0" || match[1] != match[2] {
 				test.Fatalf("the foreign run did not walk every file on a foreign checker (%v):\n%s", match, output)
 			}
 		}
-		return reported.FindAllString(string(output), -1)
+		return reported.FindAllString(output, -1)
 	}
 	for name, root := range roots {
 		test.Run(name, func(test *testing.T) {
@@ -118,12 +108,12 @@ func TestEveryFileWalkedOnAForeignCheckerFindsTheSame(test *testing.T) {
 			if len(home) == 0 {
 				test.Fatalf("the home run reported nothing, so an identical foreign run proves nothing")
 			}
-			for _, threads := range []string{"4", "16"} {
-				foreign := run(test, root, true, threads)
+			for _, checkers := range []string{"4", "12"} {
+				foreign := run(test, root, true, checkers)
 				if strings.Join(home, "\n") != strings.Join(foreign, "\n") {
 					test.Fatalf(
-						"walked on foreign checkers at %s threads, %d lines differ from %d on one checker\n--- one checker\n%s\n--- foreign\n%s",
-						threads,
+						"walked on %s foreign checkers, %d lines differ from %d on one checker\n--- one checker\n%s\n--- foreign\n%s",
+						checkers,
 						len(foreign),
 						len(home),
 						strings.Join(home, "\n"),
@@ -131,7 +121,7 @@ func TestEveryFileWalkedOnAForeignCheckerFindsTheSame(test *testing.T) {
 					)
 				}
 			}
-			test.Logf("%d findings and type diagnostics, identical on foreign checkers at 4 and 16 threads", len(home))
+			test.Logf("%d findings and type diagnostics, identical on 4 and 12 foreign checkers", len(home))
 		})
 	}
 }
