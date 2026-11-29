@@ -33,10 +33,14 @@ func committed(test *testing.T, name string) string {
 // TestTheCommittedNoticesAreCurrent regenerates both files and requires the committed ones to match. It
 // is what fails when a dependency moves, the compiler's `NOTICE.txt` changes, cohere-swift resolves a
 // new package or the curated list is edited, and the fix is always the same command.
+//
+// The generator's go children run with `GOPROXY=off`, so they read the module cache and never the network:
+// a module the cache lacks fails here naming the module and the refused lookup, where a release, which
+// keeps the network, would download it.
 func TestTheCommittedNoticesAreCurrent(test *testing.T) {
 	test.Parallel()
 
-	files, generateError := Generate(moduleRoot(test))
+	files, generateError := generate(moduleRoot(test), append(os.Environ(), "GOPROXY=off"))
 	if generateError != nil {
 		test.Fatal(generateError)
 	}
