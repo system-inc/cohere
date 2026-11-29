@@ -15,10 +15,11 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
-// The gate's fifth step runs cohere on the tree it lands (#06g3f7x). Main at 80ac82fd read 8 findings on a bare
-// `cohere --no-fix` at cohere's own root, and both landings that brought them had gated green: the gate ran go
-// vet, the rule CPU budget, the tests and the docs check, and never cohere on cohere. Now a landing is refused
-// unless every language's run reads 0 findings, 0 type errors and no gap, so main can't go red under our own rules.
+// The integrate job's last check runs cohere on the tree it lands (#06g3f7x, integrate_job_run.go). Main at 80ac82fd
+// read 8 findings on a bare `cohere --no-fix` at cohere's own root, and both landings that brought them had gated
+// green: the gate ran go vet, the rule CPU budget, the tests and the docs check, and never cohere on cohere. Now a
+// landing is refused unless every language's run reads 0 findings, 0 type errors and no gap, so main can't go red under
+// our own rules.
 //
 // The run checks every build cohere's Go files name beside the host's, as every run does without `--host-build-only`
 // (#72n9mq0, #qqyq61s). A run of the host's build alone names each file only another platform or tag builds as a gap,

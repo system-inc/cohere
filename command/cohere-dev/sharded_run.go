@@ -18,20 +18,20 @@ import (
 // The box runs each package of boxShardTable it is handed as a job of its own (sharedBoxGate): it lists the package's
 // top-level tests, deals each of its row's pins a shard of its own and the rest round-robin over the shards its row
 // leaves, runs every shard at once and prints each one's JSON after the marker naming its wall and its tests
-// (sharedBoxShards). Kirk's Mac reads each package's shards as one package result, and proves, on the Square's terms,
-// that its shards covered its listing exactly once: every listed test in one shard's marker and ending once across
-// them all, none missing, none in two. A gap refuses the landing, naming each test and its package, after any failing
-// test, which is said first. The verdict reads the markers and finishes each package's one result in box_verdict.go,
-// with the rest of a run's reading, and says each shard's wall, so the 3-minute bar on a test binary is read off every
-// landing (#d80tydg).
+// (sharedBoxShards). The integrate job reads each package's shards as one package result, and proves, on the Square's
+// terms, that its shards covered its listing exactly once: every listed test in one shard's marker and ending once
+// across them all, none missing, none in two. A gap refuses the landing, naming each test and its package, after any
+// failing test, which is said first. The verdict reads the markers and finishes each package's one result in
+// box_verdict.go, with the rest of a run's reading, and says each shard's wall, so the 3-minute bar on a test binary is
+// read off every landing (#d80tydg).
 
 // boxShardTable is the packages the gate runs in shards, a line each: `<import path> <shards> <pin>...`. The shards
 // are how many its tests are dealt into, 0 for a shard per two of the box's cores, bounded by the tests listed. Each
 // pin is a top-level test, or several joined by `+`, dealt a shard of its own together, so tests that share a costly
 // build share it once (#9b9d4x3), counted among the shards, and a pin its package's listing doesn't hold refuses the
 // landing. A pin opening with `<goos>:` holds on that platform alone and is set aside on any other. The script
-// shards a package only when its path is among its arguments, which a split half's and a Mac's whole gate are; the
-// land-gate job's patterns, `./...`, never name one, so that road runs every package unsharded. The script reads it
+// shards a package only when its path is among its arguments, which the integrate job's listed packages are, and a
+// pattern such as `./...` never names one, so a run handed patterns runs every package unsharded. The script reads it
 // through boxShardTableLine, and TestTheShardTableReads holds it to its grammar.
 const boxShardTable = "github.com/system-inc/cohere/internal/go_language 0\n" +
 	// The engine's rows (#bd5j7v0, #wrpcag3): each package's work is 65 to 88 s on 2 threads alone on Shackler, so 4

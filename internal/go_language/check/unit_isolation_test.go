@@ -658,7 +658,7 @@ func fixtureOwn(fixture isolationFixture, roots []*packages.Package) []*packages
 // unitIsolationVariable names the environment variable that widens the isolation past the test's own fixture: set to
 // fixtures, it isolates every rule's, about 140 s on three threads (#h350vqr), seven times what the module's tests can
 // give it, so the nightly guard runs it; set to rules, it isolates the fixtures of the rule directories
-// unitIsolationRulesVariable names, which cohere-dev land sets to the rule directories a landing touches.
+// unitIsolationRulesVariable names, which cohere-dev integrate-job sets to the rule directories a merge touches.
 const unitIsolationVariable = "COHERE_UNIT_ISOLATION"
 
 // unitIsolationRulesVariable names the rule directories COHERE_UNIT_ISOLATION=rules isolates the fixtures of,
@@ -1118,10 +1118,10 @@ func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T
 		coverage.findingsKept, coverage.skipped)
 }
 
-// The isolation reads its fixtures from COHERE_UNIT_ISOLATION as cohere-dev land and the nightly guard set it: the
-// test's own alone when unset, every fixture for fixtures, and for rules the test's own and each fixture under a rule
-// directory COHERE_UNIT_ISOLATION_RULES names, a `GOPATH` root and a module alike, never a sibling's. A named directory
-// with no fixture is refused.
+// The isolation reads its fixtures from COHERE_UNIT_ISOLATION as cohere-dev integrate-job and the nightly guard set it:
+// the test's own alone when unset, every fixture for fixtures, and for rules the test's own and each fixture under a
+// rule directory COHERE_UNIT_ISOLATION_RULES names, a `GOPATH` root and a module alike, never a sibling's. A named
+// directory with no fixture is refused.
 func TestTheIsolationRunsTheFixturesTheVariableNames(test *testing.T) {
 	test.Parallel()
 	root := filepath.Join(string(filepath.Separator), "module")

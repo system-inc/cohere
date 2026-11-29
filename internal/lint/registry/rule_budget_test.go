@@ -258,7 +258,7 @@ func checkRuleBudget(
 	return rows, nil
 }
 
-// Invoked separately by cohere-dev land with -count=1: a cached test verdict must
+// Invoked separately by cohere-dev integrate-job with -count=1: a cached test verdict must
 // never answer a performance question on a busy landing machine.
 func TestRegisteredRuleCpuBudget(test *testing.T) {
 	test.Parallel()

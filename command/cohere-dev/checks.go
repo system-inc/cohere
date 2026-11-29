@@ -1,0 +1,152 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/go_language/project"
+)
+
+// testedNamed is what the gate's account says it tested: the module, or go.work's modules by directory, as the gate's
+// report names them, not the package patterns, which in cohere run to about 900 characters of shim paths.
+func testedNamed(covered project.Workspace) string {
+	if !covered.FromWorkspace {
+		return "go test of the module"
+	}
+	directories := make([]string, 0, len(covered.Modules))
+	for _, module := range covered.Modules {
+		directories = append(directories, module.Directory)
+	}
+	return fmt.Sprintf("go test of %d modules from go.work (%s)", len(directories), strings.Join(directories, ", "))
+}
+
+// goVet runs go vet of patterns in the worktree, in environment, writing to the terminal, and returns its exit code:
+// the first of the integrate job's checks (integrate_job_run.go).
+func goVet(worktree string, patterns []string, environment []string) int {
+	vet := exec.Command("go", append([]string{"vet"}, patterns...)...)
+	vet.Dir, vet.Env = worktree, environment
+	vet.Stdout, vet.Stderr = os.Stdout, os.Stderr
+	// The command writes to the terminal itself, so what this run said first is delivered first.
+	streams.Show(streams.Output)
+	streams.Show(streams.Errors)
+	if runError := vet.Run(); runError != nil {
+		return exitCodeOf(runError)
+	}
+	return 0
+}
+
+// ruleCpuCheck is the repository-local, generated stress corpus and its budget test.
+const ruleCpuCheck = "./internal/lint/registry/rule_budget_test.go"
+
+// ruleCpuTest is the budget test in ruleCpuCheck that the gate runs by name. A -run pattern that names no test runs
+// none and passes, so TestCohereHasTheRuleCpuCheckTheGateRuns holds the file to this name.
+const ruleCpuTest = "TestRegisteredRuleCpuBudget"
+
+// docsDataGenerator is the repository's generator of the website's data, relative to its root.
+const docsDataGenerator = "./internal/documentation_data/tools/generate"
+
+// checkRuleCpu runs uncached in every integrate job, among its checks (integrate_job_run.go).
+// Repositories without this cohere-specific check say so, like the docs data check.
+//
+// The boolean reports whether the check ran: a repository without it passes, having checked nothing.
+func checkRuleCpu(worktree string, environment func() []string) (int, bool) {
+	if _, statError := os.Stat(filepath.Join(worktree, ruleCpuCheck)); statError != nil {
+		if !os.IsNotExist(statError) {
+			fmt.Fprintf(streams.Errors, "cohere-dev: reading the rule CPU check: %v\n", statError)
+			return 1, false
+		}
+		fmt.Fprintf(streams.Errors, "cohere-dev: no %s here, so no rule CPU budget to check\n", ruleCpuCheck)
+		return 0, false
+	}
+	started := time.Now()
+	// Uncached: the budget is thread CPU measured on this machine now, which the cache does not key on, so a
+	// cached pass would replay an old measurement as this landing's.
+	check := exec.Command(
+		"go",
+		"test",
+		"-count=1",
+		"-timeout=30s",
+		"-run=^"+ruleCpuTest+"$",
+		"-v",
+		"./"+filepath.ToSlash(filepath.Dir(ruleCpuCheck)),
+	)
+	check.Dir, check.Env = worktree, environment()
+	check.Stdout, check.Stderr = os.Stdout, os.Stderr
+	// The command writes to the terminal itself, so what this run said first is delivered first.
+	streams.Show(streams.Output)
+	streams.Show(streams.Errors)
+	if runError := check.Run(); runError != nil {
+		return exitCodeOf(runError), true
+	}
+	fmt.Fprintf(streams.Errors, "cohere-dev: rule CPU budget passed (%s)\n",
+		time.Since(started).Round(time.Millisecond))
+	return 0, true
+}
+
+// docsDataRecapture is what a landing whose docs data went stale runs, then commits.
+const docsDataRecapture = "go run " + docsDataGenerator + " -capture"
+
+// checkDocsData refuses a landing that leaves the website's data stale, where the change that made it stale
+// is (#h31rcf0). The release checked it and the gate did not, so 0b892cc9 changed no_concatenated_classes,
+// landed green without recapturing its examples, and the 1.0 dry run would have failed at its first step.
+// -check recaptures every example from the lint tests rather than reading the committed ones back, so it
+// can find one stale. A repository without the generator has no docs data, and the gate says so. The
+// boolean reports whether the check ran.
+func checkDocsData(worktree string, environment func() []string) (int, bool) {
+	if _, statError := os.Stat(filepath.Join(worktree, docsDataGenerator)); statError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: no %s here, so no docs data to check\n", docsDataGenerator)
+		return 0, false
+	}
+	started := time.Now()
+	check := exec.Command("go", "run", docsDataGenerator, "-check")
+	check.Dir, check.Env = worktree, environment()
+	check.Stdout, check.Stderr = os.Stdout, os.Stderr
+	// The command writes to the terminal itself, so what this run said first is delivered first.
+	streams.Show(streams.Output)
+	streams.Show(streams.Errors)
+	if runError := check.Run(); runError != nil {
+		fmt.Fprintf(
+			streams.Errors,
+			"cohere-dev: the docs data is stale, so nothing landed: recapture it with `%s`, commit "+
+				"documentation/data, and land again\n",
+			docsDataRecapture,
+		)
+		return exitCodeOf(runError), true
+	}
+	fmt.Fprintf(streams.Errors, "cohere-dev: the docs data is current (%s)\n", time.Since(started).Round(time.Second))
+	return 0, true
+}
+
+// gateEnvironment is the budget's environment with `GOFLAGS` reduced to the pool's own -p, -buildvcs=false and
+// -trimpath, so every landing is gated the same way, whatever its caller's shell has set. A caller's -tags or
+// the like once changed what a gate tested. -trimpath is the pool's own (budgetEnvironment): it once failed
+// tests that found their fixtures from their own source path (2026-10-05), and since they find them from
+// the module instead, it lets every gate share compiles with every other worktree.
+//
+// -buildvcs=false because most worktrees are made with TypeScript a symlink to another checkout's, and git
+// status refuses that tree, so every go build a test runs failed "error obtaining VCS status": cache's land
+// at 04:15 on 2026-10-06, after a full gate. Callers used to pass it themselves, and the reduction to -p
+// dropped it. Nothing the gate runs reads its own stamp: a build with none says so (packaging's version.go).
+func gateEnvironment(budget []string) []string {
+	environment := make([]string, 0, len(budget))
+	for _, variable := range budget {
+		value, isFlags := strings.CutPrefix(variable, "GOFLAGS=")
+		if !isFlags {
+			environment = append(environment, variable)
+			continue
+		}
+		kept := []string{}
+		for _, flag := range strings.Fields(value) {
+			if strings.HasPrefix(flag, "-p=") {
+				kept = append(kept, flag)
+			}
+		}
+		environment = append(environment, "GOFLAGS="+strings.Join(append(kept, "-buildvcs=false", trimpathFlag), " "))
+	}
+	return environment
+}

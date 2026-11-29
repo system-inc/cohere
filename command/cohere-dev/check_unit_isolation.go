@@ -22,11 +22,12 @@ import (
 )
 
 // The unit-isolation step (#h350vqr): a landing that touches a rule's package, its code or its fixtures, runs that
-// rule's fixtures under unit isolation on the Mac, after the module's tests. A rule that starts reading another
-// declaration's body does it by editing its code while its declared inputs stay the same, so the declaration alone
-// cannot say when to look. The gate box's run is left alone: its script takes no variable of the land's, and widening
-// its contract for this is not the gate's to do. A landing that touches no rule directory runs only the isolation
-// core the module's tests already hold, the test's own fixture and the pin, about a second.
+// rule's fixtures under unit isolation, one of the integrate job's checks after the module's tests
+// (integrate_job_run.go). A rule that starts reading another declaration's body does it by editing its code while its
+// declared inputs stay the same, so the declaration alone cannot say when to look. The tests' script is left alone:
+// it takes no variable of the checks', and widening its contract for this is not the checks' to do. A landing that
+// touches no rule directory runs only the isolation core the module's tests already hold, the test's own fixture and
+// the pin, about a second.
 //
 // A change to a shared helper isolates every rule that imports it, and a dispatcher every rule imports moves any
 // rule's findings, so a landing that changes one isolates nearly every rule's fixtures, about 140 s on the Mac. That
@@ -361,7 +362,7 @@ func directoriesSpelling(worktree string, upstream string) ([]string, error) {
 // first parent, the main it lands on, through COHERE_UNIT_ISOLATION=rules and COHERE_UNIT_ISOLATION_RULES. The
 // test's failures name the rule and the unit. It runs nothing when commit touches no rule directory, or the tree has no
 // isolation test, as a repository other than cohere has none. The boolean reports whether it ran, and the string what
-// the land line says of it.
+// the job's account says of it.
 func checkUnitIsolation(worktree string, commit string, environment func() []string) (int, bool, string) {
 	if _, statError := os.Stat(filepath.Join(worktree, filepath.FromSlash(unitIsolationFile))); statError != nil {
 		return 0, false, ""

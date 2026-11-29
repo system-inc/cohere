@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/concurrency_tests"
 )
 
-// raceGatedFile is the file holding the land gate's -race list, raceGated, from this package's directory.
+// raceGatedFile is the file holding the integrate job's -race list, raceGated, from this package's directory.
 var raceGatedFile = filepath.Join("..", "..", "..", "command", "cohere-dev", "race_gated.go")
 
 // Every package holding a test whose name or file says it runs code at once is on the -race list in

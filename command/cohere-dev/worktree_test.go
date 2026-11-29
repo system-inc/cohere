@@ -16,7 +16,7 @@ import (
 
 // namedWorktree runs cohere-dev worktree in directory, and returns what it printed on each stream and its
 // exit code.
-func (fixture *landFixture) namedWorktree(directory string, arguments ...string) (string, string, int) {
+func (fixture *repositoryFixture) namedWorktree(directory string, arguments ...string) (string, string, int) {
 	fixture.test.Helper()
 	command := exec.Command(fixture.wrapper, append([]string{"worktree"}, arguments...)...)
 	command.Dir, command.Env = directory, fixture.environment
@@ -32,13 +32,13 @@ func (fixture *landFixture) namedWorktree(directory string, arguments ...string)
 }
 
 // namedWorktreePath is where the fixture's worktree of a name is made: beside the checkout of main.
-func (fixture *landFixture) namedWorktreePath(name string) string {
+func (fixture *repositoryFixture) namedWorktreePath(name string) string {
 	return filepath.Join(filepath.Dir(fixture.repository), worktreePrefix+name)
 }
 
 // pinLibrary pins a library of two files into main as a submodule, checked out in the checkout of main, the
-// way the land fixture's submodule tests do, and returns its path there.
-func (fixture *landFixture) pinLibrary() string {
+// way the repository fixture's submodule tests do, and returns its path there.
+func (fixture *repositoryFixture) pinLibrary() string {
 	fixture.test.Helper()
 	library := fixture.test.TempDir()
 	fixture.git(library, "init", "-q", "-b", "main")
@@ -63,7 +63,7 @@ func sameFile(test *testing.T, one string, other string) bool {
 // it. It runs from any worktree of the repository, here a's.
 func TestAWorktreeIsMadeAtMainWithItsSubmoduleLinked(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	library := fixture.pinLibrary()
 	path := fixture.namedWorktreePath("tools")
 
@@ -103,7 +103,7 @@ func TestAWorktreeIsMadeAtMainWithItsSubmoduleLinked(test *testing.T) {
 // and main's pin does not move, so this also shows git switch works in such a tree.
 func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	fixture.pinLibrary()
 	fixture.commit(fixture.repository, "changing.txt")
 	path := fixture.namedWorktreePath("tools")
@@ -169,7 +169,7 @@ func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *te
 // was: a move would carry the change somewhere it was not made, or bury the file under work it has no part in.
 func TestAMoveRefusesADirtyWorktree(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	path := fixture.namedWorktreePath("tools")
 	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
@@ -217,7 +217,7 @@ func TestAMoveRefusesADirtyWorktree(test *testing.T) {
 // would leave the commit reachable from nothing.
 func TestAMoveRefusesAWorktreeWithACommitNotOnMain(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	path := fixture.namedWorktreePath("tools")
 	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
@@ -248,7 +248,7 @@ func TestAMoveRefusesAWorktreeWithACommitNotOnMain(test *testing.T) {
 // commit has a new hash on main, and its patch is there.
 func TestAMoveTakesAWorktreeWhoseCommitWasCherryPickedOntoMain(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	path := fixture.namedWorktreePath("tools")
 	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
@@ -273,7 +273,7 @@ func TestAMoveTakesAWorktreeWhoseCommitWasCherryPickedOntoMain(test *testing.T) 
 // left alone: whatever it is, it is not this verb's to move.
 func TestAWorktreeRefusesAPathThatIsNotOneOfTheRepositorys(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	path := fixture.namedWorktreePath("tools")
 	fixture.git(filepath.Dir(path), "init", "-q", "-b", "main", path)
 	if writeError := os.WriteFile(filepath.Join(path, "theirs.txt"), []byte("theirs\n"), 0o644); writeError != nil {
@@ -303,7 +303,7 @@ func TestAWorktreeRefusesAPathThatIsNotOneOfTheRepositorys(test *testing.T) {
 // made.
 func TestAWorktreeRefusesABadName(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	for _, arguments := range [][]string{
 		{"Tools"},
 		{"_tools"},
@@ -340,7 +340,7 @@ func TestAWorktreeRefusesABadName(test *testing.T) {
 // already is refused in git's own words.
 func TestAWorktreeStartsTheBranchItIsGiven(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	path := fixture.namedWorktreePath("tools")
 	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", "--branch", "feature"); code != 0 {
 		test.Fatalf("making a worktree on a branch exited %d:\n%s", code, standardError)
@@ -375,7 +375,7 @@ func TestAWorktreeStartsTheBranchItIsGiven(test *testing.T) {
 // submodule, which the worktree's symlink led to, keeps every file.
 func TestRemoveRetiresACleanWorktreeAndKeepsMainsSubmodule(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	library := fixture.pinLibrary()
 	path := fixture.namedWorktreePath("tools")
 	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
@@ -411,7 +411,7 @@ func TestRemoveRetiresACleanWorktreeAndKeepsMainsSubmodule(test *testing.T) {
 // not on main, and leaves it in place, its submodule still a symlink.
 func TestRemoveRefusesAWorktreeHoldingWork(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	fixture.pinLibrary()
 	path := fixture.namedWorktreePath("tools")
 	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {

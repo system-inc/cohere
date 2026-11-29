@@ -145,6 +145,26 @@ func namedWorktreePath(name string) (string, string, int) {
 	return mainCheckout, filepath.Join(filepath.Dir(mainCheckout), worktreePrefix+name), 0
 }
 
+// checkoutOfMain is the worktree that has main checked out, beside which every named worktree is made and whose
+// submodules each links to.
+func checkoutOfMain(worktree string) (string, error) {
+	listing, gitOutputError := gitOutput(worktree, "worktree", "list", "--porcelain")
+	if gitOutputError != nil {
+		return "", fmt.Errorf("listing the repository's worktrees: %w", gitOutputError)
+	}
+	path := ""
+	for _, line := range strings.Split(listing, "\n") {
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			path = strings.TrimPrefix(line, "worktree ")
+		case line == "branch refs/heads/main":
+			return path, nil
+		}
+	}
+	return "", errors.New("no worktree of this repository has main checked out, so there is no checkout of main to " +
+		"make a worktree beside")
+}
+
 // createNamedWorktree adds a worktree at main, its submodules linked to the checkout of main's.
 func createNamedWorktree(mainCheckout string, path string) int {
 	if output, gitCombinedError := gitCombined(
@@ -262,7 +282,8 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, doing string) in
 	}
 	if unlanded != "" {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s holds commits that main does not, so it is not %s it; land them "+
-			"(cohere-dev land), or keep them on a branch in another worktree:\n%s\n", path, doing, unlanded)
+			"through a pull request in GitHub's merge queue, or keep them on a branch in another worktree:\n%s\n",
+			path, doing, unlanded)
 		return 2
 	}
 	return 0
