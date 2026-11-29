@@ -53,6 +53,7 @@ const slowFixNotice = 30 * time.Second
 // Unused-disable warnings are advisory: a check reports them without proposing their repairs,
 // while a writing run applies them. Otherwise their would-change finding would defeat warn.
 func applyProposedFixes(
+	invocation *cohereInvocation,
 	callerContext context.Context,
 	graph *program.Graph,
 	projectFiles []*ast.SourceFile,
@@ -141,7 +142,7 @@ func applyProposedFixes(
 		}
 		// Before anything the walk prints, so the scope's own notes come where they always came.
 		takePlan()
-		reportForeignCheckers(graph, walked, len(projectFiles))
+		reportForeignCheckers(invocation, graph, walked, len(projectFiles))
 		result = walked
 	}
 	takePlan()
@@ -218,9 +219,9 @@ func applyProposedFixes(
 			})
 		}
 	}
-	reportWithheld(withheld, writable)
-	reportInNestedRepositories(accountOutput(streams.Errors), inNestedRepository)
-	showWarning()
+	reportWithheld(invocation, withheld, writable)
+	reportInNestedRepositories(accountOutput(invocation, invocation.streams.errors), inNestedRepository)
+	showWarning(invocation)
 
 	// The file set is the union of "something proposed a fix here" and "this file can be formatted",
 	// and the union rather than the intersection is the whole point. Fixing is driven by findings, so
@@ -340,9 +341,9 @@ func applyProposedFixes(
 	speculated := speculation.keepable(byFileName, graph)
 	// A file's stall notice writes to the terminal itself, from a timer of its own, so what this run said first
 	// is delivered first. See watchedFile.
-	streams.Show(streams.Errors)
+	streams.Show(invocation.streams.errors)
 	attempts := formatInParallel(fileNames, byFileName, speculated, func(fileName string) (edit.FileResult, error) {
-		return watchedFile(os.Stderr, slowFixNotice, fileName, func() (edit.FileResult, error) {
+		return watchedFile(invocation.streams.errorsFile, slowFixNotice, fileName, func() (edit.FileResult, error) {
 			return process(fileName, propose(fileName, refuseToRelint), transform, maximumPasses)
 		})
 	})
@@ -352,16 +353,21 @@ func applyProposedFixes(
 		fileResult, processError := attempts[index].result, attempts[index].formatError
 		if !attempts[index].done {
 			// Again for each file this loop formats, since a file before it may have failed and said so.
-			streams.Show(streams.Errors)
-			fileResult, processError = watchedFile(os.Stderr, slowFixNotice, fileName, func() (edit.FileResult, error) {
-				return process(fileName, propose(fileName, serially), transform, maximumPasses)
-			})
+			streams.Show(invocation.streams.errors)
+			fileResult, processError = watchedFile(
+				invocation.streams.errorsFile,
+				slowFixNotice,
+				fileName,
+				func() (edit.FileResult, error) {
+					return process(fileName, propose(fileName, serially), transform, maximumPasses)
+				},
+			)
 		}
 		if processError != nil {
 			// One file failing must not abandon the rest. The failure is reported rather than
 			// swallowed, and the tree is left in a state where every other fix still landed.
-			fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.FromError(processError))
-			showWarning()
+			fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.FromError(processError))
+			showWarning(invocation)
 
 			// A failure is its own category rather than a flavor of "did not converge". The two send a
 			// reader somewhere different: not-converged means the pass budget ran out with work still
@@ -375,13 +381,13 @@ func applyProposedFixes(
 		results = append(results, fileResult)
 	}
 
-	lineEndings.report(accountOutput(streams.Errors), write)
-	showWarning()
+	lineEndings.report(accountOutput(invocation, invocation.streams.errors), write)
+	showWarning(invocation)
 
 	summary := edit.Summarize(results)
-	reportNotWritten(accountOutput(streams.Errors), summary.NotWritten)
-	reportChangedDuringRun(accountOutput(streams.Errors), summary.ChangedDuringRun)
-	showWarning()
+	reportNotWritten(accountOutput(invocation, invocation.streams.errors), summary.NotWritten)
+	reportChangedDuringRun(accountOutput(invocation, invocation.streams.errors), summary.ChangedDuringRun)
+	showWarning(invocation)
 	summary.Checked = !write
 	return summary, result, lineEndings, nil
 }
@@ -392,7 +398,7 @@ func applyProposedFixes(
 //
 // The notice is written from the timer's own goroutine, so out is never one of package streams' buffered
 // streams, which only the main goroutine writes: it is the real stderr, unbuffered, and a write to it that
-// fails is reported to package streams, which counts it in the exit code. The caller shows streams.Errors
+// fails is reported to package streams, which counts it in the exit code. The caller shows the run's streams.errors
 // first, so the notice cannot arrive ahead of what was said before it.
 func watchedFile(
 	out io.Writer,
@@ -495,13 +501,18 @@ func formatInParallel(fileNames []string, byFileName map[string][]edit.Proposal,
 // A file that arrived with CRLF says so, with the .gitattributes line that stops git writing it that way:
 // the run's CRLF note prints only under --verbose, and without the cause a fresh Windows checkout reads
 // as a tree of unformatted files (#dr78rt8).
-func printWouldChange(out *bufio.Writer, changed []edit.ChangedFile, lineEndings *crlfFiles) {
+func printWouldChange(
+	invocation *cohereInvocation,
+	out *bufio.Writer,
+	changed []edit.ChangedFile,
+	lineEndings *crlfFiles,
+) {
 	for _, file := range changed {
 		message := "--fix would rewrite this file: " + strings.Join(file.Changers, ", ")
 		if lineEndings.has(file.FileName) {
 			message += crlfReason
 		}
-		printFinding(out,
+		printFinding(invocation, out,
 			runFinding{
 				Path:      file.FileName,
 				Line:      1,
@@ -521,7 +532,7 @@ func printWouldChange(out *bufio.Writer, changed []edit.ChangedFile, lineEndings
 // Named rather than counted, and capped so a whole-tree fallback over thousands of files stays one
 // readable note. Silence here would let a reader believe the run repaired everything it could, when
 // the files it checked beyond the stated scope still carry fixable findings.
-func reportWithheld(withheld map[string]struct{}, writable formatScope) {
+func reportWithheld(invocation *cohereInvocation, withheld map[string]struct{}, writable formatScope) {
 	if len(withheld) == 0 {
 		return
 	}
@@ -549,22 +560,22 @@ func reportWithheld(withheld map[string]struct{}, writable formatScope) {
 	if len(names) == 1 {
 		verb = "was"
 	}
-	fmt.Fprintf(accountOutput(streams.Errors),
+	fmt.Fprintf(accountOutput(invocation, invocation.streams.errors),
 		"note: %d file%s outside %s had fixable findings and %s not rewritten, because only what was stated is written: %s%s\n",
 		len(names), plural(len(names)), stated, verb, strings.Join(listed, ", "), more)
-	showWarning()
+	showWarning(invocation)
 }
 
 // fixWriteRoot is where the fix phase may write: the project's root, every link resolved, so a file a link leads
 // outside it is checked and never written (#td3zta2). A root that cannot be resolved, which the run has already read,
 // leaves the zero WriteRoot, so every write is withheld and named rather than made blind, as cohere-go does, and a
 // run that writes says so first.
-func fixWriteRoot(root string, write bool) write_root.WriteRoot {
+func fixWriteRoot(invocation *cohereInvocation, root string, write bool) write_root.WriteRoot {
 	writeRoot, writeRootError := write_root.New(root)
 	if writeRootError != nil && write {
-		fmt.Fprintf(accountOutput(streams.Errors), "note: no file will be written: %s\n",
+		fmt.Fprintf(accountOutput(invocation, invocation.streams.errors), "note: no file will be written: %s\n",
 			sentence.FromError(writeRootError))
-		showWarning()
+		showWarning(invocation)
 	}
 	return writeRoot
 }
@@ -613,19 +624,24 @@ func isLink(fileName string) bool {
 //
 // A file that changed between the walk and the fix is the run's gap whether it writes or not, since its findings
 // describe bytes that are gone either way (#bxmcf34).
-func recordFixedFiles(summary edit.Summary, root string, write bool) {
-	activeSummary.Gaps.ChangedDuringRun = append(activeSummary.Gaps.ChangedDuringRun, summary.ChangedDuringRun...)
+//
+// Mutates: invocation what the fix phase wrote, and what it could not, is the run's summary
+func recordFixedFiles(invocation *cohereInvocation, summary edit.Summary, root string, write bool) {
+	invocation.summary.Gaps.ChangedDuringRun = append(
+		invocation.summary.Gaps.ChangedDuringRun,
+		summary.ChangedDuringRun...,
+	)
 	if len(summary.ChangedDuringRun) > 0 {
 		// What this run reports of those files is of text they no longer hold, so it is never replayed.
-		declineRunCache("a file changed during the run")
+		declineRunCache(invocation, "a file changed during the run")
 	}
 	if !write {
 		return
 	}
-	activeSummary.Changed = changedFilesFrom(summary.ChangedFiles, root)
-	printChangedFiles(streams.Output, activeSummary.Changed)
+	invocation.summary.Changed = changedFilesFrom(summary.ChangedFiles, root)
+	printChangedFiles(invocation, invocation.streams.output, invocation.summary.Changed)
 	for _, file := range summary.NotWritten {
-		activeSummary.Gaps.NotWritten = append(activeSummary.Gaps.NotWritten,
+		invocation.summary.Gaps.NotWritten = append(invocation.summary.Gaps.NotWritten,
 			notWrittenFile{File: file.FileName, RealPath: file.RealPath})
 	}
 }

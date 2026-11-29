@@ -24,7 +24,7 @@ func render(report *pipelineReport) string {
 // A run where all three phases ran says so, and says nothing else.
 func TestACompleteRunPrintsNoWarning(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseFix, outcomeRan, 4*time.Millisecond, "")
 	report.record(phaseTypes, outcomeRan, 12*time.Millisecond, "")
 	report.record(phaseLint, outcomeRan, 7*time.Millisecond, "")
@@ -42,7 +42,7 @@ func TestACompleteRunPrintsNoWarning(test *testing.T) {
 // cleanly both produce zero lint findings, and only this line separates them.
 func TestABailNamesTheUnreachedPhasesAndWarns(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseFix, outcomeRan, 4*time.Millisecond, "")
 	report.record(phaseTypes, outcomeRan, 12*time.Millisecond, "")
 	report.markRemainingNotReached(phaseTypes, "4 type diagnostics")
@@ -67,7 +67,7 @@ func TestABailNamesTheUnreachedPhasesAndWarns(test *testing.T) {
 // somebody did. Somebody who typed --unused and got no report has had something withheld.
 func TestARequestedUnusedPhaseCutOffByABailIsAGap(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseFix, outcomeRan, 4*time.Millisecond, "")
 	report.record(phaseTypes, outcomeRan, 12*time.Millisecond, "")
 	report.markRemainingNotReachedFor(phaseTypes, "4 type diagnostics", requestedPhases{phaseUnused: true})
@@ -85,7 +85,7 @@ func TestARequestedUnusedPhaseCutOffByABailIsAGap(test *testing.T) {
 // ordinary run and people stop reading it, which costs exactly the case it exists for.
 func TestAnUnrequestedUnusedPhaseDoesNotWarn(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseFix, outcomeRan, time.Millisecond, "")
 	report.record(phaseTypes, outcomeRan, time.Millisecond, "")
 	report.record(phaseLint, outcomeRan, time.Millisecond, "")
@@ -104,7 +104,7 @@ func TestAnUnrequestedUnusedPhaseDoesNotWarn(test *testing.T) {
 // A bail at the first phase must mark everything after it, not just the next one.
 func TestABailAtFixMarksBothLaterPhases(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseFix, outcomeRan, time.Millisecond, "")
 	report.markRemainingNotReached(phaseFix, "the rewrite did not parse")
 
@@ -135,7 +135,7 @@ func TestNoFixChecksAndDoesNotWarn(test *testing.T) {
 		{0, "phases: fix checked in 3ms, 0 files would change · types ran in 12ms · lint ran in 7ms\n"},
 		{1, "phases: fix checked in 3ms, 1 file would change · types ran in 12ms · lint ran in 7ms\n"},
 	} {
-		report := &pipelineReport{}
+		report := &pipelineReport{invocation: testInvocation}
 		report.recordChecked(phaseFix, 3*time.Millisecond, testCase.wouldChange)
 		report.record(phaseTypes, outcomeRan, 12*time.Millisecond, "")
 		report.record(phaseLint, outcomeRan, 7*time.Millisecond, "")
@@ -159,7 +159,7 @@ func TestSkippingAReportingPhaseWarns(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			report := &pipelineReport{}
+			report := &pipelineReport{invocation: testInvocation}
 			for _, name := range phaseOrder {
 				if name == testCase.skipped {
 					report.record(name, outcomeSkipped, 0, "not requested")
@@ -179,12 +179,12 @@ func TestSkippingAReportingPhaseWarns(test *testing.T) {
 // those has not been shown to discriminate.
 func TestTheWarningDiscriminates(test *testing.T) {
 	test.Parallel()
-	complete := &pipelineReport{}
+	complete := &pipelineReport{invocation: testInvocation}
 	for _, name := range phaseOrder {
 		complete.record(name, outcomeRan, time.Millisecond, "")
 	}
 
-	incomplete := &pipelineReport{}
+	incomplete := &pipelineReport{invocation: testInvocation}
 	incomplete.record(phaseFix, outcomeRan, time.Millisecond, "")
 	incomplete.markRemainingNotReached(phaseFix, "control")
 
@@ -200,7 +200,7 @@ func TestTheWarningDiscriminates(test *testing.T) {
 // a sequence, so a report that listed them by completion time would misdescribe the pipeline.
 func TestPhasesPrintInPipelineOrder(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseLint, outcomeRan, time.Millisecond, "")
 	report.record(phaseFix, outcomeRan, time.Millisecond, "")
 	report.record(phaseTypes, outcomeRan, time.Millisecond, "")
@@ -218,7 +218,7 @@ func TestPhasesPrintInPipelineOrder(test *testing.T) {
 // that bailed ran, and recording it twice would print it twice.
 func TestMarkingDoesNotDuplicateAnAlreadyRecordedPhase(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseFix, outcomeRan, time.Millisecond, "")
 	report.record(phaseTypes, outcomeRan, time.Millisecond, "")
 	report.record(phaseLint, outcomeRan, time.Millisecond, "")
@@ -241,7 +241,7 @@ func TestMarkingDoesNotDuplicateAnAlreadyRecordedPhase(test *testing.T) {
 // see: everything around it checked out.
 func TestAReusedPhaseNamesWhatItReused(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseFix, outcomeRan, 1500*time.Millisecond, "")
 	report.record(phaseTypes, outcomeRan, 200*time.Millisecond, "")
 	report.record(phaseLint, outcomeReused, 0, "the fix phase's walk (nothing was rewritten)")
@@ -261,7 +261,7 @@ func TestAReusedPhaseNamesWhatItReused(test *testing.T) {
 // false-alarm failure this file's warnings exist to avoid in the other direction.
 func TestAReusedPhaseDoesNotWarn(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 	report.record(phaseFix, outcomeRan, 1500*time.Millisecond, "")
 	report.record(phaseTypes, outcomeRan, 200*time.Millisecond, "")
 	report.record(phaseLint, outcomeReused, 0, "the fix phase's walk (nothing was rewritten)")
@@ -278,7 +278,7 @@ func TestAReusedPhaseDoesNotWarn(test *testing.T) {
 // phase line reads correctly, which is the harder half to notice.
 func TestAReusedPhaseIsNotDoubleCounted(test *testing.T) {
 	test.Parallel()
-	withReuse := &pipelineReport{processStart: time.Now().Add(-3 * time.Second)}
+	withReuse := &pipelineReport{invocation: testInvocation, processStart: time.Now().Add(-3 * time.Second)}
 	withReuse.graph = 500 * time.Millisecond
 	withReuse.record(phaseFix, outcomeRan, 1500*time.Millisecond, "")
 	withReuse.record(phaseLint, outcomeReused, 1500*time.Millisecond, "the fix phase's walk")
@@ -309,7 +309,7 @@ func TestAReusedPhaseIsNotDoubleCounted(test *testing.T) {
 // files withholds every kind on every file skipped.
 func TestCoverageNamesTheFilesItDidNotLookAt(test *testing.T) {
 	test.Parallel()
-	scoped := &pipelineReport{filesInScope: 5, filesInProgram: 3542}
+	scoped := &pipelineReport{invocation: testInvocation, filesInScope: 5, filesInProgram: 3542}
 	scoped.record(phaseLint, outcomeRan, 8*time.Millisecond, "")
 
 	if rendered := render(scoped); !strings.Contains(rendered, "checked 5 of 3542 files") {
@@ -318,7 +318,7 @@ func TestCoverageNamesTheFilesItDidNotLookAt(test *testing.T) {
 
 	// The control, and it is what stops this from becoming a line on every run. A run over the whole
 	// program has nothing to disclose, and a warning that fires always is one people stop reading.
-	whole := &pipelineReport{filesInScope: 3542, filesInProgram: 3542}
+	whole := &pipelineReport{invocation: testInvocation, filesInScope: 3542, filesInProgram: 3542}
 	whole.record(phaseLint, outcomeRan, 8*time.Millisecond, "")
 
 	if rendered := render(whole); strings.Contains(rendered, "of 3542 files") {
@@ -326,7 +326,7 @@ func TestCoverageNamesTheFilesItDidNotLookAt(test *testing.T) {
 	}
 
 	// A report that was never told the numbers says nothing either, rather than reporting 0 of 0.
-	silent := &pipelineReport{}
+	silent := &pipelineReport{invocation: testInvocation}
 	silent.record(phaseLint, outcomeRan, 8*time.Millisecond, "")
 
 	if rendered := render(silent); strings.Contains(rendered, "files: the rest") {
@@ -346,7 +346,7 @@ func TestCoverageNamesTheFilesItDidNotLookAt(test *testing.T) {
 // exactly the case it exists for.
 func TestProvenanceWarningFiresOnlyOnAModifiedTree(test *testing.T) {
 	test.Parallel()
-	report := &pipelineReport{}
+	report := &pipelineReport{invocation: testInvocation}
 
 	modified := &strings.Builder{}
 	modifiedStream := bufio.NewWriter(modified)

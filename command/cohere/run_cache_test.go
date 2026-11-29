@@ -31,24 +31,24 @@ func TestTagLinesTagsEveryLine(test *testing.T) {
 // While a recording is in progress, printInvocation and printProvenance tag every line they print; without
 // one, they print the text exactly, so a run that is not recorded prints what it printed before the run cache
 // existed.
-// Not parallel: it sets the package-level activeRunCache for its length
+// Not parallel: it sets testInvocation's run cache for its length
 func TestTheTagPrintersTagOnlyARecordedRun(test *testing.T) {
 	restorePackageStateAfter(test)
 	printed := func() string {
 		var out bytes.Buffer
 		stream := bufio.NewWriter(&out)
-		printInvocation(stream, "graph built in %s\n%s in 409ms\n", "436ms", "types ran")
-		printProvenance(stream, "%v\n", "fix: 0 of 5 files rewritten, 5 not formatted")
+		printInvocation(testInvocation, stream, "graph built in %s\n%s in 409ms\n", "436ms", "types ran")
+		printProvenance(testInvocation, stream, "%v\n", "fix: 0 of 5 files rewritten, 5 not formatted")
 		flushStream(test, stream)
 		return out.String()
 	}
 
-	activeRunCache = nil
+	testInvocation.runCache = nil
 	want := "graph built in 436ms\ntypes ran in 409ms\nfix: 0 of 5 files rewritten, 5 not formatted\n"
 	if got := printed(); got != want {
 		test.Errorf("with no recording in progress:\n  got  %q\n  want %q", got, want)
 	}
-	activeRunCache = &runCacheSession{}
+	testInvocation.runCache = &runCacheSession{invocation: testInvocation}
 	want = string(invocationTag) + "graph built in 436ms\n" + string(invocationTag) + "types ran in 409ms\n" +
 		string(provenanceTag) + "fix: 0 of 5 files rewritten, 5 not formatted\n"
 	if got := printed(); got != want {
@@ -190,7 +190,7 @@ func TestProvenanceLinesAreKeptTaggedAndReplayedWithTheirSource(test *testing.T)
 // The run cache serves a bare run and `--no-fix`, with the flags runCacheAdmits names beside them. Any other
 // argument widens what the output could depend on, and one admitted by accident would be cached on a key that
 // covers it but by a cache never shown to be correct for it.
-// Not parallel: it sets os.Args and the package-level cacheOff, which runCacheEligible reads
+// Not parallel: it sets os.Args and testInvocation's cacheOff, which runCacheEligible reads
 func TestRunCacheEligibility(test *testing.T) {
 	restorePackageStateAfter(test)
 	previous := os.Args
@@ -218,15 +218,15 @@ func TestRunCacheEligibility(test *testing.T) {
 		{[]string{"source/a.ts"}, false},
 	} {
 		os.Args = append([]string{"cohere"}, testCase.arguments...)
-		if got := runCacheEligible(); got != testCase.eligible {
+		if got := runCacheEligible(testInvocation); got != testCase.eligible {
 			test.Errorf("cohere %v: eligible %v, want %v", testCase.arguments, got, testCase.eligible)
 		}
 	}
 
 	// `--no-cache` is refused by name, so it holds even for an argument shape that is otherwise admitted.
 	os.Args = []string{"cohere"}
-	cacheOff = true
-	if runCacheEligible() {
+	testInvocation.cacheOff = true
+	if runCacheEligible(testInvocation) {
 		test.Error("--no-cache left a bare run eligible, so a cold run could read or record the cache")
 	}
 }

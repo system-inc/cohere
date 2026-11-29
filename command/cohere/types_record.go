@@ -12,6 +12,9 @@ import (
 // 3,889. The section is keyed per file on the shape fingerprint and on the compiler options, never on the
 // arguments, so a scoped run may replay what a bare run recorded and the other way round.
 type typesRecord struct {
+	// invocation is the run this belongs to.
+	invocation *cohereInvocation
+
 	directory string
 	anchor    program.PathAnchor
 	reuse     *program.TypeDiagnosticsReuse
@@ -48,6 +51,7 @@ func (record *typesRecord) write() {
 		record.anchor,
 	); writeCacheTableError != nil {
 		cacheNote(
+			record.invocation,
 			record.directory,
 			fmt.Sprintf("the cache table could not be written: %v", firstLine(writeCacheTableError.Error())),
 		)

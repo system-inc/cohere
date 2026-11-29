@@ -9,12 +9,15 @@ import (
 )
 
 type runCacheSession struct {
-	// directory is where this root's cache table lives, invocation the name this run's record goes under
+	// invocation is the run this belongs to.
+	invocation *cohereInvocation
+
+	// directory is where this root's cache table lives, tableInvocation the name this run's record goes under
 	// in it, and table what was read from it when the run began: this invocation's run and the sections a
 	// walk reuses.
-	directory  string
-	invocation string
-	table      *program.CacheTable
+	directory       string
+	tableInvocation string
+	table           *program.CacheTable
 
 	key      string
 	recorder *program.InputRecorder
@@ -179,8 +182,8 @@ func (session *runCacheSession) write(recorded *program.RunCache) {
 	table := program.NewCacheTable()
 	var sections program.CacheTableSections
 	if recorded != nil {
-		table.Runs[session.invocation] = recorded
-		sections.Runs = []string{session.invocation}
+		table.Runs[session.tableInvocation] = recorded
+		sections.Runs = []string{session.tableInvocation}
 	}
 	if session.findings != nil {
 		table.Findings = session.findings.Recorded()
@@ -212,5 +215,5 @@ func (session *runCacheSession) write(recorded *program.RunCache) {
 // it always did; after, the caller has moved on and its terminal may hold someone else's prompt, so it is
 // kept beside the table for the next run to say instead (printPreviousNotes).
 func (session *runCacheSession) note(text string) {
-	cacheNote(session.directory, text)
+	cacheNote(session.invocation, session.directory, text)
 }

@@ -19,9 +19,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/lint/configuration"
-	"github.com/system-inc/cohere/internal/types/program"
 )
 
 // projectKindVariable names the child a child run checks its --directory with. A directory holding both
@@ -42,10 +40,6 @@ const runDepthVariable = "COHERE_RUN_DEPTH"
 // projectLabelVariable names the project a child run checks, by its path under the root, so the run's own
 // footer can say which project it is about (#ytqqv8v).
 const projectLabelVariable = "COHERE_PROJECT_LABEL"
-
-// discoveredListings are the directory listings discovery read, when the one project it found runs in this
-// process, for its build to serve the tsconfig's include enumeration from. Nil otherwise. See #bjv0tg4.
-var discoveredListings *program.DirectoryListings
 
 // narrowingFlags are the flags beside `--directory` that name one project or answer about one, so a run given
 // any of them never discovers (discoveryApplies).
@@ -96,15 +90,19 @@ func namedDirectoryHoldsSeveral(
 // lintConfigFileName is the lint config the command line named, absolute, or empty: every project's run
 // gets it, since a path typed here would resolve against each project's directory there. formats is whether
 // the run formats, which decides whether a root no TypeScript project holds gets its format project. given is
-// the flags the command line set, by name. choice is the languages the two flags named, nil for every one, whose
-// projects alone run; the rest are named as left out (#s7gt4bj).
+// the flags the command line set, by name, and flagValue reads one's value. choice is the languages the two
+// flags named, nil for every one, whose projects alone run; the rest are named as left out (#s7gt4bj).
+//
+// Mutates: invocation what discovery found, its ignores and listings, is the run's
 func checkDiscoveredProjects(
+	invocation *cohereInvocation,
 	location projectLocation,
 	locateError error,
 	workingDirectory string,
 	lintConfigFileName string,
 	formats bool,
 	given map[string]bool,
+	flagValue func(name string) string,
 	atNamedDirectory bool,
 	choice languageChoice,
 ) (int, bool, error) {
@@ -153,7 +151,7 @@ func checkDiscoveredProjects(
 	}
 	// Before the one-project check, so a package and the dependency its run checks are the one project they
 	// are, and run here as `cohere --directory` on the package would.
-	found.SwiftCoverage = resolveSwiftCoverage(&found)
+	found.SwiftCoverage = resolveSwiftCoverage(invocation, &found)
 	// Only beside a project found, so a root with nothing to check still fails saying so, rather than
 	// formatting a README and reading green.
 	if formats && len(found.Projects) > 0 {
@@ -187,7 +185,7 @@ func checkDiscoveredProjects(
 	}
 	// On standard error, where a run says what it was refused, so every view says it.
 	if len(found.NotFound) > 0 {
-		fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
+		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
 			"this run names %s, and nothing here is any of them, so it checked nothing of them",
 			sayList(found.NotFound))))
 	}
@@ -195,7 +193,7 @@ func checkDiscoveredProjects(
 		return 0, false, refuseError
 	}
 	// Said by the one project's run at its end, or here before several projects' sections: see ignore_account.go.
-	discoveredIgnores = append(
+	invocation.discoveredIgnores = append(
 		ignoreAccountsOf(ignoreEntries, found.IgnoreMatched, found.Root),
 		defaultIgnoreAccounts(found.DefaultMatched)...,
 	)
@@ -207,26 +205,32 @@ func checkDiscoveredProjects(
 	// does, since discovery decides afresh each time what there is to leave out (#s7gt4bj).
 	if found.isTheLocatedProject(location, locateError) && len(found.Folders) == 0 && choice == nil {
 		// The project runs here, and its build lists the directories discovery just did.
-		discoveredListings = found.Listings
+		invocation.discoveredListings = found.Listings
 		for _, note := range found.notes() {
-			fmt.Fprintf(accountOutput(streams.Errors), "cohere: %s\n", note)
+			fmt.Fprintf(accountOutput(invocation, invocation.streams.errors), "cohere: %s\n", note)
 		}
-		showWarning()
+		showWarning(invocation)
 		return 0, false, nil
 	}
 	// The one project's summary carries the list under `--json`. With several, each project's summary is its own,
 	// so the list is a record of this run's, once.
-	writeDiscoveredIgnores(streams.Output)
-	if activeOutput.Mode == outputJson && len(discoveredIgnores) > 0 {
-		writeJsonLine(streams.Output, ignorePatternsJson{Kind: "ignorePatterns", IgnorePatterns: discoveredIgnores})
+	writeDiscoveredIgnores(invocation, invocation.streams.output)
+	if invocation.output.Mode == outputJson && len(invocation.discoveredIgnores) > 0 {
+		writeJsonLine(invocation.streams.output,
+			ignorePatternsJson{Kind: "ignorePatterns", IgnorePatterns: invocation.discoveredIgnores})
 	}
-	if activeOutput.Mode == outputJson && choice != nil {
+	if invocation.output.Mode == outputJson && choice != nil {
 		for _, record := range choiceJsonsOf(choice, found) {
-			writeJsonLine(streams.Output, record)
+			writeJsonLine(invocation.streams.output, record)
 		}
 	}
-	showWarning()
-	return runProjects(found, childArguments(os.Args[1:], lintConfigFileName, atNamedDirectory), streams.Output),
+	showWarning(invocation)
+	return runProjects(
+			invocation,
+			found,
+			childArguments(os.Args[1:], lintConfigFileName, atNamedDirectory),
+			invocation.streams.output,
+		),
 		true, nil
 }
 
@@ -298,14 +302,17 @@ func lintsWholeLocatedProject(
 // path does; reported is then true. With none, the run goes on in this process as it always did.
 //
 // flags are the run's arguments less its paths, which are the root's alone when it has any, and which the project's
-// run, named by its directory, needs no more. given is the flags the run was typed, read for a switch only a Go run
-// takes, which a project that is no Go one's refuses here rather than run without (refuseGoOnlySwitchesWithoutGo):
-// the project's run is handed none of them, and would read as one that did what was asked.
+// run, named by its directory, needs no more. given is the flags the run was typed, and flagValue reads one's value,
+// both read for a switch only a Go run takes, which a project that is no Go one's refuses here rather than run
+// without (refuseGoOnlySwitchesWithoutGo): the project's run is handed none of them, and would read as one that did
+// what was asked.
 func checkNarrowedProjectFolders(
+	invocation *cohereInvocation,
 	location projectLocation,
 	lintConfigFileName string,
 	flags []string,
 	given map[string]bool,
+	flagValue func(name string) string,
 ) (int, bool, error) {
 	ignoreEntries, rootIgnoreEntriesError := rootIgnoreEntries(location.Root)
 	if rootIgnoreEntriesError != nil {
@@ -351,7 +358,7 @@ func checkNarrowedProjectFolders(
 		arguments = append(arguments, "--profile",
 			contractProfilePath(location.WorkingDirectory, flagValue("profile"), "project"))
 	}
-	return runProjects(found, arguments, streams.Output), true, nil
+	return runProjects(invocation, found, arguments, invocation.streams.output), true, nil
 }
 
 // goOnlySwitches are the switches only a Go run takes (goFlags), each with what it asks of a Go run, which its refusal
@@ -479,23 +486,33 @@ type projectRun struct {
 // At most projectRunsAtOnce run together. Each builds a whole type graph and checks it on every core, so
 // TanStack Query's 95 projects started at once were 95 graphs in memory, and more children than that buys no
 // time the cores do not already give one.
-func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
+//
+// Mutates: invocation the run's open report is settled from what each project's run checked
+func runProjects(invocation *cohereInvocation, found discovery, arguments []string, out *bufio.Writer) int {
 	if depth := os.Getenv(runDepthVariable); depth != "" {
 		// Exit 2, "did not run", so the run above reports this project as not checked.
-		failRunProjects(out, fmt.Errorf("this run was started by another cohere run to check one project (%s=%s) "+
-			"and was about to start runs for %d projects of its own, so it refused, and nothing was checked: its "+
-			"discovery found several projects where it was given one, which is a cohere bug to report",
-			runDepthVariable, depth, len(found.Projects)))
+		failRunProjects(
+			invocation,
+			out,
+			fmt.Errorf("this run was started by another cohere run to check one project (%s=%s) "+
+				"and was about to start runs for %d projects of its own, so it refused, and nothing was checked: its "+
+				"discovery found several projects where it was given one, which is a cohere bug to report",
+				runDepthVariable, depth, len(found.Projects)),
+		)
 		return 2
 	}
 	executable, executableError := os.Executable()
 	if executableError != nil {
-		failRunProjects(out, fmt.Errorf("finding this binary to run each project: %w", executableError))
+		failRunProjects(invocation, out, fmt.Errorf("finding this binary to run each project: %w", executableError))
 		return 1
 	}
 	yieldDirectory, temporaryDirectoryError := os.MkdirTemp("", "cohere-yield-")
 	if temporaryDirectoryError != nil {
-		failRunProjects(out, fmt.Errorf("making a place for what each project yields: %w", temporaryDirectoryError))
+		failRunProjects(
+			invocation,
+			out,
+			fmt.Errorf("making a place for what each project yields: %w", temporaryDirectoryError),
+		)
 		return 1
 	}
 	// Ignored: a temporary directory that outlives the run costs only its space, and nothing reads it again.
@@ -508,10 +525,10 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 	labels := runLabels(found.Projects)
 	// The default view ends on one line for every project, so each hands its summary back instead of printing a
 	// footer. --phases keeps each project's own, since phase times don't sum across projects side by side.
-	oneLine := activeOutput.Mode == outputHuman && !activeOutput.Phases
+	oneLine := invocation.output.Mode == outputHuman && !invocation.output.Phases
 	// On standard error, where a run says what it was refused, so every view, `--json` included, says it.
 	if note := timingSkipsSwiftNote(found, labels, arguments); note != "" {
-		fmt.Fprintf(streams.Errors, "cohere: %s\n", note)
+		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", note)
 	}
 	var launches []projectLaunch
 	for index, project := range found.Projects {
@@ -553,7 +570,7 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 			projectArguments = append(slices.Clone(projectArguments), "--no-cache")
 		}
 		openPath := ""
-		if activeOpen != nil {
+		if invocation.open != nil {
 			openPath = filepath.Join(yieldDirectory, fmt.Sprintf("open-%d.json", index))
 		}
 		summaryPath := ""
@@ -562,7 +579,7 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 		}
 		launches = append(launches, projectLaunch{index, project, projectArguments, yieldFile, openPath, summaryPath})
 	}
-	makeProjectCacheDirectories(found.Root, launches)
+	makeProjectCacheDirectories(invocation, found.Root, launches)
 	runsAtOnce := projectRunsAtOnce()
 	kinds := make([]projectKind, 0, len(launches))
 	for _, launch := range launches {
@@ -579,27 +596,27 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 			defer func() { <-running }()
 			runs[launch.index] = runProject(executable, found.Root, launch.project, labels[launch.index],
 				launch.arguments, launch.yieldFile, launch.openPath, launch.summaryPath, shares[position], children,
-				activeOutput.Mode == outputJson)
+				invocation.output.Mode == outputJson)
 		}()
 	}
 	group.Wait()
 
 	// In the default view a project's own run ends on its footer, which leads with its path, so the projects
 	// follow one another with no heading between them; `--verbose` keeps the sections and their account.
-	account := accountOutput(out)
+	account := accountOutput(invocation, out)
 	worst := 0
-	if activeOpen != nil {
-		activeOpen.Checked = true
+	if invocation.open != nil {
+		invocation.open.Checked = true
 	}
 	for _, checked := range runs {
-		if activeOpen != nil {
+		if invocation.open != nil {
 			if checked.open == nil || !checked.open.Checked || checked.runError != nil {
-				activeOpen.Checked = false
+				invocation.open.Checked = false
 			}
 			if checked.open != nil {
-				activeOpen.HasFindings = activeOpen.HasFindings || checked.open.HasFindings
+				invocation.open.HasFindings = invocation.open.HasFindings || checked.open.HasFindings
 				for _, path := range checked.open.Paths {
-					activeOpen.add(path)
+					invocation.open.add(path)
 				}
 			}
 		}
@@ -610,12 +627,12 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 		}
 		// Under `--json` stdout is records only, so what a child wrote to stderr, a child's note or a
 		// file it could not format, goes to stderr, where a single project's run puts it too.
-		streams.Errors.Write(checked.standardError)
+		invocation.streams.errors.Write(checked.standardError)
 		if checked.runError != nil {
 			unfinished := fmt.Errorf("the %s run did not finish: %w", checked.project.Kind.label(), checked.runError)
-			failureLine(out, unfinished)
+			failureLine(invocation, out, unfinished)
 			// Under `--json` the project's record says it too, since a run that never finished printed none.
-			if activeOutput.Mode == outputJson {
+			if invocation.output.Mode == outputJson {
 				unfinishedSummary := runSummary{Label: checked.label, Total: checked.elapsed}
 				unfinishedSummary.Gaps.PhasesNotRun = unfinishedSummary.phasesNotRun()
 				line := summaryAsJson(unfinishedSummary)
@@ -625,14 +642,14 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 			}
 		}
 		// Each project's stderr where its section is, as when it was written straight to the terminal.
-		showWarning()
+		showWarning(invocation)
 		fmt.Fprintln(account)
 		if checked.exitCode > worst {
 			worst = checked.exitCode
 		}
 	}
 	// The folders are the root's own findings, after every project's, and fail the run as a project's finding does.
-	printFolderFindings(out, found)
+	printFolderFindings(invocation, out, found)
 	folderSummary := folderSummaryOf(found)
 	if folderSummary.failed() {
 		worst = max(worst, 1)
@@ -660,16 +677,16 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 	// The overall verdict, last, in the human views. Under `--json` each project's own summary line, with its
 	// label, is the record, and a program reads the worst from them.
 	facts := overallFactsOf(runs, time.Since(processStart))
-	facts.UnusedIgnores = unusedIgnoreCount(discoveredIgnores)
+	facts.UnusedIgnores = unusedIgnoreCount(invocation.discoveredIgnores)
 	facts.CoverageUnknown = len(found.SwiftCoverage.FailedQueries)
 	facts.FolderFindings, facts.FolderWarnings = folderSummary.Findings, folderSummary.WarningFindings
-	facts.ProgramBuilds = builtPrograms()
+	facts.ProgramBuilds = builtPrograms(invocation)
 	facts.LeftOut = found.LeftOutLanguages
 	switch {
 	case oneLine:
-		fmt.Fprintln(out, combinedFooter(runs, facts, facts.Total, activeOutput.Style))
-	case activeOutput.Mode != outputJson:
-		fmt.Fprintln(out, overallFooter(facts, activeOutput.Style))
+		fmt.Fprintln(out, combinedFooter(runs, facts, facts.Total, invocation.output.Style))
+	case invocation.output.Mode != outputJson:
+		fmt.Fprintln(out, overallFooter(facts, invocation.output.Style))
 	default:
 		// A build this run made before its projects ran, as a coverage query does, is a record of its own.
 		fmt.Fprint(out, programBuildLines(facts.ProgramBuilds))
@@ -700,8 +717,8 @@ type projectLaunch struct {
 // were both cold. Made here, every such directory is settled before any run reads it. Only where the project's own run
 // would make it: a run the cache is off for, or whose arguments no run cache admits, makes none, and neither does
 // this. A directory that can't be made is the project's run's to say, which tries again.
-func makeProjectCacheDirectories(root string, launches []projectLaunch) {
-	if cacheOff {
+func makeProjectCacheDirectories(invocation *cohereInvocation, root string, launches []projectLaunch) {
+	if invocation.cacheOff {
 		return
 	}
 	for _, launch := range launches {
@@ -715,17 +732,17 @@ func makeProjectCacheDirectories(root string, launches []projectLaunch) {
 
 // failRunProjects says why the projects could not be run at all: as a failure line, and under `--json` as a
 // failed summary line too, so the stream still ends on one.
-func failRunProjects(out *bufio.Writer, runError error) {
-	failureLine(out, runError)
-	writeFailedRunSummary(out, runError)
+func failRunProjects(invocation *cohereInvocation, out *bufio.Writer, runError error) {
+	failureLine(invocation, out, runError)
+	writeFailedRunSummary(invocation, out, runError)
 }
 
 // failureLine is one of this run's own failure lines, as the sentence a person reads: with the report in the
 // human views, and on stderr under `--json`, whose stdout is records only.
-func failureLine(out *bufio.Writer, runError error) {
+func failureLine(invocation *cohereInvocation, out *bufio.Writer, runError error) {
 	failures := out
-	if activeOutput.Mode == outputJson {
-		failures = streams.Errors
+	if invocation.output.Mode == outputJson {
+		failures = invocation.streams.errors
 	}
 	fmt.Fprintf(failures, "cohere: %s\n", sentence.FromError(runError))
 }

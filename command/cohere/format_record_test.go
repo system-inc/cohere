@@ -63,8 +63,8 @@ func (fixture recordFixture) path(name string) string {
 // sorted, with the universe and the record it read.
 func (fixture recordFixture) scope(test *testing.T) ([]string, []string, *formatRecord, string) {
 	test.Helper()
-	record := loadFormatRecord(fixture.root)
-	scope, universe := unformattedScope(fixture.formatter, record, fixture.root)
+	record := loadFormatRecord(testInvocation, fixture.root)
+	scope, universe := unformattedScope(testInvocation, fixture.formatter, record, fixture.root)
 	return fixture.relative(test, scope.FileNames), universe, record, scope.Description
 }
 
@@ -85,8 +85,8 @@ func (fixture recordFixture) relative(test *testing.T, files []string) []string 
 // with a formatter that finds every file already formatted, and saves the record.
 func (fixture recordFixture) formatEverything(test *testing.T) {
 	test.Helper()
-	record := loadFormatRecord(fixture.root)
-	scope, universe := unformattedScope(fixture.formatter, record, fixture.root)
+	record := loadFormatRecord(testInvocation, fixture.root)
+	scope, universe := unformattedScope(testInvocation, fixture.formatter, record, fixture.root)
 	transform := record.observe(formatTransform(fixture.formatter), fixture.formatter.OptionsFingerprint)
 	for _, fileName := range scope.FileNames {
 		if _, transformError := transform(fileName, readForTest(test, fileName), nil); transformError != nil {
@@ -189,7 +189,7 @@ func TestADeletedFileLeavesTheScopeAndTheRecord(test *testing.T) {
 	if saveError := record.save(universe); saveError != nil {
 		test.Fatal(saveError)
 	}
-	stored := readFormatSection(fixture.root)
+	stored := readFormatSection(testInvocation, fixture.root)
 	if stored == nil {
 		test.Fatal("the record was not written to the cache table")
 	}
@@ -244,9 +244,13 @@ func TestARecordFromAnotherCohereSaysNothing(test *testing.T) {
 	fixture := newRecordFixture(test)
 	fixture.formatEverything(test)
 
-	stored := readFormatSection(fixture.root)
+	stored := readFormatSection(testInvocation, fixture.root)
 	stored.Key = "another cohere"
-	if writeFormatSectionError := writeFormatSection(fixture.root, stored); writeFormatSectionError != nil {
+	if writeFormatSectionError := writeFormatSection(
+		testInvocation,
+		fixture.root,
+		stored,
+	); writeFormatSectionError != nil {
 		test.Fatal(writeFormatSectionError)
 	}
 
@@ -287,7 +291,7 @@ func TestAVerifiedFileIsAnsweredByStatAndAnEditIsStillSeen(test *testing.T) {
 	if saveError := record.save(universe); saveError != nil {
 		test.Fatal(saveError)
 	}
-	reloaded := loadFormatRecord(fixture.root)
+	reloaded := loadFormatRecord(testInvocation, fixture.root)
 	if entry := reloaded.entries[fixture.path("A.ts")]; entry.ModifiedNanoseconds == 0 {
 		test.Fatal("a file read and matched was given no signature, so every run reads it again")
 	}

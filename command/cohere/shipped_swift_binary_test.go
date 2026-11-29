@@ -256,7 +256,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 	} {
 		swiftBinaryPlatform = platform
 		for _, provenance := range []release.Provenance{{Version: "1.0.0"}, {Version: "dev"}} {
-			_, _, resolveSwiftBinaryError := resolveSwiftBinary(location, provenance)
+			_, _, resolveSwiftBinaryError := resolveSwiftBinary(testInvocation, location, provenance)
 			want := "Swift is not available on this platform (" + platform.String() +
 				"): cohere-swift ships only for macOS, so nothing in /work/Toy was checked"
 			if resolveSwiftBinaryError == nil || resolveSwiftBinaryError.Error() != want {
@@ -274,6 +274,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 	// The control: on macOS the same released cohere gets past the platform, to its sibling.
 	swiftBinaryPlatform = release.Target{GoOperatingSystem: "darwin", GoArchitecture: "arm64"}
 	if _, _, resolveSwiftBinaryError := resolveSwiftBinary(
+		testInvocation,
 		location,
 		release.Provenance{Version: "1.0.0"},
 	); resolveSwiftBinaryError == nil ||
@@ -285,6 +286,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 	test.Setenv(dispatch.SwiftBinaryOverrideVariable, swiftBinary)
 	swiftBinaryPlatform = release.Target{GoOperatingSystem: "linux", GoArchitecture: "amd64"}
 	if binaryPath, _, resolveSwiftBinaryError := resolveSwiftBinary(
+		testInvocation,
 		location,
 		release.Provenance{Version: "1.0.0"},
 	); resolveSwiftBinaryError != nil || binaryPath != swiftBinary {

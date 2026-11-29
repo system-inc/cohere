@@ -50,14 +50,14 @@ var languages = []language{
 	{flag: formatsFlagName, name: "graphql", extensions: []string{".graphql", ".gql"}},
 }
 
-// The two flags, read by main through languageChoiceOf. Here rather than beside main's other flags, since they are
-// read nowhere else.
-var (
-	languagesFlag = flag.String(languagesFlagName, "",
+// defineLanguageChoiceFlags defines the two flags on a run's flags, read by main through languageChoiceOf. Here rather
+// than beside main's other flags, since they are read nowhere else.
+func defineLanguageChoiceFlags(commandLine *flag.FlagSet) {
+	commandLine.String(languagesFlagName, "",
 		"check only these languages, a comma list of go, typescript (JavaScript and Adamic included) and swift; naming this or --formats checks exactly what the two name, and names the rest as left out")
-	formatsFlag = flag.String(formatsFlagName, "",
+	commandLine.String(formatsFlagName, "",
 		"format only these kinds of file, a comma list of json, markdown, yaml, css and graphql, wherever they live; naming this or --languages checks exactly what the two name, and names the rest as left out")
-)
+}
 
 // languageChoice is the names the two flags named together, in languages' order, nil for a run that named neither,
 // which checks everything it finds. Naming either narrows the run to exactly what the two name: `--languages go`
@@ -185,13 +185,18 @@ func sayList(names []string) string {
 // not named, as a discovered project's run does through its yield. A run that discovers chooses from what it finds
 // instead (chooseLanguages).
 //
-// A file named on its own, a path or the editor's save, is refused when its language or format is not named, since
-// it would be formatted though it was left out.
+// A file named on its own, a path among positionals or the editor's save at stdinFilePath, is refused when its language
+// or format is not named, since it would be formatted though it was left out.
+//
+// Mutates: invocation the extensions the run's format walk leaves out are decided here
 func chooseNamedRunLanguages(
+	invocation *cohereInvocation,
 	discovers bool,
 	choice languageChoice,
 	location projectLocation,
 	locateError error,
+	positionals []string,
+	stdinFilePath string,
 ) error {
 	if discovers {
 		return nil
@@ -199,8 +204,8 @@ func chooseNamedRunLanguages(
 	if refuseError := refuseUnchosenLanguage(choice, location, locateError); refuseError != nil {
 		return refuseError
 	}
-	namedRunLeftOutExtensions = choice.leftOutExtensions()
-	return refuseNamedFilesLeftOut(choice, append(slices.Clone(flag.Args()), flagValue("stdin-filepath")))
+	invocation.namedRunLeftOutExtensions = choice.leftOutExtensions()
+	return refuseNamedFilesLeftOut(choice, append(slices.Clone(positionals), stdinFilePath))
 }
 
 // refuseNamedFilesLeftOut refuses the first of namedFiles, the run's paths and the editor's save, whose language or

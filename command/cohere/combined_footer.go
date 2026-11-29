@@ -43,9 +43,9 @@ type projectSummary struct {
 // handSummaryToRoot writes summary for the root this run is one project of, and reports whether it did, so the
 // run prints no footer of its own. A run with nowhere to hand it, or that cannot write it, prints its own footer,
 // so nothing it would have said is lost; the root then names it as a project that handed back no summary.
-func handSummaryToRoot(summary runSummary) bool {
+func handSummaryToRoot(invocation *cohereInvocation, summary runSummary) bool {
 	path := os.Getenv(projectSummaryVariable)
-	if path == "" || activeOutput.Phases {
+	if path == "" || invocation.output.Phases {
 		return false
 	}
 	encoded, encodeError := json.Marshal(projectSummary{Summary: summary, ProgramBuilds: summary.ProgramBuilds})

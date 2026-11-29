@@ -40,8 +40,8 @@ var notReadPhrases = map[duplicate_functions.NotReadReason]string{
 
 // writeDuplicatesReport prints the report in the view the run asked for: as JSON lines under `--json`, and otherwise
 // as text, with every refused function and what the report cost added under `--verbose`.
-func writeDuplicatesReport(out *bufio.Writer, report duplicate_functions.Report) {
-	if activeOutput.Mode == outputJson {
+func writeDuplicatesReport(invocation *cohereInvocation, out *bufio.Writer, report duplicate_functions.Report) {
+	if invocation.output.Mode == outputJson {
 		writeDuplicatesJson(out, report)
 		streams.Show(out)
 		return
@@ -54,7 +54,7 @@ func writeDuplicatesReport(out *bufio.Writer, report duplicate_functions.Report)
 	}
 	writeDuplicateGroups(out, report)
 	writeDuplicatesCoverage(out, report)
-	if activeOutput.Mode == outputVerbose {
+	if invocation.output.Mode == outputVerbose {
 		writeDuplicatesAccount(out, report)
 	}
 	streams.Show(out)

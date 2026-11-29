@@ -100,11 +100,11 @@ var swiftVersionOutput = sync.OnceValues(func() (string, error) {
 // resolvedSwiftBinary is resolveSwiftBinary once per process tree: the child a parent resolved
 // when it published one, and otherwise resolved here and published. A child the caller named with
 // COHERE_SWIFT_BINARY is never published, so each run goes on saying it runs a binary no hash vouches for.
-func resolvedSwiftBinary(location projectLocation) (string, string, error) {
+func resolvedSwiftBinary(invocation *cohereInvocation, location projectLocation) (string, string, error) {
 	if inherited := os.Getenv(swiftBinaryPathVariable); inherited != "" && isRegularFile(inherited) {
 		return inherited, os.Getenv(swiftBinaryCommitVariable), nil
 	}
-	binaryPath, commit, resolveSwiftBinaryError := resolveSwiftBinary(location, release.Current())
+	binaryPath, commit, resolveSwiftBinaryError := resolveSwiftBinary(invocation, location, release.Current())
 	if resolveSwiftBinaryError != nil {
 		return "", "", resolveSwiftBinaryError
 	}

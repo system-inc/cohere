@@ -59,6 +59,9 @@ import (
 // while its size and nanosecond modification time do not is invisible to it.
 
 type formatRecord struct {
+	// invocation is the run this belongs to.
+	invocation *cohereInvocation
+
 	// root is the project root, whose cache table holds the record.
 	root string
 
@@ -80,8 +83,8 @@ type formatRecord struct {
 
 // loadFormatRecord reads the record from the root's cache table. It never fails: a record that cannot
 // be read is an empty one, and absent says why.
-func loadFormatRecord(root string) *formatRecord {
-	record := &formatRecord{root: root, entries: map[string]program.FormatEntry{}}
+func loadFormatRecord(invocation *cohereInvocation, root string) *formatRecord {
+	record := &formatRecord{invocation: invocation, root: root, entries: map[string]program.FormatEntry{}}
 	key, formatRecordKeyError := formatRecordKey(root)
 	if formatRecordKeyError != nil {
 		record.absent = fmt.Sprintf(
@@ -93,7 +96,7 @@ func loadFormatRecord(root string) *formatRecord {
 	record.key = key
 
 	// A table this cohere would discard, unreadable or written by another build, reads as no section.
-	section := readFormatSection(root)
+	section := readFormatSection(invocation, root)
 	switch {
 	case section == nil:
 		record.absent = "no earlier check is on record"
@@ -113,8 +116,8 @@ func loadFormatRecord(root string) *formatRecord {
 
 // formatRecordOff is a record that holds nothing and keeps nothing, for a run that reads and writes no
 // cache: every file is in scope, absent says why, and save writes nothing because there is no key.
-func formatRecordOff(reason string) *formatRecord {
-	return &formatRecord{absent: reason, entries: map[string]program.FormatEntry{}}
+func formatRecordOff(invocation *cohereInvocation, reason string) *formatRecord {
+	return &formatRecord{invocation: invocation, absent: reason, entries: map[string]program.FormatEntry{}}
 }
 
 // formatRecordKey is what the record's section must have been written under to be read: the formatter's
@@ -280,7 +283,7 @@ func (record *formatRecord) save(universe []string) error {
 	}
 	section := &program.FormatSection{Key: record.key, Entries: entries}
 	record.mutex.Unlock()
-	return writeFormatSection(record.root, section)
+	return writeFormatSection(record.invocation, record.root, section)
 }
 
 // saveChanged is save for a reader that should leave the table alone when it learned nothing: it writes
@@ -316,8 +319,12 @@ func formatRecordSum(contents []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func enumerateFormatUniverse(formatter fileFormatter, root string) (formatUniverse, error) {
-	rootEnumeration, enumerateFormatTreeError := enumerateFormatTree(formatter, root)
+func enumerateFormatUniverse(
+	invocation *cohereInvocation,
+	formatter fileFormatter,
+	root string,
+) (formatUniverse, error) {
+	rootEnumeration, enumerateFormatTreeError := enumerateFormatTree(invocation, formatter, root)
 	if enumerateFormatTreeError != nil {
 		return formatUniverse{}, enumerateFormatTreeError
 	}
@@ -333,9 +340,6 @@ type formatWalkAhead struct {
 	enumerationError error
 }
 
-// aheadFormatWalk is the walk startFormatWalkAhead began, nil once taken or when none was.
-var aheadFormatWalk *formatWalkAhead
-
 // startFormatWalkAhead begins formatter's walk of root on its own goroutine and returns at once. The fix phase
 // takes the result through enumerateFormatTree. It is the same call the fix phase would make, on the same
 // formatter and root, only earlier, so the enumeration is the one it would have made: the tree is not written
@@ -346,7 +350,14 @@ var aheadFormatWalk *formatWalkAhead
 // and the early format pass that waits on it starts that much sooner. The listings are a moment older than a
 // walk of the disk would be, which the run cache's clock already covers, since it starts before discovery
 // lists anything (see startRunCacheClock).
-func startFormatWalkAhead(formatter fileFormatter, root string, listing gitignore.Listing) {
+//
+// Mutates: invocation the walk begun here is the run's, taken by enumerateFormatTree
+func startFormatWalkAhead(
+	invocation *cohereInvocation,
+	formatter fileFormatter,
+	root string,
+	listing gitignore.Listing,
+) {
 	ahead := &formatWalkAhead{formatter: formatter, root: root, done: make(chan struct{})}
 	go func() {
 		defer close(ahead.done)
@@ -355,9 +366,9 @@ func startFormatWalkAhead(formatter fileFormatter, root string, listing gitignor
 		} else {
 			ahead.enumeration, ahead.enumerationError = formatter.Enumerate(root)
 		}
-		ahead.enumeration = withoutYieldedDirectories(ahead.enumeration)
+		ahead.enumeration = withoutYieldedDirectories(invocation, ahead.enumeration)
 	}()
-	aheadFormatWalk = ahead
+	invocation.aheadFormatWalk = ahead
 }
 
 // listedEnumerator is a child whose walk can read listings already read (native.Resolving).
@@ -367,15 +378,21 @@ type listedEnumerator interface {
 
 // enumerateFormatTree is formatter.Enumerate(root), taken from the walk begun ahead when that walk was of the same
 // formatter and root. A walk begun ahead is taken once; any other call walks the tree itself.
-func enumerateFormatTree(formatter fileFormatter, root string) (format_files.Enumeration, error) {
-	if ahead := aheadFormatWalk; ahead != nil && ahead.formatter == formatter && ahead.root == root {
-		aheadFormatWalk = nil
+//
+// Mutates: invocation the walk begun ahead is the run's, and taken here once
+func enumerateFormatTree(
+	invocation *cohereInvocation,
+	formatter fileFormatter,
+	root string,
+) (format_files.Enumeration, error) {
+	if ahead := invocation.aheadFormatWalk; ahead != nil && ahead.formatter == formatter && ahead.root == root {
+		invocation.aheadFormatWalk = nil
 		<-ahead.done
 		return ahead.enumeration, ahead.enumerationError
 	}
 	// Less what the projects below this one format, when it is one project of several. See ownership.go.
 	enumeration, enumerateError := formatter.Enumerate(root)
-	return withoutYieldedDirectories(enumeration), enumerateError
+	return withoutYieldedDirectories(invocation, enumeration), enumerateError
 }
 
 // declaredSubmodules reads the submodule paths a repository's `.gitmodules` declares. A repository with
@@ -415,13 +432,18 @@ func declaredSubmodules(directory string) (map[string]struct{}, error) {
 
 // unformattedScope is the default format scope: every file in the universe whose bytes are not on record
 // as formatted. It returns the universe's files too, so the record can drop entries outside it.
-func unformattedScope(formatter fileFormatter, record *formatRecord, root string) (formatScope, []string) {
-	universe, enumerateFormatUniverseError := enumerateFormatUniverse(formatter, root)
+func unformattedScope(
+	invocation *cohereInvocation,
+	formatter fileFormatter,
+	record *formatRecord,
+	root string,
+) (formatScope, []string) {
+	universe, enumerateFormatUniverseError := enumerateFormatUniverse(invocation, formatter, root)
 	if enumerateFormatUniverseError != nil {
 		// A failed walk withholds formatting and says why, rather than falling back to a universe that
 		// would format the wrong set. Fixing still runs. No universe means nothing is pruned, and nothing
 		// says what the walk read, so the run is not replayed.
-		declineRunCache("the format walk failed")
+		declineRunCache(invocation, "the format walk failed")
 		return formatScope{
 			index:       map[string]struct{}{},
 			Description: fmt.Sprintf("nothing (could not enumerate the tree: %v)", enumerateFormatUniverseError),
@@ -429,8 +451,8 @@ func unformattedScope(formatter fileFormatter, record *formatRecord, root string
 		}, nil
 	}
 
-	declareFormatWalk(universe.root)
-	noteFormatWalkGaps(universe.root)
+	declareFormatWalk(invocation, universe.root)
+	noteFormatWalkGaps(invocation, universe.root)
 	return unformattedScopeOf(formatter, record, universe), universe.files
 }
 
