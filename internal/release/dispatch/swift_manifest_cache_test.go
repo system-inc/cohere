@@ -56,6 +56,7 @@ let package = Package(name: "Stand", products: [.executable(name: "cohere-swift"
 		test.Helper()
 		binaryPath := filepath.Join(test.TempDir(), "cohere-swift")
 		if buildSwiftProductWithSwiftPmError := buildSwiftProductWithSwiftPm(
+			Report,
 			packageDirectory,
 			scratch,
 			binaryPath,

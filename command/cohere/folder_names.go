@@ -264,7 +264,7 @@ func printFolderFindings(invocation *cohereInvocation, out *bufio.Writer, found 
 		folder := filepath.Join(found.Root, filepath.FromSlash(finding.Directory))
 		switch invocation.output.Mode {
 		case outputJson:
-			writeJsonLine(out, folderFindingRecord{
+			writeJsonLine(invocation, out, folderFindingRecord{
 				Kind:      "finding",
 				Path:      folder,
 				Severity:  severity,
@@ -285,7 +285,7 @@ func printFolderFindings(invocation *cohereInvocation, out *bufio.Writer, found 
 		}
 	}
 	if invocation.output.Mode == outputJson {
-		writeJsonLine(out, summaryAsJson(folderSummaryOf(found)))
+		writeJsonLine(invocation, out, summaryAsJson(folderSummaryOf(found)))
 	}
 }
 

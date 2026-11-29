@@ -71,7 +71,7 @@ type duplicateCoverageJson struct {
 }
 
 // writeDuplicatesJson writes the report's lines.
-func writeDuplicatesJson(out *bufio.Writer, report duplicate_functions.Report) {
+func writeDuplicatesJson(invocation *cohereInvocation, out *bufio.Writer, report duplicate_functions.Report) {
 	for _, group := range report.Groups {
 		line := duplicateJson{Kind: "duplicate", Size: group.Size, Digest: group.Digest.String(),
 			Members: make([]duplicateMemberJson, 0, len(group.Members))}
@@ -79,7 +79,7 @@ func writeDuplicatesJson(out *bufio.Writer, report duplicate_functions.Report) {
 			line.Members = append(line.Members, duplicateMemberJson{Path: member.File, Line: member.Line,
 				Name: member.Name, Kept: member.Kept})
 		}
-		writeJsonLine(out, line)
+		writeJsonLine(invocation, out, line)
 	}
 	coverage := duplicateCoverageJson{
 		Kind:             "duplicateCoverage",
@@ -101,8 +101,12 @@ func writeDuplicatesJson(out *bufio.Writer, report duplicate_functions.Report) {
 		Cache:            report.Cache,
 	}
 	for _, refused := range report.Refused {
-		writeJsonLine(out, duplicateRefusedJson{Kind: "duplicateRefused", Path: refused.File, Line: refused.Line,
-			Name: refused.Name, Reason: string(refused.Reason), Detail: refused.Detail})
+		writeJsonLine(
+			invocation,
+			out,
+			duplicateRefusedJson{Kind: "duplicateRefused", Path: refused.File, Line: refused.Line,
+				Name: refused.Name, Reason: string(refused.Reason), Detail: refused.Detail},
+		)
 		coverage.Refused[refused.Reason]++
 	}
 	for reason, count := range report.NotRead {
@@ -115,5 +119,5 @@ func writeDuplicatesJson(out *bufio.Writer, report duplicate_functions.Report) {
 	for _, crash := range report.Crashes {
 		coverage.Crashes = append(coverage.Crashes, duplicateCrashJson{Path: crash.File, Error: crash.Error})
 	}
-	writeJsonLine(out, coverage)
+	writeJsonLine(invocation, out, coverage)
 }

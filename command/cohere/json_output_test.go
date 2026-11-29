@@ -28,11 +28,11 @@ func TestJsonLines(test *testing.T) {
 		MessageId: "useConst",
 		Message:   "Use const.",
 	}
-	writeJsonLine(stream, findingAsJson(finding))
+	writeJsonLine(testInvocation, stream, findingAsJson(finding))
 	for _, line := range changedFilesAsJson([]changedFile{
 		{Path: "b.ts", Fixed: true, Formatted: true, FixedBy: map[string]int{"prefer-const": 2, "object-shorthand": 1}},
 	}) {
-		writeJsonLine(stream, line)
+		writeJsonLine(testInvocation, stream, line)
 	}
 	flushStream(test, stream)
 	want := `{"kind":"finding","path":"/repo/a.ts","line":3,"column":7,"severity":"error","rule":"prefer-const","messageId":"useConst","message":"Use const."}
@@ -212,7 +212,7 @@ func schemaPropertyNames(properties map[string]schemaObject) []string {
 // streams, which ends the run nonzero; that report is the process's, and no test here finishes the process.
 func TestAValueThatDoesNotEncodeIsNoLine(test *testing.T) {
 	test.Parallel()
-	if line := jsonLine(map[string]float64{"seconds": math.NaN()}); line != "" {
+	if line := jsonLine(testInvocation, map[string]float64{"seconds": math.NaN()}); line != "" {
 		test.Errorf("a value JSON cannot hold printed %q", line)
 	}
 }

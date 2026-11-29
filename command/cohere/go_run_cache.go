@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -28,8 +27,13 @@ func beginGoRunCache(invocation *cohereInvocation, location projectLocation) run
 		return runCacheReplay{}
 	}
 	anchor := program.NewPathAnchor(location.Root)
-	facts := goRunCacheFacts(anchor, location.LintConfigFileName, invocation.output.Style.color, os.Environ(),
-		exec.LookPath)
+	facts := goRunCacheFacts(
+		anchor,
+		location.LintConfigFileName,
+		invocation.output.Style.color,
+		invocation.childEnvironment(),
+		exec.LookPath,
+	)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk,
 	// and cohere-go walks none of them.
 	session, replay := beginRunCacheSession(invocation, location.Root, anchor, program.CacheTableSections{}, facts...)
@@ -38,7 +42,7 @@ func beginGoRunCache(invocation *cohereInvocation, location projectLocation) run
 	}
 	session.projectRoots = []string{anchor.Root(), anchor.Resolved()}
 	// Decided before the run, from what the run is given: the record could not name what it would read.
-	if reason := goEnvironmentUnnameable(os.Environ()); reason != "" {
+	if reason := goEnvironmentUnnameable(invocation.childEnvironment()); reason != "" {
 		declineRunCache(invocation, reason)
 		session.note("the run cache does not record this run: " + reason)
 	}

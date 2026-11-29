@@ -28,7 +28,7 @@ func crashesFrom(coverage program.Coverage) []runCrash {
 // crashed (printCrashGroups), and `--verbose` names each in its coverage notes, in the same words.
 func printCrash(invocation *cohereInvocation, out *bufio.Writer, crash runCrash) {
 	if invocation.output.Mode == outputJson {
-		writeJsonLine(out, crashJson{Kind: "crash", runCrash: crash})
+		writeJsonLine(invocation, out, crashJson{Kind: "crash", runCrash: crash})
 	}
 }
 
