@@ -48,6 +48,12 @@ const macBoxLaidTreeLine = `laidTree=""`
 // which the job reads to name what a rerun reread (testReads, #d49qcjg).
 const macBoxTestWorkLine = `testWork=""`
 
+// macBoxBesideLine is macBoxScript's line saying whether the integrate job's forecast asks its test parts beside each
+// other or one after another (testsForecast, #ca09g8n): empty on a gate box, which runs them as boxBesideVariable
+// asks, and in an integrate job `on` or `off`, which the job alone replaces it with. Set in the script itself, so in an
+// integrate job no variable of its environment moves the choice, and nothing the tests' environment holds says it.
+const macBoxBesideLine = `besideAsked=""`
+
 // macBoxTemporaryBlock makes gatetemp, the tests' temporary directory: a new one each run on a gate box, under the
 // account's `TMPDIR`, and in an integrate job one path every job, made empty first: inside the kept cache when one is
 // kept, else under the script's base, which the integrate kind's fixed home holds at one path (#e94a6r4). go test's
@@ -103,9 +109,9 @@ held() {
 // checks them out, and runs sharedBoxGate against the Mac's pinned toolchain and node. It reads the mirrors through
 // macBoxMirrorReads, and removes the configuration file naming them safe before any test runs. On a gate box it keeps
 // no Go cache (macBoxIntegrateCacheLine) and is no integrate job (integrateJobLine); the integrate job runs it on
-// Shackler with its mirrors, its cache when one is kept, its own setting, and the tree it laid (macBoxLaidTreeLine),
-// which the script tests where it lies once its `HEAD` is the commit and its TypeScript the pin, fetching and checking
-// out nothing.
+// Shackler with its mirrors, its cache when one is kept, its own setting, its forecast's way for the test parts
+// (macBoxBesideLine), and the tree it laid (macBoxLaidTreeLine), which the script tests where it lies once its `HEAD`
+// is the commit and its TypeScript the pin, fetching and checking out nothing.
 const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; shift 3
 ` + macBoxMirrorLine + `
@@ -113,6 +119,7 @@ commit="$1"; pin="$2"; races="$3"; shift 3
 ` + integrateJobLine + `
 ` + macBoxLaidTreeLine + `
 ` + macBoxTestWorkLine + `
+` + macBoxBesideLine + `
 base=` + macBoxScratch + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
