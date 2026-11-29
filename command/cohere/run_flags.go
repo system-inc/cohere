@@ -1,0 +1,45 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"os"
+)
+
+// newRunFlags is a run's own flag set, so a second run in one process defines its flags afresh rather than
+// panicking on the first's (#5e6zvke), with the flags defined beside the code that reads them already on it:
+// `--duplicates` and the language choice's two. It is named for the process, as flag.CommandLine is, so its usage
+// opens with the same "Usage of" line.
+func newRunFlags() *flag.FlagSet {
+	commandLine := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	defineDuplicatesFlag(commandLine)
+	defineLanguageChoiceFlags(commandLine)
+	return commandLine
+}
+
+// parseRunFlags parses arguments into a run's flags, and reports whether the run goes on. When it does not, the set
+// has already printed what flag.CommandLine printed, the refusal and the usage on stderr, and the run ends with the
+// code flag.CommandLine exited with: 0 for `-h` or `--help`, and 2 for a flag it refused. Returned rather than exited,
+// since only main ends the process.
+func parseRunFlags(commandLine *flag.FlagSet, arguments []string) (runEnd, bool) {
+	parseError := commandLine.Parse(arguments)
+	switch {
+	case parseError == nil:
+		return runEnd{}, true
+	case errors.Is(parseError, flag.ErrHelp):
+		return runEnd{exitCode: 0}, false
+	default:
+		return runEnd{exitCode: 2}, false
+	}
+}
+
+// flagValueOf reads a run's parsed flag by name, its value as text, and the empty string for a name the run does not
+// define.
+func flagValueOf(commandLine *flag.FlagSet) func(name string) string {
+	return func(name string) string {
+		if found := commandLine.Lookup(name); found != nil {
+			return found.Value.String()
+		}
+		return ""
+	}
+}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,7 +39,12 @@ var swiftFlags = contractFlags{
 // A released cohere runs the child its package ships beside it. A development cohere resolves one the
 // way the launcher resolves cohere: from this module's `swift_language/` sources, rebuilt when they or the
 // toolchain change. See resolveSwiftBinary for the order.
-func runSwiftProject(location projectLocation, given map[string]bool, positionals []string) (runEnd, error) {
+func runSwiftProject(
+	location projectLocation,
+	given map[string]bool,
+	flagValue func(name string) string,
+	positionals []string,
+) (runEnd, error) {
 	if given["tsconfig"] {
 		return runEnd{exitCode: 1}, fmt.Errorf(
 			"--tsconfig names a TypeScript program, and %s is a Swift package (it holds a %s), so there is no tsconfig to use",
@@ -271,14 +275,6 @@ func shippedSwiftBinary(provenance release.Provenance) (string, error) {
 func committedSwiftSource(provenance release.Provenance) string {
 	if provenance.SelfCommit != "" && !provenance.SourceTreeModified {
 		return provenance.SelfCommit
-	}
-	return ""
-}
-
-// flagValue reads a parsed flag's value by name.
-func flagValue(name string) string {
-	if found := flag.Lookup(name); found != nil {
-		return found.Value.String()
 	}
 	return ""
 }

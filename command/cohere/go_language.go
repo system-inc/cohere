@@ -91,7 +91,12 @@ var goFlags = contractFlags{
 // say that nothing was checked. And not a separate binary, because one shipped beside cohere would need its
 // own resolution and packaging path, where `os.Executable()` already names a child whose provenance is
 // this cohere's own.
-func runGoProject(location projectLocation, given map[string]bool, positionals []string) (runEnd, error) {
+func runGoProject(
+	location projectLocation,
+	given map[string]bool,
+	flagValue func(name string) string,
+	positionals []string,
+) (runEnd, error) {
 	if os.Getenv(goChildVariable) != "" {
 		// Exit 2, the contract's "did not run", so the front door above reports nothing checked.
 		fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
@@ -106,7 +111,7 @@ func runGoProject(location projectLocation, given map[string]bool, positionals [
 			location.Root, goContainer(location.Root))
 	}
 	if given["stdin-filepath"] {
-		exitCode, runGoStdinError := runGoStdin(location, given, positionals, os.Stdin, os.Stdout)
+		exitCode, runGoStdinError := runGoStdin(location, given, flagValue, positionals, os.Stdin, os.Stdout)
 		return runEnd{exitCode: exitCode}, runGoStdinError
 	}
 	language := goLanguage(goContainer(location.Root))
