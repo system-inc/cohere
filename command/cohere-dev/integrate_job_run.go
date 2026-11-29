@@ -209,6 +209,9 @@ type integrateJobRun struct {
 	// record is the record the measure step made, nil when it made none, printed on the landing's lines only once the
 	// checks pass, so a job that refuses hands Loom no record.
 	record *performanceFile
+	// passedSkips is what the tests step's gate skipped, kept for the next job by keepPassedSkips only once every step
+	// has passed, nil when the tests never passed.
+	passedSkips *gateSkips
 	// cache is the integrate job's kept directory, empty when integrateJobCacheVariable is unset.
 	cache string
 	// git is the git every git the job starts runs (integrateJobGit), first on its own path and on its scripts'.
@@ -489,6 +492,7 @@ func (job *integrateJobRun) integrate() int {
 	if code != 0 {
 		return code
 	}
+	job.keepPassedSkips()
 	if job.options.Fill {
 		streams.Show(streams.Errors)
 		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
@@ -1404,11 +1408,14 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		)
 		return "", 1
 	}
-	code, where := verdictKept(job.rerunRecordDirectory(), job.merge, job.tree, gated.covered, verdict,
-		"shared uid, "+job.cacheSaid())
+	code, where := verdictLine(job.tree, gated.covered, verdict, "shared uid, "+job.cacheSaid(),
+		readGateSkips(job.rerunRecordDirectory()))
 	if code != 0 {
 		return "", code
 	}
+	// Kept for the next job only once the whole job passes (keepPassedSkips): a job whose checks then refuse never
+	// lands, so its skips are no count a later job may read a jump against.
+	job.passedSkips = &gateSkips{Skipped: len(testsNamed(verdict.skipped)), Merge: job.merge}
 	// A test that wrote into the laid tree saved its key with an input the next job's fresh tree won't have, so every
 	// package reading what it moved reruns on every landing after (#d49qcjg): the landing is refused, naming the paths.
 	if len(moved) > 0 {
@@ -1419,6 +1426,18 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	tested := testedNamed(gated.covered) + " " + where
 	job.ran = append(job.ran, tested)
 	return tested, 0
+}
+
+// keepPassedSkips leaves the tests' skip count in the record directory for the next job, called only once every step
+// has passed, so a count the next job reads a jump against is one from a job that passed whole (#fqq150p). A count
+// that can't be kept is said.
+func (job *integrateJobRun) keepPassedSkips() {
+	if job.passedSkips == nil {
+		return
+	}
+	if keepError := keepGateSkips(job.rerunRecordDirectory(), *job.passedSkips); keepError != nil {
+		job.say("tests this gate's skip count wasn't kept for the next job: %v", keepError)
+	}
 }
 
 // replayDirectory is where the replay store keeps its passes between jobs, never in the laid tree: the integrate job's
