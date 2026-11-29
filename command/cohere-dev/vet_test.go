@@ -38,17 +38,22 @@ func writeFiles(test *testing.T, directory string, files map[string]string) {
 	}
 }
 
-// The gate runs every check plain go vet runs: an unkeyed literal of another package's struct refuses the landing, and
-// the same tree passes once its fields are keyed. This runs the real go.
-// Not parallel: the vet writes the package-wide streams.
+// The gate runs every check plain go vet runs: an unkeyed literal of another package's struct refuses the landing,
+// named as go vet names it, and the same tree passes once its fields are keyed. This runs the real go.
+// Not parallel: the vet writes the package-wide streams, and the test swaps os.Stdout and os.Stderr to read them.
 func TestTheGateRefusesWhatPlainGoVetReports(test *testing.T) {
 	fixture := newRepositoryFixture(test)
 	// The real go: the stand-in's directory comes off the front of PATH.
 	environment := gateEnvironment(append(fixture.environment, "PATH="+os.Getenv("PATH"), "GOWORK=off"))
 	worktreeA := fixture.worktree("a")
 	writeFiles(test, worktreeA, unkeyedLiteral)
-	if code := goVet(worktreeA, []string{"./..."}, environment); code == 0 {
-		test.Fatal("an unkeyed literal of another package's struct passed the gate's go vet")
+	code := 0
+	said := capturedTerminal(test, func() { code = goVet(worktreeA, []string{"./..."}, environment) })
+	if code == 0 {
+		test.Fatalf("an unkeyed literal of another package's struct passed the gate's go vet:\n%s", said)
+	}
+	if !strings.Contains(said, "struct literal uses unkeyed fields") {
+		test.Errorf("the gate's go vet refused the unkeyed literal without naming it:\n%s", said)
 	}
 	writeFiles(test, worktreeA, map[string]string{"user/user.go": keyed})
 	if code := goVet(worktreeA, []string{"./..."}, environment); code != 0 {

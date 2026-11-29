@@ -10,8 +10,8 @@
 #
 # TestEveryRegisteredRuleHasItsInputsInTheTable holds the registry to this table both ways: a rule with no line here
 # fails, so a new rule is read for its inputs before it lands, and so does a line naming no registered rule. A change
-# here is a change to the inventory, made with the reading behind it, and cohere-dev's land gate isolates every rule a
-# change here widens to PerUnit or FileSyntax.
+# here is a change to the inventory, made with the reading behind it, and cohere-dev's integrate job isolates every
+# rule a change here widens to PerUnit or FileSyntax.
 #
 # Two lines read otherwise than the attachment, which the unit-isolation test found compose (check's
 # unit_isolation_test.go): scannererr and sqlrowserr judge a package-level variable by its uses in every unit, at

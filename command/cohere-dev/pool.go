@@ -369,7 +369,7 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 // beneath it runs in this share rather than taking another.
 //
 // -trimpath because without it Go keys every compile on the source's directory, so each member's worktree,
-// and each land gate's, compiled cohere from nothing: a fresh worktree's first fast tier took 211s and 1,630s
+// and each gate's, compiled cohere from nothing: a fresh worktree's first fast tier took 211s and 1,630s
 // of CPU at a commit the gate had just tested, and 52 to 63s with -trimpath, every package from the shared
 // cache (2026-11-05). The machine's go env sets it, but setting `GOFLAGS` here overrides that file, so this
 // run dropped it until it was written in (#system_cohere_tools).

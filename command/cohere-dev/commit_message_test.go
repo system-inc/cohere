@@ -118,3 +118,65 @@ func TestAMergeOfMainAtAShallowEdgeNeedsNoArea(test *testing.T) {
 		test.Errorf("the merge of main was refused: %v", subjectsError)
 	}
 }
+
+// A landing's message is its subject, then `<head>, onto main at <main>:` with the branch before the head when one is
+// named, each commit the branch brings by its short hash and subject, its merges counted on one line rather than
+// listed, the resolution when there is one, and the gate's account last, so a reader of main's line sees what each
+// landing brought and onto which main. The integrate job writes it so (integrate_job_run.go), and Loom's finisher
+// commits it.
+func TestALandingsMessageNamesItsCommitsItsMergesAndTheMainItJoins(test *testing.T) {
+	test.Parallel()
+	head, mainCommit := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	first := branchCommit{Commit: strings.Repeat("1", 40), Subject: "base: one thing (#" + fixtureTask + ")"}
+	second := branchCommit{Commit: strings.Repeat("3", 40), Subject: "base: another thing (#" + fixtureTask + ")"}
+	merge := func(commit string) branchCommit {
+		return branchCommit{Commit: strings.Repeat(commit, 40), Subject: "Merge main", Merge: true}
+	}
+	for _, landing := range []struct {
+		name       string
+		branch     string
+		commits    []branchCommit
+		resolution string
+		want       string
+	}{
+		{
+			name:    "a branch named, two commits and two merges",
+			branch:  "work",
+			commits: []branchCommit{first, merge("2"), second, merge("4")},
+			want: "Land #" + fixtureTask + ": two things\n\n" +
+				"work at aaaaaaaa, onto main at bbbbbbbb:\n\n" +
+				"- 11111111 base: one thing (#" + fixtureTask + ")\n" +
+				"- 33333333 base: another thing (#" + fixtureTask + ")\n" +
+				"- and 2 merges of the branch's own\n" +
+				"\ngo test of the module\n",
+		},
+		{
+			name:       "no branch named, one merge and a resolution",
+			commits:    []branchCommit{merge("2"), first},
+			resolution: "The conflict in a.txt kept main's line.",
+			want: "Land #" + fixtureTask + ": two things\n\n" +
+				"aaaaaaaa, onto main at bbbbbbbb:\n\n" +
+				"- 11111111 base: one thing (#" + fixtureTask + ")\n" +
+				"- and 1 merge of the branch's own\n" +
+				"\nThe conflict in a.txt kept main's line.\n" +
+				"\ngo test of the module\n",
+		},
+		{
+			name:    "no merges",
+			commits: []branchCommit{first},
+			want: "Land #" + fixtureTask + ": two things\n\n" +
+				"aaaaaaaa, onto main at bbbbbbbb:\n\n" +
+				"- 11111111 base: one thing (#" + fixtureTask + ")\n" +
+				"\ngo test of the module\n",
+		},
+	} {
+		test.Run(landing.name, func(test *testing.T) {
+			test.Parallel()
+			message := landingMessage("Land #"+fixtureTask+": two things", landing.branch, head, mainCommit,
+				landing.commits, "go test of the module", landing.resolution)
+			if message != landing.want {
+				test.Errorf("the landing's message reads:\n%s\nwant:\n%s", message, landing.want)
+			}
+		})
+	}
+}

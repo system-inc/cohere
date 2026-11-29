@@ -10,8 +10,62 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
+
+// capturedTerminal runs say with os.Stdout and os.Stderr both writing to one file of the test's own, as a terminal
+// shows a check's child and the package's streams together, and returns what was written there. Never from a parallel
+// test: os.Stdout, os.Stderr and the streams that follow them are the process's.
+func capturedTerminal(test *testing.T, say func()) string {
+	test.Helper()
+	terminal, createError := os.Create(filepath.Join(test.TempDir(), "terminal"))
+	if createError != nil {
+		test.Fatal(createError)
+	}
+	// What the streams already hold is the real terminal's, so it goes there before they follow the file.
+	streams.Show(streams.Output)
+	streams.Show(streams.Errors)
+	keptOutput, keptErrors := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = terminal, terminal
+	func() {
+		defer func() {
+			streams.Show(streams.Output)
+			streams.Show(streams.Errors)
+			os.Stdout, os.Stderr = keptOutput, keptErrors
+		}()
+		say()
+	}()
+	if closeError := terminal.Close(); closeError != nil {
+		test.Fatal(closeError)
+	}
+	written, readError := os.ReadFile(terminal.Name())
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	return string(written)
+}
+
+// The landing's body names what the integrate job tested by module, as its report does: a lone module as the module,
+// and a go.work's modules by count and directory, never the package patterns, which in cohere run to about 900
+// characters of shim paths. A module inside a submodule is no module tested, so it is not named.
+func TestTheLandingNamesTheModulesItTested(test *testing.T) {
+	test.Parallel()
+	if named := testedNamed(project.Workspace{Modules: []project.Module{{Directory: "."}}}); named !=
+		"go test of the module" {
+		test.Errorf("a lone module is named %q, want %q", named, "go test of the module")
+	}
+	workspace := project.Workspace{
+		FromWorkspace: true,
+		Modules:       []project.Module{{Directory: "."}, {Directory: "inner"}, {Directory: "shims/typescript"}},
+		InSubmodule:   []string{"library/mod"},
+	}
+	if named, want := testedNamed(workspace), "go test of 3 modules from go.work (., inner, shims/typescript)"; named !=
+		want {
+		test.Errorf("a go.work's modules are named %q, want %q", named, want)
+	}
+}
 
 // The gate runs the same for every landing, whatever the caller's shell sets: `GOFLAGS` carries only the pool's -p,
 // -buildvcs=false and -trimpath, and every other variable is kept. A caller's -tags or the like once changed what a
@@ -82,9 +136,9 @@ func TestTheGateBuildsGoInATreeWhoseSubmoduleIsASymlink(test *testing.T) {
 
 // The gate checks the docs data, so a change that leaves an example stale is refused where it's made, not at the next
 // release (#h31rcf0). The fixture's generator stands in for cohere's: -check fails while documentation/data/example.txt
-// is stale, and passes once it is fresh. A tree with no generator has no docs data, and checks nothing. This runs the
-// real go.
-// Not parallel: the check writes the package-wide streams.
+// is stale, and passes once it is fresh. The refusal names the recapture command, and the generator's words the stale
+// example. A tree with no generator has no docs data, and checks nothing. This runs the real go.
+// Not parallel: the check writes the package-wide streams, and the test swaps os.Stdout and os.Stderr to read them.
 func TestTheGateRefusesStaleDocsData(test *testing.T) {
 	fixture := newRepositoryFixture(test)
 	worktreeA := fixture.worktree("a")
@@ -103,8 +157,17 @@ func TestTheGateRefusesStaleDocsData(test *testing.T) {
 			"\t\tfmt.Println(\"stale: documentation/data/example.txt\")\n\t\tos.Exit(1)\n\t}\n}\n",
 		"documentation/data/example.txt": "stale\n",
 	})
-	if code, checked := checkDocsData(worktreeA, environment); code == 0 || !checked {
-		test.Errorf("a stale example was not refused, exit %d, checked %t", code, checked)
+	code, checked := 0, false
+	said := capturedTerminal(test, func() { code, checked = checkDocsData(worktreeA, environment) })
+	if code == 0 || !checked {
+		test.Errorf("a stale example was not refused, exit %d, checked %t:\n%s", code, checked, said)
+	}
+	// The refusal says why and how to fix it, and the generator's own words name the stale example.
+	for _, want := range []string{"the docs data is stale, so nothing landed", docsDataRecapture,
+		"stale: documentation/data/example.txt"} {
+		if !strings.Contains(said, want) {
+			test.Errorf("the refusal lacks %q:\n%s", want, said)
+		}
 	}
 	writeFiles(test, worktreeA, map[string]string{"documentation/data/example.txt": "fresh\n"})
 	if code, checked := checkDocsData(worktreeA, environment); code != 0 || !checked {

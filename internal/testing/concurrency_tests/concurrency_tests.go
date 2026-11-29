@@ -1,8 +1,8 @@
 // Package concurrency_tests says which of cohere's tests run code at once, by the words the house gives them: the
-// tests the land gate runs again under -race (command/cohere-dev's race_gated.go). It reads the source alone. The guard
-// that every such test's package is on the -race list walks the whole module with it from internal/testing/guard,
-// whose tests read the whole tree by design, and command/cohere-dev's tests read single packages with it, so neither
-// package reruns for a change it doesn't read (#0zdyk51).
+// tests the integrate job runs again under -race (command/cohere-dev's race_gated.go). It reads the source alone. The
+// guard that every such test's package is on the -race list walks the whole module with it from
+// internal/testing/guard, whose tests read the whole tree by design, and command/cohere-dev's tests read single
+// packages with it, so neither package reruns for a change it doesn't read (#0zdyk51).
 package concurrency_tests
 
 import (
