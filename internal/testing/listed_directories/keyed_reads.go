@@ -13,7 +13,9 @@ import (
 // stat, the path's stat and lstat, and for each open, its stat and, for a directory, every entry's name and stat. It
 // mirrors cmd/go's computeTestInputsID, which hashes the same of what lies in the tested package's module root, and
 // keys what lies in root, so a test can read what a temporary module would key. Outside it, a read such as the
-// /dev/null each child process opens, whose time moves on every write, is nothing cmd/go keys.
+// /dev/null each child process opens, whose time moves on every write, is nothing cmd/go keys. Read again after a
+// change, one run's log gives the key that run's cached result is looked up under, since cmd/go reads the reads the
+// run logged against the tree as it stands: a change moves it only when it moves something that run read.
 func KeyedReads(log string, root string) string {
 	var keyed strings.Builder
 	// cmd/go starts a relative path from the package's directory, which is where the test binary runs.
