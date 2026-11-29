@@ -1,0 +1,3605 @@
+{
+  "tailwindVersion": "4.3.3",
+  "parseExportName": "Te",
+  "parseResolvedByIdentity": true,
+  "stylesheetCount": 4,
+  "themeEntryCount": 69,
+  "utilityBlockCount": 14,
+  "customVariantCount": 2,
+  "cases": [
+    {
+      "name": "empty",
+      "source": "synthetic",
+      "input": "",
+      "nodes": []
+    },
+    {
+      "name": "whitespace only",
+      "source": "synthetic",
+      "input": "   \n\t\n  ",
+      "nodes": []
+    },
+    {
+      "name": "simple rule",
+      "source": "synthetic",
+      "input": ".a { color: red; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no trailing semicolon",
+      "source": "synthetic",
+      "input": ".a { color: red }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "multiple declarations",
+      "source": "synthetic",
+      "input": ".a { color: red; background: blue; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "background",
+              "value": "blue",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nested rule",
+      "source": "synthetic",
+      "input": ".a { .b { color: red; } }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".b",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "red",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "deeply nested",
+      "source": "synthetic",
+      "input": ".a { .b { .c { .d { color: red; } } } }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".b",
+              "nodes": [
+                {
+                  "kind": "rule",
+                  "selector": ".c",
+                  "nodes": [
+                    {
+                      "kind": "rule",
+                      "selector": ".d",
+                      "nodes": [
+                        {
+                          "kind": "declaration",
+                          "property": "color",
+                          "value": "red",
+                          "valuePresent": true,
+                          "important": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "at-rule with body",
+      "source": "synthetic",
+      "input": "@media (width >= 40rem) { .a { color: red; } }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@media",
+          "params": "(width >= 40rem)",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".a",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "red",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "body-less at-rule",
+      "source": "synthetic",
+      "input": "@charset \"UTF-8\";",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@charset",
+          "params": "\"UTF-8\"",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "import at-rule",
+      "source": "synthetic",
+      "input": "@import \"tailwindcss\";",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@import",
+          "params": "\"tailwindcss\"",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "import with source",
+      "source": "synthetic",
+      "input": "@import \"tailwindcss\" source(none);",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@import",
+          "params": "\"tailwindcss\" source(none)",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "at-rule no semicolon at eof",
+      "source": "synthetic",
+      "input": "@tailwind utilities",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@tailwind",
+          "params": "utilities",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "at-rule closing a block",
+      "source": "synthetic",
+      "input": "@layer foo { @tailwind utilities }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@layer",
+          "params": "foo",
+          "nodes": [
+            {
+              "kind": "at-rule",
+              "name": "@tailwind",
+              "params": "utilities",
+              "nodes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "at-rule shorter than @page",
+      "source": "synthetic",
+      "input": "@x { color: red; }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@x",
+          "params": "",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "short at-rule with params",
+      "source": "synthetic",
+      "input": "@x y;",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@x y",
+          "params": "",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "short at-rule with params and body",
+      "source": "synthetic",
+      "input": "@x y { color: red; }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@x y",
+          "params": "",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "short at-rule with paren params",
+      "source": "synthetic",
+      "input": "@md (a) { .b { c: d; } }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@md (a)",
+          "params": "",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".b",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "c",
+                  "value": "d",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "page at-rule splits normally",
+      "source": "synthetic",
+      "input": "@page x;",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@page",
+          "params": "x",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "at-rule params with paren",
+      "source": "synthetic",
+      "input": "@media(width>=40rem){.a{color:red}}",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@media",
+          "params": "(width>=40rem)",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".a",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "red",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "at-rule tab separated",
+      "source": "synthetic",
+      "input": "@media\t(width >= 40rem) { .a { color: red } }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@media",
+          "params": "(width >= 40rem)",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".a",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "red",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "comment dropped",
+      "source": "synthetic",
+      "input": "/* hello */ .a { color: red; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "license comment hoisted",
+      "source": "synthetic",
+      "input": "/*! license */ .a { color: red; }",
+      "nodes": [
+        {
+          "kind": "comment",
+          "value": "! license "
+        },
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "license comment after rule",
+      "source": "synthetic",
+      "input": ".a { color: red; } /*! license */",
+      "nodes": [
+        {
+          "kind": "comment",
+          "value": "! license "
+        },
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two license comments",
+      "source": "synthetic",
+      "input": "/*! one */ /*! two */ .a { color: red; }",
+      "nodes": [
+        {
+          "kind": "comment",
+          "value": "! one "
+        },
+        {
+          "kind": "comment",
+          "value": "! two "
+        },
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "comment inside declaration",
+      "source": "synthetic",
+      "input": ".a { color: /* mid */ red; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "comment with escaped star",
+      "source": "synthetic",
+      "input": "/* a \\* b */ .a { color: red; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unterminated comment",
+      "source": "synthetic",
+      "input": ".a { color: red; } /* never closes",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "single quoted",
+      "source": "synthetic",
+      "input": ".a { content: 'x'; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "content",
+              "value": "'x'",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "double quoted",
+      "source": "synthetic",
+      "input": ".a { content: \"x\"; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "content",
+              "value": "\"x\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "quote inside quote",
+      "source": "synthetic",
+      "input": ".a { content: \"a 'b' c\"; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "content",
+              "value": "\"a 'b' c\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "semicolon inside string",
+      "source": "synthetic",
+      "input": ".a { content: \"a;b\"; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "content",
+              "value": "\"a;b\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "brace inside string",
+      "source": "synthetic",
+      "input": ".a { content: \"a}b\"; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "content",
+              "value": "\"a}b\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colon inside string",
+      "source": "synthetic",
+      "input": ".a { content: \"a:b\"; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "content",
+              "value": "\"a:b\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "escaped quote in string",
+      "source": "synthetic",
+      "input": ".a { content: \"a\\\"b\"; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "content",
+              "value": "\"a\\\"b\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "escaped colon selector",
+      "source": "synthetic",
+      "input": ".hover\\:foo:hover { color: red; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".hover\\:foo:hover",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "escaped bracket selector",
+      "source": "synthetic",
+      "input": ".w-\\[10px\\] { width: 10px; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".w-\\[10px\\]",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "width",
+              "value": "10px",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "escaped slash selector",
+      "source": "synthetic",
+      "input": ".w-1\\/2 { width: 50%; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".w-1\\/2",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "width",
+              "value": "50%",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "newlines collapse",
+      "source": "synthetic",
+      "input": ".a {\n\n\n  color:\n\n red;\n}",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tabs collapse",
+      "source": "synthetic",
+      "input": ".a {\t\t\tcolor:\t\tred;\t}",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "crlf line endings",
+      "source": "synthetic",
+      "input": ".a {\r\n  color: red;\r\n}",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "crlf inside value",
+      "source": "synthetic",
+      "input": ".a {\r\n  grid-template:\r\n    \"a\"\r\n    \"b\";\r\n}",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "grid-template",
+              "value": "\"a\" \"b\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "multiline selector",
+      "source": "synthetic",
+      "input": ".a,\n.b,\n.c { color: red; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a, .b, .c",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "semicolon in parens",
+      "source": "synthetic",
+      "input": ".a { background: url(a;b.png); }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "background",
+              "value": "url(a;b.png)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "brace in parens",
+      "source": "synthetic",
+      "input": ".a { background: url(a{b}.png); }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "background",
+              "value": "url(a{b}.png)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nested parens",
+      "source": "synthetic",
+      "input": ".a { width: calc((1px + 2px) * 3); }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "width",
+              "value": "calc((1px + 2px) * 3)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "supports at-rule",
+      "source": "synthetic",
+      "input": "@supports (display: grid) { .a { color: red; } }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@supports",
+          "params": "(display: grid)",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".a",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "red",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "paren in at-rule params",
+      "source": "synthetic",
+      "input": "@custom-variant dark (&:where(.dark, .dark *));",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@custom-variant",
+          "params": "dark (&:where(.dark, .dark *))",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "custom variant with has",
+      "source": "synthetic",
+      "input": "@custom-variant dark (&:where(.d, .d *):not(:where(.l:not(:has(.d)), .l:not(:has(.d)) *)));",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@custom-variant",
+          "params": "dark (&:where(.d, .d *):not(:where(.l:not(:has(.d)), .l:not(:has(.d)) *)))",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "important",
+      "source": "synthetic",
+      "input": ".a { color: red !important; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "important no space",
+      "source": "synthetic",
+      "input": ".a { color: red!important; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "important in custom property",
+      "source": "synthetic",
+      "input": ".a { --x: red !important; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--x",
+              "value": "red",
+              "valuePresent": true,
+              "important": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property simple",
+      "source": "synthetic",
+      "input": ":root { --a: b; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "b",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property empty value",
+      "source": "synthetic",
+      "input": ":root { --a:; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property no semicolon",
+      "source": "synthetic",
+      "input": ":root { --a: b }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "b",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property multiline",
+      "source": "synthetic",
+      "input": ":root {\n  --a: b,\n    c,\n    d;\n}",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "b,\n    c,\n    d",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property keeps indentation",
+      "source": "synthetic",
+      "input": ":root {\n  --font-sans:\n        var(--f), -apple-system, \"Segoe UI\",\n        sans-serif;\n}",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--font-sans",
+              "value": "var(--f), -apple-system, \"Segoe UI\",\n        sans-serif",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with semicolon in parens",
+      "source": "synthetic",
+      "input": ":root { --a: url(x;y); }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "url(x;y)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with braces",
+      "source": "synthetic",
+      "input": ":root { --a: { b: c }; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "{ b: c }",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with brackets",
+      "source": "synthetic",
+      "input": ":root { --a: [b;c]; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "[b;c]",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with nested brackets",
+      "source": "synthetic",
+      "input": ":root { --a: ([{;}]); }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "([{;}])",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with string",
+      "source": "synthetic",
+      "input": ":root { --a: \"b;c\"; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "\"b;c\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with string brace",
+      "source": "synthetic",
+      "input": ":root { --a: \"b}c\"; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "\"b}c\"",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with comment",
+      "source": "synthetic",
+      "input": ":root { --a: /* ; */ b; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "/* ; */ b",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with colon in value",
+      "source": "synthetic",
+      "input": ":root { --a: url(http://x/y); }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "url(http://x/y)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property with var fallback colon",
+      "source": "synthetic",
+      "input": ":root { --a: var(--b, url(http://x)); }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "var(--b, url(http://x))",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property at top level",
+      "source": "synthetic",
+      "input": "--a: b;",
+      "nodes": [
+        {
+          "kind": "declaration",
+          "property": "--a",
+          "value": "b",
+          "valuePresent": true,
+          "important": false
+        }
+      ]
+    },
+    {
+      "name": "custom property ends at brace",
+      "source": "synthetic",
+      "input": ".a { --x: y }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--x",
+              "value": "y",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two custom properties",
+      "source": "synthetic",
+      "input": ":root { --a: b; --c: d; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "b",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--c",
+              "value": "d",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property then declaration",
+      "source": "synthetic",
+      "input": ":root { --a: b; color: red; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ":root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--a",
+              "value": "b",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom property tw namespace",
+      "source": "synthetic",
+      "input": "@theme { --color-a: #fff; --spacing: 0.25rem; }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@theme",
+          "params": "",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--color-a",
+              "value": "#fff",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--spacing",
+              "value": "0.25rem",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "theme block",
+      "source": "synthetic",
+      "input": "@theme { --color-red-500: oklch(0.637 0.237 25.331); }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@theme",
+          "params": "",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--color-red-500",
+              "value": "oklch(0.637 0.237 25.331)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "theme inline",
+      "source": "synthetic",
+      "input": "@theme inline { --animate-x: x 1s; }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@theme",
+          "params": "inline",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--animate-x",
+              "value": "x 1s",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "theme with keyframes",
+      "source": "synthetic",
+      "input": "@theme { --animate-spin: spin 1s linear infinite; @keyframes spin { to { transform: rotate(360deg); } } }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@theme",
+          "params": "",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--animate-spin",
+              "value": "spin 1s linear infinite",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "at-rule",
+              "name": "@keyframes",
+              "params": "spin",
+              "nodes": [
+                {
+                  "kind": "rule",
+                  "selector": "to",
+                  "nodes": [
+                    {
+                      "kind": "declaration",
+                      "property": "transform",
+                      "value": "rotate(360deg)",
+                      "valuePresent": true,
+                      "important": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "utility static",
+      "source": "synthetic",
+      "input": "@utility scrollbar-hide { scrollbar-width: none; }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "scrollbar-hide",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "scrollbar-width",
+              "value": "none",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "utility functional",
+      "source": "synthetic",
+      "input": "@utility border--* { border-color: --value(--color- *); }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "border--*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "border-color",
+              "value": "--value(--color- *)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "utility negative",
+      "source": "synthetic",
+      "input": "@utility -zoom-in-* { --tw-enter-scale: calc(--value([integer]) * 1%); }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "-zoom-in-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--tw-enter-scale",
+              "value": "calc(--value([integer]) * 1%)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "utility with nested selector",
+      "source": "synthetic",
+      "input": "@utility prose { p { margin: 1em 0; } }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "prose",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": "p",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "margin",
+                  "value": "1em 0",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "variant at-rule",
+      "source": "synthetic",
+      "input": "@variant dark { color: white; }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@variant",
+          "params": "dark",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "white",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "apply directive",
+      "source": "synthetic",
+      "input": ".a { @apply flex items-center; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "at-rule",
+              "name": "@apply",
+              "params": "flex items-center",
+              "nodes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "layer block",
+      "source": "synthetic",
+      "input": "@layer base { strong { font-weight: 500; } }",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@layer",
+          "params": "base",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": "strong",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "font-weight",
+                  "value": "500",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "config at-rule",
+      "source": "synthetic",
+      "input": "@config '../TailwindConfiguration.ts';",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@config",
+          "params": "'../TailwindConfiguration.ts'",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "source at-rule",
+      "source": "synthetic",
+      "input": "@source '../app/';",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@source",
+          "params": "'../app/'",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "byte order mark",
+      "source": "synthetic",
+      "input": "﻿.a { color: red; }",
+      "nodes": [
+        {
+          "kind": "rule",
+          "selector": ".a",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "red",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cssparser_corpus/app.css",
+      "source": "stylesheet",
+      "input": "/* Fernwood Field Notes: application stylesheet\n *\n * The entry point every layout imports. It wires Tailwind, names the content sources, and pulls in\n * the token, utility and motion sheets in the order the cascade needs them:\n *\n *   app.css -> tokens.css -> utilities.css -> motion.css\n *\n * Keep @import statements above any rule; a browser ignores an @import that follows one.\n */\n\n/* Tailwind's configuration file, still read for the plugin list */\n@config '../../fernwood.config.ts';\n\n/* Tailwind itself, with automatic source detection turned off */\n@import 'tailwindcss' source(none);\n\n/* Where class names are scanned from */\n@source '../../app/';\n@source '../../components/';\n@source not '../../components/legacy/';\n\n/* The dark variant honours a light island nested inside a dark page, and a dark island inside that */\n@custom-variant dark (&:where(.mode-dusk, .mode-dusk *):not(:where(.mode-day:not(:has(.mode-dusk)), .mode-day:not(:has(.mode-dusk)) *)));\n\n/* A variant for the print preview pane, written as a block so it can carry a media query */\n@custom-variant preview {\n    &:where([data-preview='true'] *) {\n        @slot;\n    }\n    @media print {\n        @slot;\n    }\n}\n\n@import './tokens.css';\n@import './utilities.css' layer(utilities);\n@import \"./motion.css\";\n@import url('./print.css') print;\n@import url(\"./reader.css\") screen and (width >= 48rem);\n\n@layer base {\n    html {\n        font-family: Söhne, var(--font-sans);\n        -webkit-font-smoothing: antialiased;\n        text-rendering: optimizeLegibility;\n    }\n\n    /* The browser default outline is replaced, never removed */\n    :focus-visible {\n        outline: 2px solid var(--color-moss-500) !important;\n        outline-offset: 2px!important;\n    }\n\n    body {\n        background-color: var(--color-paper-50);\n        color: var(--color-ink-900);\n        /* Long notes wrap rather than scroll sideways */\n        overflow-wrap: anywhere;\n    }\n\n    ::selection {\n        background-color: color-mix(in oklab, var(--color-moss-300) 60%, transparent);\n    }\n\n    blockquote::before {\n        content: '\\201C';\n    }\n    blockquote::after {\n        content: \"\\201D\";\n    }\n\n    .breadcrumb > li + li::before {\n        content: '→';\n        padding-inline: 0.5ch;\n    }\n\n    .empty-state::after {\n        content: \"Nothing here yet; add a note to get started.\";\n    }\n\n    a[href^='http']:not([href*='fernwood.example']) {\n        text-decoration-style: dotted;\n    }\n\n    hr {\n        border: none;\n        border-block-start: 1px solid var(--color-paper-200);;\n    }\n}\n\n@layer components {\n    .note-card {\n        @apply rounded-lg border border-paper-200 bg-paper-50 p-4;\n        box-shadow:\n            0 1px 2px rgb(0 0 0 / 0.06), /* contact shadow */\n            0 8px 24px rgb(0 0 0 / 0.08);\n    }\n\n    .note-card:hover {\n        @apply border-moss-300 !important;\n    }\n\n    /* Escaped class names as the scanner writes them */\n    .before\\:content-\\[\\'\\;\\'\\]::before {\n        content: ';';\n    }\n    .w-\\[calc\\(100\\%-2rem\\)\\] {\n        width: calc(100% - 2rem);\n    }\n    .hover\\:tint-moss-500:hover {\n        color: var(--color-moss-500);\n    }\n\n    .legacy-toolbar {\n        color : var(--color-ink-700);\n        background : url(data:image/svg+xml;base64,PHN2Zy8+) no-repeat;\n    }\n}\n\n@supports not (backdrop-filter: blur(1px)) {\n    .glass-panel {\n        background-color: var(--color-paper-100);\n    }\n}\n\n/* Print preview and the reader share one page reset */\n.print-root, /* the preview pane */\n.reader-root {\n    margin: 0;\n}\n\n@media /* wide screens */ (width >= 64rem) {\n    .sidebar { inline-size: 18rem; }\n    .reader { max-inline-size: 72ch }\n}\n\n@media\tprint {\n    .no-print {\n        display: none;\n    }\n}\n",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@config",
+          "params": "'../../fernwood.config.ts'",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@import",
+          "params": "'tailwindcss' source(none)",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@source",
+          "params": "'../../app/'",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@source",
+          "params": "'../../components/'",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@source",
+          "params": "not '../../components/legacy/'",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@custom-variant",
+          "params": "dark (&:where(.mode-dusk, .mode-dusk *):not(:where(.mode-day:not(:has(.mode-dusk)), .mode-day:not(:has(.mode-dusk)) *)))",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@custom-variant",
+          "params": "preview",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": "&:where([data-preview='true'] *)",
+              "nodes": [
+                {
+                  "kind": "at-rule",
+                  "name": "@slot",
+                  "params": "",
+                  "nodes": []
+                }
+              ]
+            },
+            {
+              "kind": "at-rule",
+              "name": "@media",
+              "params": "print",
+              "nodes": [
+                {
+                  "kind": "at-rule",
+                  "name": "@slot",
+                  "params": "",
+                  "nodes": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@import",
+          "params": "'./tokens.css'",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@import",
+          "params": "'./utilities.css' layer(utilities)",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@import",
+          "params": "\"./motion.css\"",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@import",
+          "params": "url('./print.css') print",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@import",
+          "params": "url(\"./reader.css\") screen and (width >= 48rem)",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@layer",
+          "params": "base",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": "html",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "font-family",
+                  "value": "Söhne, var(--font-sans)",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "-webkit-font-smoothing",
+                  "value": "antialiased",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "text-rendering",
+                  "value": "optimizeLegibility",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ":focus-visible",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "outline",
+                  "value": "2px solid var(--color-moss-500)",
+                  "valuePresent": true,
+                  "important": true
+                },
+                {
+                  "kind": "declaration",
+                  "property": "outline-offset",
+                  "value": "2px",
+                  "valuePresent": true,
+                  "important": true
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "body",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "background-color",
+                  "value": "var(--color-paper-50)",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "var(--color-ink-900)",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "overflow-wrap",
+                  "value": "anywhere",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "::selection",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "background-color",
+                  "value": "color-mix(in oklab, var(--color-moss-300) 60%, transparent)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "blockquote::before",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "content",
+                  "value": "'\\201C'",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "blockquote::after",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "content",
+                  "value": "\"\\201D\"",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ".breadcrumb > li + li::before",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "content",
+                  "value": "'→'",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "padding-inline",
+                  "value": "0.5ch",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ".empty-state::after",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "content",
+                  "value": "\"Nothing here yet; add a note to get started.\"",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "a[href^='http']:not([href*='fernwood.example'])",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "text-decoration-style",
+                  "value": "dotted",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "hr",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "border",
+                  "value": "none",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "border-block-start",
+                  "value": "1px solid var(--color-paper-200)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@layer",
+          "params": "components",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".note-card",
+              "nodes": [
+                {
+                  "kind": "at-rule",
+                  "name": "@apply",
+                  "params": "rounded-lg border border-paper-200 bg-paper-50 p-4",
+                  "nodes": []
+                },
+                {
+                  "kind": "declaration",
+                  "property": "box-shadow",
+                  "value": "0 1px 2px rgb(0 0 0 / 0.06),  0 8px 24px rgb(0 0 0 / 0.08)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ".note-card:hover",
+              "nodes": [
+                {
+                  "kind": "at-rule",
+                  "name": "@apply",
+                  "params": "border-moss-300 !important",
+                  "nodes": []
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ".before\\:content-\\[\\'\\;\\'\\]::before",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "content",
+                  "value": "';'",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ".w-\\[calc\\(100\\%-2rem\\)\\]",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "width",
+                  "value": "calc(100% - 2rem)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ".hover\\:tint-moss-500:hover",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "var(--color-moss-500)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ".legacy-toolbar",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "var(--color-ink-700)",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "background",
+                  "value": "url(data:image/svg+xml;base64,PHN2Zy8+) no-repeat",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@supports",
+          "params": "not (backdrop-filter: blur(1px))",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".glass-panel",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "background-color",
+                  "value": "var(--color-paper-100)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "rule",
+          "selector": ".print-root, .reader-root",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "margin",
+              "value": "0",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@media",
+          "params": "(width >= 64rem)",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".sidebar",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "inline-size",
+                  "value": "18rem",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": ".reader",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "max-inline-size",
+                  "value": "72ch",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@media",
+          "params": "print",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ".no-print",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "display",
+                  "value": "none",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cssparser_corpus/tokens.css",
+      "source": "stylesheet",
+      "input": "/* Fernwood design tokens\n *\n * Everything in a @theme block becomes a Tailwind utility as well as a CSS variable:\n *\n *   --color-moss-500   -> bg-moss-500, text-moss-500, border-moss-500\n *   --font-display     -> font-display\n *   --radius-pill      -> rounded-pill\n *\n * Variables that should not generate utilities live on :root below the theme instead.\n * Don't add a token here \"just in case\"; every entry ships a utility to every page.\n */\n@theme {\n    /* Start from an empty palette so only Fernwood's colors exist */\n    --color-*: initial;\n\n    /* Spacing: one step is a quarter of the base line */\n    --spacing: 0.25rem;\n\n    /* Fonts\n     * Söhne is licensed for the web app only; the fallbacks are what the marketing site gets.\n     *   --font-sans: Söhne, ui-sans-serif, system-ui, sans-serif;\n     * The stack below keeps its line breaks because a custom property's value is kept verbatim.\n     */\n    --font-sans:\n        'Söhne', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,\n        'Helvetica Neue', Arial, sans-serif;\n    --font-display: 'Fraunces', 'Iowan Old Style',\n        'Palatino Linotype', serif;\n    --font-mono:\n        'Berkeley Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,\n        monospace;\n    --font-display--font-variation-settings: 'opsz' 72, 'SOFT' 50;\n\n    /* Radii */\n    --radius-sm: 0.25rem;\n    --radius-md: 0.5rem;\n    --radius-lg: 0.875rem;\n    --radius-pill: 9999px;\n\n    /* Moss */\n    --color-moss-50: oklch(0.98 0.056 145); /* step 50 */\n    --color-moss-100: oklch(0.95 0.058 145); /* step 100 */\n    --color-moss-200: oklch(0.9 0.063 145); /* step 200 */\n    --color-moss-300: oklch(0.83 0.069 145); /* step 300 */\n    --color-moss-400: oklch(0.74 0.077 145); /* step 400 */\n    --color-moss-500: oklch(0.64 0.086 145); /* step 500 */\n    --color-moss-600: oklch(0.55 0.086 145); /* step 600 */\n    --color-moss-700: oklch(0.47 0.078 145); /* step 700 */\n    --color-moss-800: oklch(0.39 0.071 145); /* step 800 */\n    --color-moss-900: oklch(0.31 0.064 145); /* step 900 */\n    --color-moss-950: oklch(0.24 0.058 145); /* step 950 */\n\n    /* Paper */\n    --color-paper-50: oklch(0.995 0.006 85); /* step 50 */\n    --color-paper-100: oklch(0.985 0.006 85); /* step 100 */\n    --color-paper-200: oklch(0.96 0.006 85); /* step 200 */\n    --color-paper-300: oklch(0.93 0.007 85); /* step 300 */\n    --color-paper-400: oklch(0.88 0.007 85); /* step 400 */\n    --color-paper-500: oklch(0.8 0.008 85); /* step 500 */\n    --color-paper-600: oklch(0.7 0.009 85); /* step 600 */\n    --color-paper-700: oklch(0.6 0.01 85); /* step 700 */\n    --color-paper-800: oklch(0.5 0.009 85); /* step 800 */\n    --color-paper-900: oklch(0.4 0.008 85); /* step 900 */\n    --color-paper-950: oklch(0.3 0.007 85); /* step 950 */\n\n    /* Ink */\n    --color-ink-50: oklch(0.97 0.013 260); /* step 50 */\n    --color-ink-100: oklch(0.92 0.014 260); /* step 100 */\n    --color-ink-200: oklch(0.85 0.015 260); /* step 200 */\n    --color-ink-300: oklch(0.76 0.017 260); /* step 300 */\n    --color-ink-400: oklch(0.66 0.019 260); /* step 400 */\n    --color-ink-500: oklch(0.56 0.019 260); /* step 500 */\n    --color-ink-600: oklch(0.46 0.017 260); /* step 600 */\n    --color-ink-700: oklch(0.38 0.016 260); /* step 700 */\n    --color-ink-800: oklch(0.3 0.014 260); /* step 800 */\n    --color-ink-900: oklch(0.22 0.012 260); /* step 900 */\n    --color-ink-950: oklch(0.16 0.011 260); /* step 950 */\n\n    /* Ember: warnings and destructive actions */\n    --color-ember-50: oklch(0.97 0.107 40); /* step 50 */\n    --color-ember-100: oklch(0.93 0.114 40); /* step 100 */\n    --color-ember-200: oklch(0.87 0.124 40); /* step 200 */\n    --color-ember-300: oklch(0.8 0.136 40); /* step 300 */\n    --color-ember-400: oklch(0.72 0.15 40); /* step 400 */\n    --color-ember-500: oklch(0.64 0.163 40); /* step 500 */\n    --color-ember-600: oklch(0.57 0.165 40); /* step 600 */\n    --color-ember-700: oklch(0.5 0.153 40); /* step 700 */\n    --color-ember-800: oklch(0.43 0.141 40); /* step 800 */\n    --color-ember-900: oklch(0.36 0.129 40); /* step 900 */\n    --color-ember-950: oklch(0.29 0.117 40); /* step 950 */\n\n    /* Named colors the brand guide refers to by name */\n    --color-lichen: var(--color-moss-300);\n    --color-bark: color-mix(in oklab, var(--color-ink-800) 70%, var(--color-ember-900));\n    --color-highlight: light-dark(var(--color-ember-100), var(--color-ember-900));\n\n    /* Shadows, each layer on its own line */\n    --shadow-card:\n        0 1px 2px rgb(0 0 0 / 0.06),\n        0 8px 24px rgb(0 0 0 / 0.08);\n    --shadow-lifted:\n        0 2px 4px rgb(0 0 0 / 0.08), /* contact */\n        0 16px 40px -8px rgb(0 0 0 / 0.16); /* ambient */\n    --inset-shadow-well: inset 0 1px 2px rgb(0 0 0 / 0.1);\n\n    /* Breakpoints */\n    --breakpoint-tablet: 48rem;\n    --breakpoint-desk: 80rem;\n\n    /* Easing */\n    --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);\n    --ease-flick: linear(0, 0.4 12%, 0.85 30%, 1.02 55%, 1);\n}\n\n/* Variables that should not become utilities, on the document and inside every shadow root */\n:root,\n:host {\n    --reader-measure: 68ch;\n    --toolbar-height: calc(var(--spacing) * 12);\n    --separator-glyph: ' ; ';\n    --empty-note-label: \"Nothing here yet\";\n    --icon-search: url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>\");\n    --grid-notes: [full-start] minmax(1rem, 1fr) [content-start] minmax(0, var(--reader-measure)) [content-end] minmax(1rem, 1fr) [full-end];\n    --focus-ring: { outline: 2px solid currentColor; };\n    --unset-on-purpose: ;\n}\n\n@supports (color: oklch(0 0 0)) {\n    :root {\n        --paper-tint: oklch(0.99 0.01 85 / 0.9);\n    }\n}\n\n@media (prefers-color-scheme: dark) {\n    @theme {\n        --color-surface: var(--color-ink-950);\n    }\n}\n",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@theme",
+          "params": "",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--color-*",
+              "value": "initial",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--spacing",
+              "value": "0.25rem",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--font-sans",
+              "value": "'Söhne', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,\n        'Helvetica Neue', Arial, sans-serif",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--font-display",
+              "value": "'Fraunces', 'Iowan Old Style',\n        'Palatino Linotype', serif",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--font-mono",
+              "value": "'Berkeley Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,\n        monospace",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--font-display--font-variation-settings",
+              "value": "'opsz' 72, 'SOFT' 50",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--radius-sm",
+              "value": "0.25rem",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--radius-md",
+              "value": "0.5rem",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--radius-lg",
+              "value": "0.875rem",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--radius-pill",
+              "value": "9999px",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-50",
+              "value": "oklch(0.98 0.056 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-100",
+              "value": "oklch(0.95 0.058 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-200",
+              "value": "oklch(0.9 0.063 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-300",
+              "value": "oklch(0.83 0.069 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-400",
+              "value": "oklch(0.74 0.077 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-500",
+              "value": "oklch(0.64 0.086 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-600",
+              "value": "oklch(0.55 0.086 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-700",
+              "value": "oklch(0.47 0.078 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-800",
+              "value": "oklch(0.39 0.071 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-900",
+              "value": "oklch(0.31 0.064 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-moss-950",
+              "value": "oklch(0.24 0.058 145)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-50",
+              "value": "oklch(0.995 0.006 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-100",
+              "value": "oklch(0.985 0.006 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-200",
+              "value": "oklch(0.96 0.006 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-300",
+              "value": "oklch(0.93 0.007 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-400",
+              "value": "oklch(0.88 0.007 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-500",
+              "value": "oklch(0.8 0.008 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-600",
+              "value": "oklch(0.7 0.009 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-700",
+              "value": "oklch(0.6 0.01 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-800",
+              "value": "oklch(0.5 0.009 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-900",
+              "value": "oklch(0.4 0.008 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-paper-950",
+              "value": "oklch(0.3 0.007 85)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-50",
+              "value": "oklch(0.97 0.013 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-100",
+              "value": "oklch(0.92 0.014 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-200",
+              "value": "oklch(0.85 0.015 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-300",
+              "value": "oklch(0.76 0.017 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-400",
+              "value": "oklch(0.66 0.019 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-500",
+              "value": "oklch(0.56 0.019 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-600",
+              "value": "oklch(0.46 0.017 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-700",
+              "value": "oklch(0.38 0.016 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-800",
+              "value": "oklch(0.3 0.014 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-900",
+              "value": "oklch(0.22 0.012 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ink-950",
+              "value": "oklch(0.16 0.011 260)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-50",
+              "value": "oklch(0.97 0.107 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-100",
+              "value": "oklch(0.93 0.114 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-200",
+              "value": "oklch(0.87 0.124 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-300",
+              "value": "oklch(0.8 0.136 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-400",
+              "value": "oklch(0.72 0.15 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-500",
+              "value": "oklch(0.64 0.163 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-600",
+              "value": "oklch(0.57 0.165 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-700",
+              "value": "oklch(0.5 0.153 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-800",
+              "value": "oklch(0.43 0.141 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-900",
+              "value": "oklch(0.36 0.129 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-ember-950",
+              "value": "oklch(0.29 0.117 40)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-lichen",
+              "value": "var(--color-moss-300)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-bark",
+              "value": "color-mix(in oklab, var(--color-ink-800) 70%, var(--color-ember-900))",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--color-highlight",
+              "value": "light-dark(var(--color-ember-100), var(--color-ember-900))",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--shadow-card",
+              "value": "0 1px 2px rgb(0 0 0 / 0.06),\n        0 8px 24px rgb(0 0 0 / 0.08)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--shadow-lifted",
+              "value": "0 2px 4px rgb(0 0 0 / 0.08), /* contact */\n        0 16px 40px -8px rgb(0 0 0 / 0.16)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--inset-shadow-well",
+              "value": "inset 0 1px 2px rgb(0 0 0 / 0.1)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--breakpoint-tablet",
+              "value": "48rem",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--breakpoint-desk",
+              "value": "80rem",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--ease-settle",
+              "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--ease-flick",
+              "value": "linear(0, 0.4 12%, 0.85 30%, 1.02 55%, 1)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "rule",
+          "selector": ":root, :host",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--reader-measure",
+              "value": "68ch",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--toolbar-height",
+              "value": "calc(var(--spacing) * 12)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--separator-glyph",
+              "value": "' ; '",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--empty-note-label",
+              "value": "\"Nothing here yet\"",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--icon-search",
+              "value": "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>\")",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--grid-notes",
+              "value": "[full-start] minmax(1rem, 1fr) [content-start] minmax(0, var(--reader-measure)) [content-end] minmax(1rem, 1fr) [full-end]",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--focus-ring",
+              "value": "{ outline: 2px solid currentColor; }",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--unset-on-purpose",
+              "value": "",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@supports",
+          "params": "(color: oklch(0 0 0))",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": ":root",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "--paper-tint",
+                  "value": "oklch(0.99 0.01 85 / 0.9)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@media",
+          "params": "(prefers-color-scheme: dark)",
+          "nodes": [
+            {
+              "kind": "at-rule",
+              "name": "@theme",
+              "params": "",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "--color-surface",
+                  "value": "var(--color-ink-950)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cssparser_corpus/utilities.css",
+      "source": "stylesheet",
+      "input": "/* Fernwood utilities\n *\n * Static utilities first, then functional ones (a trailing -* takes a value), then the reader's\n * typography. Functional utilities read their values with --value() and --modifier():\n *   tint-moss-500      -> --value(--color-tint-*, --color-*)\n *   stack-4            -> --value(integer)\n *   stack-[3px]        -> --value([length])\n */\n\n/* Hide a scrollbar without losing scrolling */\n@utility scrollbar-none {\n    scrollbar-width: none;\n    &::-webkit-scrollbar {\n        display: none;\n    }\n}\n\n/* Balance headline wrapping where supported */\n@utility text-balance-safe {\n    text-wrap: balance;\n    @supports not (text-wrap: balance) {\n        text-wrap: wrap;\n    }\n}\n\n@utility tint-* {\n    color: --value(--color-tint-*, --color-*, [color]);\n}\n\n@utility tint-wash-* {\n    background-color: color-mix(in oklab, --value(--color-*, [color]) calc(--modifier(integer) * 1%), transparent);\n}\n\n@utility stack-* {\n    display: flex;\n    flex-direction: column;\n    gap: calc(var(--spacing) * --value(integer));\n    gap: --value([length]);\n}\n\n@utility -nudge-x-* {\n    translate: calc(var(--spacing) * --value(integer) * -1) 0;\n}\n\n@utility clamp-lines-* {\n    display: -webkit-box;\n    -webkit-box-orient: vertical;\n    -webkit-line-clamp: --value(integer);\n    overflow: hidden;\n}\n\n@utility hairline-* {\n    border-width: --value([length], 'px');\n    border-color: --value(--color-*, [color]) !important;\n}\n\n/* Reader typography: the long-form note view */\n@utility prose-notes {\n    font-family: var(--font-display);\n    line-height: 1.6;\n\n    & p {\n        margin-block: 1em;\n    }\n    & p:first-child {\n        margin-block-start: 0;\n    }\n    & p:last-child {\n        margin-block-end: 0;\n    }\n\n    & h1,\n    & h2,\n    & h3 {\n        font-weight: 600;\n        line-height: 1.2;\n        text-wrap: balance;\n    }\n\n    & :where(ul > li)::marker {\n        color: var(--color-moss-500);\n    }\n\n    & a:hover {\n        text-decoration-thickness: 2px;\n    }\n\n    & code { font-family: var(--font-mono); font-size: 0.9em }\n\n    & pre {\n        @apply rounded-md bg-ink-950 p-4;\n        tab-size: 4;\n        & code {\n            color: var(--color-paper-100);\n        }\n    }\n\n    & blockquote {\n        border-inline-start: 3px solid var(--color-lichen);\n        padding-inline-start: 1em;\n        font-style: italic;\n    }\n}\n\n@utility shell-grid {\n    display: grid;\n    grid-template-areas:\n        \"toolbar toolbar\"\n        \"sidebar reader\";\n    grid-template-columns: auto 1fr;\n}\n",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "scrollbar-none",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "scrollbar-width",
+              "value": "none",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "rule",
+              "selector": "&::-webkit-scrollbar",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "display",
+                  "value": "none",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "text-balance-safe",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "text-wrap",
+              "value": "balance",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "at-rule",
+              "name": "@supports",
+              "params": "not (text-wrap: balance)",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "text-wrap",
+                  "value": "wrap",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "tint-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "color",
+              "value": "--value(--color-tint-*, --color-*, [color])",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "tint-wash-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "background-color",
+              "value": "color-mix(in oklab, --value(--color-*, [color]) calc(--modifier(integer) * 1%), transparent)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "stack-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "display",
+              "value": "flex",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "flex-direction",
+              "value": "column",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "gap",
+              "value": "calc(var(--spacing) * --value(integer))",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "gap",
+              "value": "--value([length])",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "-nudge-x-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "translate",
+              "value": "calc(var(--spacing) * --value(integer) * -1) 0",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "clamp-lines-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "display",
+              "value": "-webkit-box",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "-webkit-box-orient",
+              "value": "vertical",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "-webkit-line-clamp",
+              "value": "--value(integer)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "overflow",
+              "value": "hidden",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "hairline-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "border-width",
+              "value": "--value([length], 'px')",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "border-color",
+              "value": "--value(--color-*, [color])",
+              "valuePresent": true,
+              "important": true
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "prose-notes",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "font-family",
+              "value": "var(--font-display)",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "line-height",
+              "value": "1.6",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "rule",
+              "selector": "& p",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "margin-block",
+                  "value": "1em",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "& p:first-child",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "margin-block-start",
+                  "value": "0",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "& p:last-child",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "margin-block-end",
+                  "value": "0",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "& h1, & h2, & h3",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "font-weight",
+                  "value": "600",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "line-height",
+                  "value": "1.2",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "text-wrap",
+                  "value": "balance",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "& :where(ul > li)::marker",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "color",
+                  "value": "var(--color-moss-500)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "& a:hover",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "text-decoration-thickness",
+                  "value": "2px",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "& code",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "font-family",
+                  "value": "var(--font-mono)",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "font-size",
+                  "value": "0.9em",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "& pre",
+              "nodes": [
+                {
+                  "kind": "at-rule",
+                  "name": "@apply",
+                  "params": "rounded-md bg-ink-950 p-4",
+                  "nodes": []
+                },
+                {
+                  "kind": "declaration",
+                  "property": "tab-size",
+                  "value": "4",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "rule",
+                  "selector": "& code",
+                  "nodes": [
+                    {
+                      "kind": "declaration",
+                      "property": "color",
+                      "value": "var(--color-paper-100)",
+                      "valuePresent": true,
+                      "important": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "& blockquote",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "border-inline-start",
+                  "value": "3px solid var(--color-lichen)",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "padding-inline-start",
+                  "value": "1em",
+                  "valuePresent": true,
+                  "important": false
+                },
+                {
+                  "kind": "declaration",
+                  "property": "font-style",
+                  "value": "italic",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "shell-grid",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "display",
+              "value": "grid",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "grid-template-areas",
+              "value": "\"toolbar toolbar\" \"sidebar reader\"",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "grid-template-columns",
+              "value": "auto 1fr",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cssparser_corpus/motion.css",
+      "source": "stylesheet",
+      "input": "/*\n * Fernwood motion\n *\n * Enter and exit transitions compose from small utilities:\n *   animate-arrive fade-from-0 rise-from-2\n *\n * How it works:\n * - `animate-arrive` runs the `arrive` keyframes, which read --arrive-* properties\n * - each utility below sets one of those properties\n * - @property registrations stop the properties inheriting, so a parent's animation never leaks\n */\n\n/* Registrations that stop inheritance */\n@property --arrive-opacity {\n    syntax: '*';\n    inherits: false;\n    initial-value: 1;\n}\n@property --arrive-rise {\n    syntax: '<length>';\n    inherits: false;\n    initial-value: 0px;\n}\n@property --leave-opacity {\n    syntax: '*';\n    inherits: false;\n    initial-value: 1;\n}\n@property --leave-sink {\n    syntax: '<length>';\n    inherits: false;\n    initial-value: 0px;\n}\n\n/* Reserved for per-page overrides; intentionally empty */\n@theme {\n}\n\n@theme inline {\n    --animate-arrive: arrive var(--duration-arrive, 180ms) var(--ease-settle) both;\n    --animate-leave: leave var(--duration-leave, 120ms) ease-in both;\n    --animate-pulse-soft: pulse-soft 2s ease-in-out infinite;\n\n    @keyframes arrive {\n        from {\n            opacity: var(--arrive-opacity);\n            translate: 0 var(--arrive-rise);\n        }\n    }\n    @keyframes leave {\n        to {\n            opacity: var(--leave-opacity);\n            translate: 0 var(--leave-sink);\n        }\n    }\n    @keyframes pulse-soft {\n        0%,\n        100% {\n            opacity: 1;\n        }\n        50% {\n            opacity: 0.6;\n        }\n    }\n}\n\n@utility fade-from-* {\n    --arrive-opacity: calc(--value(integer) / 100);\n}\n@utility fade-to-* {\n    --leave-opacity: calc(--value(integer) / 100);\n}\n@utility rise-from-* {\n    --arrive-rise: calc(var(--spacing) * --value(integer));\n}\n@utility sink-to-* {\n    --leave-sink: calc(var(--spacing) * --value(integer));\n}\n\n/* The ticker on the activity feed */\n@keyframes ticker {\n    0% {\n        transform: translateX(0);\n    }\n    100% {\n        transform: translateX(-50%);\n    }\n}\n\n/* Reduced motion keeps the ticker still rather than removing it */\n@media (prefers-reduced-motion: reduce) {\n    @keyframes ticker {\n        0%,\n        100% {\n            transform: translateX(0);\n        }\n    }\n    @theme inline {\n        --animate-pulse-soft: none;\n    }\n}\n",
+      "nodes": [
+        {
+          "kind": "at-rule",
+          "name": "@property",
+          "params": "--arrive-opacity",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "syntax",
+              "value": "'*'",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "inherits",
+              "value": "false",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "initial-value",
+              "value": "1",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@property",
+          "params": "--arrive-rise",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "syntax",
+              "value": "'<length>'",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "inherits",
+              "value": "false",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "initial-value",
+              "value": "0px",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@property",
+          "params": "--leave-opacity",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "syntax",
+              "value": "'*'",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "inherits",
+              "value": "false",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "initial-value",
+              "value": "1",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@property",
+          "params": "--leave-sink",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "syntax",
+              "value": "'<length>'",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "inherits",
+              "value": "false",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "initial-value",
+              "value": "0px",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@theme",
+          "params": "",
+          "nodes": []
+        },
+        {
+          "kind": "at-rule",
+          "name": "@theme",
+          "params": "inline",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--animate-arrive",
+              "value": "arrive var(--duration-arrive, 180ms) var(--ease-settle) both",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--animate-leave",
+              "value": "leave var(--duration-leave, 120ms) ease-in both",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "declaration",
+              "property": "--animate-pulse-soft",
+              "value": "pulse-soft 2s ease-in-out infinite",
+              "valuePresent": true,
+              "important": false
+            },
+            {
+              "kind": "at-rule",
+              "name": "@keyframes",
+              "params": "arrive",
+              "nodes": [
+                {
+                  "kind": "rule",
+                  "selector": "from",
+                  "nodes": [
+                    {
+                      "kind": "declaration",
+                      "property": "opacity",
+                      "value": "var(--arrive-opacity)",
+                      "valuePresent": true,
+                      "important": false
+                    },
+                    {
+                      "kind": "declaration",
+                      "property": "translate",
+                      "value": "0 var(--arrive-rise)",
+                      "valuePresent": true,
+                      "important": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "at-rule",
+              "name": "@keyframes",
+              "params": "leave",
+              "nodes": [
+                {
+                  "kind": "rule",
+                  "selector": "to",
+                  "nodes": [
+                    {
+                      "kind": "declaration",
+                      "property": "opacity",
+                      "value": "var(--leave-opacity)",
+                      "valuePresent": true,
+                      "important": false
+                    },
+                    {
+                      "kind": "declaration",
+                      "property": "translate",
+                      "value": "0 var(--leave-sink)",
+                      "valuePresent": true,
+                      "important": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "at-rule",
+              "name": "@keyframes",
+              "params": "pulse-soft",
+              "nodes": [
+                {
+                  "kind": "rule",
+                  "selector": "0%, 100%",
+                  "nodes": [
+                    {
+                      "kind": "declaration",
+                      "property": "opacity",
+                      "value": "1",
+                      "valuePresent": true,
+                      "important": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "rule",
+                  "selector": "50%",
+                  "nodes": [
+                    {
+                      "kind": "declaration",
+                      "property": "opacity",
+                      "value": "0.6",
+                      "valuePresent": true,
+                      "important": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "fade-from-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--arrive-opacity",
+              "value": "calc(--value(integer) / 100)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "fade-to-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--leave-opacity",
+              "value": "calc(--value(integer) / 100)",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "rise-from-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--arrive-rise",
+              "value": "calc(var(--spacing) * --value(integer))",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@utility",
+          "params": "sink-to-*",
+          "nodes": [
+            {
+              "kind": "declaration",
+              "property": "--leave-sink",
+              "value": "calc(var(--spacing) * --value(integer))",
+              "valuePresent": true,
+              "important": false
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@keyframes",
+          "params": "ticker",
+          "nodes": [
+            {
+              "kind": "rule",
+              "selector": "0%",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "transform",
+                  "value": "translateX(0)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            },
+            {
+              "kind": "rule",
+              "selector": "100%",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "transform",
+                  "value": "translateX(-50%)",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "at-rule",
+          "name": "@media",
+          "params": "(prefers-reduced-motion: reduce)",
+          "nodes": [
+            {
+              "kind": "at-rule",
+              "name": "@keyframes",
+              "params": "ticker",
+              "nodes": [
+                {
+                  "kind": "rule",
+                  "selector": "0%, 100%",
+                  "nodes": [
+                    {
+                      "kind": "declaration",
+                      "property": "transform",
+                      "value": "translateX(0)",
+                      "valuePresent": true,
+                      "important": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "at-rule",
+              "name": "@theme",
+              "params": "inline",
+              "nodes": [
+                {
+                  "kind": "declaration",
+                  "property": "--animate-pulse-soft",
+                  "value": "none",
+                  "valuePresent": true,
+                  "important": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errorCases": [
+    {
+      "name": "custom property escaped",
+      "source": "synthetic",
+      "input": ":root { --a: ;b; }",
+      "message": "Invalid declaration: `b`"
+    },
+    {
+      "name": "custom property ends at eof",
+      "source": "synthetic",
+      "input": ":root { --a: b",
+      "message": "Missing closing } at :root"
+    },
+    {
+      "name": "custom property unbalanced open paren",
+      "source": "synthetic",
+      "input": ":root { --a: (b; }",
+      "message": "Missing closing } at :root"
+    },
+    {
+      "name": "missing opening brace",
+      "source": "synthetic-error",
+      "input": ".a { color: red; } }",
+      "message": "Missing opening {"
+    },
+    {
+      "name": "missing opening paren",
+      "source": "synthetic-error",
+      "input": ".a { width: 1px); }",
+      "message": "Missing opening ("
+    },
+    {
+      "name": "missing closing brace rule",
+      "source": "synthetic-error",
+      "input": ".a { color: red;",
+      "message": "Missing closing } at .a"
+    },
+    {
+      "name": "missing closing brace at-rule",
+      "source": "synthetic-error",
+      "input": "@media (width >= 40rem) { .a { color: red; }",
+      "message": "Missing closing } at @media (width >= 40rem)"
+    },
+    {
+      "name": "invalid declaration",
+      "source": "synthetic-error",
+      "input": ".a { nonsense; }",
+      "message": "Invalid declaration: `nonsense`"
+    },
+    {
+      "name": "unterminated string",
+      "source": "synthetic-error",
+      "input": ".a { content: \"abc\n}",
+      "message": "Unterminated string: \"abc\""
+    },
+    {
+      "name": "unterminated string with semicolon",
+      "source": "synthetic-error",
+      "input": ".a { content: \"abc;\n}",
+      "message": "Unterminated string: \"abc;\""
+    },
+    {
+      "name": "custom property without value",
+      "source": "synthetic-error",
+      "input": ".a { --abc }",
+      "message": "Invalid custom property, expected a value"
+    }
+  ]
+}

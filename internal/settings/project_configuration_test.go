@@ -12,7 +12,7 @@ import (
 // carries that such an app extends, with an overlay of its own rules, ignores and an override on top. It
 // is committed under testdata, so every machine reads the same bytes, and the sets it extends are the
 // ones cohere embeds, so a change to a set shows up here rather than at the next full run. The registry's
-// wiring test reads it too (internal/lint/registry).
+// wiring test reads it too (internal/typescript_language/registry).
 func projectConfigurationPath() string {
 	return filepath.Join("testdata", "project", "CohereSettings.json")
 }

@@ -24,16 +24,16 @@ var tsDecisionsAllowed = map[string]string{
 	"internal/edit/write.go: .ts": "TypeScriptParsable reads its list with source_name.TreatedAs(fileName)",
 
 	// A tool's disk walk with no program to ask, so it cannot tell Adamic source from a static library.
-	"internal/lint/rules/tailwind/tools/generate_variant/main.go: .ts": "the variant generator's walk of a Tailwind consumer, which has no program",
-	"internal/lint/rules/tailwind/tsconfig_paths.go: .ts":              "tsconfig-paths-webpack-plugin's default extensions, which better-tailwindcss keeps; it resolves a stylesheet import and has never heard of .a",
+	"internal/typescript_language/rules/tailwind/tools/generate_variant/main.go: .ts": "the variant generator's walk of a Tailwind consumer, which has no program",
+	"internal/typescript_language/rules/tailwind/tsconfig_paths.go: .ts":              "tsconfig-paths-webpack-plugin's default extensions, which better-tailwindcss keeps; it resolves a stylesheet import and has never heard of .a",
 
 	// One file, by its house name: a pinned file is that file, never an Adamic one.
-	"internal/lint/rules/base/consistency_no_hand_built_declared_error.go: /BaseError.ts":        "Base's own BaseError.ts",
-	"internal/lint/rules/base/consistency_no_hand_built_declared_error.go: /CreateBaseErrors.ts": "Base's own CreateBaseErrors.ts",
+	"internal/typescript_language/rules/base/consistency_no_hand_built_declared_error.go: /BaseError.ts":        "Base's own BaseError.ts",
+	"internal/typescript_language/rules/base/consistency_no_hand_built_declared_error.go: /CreateBaseErrors.ts": "Base's own CreateBaseErrors.ts",
 
 	// A framework's own file convention: Next reads route.ts and its pageExtensions, which can't load .a.
-	"internal/lint/rules/structure/file_context.go: /route.ts": "Next's route handler file convention",
-	"internal/lint/ecmascript/nextjs/contract.go: .ts":         "Next's default pageExtensions",
+	"internal/typescript_language/rules/structure/file_context.go: /route.ts": "Next's route handler file convention",
+	"internal/typescript_language/ecmascript/nextjs/contract.go: .ts":         "Next's default pageExtensions",
 
 	// Not a file's extension: what markdown's fenced code names.
 	"internal/format/native/native.go: .ts":                "markdown fence parsers, keyed by the fence's language",
@@ -217,7 +217,7 @@ func tsDecisionsIn(fileSet *token.FileSet, file *ast.File, relative string) []ts
 // package allowed to decide on `.ts` directly, since it is where the answer lives.
 //
 // It reads the whole tree by design, so it reruns on every landing, as this package's other guards do. It moved here
-// from internal/types/source_name (#0zdyk51), where it made that package rerun on every landing too.
+// from internal/typescript_language/source_name (#0zdyk51), where it made that package rerun on every landing too.
 func tsDecisions(test *testing.T) []tsDecision {
 	test.Helper()
 	moduleRoot, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
@@ -241,7 +241,7 @@ func tsDecisions(test *testing.T) []tsDecision {
 	}
 	var found []tsDecision
 	for _, loadedPackage := range loaded {
-		if strings.HasSuffix(loadedPackage.ImportPath, "/internal/types/source_name") {
+		if strings.HasSuffix(loadedPackage.ImportPath, "/internal/typescript_language/source_name") {
 			continue
 		}
 		for index, file := range loadedPackage.Syntax {

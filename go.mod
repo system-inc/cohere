@@ -70,7 +70,7 @@ require (
 	github.com/google/pprof v0.0.0-20230207041349-798e818bf904
 
 	// A backtracking regular expression engine with an ECMAScript mode: the rules handed JavaScript regexps
-	// compile them with it (internal/lint/ecmascript/regexp), since Go's RE2 has no lookaround or backreferences.
+	// compile them with it (internal/typescript_language/ecmascript/regexp), since Go's RE2 has no lookaround or backreferences.
 	github.com/dlclark/regexp2/v2 v2.5.2
 
 	// A type parameter's terms, read as staticcheck reads them: SA4023's port asks it what the original

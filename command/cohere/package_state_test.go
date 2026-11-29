@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/cohere/internal/types/program"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // packageState is what one run of cohere writes to this package's variables, everything a test that drives a run

@@ -1,0 +1,10 @@
+[
+    {
+        "name": "public",
+        "path": "internal/typescript_language/rules/tailwind/collapse/testdata/public_theme/theme.css"
+    },
+    {
+        "name": "planted",
+        "path": "internal/typescript_language/rules/tailwind/collapse/testdata/planted_repository/styles/theme.css"
+    }
+]
