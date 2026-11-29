@@ -133,7 +133,7 @@ func contextExecutable(executable string) string {
 
 // predictedContextKey is contextKey for a go command under environment, the caller's entries over the process's own,
 // predicted before go env answers there from host's answer, the run's host's go env: the whole `GOFLAGS` is
-// environment's own with -pgo=off last, as ReadGoEnvironment makes it, or host's when environment sets none, and
+// environment's own as ReadGoEnvironment makes it (loadGoFlags), or host's when environment sets none, and
 // `CGO_ENABLED` environment's when it sets one, as an extra build always does, or host's. The answer's own key
 // (ownContextKey) checks it.
 func predictedContextKey(host *GoEnvironment, environment []string) ([sha256.Size]byte, bool) {
@@ -146,7 +146,7 @@ func predictedContextKey(host *GoEnvironment, environment []string) ([sha256.Siz
 	if value := variables["CGO_ENABLED"]; value == "0" || value == "1" {
 		cgoEnabled = value
 	}
-	return contextKey(given, withModulesReadOnly(append(goFlags, "-pgo=off")), cgoEnabled, host.answer)
+	return contextKey(given, loadGoFlags(goFlags), cgoEnabled, host.answer)
 }
 
 // givenVariables is the environment a go command under environment is given, the caller's entries over the process's

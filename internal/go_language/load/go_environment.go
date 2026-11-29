@@ -67,7 +67,8 @@ var goEnvironmentNames = slices.Concat(listingEnvironment, []string{"GOENV", "GO
 // ReadGoEnvironment asks go env in directory under the current environment plus environment, once, and makes the
 // whole environment every go command of a load runs with from its `GOFLAGS`: the same flags, -pgo=off last, as
 // go/packages lists, since a command with a default.pgo profile would otherwise have go list print a second variant
-// of every package the command builds. -trimpath stays as given, since no cgo tool runs and go list prints nothing
+// of every package the command builds, unless the flags turn profiles off already (profilesOff), as an extra build's,
+// made from the host's, do. -trimpath stays as given, since no cgo tool runs and go list prints nothing
 // differently for it. go env is asked under the environment as given, and nothing it reports but `GOFLAGS` itself
 // would differ under the whole one: go env defines no flag of `GOFLAGS` but -n and -x, and skips every other (see
 // value), so the load's lister and kept listing, which asked under the whole environment, read the same answer with
@@ -112,7 +113,7 @@ func ReadGoEnvironmentTelling(
 	if contextError != nil {
 		return nil, contextError
 	}
-	reported.goFlags = withModulesReadOnly(append(reported.goFlags, "-pgo=off"))
+	reported.goFlags = loadGoFlags(reported.goFlags)
 	fullEnvironment := withGoFlags(given, reported.goFlags)
 	return &GoEnvironment{
 		workspace:       workspace,
@@ -222,6 +223,33 @@ func goFlagsRewriteModules(goFlags string) bool {
 	return mode == "mod"
 }
 
+// loadGoFlags is goFlags, the fields of `GOFLAGS` a load's go commands are given, as every one of them runs with:
+// -pgo=off last unless the flags turn profiles off already, then -mod=readonly where withModulesReadOnly says. Each
+// flag once (#x8z9myf): an extra build's `GOFLAGS` is the host's, which hold the host load's -pgo=off, so adding it
+// again gave every key reading `GOFLAGS` a doubled spelling of the same command. ReadGoEnvironment makes a load's
+// flags here, and every prediction of them (predictedContextKey, ModulesPredictedShared) makes them here too, so a
+// prediction never drifts from the answer it predicts.
+func loadGoFlags(goFlags []string) []string {
+	if profilesOff(goFlags) {
+		return withModulesReadOnly(goFlags)
+	}
+	return withModulesReadOnly(append(goFlags, "-pgo=off"))
+}
+
+// profilesOff reports whether go commands under goFlags, the fields of `GOFLAGS`, run with -pgo=off: go reads each
+// field as `-name=value`, the name before the first `=`, one dash or two, and the last -pgo is the one it keeps
+// (cmd/go's base.SetFromGOFLAGS).
+func profilesOff(goFlags []string) bool {
+	off := false
+	for _, flag := range goFlags {
+		name, value, _ := strings.Cut(flag, "=")
+		if name == "-pgo" || name == "--pgo" {
+			off = value == "off"
+		}
+	}
+	return off
+}
+
 // withGoFlags is environment without any `GOFLAGS`, then `GOFLAGS` as flags, so the value is the one go reads
 // whatever the go env file says, as long as flags are not empty.
 func withGoFlags(environment []string, flags []string) []string {
@@ -243,9 +271,10 @@ func (goEnvironment *GoEnvironment) answers(workspace string, environment []stri
 
 // value is what go env reports of name, one of goEnvironmentNames, under the whole environment every go command of a
 // load runs with: the answer under the environment as given, but for `GOFLAGS`, which is the whole environment's own,
-// -pgo=off last. go env prints `GOFLAGS` as it reads it, raw, and reads no flag of it but -n and -x, which it skips
-// besides when it is not go env's own (cmd/go's envcmd and base.SetFromGOFLAGS), so -pgo=off moves nothing else it
-// reports (#4rpt1jh). A test pins it (TestGoEnvironmentUnderTheWholeEnvironmentIsTheGivenOnes).
+// -pgo=off last unless the given flags turn profiles off already. go env prints `GOFLAGS` as it reads it, raw, and
+// reads no flag of it but -n and -x, which it skips besides when it is not go env's own (cmd/go's envcmd and
+// base.SetFromGOFLAGS), so -pgo=off moves nothing else it reports (#4rpt1jh). A test pins it
+// (TestGoEnvironmentUnderTheWholeEnvironmentIsTheGivenOnes).
 func (goEnvironment *GoEnvironment) value(name string) string {
 	if name == "GOFLAGS" {
 		return strings.Join(goEnvironment.reported.goFlags, " ")
