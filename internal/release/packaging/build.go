@@ -308,6 +308,7 @@ func buildPlatformPackage(
 			options.SwiftScratchDirectory,
 			target,
 			swiftBinaryPath,
+			options.Version,
 			binaryCommit,
 		); buildSwiftBinaryError != nil {
 			return StagedPackage{}, buildSwiftBinaryError
@@ -341,6 +342,7 @@ func buildPlatformPackage(
 		if requireSwiftContractError := requireSwiftContract(
 			binaryPath,
 			swiftBinaryPath,
+			options.Version,
 			binaryCommit,
 		); requireSwiftContractError != nil {
 			return StagedPackage{}, requireSwiftContractError

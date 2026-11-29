@@ -180,15 +180,20 @@ func contractPair(
 // release is told it stamped.
 const stampedCommit = "0123456789abcdef0123456789abcdef01234567"
 
-// speaksContract is a binary stamped with stampedCommit that answers `--contract <its> --version` with its
-// provenance record and refuses any other contract the way the real one does: a sentence on stderr and
-// exit 2.
+// stampedVersion is the version the stand-in binaries below say they are, and the one the release is told it
+// stamped.
+const stampedVersion = "0.2.0"
+
+// speaksContract is a binary stamped with stampedVersion and stampedCommit that answers
+// `--contract <its> --version` with its provenance record and refuses any other contract the way the real one
+// does: a sentence on stderr and exit 2.
 func speaksContract(contract string) string {
 	return `if [ "$1" != --contract ] || [ "$3" != --version ]; then exit 9; fi
 if [ "$2" != ` + contract + ` ]; then ` +
 		`echo "cohere-swift speaks contract ` + contract + `, and the front door asked for $2" >&2; exit 2; fi
 echo '{"kind":"provenance","contract":` + contract +
-		`,"program":"cohere-swift","version":"0.1.0","commit":"` + stampedCommit + `"}'`
+		`,"program":"cohere-swift","version":"` + stampedVersion +
+		`","commit":"` + stampedCommit + `"}'`
 }
 
 // TestSwiftContractAcceptsAMatchingPair is the positive half. Without it, a check that refused every pair
@@ -200,6 +205,7 @@ func TestSwiftContractAcceptsAMatchingPair(test *testing.T) {
 	if requireSwiftContractError := requireSwiftContract(
 		coherePath,
 		swiftBinaryPath,
+		stampedVersion,
 		stampedCommit,
 	); requireSwiftContractError != nil {
 		test.Fatalf("a pair speaking the same contract was refused: %v", requireSwiftContractError)
@@ -230,14 +236,23 @@ func TestSwiftContractRefusesAMismatchedPair(test *testing.T) {
 		{"cohere-swift's record names no contract", "cohere 1.0.0\n  swift contract: 3",
 			`echo '{"kind":"provenance"}'`, "not a provenance record"},
 		{"cohere names no contract", "cohere 1.0.0", speaksContract("3"), "names no Swift contract"},
-		{"cohere-swift was not stamped", "cohere 1.0.0\n  swift contract: 3",
-			`echo '{"kind":"provenance","contract":3,"commit":"dev"}'`, `built from "dev"`},
+		{"cohere-swift's commit was not stamped", "cohere 1.0.0\n  swift contract: 3",
+			`echo '{"kind":"provenance","contract":3,"version":"` + stampedVersion + `","commit":"dev"}'`,
+			`built from "dev"`},
+		{"cohere-swift's version was not stamped", "cohere 1.0.0\n  swift contract: 3",
+			`echo '{"kind":"provenance","contract":3,"version":"dev","commit":"` + stampedCommit + `"}'`,
+			`is version "dev"`},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 
 			coherePath, swiftBinaryPath := contractPair(test, testCase.cohereVersion, testCase.binaryScript)
-			requireSwiftContractError := requireSwiftContract(coherePath, swiftBinaryPath, stampedCommit)
+			requireSwiftContractError := requireSwiftContract(
+				coherePath,
+				swiftBinaryPath,
+				stampedVersion,
+				stampedCommit,
+			)
 			if requireSwiftContractError == nil {
 				test.Fatal("a mismatched pair was staged")
 			}
@@ -248,11 +263,81 @@ func TestSwiftContractRefusesAMismatchedPair(test *testing.T) {
 	}
 }
 
+// TestSwiftReleaseStampHoldsTheVersionAndTheCommit holds the file ProgramVersion.swift reads under
+// COHERE_RELEASE_STAMP: both names, each with the value the release gave it, inside the define. Without the
+// version in it, a release built a cohere-swift that named a version nobody released (#7d9tnyh).
+func TestSwiftReleaseStampHoldsTheVersionAndTheCommit(test *testing.T) {
+	test.Parallel()
+
+	stamp := filepath.Join(test.TempDir(), SwiftReleaseStampFileName)
+	if writeSwiftReleaseStampError := writeSwiftReleaseStamp(
+		stamp,
+		stampedVersion,
+		stampedCommit,
+	); writeSwiftReleaseStampError != nil {
+		test.Fatal(writeSwiftReleaseStampError)
+	}
+	written, readError := os.ReadFile(stamp)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	expected := "#if COHERE_RELEASE_STAMP\n    enum ReleaseStamp {\n" +
+		"        static let version = \"" + stampedVersion + "\"\n" +
+		"        static let commit = \"" + stampedCommit + "\"\n" +
+		"    }\n#endif\n"
+	if string(written) != expected {
+		test.Fatalf("the release stamp reads\n%s\nand should read\n%s", written, expected)
+	}
+}
+
+// recordedSwiftProvenance is what a staged cohere-swift answered to `--contract 4 --version`, recorded by
+// staging darwin-arm64 at 0.2.0 from 6ee1f083 with this stamp's change in the tree, as
+// `cohere-release -version 0.2.0 -only darwin/arm64`, and running the staged bin/cohere-swift on 2026-11-29, Swift
+// 6.4.2 on an Apple silicon Mac.
+const recordedSwiftProvenance = `{"commit":"6ee1f083a173465746c839296a116e9784f460f0","contract":4,` +
+	`"kind":"provenance","program":"cohere-swift","sourceTreeModified":false,"swiftFormat":"604.0.0",` +
+	`"swiftSyntax":"604.0.0","toolchain":"swiftlang-6.4.2.1.9","version":"0.2.0"}` + "\n"
+
+// TestSwiftProvenanceNamesTheVersionReleased judges a real cohere-swift's record: staged as the version it names,
+// it passes, and staged as any other, as 0.2.1 or as the 0.1.0 every build said before the version was stamped,
+// it is refused, naming both versions.
+func TestSwiftProvenanceNamesTheVersionReleased(test *testing.T) {
+	test.Parallel()
+
+	const recordedCommit = "6ee1f083a173465746c839296a116e9784f460f0"
+	if judgeSwiftProvenanceError := judgeSwiftProvenance(
+		SwiftBinaryFileName,
+		[]byte(recordedSwiftProvenance),
+		4,
+		"0.2.0",
+		recordedCommit,
+	); judgeSwiftProvenanceError != nil {
+		test.Fatalf("a cohere-swift naming the version released was refused: %v", judgeSwiftProvenanceError)
+	}
+
+	for _, released := range []string{"0.2.1", "0.1.0"} {
+		judgeSwiftProvenanceError := judgeSwiftProvenance(
+			SwiftBinaryFileName,
+			[]byte(recordedSwiftProvenance),
+			4,
+			released,
+			recordedCommit,
+		)
+		if judgeSwiftProvenanceError == nil {
+			test.Fatalf("a cohere-swift that says 0.2.0 was staged in release %s", released)
+		}
+		if !strings.Contains(judgeSwiftProvenanceError.Error(), `is version "0.2.0"`) ||
+			!strings.Contains(judgeSwiftProvenanceError.Error(), "release is version "+released) {
+			test.Fatalf("refused in release %s without naming both versions: %v", released, judgeSwiftProvenanceError)
+		}
+	}
+}
+
 // TestSwiftBinaryBuildReadsTheTreeAsItIsNow builds a stand-in binary through buildSwiftBinary twice in one
 // repository: clean, then with a tracked file edited. It is laid out as cohere-swift is, a CohereSwift
 // target with the stamp gitignored under Command/, its manifest defines a flag from
 // `Context.gitInformation.hasUncommittedChanges` as cohere-swift's does, and the product prints that flag
-// and the commit it was stamped with.
+// and the version and commit it was stamped with.
 //
 // SwiftPM's shared manifest cache would answer the second build from the first evaluation and stamp a
 // modified tree as clean; the release turns that cache off. The first build also proves the stamp: it
@@ -277,7 +362,8 @@ let package = Package(name: "Stand", products: [.executable(name: "cohere-swift"
 `)
 	source := filepath.Join(module, "swift_language", "Sources", "CohereSwift", "main.swift")
 	program := "#if TREE_MODIFIED\nlet tree = \"modified\"\n#else\nlet tree = \"clean\"\n#endif\n" +
-		"#if COHERE_RELEASE_STAMP\nprint(tree, ReleaseStamp.commit)\n#else\nprint(tree, \"dev\")\n#endif\n"
+		"#if COHERE_RELEASE_STAMP\nprint(tree, ReleaseStamp.version, ReleaseStamp.commit)\n#else\n" +
+		"print(tree, \"dev\", \"dev\")\n#endif\n"
 	writeFile(test, source, program)
 	writeFile(
 		test,
@@ -308,6 +394,7 @@ let package = Package(name: "Stand", products: [.executable(name: "cohere-swift"
 			scratch,
 			target,
 			destination,
+			stampedVersion,
 			commit,
 		); buildSwiftBinaryError != nil {
 			test.Fatal(buildSwiftBinaryError)
@@ -319,8 +406,13 @@ let package = Package(name: "Stand", products: [.executable(name: "cohere-swift"
 		return strings.TrimSpace(string(output))
 	}
 
-	if got := says(); got != "clean "+commit {
-		test.Fatalf("a binary built from a clean tree says %q, and should say clean and its commit %s", got, commit)
+	if got := says(); got != "clean "+stampedVersion+" "+commit {
+		test.Fatalf(
+			"a binary built from a clean tree says %q, and should say clean, its version %s and its commit %s",
+			got,
+			stampedVersion,
+			commit,
+		)
 	}
 	if _, statError := os.Stat(
 		filepath.Join(module, "swift_language", "Sources", "CohereSwift", "Command", SwiftReleaseStampFileName),
@@ -328,7 +420,7 @@ let package = Package(name: "Stand", products: [.executable(name: "cohere-swift"
 		test.Fatal("the stamp was left in the checkout after the build")
 	}
 	writeFile(test, source, program+"// edited\n")
-	if got := says(); got != "modified "+commit {
+	if got := says(); got != "modified "+stampedVersion+" "+commit {
 		test.Fatalf(
 			"a binary built after a tracked file was edited says %q, so its provenance would call the tree clean",
 			got,
