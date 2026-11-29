@@ -6,15 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/lint/configuration"
+	"github.com/system-inc/cohere/internal/settings"
 )
 
-// projectConfigurationPath is the configuration package's project fixture: the sets cohere carries that a
+// projectConfigurationPath is the settings package's project fixture: the sets cohere carries that a
 // Structure app extends, with the app's own rules and an override on top. The sets decide whether a
 // registered rule ever runs, and this reads them through the chain a real project extends. It is read from
 // that package's testdata rather than copied here, so the two tests that read it can't drift apart.
 func projectConfigurationPath() string {
-	return filepath.Join("..", "configuration", "testdata", "project", "CohereSettings.json")
+	return filepath.Join("..", "..", "settings", "testdata", "project", "CohereSettings.json")
 }
 
 // A rule's fixture proves it works. The config decides whether it runs, and nothing else connects
@@ -31,7 +31,7 @@ func projectConfigurationPath() string {
 func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 	test.Parallel()
 
-	loaded, loadError := configuration.Load(projectConfigurationPath())
+	loaded, loadError := settings.Load(projectConfigurationPath())
 	if loadError != nil {
 		test.Fatalf("loading the project config: %v", loadError)
 	}
@@ -67,7 +67,7 @@ func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 		// running on nothing alongside genuine gaps. That is a false positive on correct work, and
 		// a guard that cries wolf on the right answer gets ignored on the wrong one.
 		status, _ := resolved.StatusOf(subject.Name)
-		if status == configuration.StatusUnconfigured {
+		if status == settings.StatusUnconfigured {
 			unreachable = append(unreachable, subject.Name)
 		}
 	}
@@ -88,7 +88,7 @@ func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 			staleExemptions = append(staleExemptions, name+": no registered rule has this name")
 			continue
 		}
-		if status, _ := resolved.StatusOf(name); status != configuration.StatusUnconfigured {
+		if status, _ := resolved.StatusOf(name); status != settings.StatusUnconfigured {
 			staleExemptions = append(staleExemptions, name+": the sets configure it")
 		}
 	}

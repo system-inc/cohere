@@ -44,8 +44,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/lint/ecmascript/text"
 	"github.com/system-inc/cohere/internal/testing/repository"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 func main() {
