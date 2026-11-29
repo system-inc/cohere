@@ -89,7 +89,7 @@ var reactHooksRules = map[string]bool{
 //
 // This once kept the bare rule name and dropped every plugin, which made the three dialects meet and
 // merged distinct rules where they did. A recorded `cohere -rules` list of 504 rules parsed to 490
-// names (#3yp57wc): nine typescript-eslint rules each fell onto the core rule of their name, the two
+// names (#3yp57wc): eight typescript-eslint rules each fell onto the core rule of their name, the two
 // `no-deprecated` rules fell onto one, and so a finding of one rule could be counted as agreement on
 // the other. The same version told `rule-name/messageId` from `plugin/rule-name` by whether the part
 // after the slash was hyphenated, which read the six single-word `react-hooks` rules
