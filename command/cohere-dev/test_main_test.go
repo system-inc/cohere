@@ -1,18 +1,50 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"os/exec"
+	"strconv"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
+// exitCodeVariable, set in a child of this package's test binary, makes the child exit with the code it holds before
+// any test runs, so a test has a real *exec.ExitError of its own process's making and starts no other program
+// (exitedWith).
+const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
+
 // TestMain seals git's configuration before any test runs: the test binary links cohere-go, whose `git ls-files` at a
 // go.work's root sets no environment of its own, so without this it reads the machine's global and system git
-// configuration (sealed_git).
+// configuration (sealed_git). A child exitedWith starts exits at once, after the seal, with the code it is handed,
+// running no test.
 func TestMain(suite *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
 	}
+	if code, set := os.LookupEnv(exitCodeVariable); set {
+		// Ignored: the parent writes the code with strconv.Itoa, so it is a number, and a 0 from a bad one fails the
+		// parent's check of the error it gets.
+		exit, _ := strconv.Atoi(code)
+		os.Exit(exit)
+	}
 	os.Exit(suite.Run())
+}
+
+// exitedWith is the error a program that exited with code returns from Run: this test binary run again as a child
+// that exits with it at once (TestMain).
+func exitedWith(test *testing.T, code int) error {
+	test.Helper()
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	child := exec.Command(executable)
+	child.Env = append(os.Environ(), exitCodeVariable+"="+strconv.Itoa(code))
+	runError := child.Run()
+	if exited := (*exec.ExitError)(nil); !errors.As(runError, &exited) || exited.ExitCode() != code {
+		test.Fatalf("the test binary asked to exit %d ended %v", code, runError)
+	}
+	return runError
 }
