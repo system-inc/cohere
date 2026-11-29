@@ -1,6 +1,10 @@
 package tailwind
 
-import "github.com/microsoft/TypeScript/tsc/shim/core"
+import (
+	"slices"
+
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+)
 
 // classToken is one class, or one run of whitespace between classes, at its own range in the source.
 //
@@ -102,6 +106,19 @@ func classFindingRange(literal ClassLiteral, classTokens []classToken, index int
 		return classTokens[index].Range
 	}
 	return literal.Range
+}
+
+// firstClassIndexOf is the index in classes of the earliest of names to be written, or -1 when none of
+// them is. A finding about several classes sits there, where upstream reports the first of its
+// findings for them.
+func firstClassIndexOf(classes []string, names []string) int {
+	first := -1
+	for _, name := range names {
+		if index := slices.Index(classes, name); index >= 0 && (first < 0 || index < first) {
+			first = index
+		}
+	}
+	return first
 }
 
 // classesOf is the class tokens alone, in source order.
