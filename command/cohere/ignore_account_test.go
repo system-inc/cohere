@@ -38,12 +38,11 @@ func ignoreFixture(test *testing.T) string {
 
 func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 
 	test.Run("every entry, a count of zero included", func(test *testing.T) {
 		test.Parallel()
 		root := ignoreFixture(test)
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 0 {
 			test.Fatalf("exit %d, want 0:\n%s", code, output)
 		}
@@ -61,7 +60,7 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 	test.Run("--json carries the list on the summary", func(test *testing.T) {
 		test.Parallel()
 		root := ignoreFixture(test)
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache", "--json")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache", "--json")
 		if code != 0 {
 			test.Fatalf("exit %d, want 0:\n%s", code, output)
 		}
@@ -115,7 +114,7 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 			"cases.snapshot/Case.ts": "export const snapshotCase = 2;\n",
 			".gitignore":             "tsconfig.tsbuildinfo\n",
 		})
-		output, _ := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if !strings.Contains(output, `ignore: "**/*.snapshot" in CohereSettings.json, generated, matched 0 paths`) {
 			test.Errorf("the directory named cases.snapshot was counted for the glob:\n%s", output)
 		}
@@ -135,7 +134,7 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 			"library/.git":        "gitdir: ../.git/modules/library\n",
 			"library/source/graphql/schemas/Schema.ts": "export const schema = 2;\n",
 		})
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 0 {
 			test.Errorf("exit %d, want 0:\n%s", code, output)
 		}
@@ -157,7 +156,7 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 			".gitignore":                        "tsconfig.tsbuildinfo\n",
 			"source/testdata/refuse/Refused.ts": "export const refused = 2;\n",
 		})
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 0 {
 			test.Errorf("exit %d, want 0:\n%s", code, output)
 		}
@@ -168,9 +167,11 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 }
 
 // With several projects each summary is a project's, so the list is a record of the run's own, written once.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestSeveralProjectsCarryTheIgnoresOnce(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"CohereSettings.json":    ignoreFixtureSettings,
@@ -183,7 +184,7 @@ func TestSeveralProjectsCarryTheIgnoresOnce(test *testing.T) {
 		"generated/Generated.ts": "export const generated = 3;\n",
 	})
 
-	output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+	output, code := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--no-format", "--no-cache")
 	if code != 0 {
 		test.Fatalf("exit %d, want 0:\n%s", code, output)
 	}
@@ -191,7 +192,7 @@ func TestSeveralProjectsCarryTheIgnoresOnce(test *testing.T) {
 		test.Errorf("--verbose did not list the live entry:\n%s", output)
 	}
 
-	output, code = runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache", "--json")
+	output, code = runCohereInProcessAs(test, withChildren, root, "--no-fix", "--no-format", "--no-cache", "--json")
 	if code != 0 {
 		test.Fatalf("exit %d under --json, want 0:\n%s", code, output)
 	}

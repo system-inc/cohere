@@ -50,14 +50,16 @@ func outsideAnyRepository(test *testing.T, root string) string {
 // A mixed repository is checked whole from its root: each project in its own section under its own
 // child, one line per project, and one summary. The run is green only when both are, a Swift finding
 // turns it red, and its exit code is the one the failing project's own run gives.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestAMixedRepositoryIsCheckedWholeAndTheWorstExitWins(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	clean := fakeSwiftBinary(test, "cat "+filepath.Join(contractDirectory(test), "Clean.jsonl"))
 	findings := fakeSwiftBinary(test, "cat "+filepath.Join(contractDirectory(test), "Findings.jsonl")+"\nexit 1")
 
 	root := mixedRepository(test, "apple/Toy")
-	output, exitCode := runWithSwiftBinary(test, binary, clean, root, "--no-fix")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, clean, root, "--no-fix")
 	if exitCode != 0 {
 		test.Fatalf("a clean mixed repository exited %d:\n%s", exitCode, output)
 	}
@@ -73,11 +75,8 @@ func TestAMixedRepositoryIsCheckedWholeAndTheWorstExitWins(test *testing.T) {
 		}
 	}
 
-	output, exitCode = runWithSwiftBinary(test, binary, findings, root, "--no-fix")
-	_, alone := runWithSwiftBinary(
-		test,
-		binary,
-		findings,
+	output, exitCode = runInProcessWithSwiftBinary(test, withChildren, findings, root, "--no-fix")
+	_, alone := runInProcessWithSwiftBinary(test, withChildren, findings,
 		root,
 		"--no-fix",
 		"--directory",
@@ -101,13 +100,15 @@ func TestAMixedRepositoryIsCheckedWholeAndTheWorstExitWins(test *testing.T) {
 
 // Both markers in one directory are two projects, each checked by its own child; and projects nested two
 // levels down are found from the root.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestBothMarkersInOneDirectoryAndProjectsNestedDeepAreEachChecked(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	clean := fakeSwiftBinary(test, "cat "+filepath.Join(contractDirectory(test), "Clean.jsonl"))
 
 	together := mixedRepository(test, ".")
-	output, exitCode := runWithSwiftBinary(test, binary, clean, together, "--no-fix")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, clean, together, "--no-fix")
 	if exitCode != 0 ||
 		!strings.Contains(output, "== . (TypeScript) ==") ||
 		!strings.Contains(output, "== . (Swift) ==") {
@@ -129,7 +130,7 @@ func TestBothMarkersInOneDirectoryAndProjectsNestedDeepAreEachChecked(test *test
 		filepath.Join(deep, "apple", "Toy"),
 		map[string]string{"Package.swift": discoveryPackage, "Sources/Toy/Toy.swift": "let toy = 1\n"},
 	)
-	output, exitCode = runWithSwiftBinary(test, binary, clean, deep, "--no-fix")
+	output, exitCode = runInProcessWithSwiftBinary(test, withChildren, clean, deep, "--no-fix")
 	if exitCode != 0 ||
 		!strings.Contains(output, "== apple/Toy (Swift) ==") ||
 		!strings.Contains(output, "== web/app (TypeScript) ==") {
@@ -139,18 +140,20 @@ func TestBothMarkersInOneDirectoryAndProjectsNestedDeepAreEachChecked(test *test
 
 // A project whose run fails without a verdict, here a child that dies before reporting, fails the run
 // from the root; and a root holding no project at all fails loudly rather than passing over nothing.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestACrashedProjectOrNoProjectFailsTheRun(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	crashed := fakeSwiftBinary(test, "exit 2")
 	root := mixedRepository(test, "apple/Toy")
-	output, exitCode := runWithSwiftBinary(test, binary, crashed, root, "--no-fix")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, crashed, root, "--no-fix")
 	if exitCode == 0 || !strings.Contains(output, "apple/Toy (Swift): failed") {
 		test.Fatalf("cohere-swift that died passed the run (exit %d):\n%s", exitCode, output)
 	}
 
 	empty := newRepository(test, map[string]string{"README.md": "nothing to check\n"})
-	output, exitCode = runWithSwiftBinary(test, binary, crashed, empty)
+	output, exitCode = runInProcessWithSwiftBinary(test, withChildren, crashed, empty)
 	if exitCode == 0 || !strings.Contains(output, "no project here to check") {
 		test.Fatalf("a repository with no project passed (exit %d):\n%s", exitCode, output)
 	}
@@ -160,9 +163,11 @@ func TestACrashedProjectOrNoProjectFailsTheRun(test *testing.T) {
 // child gets --format-only, its types and lint skipped as not requested are no gap, and its format finding
 // fails the run, beside a TypeScript program and in the package alone. Before, the child had no such mode,
 // so the package was skipped with its gap named, and the flag against it alone was refused.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestFormatOnlyRunsCohereSwiftInItsFormatOnlyMode(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	arguments := filepath.Join(test.TempDir(), "arguments")
 	swiftBinary := fakeSwiftBinary(
 		test,
@@ -170,7 +175,7 @@ func TestFormatOnlyRunsCohereSwiftInItsFormatOnlyMode(test *testing.T) {
 	)
 	root := mixedRepository(test, "apple/Toy")
 
-	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix", "--format-only")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix", "--format-only")
 	if exitCode == 0 ||
 		!strings.Contains(output, "apple/Toy (Swift): failed, exit") ||
 		!strings.Contains(output, "  . (TypeScript): green") ||
@@ -185,10 +190,7 @@ func TestFormatOnlyRunsCohereSwiftInItsFormatOnlyMode(test *testing.T) {
 		test.Errorf("the run counted types or lint skipped as not requested as a gap:\n%s", output)
 	}
 
-	output, alone := runWithSwiftBinary(
-		test,
-		binary,
-		swiftBinary,
+	output, alone := runInProcessWithSwiftBinary(test, withChildren, swiftBinary,
 		root,
 		"--no-fix",
 		"--format-only",
@@ -281,9 +283,11 @@ func coverageAnswerThrough(repository string, alias string, provenance string) s
 // A package the root's run checks, or vendors, is not run again as its own project, and says why; its
 // findings appear once and its run is not counted. A package below the root that nothing depends on is no
 // part of the root's run, so it runs, whatever its nesting on disk says (#sxs26s3).
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestASwiftPackageAnotherRunCoversIsNotCheckedTwice(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := coveringRepository(test)
 	alias := filepath.Join(test.TempDir(), "alias")
 	if symlinkError := os.Symlink(root, alias); symlinkError != nil {
@@ -294,7 +298,7 @@ func TestASwiftPackageAnotherRunCoversIsNotCheckedTwice(test *testing.T) {
 		coverageAnswerThrough(root, alias, filepath.Join(contractDirectory(test), "Clean.jsonl")),
 	)
 
-	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix")
 	if exitCode == 0 {
 		test.Errorf("the root's findings, Lib's among them, did not fail the run:\n%s", output)
 	}
@@ -330,13 +334,15 @@ func TestASwiftPackageAnotherRunCoversIsNotCheckedTwice(test *testing.T) {
 // A coverage query that fails derives nothing: every package runs, the dependency's findings counted twice,
 // which is visible, rather than a package hidden, which is not, and the failure is named with the child's
 // reason.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestAFailedCoverageQueryRunsEveryPackageAndSaysSo(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := coveringRepository(test)
 	swiftBinary, _ := coveringSwiftBinary(test, "echo 'cohere-swift: the manifest would not load' >&2; exit 2")
 
-	output, _ := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
+	output, _ := runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix")
 	for _, want := range []string{
 		"== . (Swift) ==",
 		"== Libraries/Lib (Swift) ==",
@@ -361,13 +367,15 @@ func TestAFailedCoverageQueryRunsEveryPackageAndSaysSo(test *testing.T) {
 
 // One Swift package has nothing to share, so the child is never asked its coverage, and the run is the one
 // it was before.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestOneSwiftPackageAsksNoCoverage(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	swiftBinary, log := coveringSwiftBinary(test, "echo 'asked' >&2; exit 2")
 	root := mixedRepository(test, "apple/Toy")
 
-	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix")
 	if exitCode != 0 || !strings.Contains(output, "projects: 2 checked (1 TypeScript, 1 Swift), every one green") {
 		test.Errorf("a repository with one Swift package did not run as it did (exit %d):\n%s", exitCode, output)
 	}
@@ -383,9 +391,11 @@ func TestOneSwiftPackageAsksNoCoverage(test *testing.T) {
 // Swift files no package holds, here an app's App/ beside apple/Toy, the shape of ahraos-presence's
 // CapturePhone, are a scripts-only root's, inside a repository or not (#wpd36zj, #13nbb1s): its Swift run stands at
 // the root beside the TypeScript project there, the package runs as before, and a clean run stays green.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestSwiftNoPackageHoldsIsAScriptsOnlyRootsInOrOutOfARepository(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	for _, inRepository := range []bool{true, false} {
 		test.Run(fmt.Sprintf("in a repository: %t", inRepository), func(test *testing.T) {
 			test.Parallel()
@@ -402,7 +412,7 @@ func TestSwiftNoPackageHoldsIsAScriptsOnlyRootsInOrOutOfARepository(test *testin
 				"echo \"{\\\"kind\\\":\\\"coveredPackages\\\",\\\"root\\\":\\\"$root\\\","+
 					"\\\"checked\\\":[\\\"$root\\\"],\\\"vendored\\\":[]}\"\nexit 0")
 
-			output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
+			output, exitCode := runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix")
 			if exitCode != 0 {
 				test.Errorf("a clean repository with an app's Swift exited %d, want 0:\n%s", exitCode, output)
 			}
@@ -417,9 +427,11 @@ func TestSwiftNoPackageHoldsIsAScriptsOnlyRootsInOrOutOfARepository(test *testin
 
 // A package another package's run checks holds its files as surely as one that runs, since the covering run
 // checks them: here A's run checks its sibling B, which is not run, and B's Swift is no gap.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestSwiftACoveredPackageHoldsIsNoGap(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := newRepository(test, nil)
 	for _, directory := range []string{"A", "B"} {
 		writeTree(test, filepath.Join(root, directory), map[string]string{
@@ -433,7 +445,7 @@ func TestSwiftACoveredPackageHoldsIsNoGap(test *testing.T) {
 		"\\\"checked\\\":[$checked],\\\"vendored\\\":[]}\"\n"+
 		"exit 0")
 
-	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix")
 	if exitCode != 0 || !strings.Contains(output, "B not run: checked as part of A") {
 		test.Fatalf("A's run did not cover B, so this does not test a covered package (exit %d):\n%s", exitCode, output)
 	}
@@ -643,9 +655,11 @@ func TestUnclaimedSwiftIsAScriptsOnlyRootInOrOutOfARepository(test *testing.T) {
 // ahra's shape: a TypeScript program at the root, a package below it, and a script under no Swift project. The
 // script's Swift run is the child's at the repository's root, through the --directory and kind a discovered
 // project's run is given, labelled beside the TypeScript project there (#wpd36zj).
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestAScriptsOnlyRootRunsCohereSwiftAtTheRepositoryRoot(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := mixedRepository(test, "apple/Toy")
 	writeTree(test, root, map[string]string{"modules/ebay/EbayVision.swift": "print(1)\n"})
 	swiftBinary, log := coveringSwiftBinary(
@@ -654,7 +668,7 @@ func TestAScriptsOnlyRootRunsCohereSwiftAtTheRepositoryRoot(test *testing.T) {
 			"\\\"checked\\\":[\\\"$root\\\"],\\\"vendored\\\":[]}\"\nexit 0",
 	)
 
-	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix")
 	if exitCode != 0 {
 		test.Errorf("a clean repository with a script exited %d, want 0:\n%s", exitCode, output)
 	}
@@ -742,9 +756,11 @@ func xcodeSwiftBinary(test *testing.T, rootStream string) (string, string) {
 // which only the TypeScript project in the same directory yields. So the root's notes stop naming their files
 // as checked by nothing, though the child spells them through a symbolic link; what remains for a reason
 // nobody expects is the root run's gap, on its footer and under --json; and the run is green (#ybspptb).
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := xcodeRepository(test)
 	alias := filepath.Join(test.TempDir(), "alias")
 	if symlinkError := os.Symlink(root, alias); symlinkError != nil {
@@ -767,7 +783,7 @@ func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *test
 	}
 	swiftBinary, log := xcodeSwiftBinary(test, rootStream)
 
-	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix")
 	if exitCode != 0 {
 		test.Errorf("a clean repository with a gap exited %d, want 0:\n%s", exitCode, output)
 	}
@@ -857,7 +873,7 @@ func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *test
 		test.Errorf("the Swift runs yielded %v, want %v:\n%s", yields, want, logged)
 	}
 
-	output, exitCode = runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix", "--json")
+	output, exitCode = runInProcessWithSwiftBinary(test, withChildren, swiftBinary, root, "--no-fix", "--json")
 	if exitCode != 0 {
 		test.Errorf("under --json the run exited %d, want 0:\n%s", exitCode, output)
 	}

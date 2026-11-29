@@ -34,7 +34,6 @@ func pathAliasProject(test *testing.T, ruleOptions string) string {
 
 func TestPathAliasRootIsAnchoredToTheConfiguration(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	const aliases = `"aliases":[{"directory":".","alias":"@project"}]`
 
 	for name, options := range map[string]string{
@@ -44,7 +43,7 @@ func TestPathAliasRootIsAnchoredToTheConfiguration(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			root := pathAliasProject(test, options)
-			output, _ := runCohere(test, binary, filepath.Join(root, "source", "features"), "--no-fix", "--lint")
+			output, _ := runCohereInProcess(test, filepath.Join(root, "source", "features"), "--no-fix", "--lint")
 			if !strings.Contains(output, "import-require-path-alias") ||
 				!strings.Contains(output, "@project/foundation/Thing") {
 				test.Errorf(
@@ -59,7 +58,7 @@ func TestPathAliasRootIsAnchoredToTheConfiguration(test *testing.T) {
 	test.Run("an impossible root fails loudly", func(test *testing.T) {
 		test.Parallel()
 		root := pathAliasProject(test, `{`+aliases+`,"repositoryRoot":"./does-not-exist"}`)
-		output, code := runCohere(test, binary, root, "--no-fix", "--lint")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--lint")
 		if code == 0 {
 			test.Fatalf("a run with an impossible repositoryRoot exited 0:\n%s", output)
 		}
