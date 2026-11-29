@@ -107,7 +107,7 @@ func unresolvedInputMessage(input program.MissingInput, otherSites int) string {
 
 // printMissingInputs prints each input the program could not load as a finding, in every view, ahead of
 // anything the run found: every missing generated file, and each other input once, at its first site.
-func printMissingInputs(missing []program.MissingInput) {
+func printMissingInputs(invocation *cohereInvocation, missing []program.MissingInput) {
 	sites := map[string]int{}
 	for _, input := range missing {
 		if input.Kind != program.MissingGenerated {
@@ -128,7 +128,7 @@ func printMissingInputs(missing []program.MissingInput) {
 			severity, rule = "warning", unresolvedInputRule
 			message = unresolvedInputMessage(input, sites[input.Target]-1)
 		}
-		printFinding(activeStreams.output, runFinding{
+		printFinding(invocation, invocation.streams.output, runFinding{
 			Path:     input.Importer,
 			Line:     input.Line,
 			Column:   input.Column,
@@ -160,11 +160,15 @@ func generatedMissing(missing []program.MissingInput) bool {
 
 // foldTypeDiagnostics prints, in the human view, one line in place of the type errors when a generated file
 // is missing, and reports whether it did. Every other view prints them all.
-func foldTypeDiagnostics(missing []program.MissingInput, diagnostics []*ast.Diagnostic) bool {
-	if !generatedMissing(missing) || len(diagnostics) == 0 || activeOutput.Mode != outputHuman {
+func foldTypeDiagnostics(
+	invocation *cohereInvocation,
+	missing []program.MissingInput,
+	diagnostics []*ast.Diagnostic,
+) bool {
+	if !generatedMissing(missing) || len(diagnostics) == 0 || invocation.output.Mode != outputHuman {
 		return false
 	}
-	fmt.Fprintln(activeStreams.output, activeOutput.Style.dim(foldedLine(diagnostics)))
+	fmt.Fprintln(invocation.streams.output, invocation.output.Style.dim(foldedLine(diagnostics)))
 	return true
 }
 

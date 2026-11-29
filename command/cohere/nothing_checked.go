@@ -29,7 +29,10 @@ const outsideNamedPaths = "outside the named paths"
 // reading, nothing to check only when its program held no file in scope, with no reason that would fail it. A run
 // with no program, `--format-only`'s, is never nothing to check here: its format scope is its account
 // (format_only.go).
+//
+// Mutates: invocation whether the run had nothing to check is its summary's gap
 func settleNothingChecked(
+	invocation *cohereInvocation,
 	graph *program.Graph,
 	projectFiles []*ast.SourceFile,
 	lintConfiguration *configuration.Configuration,
@@ -41,19 +44,19 @@ func settleNothingChecked(
 		return
 	}
 	if !typesRan && !lintRan {
-		activeSummary.Gaps.NothingToCheck = len(projectFiles) == 0
+		invocation.summary.Gaps.NothingToCheck = len(projectFiles) == 0
 		return
 	}
-	activeSummary.Gaps.NothingToCheck =
-		activeSummary.FilesChecked+activeSummary.FilesCached+activeSummary.FilesTypesOnly == 0
-	if !activeSummary.Gaps.NothingToCheck {
+	invocation.summary.Gaps.NothingToCheck =
+		invocation.summary.FilesChecked+invocation.summary.FilesCached+invocation.summary.FilesTypesOnly == 0
+	if !invocation.summary.Gaps.NothingToCheck {
 		return
 	}
-	activeSummary.Gaps.SourceFiles = len(graph.ProjectFiles())
+	invocation.summary.Gaps.SourceFiles = len(graph.ProjectFiles())
 	if !typesRan {
-		addTypeScriptExcluded(graph, projectFiles, lintConfiguration, location.Root)
+		addTypeScriptExcluded(invocation, graph, projectFiles, lintConfiguration, location.Root)
 	}
-	activeSummary.Gaps.countUnrecorded()
+	invocation.summary.Gaps.countUnrecorded()
 }
 
 // addTypeScriptExcluded counts what kept each of the program's files out of a run over projectFiles that checked
@@ -61,13 +64,14 @@ func settleNothingChecked(
 // decided each file in scope, with the settings file that wrote it, relative to root. Asked only of a run that
 // checked nothing, so every file in scope is one an ignore kept out, and resolving them again costs that run alone.
 func addTypeScriptExcluded(
+	invocation *cohereInvocation,
 	graph *program.Graph,
 	projectFiles []*ast.SourceFile,
 	settings *configuration.Configuration,
 	root string,
 ) {
 	if outside := len(graph.ProjectFiles()) - len(projectFiles); outside > 0 {
-		activeSummary.Gaps.addExcluded(outsideNamedPaths, "", outside)
+		invocation.summary.Gaps.addExcluded(outsideNamedPaths, "", outside)
 	}
 	if settings == nil {
 		return
@@ -77,7 +81,7 @@ func addTypeScriptExcluded(
 		if !resolved.Ignored || resolved.TypesOnly {
 			continue
 		}
-		activeSummary.Gaps.addExcluded(
+		invocation.summary.Gaps.addExcluded(
 			`matched ignorePatterns "`+resolved.IgnoredBy+`"`,
 			ignoreEntrySource(settings, resolved.IgnoredBy, root),
 			1,

@@ -41,10 +41,10 @@ func goTimelineIndex(test *testing.T, lines []string) int {
 // and gives the output with the refusal of the record that broke the stream, or the finish's error.
 func renderGoTimeline(test *testing.T, mode outputMode, timelineRequested bool, lines []string) (string, error) {
 	test.Helper()
-	activeOutput, activeSummary = outputSettings{Mode: mode}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: mode}, runSummary{}
 	var out bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(stream, contractModeCheck, goLanguage("module"), "", time.Now())
+	run := newContractRun(testInvocation, stream, contractModeCheck, goLanguage("module"), "", time.Now())
 	run.timelineRequested = timelineRequested
 	for _, line := range lines {
 		if acceptError := run.accept([]byte(line)); acceptError != nil {
@@ -226,7 +226,7 @@ func TestANarrowedRunOfNoGoProjectRefusesAGoOnlySwitch(test *testing.T) {
 // stamp in the order taken with its wall and the cores busy since the stamp before, a build's indented under its name
 // and a step taken again with its round, `-` on the first row, whose wall and CPU start at different moments, and `-`
 // where no wall passed. A record of a timed run says its shape once.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestAGoRunPrintsItsTimeline(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -275,7 +275,7 @@ func TestAGoRunPrintsItsTimeline(test *testing.T) {
 
 // TestAGoTimelineRecordIsWrittenThroughUnderJson: under `--json` the record is one `timeline` line, the child's fields
 // as it wrote them, before the summary, and no table.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestAGoTimelineRecordIsWrittenThroughUnderJson(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -302,7 +302,7 @@ func TestAGoTimelineRecordIsWrittenThroughUnderJson(test *testing.T) {
 // TestABrokenGoTimelineRecordIsRefused: a timeline record where the run did not ask for one, none where it did, a
 // second one, a record but the summary after it, one before the last phase's record, and one missing the stamps the
 // contract writes `[]`, each break the stream, as every record out of its place does.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestABrokenGoTimelineRecordIsRefused(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -344,7 +344,7 @@ func TestABrokenGoTimelineRecordIsRefused(test *testing.T) {
 			"a timeline record missing its stamps",
 		},
 	} {
-		// Not parallel: renderGoTimeline sets the package-level activeOutput and activeSummary
+		// Not parallel: renderGoTimeline sets testInvocation's output and summary
 		test.Run(testCase.name, func(test *testing.T) {
 			_, renderError := renderGoTimeline(test, outputVerbose, testCase.timelineRequested, testCase.lines)
 			if testCase.refusal == "" {

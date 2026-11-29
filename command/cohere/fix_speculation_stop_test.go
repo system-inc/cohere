@@ -154,6 +154,7 @@ func TestARunWithNoWalkStopsItsSpeculation(test *testing.T) {
 			projectFiles, rules = graph.ProjectFiles(), registry.All()
 		}
 		_, _, _, applyProposedFixesError := applyProposedFixes(
+			testInvocation,
 			context.Background(),
 			graph,
 			projectFiles,
@@ -193,7 +194,7 @@ func TestARunWithNoWalkStopsItsSpeculation(test *testing.T) {
 		ConfigFileName:     filepath.Join(directory, "tsconfig.json"),
 		LintConfigFileName: filepath.Join(directory, "CohereSettings.json"),
 	}
-	if _, configureLintError := configureLint(graph, location, nil); configureLintError != nil {
+	if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
 		test.Fatal(configureLintError)
 	}
 	if len(graph.ProjectFiles()) == 0 {

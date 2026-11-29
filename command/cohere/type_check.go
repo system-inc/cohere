@@ -42,13 +42,20 @@ import (
 // else; reading costs nothing the promise forbids, and refusing to read would make every CI run cold
 // for no reason.
 func collectTypeDiagnostics(
+	invocation *cohereInvocation,
 	callerContext context.Context,
 	graph *program.Graph,
 	files []*ast.SourceFile,
 	incremental bool,
 	persist bool,
 ) []*ast.Diagnostic {
-	return finishTypeCheck(callerContext, startTypeCheck(callerContext, graph, incremental), files, persist)
+	return finishTypeCheck(
+		invocation,
+		callerContext,
+		startTypeCheck(invocation, callerContext, graph, incremental),
+		files,
+		persist,
+	)
 }
 
 // typeCheck is TypeScript's own checking of a graph, under way or done.
@@ -90,9 +97,14 @@ var (
 // sees its context end marks itself cancelled and the compiler hands it the next file anyway, where it
 // panics on a goroutine nothing here can recover. A check whose graph is replaced is retired instead (see
 // program.Graph.Retire), left to finish, and its result dropped.
-func startTypeCheck(callerContext context.Context, graph *program.Graph, incremental bool) *typeCheck {
+func startTypeCheck(
+	invocation *cohereInvocation,
+	callerContext context.Context,
+	graph *program.Graph,
+	incremental bool,
+) *typeCheck {
 	checkContext := callerContext
-	check := &typeCheck{graph: graph, done: make(chan struct{}), reuse: activeTypesReuse()}
+	check := &typeCheck{graph: graph, done: make(chan struct{}), reuse: activeTypesReuse(invocation)}
 	// One session across check-then-write. The build info has to be emitted from the same
 	// incremental program that did the checking: that program's snapshot is what records which
 	// files were checked, and emitting from a second one writes a build info that skips nothing
@@ -146,6 +158,7 @@ func releaseEarlyTypeCheck() {
 // finishTypeCheck waits for the check, writes the build info if asked, and returns the diagnostics that
 // belong to files, plus the program's own.
 func finishTypeCheck(
+	invocation *cohereInvocation,
 	callerContext context.Context,
 	check *typeCheck,
 	files []*ast.SourceFile,
@@ -159,10 +172,10 @@ func finishTypeCheck(
 			// A failed build-info write must not pass silently. The next run would be cold while
 			// this one reported success, and the symptom is a saving that quietly never appears.
 			for _, diagnostic := range writeDiagnostics {
-				fmt.Fprintf(activeStreams.errors, "cohere: %s\n",
+				fmt.Fprintf(invocation.streams.errors, "cohere: %s\n",
 					sentence.Of(fmt.Sprintf("writing the incremental cache: %s", diagnostic.MessageKey())))
 			}
-			showWarning()
+			showWarning(invocation)
 		}
 	}
 
@@ -194,7 +207,10 @@ func finishTypeCheck(
 // a file a plain ignore matched is not checked, and one an entry keeping the type check matched is types-only.
 // Every file lint checks the type check reports on, so with none to report on the run checked nothing, and what
 // kept each file out is counted here, where the settings are (#08cv2mp).
+//
+// Mutates: invocation the files the type check judged are the run's summary counts
 func finishScopedTypeCheck(
+	invocation *cohereInvocation,
 	callerContext context.Context,
 	check *typeCheck,
 	graph *program.Graph,
@@ -212,12 +228,12 @@ func finishScopedTypeCheck(
 		settings = loaded
 	}
 	typeChecked, typesOnly := typeCheckedFiles(projectFiles, settings)
-	activeSummary.FilesInScope = len(typeChecked) - typesOnly
-	activeSummary.FilesChecked, activeSummary.FilesTypesOnly = activeSummary.FilesInScope, typesOnly
+	invocation.summary.FilesInScope = len(typeChecked) - typesOnly
+	invocation.summary.FilesChecked, invocation.summary.FilesTypesOnly = invocation.summary.FilesInScope, typesOnly
 	if len(typeChecked) == 0 {
-		addTypeScriptExcluded(graph, projectFiles, settings, location.Root)
+		addTypeScriptExcluded(invocation, graph, projectFiles, settings, location.Root)
 	}
-	return typeChecked, finishTypeCheck(callerContext, check, typeChecked, persist), nil
+	return typeChecked, finishTypeCheck(invocation, callerContext, check, typeChecked, persist), nil
 }
 
 // typeCheckedFiles is files less those a plain ignore matched, the files the type check reports on, and how many

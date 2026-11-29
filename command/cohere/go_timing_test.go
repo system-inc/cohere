@@ -58,10 +58,10 @@ func timingRecordLine(test *testing.T, record contract.TimingRecord) string {
 // gives the output with the refusal of the record that broke the stream, or the finish's error.
 func renderGoTiming(test *testing.T, mode outputMode, timingRequested bool, lines []string) (string, error) {
 	test.Helper()
-	activeOutput, activeSummary = outputSettings{Mode: mode}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: mode}, runSummary{}
 	var out bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(stream, contractModeCheck, goLanguage("module"), "", time.Now())
+	run := newContractRun(testInvocation, stream, contractModeCheck, goLanguage("module"), "", time.Now())
 	run.timingRequested = timingRequested
 	for _, line := range lines {
 		if acceptError := run.accept([]byte(line)); acceptError != nil {
@@ -94,7 +94,7 @@ func timingSection(test *testing.T, output string) string {
 // share of the rules' total, then each shared row by kind, the intermediate representation builds named apart, the
 // load's phases with their counts, the rows' coverage of the process's CPU computed from the record's own numbers,
 // and what measuring cost. A record whose rules arrive in another order prints the same table.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestAGoRunPrintsItsTimingTable(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -204,7 +204,7 @@ func TestAGoRunPrintsItsTimingTable(test *testing.T) {
 // TestAGoTimingRecordSaysItsExtraBuildsRestoredNothing: a record of a run with extra builds says, under the table's
 // first line, that they restored nothing from the host's run and the rows include their work (#4y4qd3z), with the
 // clock and without it, and a record of a run with none says nothing of builds.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestAGoTimingRecordSaysItsExtraBuildsRestoredNothing(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -236,7 +236,7 @@ func TestAGoTimingRecordSaysItsExtraBuildsRestoredNothing(test *testing.T) {
 
 // TestAGoTimingRecordWithNoClockKeepsItsCounts: a record whose CPU could not be measured says why, leaves the CPU
 // columns out rather than printing zeros, and keeps the counts, as printTimings does for TypeScript.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestAGoTimingRecordWithNoClockKeepsItsCounts(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -269,7 +269,7 @@ func TestAGoTimingRecordWithNoClockKeepsItsCounts(test *testing.T) {
 
 // TestAGoTimingRecordWithNoRulesSaysSo: a record no rule ran under is said to have measured nothing, never printed
 // as an empty table that reads as every rule being free.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestAGoTimingRecordWithNoRulesSaysSo(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -285,7 +285,7 @@ func TestAGoTimingRecordWithNoRulesSaysSo(test *testing.T) {
 
 // TestAGoTimingRecordIsWrittenThroughUnderJson: under `--json` the record is one `timing` line, the child's
 // fields as it wrote them, before the summary, and no table.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestAGoTimingRecordIsWrittenThroughUnderJson(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -313,7 +313,7 @@ func TestAGoTimingRecordIsWrittenThroughUnderJson(test *testing.T) {
 // TestABrokenGoTimingRecordIsRefused: a timing record where the run did not ask for one, a second one, one after the
 // inputs record, one missing a list the contract writes `[]`, and one with a shared row of a kind no label names, each
 // break the stream, as every record out of its place does.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors read and set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors read and set
 func TestABrokenGoTimingRecordIsRefused(test *testing.T) {
 	restorePackageStateAfter(test)
 
@@ -348,7 +348,7 @@ func TestABrokenGoTimingRecordIsRefused(test *testing.T) {
 			`a timing record's shared row buildir of unknown kind "intermediate"`,
 		},
 	} {
-		// Not parallel: renderGoTiming sets the package-level activeOutput and activeSummary
+		// Not parallel: renderGoTiming sets testInvocation's output and summary
 		test.Run(testCase.name, func(test *testing.T) {
 			_, renderError := renderGoTiming(test, outputVerbose, testCase.timingRequested, testCase.lines)
 			if testCase.refusal == "" {

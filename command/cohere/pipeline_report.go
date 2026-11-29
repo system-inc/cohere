@@ -115,6 +115,9 @@ type phaseRecord struct {
 // findings, and only a statement of which phases actually executed separates them. So the phase line
 // prints on every run, including the successful ones, and a bail is never silent.
 type pipelineReport struct {
+	// invocation is the run this belongs to.
+	invocation *cohereInvocation
+
 	records []phaseRecord
 	// graph is how long the type graph took to build, which is a phase in every sense that matters
 	// to a reader deciding where the time went, and is not one of the records because nothing can
@@ -374,13 +377,13 @@ func (report *pipelineReport) Write(out *bufio.Writer) {
 		}
 	}
 
-	printInvocation(out, "phases: %s\n", strings.Join(parts, " · "))
+	printInvocation(report.invocation, out, "phases: %s\n", strings.Join(parts, " · "))
 
 	report.writeAccounting(out)
 	// Under the same condition as the total: both describe the process, and a report with no process
 	// behind it has neither.
 	if !report.processStart.IsZero() {
-		printInvocation(out, "  %s\n", activeMemoryPolicy.line())
+		printInvocation(report.invocation, out, "  %s\n", activeMemoryPolicy.line())
 	}
 
 	// The explicit sentence for the case that matters most. A reader who takes only the last line
@@ -440,7 +443,7 @@ func (report *pipelineReport) Write(out *bufio.Writer) {
 	}
 
 	// The format project has no program, so the type check and the lint rules it never runs are no gap in it.
-	if !report.checkedEverything() && !activeSummary.FormatProject {
+	if !report.checkedEverything() && !report.invocation.summary.FormatProject {
 		fmt.Fprintf(out, "  this run did not check everything: the phases above say what was not checked\n")
 	} else if incompleteness := report.incompleteness(); incompleteness != "" {
 		fmt.Fprintf(out, "  this run did not check everything: %s\n", incompleteness)
@@ -456,13 +459,13 @@ func (report *pipelineReport) incompleteness() string {
 	if report.incompleteBeyondPhases != "" {
 		return report.incompleteBeyondPhases
 	}
-	if len(activeSummary.Gaps.ChangedDuringRun) > 0 {
+	if len(report.invocation.summary.Gaps.ChangedDuringRun) > 0 {
 		return changedDuringRunSentence
 	}
-	if len(activeSummary.Gaps.NotWritten) > 0 {
+	if len(report.invocation.summary.Gaps.NotWritten) > 0 {
 		return notWrittenSentence
 	}
-	if len(activeSummary.Gaps.PatternTimeouts) > 0 {
+	if len(report.invocation.summary.Gaps.PatternTimeouts) > 0 {
 		return patternTimeoutsSentence
 	}
 	return ""
@@ -489,7 +492,7 @@ func (report *pipelineReport) writeAccounting(out *bufio.Writer) {
 		graphLabel, graphNotBuiltSentence = report.graphLabel, report.graphNotBuiltSentence
 	}
 	if report.graphNotBuilt {
-		printInvocation(out, "  total %s: %s\n", round(total), graphNotBuiltSentence)
+		printInvocation(report.invocation, out, "  total %s: %s\n", round(total), graphNotBuiltSentence)
 		return
 	}
 	if report.graphSkipped {
@@ -499,8 +502,14 @@ func (report *pipelineReport) writeAccounting(out *bufio.Writer) {
 				phases += record.Elapsed
 			}
 		}
-		printInvocation(out, "  total %s: no graph built (formatting reads none), phases %s, %s outside any phase\n",
-			round(total), round(phases), round(max(total-phases, 0)))
+		printInvocation(
+			report.invocation,
+			out,
+			"  total %s: no graph built (formatting reads none), phases %s, %s outside any phase\n",
+			round(total),
+			round(phases),
+			round(max(total-phases, 0)),
+		)
 		return
 	}
 	accounted := report.graph
@@ -518,12 +527,12 @@ func (report *pipelineReport) writeAccounting(out *bufio.Writer) {
 		// The phases run concurrently with each other in places, so a sum can exceed the wall
 		// clock. Reporting a negative remainder would be nonsense; reporting the overlap honestly
 		// is the useful reading.
-		printInvocation(out, "  total %s: %s %s plus phases, overlapping by %s\n",
+		printInvocation(report.invocation, out, "  total %s: %s %s plus phases, overlapping by %s\n",
 			round(total), graphLabel, round(report.graph), round(-unaccounted))
 		return
 	}
 
-	printInvocation(out, "  total %s: %s %s, phases %s, %s outside any phase\n",
+	printInvocation(report.invocation, out, "  total %s: %s %s, phases %s, %s outside any phase\n",
 		round(total), graphLabel, round(report.graph), round(accounted-report.graph), round(unaccounted))
 }
 

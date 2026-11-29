@@ -610,22 +610,25 @@ type lintReport struct {
 // nothing must not be able to look like a run that found nothing, and the only way to guarantee that is
 // to make the population as visible as the findings. `--coverage` widens what is named; it never
 // decides whether the counts print.
-func writeLintReport(out *bufio.Writer, report lintReport) {
+//
+// Mutates: invocation the lint phase's counts and gaps are the run's summary
+func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lintReport) {
 	for _, diagnostic := range report.Result.Diagnostics {
-		printRuleDiagnostic(out, diagnostic, report.LintConfiguration)
+		printRuleDiagnostic(invocation, out, diagnostic, report.LintConfiguration)
 	}
 	coverage := report.Result.Coverage
 	crashes := crashesFrom(coverage)
 	for _, crash := range crashes {
-		printCrash(out, crash)
+		printCrash(invocation, out, crash)
 	}
-	printCrashGroups(out, crashes)
+	printCrashGroups(invocation, out, crashes)
 	// The account below is `--verbose`'s; the footer carries what a reader needs of it in every view.
-	account := accountOutput(out)
+	account := accountOutput(invocation, out)
 	// The dash is escaped, not changed: internal/differential finds this line by it, and
 	// documentation/contract/Contract.md names it as the line both languages print.
 	printInvocation(
-		accountOutput(out),
+		invocation,
+		accountOutput(invocation, out),
 		"lint: %d findings \u2014 %d rules over %d files, %d nodes visited%s, %s%s\n",
 		len(report.Result.Diagnostics),
 		coverage.RulesRun,
@@ -649,35 +652,35 @@ func writeLintReport(out *bufio.Writer, report lintReport) {
 
 	// What the footer says of lint: the rules that ran, the files it checked fresh against those the cache
 	// answered for, the nodes it walked, and the two gaps a green run must still name.
-	activeSummary.Rules = coverage.RulesRun
-	activeSummary.FilesCached = report.Result.FilesReplayed
+	invocation.summary.Rules = coverage.RulesRun
+	invocation.summary.FilesCached = report.Result.FilesReplayed
 	// The --json summary's cache.filesReplayed said 0 on every run, since nothing set it, and read as a full
 	// check on runs that replayed 3,891 files (#547dhjz).
-	activeSummary.Cache.FilesReplayed = report.Result.FilesReplayed
+	invocation.summary.Cache.FilesReplayed = report.Result.FilesReplayed
 	// An ignored file was handed to the walk and walked by no rule, so it is not checked: a plain ignore's is in
 	// no count, and one an entry keeping the type check matched is counted as types-only (#cxeq6jw).
-	activeSummary.FilesChecked = coverage.FilesWalked - coverage.FilesIgnored - report.Result.FilesReplayed
-	activeSummary.FilesInScope = coverage.FilesWalked - coverage.FilesIgnored
-	activeSummary.FilesTypesOnly = coverage.FilesTypesOnly
-	activeSummary.Nodes = coverage.NodesVisited
-	activeSummary.Findings += len(report.Result.Diagnostics)
-	activeSummary.WarningFindings += lintWarningCount(report.Result.Diagnostics, report.LintConfiguration)
-	activeSummary.Gaps.CrashedFiles = len(summary.Crashes)
-	activeSummary.Gaps.RuleCrashes = len(summary.RuleCrashes)
-	activeSummary.Gaps.Crashes = crashes
-	activeSummary.Skips = rulesSkippingEveryFile(summary.Notes, coverage.RulesOffered)
-	activeSummary.Gaps.PatternTimeouts = patternTimeoutsIn(report.Result.Notes)
-	writePatternTimeouts(account, activeSummary.Gaps.PatternTimeouts)
-	declineRunCacheOnPatternTimeouts(activeSummary.Gaps.PatternTimeouts)
+	invocation.summary.FilesChecked = coverage.FilesWalked - coverage.FilesIgnored - report.Result.FilesReplayed
+	invocation.summary.FilesInScope = coverage.FilesWalked - coverage.FilesIgnored
+	invocation.summary.FilesTypesOnly = coverage.FilesTypesOnly
+	invocation.summary.Nodes = coverage.NodesVisited
+	invocation.summary.Findings += len(report.Result.Diagnostics)
+	invocation.summary.WarningFindings += lintWarningCount(report.Result.Diagnostics, report.LintConfiguration)
+	invocation.summary.Gaps.CrashedFiles = len(summary.Crashes)
+	invocation.summary.Gaps.RuleCrashes = len(summary.RuleCrashes)
+	invocation.summary.Gaps.Crashes = crashes
+	invocation.summary.Skips = rulesSkippingEveryFile(summary.Notes, coverage.RulesOffered)
+	invocation.summary.Gaps.PatternTimeouts = patternTimeoutsIn(report.Result.Notes)
+	writePatternTimeouts(account, invocation.summary.Gaps.PatternTimeouts)
+	declineRunCacheOnPatternTimeouts(invocation, invocation.summary.Gaps.PatternTimeouts)
 }
 
 // declineRunCacheOnPatternTimeouts keeps a run any pattern ran out of time in out of the run cache, as the findings
 // cache keeps the file out (program.patternTimedOut): the rule acted on a stand-in for the pattern's answer, and a
 // match that ran past its bound is one run's accident. Replayed, the stand-in and its gap would read as the tree's
 // verdict until something it reads changed (#s4dy4e0).
-func declineRunCacheOnPatternTimeouts(timeouts []patternTimeout) {
+func declineRunCacheOnPatternTimeouts(invocation *cohereInvocation, timeouts []patternTimeout) {
 	if len(timeouts) > 0 {
-		declineRunCache("a pattern ran out of time")
+		declineRunCache(invocation, "a pattern ran out of time")
 	}
 }
 

@@ -160,14 +160,11 @@ func readinessSet() (*program.Readiness, error) {
 	return readinessLoaded.readiness, readinessLoaded.loadError
 }
 
-// adamicReadinessRequested is --adamic-readiness: whether this run measures readiness at all.
-var adamicReadinessRequested bool
-
 // requestedReadiness is the set this run measures against, nil unless --adamic-readiness asked: a run that did
 // not ask runs none of the set's measure-only rules, and its findings cache records no readiness, which a later
 // run that asks misses on rather than replays (FindingsReuse.MeasureReadiness).
-func requestedReadiness() *program.Readiness {
-	if !adamicReadinessRequested {
+func requestedReadiness(invocation *cohereInvocation) *program.Readiness {
+	if !invocation.adamicReadinessRequested {
 		return nil
 	}
 	// Ignored: a set that cannot be read measures nothing here, and readinessOf says why, in the footer and in

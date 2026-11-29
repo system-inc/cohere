@@ -398,22 +398,20 @@ const nestedProjectsLayer = "nearer projects"
 // leftOutLanguagesLayer is the format walk's count of files in languages the two flags did not name (#s7gt4bj).
 const leftOutLanguagesLayer = "kinds --languages and --formats left out"
 
-// namedRunLeftOutExtensions are the extensions a run that names its project, rather than one discovery started,
-// leaves out of its format walk under the two flags, set by main; a project's run one of several reads its own from
-// its yield instead.
-var namedRunLeftOutExtensions []string
-
 // withoutYieldedDirectories is a format walk less the files under the directories this run yields, each the
 // run of the project there formats, and less the files in languages the two flags did not name, each counted under
 // the layer that says why. A walk the run leaves nothing out of is returned as it is.
-func withoutYieldedDirectories(enumeration format_files.Enumeration) format_files.Enumeration {
+func withoutYieldedDirectories(
+	invocation *cohereInvocation,
+	enumeration format_files.Enumeration,
+) format_files.Enumeration {
 	yield, activeProjectYieldError := activeProjectYield()
 	if activeProjectYieldError != nil {
 		return enumeration
 	}
 	leftOut := yield.LeftOutExtensions
 	if len(leftOut) == 0 {
-		leftOut = namedRunLeftOutExtensions
+		leftOut = invocation.namedRunLeftOutExtensions
 	}
 	if len(yield.Directories) == 0 && len(leftOut) == 0 {
 		return enumeration

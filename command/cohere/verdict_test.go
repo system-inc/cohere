@@ -68,7 +68,7 @@ func TestTheVerdictDescriptorIsNotInheritedByAChild(test *testing.T) {
 // to it. A script that opened a log on 3 (`3>log`) and inherited the variable from somewhere would
 // otherwise find a stray byte in its log. A pipe in the same place is taken, which is what makes the
 // refusal mean something.
-// Not parallel: it sets the verdict variable with test.Setenv and assigns the package-level verdictFile
+// Not parallel: it sets the verdict variable with test.Setenv and assigns testInvocation's verdictFile
 func TestAVerdictDescriptorThatIsNotAPipeIsLeftAlone(test *testing.T) {
 	restorePackageStateAfter(test)
 	logPath := test.TempDir() + "/log"
@@ -79,11 +79,11 @@ func TestAVerdictDescriptorThatIsNotAPipeIsLeftAlone(test *testing.T) {
 	// Ignored: written unbuffered, and read back by name before this close.
 	defer log.Close()
 	test.Setenv(VerdictVariable, strconv.Itoa(int(log.Fd())))
-	verdictFile = takeVerdictFile()
-	if verdictFile != nil {
+	testInvocation.verdictFile = takeVerdictFile()
+	if testInvocation.verdictFile != nil {
 		test.Fatal("a regular file was taken as the verdict descriptor")
 	}
-	if sendVerdict(1) {
+	if sendVerdict(testInvocation, 1) {
 		test.Fatal("a verdict was sent with no pipe to send it to")
 	}
 	if _, writeError := log.Write([]byte("still open\n")); writeError != nil {

@@ -22,7 +22,7 @@ func (formatter *countingFormatter) Enumerate(root string) (format_files.Enumera
 	return formatter.Resolving.Enumerate(root)
 }
 
-// Not parallel: it sets aheadFormatWalk, the package-level walk the fix phase takes, which a run in this
+// Not parallel: it sets testInvocation's aheadFormatWalk, the walk the fix phase takes, which a run in this
 // package beside it could take or replace.
 //
 // The format walk begun beside the graph build is the walk the fix phase would have made (#679s763): taken
@@ -66,8 +66,8 @@ func TestTheFormatWalkBegunAheadIsTheOneTheFixPhaseWouldMake(test *testing.T) {
 	}
 
 	formatter := &countingFormatter{Resolving: resolving}
-	startFormatWalkAhead(formatter, root, nil)
-	taken, enumerateFormatTreeError := enumerateFormatTree(formatter, root)
+	startFormatWalkAhead(testInvocation, formatter, root, nil)
+	taken, enumerateFormatTreeError := enumerateFormatTree(testInvocation, formatter, root)
 	if enumerateFormatTreeError != nil {
 		test.Fatal(enumerateFormatTreeError)
 	}
@@ -78,23 +78,26 @@ func TestTheFormatWalkBegunAheadIsTheOneTheFixPhaseWouldMake(test *testing.T) {
 		test.Fatalf("the walk begun ahead differs from a direct walk\nahead:  %+v\ndirect: %+v", taken, direct)
 	}
 	if _, enumerateFormatTreeError := enumerateFormatTree(
+		testInvocation,
 		formatter,
 		root,
 	); enumerateFormatTreeError != nil || formatter.walks != 2 {
 		test.Errorf("a second call took the same walk again (%d walks)", formatter.walks)
 	}
 
-	startFormatWalkAhead(formatter, root, nil)
+	startFormatWalkAhead(testInvocation, formatter, root, nil)
 	// Waited for, so the counts below never race the walk's goroutine.
-	<-aheadFormatWalk.done
+	<-testInvocation.aheadFormatWalk.done
 	other := &countingFormatter{Resolving: resolving}
 	if _, enumerateFormatTreeError := enumerateFormatTree(
+		testInvocation,
 		other,
 		root,
 	); enumerateFormatTreeError != nil || other.walks != 1 {
 		test.Errorf("another formatter took the walk begun for this one (%d walks of its own)", other.walks)
 	}
 	if _, enumerateFormatTreeError := enumerateFormatTree(
+		testInvocation,
 		formatter,
 		filepath.Join(root, "other"),
 	); enumerateFormatTreeError != nil || formatter.walks != 4 {

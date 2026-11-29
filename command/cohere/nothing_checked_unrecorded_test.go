@@ -14,19 +14,27 @@ import (
 // TestACheckThatDroppedEveryFileUncountedFails is a TypeScript program of two files whose type check examined
 // neither and counted no reason for it, as a drop that forgot addExcluded would leave it. It fails, and names the
 // two files as kept out for a reason cohere did not record.
-// Not parallel: settleNothingChecked writes the package-level activeSummary, which it reads back.
+// Not parallel: settleNothingChecked writes testInvocation's summary, which it reads back.
 func TestACheckThatDroppedEveryFileUncountedFails(test *testing.T) {
 	restorePackageStateAfter(test)
 	graph, directory := buildNarrowFixtureGraph(test, map[string]string{
 		"first.ts":  "export const first = 1;\n",
 		"second.ts": "export const second = 2;\n",
 	})
-	activeSummary = runSummary{}
+	testInvocation.summary = runSummary{}
 	// The type check ran and checked nothing, and nothing counted why: FilesChecked, FilesCached and
 	// FilesTypesOnly stay 0, and Excluded empty.
-	settleNothingChecked(graph, graph.ProjectFiles(), nil, projectLocation{Root: directory}, true, false)
+	settleNothingChecked(
+		testInvocation,
+		graph,
+		graph.ProjectFiles(),
+		nil,
+		projectLocation{Root: directory},
+		true,
+		false,
+	)
 
-	gaps := activeSummary.Gaps
+	gaps := testInvocation.summary.Gaps
 	if !gaps.nothingChecked() {
 		test.Fatalf("a run that checked none of its program's 2 files passes: %+v", gaps)
 	}
@@ -62,7 +70,7 @@ func TestTheFactAloneFailsARunThatCheckedNothing(test *testing.T) {
 // TestAContractRunThatDroppedEveryFileUncountedFails is a child's project record of three files in the package,
 // none in scope, and no file excluded: the child left every file out and said nothing of why. The child's own
 // summary exits 0, and the front door fails it, naming the three as unrecorded.
-// Not parallel: it renders a check run through contractRun, whose record acceptors set the package-level activeSummary.
+// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary.
 func TestAContractRunThatDroppedEveryFileUncountedFails(test *testing.T) {
 	restorePackageStateAfter(test)
 	records := contractFixture(test, "Clean.jsonl")
@@ -72,7 +80,7 @@ func TestAContractRunThatDroppedEveryFileUncountedFails(test *testing.T) {
 	if !strings.Contains(records[1], `"filesInPackage":3`) || !strings.Contains(records[1], `"filesInScope":0`) {
 		test.Fatalf("the fixture's project record is not the one this test rewrites: %s", records[1])
 	}
-	activeSummary = runSummary{}
+	testInvocation.summary = runSummary{}
 	output, code, renderRecordsError := renderRecords(test, contractModeCheck, records, 0)
 	if renderRecordsError != nil {
 		test.Fatalf("%v\n%s", renderRecordsError, output)
@@ -81,8 +89,8 @@ func TestAContractRunThatDroppedEveryFileUncountedFails(test *testing.T) {
 		test.Errorf("a child run that checked none of its 3 files exits %d, want 1:\n%s", code, output)
 	}
 	want := []excludedReason{{Reason: unrecordedReason, Count: 3}}
-	if !reflect.DeepEqual(activeSummary.Gaps.Excluded, want) {
-		test.Errorf("the run's reasons are %+v, want %+v", activeSummary.Gaps.Excluded, want)
+	if !reflect.DeepEqual(testInvocation.summary.Gaps.Excluded, want) {
+		test.Errorf("the run's reasons are %+v, want %+v", testInvocation.summary.Gaps.Excluded, want)
 	}
 	lines := strings.Split(strings.TrimSpace(output), "\n")
 	footer := lines[len(lines)-1]
