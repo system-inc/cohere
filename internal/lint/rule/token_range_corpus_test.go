@@ -21,21 +21,21 @@ import (
 // file and directory listing a test opens, so an edit anywhere in cohere, a document included, reran rule's tests
 // on every landing (#0zdyk51). What the comparison needs is every kind of node, not every file: on 2026-11-27 the
 // walk of the whole module compared 683,942 nodes in 868 files and reached the 199 kinds of wholeModuleKinds.
-// These directories reach all 199 in 740 files and 589,732 nodes. The two largest fixture corpora, React's
-// conformance fixtures and Adamic's, reach 176; the text rules' conformance corpus adds `override`, the
+// These directories reach all 199 in 734 files and 41,857 nodes (2026-11-28). The two largest fixture corpora,
+// React's conformance fixtures and Adamic's, reach 176; the text rules' conformance corpus adds `override`, the
 // intermediate representation's lowering fixture `satisfies`, a non-null assertion, a static block and a named
-// tuple member, and the function hash's pairs a bigint and `public`. The rest no fixture writes, and two
-// sources cohere ships rather than tests give them: Prettier's vendored plugins, minified, the compound and shift
-// assignments, `&`, `in`, `super`, `debugger` and the empty statement, and the Tailwind planted repository's
-// generator, the one file of the module that writes `^` and `^=`. Both change only when what they vendor or
-// generate does.
+// tuple member, and the function hash's pairs a bigint and `public`. testdata/token_range is written for this
+// test and gives the compound and shift assignments, `&`, `in`, `super`, `debugger` and the empty statement,
+// which Prettier's minified plugins gave, with most of the nodes, until they left cohere (#mjecaaw). The
+// Tailwind planted repository's generator, a source cohere ships rather than a test, is the one file of the
+// module that writes `^` and `^=`, and changes only when what it generates does.
 var corpusDirectories = []string{
 	"internal/lint/rules/react/conformance/testdata",
 	"internal/lint/rules/adamic/testdata",
 	"internal/text_rules/conformance/testdata",
 	"internal/lint/ecmascript/high_level_intermediate_representation/testdata",
 	"internal/lint/ecmascript/canonical_function_hash/testdata",
-	"internal/format/prettier/bundles/plugins",
+	"internal/lint/rule/testdata/token_range",
 	"internal/lint/rules/tailwind/tools/generate_planted_repository",
 }
 
@@ -112,7 +112,7 @@ func TestTokenRangeStartsWhereTheScannerDoes(test *testing.T) {
 		}
 		files = append(files, read...)
 	}
-	// 740 files on 2026-11-27. The floor sits under that so a trimmed fixture is no failure, while a corpus read
+	// 734 files on 2026-11-28. The floor sits under that so a trimmed fixture is no failure, while a corpus read
 	// from the wrong root, or one that lost a directory's worth of files, is.
 	if len(files) < 700 {
 		test.Fatalf("the corpus holds %d files, too few for agreement to mean anything", len(files))
