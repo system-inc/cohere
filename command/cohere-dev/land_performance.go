@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -138,6 +139,13 @@ done
 phase settle
 `
 
+// performanceCpuSampleLine is the script's one sample of the whole box's CPU: iostat's second report over cpuInterval
+// seconds, whose idle share is its fourth field from the end, as bench/pinned.zsh reads it. It is a line of its own
+// so a test replaces it with a stand-in that says the shares it plants, and never reads the machine running the test.
+const performanceCpuSampleLine = `cpuSample() {
+  LC_ALL=C iostat -n 0 -c 2 -w "${cpuInterval:-2}" 2>/dev/null </dev/null | tail -n 1
+}`
+
 // performanceScript is what Shackler runs, from the land that runs it rather than from the tree it measures, so no
 // branch can change how it is measured. Its arguments are the commit, deeafbf4's commit, the counts of fills, cold
 // rounds, deeafbf4's rounds and warm rounds, and, from the integrate job alone, main's binary's sha256
@@ -156,7 +164,8 @@ phase settle
 //     kit's clean environment under /usr/bin/time -l: at the root two untimed fills and the cold rounds, at deeafbf4
 //     two fills and its rounds, at the root one untimed warm run and the warm rounds, and one timeline run. Each run
 //     says what it checked in cohere's own words, its lint record's files walked and its summary's findings, and
-//     refuses without them. Then it says the timeline's record and her load after.
+//     refuses without them. Then it says the timeline's record, her idle share sampled across the runs, and her load
+//     after.
 //
 // Each phase says its milliseconds, so what costs what can be read.
 const performanceScript = `set -euo pipefail
@@ -322,11 +331,28 @@ rounds() {
   while [ "$round" -le "$roundsTimed" ]; do run "$roundsMode" "$roundsTree" "$round" "$@"; round=$((round + 1)); done
   phase "$roundsMode-$roundsTree"
 }
+# The whole box's idle share over the runs, from iostat every cpuInterval seconds, 2 unless set, so the record can say
+# what other processes used while cohere ran (#s7esk3t): the runs' own CPU is /usr/bin/time's, and the rest of her busy
+# share is someone else's. The sampler stops itself once the stop file is there, so nothing is signalled, and any
+# end of the script, a refusal's included, writes it.
+` + performanceCpuSampleLine + `
+rm -f cpu.samples cpu.stop
+(
+  while [ ! -e "$base/cpu.stop" ]; do
+    cpuSample >> "$base/cpu.samples" || break
+  done
+) </dev/null >/dev/null 2>&1 &
+sampler=$!
+trap ': > "$base/cpu.stop"' EXIT
 rounds cold root "$fills" "$coldRounds" --no-cache
 rounds cold deeafbf4 "$fills" "$referenceRounds" --no-cache
 rounds warm root 1 "$warmRounds"
 rounds timeline root 0 1 --no-cache --timeline
 say "timeline $(grep -m 1 '"kind":"timeline"' run.jsonl || true)"
+: > cpu.stop
+wait "$sampler" || true
+trap - EXIT
+say "cpu every ${cpuInterval:-2} $(awk 'NF >= 6 { printf "%s ", $(NF - 3) }' cpu.samples 2>/dev/null || true)"
 say "load after $(loadNow)"
 `
 
@@ -408,7 +434,13 @@ type performanceMachine struct {
 	Cores      int       `json:"cores,omitempty"`
 	LoadBefore []float64 `json:"loadBefore,omitempty"`
 	LoadAfter  []float64 `json:"loadAfter,omitempty"`
-	HeldQuiet  bool      `json:"heldQuiet,omitempty"`
+	// OthersCores is how many of her cores processes beside the measurement used, on average, while its runs ran
+	// (performanceOthersCores), nil in a record whose script sampled none, as every record from before it did.
+	OthersCores *float64 `json:"othersCores,omitempty"`
+	// Unsampled says her script sampled her and iostat gave no report, so nothing is known of what ran during the
+	// measurement: a record from before the samples says neither, and is read as it was measured.
+	Unsampled bool `json:"unsampled,omitempty"`
+	HeldQuiet bool `json:"heldQuiet,omitempty"`
 }
 
 // performanceTools is what ran: the binary, by the commit it was built at and how, the Go that built it, and the
@@ -456,6 +488,11 @@ type performanceMeasurement struct {
 	commit, platform, cpu, goVersion, binary string
 	cores                                    int
 	loadBefore, loadAfter                    []float64
+	// cpuInterval is the seconds each of cpuIdle's samples spans, and cpuIdle each sample's idle share of all her
+	// cores, in percent, as iostat says it, across the runs.
+	cpuInterval float64
+	cpuIdle     []float64
+	cpuSaid     bool
 	// phases are the script's phases, each as the land line says it, "build 12.3s", the build's with the cache it
 	// built on, buildCache, as "build 12.3s on the measurement's kept Go cache".
 	phases     []string
@@ -624,29 +661,100 @@ func sameBinaryAsMain(output []byte, commit string, mainBinary string, runError 
 	return true, strings.TrimSpace(platform), ""
 }
 
-// performanceQuietShare is the share of a box's cores her one-minute load may reach, before and after the measurement,
-// and the box still read as quiet: a quarter. Held means only that the box was claimed for the measurement, never that
-// she was quiet: on Nov 26 Shackler measured main's record at a one-minute load of 12.6 and J-ge4cc9w's at 8.8 (17
-// over fifteen minutes), both held, and J-ge4cc9w's cold deeafbf4 read 3280 ms against the record's 2050.
+// performanceQuietShare is the share of a box's cores her one-minute load may reach before the measurement, and the
+// share other processes may use while it runs, with the box still read as quiet: a quarter. Held means only that the
+// box was claimed for the measurement, never that she was quiet: on Nov 26 Shackler measured main's record at a
+// one-minute load of 12.6 and J-ge4cc9w's at 8.8 (17 over fifteen minutes), both held, and J-ge4cc9w's cold deeafbf4
+// read 3280 ms against the record's 2050.
 const performanceQuietShare = 0.25
 
-// performanceBusy is why machine wasn't quiet, empty when she was: her one-minute load before or after over
-// performanceQuietShare of her cores. A loaded box's numbers are its load's as much as cohere's, so no record holds
-// them, never as main's (system_cohere's ruling, #6ex523f). It reads a measurement's machine before its record keeps
-// any numbers, and a baseline's as its record says it, so a baseline taken on a loaded box, as the seed a7867bf3 was
-// at 12.57 on 16 cores, is never compared against nor its binary trusted. A machine whose record says no load before
-// and after, or no cores, can't be read as quiet, so that is why.
+// performanceBusy is why machine wasn't quiet, empty when she was. A loaded box's numbers are its load's as much as
+// cohere's, so no record holds them, never as main's (system_cohere's ruling, #6ex523f). Before the measurement it is
+// her one-minute load over performanceQuietShare of her cores. During it, it is what other processes used of her cores
+// while the runs ran (OthersCores), over the same share: the one-minute load read after reads mostly the measurement
+// itself, five cold runs across her cores, so it refused nearly every measurement on a box nothing else ran on
+// (#114's J-003q17n: 3.84 before and 8.82 after on 16 cores, #s7esk3t). A record whose script sampled nothing, as
+// every record from before the samples, is read by its load after instead, as it was measured, and one whose sampler
+// gave no report is too, saying so, so a sampler that can't run never reads as a loaded box (the Go Square's must).
+// It reads a measurement's machine before its record keeps any numbers, and a baseline's as its record says it, so a
+// baseline taken on a loaded box, as the seed a7867bf3 was at 12.57 on 16 cores, is never compared against nor its
+// binary trusted. A machine whose record says no load before, or no cores, or neither samples nor a load after, can't
+// be read as quiet, so that is why.
 func performanceBusy(machine performanceMachine) string {
-	if machine.Cores <= 0 || len(machine.LoadBefore) == 0 || len(machine.LoadAfter) == 0 {
-		return "her record says no one-minute load before and after or no cores, so she can't be read as quiet"
+	if machine.Cores <= 0 ||
+		len(machine.LoadBefore) == 0 ||
+		(machine.OthersCores == nil && len(machine.LoadAfter) == 0) {
+		return "her record says no one-minute load before, nothing of what ran during it, or no cores, so she can't " +
+			"be read as quiet"
 	}
 	bound := performanceQuietShare * float64(machine.Cores)
-	before, after := machine.LoadBefore[0], machine.LoadAfter[0]
-	if before <= bound && after <= bound {
-		return ""
+	before := machine.LoadBefore[0]
+	if machine.OthersCores == nil {
+		after := machine.LoadAfter[0]
+		if before <= bound && after <= bound {
+			return ""
+		}
+		unsampled := ""
+		if machine.Unsampled {
+			unsampled = "nothing was sampled of what ran during it (iostat gave no report), so her load after judges " +
+				"her: "
+		}
+		return fmt.Sprintf("%sher one-minute load %.2f before and %.2f after on %d cores, where a quiet box stays at "+
+			"or under %.2f", unsampled, before, after, machine.Cores, bound)
 	}
-	return fmt.Sprintf("her one-minute load %.2f before and %.2f after on %d cores, where a quiet box stays at or "+
-		"under %.2f", before, after, machine.Cores, bound)
+	switch {
+	case before > bound:
+		return fmt.Sprintf("her one-minute load %.2f before on %d cores, where a quiet box starts at or under %.2f",
+			before, machine.Cores, bound)
+	case *machine.OthersCores > bound:
+		return fmt.Sprintf("other processes used %.2f of her %d cores on average while it ran, where a quiet box "+
+			"gives them at most %.2f", *machine.OthersCores, machine.Cores, bound)
+	}
+	return ""
+}
+
+// cpuSamplesOf reads the script's cpu line, `every <seconds> <idle percent>...`: the seconds each sample spans and each
+// sample's idle share. A line that doesn't read is no samples, which the record says as nothing sampled, never a
+// refusal: the samples judge whether the box was quiet, and a box whose sampler couldn't run is judged as before them.
+func cpuSamplesOf(rest string) (float64, []float64) {
+	fields := strings.Fields(rest)
+	if len(fields) < 3 || fields[0] != "every" {
+		return 0, nil
+	}
+	interval, intervalError := strconv.ParseFloat(fields[1], 64)
+	if intervalError != nil || interval <= 0 {
+		return 0, nil
+	}
+	idle := []float64{}
+	for _, field := range fields[2:] {
+		share, shareError := strconv.ParseFloat(field, 64)
+		if shareError != nil || share < 0 || share > 100 {
+			return 0, nil
+		}
+		idle = append(idle, share)
+	}
+	return interval, idle
+}
+
+// performanceOthersCores is how many of her cores processes beside the measurement used on average while its runs
+// ran: her busy core-seconds over the samples, each sample's busy share of her cores across its seconds, less the
+// runs' own user and system time as /usr/bin/time said it, over the samples' seconds, to two places, and never under
+// none, since iostat's whole percents can read a little under the runs' own. It is nil when nothing was sampled.
+func performanceOthersCores(measurement performanceMeasurement) *float64 {
+	if len(measurement.cpuIdle) == 0 || measurement.cpuInterval <= 0 || measurement.cores <= 0 {
+		return nil
+	}
+	window := float64(len(measurement.cpuIdle)) * measurement.cpuInterval
+	busy := 0.0
+	for _, idle := range measurement.cpuIdle {
+		busy += (100 - idle) / 100 * float64(measurement.cores) * measurement.cpuInterval
+	}
+	own := 0.0
+	for _, run := range measurement.runs {
+		own += float64(run.user+run.system) / 1000
+	}
+	others := math.Round(max(0, busy-own)/window*100) / 100
+	return &others
 }
 
 // measure runs the measurement a landing makes, alone, at the commit its arguments name (the worktree's head unless
@@ -810,6 +918,9 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 			} else {
 				measurement.loadAfter = load
 			}
+		case "cpu":
+			measurement.cpuSaid = true
+			measurement.cpuInterval, measurement.cpuIdle = cpuSamplesOf(rest)
 		case "build-cache":
 			measurement.buildCache = strings.TrimSpace(rest)
 		case "phase":
@@ -1016,12 +1127,14 @@ func performanceFileOf(
 		MeasuredAt: measuredAt.UTC().Format(time.RFC3339),
 		Measured:   true,
 		Machine: performanceMachine{
-			Name:       performanceBox,
-			Cpu:        measurement.cpu,
-			Cores:      measurement.cores,
-			LoadBefore: measurement.loadBefore,
-			LoadAfter:  measurement.loadAfter,
-			HeldQuiet:  true,
+			Name:        performanceBox,
+			Cpu:         measurement.cpu,
+			Cores:       measurement.cores,
+			LoadBefore:  measurement.loadBefore,
+			LoadAfter:   measurement.loadAfter,
+			OthersCores: performanceOthersCores(measurement),
+			Unsampled:   measurement.cpuSaid && len(measurement.cpuIdle) == 0,
+			HeldQuiet:   true,
 		},
 		Tools: performanceTools{
 			Cohere: performanceBuilt(commit, measurement.platform),
