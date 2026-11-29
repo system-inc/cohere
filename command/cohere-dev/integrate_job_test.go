@@ -677,8 +677,9 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 		{"nothing sampled, loaded after", false, func(said string) string {
 			return strings.Replace(cpuSaid.ReplaceAllString(said, performanceMarker+"cpu every 2 "),
 				"load after 1.10 0.95 1.27", "load after 9.40 6.12 3.30", 1)
-		}, regexp.MustCompile(`^her one-minute load 0\.89 before and 9\.40 after on 12 cores, where a quiet box ` +
-			`stays at or under 3\.00$`)},
+		}, regexp.MustCompile(`^nothing was sampled of what ran during it \(iostat gave no report\), so her load ` +
+			`after judges her: her one-minute load 0\.89 before and 9\.40 after on 12 cores, where a quiet box stays ` +
+			`at or under 3\.00$`)},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
