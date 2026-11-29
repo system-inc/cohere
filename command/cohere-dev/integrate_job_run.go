@@ -198,9 +198,8 @@ type integrateJobRun struct {
 	subject string
 	// mergeTree is the merge's tree, the tree tested and integrated: nothing is written into it.
 	mergeTree string
-	// laidAt is when the lay began, zero when it never ran: the job's end keeps the tree it laid for the next job,
-	// every tracked file changed since hashed into its index first (keepTree).
-	laidAt time.Time
+	// laid is whether the lay ran, so the job's end keeps the working files it laid for the next job (keepTree).
+	laid bool
 	// measured is what the measurement says in the landing's body, and ran what the gate ran, as its account says it.
 	measured string
 	ran      []string
@@ -866,11 +865,11 @@ func (job *integrateJobRun) sayHistoryCount() {
 
 // lay lays the merge's tree under the integrate job's scratch, a worktree of its own cohere.git, borrowing the
 // history, with its TypeScript at the pin it records, every tracked file's time its content's (stampTreeTimes). The
-// tree the job before kept (restoreKeptTree) is moved to the merge in place, only what the merge changed checked out
-// and stamped, and proven the merge's (moveKeptTree); with none kept, or any doubt of the one kept, the tree is laid
-// afresh, the account saying why. Either way one account line says each part's seconds.
+// working files the job before kept (restoreKeptTree) are given a fresh checkout's `.git`, hashed against the merge,
+// only what differs written and stamped, and proven the merge's (moveKeptTree); with none kept, or any doubt of what
+// was kept, the tree is laid afresh, the account saying why. Either way one account line says each part's seconds.
 func (job *integrateJobRun) lay() (string, int) {
-	job.laidAt = time.Now()
+	job.laid = true
 	// Ignored: a tree with no TypeScript gitlink needs no pin.
 	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":TypeScript")
 	times := &layTimes{}

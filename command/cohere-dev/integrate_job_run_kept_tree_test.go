@@ -46,9 +46,9 @@ func newKeptTreeFixture(test *testing.T) *keptTreeFixture {
 	return fixture
 }
 
-// keptTree is the tree the last job kept, as it stands between jobs.
+// keptTree is the working files the last job kept, as they stand between jobs.
 func (fixture *keptTreeFixture) keptTree() string {
-	return filepath.Join(fixture.kept, keptTreeName, "tree")
+	return filepath.Join(fixture.kept, keptTreeName)
 }
 
 // keptJob runs an integrate job on merge keeping its tree, with during, when it isn't nil, run while the job's tests
@@ -238,11 +238,12 @@ func statusOf(test *testing.T, path string) fileStatus {
 	return fileStatus{inode: uint64(status.Ino), modified: status.Mtim, changed: status.Ctim}
 }
 
-// The integrate job keeps the tree it laid between jobs (#qwm3wc2), and the next job moves it onto its own merge: the
-// tree it judges is the merge's byte for byte, a tracked file a test rewrote in place, its time put back, written
-// again from its blob, and every untracked leftover gone, an ignored one and a directory among them; a file the merge
-// changed carries its new blob's stamp; and a file it didn't change is never written or stamped again, its inode, its
-// time and its change time all the first job's, which is what spares a warm lay its checkout and its stamp.
+// The integrate job keeps the working files it laid between jobs, and no .git (#qwm3wc2), and the next job moves them
+// onto its own merge: the tree it judges is the merge's byte for byte, a tracked file a test rewrote in place, its
+// time put back, written again from its blob, and every untracked leftover gone, an ignored one, a directory, a
+// repository a test made and a TypeScript the merge pins none of among them; a file the merge changed carries its new
+// blob's stamp; and a file it didn't change is never written or stamped again, its inode, its time and its change time
+// all the first job's, which is what spares a warm lay its checkout and its stamp.
 func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
@@ -267,7 +268,7 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 		}
 	})
 	if !strings.Contains(ran.errors, integrateJobMarker+"lay afresh: no tree was kept at ") ||
-		!strings.Contains(ran.errors, integrateJobMarker+"kept tree "+shortCommit(first)+" at ") {
+		!strings.Contains(ran.errors, integrateJobMarker+"kept tree "+shortCommit(first)+"'s files at ") {
 		test.Fatalf("the first job didn't lay its tree afresh and keep it:\n%s", ran.errors)
 	}
 	tree := fixture.keptTree()
@@ -275,15 +276,20 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 		fs.ErrNotExist) {
 		test.Fatalf("the first job's tree is still in its scratch after the wipe: %v", statError)
 	}
-	leftovers := []string{"leftover.txt", "alpha/scratch.log", "alpha/made/deep.txt"}
+	if _, statError := os.Lstat(filepath.Join(tree, ".git")); !errors.Is(statError, fs.ErrNotExist) {
+		test.Fatalf("the first job kept its tree's .git: %v", statError)
+	}
+	leftovers := []string{"leftover.txt", "alpha/scratch.log", "alpha/made/deep.txt", "TypeScript/leftover.txt"}
 	for _, path := range leftovers {
 		writeFixtureFile(test, filepath.Join(tree, path), "left by the last job\n")
 	}
+	fixture.git(tree, "init", "-q", filepath.Join(tree, "alpha", "made"))
+	leftovers = append(leftovers, "alpha/made/.git")
 	unchanged := statusOf(test, filepath.Join(tree, "alpha", "unchanged.txt"))
 	next := fixture.nextMerge()
 	ran = fixture.keptJob(next, nil)
-	if want := "the last job's tree moved from " + shortCommit(first); !strings.Contains(ran.errors, want) {
-		test.Fatalf("the second job didn't move the kept tree, %q unsaid:\n%s", want, ran.errors)
+	if want := "the last job's files moved onto it"; !strings.Contains(ran.errors, want) {
+		test.Fatalf("the second job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
 	}
 	if want := integrateJobMarker + "laid tree before tests 0 off the stamp"; !strings.Contains(ran.errors, want) {
 		test.Errorf("the second job's tests didn't find the moved tree on its stamp, %q unsaid:\n%s", want,
@@ -310,71 +316,105 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	}
 }
 
-// A kept tree the next lay can't prove the merge's is laid afresh, the account saying why, and the tree the job judges
-// is the merge's all the same: one whose index git can't read, one whose worktree directory is gone, one whose .git
-// names a repository other than the job's mirrors', one holding an untracked TypeScript the merge pins none of, which
-// the clean spares, and one whose index tells git not to check a file a test rewrote, which the checkout, the refresh
-// and the diff all pass over.
-func TestACorruptKeptTreeIsLaidAfresh(test *testing.T) {
+// keptGitPlanted makes the kept working files a repository's checkout with a .git of their own, as a test of the last
+// job could have, borrowing the fixture's objects so that a git run in it reads every object the merge has, and
+// returns its .git.
+func (fixture *keptTreeFixture) keptGitPlanted() string {
+	fixture.test.Helper()
+	fixture.git(fixture.keptTree(), "init", "-q", fixture.keptTree())
+	dotGit := filepath.Join(fixture.keptTree(), ".git")
+	writeFixtureFile(fixture.test, filepath.Join(dotGit, "objects", "info", "alternates"),
+		filepath.Join(fixture.repository, ".git", "objects")+"\n")
+	return dotGit
+}
+
+// keptGitPlant is one thing the last job's tests could plant in the kept files' .git, dotGit: a marker its run would
+// write, and the merges the job before judged and the next one judges.
+type keptGitPlant func(fixture *keptTreeFixture, dotGit string, marker string, first string, next string)
+
+// What the last job could plant in the kept files' git is never read, since nothing of git's is kept and the kept
+// files get a fresh .git from the job's own mirrors (the Go Square's must on #qwm3wc2): a core.fsmonitor and a hook
+// that would each write a marker never run, and a refs/replace entry pointing the merge elsewhere is gone, the tree
+// the tests judge the merge's and no replace ref in their git. The files still move, and the tree is the merge's.
+func TestAKeptTreesPlantedGitIsNeverRead(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
-		name    string
-		corrupt func(fixture *keptTreeFixture)
-		want    string
+		name  string
+		plant keptGitPlant
 	}{
-		{"its index unreadable", func(fixture *keptTreeFixture) {
-			writeFixtureFile(fixture.test, filepath.Join(fixture.kept, keptTreeName, "cohere.git", "index"),
-				"no index\n")
-		}, "its checkout failed"},
-		{"its worktree directory gone", func(fixture *keptTreeFixture) {
-			worktree := filepath.Join(fixture.kept, keptTreeName, "cohere.git")
-			if removeError := os.RemoveAll(worktree); removeError != nil {
-				fixture.test.Fatal(removeError)
+		{"a core.fsmonitor", func(fixture *keptTreeFixture, _ string, marker string, _ string, _ string) {
+			monitor := filepath.Join(fixture.test.TempDir(), "monitor")
+			writeFixtureFile(fixture.test, monitor, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
+			if changeError := os.Chmod(monitor, 0o755); changeError != nil {
+				fixture.test.Fatal(changeError)
 			}
-		}, "its checkout failed"},
-		{"its .git naming another repository", func(fixture *keptTreeFixture) {
-			writeFixtureFile(fixture.test, filepath.Join(fixture.keptTree(), ".git"),
-				"gitdir: "+filepath.Join(fixture.repository, ".git", "worktrees", "tree")+"\n")
-		}, "couldn't be put back"},
-		// The clean spares TypeScript always, a submodule's checkout when the merge pins one, so here it stays.
-		{"an untracked TypeScript the clean spares", func(fixture *keptTreeFixture) {
-			writeFixtureFile(fixture.test, filepath.Join(fixture.keptTree(), "TypeScript", "leftover.txt"),
-				"left by the last job\n")
-		}, "untracked TypeScript/"},
-		{"a rewritten file its index won't check", func(fixture *keptTreeFixture) {
-			// The kept index, read and written beside the fixture's own repository, which holds every object.
-			mark := exec.Command("git", "update-index", "--skip-worktree", "alpha/rewritten.txt")
-			mark.Dir = fixture.keptTree()
-			mark.Env = append(fixture.environment, "GIT_DIR="+filepath.Join(fixture.repository, ".git"),
-				"GIT_WORK_TREE="+fixture.keptTree(),
-				"GIT_INDEX_FILE="+filepath.Join(fixture.kept, keptTreeName, "cohere.git", "index"))
-			if output, markError := mark.CombinedOutput(); markError != nil {
-				fixture.test.Fatalf("marking rewritten.txt skip-worktree: %v\n%s", markError, output)
+			fixture.git(fixture.keptTree(), "config", "core.fsmonitor", monitor)
+		}},
+		{"a hook", func(fixture *keptTreeFixture, dotGit string, marker string, _ string, _ string) {
+			for _, hook := range []string{"post-checkout", "post-index-change", "reference-transaction"} {
+				path := filepath.Join(dotGit, "hooks", hook)
+				writeFixtureFile(fixture.test, path, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
+				if changeError := os.Chmod(path, 0o755); changeError != nil {
+					fixture.test.Fatal(changeError)
+				}
 			}
-			writeFixtureFile(fixture.test, filepath.Join(fixture.keptTree(), "alpha", "rewritten.txt"),
-				"written by tst\n")
-		}, "unchecked"},
+		}},
+		{"a refs/replace entry", func(fixture *keptTreeFixture, dotGit string, _ string, first string, next string) {
+			writeFixtureFile(fixture.test, filepath.Join(dotGit, "refs", "replace", next), first+"\n")
+		}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newKeptTreeFixture(test)
-			fixture.keptJob(fixture.merged(), nil)
-			row.corrupt(fixture)
+			first := fixture.merged()
+			fixture.keptJob(first, nil)
 			next := fixture.nextMerge()
-			ran := fixture.keptJob(next, nil)
-			if !strings.Contains(ran.errors, integrateJobMarker+"lay afresh: ") ||
-				!strings.Contains(ran.errors, row.want) {
-				test.Errorf("the job didn't lay its tree afresh saying %q:\n%s", row.want, ran.errors)
+			marker := filepath.Join(test.TempDir(), "ran")
+			row.plant(fixture, fixture.keptGitPlanted(), marker, first, next)
+			replaced, judged := "", ""
+			ran := fixture.keptJob(next, func(laid string) {
+				replaced = fixture.git(laid, "for-each-ref", "refs/replace")
+				judged = fixture.git(laid, "rev-parse", "HEAD^{tree}")
+			})
+			if want := "the last job's files moved onto it"; !strings.Contains(ran.errors, want) {
+				test.Errorf("the second job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
+			}
+			if _, statError := os.Lstat(marker); !errors.Is(statError, fs.ErrNotExist) {
+				test.Errorf("what the last job planted in the kept .git ran: %v", statError)
+			}
+			if tree := fixture.git(fixture.repository, "rev-parse", next+"^{tree}"); replaced != "" ||
+				judged != tree {
+				test.Errorf("the tests' git holds replace refs %q and judges the tree %s, not the merge's %s",
+					replaced, judged, tree)
 			}
 			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
 		})
 	}
 }
 
-// A kept tree's TypeScript is touched only when the merge moves its pin: at the pin it was kept at it is left as it
-// was, its files never written again and an untracked leftover cleaned away; at a moved pin it is laid afresh there,
-// and the tree around it still moves. A pin the merge doesn't move comes from the TypeScript the runner laid in the
-// job's own tree, here a worktree of its own, and a moved one from the history's TypeScript.git.
+// Kept files the next lay can't move are laid afresh, the account saying why, and the tree the job judges is the
+// merge's all the same: here what is kept is a file, not a directory of them.
+func TestACorruptKeptTreeIsLaidAfresh(test *testing.T) {
+	test.Parallel()
+	fixture := newKeptTreeFixture(test)
+	fixture.keptJob(fixture.merged(), nil)
+	if removeError := os.RemoveAll(fixture.keptTree()); removeError != nil {
+		test.Fatal(removeError)
+	}
+	writeFixtureFile(test, fixture.keptTree(), "no tree\n")
+	next := fixture.nextMerge()
+	ran := fixture.keptJob(next, nil)
+	if want := "couldn't be moved into their fresh checkout"; !strings.Contains(ran.errors,
+		integrateJobMarker+"lay afresh: ") || !strings.Contains(ran.errors, want) {
+		test.Errorf("the job didn't lay its tree afresh saying %q:\n%s", want, ran.errors)
+	}
+	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+}
+
+// A kept tree's TypeScript files move with it onto the merge's pin: at the pin they were kept at they are left as they
+// were, never written again, and an untracked leftover is cleaned away; at a moved pin the files that changed are
+// written, and the tree is the moved pin's. A pin the merge doesn't move comes from the TypeScript the runner laid in
+// the job's own tree, here a worktree of its own, and a moved one from the history's TypeScript.git.
 func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
@@ -383,6 +423,9 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	}
 	source := filepath.Join(test.TempDir(), "TypeScript")
 	writeFixtureFile(test, filepath.Join(source, "README.md"), "main's TypeScript\n")
+	// Beneath a directory, so moving the kept files into their fresh checkout, which renames only what is directly in
+	// it, leaves even its change time alone.
+	writeFixtureFile(test, filepath.Join(source, "library", "index.ts"), "export {}\n")
 	fixture.git(filepath.Dir(source), "init", "-q", "-b", "main", source)
 	fixture.git(source, "add", ".")
 	fixture.git(source, "commit", "-q", "-m", "main's TypeScript")
@@ -396,21 +439,22 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	fixture.keptJob(first, nil)
 	typeScript := filepath.Join(fixture.keptTree(), "TypeScript")
 	writeFixtureFile(test, filepath.Join(typeScript, "leftover.txt"), "left by the last job\n")
-	readme := statusOf(test, filepath.Join(typeScript, "README.md"))
+	index := statusOf(test, filepath.Join(typeScript, "library", "index.ts"))
 	next := fixture.nextMerge()
 	ran := fixture.keptJob(next, nil)
-	if want := "the last job's tree moved from " + shortCommit(first) + ", its TypeScript kept at its pin " +
+	if want := "the last job's files moved onto it, its TypeScript's files moved onto its pin " +
 		shortCommit(mainPin); !strings.Contains(ran.errors, want) {
-		test.Fatalf("the second job didn't move the tree with its TypeScript left at its pin, %q unsaid:\n%s", want,
+		test.Fatalf("the second job didn't move the tree with its TypeScript at its pin, %q unsaid:\n%s", want,
 			ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, typeScript, source, mainPin)
-	if after := statusOf(test, filepath.Join(typeScript, "README.md")); after != readme {
-		test.Errorf("TypeScript's README.md was written or stamped again at the pin it was kept at: %+v, then %+v",
-			readme, after)
+	if after := statusOf(test, filepath.Join(typeScript, "library", "index.ts")); after != index {
+		test.Errorf("TypeScript's library/index.ts was written or stamped again at the pin it was kept at: %+v, then "+
+			"%+v", index, after)
 	}
 	moved := filepath.Join(test.TempDir(), "moved")
 	writeFixtureFile(test, filepath.Join(moved, "README.md"), "the merge's TypeScript\n")
+	writeFixtureFile(test, filepath.Join(moved, "library", "index.ts"), "export {}\n")
 	fixture.git(filepath.Dir(moved), "init", "-q", "-b", "main", moved)
 	fixture.git(moved, "add", ".")
 	fixture.git(moved, "commit", "-q", "-m", "the merge's TypeScript")
@@ -423,10 +467,10 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	third := fixture.mergedOntoMain()
 	fixture.historyHolds(third)
 	ran = fixture.keptJob(third, nil)
-	if want := "the last job's tree moved from " + shortCommit(next) + ", its TypeScript laid afresh at " +
-		shortCommit(movedPin) + ", its pin moved from " + shortCommit(mainPin); !strings.Contains(ran.errors, want) {
-		test.Fatalf("the third job didn't lay TypeScript afresh at its moved pin in the moved tree, %q unsaid:\n%s",
-			want, ran.errors)
+	if want := "the last job's files moved onto it, its TypeScript's files moved onto its pin " +
+		shortCommit(movedPin); !strings.Contains(ran.errors, want) {
+		test.Fatalf("the third job didn't move TypeScript's files onto its moved pin, %q unsaid:\n%s", want,
+			ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, third)
 	checkTreeIsCommit(test, fixture.environment, typeScript, moved, movedPin)
