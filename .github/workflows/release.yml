@@ -443,6 +443,18 @@ jobs:
                   cp .github/scripts/check-swift-packages.sh "$script"
                   bash "$script" "$GITHUB_WORKSPACE" darwin-x64:--no-fix
 
+            # The Go engine reads the standard library from the Go installation it finds. The sparse checkout
+            # holds go.mod, since cone mode always keeps the root's files.
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  cache: false
+
+            - name: Prove the x64 package's Go engine natively, and its system store
+              # The only native run of the darwin-x64 binary's Go engine: the release runner runs it under
+              # Rosetta, and no other job runs it at all (#8xwq8px). The script says what each run must show.
+              run: bash .github/scripts/check-go-engine.sh darwin-x64
+
     # The Windows x64 package, run on Windows: installed with npm, then checked, fixed and formatted
     # through npm's shim, the Node launcher and cohere.exe. Then the tests written for what differs on
     # Windows: the rename retry, the ignore walk, and the run cache's file identity (#0kfa508). The
@@ -479,6 +491,12 @@ jobs:
                   tar -xf cohere-dist.tar
                   bash .github/scripts/check-platform-package.sh win32-x64
 
+            - name: Prove the Windows package's Go engine natively, and its system store on NTFS
+              # The only run of a released binary's Go engine on Windows: the check above runs a TypeScript
+              # project, and the tests below are the module's own, built from source (#8xwq8px). The script
+              # says what each run must show.
+              run: bash .github/scripts/check-go-engine.sh win32-x64
+
             - name: Run the tests written for what differs on Windows
               run: |
                   go test ./internal/edit/replace/ ./internal/format/format_files/ ./internal/types/program/ \
@@ -489,7 +507,8 @@ jobs:
     # The runner images ship Go, so a `go` that fails loudly goes first on PATH: if cohere ever ran it,
     # the check fails naming it, rather than passing on a toolchain no user has. The project has known
     # findings, a type error, unformatted files and a CRLF file, and every exit code and message is
-    # checked (check-platform-package.sh). macOS and Linux here; Windows is the job above.
+    # checked (check-platform-package.sh). macOS and Linux here; Windows is the job above. Go is installed
+    # only after that check, for the Go engine's own proof, which needs the standard library (#8xwq8px).
     clean-machine:
         needs: [plan, release]
         strategy:
@@ -535,6 +554,20 @@ jobs:
                   fi
 
                   bash .github/scripts/check-platform-package.sh "${{ matrix.platform }}"
+
+            # After the check with no Go, so that step's PATH is as it was. The Go engine reads the standard
+            # library from the Go installation it finds, and the sparse checkout holds go.mod, since cone mode
+            # always keeps the root's files.
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  cache: false
+
+            - name: Prove the package's Go engine natively, and its system store
+              # On Linux, the only run of a released binary's Go engine, and on darwin-arm64 the staged one's on
+              # a fresh machine: the check above runs a TypeScript project (#8xwq8px). The script says what
+              # each run must show.
+              run: bash .github/scripts/check-go-engine.sh "${{ matrix.platform }}"
 
     publish:
         # After every proof, so a package one of them refused is never on the registry.
