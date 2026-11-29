@@ -55,6 +55,10 @@ var listedCrossPackageReads = map[string]listedRead{
 		class:  readRecorded,
 		reason: "fixedByAnotherPackage records each answer read off the index",
 	},
+	"consistency_no_abbreviated_identifier/analyzer.go:linkedObjects": {
+		class:  readOwnPackage,
+		reason: "a //go:linkname name looked up in the judged package",
+	},
 	"consistency_no_abbreviated_identifier/analyzer.go:reachOf": {
 		class:  readRecorded,
 		reason: "fixedByAnotherPackage and isTakenInGo record each question they ask of the closure",

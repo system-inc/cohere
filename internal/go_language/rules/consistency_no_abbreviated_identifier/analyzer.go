@@ -7,8 +7,10 @@
 // house keeps one vocabulary across every language.
 //
 // Only names this package declares are judged. A name that is someone else's, a use, an imported package's name, an
-// embedded field named for its type, a method whose name another package's interface fixes, is not ours to rename,
-// and is decided by types rather than by spelling.
+// embedded field named for its type, a method whose name another package's interface fixes, the local name of a
+// //go:linkname, which the linker matches by name, or a package-level alias, constant or variable that re-exports
+// another package's object under that object's own name (internal/go_language/rules/re_export), judged where that
+// object is declared, is not ours to rename, and is decided by types rather than by spelling.
 //
 // A whole word whose expansion Go already uses, as `err`'s `error` and `ctx`'s `context` are, asks for a descriptive
 // name. Where the value came from gives one (internal/go_language/origin_names, which the errornames and contextnames
@@ -30,7 +32,9 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
+	"github.com/system-inc/cohere/internal/go_language/rules/link_names"
 	"github.com/system-inc/cohere/internal/go_language/rules/load_memo"
+	"github.com/system-inc/cohere/internal/go_language/rules/re_export"
 	"github.com/system-inc/cohere/internal/text_rules/abbreviation"
 	"github.com/system-inc/cohere/policy"
 )
@@ -51,9 +55,11 @@ const (
 	analyzerName = "consistency_no_abbreviated_identifier"
 	doc          = "Flags a name this package declares that abbreviates a word in policy/Abbreviations.json, the " +
 		"house vocabulary every language shares, and suggests the full word. Uses, imported package names, embedded " +
-		"fields, and a method whose name and signature another package's interface or type fixes are not judged, " +
-		"since those names are someone else's. Where the vocabulary names exactly one full spelling for the whole " +
-		"name, the finding offers it as a rename, which cohere-go applies at every reference. A local error " +
+		"fields, a method whose name and signature another package's interface or type fixes, a //go:linkname " +
+		"name, and a package-level alias, constant or variable re-exporting another package's object of the same " +
+		"name, judged where that object is declared, are not judged, since those names are someone else's. Where " +
+		"the vocabulary names exactly one full spelling for the whole name, the finding offers it as a rename, " +
+		"which cohere-go applies at every reference. A local error " +
 		"written once by a single call is named for that call instead, and a context.Context for its caller when " +
 		"it is a parameter or for the call that made it, the name the finding gives and offers. The " +
 		"renameExports option lets a rename reach an exported name of an importable package, and never changes a " +
@@ -161,6 +167,9 @@ type packageState struct {
 	// writes counts the package's writes of every variable, only once a finding asks, so a package with no
 	// abbreviated error pays no second walk.
 	writes func() map[*types.Var]*variableWrites
+	// linked is linkedObjects of the package, read only once a name the vocabulary finds abbreviated asks, since a
+	// //go:linkname in any file names a declaration in any other.
+	linked func() map[types.Object]bool
 }
 
 // enterFile sets up the package's reads, the first time, each to be read when a finding first asks.
@@ -173,6 +182,20 @@ func enterFile(context *rule.Context, _ *ast.File) {
 		return reachOf(declarationsByLoad.Load(context.FileSet), context.Package, context.Reads())
 	})
 	state.writes = sync.OnceValue(func() map[*types.Var]*variableWrites { return writesOf(context) })
+	state.linked = sync.OnceValue(func() map[types.Object]bool { return linkedObjects(context) })
+}
+
+// linkedObjects are the package-level declarations a //go:linkname in any file of the package names as its local
+// name, which link_names reads for this rule and consistency-no-uppercase-initialism alike. The scope is asked here,
+// the rule's own question.
+func linkedObjects(context *rule.Context) map[types.Object]bool {
+	linked := map[types.Object]bool{}
+	for _, name := range link_names.LocalNames(context) {
+		if object := context.Package.Scope().Lookup(name); object != nil {
+			linked[object] = true
+		}
+	}
+	return linked
 }
 
 // judgeNode judges a name the package declares, or the name a type switch binds.
@@ -206,6 +229,11 @@ func judgeNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 			return
 		}
 		state := rule.State[packageState](context)
+		// The linker matches a //go:linkname's local name by its spelling, and a re-export spells another package's
+		// name, which is judged where it is declared.
+		if state.linked()[object] || re_export.Declares(context, typed) {
+			return
+		}
 		if isOurs(context, state.reachable(), object) {
 			judge(context, state.reachable(), state.writes, typed, finding)
 		}
