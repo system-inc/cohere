@@ -281,10 +281,22 @@ func tokenNumbers(held []*heldSlot) string {
 	return "tokens " + strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
+// lineLookVariable is how long a waiter waits between its looks at the line and the slots, as Go writes a duration.
+// Unset, it is lineLookDefault: a slot freed is taken within a second, which a run of minutes never notices. A test
+// that drives a line of runs sets it short, so the handoffs it proves cost no wall time (#5qnyq40).
+const (
+	lineLookVariable = "COHERE_DEV_LINE_LOOK"
+	lineLookDefault  = time.Second
+)
+
 // waitInLine takes one of a directory's slots in arrival order, waiting its turn, and returns it held. The
 // slots are the pool's tokens. noun names a slot in what a waiting run prints,
 // and explain opens what it prints when it first finds every slot held, before the holders' lines.
 func waitInLine(directory string, slots int, what string, noun string, explain func()) (*heldSlot, error) {
+	look, waitSettingError := waitSetting(lineLookVariable, os.Getenv(lineLookVariable), lineLookDefault)
+	if waitSettingError != nil {
+		return nil, waitSettingError
+	}
 	// In line, in arrival order, where a lock holds; see queueTicket.
 	var ticket *queueTicket
 	var joinQueueError error
@@ -360,7 +372,7 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 		}
 		// A person waits on this line, so what it said is delivered before the wait, not when the run ends.
 		streams.Show(streams.Errors)
-		time.Sleep(time.Second)
+		time.Sleep(look)
 	}
 }
 
