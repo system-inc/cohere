@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"go/ast"
@@ -23,6 +24,10 @@ import (
 )
 
 const tsgoInternalPrefix = "github.com/microsoft/TypeScript/tsc/internal/"
+
+// lineWidth is the widest a generated line may be, the house's line limit, so a reason written at column zero, a
+// re-export, a linked declaration or a mirror's field is never a long line of its own.
+const lineWidth = 120
 
 // deprecatedReexportSuppression goes on the line above a re-export of a deprecated upstream name, where the
 // re-export's own reference to that name is a use SA1019 would report. The re-export carries upstream's Deprecated
@@ -142,7 +147,6 @@ func main() {
 		log.Fatalf("Error loading package: %v", loadError)
 	}
 
-	var shimHeaderBuilder strings.Builder
 	var shimBuilder strings.Builder
 	var tempBuffer bytes.Buffer
 
@@ -189,27 +193,40 @@ func main() {
 			os.Exit(1)
 		}
 
+		// shimChunks is the shim's declarations in the order they are written, the ExtraDeclarations block and then one
+		// per upstream name, so a shim too long for one file is split between declarations and never through one.
+		shimChunks := []string{}
+		endChunk := func() {
+			if shimBuilder.Len() > 0 {
+				shimChunks = append(shimChunks, shimBuilder.String())
+				shimBuilder.Reset()
+			}
+		}
+
 		for _, declaration := range extraShim.ExtraDeclarations {
 			shimBuilder.WriteString(declaration)
 			shimBuilder.WriteString("\n")
 		}
+		endChunk()
 		if extraShim.IgnoreFunctions == nil {
 			extraShim.IgnoreFunctions = []string{}
 		}
 
-		// true if directly used, false otherwise
-		importedPackages := map[string]bool{}
+		// importedPackages is each package the shim's declarations name, by path. A file of the shim imports one by
+		// name where its own declarations select from it, and blank where they don't but blankImports holds it: a
+		// //go:linkname is allowed only in a file that imports unsafe, and binds a package the build must link.
+		importedPackages := map[string]*types.Package{}
+		blankImports := map[string]bool{}
 
-		importPackage := func(packagePath string, directly bool) {
-			if directly {
-				importedPackages[packagePath] = true
-			} else if _, ok := importedPackages[packagePath]; !ok {
-				importedPackages[packagePath] = false
+		importPackage := func(importedPackage *types.Package, directly bool) {
+			importedPackages[importedPackage.Path()] = importedPackage
+			if !directly {
+				blankImports[importedPackage.Path()] = true
 			}
 		}
 
 		var qualifierOnlyPackageName types.Qualifier = func(typesPackage *types.Package) string {
-			importPackage(typesPackage.Path(), true)
+			importPackage(typesPackage, true)
 			return typesPackage.Name()
 		}
 		var qualifierEmptyPackageName types.Qualifier = func(typesPackage *types.Package) string {
@@ -218,9 +235,9 @@ func main() {
 
 		emitGoLinknameDirective := func(localName string, function *types.Func) {
 			// //go:linkname only allowed in Go files that import "unsafe"
-			importPackage("unsafe", false)
-			importPackage(goPackage.Types.Path(), false)
-			writeComment(&shimBuilder, linknameReason(function))
+			importPackage(types.Unsafe, false)
+			importPackage(goPackage.Types, false)
+			writeComment(&shimBuilder, linknameReason(function)+" "+unnamedParametersNote(function.Signature()))
 			shimBuilder.WriteString("//go:linkname ")
 			shimBuilder.WriteString(localName)
 			shimBuilder.WriteByte(' ')
@@ -236,6 +253,26 @@ func main() {
 			shimBuilder.WriteByte('\n')
 		}
 
+		// emitLinkedDeclaration writes the bodyless declaration a //go:linkname above it binds to function, a method's
+		// receiver first among its parameters. Every parameter and result is unnamed: upstream's names copied in are
+		// upstream's spelling (`t`, `fn`, `ctx`), and a declaration with no body reads none of them, so the house's own
+		// names would be invented ones. Go takes a list wholly named or wholly unnamed, so the receiver goes unnamed
+		// too. A declaration too wide for one line takes one line per parameter, the break gofmt keeps.
+		emitLinkedDeclaration := func(name string, function *types.Func) {
+			signature := unnamedSignature(function.Signature())
+			types.WriteSignature(&tempBuffer, signature, qualifierOnlyPackageName)
+			shimBuilder.WriteString("func ")
+			shimBuilder.WriteString(name)
+			if len("func ")+len(name)+tempBuffer.Len() > lineWidth {
+				wrapped := wrappedFunctionType(signature, qualifierOnlyPackageName)
+				shimBuilder.WriteString(strings.TrimPrefix(wrapped, "func"))
+			} else {
+				shimBuilder.Write(tempBuffer.Bytes())
+			}
+			tempBuffer.Reset()
+			shimBuilder.WriteString("\n")
+		}
+
 		emitLinkedFunction := func(function *types.Func) bool {
 			if function.Signature().TypeParams() != nil {
 				// https://github.com/golang/go/issues/60425
@@ -244,12 +281,7 @@ func main() {
 			}
 			name := cases.Title(language.English, cases.NoLower).String(function.Name())
 			emitGoLinknameDirective(name, function)
-			shimBuilder.WriteString("func ")
-			shimBuilder.WriteString(name)
-			types.WriteSignature(&tempBuffer, function.Signature(), qualifierOnlyPackageName)
-			shimBuilder.Write(tempBuffer.Bytes())
-			tempBuffer.Reset()
-			shimBuilder.WriteString("\n")
+			emitLinkedDeclaration(name, function)
 			return true
 		}
 
@@ -273,6 +305,7 @@ func main() {
 
 		scope := goPackage.Types.Scope()
 		for _, name := range scope.Names() {
+			endChunk()
 			object := scope.Lookup(name)
 			if !object.Exported() {
 				function, isFunction := object.(*types.Func)
@@ -285,15 +318,8 @@ func main() {
 			}
 
 			printReexport := func(kind string) {
-				importPackage(goPackage.Types.Path(), true)
-				shimBuilder.WriteString(kind)
-				shimBuilder.WriteString(" ")
-				shimBuilder.WriteString(name)
-				shimBuilder.WriteString(" = ")
-				shimBuilder.WriteString(goPackage.Name)
-				shimBuilder.WriteString(".")
-				shimBuilder.WriteString(name)
-				shimBuilder.WriteString("\n")
+				importPackage(goPackage.Types, true)
+				writeReexport(&shimBuilder, kind+" "+name, goPackage.Name, name)
 			}
 
 			// A function is re-exported as a variable bound to upstream's, which a generic one cannot be until it is
@@ -320,28 +346,24 @@ func main() {
 				named, isNamed := resolvedType.(*types.Named)
 				if isNamed {
 					_, nameWithTypeParameters, _ := strings.Cut(types.TypeString(named, qualifierOnlyPackageName), ".")
-					importPackage(goPackage.Types.Path(), true)
-					shimBuilder.WriteString("type ")
-					shimBuilder.WriteString(nameWithTypeParameters)
-					shimBuilder.WriteString(" = ")
-					shimBuilder.WriteString(goPackage.Name)
-					shimBuilder.WriteString(".")
-					shimBuilder.WriteString(name)
+					importPackage(goPackage.Types, true)
 
+					// (*typeWriter)typeList
+					var typeArguments strings.Builder
 					typeParameters := slices.Collect(named.TypeParams().TypeParams())
 					if len(typeParameters) > 0 {
-						// (*typeWriter)typeList
-						shimBuilder.WriteByte('[')
+						typeArguments.WriteByte('[')
 						for index, typeParameter := range typeParameters {
 							if index > 0 {
-								shimBuilder.WriteByte(',')
+								typeArguments.WriteByte(',')
 							}
-							shimBuilder.WriteString(typeParameter.String())
+							typeArguments.WriteString(typeParameter.String())
 						}
-						shimBuilder.WriteByte(']')
+						typeArguments.WriteByte(']')
 					}
 
-					shimBuilder.WriteString("\n")
+					writeReexport(&shimBuilder, "type "+nameWithTypeParameters, goPackage.Name,
+						name+typeArguments.String())
 				} else {
 					printReexport("type")
 				}
@@ -353,96 +375,93 @@ func main() {
 							continue
 						}
 						extraMethods[methodName] = true
-						prefix := name + "_"
-						emitGoLinknameDirective(prefix+methodName, method)
-						functionDeclString := types.ObjectString(method, qualifierOnlyPackageName)
-						receiverStart := 0
-						receiverEnd := 0
-						parametersStart := 0
-						for index, character := range functionDeclString {
-							if character == '(' {
-								if receiverStart == 0 {
-									receiverStart = index + 1
-								}
-								if receiverEnd != 0 {
-									parametersStart = index + 1
-									break
-								}
-							}
-							if character == ')' && receiverEnd == 0 {
-								receiverEnd = index
-							}
-						}
-						shimBuilder.WriteString("func ")
-						shimBuilder.WriteString(prefix)
-						shimBuilder.WriteString(functionDeclString[receiverEnd+2 : parametersStart])
-						shimBuilder.WriteString("recv ")
-						shimBuilder.WriteString(functionDeclString[receiverStart:receiverEnd])
-						if method.Signature().Params() != nil {
-							shimBuilder.WriteString(", ")
-						}
-						shimBuilder.WriteString(functionDeclString[parametersStart:])
-						shimBuilder.WriteString("\n")
+						emitGoLinknameDirective(name+"_"+methodName, method)
+						emitLinkedDeclaration(name+"_"+methodName, method)
 					}
 				}
 
 				if _, ok := matchedExtraFields[name]; isNamed && ok {
-					importPackage("unsafe", true)
+					importPackage(types.Unsafe, true)
 
 					matchedExtraFields[name] = true
-					mirrorStructName := "extra_" + name
+					mirrorStructName := mirrorName(name)
 
 					// emitExtraStruct writes the mirror of structType and the mirrors it points to, and says whether
 					// any of its own fields took a stand-in from TypeSubstitutions. A pointed-to mirror's stand-ins
 					// are not counted: a pointer is one word whatever it points to, so they move no offset here.
-					var emitExtraStruct func(name string, structType *types.Struct) bool
-					emitExtraStruct = func(name string, structType *types.Struct) bool {
+					//
+					// A field in readFields, one a reader reads, keeps upstream's name. Every other field is blank,
+					// with upstream's name in a comment beside it: a mirror is reached only by offset, so a name no
+					// reader reads is upstream's spelling for nothing, and the blank field keeps its type, which is
+					// all a layout is made of. Only the outermost mirror has readers, so a pointed-to one is all blank.
+					var emitExtraStruct func(name string, structType *types.Struct, readFields []string) bool
+					emitExtraStruct = func(name string, structType *types.Struct, readFields []string) bool {
 						standsIn := false
-						shimBuilder.WriteString("type extra_")
-						shimBuilder.WriteString(name)
+						shimBuilder.WriteString("type ")
+						shimBuilder.WriteString(mirrorName(name))
 						shimBuilder.WriteString(" struct {")
 
 						dependencies := [](struct {
 							string
 							*types.Struct
 						}){}
+						fields := []mirrorField{}
 						for field := range structType.Fields() {
-							shimBuilder.WriteString("\n  ")
-							if !field.Embedded() {
-								shimBuilder.WriteString(field.Name())
-								shimBuilder.WriteByte(' ')
+							mirrored := mirrorField{name: field.Name()}
+							if !slices.Contains(readFields, field.Name()) {
+								mirrored.name = "_"
+								mirrored.comment = field.Name()
+								if field.Embedded() {
+									mirrored.comment += ", embedded"
+								}
+							} else if field.Embedded() {
+								mirrored.name = ""
 							}
 
+							// A pointer to an unexported struct points to that struct's mirror. The pointer is one
+							// word whatever it points to, so it is the field's width either way.
 							pointerType, ok := field.Type().(*types.Pointer)
 							if ok {
 								named, ok := pointerType.Elem().(*types.Named)
 								if ok && !named.Obj().Exported() {
 									strct, ok := named.Underlying().(*types.Struct)
 									if ok {
-										name := named.Obj().Name()
 										dependencies = append(dependencies, struct {
 											string
 											*types.Struct
-										}{name, strct})
-										shimBuilder.WriteString("extra_")
-										shimBuilder.WriteString(name)
-										continue
+										}{named.Obj().Name(), strct})
+										mirrored.fieldType = "*" + mirrorName(named.Obj().Name())
 									}
 								}
 							}
+							if mirrored.fieldType == "" {
+								substitute := func(upstream string) string {
+									substituted := upstream
+									for from, to := range extraShim.TypeSubstitutions {
+										substituted = strings.ReplaceAll(substituted, from, to)
+									}
+									return substituted
+								}
+								upstreamFieldType := types.TypeString(field.Type(), qualifierOnlyPackageName)
+								mirrored.fieldType = substitute(upstreamFieldType)
+								standsIn = standsIn || mirrored.fieldType != upstreamFieldType
 
-							upstreamFieldType := types.TypeString(field.Type(), qualifierOnlyPackageName)
-							fieldType := upstreamFieldType
-							for from, to := range extraShim.TypeSubstitutions {
-								fieldType = strings.ReplaceAll(fieldType, from, to)
+								// A function type too wide for a line of its own takes one line per parameter, the
+								// break gofmt keeps; the type is the same, so the field's width is too.
+								signature, isSignature := field.Type().(*types.Signature)
+								if isSignature && mirrorFieldWidth(mirrored) > lineWidth {
+									mirrored.fieldType = substitute(wrappedFunctionType(signature,
+										qualifierOnlyPackageName))
+									mirrored.wrapped = true
+								}
 							}
-							standsIn = standsIn || fieldType != upstreamFieldType
-							shimBuilder.WriteString(fieldType)
+							fields = append(fields, mirrored)
 						}
+						writeMirrorFields(&shimBuilder, fields)
 						shimBuilder.WriteString("\n}\n")
 
-						for _, dep := range dependencies {
-							emitExtraStruct(dep.string, dep.Struct)
+						for _, dependency := range dependencies {
+							emitExtraStruct(dependency.string, dependency.Struct, nil)
 						}
 						return standsIn
 					}
@@ -452,7 +471,7 @@ func main() {
 						log.Fatalf("expected %v to be struct", name)
 					}
 
-					mirrorStandsIn := emitExtraStruct(name, strct)
+					mirrorStandsIn := emitExtraStruct(name, strct, extraShim.ExtraFields[name])
 
 					mappedFieldTypes := make(map[string]*types.Var, strct.NumFields())
 					for field := range strct.Fields() {
@@ -465,7 +484,7 @@ func main() {
 						shimBuilder.WriteString(name)
 						shimBuilder.WriteByte('_')
 						shimBuilder.WriteString(field)
-						shimBuilder.WriteString("(v *")
+						shimBuilder.WriteString("(receiver *")
 						shimBuilder.WriteString(goPackage.Name)
 						shimBuilder.WriteByte('.')
 						shimBuilder.WriteString(name)
@@ -479,7 +498,7 @@ func main() {
 						shimBuilder.WriteString(" {\n")
 						shimBuilder.WriteString("  return ((*")
 						shimBuilder.WriteString(mirrorStructName)
-						shimBuilder.WriteString(")(unsafe.Pointer(v))).")
+						shimBuilder.WriteString(")(unsafe.Pointer(receiver))).")
 						shimBuilder.WriteString(field)
 						shimBuilder.WriteString("\n")
 						shimBuilder.WriteString("}\n")
@@ -495,6 +514,8 @@ func main() {
 				printReexport("var")
 			}
 		}
+
+		endChunk()
 
 		exit := false
 		for functionName, found := range matchedExtraFunctions {
@@ -519,53 +540,335 @@ func main() {
 			os.Exit(1)
 		}
 
-		// https://pkg.go.dev/cmd/go#hdr-Generate_Go_files_by_processing_source
-		shimHeaderBuilder.WriteString("\n// Code generated by internal/types/tools/generate_shims. DO NOT EDIT.\n\n")
-		shimHeaderBuilder.WriteString("package ")
-		shimHeaderBuilder.WriteString(goPackage.Name)
-		shimHeaderBuilder.WriteString("\n\n")
-		importsList := slices.Collect(maps.Keys(importedPackages))
-		slices.Sort(importsList)
-		for _, imported := range importsList {
-			shimHeaderBuilder.WriteString("import ")
-			if !importedPackages[imported] {
-				shimHeaderBuilder.WriteString("_ ")
+		files, filesError := shimFiles(goPackage.Name, shimChunks, importedPackages, blankImports)
+		if filesError != nil {
+			log.Fatalf("error formatting the shim in %v, so it was not written: %v", shimDirectoryPath, filesError)
+		}
+		written := map[string]bool{}
+		for _, file := range files {
+			filePath := path.Join(shimDirectoryPath, file.name)
+			if writeError := os.WriteFile(filePath, file.content, 0o644); writeError != nil {
+				log.Fatalf("error writing %v: %v", filePath, writeError)
 			}
-			shimHeaderBuilder.WriteString("\"")
-			shimHeaderBuilder.WriteString(imported)
-			shimHeaderBuilder.WriteString("\"\n")
+			written[file.name] = true
 		}
-		shimHeaderBuilder.WriteString("\n")
-
-		// The shim is printed through gofmt's own printer before it is written, so what lands in the tree is
-		// what gofmt would leave it as. The builders above emit declarations one per line with no grouping,
-		// and the files they wrote went unformatted into the tree, where a gofmt guard over it would fail on
-		// output nobody may edit by hand. A source that does not parse is refused rather than written: the
-		// printer cannot format it, and a shim that does not compile is worse than the stale one it replaces.
-		shimGoPath := path.Join(shimDirectoryPath, "shim.go")
-		formatted, sourceError := format.Source([]byte(shimHeaderBuilder.String() + shimBuilder.String()))
-		if sourceError != nil {
-			log.Fatalf("error formatting %v, so it was not written: %v", shimGoPath, sourceError)
-		}
-		if writeError := os.WriteFile(shimGoPath, formatted, 0o644); writeError != nil {
-			log.Fatalf("error writing %v: %v", shimGoPath, writeError)
-		}
-
-		shimHeaderBuilder.Reset()
-		shimBuilder.Reset()
+		removeStaleShimFiles(shimDirectoryPath, written)
 	}
 }
 
-// commentWidth is the widest a generated comment line may be, the house's line limit, so a reason written at column
-// zero is never a long line of its own.
-const commentWidth = 120
+// fileLineLimit is the most lines a file of a shim may hold, the house's limit for a file.
+const fileLineLimit = 2000
+
+// singleFileName is the file a shim that fits in one is written to, and partPattern, as path.Match reads it, the name
+// of each file of one split into parts, `shim_part_<n>.go` from 1.
+const (
+	singleFileName = "shim.go"
+	partPattern    = "shim_part_*.go"
+)
+
+// shimFile is one file of a package's shim: its name in the shim's directory and its formatted source.
+type shimFile struct {
+	name    string
+	content []byte
+}
+
+// shimFiles is packageName's shim as the files it is written to: shim.go alone while the whole fits in fileLineLimit
+// lines, and otherwise the fewest parts that each fit, every part a run of whole chunks in upstream's name order, as
+// even by lines as whole chunks allow. The parts are declarations of one package, so nothing joins them. A chunk too
+// long for a file of its own is refused, since no split could keep the shim within the limit.
+func shimFiles(
+	packageName string,
+	chunks []string,
+	importedPackages map[string]*types.Package,
+	blankImports map[string]bool,
+) ([]shimFile, error) {
+	for partCount := 1; ; partCount++ {
+		parts := evenParts(chunks, partCount)
+		files := make([]shimFile, 0, len(parts))
+		for index, part := range parts {
+			name := singleFileName
+			if len(parts) > 1 {
+				name = strings.Replace(partPattern, "*", strconv.Itoa(index+1), 1)
+			}
+			content, sourceError := shimSource(packageName, strings.Join(part, ""), importedPackages, blankImports)
+			if sourceError != nil {
+				return nil, fmt.Errorf("%v: %w", name, sourceError)
+			}
+			lines := bytes.Count(content, []byte("\n"))
+			if lines > fileLineLimit && len(part) == 1 {
+				return nil, fmt.Errorf("%v would hold one declaration in %d lines, past the %d a file may hold",
+					name, lines, fileLineLimit)
+			}
+			if lines > fileLineLimit {
+				break
+			}
+			files = append(files, shimFile{name: name, content: content})
+		}
+		if len(files) == len(parts) {
+			return files, nil
+		}
+	}
+}
+
+// evenParts divides chunks, in order, into at most count parts as even by lines as whole chunks allow: each chunk goes
+// to the part its first line falls in when every line is cut into count equal runs, and a part a long chunk leaves
+// empty is dropped. With no chunks it is one empty part, so an empty shim is still written.
+func evenParts(chunks []string, count int) [][]string {
+	total := 0
+	for _, chunk := range chunks {
+		total += strings.Count(chunk, "\n")
+	}
+	parts := make([][]string, count)
+	before := 0
+	for _, chunk := range chunks {
+		index := 0
+		if total > 0 {
+			index = before * count / total
+		}
+		parts[index] = append(parts[index], chunk)
+		before += strings.Count(chunk, "\n")
+	}
+	parts = slices.DeleteFunc(parts, func(part []string) bool { return len(part) == 0 })
+	if len(parts) == 0 {
+		return [][]string{nil}
+	}
+	return parts
+}
+
+// shimSource is the formatted source of one file of packageName's shim, holding body's declarations. Its imports are
+// read from body itself: a package of importedPackages that a selector in body names is imported by name, and one
+// blankImports holds that body names nothing of is imported blank, so each file imports what its own declarations
+// use, wherever a split puts them. A selector is read by the name before its dot, which in the shim is always a
+// package's, since the shim declares no local that takes a package's name.
+//
+// The file is printed through gofmt's own printer before it is written, so what lands in the tree is what gofmt would
+// leave it as. The builders emit declarations one per line with no grouping, and the files they wrote went unformatted
+// into the tree, where a gofmt guard over it would fail on output nobody may edit by hand. A source that does not
+// parse is refused rather than written: the printer cannot format it, and a shim that does not compile is worse than
+// the stale one it replaces.
+func shimSource(
+	packageName string,
+	body string,
+	importedPackages map[string]*types.Package,
+	blankImports map[string]bool,
+) ([]byte, error) {
+	parsed, parseError := parser.ParseFile(token.NewFileSet(), "", "package "+packageName+"\n"+body,
+		parser.SkipObjectResolution)
+	if parseError != nil {
+		return nil, parseError
+	}
+	selected := map[string]bool{}
+	ast.Inspect(parsed, func(node ast.Node) bool {
+		if selector, isSelector := node.(*ast.SelectorExpr); isSelector {
+			if identifier, isIdentifier := selector.X.(*ast.Ident); isIdentifier {
+				selected[identifier.Name] = true
+			}
+		}
+		return true
+	})
+
+	var header strings.Builder
+	// https://pkg.go.dev/cmd/go#hdr-Generate_Go_files_by_processing_source
+	header.WriteString("\n// Code generated by internal/types/tools/generate_shims. DO NOT EDIT.\n\n")
+	header.WriteString("package ")
+	header.WriteString(packageName)
+	header.WriteString("\n\n")
+	for _, importPath := range slices.Sorted(maps.Keys(importedPackages)) {
+		isSelected := selected[importedPackages[importPath].Name()]
+		if !isSelected && !blankImports[importPath] {
+			continue
+		}
+		header.WriteString("import ")
+		if !isSelected {
+			header.WriteString("_ ")
+		}
+		header.WriteString(strconv.Quote(importPath))
+		header.WriteString("\n")
+	}
+	header.WriteString("\n")
+	return format.Source([]byte(header.String() + body))
+}
+
+// removeStaleShimFiles removes each file in directory that a shim of an earlier run was written to, shim.go or a part,
+// and that this run did not write, so a shim whose part count changed never holds a declaration twice over.
+func removeStaleShimFiles(directory string, written map[string]bool) {
+	entries, readError := os.ReadDir(directory)
+	if readError != nil {
+		log.Fatalf("error reading %v for a stale part of its shim: %v", directory, readError)
+	}
+	for _, entry := range entries {
+		isPart, matchError := path.Match(partPattern, entry.Name())
+		if matchError != nil {
+			log.Fatalf("error matching %v against %v: %v", entry.Name(), partPattern, matchError)
+		}
+		if entry.IsDir() || written[entry.Name()] || (entry.Name() != singleFileName && !isPart) {
+			continue
+		}
+		stalePath := path.Join(directory, entry.Name())
+		if removeError := os.Remove(stalePath); removeError != nil {
+			log.Fatalf("error removing %v, a file of an earlier shim this run did not write: %v", stalePath,
+				removeError)
+		}
+	}
+}
+
+// writeReexport writes `<head> = <packageName>.<target>` on one line, or, where that line is wider than lineWidth,
+// broken after the selector's dot, the one break in it gofmt keeps: a break after the `=` it joins back. The right side
+// stays one selector, the shape a rule reads as a re-export to judge the name where upstream declares it.
+func writeReexport(builder *strings.Builder, head string, packageName string, target string) {
+	builder.WriteString(head)
+	builder.WriteString(" = ")
+	builder.WriteString(packageName)
+	builder.WriteString(".")
+	if len(head)+len(" = ")+len(packageName)+len(".")+len(target) > lineWidth {
+		builder.WriteString("\n\t")
+	}
+	builder.WriteString(target)
+	builder.WriteString("\n")
+}
+
+// mirrorField is one field of a mirror as it is written: its name, `_` for a field no reader reads or empty for an
+// embedded one a reader reads, its type, and upstream's name for a blank one, written in a comment beside it.
+type mirrorField struct {
+	name      string
+	fieldType string
+	comment   string
+	// wrapped is a function type written across lines, one per parameter.
+	wrapped bool
+}
+
+// mirrorFieldWidth is the most columns field's line takes alone, a tab counted as four, as gofmt writes it in a
+// struct.
+func mirrorFieldWidth(field mirrorField) int {
+	width := 4 + len(field.name) + 1 + len(field.fieldType)
+	if field.comment != "" {
+		width += len(" // ") + len(field.comment)
+	}
+	return width
+}
+
+// writeMirrorFields writes fields into builder, a blank line between two of them wherever gofmt's alignment would
+// otherwise take a line past lineWidth. gofmt aligns the names, types and trailing comments of a run of fields into
+// columns as wide as the run's widest, so one long type beside a long comment pushes every comment in the run out. A
+// blank line ends a run, as a field written across lines does. A run is bounded here by its widest name, type and
+// comment together, which no line of it can pass.
+func writeMirrorFields(builder *strings.Builder, fields []mirrorField) {
+	widestName, widestType, widestComment := 0, 0, 0
+	for _, field := range fields {
+		// A wrapped field's first line joins the run before it by its name alone, and its last line starts a new one.
+		nextName := max(widestName, len(field.name))
+		nextType, nextComment := widestType, widestComment
+		if !field.wrapped {
+			nextType = max(widestType, len(field.fieldType))
+			nextComment = max(widestComment, len(field.comment))
+		}
+		bound := 4 + nextName + 1 + nextType
+		if nextComment > 0 {
+			bound += len(" // ") + nextComment
+		}
+		if bound > lineWidth && widestName > 0 {
+			builder.WriteString("\n")
+			nextName, nextType, nextComment = len(field.name), len(field.fieldType), len(field.comment)
+		}
+		widestName, widestType, widestComment = nextName, nextType, nextComment
+		if field.wrapped {
+			widestName, widestType, widestComment = 0, 0, 0
+		}
+
+		builder.WriteString("\n  ")
+		if field.name != "" {
+			builder.WriteString(field.name)
+			builder.WriteByte(' ')
+		}
+		builder.WriteString(field.fieldType)
+		if field.comment != "" {
+			builder.WriteString(" // ")
+			builder.WriteString(field.comment)
+		}
+	}
+}
+
+// wrappedFunctionType is signature written as a function type with each parameter on a line of its own, its names and
+// types as types.TypeString writes them, so it reads as upstream's type does on one line.
+func wrappedFunctionType(signature *types.Signature, qualifier types.Qualifier) string {
+	var wrapped strings.Builder
+	wrapped.WriteString("func(\n")
+	for index, parameter := range slices.Collect(signature.Params().Variables()) {
+		parameterType := types.TypeString(parameter.Type(), qualifier)
+		if signature.Variadic() && index == signature.Params().Len()-1 {
+			slice, isSlice := parameter.Type().(*types.Slice)
+			if isSlice {
+				parameterType = "..." + types.TypeString(slice.Elem(), qualifier)
+			}
+		}
+		if parameter.Name() != "" {
+			wrapped.WriteString(parameter.Name())
+			wrapped.WriteByte(' ')
+		}
+		wrapped.WriteString(parameterType)
+		wrapped.WriteString(",\n")
+	}
+	wrapped.WriteString(")")
+	results := signature.Results()
+	if results.Len() == 1 && results.At(0).Name() == "" {
+		wrapped.WriteString(" ")
+		wrapped.WriteString(types.TypeString(results.At(0).Type(), qualifier))
+	} else if results.Len() > 0 {
+		wrapped.WriteString(" ")
+		wrapped.WriteString(types.TypeString(results, qualifier))
+	}
+	return wrapped.String()
+}
+
+// mirrorName is the name of the mirror of upstream's struct typeName: `mirror` and typeName in MixedCaps, unexported
+// since a mirror is the shim's own, as mirrorChecker is Checker's.
+func mirrorName(typeName string) string {
+	return "mirror" + cases.Title(language.English, cases.NoLower).String(typeName)
+}
+
+// unnamedSignature is signature with every parameter and result unnamed and a method's receiver first among its
+// parameters, the shape of the bodyless declaration a //go:linkname binds to a method or a function.
+func unnamedSignature(signature *types.Signature) *types.Signature {
+	parameters := []*types.Var{}
+	if receiver := signature.Recv(); receiver != nil {
+		parameters = append(parameters, types.NewParam(token.NoPos, nil, "", receiver.Type()))
+	}
+	for parameter := range signature.Params().Variables() {
+		parameters = append(parameters, types.NewParam(token.NoPos, nil, "", parameter.Type()))
+	}
+	results := []*types.Var{}
+	for result := range signature.Results().Variables() {
+		results = append(results, types.NewParam(token.NoPos, nil, "", result.Type()))
+	}
+	return types.NewSignatureType(nil, nil, nil, types.NewTuple(parameters...), types.NewTuple(results...),
+		signature.Variadic())
+}
+
+// unnamedParametersNote is the sentence closing a linked declaration's comment that names upstream's parameters in
+// order, since the declaration leaves them unnamed: two parameters of one type, as isTypeAssignableTo's source and
+// target are, read apart only by their names. It is empty for a signature with none past its receiver.
+func unnamedParametersNote(signature *types.Signature) string {
+	names := []string{}
+	for parameter := range signature.Params().Variables() {
+		names = append(names, cmp.Or(parameter.Name(), "_"))
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	after := ""
+	if signature.Recv() != nil {
+		after = ", after the receiver"
+	}
+	return "Its parameters are unnamed, since a declaration with no body reads none. Upstream names them" + after +
+		": " + strings.Join(names, ", ") + "."
+}
 
 // writeComment writes text into builder as `//` lines at column zero, broken between words so no line is wider than
-// commentWidth. A word wider than a line has one to itself.
+// lineWidth. A word wider than a line has one to itself.
 func writeComment(builder *strings.Builder, text string) {
 	line := "//"
 	for _, word := range strings.Fields(text) {
-		if line != "//" && len(line)+1+len(word) > commentWidth {
+		if line != "//" && len(line)+1+len(word) > lineWidth {
 			builder.WriteString(line)
 			builder.WriteString("\n")
 			line = "//"
