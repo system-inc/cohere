@@ -86,14 +86,15 @@ func TestProgressVerboseSaysEverything(test *testing.T) {
 	}
 }
 
-// The golden case, through the real launcher on a real checkout: a run that rebuilds, and a run after it
-// that does not, each print exactly what cohere prints and nothing of the launcher's, when stderr is not
-// a terminal. --verbose still names the build. The fixture's cohere prints one line, standing in for the
-// footer.
+// The golden case, through the real launcher on a checkout laid out as git leaves one: a run that rebuilds, and
+// a run after it that does not, each print exactly what cohere prints and nothing of the launcher's, when stderr
+// is not a terminal. --verbose still names the build. The fixture's cohere prints one line, standing in for the
+// footer. The launcher's git is the recorded one, first on its own PATH, so this process's PATH is left alone.
 func TestALaunchedRunPrintsOnlyCoheresOwnOutputOffATerminal(test *testing.T) {
 	test.Parallel()
 
 	fixture := newCommittedFixture(test)
+	recordedGit := recordedGitDirectory(test)
 	launcher := filepath.Join(test.TempDir(), "cohere-dispatch")
 	build_inputs.Record(test, ".", "../../../command/cohere-dispatch")
 	if output, outputError := exec.Command(
@@ -117,7 +118,11 @@ func TestALaunchedRunPrintsOnlyCoheresOwnOutputOffATerminal(test *testing.T) {
 		test.Helper()
 		command := exec.Command(launcher, arguments...)
 		command.Dir = fixture.superproject
-		command.Env = append(os.Environ(), "COHERE_WAIT=1")
+		command.Env = append(
+			os.Environ(),
+			"COHERE_WAIT=1",
+			"PATH="+recordedGit+string(os.PathListSeparator)+os.Getenv("PATH"),
+		)
 		output, outputError := command.CombinedOutput()
 		if outputError != nil {
 			test.Fatalf("the launcher failed: %v\n%s", outputError, output)
@@ -136,7 +141,7 @@ func TestALaunchedRunPrintsOnlyCoheresOwnOutputOffATerminal(test *testing.T) {
 		filepath.Join(fixture.superproject, "rules", "rules.go"),
 		"package rules\n\nconst Value = \"two\"\n",
 	)
-	fixture.commit(test, "rules/rules.go")
+	fixture.commit(test, committedFixtureRulesTwo, "rules/rules.go")
 	output := launch("--verbose")
 	if !strings.Contains(output, "cohere: building from commit") ||
 		!strings.HasSuffix(output, "rule=two compiler=pinned\n") {
