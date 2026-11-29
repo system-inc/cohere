@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,13 +17,14 @@ import (
 
 // keptLines drops an open or a stat of a path outside the module, by its spelling and by every symbolic link of it
 // or of the root, and keeps every other line where it was: the header, a variable read, a directory change, a
-// relative path, the root itself, a path in it spelled through a link, and a last line with no newline. A sibling
-// whose name only begins with the root's is outside. The temporary directory is under /var on darwin, itself a link
-// to /private/var, so the root is spelled through a link there too.
+// relative path, the root itself, a path in it spelled through a link, a missing file in it, and a last line with no
+// newline. A sibling whose name only begins with the root's is outside. The temporary directory is resolved first,
+// darwin's being under /var, itself a link, so every link here is one the test made and it reads alike on Linux.
 func TestTheKeptLinesAreTheOnesGoReadsBack(test *testing.T) {
 	test.Parallel()
-	root := filepath.Join(test.TempDir(), "module")
-	outside := test.TempDir()
+	temporary := resolvedTemporaryDirectory(test)
+	root := filepath.Join(temporary, "module")
+	outside := filepath.Join(temporary, "outside")
 	for _, directory := range []string{root, outside} {
 		if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
 			test.Fatal(makeError)
@@ -56,17 +58,151 @@ func TestTheKeptLinesAreTheOnesGoReadsBack(test *testing.T) {
 		"open " + root + "-sibling/file.go",
 		"open " + filepath.Join(outside, "missing.txt"),
 	}
+	// The last line has no newline, and stays as written though it names a path outside.
+	unterminated := "open " + filepath.Join(outside, "cut")
 	log := strings.Join([]string{kept[0], kept[1], dropped[0], kept[2], kept[3], dropped[1], kept[4], kept[5],
-		dropped[2], kept[6], kept[7], dropped[3], kept[8]}, "\n")
-	want := strings.Join(kept, "\n")
-	if got := string(keptLines([]byte(log), root)); got != want {
-		test.Errorf("against %s the kept lines are\n%s\nwant\n%s", root, got, want)
+		dropped[2], kept[6], kept[7], dropped[3], kept[8], unterminated}, "\n")
+	want := strings.Join(append(kept, unterminated), "\n")
+	// The root read either way, go's own being either spelling.
+	for _, spelled := range []string{root, linkToRoot} {
+		if got := string(keptLines([]byte(log), spelled)); got != want {
+			test.Errorf("against %s the kept lines are\n%s\nwant\n%s", spelled, got, want)
+		}
 	}
-	// And the root spelled through a link reads the same, go's own root being either spelling, but for the missing
-	// file: it can't be followed, and its spelling isn't under the link, so go skips it too (search.InDir).
-	want = strings.Join(kept[:8], "\n") + "\n"
-	if got := string(keptLines([]byte(log), linkToRoot)); got != want {
-		test.Errorf("against %s, a link to the root, the kept lines are\n%s\nwant\n%s", linkToRoot, got, want)
+}
+
+// resolvedTemporaryDirectory is a temporary directory of the test's own with its symbolic links followed, so the only
+// links under it are the ones the test makes.
+func resolvedTemporaryDirectory(test *testing.T) string {
+	test.Helper()
+	temporary, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	return temporary
+}
+
+// goInDirectory is cmd/go's search.InDir as go1.27.4 writes it (search.go:549), renamed to the house's words, with
+// str.TrimFilePathPrefix's test for a match folded into hasFilePathPrefix and Windows' volume names left out: whether
+// go reads path as under directory, which is the only line it hashes.
+func goInDirectory(path string, directory string) bool {
+	lexicallyUnder := func(path string, directory string) bool {
+		return directory == "" || hasFilePathPrefix(path, directory)
+	}
+	if lexicallyUnder(path, directory) {
+		return true
+	}
+	resolvedPath, pathError := filepath.EvalSymlinks(path)
+	if pathError != nil || resolvedPath == path {
+		resolvedPath = ""
+	} else if lexicallyUnder(resolvedPath, directory) {
+		return true
+	}
+	resolvedDirectory, directoryError := filepath.EvalSymlinks(directory)
+	if directoryError == nil && resolvedDirectory != directory {
+		if lexicallyUnder(path, resolvedDirectory) {
+			return true
+		}
+		if resolvedPath != "" && lexicallyUnder(resolvedPath, resolvedDirectory) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasFilePathPrefix is cmd/go's str.HasFilePathPrefix (path.go) for paths with no volume name.
+func hasFilePathPrefix(path string, prefix string) bool {
+	switch {
+	case len(path) == len(prefix):
+		return path == prefix
+	case prefix == "":
+		return true
+	case len(path) > len(prefix):
+		if prefix[len(prefix)-1] == filepath.Separator {
+			return strings.HasPrefix(path, prefix)
+		}
+		return path[len(prefix)] == filepath.Separator && path[:len(prefix)] == prefix
+	}
+	return false
+}
+
+// keptLines keeps exactly the opens and stats go's own reading hashes, against a copy of go's search.InDir: over
+// links into the module and out of it, a chain of links to the root, dangling links, missing files, a sibling whose
+// name begins with the root's and paths through `..`, each spelled through the root, its links and the outside,
+// against every spelling of the root. A line go hashes and the trim drops would let a result replay after that file
+// changed, so this is the test the trim's safety rests on (the Go Square's oracle on #pp8rm6e).
+func TestTheKeptLinesAreExactlyTheOnesGoHashes(test *testing.T) {
+	test.Parallel()
+	if runtime.GOOS == "windows" {
+		test.Skip("the copy of search.InDir leaves out Windows' volume names, and these links need a privilege there")
+	}
+	temporary := resolvedTemporaryDirectory(test)
+	root := filepath.Join(temporary, "module")
+	outside := filepath.Join(temporary, "outside")
+	for _, directory := range []string{filepath.Join(root, "sub"), outside, root + "-sibling"} {
+		if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+	for _, file := range []string{filepath.Join(root, "inside.txt"), filepath.Join(root, "sub", "x.txt"),
+		filepath.Join(outside, "target.txt"), filepath.Join(root+"-sibling", "file.go")} {
+		if writeError := os.WriteFile(file, []byte("file\n"), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	linkToRoot := filepath.Join(temporary, "link-to-module")
+	linkToLink := filepath.Join(temporary, "link-to-link")
+	links := [][2]string{
+		{linkToRoot, root},
+		{linkToLink, linkToRoot},
+		{filepath.Join(root, "link-out.txt"), filepath.Join(outside, "target.txt")},
+		{filepath.Join(root, "link-out-directory"), outside},
+		{filepath.Join(root, "link-in-directory"), filepath.Join(root, "sub")},
+		{filepath.Join(root, "dangling"), filepath.Join(temporary, "nowhere")},
+		{filepath.Join(outside, "link-in.txt"), filepath.Join(root, "inside.txt")},
+		{filepath.Join(outside, "link-to-root"), root},
+		{filepath.Join(outside, "dangling-in"), filepath.Join(root, "nowhere")},
+	}
+	for _, link := range links {
+		if linkError := os.Symlink(link[1], link[0]); linkError != nil {
+			test.Fatal(linkError)
+		}
+	}
+	names := []string{"", "inside.txt", "sub", "sub/x.txt", "link-out.txt", "link-out-directory/target.txt",
+		"link-in-directory/x.txt", "dangling", "missing.txt", "sub/../inside.txt", "../outside/target.txt"}
+	paths := []string{
+		root + "-sibling/file.go",
+		filepath.Join(outside, "target.txt"),
+		filepath.Join(outside, "link-in.txt"),
+		filepath.Join(outside, "link-to-root", "inside.txt"),
+		filepath.Join(outside, "dangling-in"),
+		filepath.Join(outside, "missing.txt"),
+		outside + "/../module/inside.txt",
+		temporary,
+	}
+	for _, base := range []string{root, linkToRoot, linkToLink} {
+		for _, name := range names {
+			paths = append(paths, base+"/"+name)
+		}
+	}
+	for _, spelledRoot := range []string{root, linkToRoot, linkToLink} {
+		log := []string{"# test log"}
+		want := []string{"# test log"}
+		for _, path := range paths {
+			for _, operation := range []string{"open", "stat"} {
+				line := operation + " " + path
+				log = append(log, line)
+				if goInDirectory(path, spelledRoot) {
+					want = append(want, line)
+				}
+			}
+		}
+		got := strings.Split(strings.TrimSuffix(string(keptLines([]byte(strings.Join(log, "\n")+"\n"), spelledRoot)),
+			"\n"), "\n")
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			test.Errorf("against %s the trim kept\n%s\nand go hashes\n%s", spelledRoot, strings.Join(got, "\n"),
+				strings.Join(want, "\n"))
+		}
 	}
 }
 

@@ -12,7 +12,9 @@
 // where its tests' own run takes about as long (#pp8rm6e).
 //
 // Trim, called on the code tests.Run returned, rewrites the log once the run has closed it, dropping each line go
-// would skip, so the key go computes from the log is the one it computed before and the replay reads a few lines. It
+// would skip at the save, so the key go computes from the log then is the one it computed before, and the replay reads
+// a few lines. A replay recomputes the key against the filesystem of its own moment, where a line kept or dropped
+// reads as it did at the save for every path whose links didn't move. It
 // keeps a line whenever it can't show go would skip it: every line but an open or a stat, every relative path, and
 // every path that is in the module by go's own reading, lexically or through a symbolic link of the path or of the
 // root.
@@ -35,24 +37,35 @@ const logFlag = "test.testlogfile"
 // logHeader opens every test log; go reads a log without it as no log (testlogMagic in cmd/go).
 const logHeader = "# test log\n"
 
+// startingDirectory is the directory the binary started in, read before any test runs: go starts it in the package's
+// directory, with `PWD` beside it, so os.Getwd says it as go does, and a test that changes directory and doesn't come
+// back can't move it. Empty when it can't be read.
+var startingDirectory = workingDirectory()
+
+// workingDirectory is os.Getwd's answer, or empty when it has none.
+func workingDirectory() string {
+	directory, directoryError := os.Getwd()
+	if directoryError != nil {
+		return ""
+	}
+	return directory
+}
+
 // Trim keeps the test log of the run that returned code to the lines go reads back, and returns code, for TestMain's
 // `code := test_log.Trim(tests.Run(), os.Stderr)`. A run that failed keeps its log, since go caches no failed result,
-// and so does a binary go handed no log, or one in no module. A log Trim can't rewrite is kept whole, which costs a
-// replay time and never its truth, and is written to said, the writer TestMain hands in.
+// and so does a binary go handed no log, one in no module, and one run with `GO111MODULE=off`, whose root is a
+// `GOPATH` directory. A log Trim can't rewrite is kept whole, which costs a replay time and never its truth, and is
+// written to said, the writer TestMain hands in.
 func Trim(code int, said io.Writer) int {
 	if code != 0 {
 		return code
 	}
 	logFile := flag.Lookup(logFlag)
-	if logFile == nil || logFile.Value.String() == "" {
+	if logFile == nil || logFile.Value.String() == "" || startingDirectory == "" ||
+		os.Getenv("GO111MODULE") == "off" {
 		return code
 	}
-	// The tests run in the package's directory, which go sets with `PWD` beside it, so os.Getwd says it as go does.
-	directory, directoryError := os.Getwd()
-	if directoryError != nil {
-		return code
-	}
-	root, inModule := moduleRoot(directory)
+	root, inModule := moduleRoot(startingDirectory)
 	if !inModule {
 		return code
 	}
@@ -114,7 +127,8 @@ func trimFile(path string, root string) error {
 
 // keptLines is the test log contents with every line dropped that go's reading skips against the module at root: an
 // open or a stat of an absolute path outside the module, lexically and through any symbolic link of the path or of
-// root. Every other line, the header among them, is kept in its order.
+// root. Every other line, the header among them, is kept in its order, and a last line with no newline is kept as
+// written, so go reads it as it would have.
 func keptLines(contents []byte, root string) []byte {
 	resolvedRoot := resolved(root)
 	// A test opens the same files again and again, so each path is resolved once.
@@ -122,13 +136,14 @@ func keptLines(contents []byte, root string) []byte {
 	kept := make([]byte, 0, len(contents))
 	rest := contents
 	for len(rest) > 0 {
-		line := rest
-		if end := bytes.IndexByte(rest, '\n'); end >= 0 {
-			line, rest = rest[:end+1], rest[end+1:]
-		} else {
-			rest = nil
+		end := bytes.IndexByte(rest, '\n')
+		if end < 0 {
+			kept = append(kept, rest...)
+			break
 		}
-		operation, name, found := strings.Cut(strings.TrimSuffix(string(line), "\n"), " ")
+		line := rest[:end+1]
+		rest = rest[end+1:]
+		operation, name, found := strings.Cut(string(line[:end]), " ")
 		if found && (operation == "open" || operation == "stat") && filepath.IsAbs(name) {
 			resolvedPath, seen := resolvedPaths[name]
 			if !seen {
