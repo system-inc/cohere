@@ -497,6 +497,8 @@ func (job *integrateJobRun) integrate() int {
 // that it refused, work having said why. It returns work's exit code, any refusal 1 but the quiet window's 75, which
 // says try again later.
 func (job *integrateJobRun) step(name string, work func() (string, int)) int {
+	// Said the moment the step begins, so a job page names the step that is running before it ends (#jaassw5).
+	job.say("start %s", name)
 	started := time.Now()
 	said, code := work()
 	elapsed := time.Since(started)
@@ -1157,6 +1159,14 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 		script, scriptError = replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
 	}
+	// Each go test's work directory, its test log among it, kept in one folder emptied before and after (testReads).
+	testWork := filepath.Join(job.scratch, "test-work")
+	if scriptError == nil {
+		scriptError = errors.Join(os.RemoveAll(testWork), os.MkdirAll(testWork, 0o755))
+	}
+	if scriptError == nil {
+		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(testWork))
+	}
 	if scriptError == nil {
 		// The integrate job's own setting, so the gate reads the module set Loom laid for the job offline, whether or
 		// not a cache is kept: keyed on the kept cache alone, a job with none went to the proxy it can't reach.
@@ -1214,7 +1224,18 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		}
 	}
 	job.sayPackages(output)
-	job.sayWhy(output, listing.packages, moved, testEnvironment(output), gateEnvironment(share("the test binaries")))
+	reads, readsError := testReads(testWork)
+	if size, sizeError := sizeKilobytes(testWork); sizeError == nil {
+		job.say("disk tests' work directories %d KiB at %s, removed now", size, testWork)
+	}
+	if removeError := os.RemoveAll(testWork); removeError != nil {
+		job.say("why tests the tests' work directories at %s weren't removed: %v", testWork, removeError)
+	}
+	if readsError != nil {
+		job.say("why tests the test logs at %s are unread: %v", testWork, readsError)
+	}
+	job.sayWhy(output, listing.packages, moved, testEnvironment(output), gateEnvironment(share("the test binaries")),
+		reads)
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, races)
 	for _, step := range verdict.steps {
 		job.say("step box %s", step)
