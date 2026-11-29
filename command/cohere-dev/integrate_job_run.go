@@ -488,8 +488,8 @@ func (job *integrateJobRun) integrate() int {
 	if code != 0 {
 		return code
 	}
-	job.keepPassedSkips()
 	if job.options.Fill {
+		job.keepPassedSkips()
 		streams.Show(streams.Errors)
 		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
 		return 0
@@ -501,6 +501,8 @@ func (job *integrateJobRun) integrate() int {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", linesError)
 		return 1
 	}
+	// Kept only now, once the landing's lines are made, so a job refused even here keeps no count.
+	job.keepPassedSkips()
 	// What was said first is delivered first, so the landing's lines are the last of everything printed.
 	streams.Show(streams.Errors)
 	fmt.Fprint(streams.Output, lines)
