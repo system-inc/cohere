@@ -296,6 +296,48 @@ jobs:
               # it can't.
               run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-arm64 darwin-x64
 
+            - name: Prove VerifySignature refuses an ad hoc signature, and passes this run's real one
+              # The live proof of how VerifySignature reads codesign, on every release, signed or not.
+              # runCodesign reads both of codesign's streams, and that is what its tests cannot show: their
+              # stand-in hands back one buffer, and `codesign --display` writes only to stderr, so a reader of
+              # stdout alone would see no `Signature=adhoc` and pass an ad hoc binary. This runs the release's
+              # own VerifySignature (internal/release/tools/verify_signature) on a copy of the darwin-arm64
+              # binary re-signed ad hoc, which needs no certificate, since ad hoc is what Go's linker leaves
+              # on an unsigned build. When signing is configured it also runs it on the signed binary.
+              run: |
+                  verify="$RUNNER_TEMP/verify-signature"
+                  go build -o "$verify" ./internal/release/tools/verify_signature
+                  failures=0
+
+                  copy="$RUNNER_TEMP/cohere-verify-ad-hoc"
+                  cp dist/cohere-darwin-arm64/bin/cohere "$copy"
+                  codesign --force --sign - "$copy"
+                  status=0
+                  verdict=$("$verify" "$copy" 2>&1) || status=$?
+                  if [ "$status" -eq 1 ] && grep -Fq "ad-hoc" <<< "$verdict"; then
+                      echo "PASS VerifySignature refuses a copy re-signed ad hoc, as ad hoc"
+                  else
+                      echo "FAIL VerifySignature exited $status on a copy re-signed ad hoc, wanted 1 naming the ad-hoc signature"
+                      echo "$verdict"
+                      failures=$((failures + 1))
+                  fi
+
+                  if [ -n "$MACOS_CERTIFICATE" ]; then
+                      status=0
+                      verdict=$("$verify" dist/cohere-darwin-arm64/bin/cohere 2>&1) || status=$?
+                      if [ "$status" -eq 0 ]; then
+                          echo "PASS VerifySignature passes the binary this run signed"
+                      else
+                          echo "FAIL VerifySignature exited $status on the binary this run signed, wanted 0"
+                          echo "$verdict"
+                          failures=$((failures + 1))
+                      fi
+                  fi
+
+                  if [ "$failures" -gt 0 ]; then
+                      exit 1
+                  fi
+
             - name: Prove the recorded codesign answers still describe live codesign
               # VerifySignature's tests (signing_test.go) read codesign's answers from recordings, and their
               # reading rests on two strings: a real signature's --display carries no `Signature=adhoc`, and an
