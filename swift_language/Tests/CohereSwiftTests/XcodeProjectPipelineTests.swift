@@ -478,6 +478,112 @@ struct XcodeProjectPipelineTests {
         #expect(run.exitCode == 0)
     }
 
+    /*
+     The App target with its own Info.plist and entitlements, committed beside its sources and named by settings
+     relative to the source root, the shape of Scratchpad's spec, rather than written by xcodegen from `info:`.
+     */
+    static let sourceRootRelativeSpecification = """
+        name: Fixture
+        options:
+          bundleIdPrefix: com.cohere
+        targets:
+          App:
+            type: application
+            platform: iOS
+            deploymentTarget: "18.0"
+            sources:
+              - path: Sources
+                excludes:
+                  - "*.plist"
+                  - "*.entitlements"
+            settings:
+        \(toolchainOn.trimmingCharacters(in: .newlines))
+                INFOPLIST_FILE: Sources/Info.plist
+                CODE_SIGN_ENTITLEMENTS: Sources/App.entitlements
+
+        """
+
+    static let committedInfoPlist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+        	<key>CFBundleExecutable</key>
+        	<string>$(EXECUTABLE_NAME)</string>
+        	<key>CFBundleIdentifier</key>
+        	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+        	<key>CFBundleName</key>
+        	<string>$(PRODUCT_NAME)</string>
+        	<key>CFBundlePackageType</key>
+        	<string>APPL</string>
+        	<key>UILaunchScreen</key>
+        	<dict/>
+        </dict>
+        </plist>
+
+        """
+
+    static let committedEntitlements = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+        	<key>com.apple.security.application-groups</key>
+        	<array>
+        		<string>group.com.cohere.fixture</string>
+        	</array>
+        </dict>
+        </plist>
+
+        """
+
+    /*
+     #g02pg25: a setting relative to the source root names the file beside the spec, though the project is generated
+     into cohere-swift's scratch. Before, `SRCROOT` was the scratch, so `INFOPLIST_FILE` named a plist there, the
+     build failed at ProcessInfoPlistFile ("Build input file cannot be found"), and no file was checked: Scratchpad
+     reported 98. A cached run, so the scratch is the project's own `.cache/cohere/swift`, as Scratchpad's was: a scratch
+     whose folder sits as deep as the root's would resolve a path counted from the wrong one by luck. The entitlements
+     are not read by a build with signing off, so `theProjectResolvesAgainstTheSpecsFolder` in XcodeGenerationTests
+     proves they resolve; this proves the build, the lint, and a tree left as it was outside cohere-swift's cache.
+     */
+    @Test func aSettingRelativeToTheSourceRootNamesTheFileBesideTheSpec() async throws {
+        try Self.requireXcodegen()
+        let fixture = try Self.fixture(
+            counter: Self.cleanCounter,
+            specification: Self.sourceRootRelativeSpecification,
+        )
+        defer { Self.remove(fixture.repository) }
+        try Self.committedInfoPlist.write(
+            to: fixture.root.appendingPathComponent("Sources/Info.plist"),
+            atomically: true,
+            encoding: .utf8,
+        )
+        try Self.committedEntitlements.write(
+            to: fixture.root.appendingPathComponent("Sources/App.entitlements"),
+            atomically: true,
+            encoding: .utf8,
+        )
+        let before = try Self.snapshot(of: fixture.repository)
+
+        let run = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
+
+        #expect(run.of("finding").isEmpty, "\(run.typesBuild) \(run.of("finding"))")
+        #expect(run.phase("types")?.outcome == "ran")
+        #expect(run.typesRecord["files"] as? Int == 3)
+        #expect(run.filesWithoutRecord.isEmpty, "\(run.typesBuild)")
+        #expect(run.phase("lint")?.outcome == "ran")
+        #expect(run.complete == true, "\(run.records)")
+        #expect(run.exitCode == 0)
+        let after = try Self.snapshot(of: fixture.repository).filter { !$0.key.hasPrefix("/App/.cache") }
+        #expect(after == before, "written into the tree: \(Set(after.keys).symmetricDifference(before.keys).sorted())")
+        #expect(
+            FileManager.default.fileExists(
+                atPath: fixture.root.appendingPathComponent(".cache/cohere/swift/xcode/Fixture.xcodeproj").path
+            ),
+            "the project was generated somewhere other than the project's own cache, so this checked another layout",
+        )
+    }
+
     /* A force unwrap compiles, so the build vouches for every file and lint finds it: complete, and exit 1 for the finding. */
     @Test func aForceUnwrapInAnXcodeTargetIsALintFindingBesideItsTypes() async throws {
         try Self.requireXcodegen()
