@@ -47,7 +47,7 @@ const renameVerbName = "rename"
 // separate affirmative act that applies it. The cost is one extra command on a rename someone
 // already knew they wanted. The alternative cost is a tree rewritten by a command whose preview
 // nobody read, and those are not comparable.
-func runRenameVerb(arguments []string) error {
+func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 	flags := flag.NewFlagSet(renameVerbName, flag.ContinueOnError)
 	configurationFileName := flags.String(
 		"tsconfig",
@@ -73,17 +73,17 @@ func runRenameVerb(arguments []string) error {
 	)
 	// The flag set's own lines, its defaults and a refused flag, go through the stream its usage does, so they
 	// arrive in the order they were written.
-	flags.SetOutput(activeStreams.errors)
+	flags.SetOutput(invocation.streams.errors)
 	flags.Usage = func() {
-		fmt.Fprintf(activeStreams.errors, "usage: cohere %s <file>:<line>:<column> <newName>\n", renameVerbName)
-		fmt.Fprintf(activeStreams.errors, "       cohere %s <name> <newName>\n\n", renameVerbName)
-		fmt.Fprintf(activeStreams.errors, "Renames a symbol everywhere the type graph says it is used.\n")
-		fmt.Fprintf(activeStreams.errors,
+		fmt.Fprintf(invocation.streams.errors, "usage: cohere %s <file>:<line>:<column> <newName>\n", renameVerbName)
+		fmt.Fprintf(invocation.streams.errors, "       cohere %s <name> <newName>\n\n", renameVerbName)
+		fmt.Fprintf(invocation.streams.errors, "Renames a symbol everywhere the type graph says it is used.\n")
+		fmt.Fprintf(invocation.streams.errors,
 			"The position form is primary; a bare name is refused when it is ambiguous.\n")
-		fmt.Fprintf(activeStreams.errors, "Nothing is written without --write.\n")
-		fmt.Fprintf(activeStreams.errors,
+		fmt.Fprintf(invocation.streams.errors, "Nothing is written without --write.\n")
+		fmt.Fprintf(invocation.streams.errors,
 			"Text mentions in comments and markdown are listed; --comments rewrites the\n")
-		fmt.Fprintf(activeStreams.errors,
+		fmt.Fprintf(invocation.streams.errors,
 			"ones a distinctive name makes likely, never one in a string or code fence.\n\n")
 		flags.PrintDefaults()
 	}
@@ -152,7 +152,7 @@ func runRenameVerb(arguments []string) error {
 			)
 		}
 		if len(symbols) > 1 {
-			if writeError := rename.WriteCandidates(activeStreams.output, target, candidates); writeError != nil {
+			if writeError := rename.WriteCandidates(invocation.streams.output, target, candidates); writeError != nil {
 				return writeError
 			}
 			return fmt.Errorf("%q is ambiguous, so nothing was renamed", target)
@@ -179,28 +179,28 @@ func runRenameVerb(arguments []string) error {
 	plan.RewriteMentions = *comments
 
 	if len(plan.Refusals) > 0 {
-		if writeError := rename.Write(activeStreams.output, plan, false); writeError != nil {
+		if writeError := rename.Write(invocation.streams.output, plan, false); writeError != nil {
 			return writeError
 		}
 		return fmt.Errorf("the rename was refused, so nothing was written")
 	}
 
 	if !*write {
-		return rename.Write(activeStreams.output, plan, false)
+		return rename.Write(invocation.streams.output, plan, false)
 	}
 
 	// Printed before applying, so the record of what was about to happen exists even if the write
 	// fails partway. A summary printed only on success cannot explain a tree that was half-written.
-	if writeError := rename.Write(activeStreams.output, plan, true); writeError != nil {
+	if writeError := rename.Write(invocation.streams.output, plan, true); writeError != nil {
 		return writeError
 	}
-	streams.Show(activeStreams.output)
+	streams.Show(invocation.streams.output)
 
 	written, applyError := rename.Apply(plan)
 	if applyError != nil {
 		return fmt.Errorf("applying the rename: %w", applyError)
 	}
-	fmt.Fprintf(activeStreams.output, "\nwrote %d files.\n", written)
+	fmt.Fprintf(invocation.streams.output, "\nwrote %d files.\n", written)
 	return nil
 }
 

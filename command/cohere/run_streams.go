@@ -21,10 +21,6 @@ type runStreams struct {
 	errors     *bufio.Writer
 }
 
-// activeStreams is the current run's streams, set by main before the run starts. Package-level, as activeSummary
-// and activeOutput are, until the run's state is one value handed down.
-var activeStreams *runStreams
-
 // newRunStreams is a run's streams over the files it was handed.
 func newRunStreams(inputFile *os.File, outputFile *os.File, errorsFile *os.File) *runStreams {
 	theRun := &runStreams{inputFile: inputFile, outputFile: outputFile, errorsFile: errorsFile}

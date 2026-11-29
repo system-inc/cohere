@@ -61,13 +61,13 @@ func isTheReplaysFooter(footerLine string, recorded runSummary) error {
 // TestARunWithNoSummaryIsNotRecorded is the guard that makes a replay without a footer impossible: a run
 // that recorded no summary is refused at record, and says so, rather than being stored for a replay that
 // would print a verdict with no footer.
-// Not parallel: it sets the package-level verdictSent, which cacheNote reads to choose where a note goes
+// Not parallel: it sets testInvocation's verdictSent, which cacheNote reads to choose where a note goes
 func TestARunWithNoSummaryIsNotRecorded(test *testing.T) {
 	restorePackageStateAfter(test)
 	directory := test.TempDir()
-	verdictSent = true // so the note is kept beside the table, where the test can read it
+	testInvocation.verdictSent = true // so the note is kept beside the table, where the test can read it
 
-	session := &runCacheSession{directory: directory}
+	session := &runCacheSession{invocation: testInvocation, directory: directory}
 	if recorded := session.record(0); recorded != nil {
 		test.Fatalf("a run with no summary was recorded: %+v", recorded)
 	}

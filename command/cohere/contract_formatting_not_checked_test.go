@@ -48,19 +48,19 @@ func swiftStreamStrayFormat(test *testing.T, skipped bool) []string {
 // summary exits 1.
 func renderSwiftStreamFailing(test *testing.T, mode outputMode, lines []string) (string, runSummary) {
 	test.Helper()
-	activeOutput, activeSummary = outputSettings{Mode: mode}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: mode}, runSummary{}
 	output, exitCode, renderRecordsInError := renderRecordsIn(test, swiftLanguage, contractModeCheck, lines, 1, nil)
 	if renderRecordsInError != nil || exitCode != 1 {
 		test.Fatalf("exit %d, err %v, want exit 1\n%s", exitCode, renderRecordsInError, output)
 	}
-	return output, activeSummary
+	return output, testInvocation.summary
 }
 
 // A Swift run that skipped formatting while a `.swift-format` was there (#bj5egnw) names the skip as the gap a
 // TypeScript run without a formatter names: `💅 formatting not checked` on the footer, `gaps.formattingNotChecked`
 // under `--json`, beside the leftover's finding, and the run fails on that finding. It is not read as a run that fell
 // short without saying where, since every phase ran and the run is complete.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestASwiftRunNamesFormattingSkippedForAStraySwiftFormat(test *testing.T) {
 	restorePackageStateAfter(test)
 	stream := swiftStreamStrayFormat(test, true)
@@ -96,7 +96,7 @@ func TestASwiftRunNamesFormattingSkippedForAStraySwiftFormat(test *testing.T) {
 }
 
 // A fix record without the field, from a run that skipped nothing or a child before it, names no formatting gap.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestASwiftRunThatSkippedNoFormattingNamesNoGap(test *testing.T) {
 	restorePackageStateAfter(test)
 	for _, run := range []struct {
@@ -107,14 +107,14 @@ func TestASwiftRunThatSkippedNoFormattingNamesNoGap(test *testing.T) {
 		{name: "a clean run", stream: contractFixture(test, "Clean.jsonl"), exit: 0},
 		{name: "a fix record without the field", stream: swiftStreamStrayFormat(test, false), exit: 1},
 	} {
-		activeOutput, activeSummary = outputSettings{Mode: outputHuman}, runSummary{}
+		testInvocation.output, testInvocation.summary = outputSettings{Mode: outputHuman}, runSummary{}
 		human, exitCode, renderError := renderRecordsIn(test, swiftLanguage, contractModeCheck, run.stream, run.exit,
 			nil)
 		if renderError != nil || exitCode != run.exit {
 			test.Fatalf("%s: exit %d, err %v\n%s", run.name, exitCode, renderError, human)
 		}
 		forbidLines(test, human, "formatting not checked")
-		if activeSummary.Gaps.FormattingNotChecked {
+		if testInvocation.summary.Gaps.FormattingNotChecked {
 			test.Errorf("%s: the gap is set", run.name)
 		}
 	}

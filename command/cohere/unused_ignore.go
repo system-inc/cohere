@@ -87,7 +87,7 @@ func unusedIgnoreCount(accounts []ignoreAccount) int {
 }
 
 // writeUnusedIgnores prints each dead ignore as a finding, in every view.
-func writeUnusedIgnores(out *bufio.Writer, accounts []ignoreAccount) {
+func writeUnusedIgnores(invocation *cohereInvocation, out *bufio.Writer, accounts []ignoreAccount) {
 	occurrences := map[string]int{}
 	for _, account := range accounts {
 		key := account.File + "\x00" + account.Pattern
@@ -97,15 +97,15 @@ func writeUnusedIgnores(out *bufio.Writer, accounts []ignoreAccount) {
 			continue
 		}
 		finding := unusedIgnoreFinding(account, occurrence)
-		printFinding(out, finding, fmt.Sprintf("%s:%d:%d - %s [%s/%s]\n",
+		printFinding(invocation, out, finding, fmt.Sprintf("%s:%d:%d - %s [%s/%s]\n",
 			finding.Path, finding.Line, finding.Column, finding.Message, finding.Rule, finding.MessageId))
 	}
 }
 
 // ignoreVerdict is the exit a run answers with: its own, or 1 for a clean one when discovery found a dead ignore.
 // The run cache records the tree's own code, since discovery runs again on every replay and says this again.
-func ignoreVerdict(exitCode int) int {
-	if exitCode == 0 && unusedIgnoreCount(discoveredIgnores) > 0 {
+func ignoreVerdict(invocation *cohereInvocation, exitCode int) int {
+	if exitCode == 0 && unusedIgnoreCount(invocation.discoveredIgnores) > 0 {
 		return 1
 	}
 	return exitCode

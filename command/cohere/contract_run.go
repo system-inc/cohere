@@ -284,6 +284,9 @@ var contractOutcomes = map[string]phaseOutcome{
 // out is shown after each finding and each phase's line, so a person sees what the child found as it arrives,
 // and a slow phase's line before its wait rather than when the run ends.
 type contractRun struct {
+	// invocation is the run this belongs to.
+	invocation *cohereInvocation
+
 	out  *bufio.Writer
 	mode contractMode
 
@@ -410,6 +413,7 @@ type contractRun struct {
 // the child keeps (contractLanguage.CacheOffDetail). Without it every Swift summary said the cache was on under
 // `--no-cache`, a report that lies about what ran.
 func newContractRun(
+	invocation *cohereInvocation,
 	out *bufio.Writer,
 	mode contractMode,
 	language contractLanguage,
@@ -417,15 +421,17 @@ func newContractRun(
 	processStart time.Time,
 ) *contractRun {
 	return &contractRun{
-		out:      out,
-		mode:     mode,
-		language: language,
+		invocation: invocation,
+		out:        out,
+		mode:       mode,
+		language:   language,
 		report: &pipelineReport{
+			invocation:            invocation,
 			processStart:          processStart,
 			rootNote:              rootNote,
 			graphLabel:            language.Container,
 			graphNotBuiltSentence: fmt.Sprintf("no %s was described and no phase ran", language.Container),
-			cacheOff:              cacheOff,
+			cacheOff:              invocation.cacheOff,
 			cacheOffDetail:        language.CacheOffDetail,
 		},
 	}
@@ -540,12 +546,12 @@ func (run *contractRun) acceptProject(record *contractProjectRecord) error {
 	}
 	// The invocation's, as a TypeScript run's graph line is: it says what this run took to describe the project,
 	// which a replay did not spend (see invocationTag).
-	printInvocation(accountOutput(run.out), "%s\n", line)
+	printInvocation(run.invocation, accountOutput(run.invocation, run.out), "%s\n", line)
 	streams.Show(run.out)
 	// Checked is what a phase examined, so it starts at none: the types and lint records set it as they come. A run
 	// whose files no phase reached reads none checked beside the gap that names them (#1hva1ya).
-	activeSummary.FilesInScope, activeSummary.FilesChecked = record.FilesInScope, 0
-	activeSummary.Gaps.NothingToCheck = record.FilesInScope == 0
+	run.invocation.summary.FilesInScope, run.invocation.summary.FilesChecked = record.FilesInScope, 0
+	run.invocation.summary.Gaps.NothingToCheck = record.FilesInScope == 0
 
 	run.report.graph = elapsed
 	run.report.filesInScope = record.FilesInScope
@@ -598,16 +604,16 @@ func (run *contractRun) acceptFinding(record *contractFindingRecord) error {
 	}
 	rule, messageId := record.Rule, record.MessageId
 	if record.Source == "compiler" {
-		activeSummary.TypeErrors++
+		run.invocation.summary.TypeErrors++
 		if rule != "" {
 			rule = "#" + rule
 		} else {
 			rule = run.language.CompilerLabel
 		}
 	} else {
-		activeSummary.Findings++
+		run.invocation.summary.Findings++
 	}
-	printFinding(run.out,
+	printFinding(run.invocation, run.out,
 		runFinding{
 			Path:      record.File,
 			Line:      record.Line,
@@ -802,19 +808,19 @@ func (run *contractRun) acceptFix(record *contractFixRecord) error {
 	}
 	// True of the tree and produced by a phase, as a TypeScript run's fix line is, so a replay says which run they
 	// came from (see provenanceTag).
-	printProvenance(accountOutput(run.out), "%s\n", summary.String())
-	printProvenance(accountOutput(run.out), "format scope: %s\n", record.FormatScope)
+	printProvenance(run.invocation, accountOutput(run.invocation, run.out), "%s\n", summary.String())
+	printProvenance(run.invocation, accountOutput(run.invocation, run.out), "format scope: %s\n", record.FormatScope)
 	run.filesRewritten += record.FilesRewritten
 	// The gap a TypeScript run without a formatter names, said in the same marker: the fix line above counts every
 	// file not formatted with the child's reason, and the footer says formatting was not checked.
 	if record.FormattingNotChecked != "" {
-		activeSummary.Gaps.FormattingNotChecked = true
+		run.invocation.summary.Gaps.FormattingNotChecked = true
 	}
 	// Each by name with where it really is, as the files nothing checked are named, since a gap nobody can find is
 	// half a gap. The footer counts them.
 	if record.NotWritten != nil {
 		for _, file := range *record.NotWritten {
-			fmt.Fprintf(accountOutput(run.out), "  not written: %s → %s\n", file.File, file.RealPath)
+			fmt.Fprintf(accountOutput(run.invocation, run.out), "  not written: %s → %s\n", file.File, file.RealPath)
 		}
 		run.notWritten = append(run.notWritten, *record.NotWritten...)
 	}
@@ -829,8 +835,8 @@ func (run *contractRun) acceptFix(record *contractFixRecord) error {
 	if changedFilesError != nil {
 		return changedFilesError
 	}
-	activeSummary.Changed = changed
-	printChangedFiles(run.out, changed)
+	run.invocation.summary.Changed = changed
+	printChangedFiles(run.invocation, run.out, changed)
 	streams.Show(run.out)
 	return nil
 }
@@ -887,7 +893,8 @@ func (run *contractRun) acceptTypes(record *contractTypesRecord) error {
 	elapsed := time.Duration(record.ElapsedMilliseconds) * time.Millisecond
 	// The invocation's, as a TypeScript run's types line is, since it carries what this run spent.
 	printInvocation(
-		accountOutput(run.out),
+		run.invocation,
+		accountOutput(run.invocation, run.out),
 		"types: %d diagnostics over %d files in %s\n",
 		record.Diagnostics,
 		record.Files,
@@ -897,12 +904,16 @@ func (run *contractRun) acceptTypes(record *contractTypesRecord) error {
 	// The compiler checks the whole module whatever the scope, so a scoped run's types line covers more
 	// than the scope does. Said, so the larger number does not read as a scope that leaked.
 	if run.project != nil && record.Files != run.project.FilesInScope {
-		fmt.Fprintf(accountOutput(run.out), "  types: covered the whole %s, not only the %d files in scope\n",
-			run.language.Container, run.project.FilesInScope)
+		fmt.Fprintf(
+			accountOutput(run.invocation, run.out),
+			"  types: covered the whole %s, not only the %d files in scope\n",
+			run.language.Container,
+			run.project.FilesInScope,
+		)
 	}
 	for _, file := range record.FilesWithoutRecord {
 		fmt.Fprintf(
-			accountOutput(run.out),
+			accountOutput(run.invocation, run.out),
 			"  types: no compiler record for %s, so its diagnostics are unknown\n",
 			file,
 		)
@@ -915,18 +926,22 @@ func (run *contractRun) acceptTypes(record *contractTypesRecord) error {
 	if run.project != nil {
 		examined = min(examined, run.project.FilesInScope)
 	}
-	activeSummary.FilesChecked = max(activeSummary.FilesChecked, examined)
+	run.invocation.summary.FilesChecked = max(run.invocation.summary.FilesChecked, examined)
 
 	// Said, so a cold run that took the toolchain's SDK index units never reads like one that indexed them: in the
 	// account `--verbose` prints and in `--json`'s summary, never in the default line, as #f6pqraj ruled.
 	if seed := record.SdkIndexSeed; seed != nil {
 		if seed.Hit {
-			fmt.Fprintf(accountOutput(run.out), "  types: SDK index units from the toolchain seed %s\n", seed.Key)
+			fmt.Fprintf(
+				accountOutput(run.invocation, run.out),
+				"  types: SDK index units from the toolchain seed %s\n",
+				seed.Key,
+			)
 		} else {
-			fmt.Fprintf(accountOutput(run.out),
+			fmt.Fprintf(accountOutput(run.invocation, run.out),
 				"  types: no toolchain seed %s held the SDK's index units, so they were indexed afresh\n", seed.Key)
 		}
-		activeSummary.Swift = &swiftSummary{SdkIndexSeed: seed}
+		run.invocation.summary.Swift = &swiftSummary{SdkIndexSeed: seed}
 	}
 
 	// Said once the lint record says how many builds ran at once under it (sayGoMemory).
@@ -934,8 +949,13 @@ func (run *contractRun) acceptTypes(record *contractTypesRecord) error {
 	// The invocation's too: a binary whose go/build is not the child's copy reads the same listing at more CPU, and
 	// a reader timing a run needs to know which binary it timed (#fnsk1jv).
 	if record.HeadersUnshared != "" {
-		activeSummary.HeadersUnshared = record.HeadersUnshared
-		printInvocation(accountOutput(run.out), "  headers: not shared, %s\n", record.HeadersUnshared)
+		run.invocation.summary.HeadersUnshared = record.HeadersUnshared
+		printInvocation(
+			run.invocation,
+			accountOutput(run.invocation, run.out),
+			"  headers: not shared, %s\n",
+			record.HeadersUnshared,
+		)
 	}
 
 	// Said, so a run that withheld what no cgo tool could settle never reads like one with nothing to withhold:
@@ -944,10 +964,10 @@ func (run *contractRun) acceptTypes(record *contractTypesRecord) error {
 		record.WithheldInDependencyCgo,
 		record.WithheldDependencyCgoDeclarations,
 	); withheld != "" {
-		fmt.Fprintf(accountOutput(run.out), "  types: %s\n", withheld)
+		fmt.Fprintf(accountOutput(run.invocation, run.out), "  types: %s\n", withheld)
 	}
 	for _, file := range record.WithheldInDependencyCgo {
-		fmt.Fprintf(accountOutput(run.out), "  types: withheld %s in %s (package %s)\n",
+		fmt.Fprintf(accountOutput(run.invocation, run.out), "  types: withheld %s in %s (package %s)\n",
 			counted(file.Errors, "type error", "type errors"), file.File, file.Package)
 	}
 	run.withheldInDependencyCgo = append(run.withheldInDependencyCgo, record.WithheldInDependencyCgo...)
@@ -1008,24 +1028,24 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 	}
 	// The dash is escaped, not changed: it is the TypeScript run's lint line, which internal/differential finds
 	// by it. See writeLintReport. The invocation's, as that line is, since it carries what this run spent.
-	printInvocation(accountOutput(run.out),
+	printInvocation(run.invocation, accountOutput(run.invocation, run.out),
 		"lint: %d findings \u2014 %d rules over %d files, %d nodes visited, %s\n",
 		record.Findings, record.RulesRun, record.FilesWalked, record.NodesVisited, walkCost)
 	// The invocation's, as the lint line above is: what this run's cache did, which a replay of it did not do.
 	if record.Cache != nil {
-		printInvocation(accountOutput(run.out), "  lint: %s\n", record.Cache.line())
-		activeSummary.PackageCache = record.Cache
+		printInvocation(run.invocation, accountOutput(run.invocation, run.out), "  lint: %s\n", record.Cache.line())
+		run.invocation.summary.PackageCache = record.Cache
 	}
 	// The tree's, unlike the cache's line: the builds are what the verdict was merged from, so a replay that repeats
 	// the verdict says them too, from the run that checked them.
 	for _, build := range record.Builds {
-		printProvenance(accountOutput(run.out), "  lint: %s\n", build.line())
+		printProvenance(run.invocation, accountOutput(run.invocation, run.out), "  lint: %s\n", build.line())
 	}
-	activeSummary.Builds = record.Builds
-	activeSummary.BuildsAtOnce = record.BuildsAtOnce
+	run.invocation.summary.Builds = record.Builds
+	run.invocation.summary.BuildsAtOnce = record.BuildsAtOnce
 	run.sayGoMemory(record.BuildsAtOnce)
-	activeSummary.BuildsWidthLiveBytes = record.BuildsWidthLiveBytes
-	activeSummary.BuildsWidthFromHostLive = record.BuildsWidthFromHostLive
+	run.invocation.summary.BuildsWidthLiveBytes = record.BuildsWidthLiveBytes
+	run.invocation.summary.BuildsWidthFromHostLive = record.BuildsWidthFromHostLive
 	for _, build := range record.Builds {
 		for _, file := range build.NotLinted {
 			if run.notLinted == nil {
@@ -1034,10 +1054,10 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 			run.notLinted[file] = build.NotLintedReason
 		}
 	}
-	activeSummary.Rules = record.RulesRun
-	activeSummary.FilesInScope, activeSummary.FilesChecked = record.FilesWalked, record.FilesWalked
-	activeSummary.Nodes = record.NodesVisited
-	activeSummary.Gaps.CrashedFiles += len(record.Crashes)
+	run.invocation.summary.Rules = record.RulesRun
+	run.invocation.summary.FilesInScope, run.invocation.summary.FilesChecked = record.FilesWalked, record.FilesWalked
+	run.invocation.summary.Nodes = record.NodesVisited
+	run.invocation.summary.Gaps.CrashedFiles += len(record.Crashes)
 
 	// The same coverage block a TypeScript run prints, from the same writer, so one fact reads the same
 	// whichever child states it: one counted line whose terms add up, crashes in full, and each rule
@@ -1046,16 +1066,16 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 	if classifyContractCoverageError != nil {
 		return classifyContractCoverageError
 	}
-	writeCoverage(accountOutput(run.out), summary, run.details)
+	writeCoverage(accountOutput(run.invocation, run.out), summary, run.details)
 	run.crashes += len(record.Crashes)
 	// Named for the human view and `--json` as a TypeScript run's are, from the same crashes the coverage notes
 	// named, so every view says the child's words, and appended as the count is added to, so the list stays as
 	// long as the count.
-	activeSummary.Gaps.Crashes = append(activeSummary.Gaps.Crashes, summary.Crashes...)
-	printCrashGroups(run.out, summary.Crashes)
+	run.invocation.summary.Gaps.Crashes = append(run.invocation.summary.Gaps.Crashes, summary.Crashes...)
+	printCrashGroups(run.invocation, run.out, summary.Crashes)
 
 	if record.ConfigNote != "" {
-		fmt.Fprintf(accountOutput(run.out), "  %s\n", record.ConfigNote)
+		fmt.Fprintf(accountOutput(run.invocation, run.out), "  %s\n", record.ConfigNote)
 	}
 	run.writeExcluded()
 	streams.Show(run.out)
@@ -1209,7 +1229,7 @@ func (run *contractRun) writeExcluded() {
 			gapReasons[reason] = true
 		}
 	}
-	activeSummary.Gaps.Unchecked = gap
+	run.invocation.summary.Gaps.Unchecked = gap
 	run.countExcludedWhenNothingChecked()
 	// A file the child could not read is printed the way an excluded file is, because to a reader it is
 	// the same fact: a file nothing checked, and why.
@@ -1221,20 +1241,20 @@ func (run *contractRun) writeExcluded() {
 		files := filesByReason[reason]
 		if run.language.checkedElsewhere(reason) {
 			if len(files) > excludedNamedLimit {
-				fmt.Fprintf(accountOutput(run.out), "  %s: %d files\n", reason, len(files))
+				fmt.Fprintf(accountOutput(run.invocation, run.out), "  %s: %d files\n", reason, len(files))
 				continue
 			}
 			for _, file := range files {
-				fmt.Fprintf(accountOutput(run.out), "  %s: %s\n", reason, file)
+				fmt.Fprintf(accountOutput(run.invocation, run.out), "  %s: %s\n", reason, file)
 			}
 			continue
 		}
 		if len(files) > excludedNamedLimit && !gapReasons[reason] {
-			fmt.Fprintf(accountOutput(run.out), "  not checked: %d files (%s)\n", len(files), reason)
+			fmt.Fprintf(accountOutput(run.invocation, run.out), "  not checked: %d files (%s)\n", len(files), reason)
 			continue
 		}
 		for _, file := range files {
-			fmt.Fprintf(accountOutput(run.out), "  not checked: %s (%s)\n", file, reason)
+			fmt.Fprintf(accountOutput(run.invocation, run.out), "  not checked: %s (%s)\n", file, reason)
 		}
 	}
 }
@@ -1320,7 +1340,7 @@ func (run *contractRun) acceptDuplicates(record *duplicate_functions.Report) err
 			phaseOrder[run.nextPhase])
 	}
 	run.duplicatesWritten = true
-	writeDuplicatesReport(run.out, *record)
+	writeDuplicatesReport(run.invocation, run.out, *record)
 	return nil
 }
 
@@ -1381,7 +1401,7 @@ func (run *contractRun) acceptTiming(record *contract.TimingRecord) error {
 		}
 	}
 	run.timingReceived = true
-	if activeOutput.Mode == outputJson {
+	if run.invocation.output.Mode == outputJson {
 		writeJsonLine(run.out, timingAsJson(*record))
 	} else {
 		printContractTimings(run.out, record)
@@ -1416,7 +1436,7 @@ func (run *contractRun) acceptTimeline(record *contract.TimelineRecord) error {
 		return fmt.Errorf("a timeline record missing its stamps, which the contract writes [] when empty")
 	}
 	run.timelineReceived = true
-	if activeOutput.Mode == outputJson {
+	if run.invocation.output.Mode == outputJson {
 		writeJsonLine(run.out, timelineAsJson(*record))
 	} else {
 		printGoTimeline(run.out, record)
@@ -1433,7 +1453,7 @@ func (run *contractRun) sayGoMemory(buildsAtOnce int) {
 	if run.goMemory == nil {
 		return
 	}
-	printInvocation(accountOutput(run.out), "  %s\n", run.goMemory.line(buildsAtOnce))
+	printInvocation(run.invocation, accountOutput(run.invocation, run.out), "  %s\n", run.goMemory.line(buildsAtOnce))
 	run.goMemory = nil
 	streams.Show(run.out)
 }
@@ -1491,7 +1511,7 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 	// The files nothing checked are named on the line whatever else fell short: a phase that did not run is a gap of
 	// its own, and with it alone the line read as if every file had reached the phases that did (#1hva1ya).
 	if !*record.Complete && namedGaps {
-		activeSummary.Gaps.Unread = contractUncheckedFiles(run.filesWithoutRecord, len(run.unreadable))
+		run.invocation.summary.Gaps.Unread = contractUncheckedFiles(run.filesWithoutRecord, len(run.unreadable))
 	}
 	if !*record.Complete && run.report.checkedEveryRequestedPhase() {
 		switch {
@@ -1501,21 +1521,26 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 			run.report.incompleteBeyondPhases = notWrittenSentence
 		case run.censusMissedTheLoad() != "":
 			run.report.incompleteBeyondPhases = run.censusMissedTheLoad()
-			activeSummary.Gaps.CensusMissed = run.censusMissed
+			run.invocation.summary.Gaps.CensusMissed = run.censusMissed
 		default:
 			run.report.incompleteBeyondPhases = run.language.programName() +
 				" reported that it fell short without a record saying where"
-			activeSummary.Gaps.Unread = run.language.programName() + " fell short without saying where"
+			run.invocation.summary.Gaps.Unread = run.language.programName() + " fell short without saying where"
 		}
 	}
-	activeSummary.Gaps.NotWritten = run.notWritten
+	run.invocation.summary.Gaps.NotWritten = run.notWritten
 	// Whatever the run's completeness, which they never move: the child calls a run that withheld them complete.
-	activeSummary.Gaps.WithheldInDependencyCgo = run.withheldInDependencyCgo
-	activeSummary.Gaps.WithheldDependencyCgoDeclarations = run.withheldDependencyCgoDeclarations
+	run.invocation.summary.Gaps.WithheldInDependencyCgo = run.withheldInDependencyCgo
+	run.invocation.summary.Gaps.WithheldDependencyCgoDeclarations = run.withheldDependencyCgoDeclarations
 	// Whatever the run's completeness too: every file was checked, and what fell short is a file go may have written.
-	activeSummary.Gaps.UnguardedWorkspaceSums = record.UnguardedWorkspaceSums
+	run.invocation.summary.Gaps.UnguardedWorkspaceSums = record.UnguardedWorkspaceSums
 	for _, sums := range record.UnguardedWorkspaceSums {
-		printInvocation(accountOutput(run.out), "  go list may have rewritten %s\n", sums)
+		printInvocation(
+			run.invocation,
+			accountOutput(run.invocation, run.out),
+			"  go list may have rewritten %s\n",
+			sums,
+		)
 	}
 
 	expectedExit := 0
@@ -1533,10 +1558,10 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 		run.report.graphNotBuilt = true
 	}
 	if run.duplicatesUnanswered != "" {
-		writeDuplicatesReport(run.out, duplicate_functions.Report{Floor: duplicate_functions.Floor,
+		writeDuplicatesReport(run.invocation, run.out, duplicate_functions.Report{Floor: duplicate_functions.Floor,
 			NotRun: run.duplicatesUnanswered})
 	}
-	writeRunEnd(run.report, run.out)
+	writeRunEnd(run.invocation, run.report, run.out)
 	return nil
 }
 
@@ -1587,7 +1612,7 @@ func (run *contractRun) finish(childExit int, ended string) (int, error) {
 	}
 	// The child calls a run whose every file was excluded clean, since it found nothing; the front door fails it,
 	// since it checked nothing (#08cv2mp).
-	if *run.summary.ExitCode == 0 && activeSummary.Gaps.nothingChecked() {
+	if *run.summary.ExitCode == 0 && run.invocation.summary.Gaps.nothingChecked() {
 		return 1, nil
 	}
 	return *run.summary.ExitCode, nil
@@ -1614,7 +1639,7 @@ func (run *contractRun) censusMissedTheLoad() string {
 // unrecorded. A run that checked something keeps no reasons, and a project with no file of its language has none to
 // keep, so both read as they did (#08cv2mp).
 func (run *contractRun) countExcludedWhenNothingChecked() {
-	if !activeSummary.Gaps.NothingToCheck || run.project == nil {
+	if !run.invocation.summary.Gaps.NothingToCheck || run.project == nil {
 		return
 	}
 	for _, excluded := range run.project.Excluded {
@@ -1624,13 +1649,13 @@ func (run *contractRun) countExcludedWhenNothingChecked() {
 		if run.language.NotSourceReasons[excluded.Reason] {
 			continue
 		}
-		activeSummary.Gaps.addExcluded(excluded.Reason, excluded.Source, 1)
+		run.invocation.summary.Gaps.addExcluded(excluded.Reason, excluded.Source, 1)
 	}
 	if outOfScope := run.project.FilesOurs - run.project.FilesInScope; outOfScope > 0 {
-		activeSummary.Gaps.addExcluded(outsideNamedPaths, "", outOfScope)
+		run.invocation.summary.Gaps.addExcluded(outsideNamedPaths, "", outOfScope)
 	}
-	activeSummary.Gaps.SourceFiles = run.project.FilesInPackage
-	activeSummary.Gaps.countUnrecorded()
+	run.invocation.summary.Gaps.SourceFiles = run.project.FilesInPackage
+	run.invocation.summary.Gaps.countUnrecorded()
 }
 
 // writeUnfinished prints the phase line for a run that stopped early, every phase the child never
@@ -1645,7 +1670,7 @@ func (run *contractRun) writeUnfinished(reason string) {
 	if run.project == nil {
 		run.report.graphNotBuilt = true
 	}
-	writeRunEnd(run.report, run.out)
+	writeRunEnd(run.invocation, run.report, run.out)
 }
 
 // truncateForError keeps a refused line short enough to read in an error.

@@ -243,19 +243,17 @@ func summaryAsJson(summary runSummary) summaryJson {
 	}
 }
 
-// summaryWritten is whether this run printed its summary line under `--json`, so a run that then fails
-// prints no second one. See writeFailedRunSummary.
-var summaryWritten bool
-
 // summaryJsonLine is the summary as the last line, newline included, and notes that the run printed it.
-func summaryJsonLine(summary summaryJson) string {
-	summaryWritten = true
+//
+// Mutates: invocation the run notes it printed its summary, so a failure after prints no second one
+func summaryJsonLine(invocation *cohereInvocation, summary summaryJson) string {
+	invocation.summaryWritten = true
 	return jsonLine(summary)
 }
 
 // writeSummaryLine prints the summary as the last line and notes that it did.
-func writeSummaryLine(out *bufio.Writer, summary summaryJson) {
-	fmt.Fprint(out, summaryJsonLine(summary))
+func writeSummaryLine(invocation *cohereInvocation, out *bufio.Writer, summary summaryJson) {
+	fmt.Fprint(out, summaryJsonLine(invocation, summary))
 }
 
 // writeFailedRunSummary ends a run that stopped on an error with a summary line of its own under `--json`:
@@ -264,11 +262,11 @@ func writeSummaryLine(out *bufio.Writer, summary summaryJson) {
 // counted the lines it did see would read a project that never loaded as one with nothing wrong (#9zqayzh). A
 // run that already printed its summary prints nothing more, and the human views print nothing here: the error
 // line on stderr is theirs.
-func writeFailedRunSummary(out *bufio.Writer, runError error) {
-	if activeOutput.Mode != outputJson || summaryWritten {
+func writeFailedRunSummary(invocation *cohereInvocation, out *bufio.Writer, runError error) {
+	if invocation.output.Mode != outputJson || invocation.summaryWritten {
 		return
 	}
-	summary := activeSummary
+	summary := invocation.summary
 	summary.Total = time.Since(processStart)
 	if label := os.Getenv(projectLabelVariable); label != "" {
 		summary.Label = label
@@ -277,7 +275,7 @@ func writeFailedRunSummary(out *bufio.Writer, runError error) {
 	line := summaryAsJson(summary)
 	line.Verdict = "fail"
 	line.Error = sentence.FromError(runError)
-	writeSummaryLine(out, line)
+	writeSummaryLine(invocation, out, line)
 }
 
 // writeJsonLine writes one object as one line.

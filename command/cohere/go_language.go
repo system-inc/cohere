@@ -91,6 +91,7 @@ var goFlags = contractFlags{
 // own resolution and packaging path, where `os.Executable()` already names a child whose provenance is
 // this cohere's own.
 func runGoProject(
+	invocation *cohereInvocation,
 	location projectLocation,
 	given map[string]bool,
 	flagValue func(name string) string,
@@ -98,10 +99,10 @@ func runGoProject(
 ) (runEnd, error) {
 	if os.Getenv(goChildVariable) != "" {
 		// Exit 2, the contract's "did not run", so the front door above reports nothing checked.
-		fmt.Fprintf(activeStreams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
+		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
 			"this process was started as cohere-go (%s is set) and was about to start another, "+
 				"so it refused, and nothing was checked", goChildVariable)))
-		showWarning()
+		showWarning(invocation)
 		return runEnd{exitCode: 2}, nil
 	}
 	if given["tsconfig"] {
@@ -110,8 +111,15 @@ func runGoProject(
 			location.Root, goContainer(location.Root))
 	}
 	if given["stdin-filepath"] {
-		exitCode, runGoStdinError := runGoStdin(location, given, flagValue, positionals, activeStreams.inputFile,
-			activeStreams.outputFile)
+		exitCode, runGoStdinError := runGoStdin(
+			invocation,
+			location,
+			given,
+			flagValue,
+			positionals,
+			invocation.streams.inputFile,
+			invocation.streams.outputFile,
+		)
 		return runEnd{exitCode: exitCode}, runGoStdinError
 	}
 	language := goLanguage(goContainer(location.Root))
@@ -130,12 +138,12 @@ func runGoProject(
 	// Before the child is started, so a run with nothing changed replays here and ends without one. Only a
 	// check: a listing is no verdict, and none of its flags is one the run cache admits anyway.
 	if mode == contractModeCheck {
-		if replay := beginGoRunCache(location); replay.replayed {
+		if replay := beginGoRunCache(invocation, location); replay.replayed {
 			return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
 		}
 	}
 
-	run := newContractRun(activeStreams.output, mode, language, location.rootNote(), processStart)
+	run := newContractRun(invocation, invocation.streams.output, mode, language, location.rootNote(), processStart)
 	run.details = given["coverage"] && flagValue("coverage") == "true"
 	run.requested = contractRequestedPhases(given, flagValue)
 	run.timingRequested = given["timing"] && flagValue("timing") == "true"
@@ -143,8 +151,8 @@ func runGoProject(
 	run.duplicatesRequested = given["duplicates"] && flagValue("duplicates") == "true"
 	run.childEnvironment = []string{goChildVariable + "=1"}
 	// The run's stderr is read here, after the run cache began, so the child writes into the recording's tee.
-	exitCode, runError := runContractBinary(executable, append([]string{goLanguageVerb}, arguments...), run,
-		activeStreams.errorsFile)
+	exitCode, runError := runContractBinary(invocation, executable, append([]string{goLanguageVerb}, arguments...), run,
+		invocation.streams.errorsFile)
 	// A test instrument: a file written after the child read the tree and before its run is recorded, holding
 	// COHERE_TEST_WRITE_AFTER_GO_CHILD_TEXT, so a test can change an input the verdict was read from. See
 	// TestAGoInputChangedDuringTheRunIsNeverReplayedOver.
@@ -158,7 +166,7 @@ func runGoProject(
 		}
 	}
 	if runError == nil {
-		declareGoRunCacheInputs(run, exitCode, location.LintConfigFileName)
+		declareGoRunCacheInputs(invocation, run, exitCode, location.LintConfigFileName)
 	}
 	return runEnd{exitCode: exitCode}, runError
 }

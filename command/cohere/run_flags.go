@@ -11,9 +11,9 @@ import (
 // `--duplicates` and the language choice's two. It is named for the process, as flag.CommandLine is, so its usage
 // opens with the same "Usage of" line, and it says a refusal and its usage on the run's own stderr, unbuffered, as
 // flag.CommandLine said them on the process's.
-func newRunFlags() *flag.FlagSet {
+func newRunFlags(invocation *cohereInvocation) *flag.FlagSet {
 	commandLine := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
-	commandLine.SetOutput(activeStreams.errorsFile)
+	commandLine.SetOutput(invocation.streams.errorsFile)
 	defineDuplicatesFlag(commandLine)
 	defineLanguageChoiceFlags(commandLine)
 	return commandLine

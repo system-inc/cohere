@@ -335,13 +335,13 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	}
 
 	graph := build()
-	collectTypeDiagnostics(context.Background(), graph, graph.ProjectFiles(), true, false)
+	collectTypeDiagnostics(testInvocation, context.Background(), graph, graph.ProjectFiles(), true, false)
 	if _, statError := os.Stat(buildInfo); !os.IsNotExist(statError) {
 		test.Fatalf("persist=false wrote the build info (stat: %v)", statError)
 	}
 
 	graph = build()
-	collectTypeDiagnostics(context.Background(), graph, graph.ProjectFiles(), true, true)
+	collectTypeDiagnostics(testInvocation, context.Background(), graph, graph.ProjectFiles(), true, true)
 	before, readError := os.ReadFile(buildInfo)
 	if readError != nil {
 		test.Fatalf("persist=true wrote nothing, so the assertion above cannot distinguish the flag: %v", readError)
@@ -349,7 +349,14 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 
 	writeTree(test, root, map[string]string{"index.ts": "export const value: number = \"planted\";\n"})
 	graph = build()
-	diagnostics := collectTypeDiagnostics(context.Background(), graph, graph.ProjectFiles(), true, false)
+	diagnostics := collectTypeDiagnostics(
+		testInvocation,
+		context.Background(),
+		graph,
+		graph.ProjectFiles(),
+		true,
+		false,
+	)
 	if len(diagnostics) == 0 {
 		test.Error("a planted type error was not found by a run that read a build info and did not write one")
 	}

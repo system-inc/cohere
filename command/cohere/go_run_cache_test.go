@@ -39,7 +39,7 @@ func acceptGoStream(test *testing.T, mode contractMode, lines []string) (*contra
 	test.Helper()
 	var out bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(stream, mode, goLanguage("module"), "", time.Now())
+	run := newContractRun(testInvocation, stream, mode, goLanguage("module"), "", time.Now())
 	for _, line := range lines {
 		if acceptError := run.accept([]byte(line)); acceptError != nil {
 			return run, acceptError
@@ -53,7 +53,7 @@ func acceptGoStream(test *testing.T, mode contractMode, lines []string) (*contra
 // cache records a Go run by, and a stream that breaks the record's rules is refused: a second record, which would
 // leave one of two proofs unread, a relative path, which the front door would stat from the wrong directory, a
 // record naming no file, which would match any tree, and an inputs record in a listing, which is no verdict.
-// Not parallel: it renders check runs through contractRun, whose record acceptors set the package-level activeSummary.
+// Not parallel: it renders check runs through contractRun, whose record acceptors set testInvocation's summary.
 func TestContractRunKeepsTheGoInputsRecord(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := filepath.Join(test.TempDir(), "module")
@@ -95,7 +95,7 @@ func TestContractRunKeepsTheGoInputsRecord(test *testing.T) {
 			"an inputs record in a Version run"},
 	}
 	for _, refused := range refusals {
-		// Not parallel: it renders check runs through contractRun, whose record acceptors set activeSummary.
+		// Not parallel: it renders check runs through contractRun, whose record acceptors set testInvocation's summary.
 		test.Run(refused.name, func(test *testing.T) {
 			_, refusalError := acceptGoStream(test, refused.mode, refused.lines)
 			if refusalError == nil || !strings.Contains(refusalError.Error(), refused.refusal) {
@@ -221,7 +221,7 @@ func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 			Findings: new(int), Complete: new(bool), ExitCode: new(int),
 		}
 		*summary.Findings, *summary.Complete, *summary.ExitCode = exitCode, complete, exitCode
-		return &contractRun{summary: &summary}
+		return &contractRun{invocation: testInvocation, summary: &summary}
 	}
 	rewrote := ended(true, 0)
 	rewrote.filesRewritten = 2
@@ -238,7 +238,7 @@ func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 		{"a failing verdict", ended(true, 1), 1, ""},
 		{"a run that did not run", ended(true, 0), 2, "the run exited 2"},
 		{"a run that fell short", ended(false, 1), 1, "did not check everything"},
-		{"a run with no summary", &contractRun{}, 0, "without a summary"},
+		{"a run with no summary", &contractRun{invocation: testInvocation}, 0, "without a summary"},
 		{"a run whose fix phase rewrote files", rewrote, 0, "the fix phase rewrote 2 files"},
 		{"a run whose go list may have rewritten a go.work.sum", unguarded, 0,
 			"go list may have rewritten 1 go.work.sum of the tree"},
@@ -259,7 +259,7 @@ func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 // child's own golden for that case, is accepted whole, and the run is declined for the record, since its fix phase
 // rewrote the tree it read. A rename writes after the load, so the guard must hold for the files it wrote too, which
 // the fix record counts with the formatter's.
-// Not parallel: it renders a check run through contractRun, whose record acceptors set the package-level activeSummary.
+// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary.
 func TestARenamingGoRunIsNeverRecorded(test *testing.T) {
 	restorePackageStateAfter(test)
 	golden := filepath.Join("..", "..", "internal", "go_language", "testdata", "rename-rewritten", "expected.jsonl")
@@ -268,7 +268,14 @@ func TestARenamingGoRunIsNeverRecorded(test *testing.T) {
 		test.Fatal(readError)
 	}
 	var out bytes.Buffer
-	run := newContractRun(bufio.NewWriter(&out), contractModeCheck, goLanguage("module"), "", time.Now())
+	run := newContractRun(
+		testInvocation,
+		bufio.NewWriter(&out),
+		contractModeCheck,
+		goLanguage("module"),
+		"",
+		time.Now(),
+	)
 	for line := range strings.Lines(string(contents)) {
 		if acceptError := run.accept([]byte(strings.TrimSuffix(line, "\n"))); acceptError != nil {
 			test.Fatalf("the renaming run's stream was refused: %v", acceptError)
@@ -289,7 +296,7 @@ func TestARenamingGoRunIsNeverRecorded(test *testing.T) {
 // TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors: a verdict is declared with the child's files,
 // directories and absent paths, and the settings file the front door handed the child, present or absent. A run
 // whose child wrote no inputs record is never declared, and one that is no verdict is declined.
-// Not parallel: it sets the package-level activeRunCache for its length.
+// Not parallel: it sets testInvocation's run cache for its length.
 func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := test.TempDir()
@@ -301,7 +308,8 @@ func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors(test *testing.
 	complete, exitCode, findings := true, 0, 0
 	declaring := func() *contractRun {
 		return &contractRun{
-			summary: &contractSummaryRecord{Findings: &findings, Complete: &complete, ExitCode: &exitCode},
+			invocation: testInvocation,
+			summary:    &contractSummaryRecord{Findings: &findings, Complete: &complete, ExitCode: &exitCode},
 			inputs: &contractInputsRecord{
 				Files:       []string{filepath.Join(root, "a.go")},
 				Directories: []string{root},
@@ -311,9 +319,9 @@ func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors(test *testing.
 	}
 
 	for _, settingsFile := range []string{present, absent} {
-		activeRunCache = &runCacheSession{}
-		declareGoRunCacheInputs(declaring(), 0, settingsFile)
-		session := activeRunCache
+		testInvocation.runCache = &runCacheSession{invocation: testInvocation}
+		declareGoRunCacheInputs(testInvocation, declaring(), 0, settingsFile)
+		session := testInvocation.runCache
 		if !session.declared || session.declined != "" {
 			test.Fatalf("a verdict with inputs was not declared (declined %q)", session.declined)
 		}
@@ -332,27 +340,37 @@ func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors(test *testing.
 		}
 	}
 
-	activeRunCache = &runCacheSession{}
+	testInvocation.runCache = &runCacheSession{invocation: testInvocation}
 	withoutInputs := declaring()
 	withoutInputs.inputs = nil
-	declareGoRunCacheInputs(withoutInputs, 0, present)
-	if activeRunCache.declared || len(activeRunCache.extraFiles) > 0 {
+	declareGoRunCacheInputs(testInvocation, withoutInputs, 0, present)
+	if testInvocation.runCache.declared || len(testInvocation.runCache.extraFiles) > 0 {
 		test.Error("a run whose child wrote no inputs record was declared, so it would be recorded with no proof")
 	}
 
-	activeRunCache = &runCacheSession{}
-	declareGoRunCacheInputs(declaring(), 2, present)
-	if activeRunCache.declared || activeRunCache.declined == "" {
+	testInvocation.runCache = &runCacheSession{invocation: testInvocation}
+	declareGoRunCacheInputs(testInvocation, declaring(), 2, present)
+	if testInvocation.runCache.declared || testInvocation.runCache.declined == "" {
 		test.Error("a run that exited 2 was declared rather than declined")
 	}
 
 	// A record naming the cache the run writes is declined, and said beside the table for the next run.
-	activeRunCache = &runCacheSession{directory: test.TempDir(), projectRoots: []string{root}}
+	testInvocation.runCache = &runCacheSession{
+		invocation:   testInvocation,
+		directory:    test.TempDir(),
+		projectRoots: []string{root},
+	}
 	cached := declaring()
 	cached.inputs.Files = append(cached.inputs.Files, filepath.Join(cache_directory.Of(root), "go", "entry"))
-	declareGoRunCacheInputs(cached, 0, present)
-	if activeRunCache.declared || !strings.Contains(activeRunCache.declined, "inside the cache directory") {
-		test.Errorf("a record naming the cache directory was not declined (declined %q)", activeRunCache.declined)
+	declareGoRunCacheInputs(testInvocation, cached, 0, present)
+	if testInvocation.runCache.declared || !strings.Contains(
+		testInvocation.runCache.declined,
+		"inside the cache directory",
+	) {
+		test.Errorf(
+			"a record naming the cache directory was not declined (declined %q)",
+			testInvocation.runCache.declined,
+		)
 	}
 }
 
@@ -417,7 +435,7 @@ func goStreamWithLintField(test *testing.T, name, value string) []string {
 // TestAGoRunSaysWhatItsPackageCacheDid: a Go lint record's `cache` object is one line of the --verbose account, its
 // two rarer counts only when they are not zero and `off` under `--no-cache`, and a field of the `--json` summary of
 // its own; a record without it, as every Swift record is, prints neither, so a Swift run's output is as it was.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestAGoRunSaysWhatItsPackageCacheDid(test *testing.T) {
 	restorePackageStateAfter(test)
 	cases := []struct {
@@ -461,12 +479,12 @@ func TestAGoRunSaysWhatItsPackageCacheDid(test *testing.T) {
 	}
 
 	// Swift's records never carry the object, so neither view of a Swift run gains anything.
-	activeOutput, activeSummary = outputSettings{Mode: outputVerbose}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: outputVerbose}, runSummary{}
 	swift, _, renderError := renderRecords(test, contractModeCheck, contractFixture(test, "Clean.jsonl"), 0)
 	if renderError != nil {
 		test.Fatal(renderError)
 	}
-	if strings.Contains(swift, "package cache") || activeSummary.PackageCache != nil {
+	if strings.Contains(swift, "package cache") || testInvocation.summary.PackageCache != nil {
 		test.Errorf("a Swift run said a package cache:\n%s", swift)
 	}
 }
@@ -605,7 +623,7 @@ const goCleanSummaryJson = `{"kind":"summary","schemaVersion":1,"verdict":"pass"
 // time a render took is the one thing that moves, so the footer is read off the summary with no time, and the
 // summary's seconds are set to 0, and the account's total line is pinned by its shape and its arithmetic
 // (pinMeasuredTotal), from a process started 100ms before the render.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestAGoRunSaysWhichBuildsItChecked(test *testing.T) {
 	restorePackageStateAfter(test)
 	footerLine := regexp.MustCompile(`(?m)^✓ 💎 .*\n`)

@@ -41,10 +41,10 @@ func pinnedDuplicatesReport() duplicate_functions.Report {
 // renderDuplicates prints a report in one view.
 func renderDuplicates(test *testing.T, mode outputMode, report duplicate_functions.Report) string {
 	test.Helper()
-	activeOutput = outputSettings{Mode: mode}
+	testInvocation.output = outputSettings{Mode: mode}
 	var out strings.Builder
 	stream := bufio.NewWriter(&out)
-	writeDuplicatesReport(stream, report)
+	writeDuplicatesReport(testInvocation, stream, report)
 	flushStream(test, stream)
 	return out.String()
 }
@@ -87,7 +87,7 @@ const pinnedDuplicatesJson = `{"kind":"duplicate","size":136,"digest":"010000000
 `
 
 // The report's three views, pinned byte for byte.
-// Not parallel: it sets the package-level activeOutput, which the printers' parallel tests read
+// Not parallel: it sets testInvocation's output, which the printers' parallel tests read
 func TestTheDuplicatesReportIsPinnedInEveryView(test *testing.T) {
 	restorePackageStateAfter(test)
 	report := pinnedDuplicatesReport()
@@ -108,7 +108,7 @@ func TestTheDuplicatesReportIsPinnedInEveryView(test *testing.T) {
 
 // A report asked for that could not run says why in every view, and under --json still writes its coverage line, so
 // its absence is never read as no duplicates.
-// Not parallel: it sets the package-level activeOutput, which the printers' parallel tests read
+// Not parallel: it sets testInvocation's output, which the printers' parallel tests read
 func TestADuplicatesReportThatDidNotRunSaysWhy(test *testing.T) {
 	restorePackageStateAfter(test)
 	report := duplicate_functions.Report{Floor: 11, NotRun: "types bailed with 1 type diagnostics"}

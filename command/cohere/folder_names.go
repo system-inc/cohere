@@ -203,10 +203,6 @@ func folderCheckSeverity(root string, lintConfigFileName string) (configuration.
 	return setting.Severity, nil
 }
 
-// folderCheckSkipped is why this run's folder check judged no folder though its project turns the check on, for the
-// summary's gaps (runGaps.FolderCheckSkipped), and empty when the check ran or is off.
-var folderCheckSkipped string
-
 // namesOnlyTheRoot reports whether a run's path arguments are its project's root and nothing else, each resolving to
 // it, `.`, `./`, the root's absolute path or a symbolic link to it, read from base as the run reads its paths. Such a
 // run covers the tree a bare run does, so it judges the same folders (#xd2q11d).
@@ -226,14 +222,16 @@ func namesOnlyTheRoot(arguments []string, base string, root string) bool {
 // noteFolderCheckSkipped records, for the summary's gaps, that a run naming paths below its project's root skips
 // the folder check, when its project turns the check on (#xd2q11d). A chain that does not load fails the run, as
 // the check fails closed everywhere else.
-func noteFolderCheckSkipped(location projectLocation) error {
+//
+// Mutates: invocation why the run's folder check judged nothing is the run's gap, said by its summary
+func noteFolderCheckSkipped(invocation *cohereInvocation, location projectLocation) error {
 	severity, folderCheckSeverityError := folderCheckSeverity(location.Root, location.LintConfigFileName)
 	if folderCheckSeverityError != nil {
 		return folderCheckSeverityError
 	}
 	if severity != configuration.SeverityOff {
-		folderCheckSkipped = "the run named paths below its project's root, and the folder check judges a whole " +
-			"project's folders: run with no path, or the root as its path, to judge them"
+		invocation.folderCheckSkipped = "the run named paths below its project's root, and the folder check judges " +
+			"a whole project's folders: run with no path, or the root as its path, to judge them"
 	}
 	return nil
 }
@@ -257,14 +255,14 @@ type folderFindingRecord struct {
 
 // printFolderFindings prints each folder finding in the run's view, at the folder's absolute path, and under `--json`
 // the folder check's summary after them, so a reader counting the summaries' verdicts reads the fail too.
-func printFolderFindings(out *bufio.Writer, found discovery) {
+func printFolderFindings(invocation *cohereInvocation, out *bufio.Writer, found discovery) {
 	if len(found.Folders) == 0 {
 		return
 	}
 	severity := found.FolderSeverity.String()
 	for _, finding := range found.Folders {
 		folder := filepath.Join(found.Root, filepath.FromSlash(finding.Directory))
-		switch activeOutput.Mode {
+		switch invocation.output.Mode {
 		case outputJson:
 			writeJsonLine(out, folderFindingRecord{
 				Kind:      "finding",
@@ -278,15 +276,15 @@ func printFolderFindings(out *bufio.Writer, found discovery) {
 			fmt.Fprintf(out, "%s/ - %s %s: %s\n", folder, severity, configuration.AbbreviatedFolderName,
 				finding.Message)
 		default:
-			styled := activeOutput.Style.dim(severity)
+			styled := invocation.output.Style.dim(severity)
 			if found.FolderSeverity == configuration.SeverityError {
-				styled = activeOutput.Style.red(severity)
+				styled = invocation.output.Style.red(severity)
 			}
 			fmt.Fprintf(out, "%s/ %s %s %s\n", folder, styled,
-				activeOutput.Style.dim(configuration.AbbreviatedFolderName), finding.Message)
+				invocation.output.Style.dim(configuration.AbbreviatedFolderName), finding.Message)
 		}
 	}
-	if activeOutput.Mode == outputJson {
+	if invocation.output.Mode == outputJson {
 		writeJsonLine(out, summaryAsJson(folderSummaryOf(found)))
 	}
 }

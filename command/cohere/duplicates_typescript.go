@@ -41,12 +41,16 @@ func directiveRuleNames() []string {
 
 // writeDuplicatesNotRun says, under `--duplicates` (requested), that the report did not run and why, for a run that
 // ends before it: a name that does not resolve would hash as a global, joining callees that differ.
-func writeDuplicatesNotRun(requested bool, reason string) {
+func writeDuplicatesNotRun(invocation *cohereInvocation, requested bool, reason string) {
 	if !requested {
 		return
 	}
-	writeDuplicatesReport(activeStreams.output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
-		NotRun: reason + ", and a name that does not resolve would hash as a global, joining callees that differ"})
+	writeDuplicatesReport(
+		invocation,
+		invocation.streams.output,
+		duplicate_functions.Report{Floor: duplicate_functions.Floor,
+			NotRun: reason + ", and a name that does not resolve would hash as a global, joining callees that differ"},
+	)
 }
 
 // writeTypeScriptDuplicates prints the duplicates report under `--duplicates` (requested), after every phase, over the
@@ -55,6 +59,7 @@ func writeDuplicatesNotRun(requested bool, reason string) {
 // ignore, and settings that cannot be read say the report did not run rather than fail a run the report must not
 // move.
 func writeTypeScriptDuplicates(
+	invocation *cohereInvocation,
 	callerContext context.Context,
 	requested bool,
 	graph *program.Graph,
@@ -66,22 +71,30 @@ func writeTypeScriptDuplicates(
 		return
 	}
 	if graph == nil {
-		writeDuplicatesReport(activeStreams.output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
-			NotRun: "this run built no program to read functions from, as --format-only builds none"})
+		writeDuplicatesReport(
+			invocation,
+			invocation.streams.output,
+			duplicate_functions.Report{Floor: duplicate_functions.Floor,
+				NotRun: "this run built no program to read functions from, as --format-only builds none"},
+		)
 		return
 	}
 	settings := lintConfiguration
 	if settings == nil {
 		loaded, loadForError := configuration.LoadFor(location.LintConfigFileName, registeredRuleNames())
 		if loadForError != nil {
-			writeDuplicatesReport(activeStreams.output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
-				NotRun: fmt.Sprintf("reading %s: %v", location.LintConfigFileName, loadForError)})
+			writeDuplicatesReport(
+				invocation,
+				invocation.streams.output,
+				duplicate_functions.Report{Floor: duplicate_functions.Floor,
+					NotRun: fmt.Sprintf("reading %s: %v", location.LintConfigFileName, loadForError)},
+			)
 			return
 		}
 		settings = loaded
 	}
-	writeDuplicatesReport(activeStreams.output,
-		typeScriptDuplicates(callerContext, graph, projectFiles, settings, location))
+	writeDuplicatesReport(invocation, invocation.streams.output,
+		typeScriptDuplicates(invocation, callerContext, graph, projectFiles, settings, location))
 }
 
 // typeScriptDuplicates is the duplicates report over a TypeScript program: every function of every project file the
@@ -93,6 +106,7 @@ func writeTypeScriptDuplicates(
 // here again, except in a file whose entry in the cache table's duplicates section still holds: see
 // DuplicatesSection for what an entry is keyed on.
 func typeScriptDuplicates(
+	invocation *cohereInvocation,
 	callerContext context.Context,
 	graph *program.Graph,
 	projectFiles []*ast.SourceFile,
@@ -114,7 +128,7 @@ func typeScriptDuplicates(
 	}
 	report.Files = len(files)
 
-	cached := readDuplicatesSection(location)
+	cached := readDuplicatesSection(invocation, location)
 	fingerprints := duplicatesFingerprints(graph)
 	results := make([]canonical_function_hash.FileFunctions, len(files))
 	var missed []*ast.SourceFile
@@ -146,7 +160,7 @@ func typeScriptDuplicates(
 		results[missedIndex[index]] = hashed
 	})
 	if len(missed) > 0 {
-		writeDuplicatesSection(location, files, results, fingerprints, report.Crashes)
+		writeDuplicatesSection(invocation, location, files, results, fingerprints, report.Crashes)
 	}
 
 	var functions []duplicate_functions.Function
@@ -259,12 +273,12 @@ func keepingAt(keepings []*typeScriptKeeping, line int) *typeScriptKeeping {
 
 // readDuplicatesSection is the cache table's duplicates section under this project's key, or an empty one: under
 // `--no-cache`, on a first run, or under another key.
-func readDuplicatesSection(location projectLocation) *program.DuplicatesSection {
+func readDuplicatesSection(invocation *cohereInvocation, location projectLocation) *program.DuplicatesSection {
 	empty := &program.DuplicatesSection{Entries: map[string]program.DuplicatesEntry{}}
-	if cacheOff {
+	if invocation.cacheOff {
 		return empty
 	}
-	prepareCacheDirectory(location.Root)
+	prepareCacheDirectory(invocation, location.Root)
 	directory := cache_directory.Of(location.Root)
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	anchor := program.NewPathAnchor(location.Root)
@@ -283,13 +297,14 @@ func readDuplicatesSection(location projectLocation) *program.DuplicatesSection 
 // under the table's lock, so the next run hashes only what moved. A file whose hash crashed gets no entry. Nothing
 // is written under `--no-cache`, and a write that fails is a note, never a failed run.
 func writeDuplicatesSection(
+	invocation *cohereInvocation,
 	location projectLocation,
 	files []*ast.SourceFile,
 	results []canonical_function_hash.FileFunctions,
 	fingerprints map[tspath.PathKey][sha256.Size]byte,
 	crashes []duplicate_functions.Crash,
 ) {
-	if cacheOff {
+	if invocation.cacheOff {
 		return
 	}
 	crashed := map[string]bool{}
@@ -322,7 +337,7 @@ func writeDuplicatesSection(
 	table.Duplicates = section
 	if writeError := program.WriteCacheTable(directory, table, cacheTableIdentity(),
 		program.CacheTableSections{Duplicates: true}, program.NewPathAnchor(location.Root)); writeError != nil {
-		cacheNote(directory, fmt.Sprintf("the duplicates section could not be written: %v",
+		cacheNote(invocation, directory, fmt.Sprintf("the duplicates section could not be written: %v",
 			firstLine(writeError.Error())))
 	}
 }

@@ -187,7 +187,10 @@ func sayList(names []string) string {
 //
 // A file named on its own, a path among positionals or the editor's save at stdinFilePath, is refused when its language
 // or format is not named, since it would be formatted though it was left out.
+//
+// Mutates: invocation the extensions the run's format walk leaves out are decided here
 func chooseNamedRunLanguages(
+	invocation *cohereInvocation,
 	discovers bool,
 	choice languageChoice,
 	location projectLocation,
@@ -201,7 +204,7 @@ func chooseNamedRunLanguages(
 	if refuseError := refuseUnchosenLanguage(choice, location, locateError); refuseError != nil {
 		return refuseError
 	}
-	namedRunLeftOutExtensions = choice.leftOutExtensions()
+	invocation.namedRunLeftOutExtensions = choice.leftOutExtensions()
 	return refuseNamedFilesLeftOut(choice, append(slices.Clone(positionals), stdinFilePath))
 }
 

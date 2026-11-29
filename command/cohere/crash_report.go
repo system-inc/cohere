@@ -26,8 +26,8 @@ func crashesFrom(coverage program.Coverage) []runCrash {
 
 // printCrash prints one crash as a line of JSON under `--json`. The human view names crashes grouped by what
 // crashed (printCrashGroups), and `--verbose` names each in its coverage notes, in the same words.
-func printCrash(out *bufio.Writer, crash runCrash) {
-	if activeOutput.Mode == outputJson {
+func printCrash(invocation *cohereInvocation, out *bufio.Writer, crash runCrash) {
+	if invocation.output.Mode == outputJson {
 		writeJsonLine(out, crashJson{Kind: "crash", runCrash: crash})
 	}
 }
@@ -35,8 +35,8 @@ func printCrash(out *bufio.Writer, crash runCrash) {
 // printCrashGroups names a run's crashes in the human view, for every language. `--verbose` names each crash
 // on its own line in its coverage notes, and printing these as well would say every crash twice; `--json`
 // lists them in the summary's gaps.
-func printCrashGroups(out *bufio.Writer, crashes []runCrash) {
-	if activeOutput.Mode == outputHuman {
+func printCrashGroups(invocation *cohereInvocation, out *bufio.Writer, crashes []runCrash) {
+	if invocation.output.Mode == outputHuman {
 		writeCrashGroups(out, crashes)
 	}
 }

@@ -29,11 +29,19 @@ type uncheckedFile struct {
 
 // reportFormatOnly prints the files a format-only run could not check, each a finding, and sets its summary's counts
 // from its format scope, returning how many findings it added.
-func reportFormatOnly(out *bufio.Writer, fixSummary edit.Summary, scope formatScope, recordUniverse []string) int {
+//
+// Mutates: invocation a format-only run's findings and file counts are its summary's
+func reportFormatOnly(
+	invocation *cohereInvocation,
+	out *bufio.Writer,
+	fixSummary edit.Summary,
+	scope formatScope,
+	recordUniverse []string,
+) int {
 	unchecked := formatOnlyUnchecked(fixSummary, scope)
-	printUnchecked(out, unchecked)
-	activeSummary.Findings += len(unchecked)
-	activeSummary.FilesInScope, activeSummary.FilesChecked, activeSummary.FilesCached =
+	printUnchecked(invocation, out, unchecked)
+	invocation.summary.Findings += len(unchecked)
+	invocation.summary.FilesInScope, invocation.summary.FilesChecked, invocation.summary.FilesCached =
 		formatOnlyCounts(scope, recordUniverse)
 	return len(unchecked)
 }
@@ -93,10 +101,10 @@ func nestedUnchecked(check nestedDriftCheck) []uncheckedFile {
 }
 
 // printUnchecked reports each file as a finding, in the shape every other finding prints.
-func printUnchecked(out *bufio.Writer, unchecked []uncheckedFile) {
+func printUnchecked(invocation *cohereInvocation, out *bufio.Writer, unchecked []uncheckedFile) {
 	for _, file := range unchecked {
 		if file.FileName == "" {
-			printFinding(out,
+			printFinding(invocation, out,
 				runFinding{
 					Severity:  "error",
 					Rule:      "format",
@@ -106,7 +114,7 @@ func printUnchecked(out *bufio.Writer, unchecked []uncheckedFile) {
 				fmt.Sprintf("cohere: the formatter could not check this run: %s [format/unchecked]\n", file.Reason))
 			continue
 		}
-		printFinding(out,
+		printFinding(invocation, out,
 			runFinding{
 				Path:      file.FileName,
 				Line:      1,

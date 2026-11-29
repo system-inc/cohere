@@ -17,18 +17,18 @@ func flushStream(test testing.TB, stream *bufio.Writer) {
 
 // TestALineNoOneReadsIsDiscarded: outside --verbose, accountOutput hands back a stream that keeps nothing, and
 // under it the stream it was given.
-// Not parallel: it sets the package-level activeOutput, which the printers' parallel tests read
+// Not parallel: it sets testInvocation's output, which the printers' parallel tests read
 func TestALineNoOneReadsIsDiscarded(test *testing.T) {
 	restorePackageStateAfter(test)
 
 	var out strings.Builder
 	stream := bufio.NewWriter(&out)
-	activeOutput = outputSettings{Mode: outputHuman}
-	if account := accountOutput(stream); account == stream {
+	testInvocation.output = outputSettings{Mode: outputHuman}
+	if account := accountOutput(testInvocation, stream); account == stream {
 		test.Fatal("the human view's account is the stream itself, so its lines would print")
 	}
-	activeOutput = outputSettings{Mode: outputVerbose}
-	if account := accountOutput(stream); account != stream {
+	testInvocation.output = outputSettings{Mode: outputVerbose}
+	if account := accountOutput(testInvocation, stream); account != stream {
 		test.Fatal("--verbose's account is not the stream it was given")
 	}
 }

@@ -23,23 +23,23 @@ import (
 // beginGoRunCache replays a recorded Go run when every input is unchanged, returning the replay the run ends
 // with, and otherwise starts recording this one. It does nothing for a run the run cache does not admit,
 // `--no-cache` among them.
-func beginGoRunCache(location projectLocation) runCacheReplay {
-	if !runCacheEligible() {
+func beginGoRunCache(invocation *cohereInvocation, location projectLocation) runCacheReplay {
+	if !runCacheEligible(invocation) {
 		return runCacheReplay{}
 	}
 	anchor := program.NewPathAnchor(location.Root)
-	facts := goRunCacheFacts(anchor, location.LintConfigFileName, activeOutput.Style.color, os.Environ(),
+	facts := goRunCacheFacts(anchor, location.LintConfigFileName, invocation.output.Style.color, os.Environ(),
 		exec.LookPath)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk,
 	// and cohere-go walks none of them.
-	session, replay := beginRunCacheSession(location.Root, anchor, program.CacheTableSections{}, facts...)
+	session, replay := beginRunCacheSession(invocation, location.Root, anchor, program.CacheTableSections{}, facts...)
 	if session == nil {
 		return replay
 	}
 	session.projectRoots = []string{anchor.Root(), anchor.Resolved()}
 	// Decided before the run, from what the run is given: the record could not name what it would read.
 	if reason := goEnvironmentUnnameable(os.Environ()); reason != "" {
-		declineRunCache(reason)
+		declineRunCache(invocation, reason)
 		session.note("the run cache does not record this run: " + reason)
 	}
 	return replay
@@ -113,12 +113,14 @@ func goRunCacheFacts(
 // for every language. The directory holding a file is recorded only within the project's root and the directories the
 // child listed, which lie in the roots it walked: a file outside them, the git index in a worktree's git directory
 // among them, is decided by its own signature, since its directory moves with every lock file git writes there.
-func declareGoRunCacheInputs(run *contractRun, exitCode int, settingsFile string) {
+//
+// Mutates: invocation the recording learns the directories a Go run's inputs were read within
+func declareGoRunCacheInputs(invocation *cohereInvocation, run *contractRun, exitCode int, settingsFile string) {
 	unnameable := ""
 	if run.cgoTranslated {
 		unnameable = "the load translated cgo, whose C headers and compiler the record cannot name"
 	}
-	if declareContractRunCacheInputs(run, exitCode, settingsFile, unnameable) {
-		activeRunCache.recordedWithin = slices.Concat(activeRunCache.projectRoots, run.inputs.Directories)
+	if declareContractRunCacheInputs(invocation, run, exitCode, settingsFile, unnameable) {
+		invocation.runCache.recordedWithin = slices.Concat(invocation.runCache.projectRoots, run.inputs.Directories)
 	}
 }
