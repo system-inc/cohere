@@ -6,7 +6,7 @@
 //	go run ./internal/lint/rules/tailwind/tools/generate_descriptor_base \
 //	    -input <table.json> [-input <table.json> ...] \
 //	    -context <context.json> [-context <context.json> ...] \
-//	    -output <base_table.go>
+//	    -output <base_table.go> [-check]
 //
 // The inputs are what `internal/lint/rules/tailwind/tools/generate_descriptors/extract.mjs --json` and
 // `internal/lint/rules/tailwind/tools/generate_descriptor_table/context.mjs` write, one pair per design system. Several
@@ -66,7 +66,7 @@
 // # What is deliberately not printed
 //
 // `Namespaces`, `KeysByNamespace` and the repository's own `@utility` statics. All three are read
-// off the live design system by `NewTable` in descriptor_live.go. `PropertyOrder` is not printed
+// off the live design system by `NewTable` in table_descriptor_live.go. `PropertyOrder` is not printed
 // either: `property_order_table.go` already ships it, measured identical across all three systems,
 // and a second copy is a second thing to drift.
 //
@@ -75,17 +75,71 @@
 // Structure submodule that declares them. Deriving it live is the only answer that is right for a
 // repository this command never saw.
 //
+// # The row set is the committed file's, and -check gates each row in it
+//
+// From cohere's themes this command generates 315 roots, and descriptor_base_table.go prints 78 of
+// them. be8a13a99 removed the other 237: it measured each root a ported registration table answers
+// against Tailwind's own fixture, root by root, and dropped every row the registration answered
+// identically. Of the rows left, six colour roots keep theirs because a registration cannot carry
+// their alpha axis, `block` and `inline` keep theirs as the measured side of
+// TestBlockAndInlineAreDisplayStaticsAndSizingRoots, and the rest a registration also answers have
+// not been cleaned up yet. #2vpzjdk is the measured drop rule that decides the set in code.
+//
+// Until it lands, the row set is read from the file at -output, which is the artifact, and never from
+// a list of names here. Every generated root is still interned, in the same order, so the reading
+// indices are those of the whole table; only the roots that file holds are printed. A root it holds
+// that this run no longer generates is an error. An -output that does not exist yet gets every root.
+//
+// `-check` generates the same way and compares the whole file byte for byte, naming each kept row
+// whose content differs. It gates what each kept row says, not which rows are kept.
+//
+// # The committed inputs
+//
+// Two of cohere's themes, the public theme first and the independent theme beside this file, run
+// from the repository root, R being any directory whose node_modules holds tailwindcss 4.3.3. The
+// public pair is the committed oracle, which oracle_systems_test.go says how to regenerate:
+//
+//	T=internal/lint/rules/tailwind/tools
+//	D=internal/lint/rules/tailwind/collapse/testdata
+//	I=$T/generate_descriptor_base/testdata/independent_theme.css
+//	node $T/generate_descriptors/extract.mjs $I --json independent.json --resolve-root $R --no-corpus > /dev/null
+//	node $T/generate_descriptor_table/context.mjs $I --resolve-root $R > independent-context.json
+//	go run ./internal/lint/rules/tailwind/tools/generate_descriptor_base \
+//	    -input $D/descriptor_table_public.json -context $D/descriptor_context_public.json \
+//	    -input independent.json -context independent-context.json \
+//	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go [-check]
+//
+// The planted theme, collapse/testdata/planted_repository/styles/theme.css, is refused as a third
+// input. Its `--breakpoint-tablet` and `--breakpoint-desk` are a legitimate theme shape, custom
+// breakpoints, and they give `max-w-screen` a `--breakpoint` reading on every axis that is neither
+// shared by the other systems nor its axis's `@none`, so the split this file encodes does not hold.
+// The run prints each of the first three on one line, wrapped here at the house's limit:
+//
+//	generate_descriptor_base: max-w-screen Absent namespace "--breakpoint" reads 1:46,, which is
+//	    neither shared by every system nor equal to its axis @none (nil)
+//	generate_descriptor_base: max-w-screen Alpha namespace "--breakpoint" reads 1:46,, which is
+//	    neither shared by every system nor equal to its axis @none (nil)
+//	generate_descriptor_base: max-w-screen Themed namespace "--breakpoint" reads 1:46,, which is
+//	    neither shared by every system nor equal to its axis @none (nil)
+//	generate_descriptor_base: 3 namespace buckets fit neither half of the split; refusing to generate
+//
 // Node is required to produce the inputs and never to use the result.
 package main
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -145,12 +199,51 @@ func main() {
 	)
 	outputPath := flag.String("output", "", "path to write the generated Go file to; - writes to stdout")
 	packageName := flag.String("package", "tailwind", "package clause of the generated file")
+	check := flag.Bool("check", false, "regenerate and fail if the file at -output differs, instead of writing it")
 	flag.Parse()
 
 	if len(inputPaths) == 0 || *outputPath == "" {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintln(os.Stderr, "generate_descriptor_base: -input and -output are required")
 		os.Exit(2)
+	}
+	if *check && *outputPath == "-" {
+		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+		fmt.Fprintln(os.Stderr, "generate_descriptor_base: -check compares with the file at -output; name a path")
+		os.Exit(2)
+	}
+
+	// The committed file is the artifact that says which rows are kept, so it is read before anything
+	// is generated. See the header's section on the row set.
+	var committed []byte
+	var keptRoots map[string]bool
+	if *outputPath != "-" {
+		contents, readError := os.ReadFile(*outputPath)
+		switch {
+		case readError == nil:
+			rows, rowsError := descriptorRows(contents)
+			if rowsError != nil {
+				// Ignored: stderr is the last place left to say it, and the exit code says it either way.
+				fmt.Fprintf(
+					os.Stderr,
+					"generate_descriptor_base: reading the kept rows from %s: %v\n",
+					*outputPath,
+					rowsError,
+				)
+				os.Exit(1)
+			}
+			committed = contents
+			keptRoots = make(map[string]bool, len(rows))
+			for root := range rows {
+				keptRoots[root] = true
+			}
+		case errors.Is(readError, fs.ErrNotExist) && !*check:
+			// A table written for the first time has no row set to keep, so every generated root is printed.
+		default:
+			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+			fmt.Fprintf(os.Stderr, "generate_descriptor_base: reading %s: %v\n", *outputPath, readError)
+			os.Exit(1)
+		}
 	}
 	if len(inputPaths) != len(contextPaths) {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
@@ -213,12 +306,23 @@ func main() {
 		systems = append(systems, loaded)
 	}
 
-	generated, stats := generate(systems, *packageName)
+	generated, stats := generate(systems, *packageName, keptRoots)
 
 	formatted, sourceError := format.Source(generated)
 	if sourceError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "generate_descriptor_base: generated file does not parse: %v\n", sourceError)
+		os.Exit(1)
+	}
+
+	if *check {
+		if bytes.Equal(committed, formatted) {
+			// Ignored: the check has passed, and the exit code says so whether or not this lands.
+			fmt.Fprintf(os.Stderr, "generate_descriptor_base: %s is current: %d kept rows of %d roots generated\n",
+				*outputPath, stats.printedRoots, stats.roots)
+			return
+		}
+		reportStale(*outputPath, committed, formatted)
 		os.Exit(1)
 	}
 
@@ -244,6 +348,8 @@ func main() {
 		stats.roots,
 		stats.rootsDropped,
 	)
+	// Ignored: the rest of the same summary, which changes nothing already written.
+	fmt.Printf("  %d of them printed, the row set of the file this run wrote over\n", stats.printedRoots)
 	// Ignored: the rest of the same summary, which changes nothing already written.
 	fmt.Printf(
 		"  namespace buckets: %d consumed identically by every system, %d equal to their axis @none and derived live, %d violations\n",
@@ -281,6 +387,7 @@ func readJson[Target any](path string, into *Target) {
 
 type generationStats struct {
 	roots               int
+	printedRoots        int
 	rootsDropped        int
 	consumedBuckets     int
 	noneBuckets         int
@@ -368,7 +475,54 @@ const (
 	namespaceNone         = "@none"
 )
 
-func generate(systems []system, packageName string) ([]byte, generationStats) {
+// unseenRepositoryComment is the account of what the package answers on a design system it has never
+// seen, printed between the header and the package clause. It was written into the generated file by
+// hand in 35eaab535, and lives here so a regeneration keeps it rather than deleting it. A slice of
+// lines rather than a raw string, because the text is full of backticks.
+var unseenRepositoryComment = strings.Join([]string{
+	"",
+	"// # What `cohere` answers on a repository it has never seen, and what it does not",
+	"//",
+	"// The question `#twany` asked, answered at the end of that tree rather than left in commit messages.",
+	"// Measured against `internal/lint/rules/tailwind/tools/generate_descriptor_base/testdata/independent_theme.css`, a design",
+	"// system sharing no submodule with either corpus repository.",
+	"//",
+	"// Answered correctly on an arbitrary repository:",
+	"//",
+	"//   - What a class declares. `no-conflicting-classes` computes it from the ported handle bodies",
+	"//     rather than reading `RootDeclaredProperties`, which knew only the repository it was generated",
+	"//     from. The two roots that file declares were 2 of 2 invisible when `#twany` opened and are 2 of",
+	"//     2 answered now.",
+	"//   - Whether two utilities of one root layer or overwrite. Computed from two emissions rather than",
+	"//     read from `ComposingRoots`, 81 of that table's 82 rows reproduced before it was deleted.",
+	"//   - Whether a value names a colour. Asked of the theme in front of the linter, which is what",
+	"//     upstream does; the generated `ColorNames` was missing three keys www-connected-app declares.",
+	"//   - The selector a utility lands under, read off the nested rule its handle body emits.",
+	"//   - Whether a class resolves at all. `no-unknown-classes` asks the resolution pipeline, so a root",
+	"//     that exists with a value that does not is reported.",
+	"//",
+	"// Not answered, and the honest statement of it:",
+	"//",
+	"//   - A repository `@utility` root's reading. `synthetic-fn-small` parses and its value resolves,",
+	"//     and `Table.Lookup` declines it, because a measured row needs Tailwind and nothing in shipped",
+	"//     Go can probe 527 value shapes. `addRepositoryFunctionalRoots` makes that an explicit decline",
+	"//     rather than a wrong answer, and the `@utility` evaluator answers it instead. Measured:",
+	"//     declining moves 180 fixture cases from answered to declined and every one is recoverable.",
+	"//   - The 18 `PerDeclaration` roots, where a value can satisfy several resolution paths at once so",
+	"//     no row can answer them. That is #4f04x54 and is unchanged by this tree.",
+	"//   - This file's own rows. `baseDescriptors` stays because `InferDataType` returns the first match",
+	"//     in `TypeList` and the order decides which cell a class lands in: `bg` infers `3px` as a",
+	"//     position and `border` as a length. The readings in these rows are redundant, measured at 396",
+	"//     of 399 cells agreeing with the emitters, and the type lists are not.",
+	"//",
+	"// So the claim is: every question a generated table used to answer for one repository is now",
+	"// computed for the repository in front of the linter, and the two things still read from a table are",
+	"// Tailwind's own data and a set of ordered type lists that no emitter can rank.",
+}, "\n")
+
+// generate renders the table. A nil keptRoots prints every shared root; otherwise only those roots are
+// printed, and a kept root no system set generates any more ends the run.
+func generate(systems []system, packageName string, keptRoots map[string]bool) ([]byte, generationStats) {
 	stats := generationStats{}
 	pool := newReadingPool()
 
@@ -470,9 +624,42 @@ func generate(systems []system, packageName string) ([]byte, generationStats) {
 	stats.roots = len(sharedRoots)
 	stats.frameworkNamespaces = len(frameworkNamespaces)
 
+	// A kept row with nothing generated behind it would be printed from nowhere, or silently lost.
+	if keptRoots != nil {
+		generatedRoots := make(map[string]bool, len(sharedRoots))
+		for _, root := range sharedRoots {
+			generatedRoots[root] = true
+		}
+		var lost []string
+		for root := range keptRoots {
+			if !generatedRoots[root] {
+				lost = append(lost, root)
+			}
+		}
+		if len(lost) > 0 {
+			sort.Strings(lost)
+			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+			fmt.Fprintf(
+				os.Stderr,
+				"generate_descriptor_base: the committed table keeps rows these inputs no longer generate (%d): %s\n",
+				len(lost),
+				strings.Join(lost, ", "),
+			)
+			os.Exit(5)
+		}
+	}
+
+	// Every shared root is written, kept or not, so the pool interns readings in the whole table's
+	// order and a kept row's indices do not depend on which other rows are kept.
 	var rootsBuffer bytes.Buffer
+	var discarded bytes.Buffer
 	for _, root := range sharedRoots {
+		if keptRoots != nil && !keptRoots[root] {
+			writeDescriptor(&discarded, rootIndex[0][root], frameworkNamespaces, pool)
+			continue
+		}
 		writeDescriptor(&rootsBuffer, rootIndex[0][root], frameworkNamespaces, pool)
+		stats.printedRoots++
 	}
 
 	// Statics every system agrees on, by name and by reading. A static one system has and another
@@ -532,7 +719,7 @@ func generate(systems []system, packageName string) ([]byte, generationStats) {
 // This is the half of the descriptor table that is a fact about Tailwind rather than about any one
 // repository, and it is checked in because it was measured to be invariant rather than assumed to
 // be. The other half `+"\u2014"+` which theme namespaces exist, which keys are in them, and the repository's
-// own `+"`@utility` blocks \u2014"+` is read off the live design system by NewTable in descriptor_live.go.
+// own `+"`@utility` blocks \u2014"+` is read off the live design system by NewTable in table_descriptor_live.go.
 //
 // The seam is measured, and the measurement is the reason the split is exactly here:
 //
@@ -550,12 +737,24 @@ func generate(systems []system, packageName string) ([]byte, generationStats) {
 // Zero buckets fell outside those two cases. The generator re-runs that check on every invocation
 // and exits rather than printing a table if any bucket does, so this comment cannot quietly go stale.
 //
-// Regenerate with:
+// # The rows are trimmed
+//
+// baseDescriptors prints %d of the %d roots generated. be8a13a99 removed the rest, each a root a
+// ported registration table answers identically, measured root by root against Tailwind's own
+// fixture. Of the rows left, six colour roots keep theirs because a registration cannot carry their
+// alpha axis, `+"`block` and `inline`"+` keep theirs as the measured side of
+// TestBlockAndInlineAreDisplayStaticsAndSizingRoots, and the rest a registration also answers have not
+// been cleaned up yet; #2vpzjdk is the measured drop rule that will decide the set. Until then the
+// generator reads the row set from this file and prints only those rows. `+"`-check`"+` gates what each
+// kept row says, not which rows are kept.
+//
+// Regenerate, or check, with the inputs and recipe in the generator's own header:
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_descriptor_base \
 //	    -input <a.json> -context <a-context.json> \
 //	    -input <b.json> -context <b-context.json> \
-//	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go
+//	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go [-check]
+%s
 
 package %s
 
@@ -565,7 +764,8 @@ package %s
 // out of this array, it points at them, which is what keeps building a table per run cheap.
 var baseReadings = []Reading{
 `, systems[0].table.TailwindVersion, len(systems), strings.Join(sources, ", "),
-		stats.roots, stats.consumedBuckets, stats.frameworkNamespaces, stats.noneBuckets, packageName)
+		stats.roots, stats.consumedBuckets, stats.frameworkNamespaces, stats.noneBuckets,
+		stats.printedRoots, stats.roots, unseenRepositoryComment, packageName)
 
 	for _, value := range pool.readings {
 		if len(value.Order) == 0 {
@@ -620,13 +820,14 @@ var baseStatics = map[string]Reading{
 	body.Write(staticsBuffer.Bytes())
 	fmt.Fprintf(&body, "}\n\n")
 
-	fmt.Fprintf(&body, `// baseDescriptors is every functional root the framework registers, keyed by root.
+	fmt.Fprintf(&body, `// baseDescriptors is the descriptor rows this table keeps, keyed by root.
 //
-// %d roots. The namespace maps hold only the framework namespaces plus the two pseudo-namespaces;
-// NewTable adds nothing to them and instead consults FrameworkNamespaces to decide whether a theme
-// namespace the repository declared reads here or falls through to `+"`@none`"+`.
+// %d of the %d roots generated; the header says why the rest are not printed. The namespace maps hold
+// only the framework namespaces plus the two pseudo-namespaces; NewTable adds nothing to them and
+// instead consults FrameworkNamespaces to decide whether a theme namespace the repository declared
+// reads here or falls through to `+"`@none`"+`.
 var baseDescriptors = map[string]*Descriptor{
-`, stats.roots)
+`, stats.printedRoots, stats.roots)
 	body.Write(rootsBuffer.Bytes())
 	fmt.Fprintf(&body, "}\n")
 
@@ -642,6 +843,102 @@ func sameEverywhere(maps []map[string]*reading, key string, value *reading) bool
 		}
 	}
 	return true
+}
+
+// descriptorRows reads a generated table's baseDescriptors rows, each root's source text keyed by root.
+//
+// Parsed rather than matched with a pattern, because the row set is what this command trusts the file
+// for, and a pattern that miscounted a nested brace would quietly keep the wrong rows.
+func descriptorRows(source []byte) (map[string]string, error) {
+	fileSet := token.NewFileSet()
+	file, parseError := parser.ParseFile(fileSet, "", source, parser.SkipObjectResolution)
+	if parseError != nil {
+		return nil, parseError
+	}
+	offset := func(position token.Pos) int { return fileSet.File(position).Offset(position) }
+	for _, declaration := range file.Decls {
+		general, isGeneral := declaration.(*ast.GenDecl)
+		if !isGeneral || general.Tok != token.VAR {
+			continue
+		}
+		for _, specification := range general.Specs {
+			value, isValue := specification.(*ast.ValueSpec)
+			if !isValue || len(value.Names) != 1 || value.Names[0].Name != "baseDescriptors" || len(value.Values) != 1 {
+				continue
+			}
+			literal, isLiteral := value.Values[0].(*ast.CompositeLit)
+			if !isLiteral {
+				return nil, errors.New("baseDescriptors is not a composite literal")
+			}
+			rows := make(map[string]string, len(literal.Elts))
+			for _, element := range literal.Elts {
+				pair, isPair := element.(*ast.KeyValueExpr)
+				if !isPair {
+					return nil, errors.New("a baseDescriptors element is not a key and a value")
+				}
+				key, isKey := pair.Key.(*ast.BasicLit)
+				if !isKey || key.Kind != token.STRING {
+					return nil, errors.New("a baseDescriptors key is not a string literal")
+				}
+				root, unquoteError := strconv.Unquote(key.Value)
+				if unquoteError != nil {
+					return nil, unquoteError
+				}
+				rows[root] = string(source[offset(pair.Pos()):offset(pair.End())])
+			}
+			if len(rows) == 0 {
+				return nil, errors.New("baseDescriptors holds no rows")
+			}
+			return rows, nil
+		}
+	}
+	return nil, errors.New("no baseDescriptors variable")
+}
+
+// reportStale names what differs between the committed table and this run's, row by row where it can.
+//
+// A row is the unit a reviewer acts on, so each kept row whose text differs is named. When every row
+// agrees the difference is in the header, the readings, the namespaces or the statics, and the first
+// differing line is named instead.
+func reportStale(outputPath string, committed, generated []byte) {
+	// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+	fmt.Fprintf(os.Stderr, "generate_descriptor_base: %s is stale against these inputs.\n", outputPath)
+	committedRows, committedError := descriptorRows(committed)
+	generatedRows, generatedError := descriptorRows(generated)
+	if committedError == nil && generatedError == nil {
+		var differing []string
+		for root, text := range committedRows {
+			if generatedRows[root] != text {
+				differing = append(differing, root)
+			}
+		}
+		sort.Strings(differing)
+		for _, root := range differing {
+			// Ignored: the rest of the same message, and the same exit code says it either way.
+			fmt.Fprintf(os.Stderr, "  the kept row %q reads differently\n", root)
+		}
+		if len(differing) > 0 {
+			return
+		}
+	}
+	committedLines := strings.Split(string(committed), "\n")
+	generatedLines := strings.Split(string(generated), "\n")
+	for index := 0; index < len(committedLines) || index < len(generatedLines); index++ {
+		var committedLine string
+		var generatedLine string
+		if index < len(committedLines) {
+			committedLine = committedLines[index]
+		}
+		if index < len(generatedLines) {
+			generatedLine = generatedLines[index]
+		}
+		if committedLine != generatedLine {
+			// Ignored: the rest of the same message, and the same exit code says it either way.
+			fmt.Fprintf(os.Stderr, "  every kept row agrees; line %d differs:\n    committed: %s\n    generated: %s\n",
+				index+1, committedLine, generatedLine)
+			return
+		}
+	}
 }
 
 // jsonPathComment names a design system without naming the machine it was generated on.
