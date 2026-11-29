@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/markdown/mdast"
-	ecmascripttext "github.com/system-inc/cohere/internal/lint/ecmascript/text"
 	"github.com/system-inc/cohere/internal/testing/recorded"
+	ecmascripttext "github.com/system-inc/cohere/internal/text"
 )
 
 // TestParseMatchesUpstream compares every fixture: the hand-written fixtures of the deleted parse_test.go,
