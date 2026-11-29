@@ -264,8 +264,9 @@ if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then
   echo "` + boxBudgetMarker + `${` + boxCoreBudgetVariable + `} cores, go test -p $budgetPackages on 2 threads each"
 fi
 ` + sharedBoxCacheBlock + `# The shards' outputs and the run's own temporary directory, when the script before this
-# made one, go with the cache, and a kept cache stays.
-trap '[ -n "${keepCache:-}" ] || rm -rf "$gocache"; [ -z "${shards:-}" ] || rm -rf "$shards"; [ -z "${beside:-}" ] || rm -rf "$beside"; [ -z "${gatetemp:-}" ] || { chmod -R u+w "$gatetemp" 2>/dev/null; rm -rf "$gatetemp"; }' EXIT
+# made one, go with the cache, and a kept cache stays. An integrate job's temporary directory stays for the job, which
+# sets it aside once it has read the tests and removes it beside its checks, off the Tests step (setAsideLeftovers).
+trap '[ -n "${keepCache:-}" ] || rm -rf "$gocache"; [ -z "${shards:-}" ] || rm -rf "$shards"; [ -z "${beside:-}" ] || rm -rf "$beside"; [ -z "${gatetemp:-}" ] || [ -n "${integrateJob:-}" ] || { chmod -R u+w "$gatetemp" 2>/dev/null; rm -rf "$gatetemp"; }' EXIT
 export GOCACHE="$gocache"
 echo "` + boxMarker + `$(git rev-parse HEAD) on $(go env GOOS)/$(go env GOARCH)"
 step toolchain
@@ -426,7 +427,7 @@ if [ -n "$races" ]; then
 fi
 # Each job's own exit is its end file, so the waits never end the script, and every job is waited for.
 for besideJob in $besideJobs; do wait "$besideJob" || true; done
-# The work directories the tests made, moved into testWork before the script's end removes TMPDIR.
+# The work directories the tests made, moved into testWork, where the integrate job reads their test logs.
 if [ -n "${testWork:-}" ]; then
   for work in "$TMPDIR"/go-build*; do
     [ -d "$work" ] || continue
