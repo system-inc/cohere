@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -225,20 +226,28 @@ func TestAQuietWindowOpenedWhileTheTrimWaitsHoldsToo(test *testing.T) {
 		held.release()
 		test.Fatalf("taking the other token for the test: %v", takeSlotError)
 	}
-	trim := exec.Command(trimCase.wrapper, trimCacheVerb)
-	trim.Env = trimCase.environment
-	if startError := trim.Start(); startError != nil {
+	// The trim looks at the line every 10ms rather than every second, so taking the freed token costs no wall time.
+	run, startError := startWaitingRun(
+		test,
+		append(slices.Clip(trimCase.environment), lineLookVariable+"=10ms"),
+		trimCase.wrapper,
+		trimCacheVerb,
+	)
+	if startError != nil {
 		held.release()
 		other.release()
 		test.Fatal(startError)
 	}
-	// Measuring 10 KB takes milliseconds; two seconds puts the trim well into its wait for a token.
-	time.Sleep(2 * time.Second)
+	// The trim has measured and found every token held once it says its place in line, so the window opens while it
+	// waits.
+	if !run.waitsInLine(test) {
+		test.Errorf("the trim never said it waited in line with every token held:\n%s", run.said(test))
+	}
 	trimCase.run(test, "quiet", "on", "--for", "10m", "lint_rules' pairs")
 	held.release()
 	other.release()
-	if waitError := trim.Wait(); waitError != nil {
-		test.Fatalf("the trim failed: %v", waitError)
+	if waitError := run.end(); waitError != nil {
+		test.Fatalf("the trim failed: %v\n%s", waitError, run.said(test))
 	}
 	if remaining := trimCase.size(test); remaining != 10*1024 {
 		test.Errorf("a window opened while the trim waited did not hold it: %d bytes left of 10 KB", remaining)
@@ -246,7 +255,7 @@ func TestAQuietWindowOpenedWhileTheTrimWaitsHoldsToo(test *testing.T) {
 	log := trimCase.log(test)
 	if strings.Contains(log, "not looked at") {
 		test.Fatalf(
-			"the trim had not reached its wait for a token in two seconds, so this run tells nothing:\n%s",
+			"the trim had not reached its wait for a token when the window opened, so this run tells nothing:\n%s",
 			log,
 		)
 	}

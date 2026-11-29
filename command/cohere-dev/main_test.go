@@ -68,35 +68,62 @@ func TestASlotIsHeldUntilReleased(test *testing.T) {
 }
 
 // Two whole-module runs on a one-slot machine: the second says it is waiting and whose run holds the slot,
-// and starts when the first ends. A -count=1 whole-module run is refused before anything runs.
+// and its go starts only once the first's has ended. A -count=1 whole-module run is refused before anything runs.
 func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 	test.Parallel()
 	if runtime.GOOS == "windows" {
 		test.Skip("slots are a Unix lock")
 	}
 	wrapper := cohereDevBinary(test)
-	// A go that takes two seconds to test anything, on the front of the path. It leaves a mark as it starts,
-	// which only a run holding the slot reaches, so the second run starts once the first holds it. A fixed
-	// stagger instead lost the race under the house's load, where the second run's process could start
-	// first and take the slot.
+	// A go that logs when it starts and ends, on the front of the path. The first to start leaves a mark, which
+	// only a run holding the slot reaches, so the second run starts once the first holds it. A fixed stagger
+	// instead lost the race under the house's load, where the second run's process could start first and take
+	// the slot. The first then holds the slot until the second has said it waits, an event rather than a sleep a
+	// loaded machine can outrun, or until the second's go has started beside it, which is the overlap the log
+	// shows. The count only keeps a run whose waiter never speaks from hanging the test, about ten minutes.
 	bin := test.TempDir()
 	started := filepath.Join(bin, "started")
-	script := "#!/bin/sh\ntouch '" + started + "'\nsleep 2\necho tested \"$@\"\n"
+	log := filepath.Join(bin, "log")
+	secondOutput := filepath.Join(bin, "second-output")
+	script := "#!/bin/sh\necho start >> '" + log + "'\n" +
+		"if [ ! -e '" + started + "' ]; then\n" +
+		"  touch '" + started + "'\n" +
+		"  count=0\n" +
+		"  while ! grep -q 'waiting for a token' '" + secondOutput + "' 2>/dev/null &&\n" +
+		"    [ \"$(grep -c start '" + log + "')\" -lt 2 ] && [ $count -lt 60000 ]; do\n" +
+		"    sleep 0.01\n" +
+		"    count=$((count + 1))\n" +
+		"  done\n" +
+		"fi\n" +
+		"echo end >> '" + log + "'\n" +
+		"echo tested \"$@\"\n"
 	if writeError := executable_testing.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	home := privatePool(test)
+	// The second looks at the line every 10ms rather than every second, so taking the freed slot costs no wall time.
 	environment := append(outsideThePool(os.Environ()), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		homeVariable+"="+home, tokensVariable+"=1")
+		homeVariable+"="+home, tokensVariable+"=1", lineLookVariable+"=10ms")
 
-	run := func(arguments ...string) (string, error) {
+	// run writes what a run says to output as it says it, where the stand-in go reads whether the second waits.
+	run := func(output string, arguments ...string) (string, error) {
+		file, createError := os.Create(output)
+		if createError != nil {
+			return "", createError
+		}
 		command := exec.Command(wrapper, append([]string{"test"}, arguments...)...)
-		command.Env = environment
-		output, outputError := command.CombinedOutput()
-		return string(output), outputError
+		command.Env, command.Stdout, command.Stderr = environment, file, file
+		runError := command.Run()
+		if closeError := file.Close(); closeError != nil && runError == nil {
+			runError = closeError
+		}
+		contents, readError := os.ReadFile(output)
+		if readError != nil && runError == nil {
+			runError = readError
+		}
+		return string(contents), runError
 	}
 
-	began := time.Now()
 	outputs := make([]string, 2)
 	// firstEnded closes when the first run returns: a first run that ended without leaving its mark never will,
 	// so the second stops waiting on that signal rather than on a clock a loaded machine can outrun.
@@ -109,7 +136,9 @@ func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 			if index == 0 {
 				defer close(firstEnded)
 			}
+			outputFile := filepath.Join(bin, "first-output")
 			if index == 1 {
+				outputFile = secondOutput
 				for _, statError := os.Stat(started); statError != nil; _, statError = os.Stat(started) {
 					select {
 					case <-firstEnded:
@@ -121,7 +150,7 @@ func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 					}
 				}
 			}
-			output, runError := run("./...")
+			output, runError := run(outputFile, "./...")
 			if runError != nil {
 				test.Errorf("run %d failed: %v\n%s", index, runError, output)
 			}
@@ -129,8 +158,9 @@ func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 		}()
 	}
 	group.Wait()
-	if elapsed := time.Since(began); elapsed < 4*time.Second {
-		test.Errorf("two runs on one slot finished in %s, so they overlapped", elapsed)
+	// The second's go started only after the first's ended: the one slot kept them apart.
+	if lines := strings.Fields(string(readMaybeMissing(test, log))); strings.Join(lines, " ") != "start end start end" {
+		test.Errorf("the two runs' go logged %q, want start end start end: they overlapped", lines)
 	}
 	if !strings.Contains(outputs[1], "waiting for a token") ||
 		!strings.Contains(outputs[1], "go test -vet=all ./...") ||
@@ -141,11 +171,12 @@ func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 		test.Errorf("the first run waited:\n%s", outputs[0])
 	}
 
-	output, runError := run("-count=1", "./...")
+	output, runError := run(filepath.Join(bin, "refused-output"), "-count=1", "./...")
 	if runError == nil || !strings.Contains(output, "never passes -count=1") || strings.Contains(output, "tested") {
 		test.Errorf("a -count=1 whole-module run was not refused before running:\n%s", output)
 	}
 	if output, runError := run(
+		filepath.Join(bin, "one-package-output"),
 		"-count=1",
 		"./internal/edit",
 	); runError != nil || !strings.Contains(output, "tested test -vet=all -count=1 ./internal/edit") {
@@ -187,12 +218,13 @@ func TestWaitersTakeTheSlotInArrivalOrder(test *testing.T) {
 		}
 	}
 
-	// A go that records which run reached it and takes a second to test. The first run's waits for a release
-	// file too, so the line forms behind it before anyone can move.
+	// A go that records which run reached it. The first run's waits for a release file too, so the line forms
+	// behind it before anyone can move. The rest return at once: the one slot is what keeps them apart, and the
+	// order they reach go is the claim, so a run that took time to test would only add to the wait.
 	if writeError := executable_testing.WriteFile(
 		filepath.Join(bin, "go"),
 		[]byte("#!/bin/sh\necho \"$COHERE_DEV_TEST_RUN\" >> '"+order+"'\n"+
-			"[ \"$COHERE_DEV_TEST_RUN\" = A ] && while [ ! -e '"+order+".release' ]; do sleep 0.05; done\nsleep 1\n"),
+			"if [ \"$COHERE_DEV_TEST_RUN\" = A ]; then while [ ! -e '"+order+".release' ]; do sleep 0.05; done; fi\n"),
 		0o755,
 	); writeError != nil {
 		test.Fatal(writeError)
@@ -201,7 +233,10 @@ func TestWaitersTakeTheSlotInArrivalOrder(test *testing.T) {
 	for index, name := range []string{"A", "B", "C", "D", "E"} {
 		command := exec.Command(wrapper, "test", "./...")
 		command.Env = append(outsideThePool(os.Environ()), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-			homeVariable+"="+home, tokensVariable+"=1", "COHERE_DEV_TEST_RUN="+name)
+			homeVariable+"="+home, tokensVariable+"=1", "COHERE_DEV_TEST_RUN="+name,
+			// Each waiter looks at the line every 10ms rather than every second, so the three handoffs cost no
+			// wall time; the order it proves is the line's, whatever the interval.
+			lineLookVariable+"=10ms")
 		if startError := command.Start(); startError != nil {
 			test.Fatal(startError)
 		}
@@ -371,6 +406,7 @@ func outsideThePool(environment []string) []string {
 			!strings.HasPrefix(variable, homeVariable+"=") &&
 			!strings.HasPrefix(variable, gateCohereVariable+"=") &&
 			!strings.HasPrefix(variable, performanceWaitVariable+"=") &&
+			!strings.HasPrefix(variable, lineLookVariable+"=") &&
 			!strings.HasPrefix(variable, performanceBaselineVariable+"=") &&
 			!strings.HasPrefix(variable, loomStandInVariable+"=") {
 			kept = append(kept, variable)
@@ -437,15 +473,23 @@ func TestThePoolRunsAsManyAsItHasTokens(test *testing.T) {
 		test.Skip("tokens are a Unix lock")
 	}
 	wrapper := cohereDevBinary(test)
-	// A go, and a tool, that log when they start and end, with their share, and take a second.
+	// A go, and a tool, that log when they start and end, with their share. Each held run stays until the test lets
+	// it go, so the first two are seen running together while the other two wait in line, an event rather than a
+	// second's sleep a loaded machine can outrun. The nested run never waits: it runs at once, in its parent's
+	// share. The count only keeps a run the test never lets go from outliving it, about ten minutes.
 	bin := test.TempDir()
 	log := filepath.Join(bin, "log")
+	release := filepath.Join(bin, "release")
 	stand := "#!/bin/sh\necho \"start $COHERE_DEV_TEST_RUN token=$" +
 		heldTokenVariable +
 		" flags=$GOFLAGS threads=$GOMAXPROCS $*\" >> '" +
 		log +
 		"'\n" +
-		"sleep 1\necho \"end $COHERE_DEV_TEST_RUN\" >> '" +
+		"if [ \"$COHERE_DEV_TEST_RUN\" != nested ]; then\n" +
+		"  count=0\n" +
+		"  while [ ! -e '" + release + "' ] && [ $count -lt 60000 ]; do sleep 0.01; count=$((count + 1)); done\n" +
+		"fi\n" +
+		"echo \"end $COHERE_DEV_TEST_RUN\" >> '" +
 		log +
 		"'\n"
 	for _, name := range []string{"go", "tool"} {
@@ -458,11 +502,14 @@ func TestThePoolRunsAsManyAsItHasTokens(test *testing.T) {
 		}
 	}
 	home := privatePool(test)
+	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
 	start := func(name string, environment []string, arguments ...string) *exec.Cmd {
 		command := exec.Command(wrapper, arguments...)
+		// Each waiter looks at the line every 10ms rather than every second, so taking a freed token costs no
+		// wall time.
 		command.Env = append(environment, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 			homeVariable+"="+home, tokensVariable+"=2", packagesVariable+"=4", threadsVariable+"=3",
-			"COHERE_DEV_TEST_RUN="+name)
+			lineLookVariable+"=10ms", "COHERE_DEV_TEST_RUN="+name)
 		if startError := command.Start(); startError != nil {
 			test.Fatal(startError)
 		}
@@ -481,6 +528,40 @@ func TestThePoolRunsAsManyAsItHasTokens(test *testing.T) {
 		"test",
 		"./internal/edit",
 	)
+	// The held runs that have started, from the log: the nested one is not among them.
+	heldStarts := func() int {
+		count := 0
+		for _, line := range strings.Split(string(readMaybeMissing(test, log)), "\n") {
+			if strings.HasPrefix(line, "start ") && !strings.HasPrefix(line, "start nested ") {
+				count++
+			}
+		}
+		return count
+	}
+	// Live tickets in line, the dotted ones still being made left out, as the line itself counts them.
+	tickets := func() int {
+		count := 0
+		for _, entry := range listMaybeMissing(test, queueDirectory(slots)) {
+			if !strings.HasPrefix(entry.Name(), ".") {
+				count++
+			}
+		}
+		return count
+	}
+	// Two running and two in line is the pool at its width. A pool that let all four run never forms the line, so
+	// four started ends the wait too, and the log below says how many ran at once.
+	for deadline := time.Now().Add(waiterBound); ; time.Sleep(10 * time.Millisecond) {
+		if started := heldStarts(); started >= 4 || (started >= 2 && tickets() == 2) {
+			break
+		}
+		if time.Now().After(deadline) {
+			test.Errorf("two runs never ran with the other two in line:\n%s", readMaybeMissing(test, log))
+			break
+		}
+	}
+	if writeError := os.WriteFile(release, nil, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
 	for _, command := range append(runs, nested) {
 		if waitError := command.Wait(); waitError != nil {
 			test.Errorf("a run failed: %v", waitError)
@@ -808,25 +889,28 @@ func TestTheCacheTrimWaitsItsTurnWhenEveryTokenIsHeld(test *testing.T) {
 		first.release()
 		test.Fatalf("taking token 2: %v", takeSlotError)
 	}
-	trim := exec.Command(wrapper, trimCacheVerb)
-	trim.Env = append(own_go_cache.Environment(outsideThePool(os.Environ()), cache), homeVariable+"="+home,
-		"HOME="+scratchHome(test), tokensVariable+"=2",
+	// The trim looks at the line every 10ms rather than every second, so taking the freed token costs no wall time.
+	environment := append(own_go_cache.Environment(outsideThePool(os.Environ()), cache), homeVariable+"="+home,
+		"HOME="+scratchHome(test), tokensVariable+"=2", lineLookVariable+"=10ms",
 		cacheCapVariable+"="+strconv.FormatFloat(6*1024.0/(1<<30), 'g', -1, 64))
-	if startError := trim.Start(); startError != nil {
+	run, startError := startWaitingRun(test, environment, wrapper, trimCacheVerb)
+	if startError != nil {
 		first.release()
 		second.release()
 		test.Fatal(startError)
 	}
-	// Measuring 10 KB takes milliseconds; two seconds puts the trim well into its wait for a token.
-	time.Sleep(2 * time.Second)
+	// The trim has measured and found every token held once it says its place in line.
+	if !run.waitsInLine(test) {
+		test.Errorf("the trim never said it waited in line with every token held:\n%s", run.said(test))
+	}
 	if remaining := cacheSize(test, cache); remaining != 10*1024 {
 		test.Errorf("the trim removed entries with every token held: %d bytes left of 10 KB", remaining)
 	}
 	second.release()
-	waitError := trim.Wait()
+	waitError := run.end()
 	first.release()
 	if waitError != nil {
-		test.Fatalf("the trim failed: %v", waitError)
+		test.Fatalf("the trim failed: %v\n%s", waitError, run.said(test))
 	}
 	status := readMaybeMissing(test, filepath.Join(slots, "gocache.status"))
 	if !strings.Contains(string(status), "trimmed from") {
