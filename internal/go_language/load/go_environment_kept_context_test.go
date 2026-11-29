@@ -33,7 +33,7 @@ func contextInputsIn(test *testing.T, directory string) contextInputs {
 	return contextInputs{
 		given: []string{"HOME=/home/someone", "PATH=/usr/bin", "GOWORK=off", "GOOS=linux", "GOARCH=amd64",
 			"CGO_ENABLED=0", "GOFLAGS=-p=4 -pgo=off -tags=cohere_extra"},
-		goFlags:    []string{"-p=4", "-pgo=off", "-tags=cohere_extra", "-pgo=off"},
+		goFlags:    []string{"-p=4", "-pgo=off", "-tags=cohere_extra"},
 		cgoEnabled: "0",
 		answer: map[string]string{"GOROOT": filepath.Join(directory, "goroot"), "GOVERSION": "go1.27.0",
 			"GOEXPERIMENT": "", "GOENV": filepath.Join(directory, "env"), "GOFIPS140": "off"},
