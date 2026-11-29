@@ -54,6 +54,15 @@ const macBoxTestWorkLine = `testWork=""`
 // integrate job no variable of its environment moves the choice, and nothing the tests' environment holds says it.
 const macBoxBesideLine = `besideAsked=""`
 
+// macBoxBuildOnlyLine is macBoxScript's line saying the script runs the tests, and macBoxBuildOnlySetting the one the
+// integrate job's build step alone replaces it with (integrate_job_run.go): set in the script itself, so no variable in
+// an account's environment can make a run build and test nothing. Set, sharedBoxGate sets the tests' environment
+// whole, compiles every package the tests would run into their Go cache, and ends before any test (#kyrtfvq).
+const (
+	macBoxBuildOnlyLine    = `buildOnly=""`
+	macBoxBuildOnlySetting = `buildOnly=1`
+)
+
 // macBoxTemporaryBlock makes gatetemp, the tests' temporary directory: a new one each run on a gate box, under the
 // account's `TMPDIR`, and in an integrate job one path every job, made empty first: inside the kept cache when one is
 // kept, else under the script's base, which the integrate kind's fixed home holds at one path (#e94a6r4). go test's
@@ -111,7 +120,8 @@ held() {
 // no Go cache (macBoxIntegrateCacheLine) and is no integrate job (integrateJobLine); the integrate job runs it on
 // Shackler with its mirrors, its cache when one is kept, its own setting, its forecast's way for the test parts
 // (macBoxBesideLine), and the tree it laid (macBoxLaidTreeLine), which the script tests where it lies once its `HEAD`
-// is the commit and its TypeScript the pin, fetching and checking out nothing.
+// is the commit and its TypeScript the pin, fetching and checking out nothing. The integrate job's build step runs it
+// too, in its build mode (macBoxBuildOnlyLine), handed what the tests are.
 const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; shift 3
 ` + macBoxMirrorLine + `
@@ -120,6 +130,7 @@ commit="$1"; pin="$2"; races="$3"; shift 3
 ` + macBoxLaidTreeLine + `
 ` + macBoxTestWorkLine + `
 ` + macBoxBesideLine + `
+` + macBoxBuildOnlyLine + `
 base=` + macBoxScratch + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
