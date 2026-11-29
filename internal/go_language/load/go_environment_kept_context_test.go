@@ -287,6 +287,9 @@ func TestABuildContextIsKeptOnlyWhereItCanBe(test *testing.T) {
 // key of its own answer, and so is the host's of itself, under real go env answers: a toolchain whose answer for a
 // build differs from the prediction, its flags, cgo or toolchain, turns this red, and a run would then run every
 // build's context each time.
+// It reads every file of cohere's tree, so an edit anywhere reruns it, and that's what it judges (#pp8rm6e): the
+// builds are derived from the real tree's build constraints, test files included (coheresBuilds), and a fixed list in
+// their place would test a list, not the derivation.
 func TestCoheresOwnBuildsBuildContextKeysArePredicted(test *testing.T) {
 	test.Parallel()
 	workspace, builds := coheresBuilds(test)
