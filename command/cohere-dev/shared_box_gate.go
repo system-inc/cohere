@@ -181,7 +181,7 @@ const boxSeriesMarker = "cohere-dev-gate: series "
 // they run one after another, as they did before #df7s7ej: on Shackler the jobs at once took 24m19s and 24m17s against
 // 22m52s in series, since she was CPU-bound with 51 and 59 packages rerunning, and the load turned timing tests red
 // (J-bacpn4p and #62's run, Nov 28). system_cohere ruled series until the rerun set is small, then beside tried again
-// with numbers.
+// with numbers. An integrate job's own forecast of its rerun set decides there instead (testsForecast, #ca09g8n).
 const boxBesideVariable = "COHERE_DEV_GATE_BESIDE"
 
 // boxCoreBudgetVariable carries a box's core budget to her script, unset for a box with none.
@@ -207,10 +207,11 @@ const boxEnvironmentMarker = "cohere-dev-gate: environment "
 const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCACHE"
 
 // sharedBoxGate is the gate's run inside a tree checked out at the commit being landed, on a shared box. It takes
-// goroot, digest, node, nodeDigest, races (racePatterns' tokens, comma-separated), integrateCache (sharedBoxCacheBlock)
-// and integrateJob (integrateJobLine) as variables, and the packages to test as its arguments: the module's patterns,
-// or import paths, which a gate Mac is handed. It prints boxMarker before the tests, boxRaceMarker before the -race run
-// once the module passes, and sharedBoxRefusedMarker, ending the run, when it won't trust the box. When packages of
+// goroot, digest, node, nodeDigest, races (racePatterns' tokens, comma-separated), integrateCache
+// (sharedBoxCacheBlock), integrateJob (integrateJobLine) and besideAsked (macBoxBesideLine) as variables, and the
+// packages to test as its arguments: the module's patterns, or import paths, which a gate Mac is handed. It prints
+// boxMarker before the tests, boxRaceMarker before the -race run once the module passes, and sharedBoxRefusedMarker,
+// ending the run, when it won't trust the box. When packages of
 // boxShardTable are among its arguments, the plain go test runs the rest, and each of them runs in shards of its own
 // (sharedBoxShards), the run failing once all have when any failed. The -race run is one go test of the plain
 // tokens, then one of each token's package with its run, every one through the same filter so the run after the marker
@@ -263,8 +264,9 @@ if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then
   echo "` + boxBudgetMarker + `${` + boxCoreBudgetVariable + `} cores, go test -p $budgetPackages on 2 threads each"
 fi
 ` + sharedBoxCacheBlock + `# The shards' outputs and the run's own temporary directory, when the script before this
-# made one, go with the cache, and a kept cache stays.
-trap '[ -n "${keepCache:-}" ] || rm -rf "$gocache"; [ -z "${shards:-}" ] || rm -rf "$shards"; [ -z "${beside:-}" ] || rm -rf "$beside"; [ -z "${gatetemp:-}" ] || { chmod -R u+w "$gatetemp" 2>/dev/null; rm -rf "$gatetemp"; }' EXIT
+# made one, go with the cache, and a kept cache stays. An integrate job's temporary directory stays for the job, which
+# sets it aside once it has read the tests and removes it beside its checks, off the Tests step (setAsideLeftovers).
+trap '[ -n "${keepCache:-}" ] || rm -rf "$gocache"; [ -z "${shards:-}" ] || rm -rf "$shards"; [ -z "${beside:-}" ] || rm -rf "$beside"; [ -z "${gatetemp:-}" ] || [ -n "${integrateJob:-}" ] || { chmod -R u+w "$gatetemp" 2>/dev/null; rm -rf "$gatetemp"; }' EXIT
 export GOCACHE="$gocache"
 echo "` + boxMarker + `$(git rev-parse HEAD) on $(go env GOOS)/$(go env GOARCH)"
 step toolchain
@@ -315,8 +317,9 @@ for package in "$@"; do
 done
 # The tests, each sharded package's shards, the -race run and its narrowed runs each run beside the others, a
 # background job apiece writing its JSON to a file of its own and its end, its failure and its seconds, to another, so
-# the stage takes about as long as its longest job (#df7s7ej), once the box asks for it (boxBesideVariable). Unasked,
-# they run one after another. A box with a core budget runs them one after another even when asked: each job sizes
+# the stage takes about as long as its longest job (#df7s7ej), once the box asks for it (boxBesideVariable), or in an
+# integrate job once its forecast asks (besideAsked, macBoxBesideLine, #ca09g8n), which there is the one choice.
+# Unasked, they run one after another. A box with a core budget runs them one after another even when asked: each job sizes
 # its go to the whole budget, so several at once would hold several budgets' threads, and a budgeted box shares
 # herself with other work (the Go Square's must on #df7s7ej). Each job's output is printed whole once all have
 # ended: the module's run, each sharded package's in the table's order, then the race marker and the -race runs. A
@@ -327,6 +330,10 @@ besideAtOnce=""
 if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then
   echo "` + boxSeriesMarker + `a core budget of ${` + boxCoreBudgetVariable + `} cores runs the test jobs" \
     "one after another"
+elif [ "${besideAsked:-}" = on ]; then
+  besideAtOnce=1
+elif [ "${besideAsked:-}" = off ]; then
+  echo "` + boxSeriesMarker + `the test jobs run one after another, as the integrate job's forecast asks"
 elif [ "${` + boxBesideVariable + `:-}" = on ]; then
   besideAtOnce=1
 else
@@ -420,7 +427,7 @@ if [ -n "$races" ]; then
 fi
 # Each job's own exit is its end file, so the waits never end the script, and every job is waited for.
 for besideJob in $besideJobs; do wait "$besideJob" || true; done
-# The work directories the tests made, moved into testWork before the script's end removes TMPDIR.
+# The work directories the tests made, moved into testWork, where the integrate job reads their test logs.
 if [ -n "${testWork:-}" ]; then
   for work in "$TMPDIR"/go-build*; do
     [ -d "$work" ] || continue
