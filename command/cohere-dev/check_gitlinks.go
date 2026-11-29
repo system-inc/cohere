@@ -81,7 +81,7 @@ func checkGitlinks(repository string, commit string) error {
 		if !found || !strings.HasPrefix(key, "submodule.") || !strings.HasSuffix(key, ".path") {
 			continue
 		}
-		mode, treeModeError := treeMode(repository, resolved, path)
+		mode, treeModeError := treeMode(gitOutput, repository, resolved, path)
 		if treeModeError != nil {
 			return treeModeError
 		}
@@ -101,8 +101,8 @@ func checkGitlinks(repository string, commit string) error {
 }
 
 // treeMode is the mode a commit records a path under, or empty when it records nothing there.
-func treeMode(repository string, commit string, path string) (string, error) {
-	entry, gitOutputError := gitOutput(repository, "ls-tree", commit, "--", path)
+func treeMode(git gitReader, repository string, commit string, path string) (string, error) {
+	entry, gitOutputError := git(repository, "ls-tree", commit, "--", path)
 	if gitOutputError != nil {
 		return "", fmt.Errorf("reading %s at %s: %w", path, shortCommit(commit), gitOutputError)
 	}
