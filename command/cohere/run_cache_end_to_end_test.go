@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // usersCacheDirectory is the user cache directory of the person running the tests, read before TestMain moved the
@@ -55,7 +56,8 @@ func TestMain(suite *testing.M) {
 	if isolateError != nil {
 		panic(isolateError)
 	}
-	code := suite.Run()
+	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
+	code := test_log.Trim(suite.Run(), os.Stderr)
 	stopWatching()
 	removeSystemCache()
 	// Ignored: a temporary directory of this test binary's own, which costs only its space if it outlives the
