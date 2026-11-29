@@ -24,7 +24,7 @@ func TestALoadReturnsBeforeItsInputsAreCollected(test *testing.T) {
 	loadedInputsFixture(test)
 	returned := make(chan struct{})
 	heldPastTheLoad := false
-	caching := Caching{InputsBeside: true, beforeInputs: func() {
+	caching := Caching{InputsAtLoad: true, InputsBeside: true, beforeInputs: func() {
 		select {
 		case <-returned:
 			heldPastTheLoad = true
@@ -58,7 +58,7 @@ func TestALoadsInputsAreCollectedWithEverySlotHeld(test *testing.T) {
 	loadedInputsFixture(test)
 	pool := bounded.NewPool(1)
 	slotHeld := make(chan struct{})
-	caching := Caching{Pool: pool, InputsBeside: true, beforeInputs: func() { <-slotHeld }}
+	caching := Caching{Pool: pool, InputsAtLoad: true, InputsBeside: true, beforeInputs: func() { <-slotHeld }}
 	loaded, loadError := PackagesCached(inputsFixture.module, []string{"./..."}, inputsFixtureEnvironment(),
 		inputsFixtureCensus(), caching)
 	if loadError != nil {
@@ -90,7 +90,9 @@ func TestAPanicCollectingALoadsInputsReachesItsWaiter(test *testing.T) {
 	loadedInputsFixture(test)
 	sentinel := errors.New("load: the sentinel panic collecting inputs")
 	loaded, loadError := PackagesCached(inputsFixture.module, []string{"./..."}, inputsFixtureEnvironment(),
-		inputsFixtureCensus(), Caching{InputsBeside: true, beforeInputs: func() { panic(sentinel) }})
+		inputsFixtureCensus(), Caching{InputsAtLoad: true, InputsBeside: true, beforeInputs: func() {
+			panic(sentinel)
+		}})
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
@@ -105,8 +107,9 @@ func TestAPanicCollectingALoadsInputsReachesItsWaiter(test *testing.T) {
 	}
 }
 
-// A load not told to collect its inputs beside it collects them before it returns, on the caller's goroutine
-// (Caching.InputsBeside): a panic in the collection is raised by the load itself, which never returns.
+// A load told to collect its inputs at the load and not beside it collects them before it returns, on the caller's
+// goroutine (Caching.InputsAtLoad, Caching.InputsBeside): a panic in the collection is raised by the load itself,
+// which never returns.
 func TestALoadCollectsItsInputsInlineUnlessToldBeside(test *testing.T) {
 	test.Parallel()
 
@@ -117,7 +120,7 @@ func TestALoadCollectsItsInputsInlineUnlessToldBeside(test *testing.T) {
 		defer func() { recovered = recover() }()
 		// Ignored: a load that returns at all has collected beside it, which the check below fails on.
 		_, _ = PackagesCached(inputsFixture.module, []string{"./..."}, inputsFixtureEnvironment(),
-			inputsFixtureCensus(), Caching{beforeInputs: func() { panic(sentinel) }})
+			inputsFixtureCensus(), Caching{InputsAtLoad: true, beforeInputs: func() { panic(sentinel) }})
 		returned = true
 		return nil
 	}()
@@ -141,7 +144,7 @@ func TestLoadsSharingModuleRootWalksWalkEachRootOnce(test *testing.T) {
 	unshared := inputsFixture.loaded.Inputs().Directories
 	for round := range 2 {
 		loaded, loadError := PackagesCached(inputsFixture.module, []string{"./..."}, inputsFixtureEnvironment(),
-			inputsFixtureCensus(), Caching{ModuleRootWalks: walks, InputsBeside: true})
+			inputsFixtureCensus(), Caching{ModuleRootWalks: walks, InputsAtLoad: true, InputsBeside: true})
 		if loadError != nil {
 			test.Fatal(loadError)
 		}

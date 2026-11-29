@@ -12,7 +12,7 @@ import (
 type loadRequest struct {
 	environment []string
 	// caching, when set, is the load's findings cache and held bytes (load.PackagesCached); a load without it is
-	// load.Packages.
+	// load.Packages, but for its inputs, collected at the load (loadPackages).
 	caching *load.Caching
 	// overlay, when withOverlay is set, is read in place of the disk (load.PackagesWithOverlay).
 	overlay     map[string][]byte
@@ -55,7 +55,11 @@ func (pipeline *pipeline) loadPackages(request loadRequest) (*load.Loaded, error
 		loaded, loadError = load.PackagesCached(workspace.Root, patterns, request.environment, census,
 			pipeline.runCaching(*request.caching))
 	default:
-		loaded, loadError = load.Packages(workspace.Root, patterns, request.environment, census)
+		// The rename's reload, the load the lint runs over once the rename wrote, so its inputs are the record's and
+		// are collected at the load, as a cached load's are (load.Caching.InputsAtLoad); it takes nothing else of the
+		// run's.
+		loaded, loadError = load.PackagesCached(workspace.Root, patterns, request.environment, census,
+			load.Caching{InputsAtLoad: true})
 	}
 	if loaded != nil && loaded.UnguardedWorkspaceSum != "" {
 		pipeline.unguardedSumsLock.Lock()
@@ -87,6 +91,9 @@ func (pipeline *pipeline) runCaching(caching load.Caching) load.Caching {
 	caching.Pool = pipeline.workPool()
 	caching.Children = pipeline.described.children
 	caching.ModuleRootWalks = pipeline.moduleRootWalks
+	// Each load collects its inputs at the load, from the tree it read, since the run writes after its loads and its
+	// inputs record names what they read (load.Caching.InputsAtLoad).
+	caching.InputsAtLoad = true
 	// Each load collects its inputs beside it only in a run whose findings cache reads a store, the run's own fact
 	// (withFindingsStore, the host's session), the same for every load of the run: warm, beside wins, and cold, under
 	// `--no-cache`, every core is busy to the end and inline wins (load.Caching.InputsBeside).
