@@ -21,13 +21,48 @@ func (answer *givenAnswer) contains(moduleDirectory string, commit string) (bool
 	return answer.isContained, answer.containsError
 }
 
-// errorGitCannotTell is what gitContainsCommit returns for a minimum git has never seen, which is what a shallow
-// clone looks like. Recorded on 2026-11-25 with git 2.54.0 (Apple Git-157) on macOS 27.2.1, by running
-// `git merge-base --is-ancestor 0000000000000000000000000000000000000000 HEAD` in a repository of one
-// commit: it printed the second line and exited 128, which exec reports as the first.
-var errorGitCannotTell = errors.New(
-	"exit status 128\nfatal: Not a valid commit name 0000000000000000000000000000000000000000",
-)
+// git's three answers to `git merge-base --is-ancestor <commit> HEAD`, recorded on 2026-11-25 with git 2.54.0
+// (Apple Git-157) on macOS 27.2.1 in a repository of two commits, checked out at the first: asked about the
+// first, it printed nothing and exited 0; about the second, on a branch the checkout does not contain, nothing
+// and 1; about 0000000000000000000000000000000000000000, which it has never seen, this line and 128.
+const gitUnknownCommitOutput = "fatal: Not a valid commit name 0000000000000000000000000000000000000000\n"
+
+// errorGitCannotTell is what gitContainsCommit returns for git's exit 128 above, which is what a shallow clone
+// looks like.
+var _, errorGitCannotTell = judgeContainsCommit(128, []byte(gitUnknownCommitOutput))
+
+// TestGitsAncestryAnswersAreJudged holds the mapping from git's exit code to an answer: 0 contains, 1 does not,
+// and anything else cannot tell, saying what git printed.
+func TestGitsAncestryAnswersAreJudged(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		exitCode    int
+		output      string
+		isContained bool
+	}{
+		{0, "", true},
+		{1, "", false},
+	} {
+		isContained, judgeError := judgeContainsCommit(testCase.exitCode, []byte(testCase.output))
+		if judgeError != nil || isContained != testCase.isContained {
+			test.Errorf(
+				"git's exit %d was judged contained %v (%v), want contained %v",
+				testCase.exitCode,
+				isContained,
+				judgeError,
+				testCase.isContained,
+			)
+		}
+	}
+
+	if errorGitCannotTell == nil {
+		test.Fatal("git's exit 128 was judged an answer, so a commit git has never seen could pass")
+	}
+	if !strings.Contains(errorGitCannotTell.Error(), strings.TrimSpace(gitUnknownCommitOutput)) {
+		test.Fatalf("the cannot-tell error drops what git printed: %v", errorGitCannotTell)
+	}
+}
 
 // TestReleaseProceedsFromACommitContainingTheMinimum is the positive half. Without it, a check that
 // refused everything would pass the controls below. It holds the question too: the minimum, asked of the
