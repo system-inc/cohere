@@ -122,7 +122,7 @@ func (list *pathList) Set(value string) error {
 func invarianceProvenance(verifiedAgainst []string) string {
 	if len(verifiedAgainst) == 0 {
 		return `//
-// This table was generated WITHOUT the invariance check. Pass -verify-invariance-against with a
+// This table was generated without the invariance check. Pass -verify-invariance-against with a
 // design system that shares no submodule with the one generated from.
 `
 	}
@@ -554,7 +554,7 @@ func render(result *enumeration) ([]byte, error) {
 // repositories, an independent design system sharing no submodule, and a bare install. The
 // mechanism is Variants.set assigning kind onto an existing record without touching order, so a
 // repository redefining `+"`dark`"+` changes the selector it emits without moving where it sorts, while a
-// @custom-variant under a NEW name appends a position and stays live-loaded rather than being baked
+// @custom-variant under a *new* name appends a position and stays live-loaded rather than being baked
 // in here. Both halves were probed: two new names appended at 83 and 84 and moved no framework
 // registration, which is also the control proving the comparison can fail.
 %s//

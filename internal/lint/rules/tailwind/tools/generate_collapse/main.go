@@ -197,7 +197,7 @@ func familySignature(families []family) string {
 func invarianceProvenance(verifiedAgainst []string) string {
 	if len(verifiedAgainst) == 0 {
 		return `//
-// This table was generated WITHOUT the invariance check. Pass -verify-invariance-against with a
+// This table was generated without the invariance check. Pass -verify-invariance-against with a
 // design system that shares no submodule with the entry point, and the header will record it.
 `
 	}
@@ -615,7 +615,8 @@ func render(result *enumeration) ([]byte, error) {
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_collapse -entry-point <theme.css>
 //
-// Source: Tailwind %s, enumerated from %s.
+// Source: Tailwind %s, enumerated from
+// %s.
 // %d functional roots produced %d candidate pairs, of which %d collapse.
 //
 // Each entry is a fact about roots rather than about classes: %s
