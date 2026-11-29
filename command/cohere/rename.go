@@ -89,15 +89,15 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 	if parseError := flags.Parse(arguments); parseError != nil {
 		return parseError
 	}
-	// What paths resolve against: --directory, or else where the run stands, never the process's directory. The
-	// program's own file names are absolute, so a relative path from the command line would match nothing and produce
-	// a "not in the program" error that names the wrong cause.
+	// What paths resolve against: --directory, a relative one from where the run stands, or else where the run stands,
+	// never the process's directory. The program's own file names are absolute, so a relative path from the command
+	// line would match nothing and produce a "not in the program" error that names the wrong cause.
 	base := *directory
-	if base == "" {
+	if !filepath.IsAbs(base) {
 		if invocation.workingDirectoryError != nil {
 			return fmt.Errorf("resolving the working directory: %w", invocation.workingDirectoryError)
 		}
-		base = invocation.workingDirectory
+		base = absoluteFrom(invocation.workingDirectory, base)
 	}
 
 	positional := flags.Args()

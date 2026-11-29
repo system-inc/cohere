@@ -2,12 +2,15 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -35,7 +38,8 @@ type seamFixture struct {
 	environment []string
 }
 
-// newSeamFixture writes a project of files, each name to its contents, in a directory of its own.
+// newSeamFixture writes a project of files, each name, slashed below the root, to its contents, in a directory of its
+// own.
 func newSeamFixture(test *testing.T, files map[string]string) seamFixture {
 	test.Helper()
 	// Its links resolved, as a process the directory is handed to reads it back from the system (os.Getwd), so a
@@ -48,7 +52,11 @@ func newSeamFixture(test *testing.T, files map[string]string) seamFixture {
 	written := map[string]string{".gitignore": ".cache/\n"}
 	maps.Copy(written, files)
 	for name, contents := range written {
-		if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if createError := os.MkdirAll(filepath.Dir(path), 0o755); createError != nil {
+			test.Fatal(createError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
 	}
@@ -85,16 +93,27 @@ type seamResult struct {
 	exitCode int
 }
 
-// runRequestIn runs cohere in this process through the seam, in fixture's root, with arguments after the program's
-// name, executable as the cohere it starts children from, and files of its own for its three streams.
+// runRequestIn runs cohere in this process through the seam, a request of seamRequestIn's, and returns what it
+// printed and the code it ended with.
 func runRequestIn(test *testing.T, fixture seamFixture, executable string, arguments ...string) seamResult {
+	test.Helper()
+	request := seamRequestIn(test, fixture, executable, arguments...)
+	return seamResultOf(test, request, runRequest(request))
+}
+
+// seamRequestIn is a request for a run through the seam in fixture's root, with arguments after the program's name,
+// executable as the cohere it starts children from, and files of its own for its three streams, which seamResultOf
+// reads back once the run is over.
+func seamRequestIn(test *testing.T, fixture seamFixture, executable string, arguments ...string) cohereRequest {
 	test.Helper()
 	input, openError := os.Open(os.DevNull)
 	if openError != nil {
 		test.Fatal(openError)
 	}
-	// Ignored: read from, never written, and the run is over by the close.
-	defer input.Close()
+	test.Cleanup(func() {
+		// Ignored: read from, never written, and the run is over by the cleanup.
+		_ = input.Close()
+	})
 	output, outputError := os.CreateTemp(test.TempDir(), "output")
 	if outputError != nil {
 		test.Fatal(outputError)
@@ -103,7 +122,7 @@ func runRequestIn(test *testing.T, fixture seamFixture, executable string, argum
 	if errorsError != nil {
 		test.Fatal(errorsError)
 	}
-	exitCode := runRequest(cohereRequest{
+	return cohereRequest{
 		arguments:        append([]string{executable}, arguments...),
 		environment:      fixture.environment,
 		workingDirectory: fixture.root,
@@ -112,12 +131,18 @@ func runRequestIn(test *testing.T, fixture seamFixture, executable string, argum
 		output:           output,
 		errors:           errorsFile,
 		started:          time.Now(),
-	})
+	}
+}
+
+// seamResultOf is what the run handed request printed, read back from its output and errors once it is over, and
+// exitCode, the code it ended with.
+func seamResultOf(test *testing.T, request cohereRequest, exitCode int) seamResult {
+	test.Helper()
 	result := seamResult{exitCode: exitCode}
 	for _, read := range []struct {
 		file *os.File
 		into *string
-	}{{output, &result.output}, {errorsFile, &result.errors}} {
+	}{{request.output, &result.output}, {request.errors, &result.errors}} {
 		if closeError := read.file.Close(); closeError != nil {
 			test.Fatal(closeError)
 		}
@@ -130,21 +155,95 @@ func runRequestIn(test *testing.T, fixture seamFixture, executable string, argum
 	return result
 }
 
-// runRequestsAtOnce runs one request for each fixture in this process at once, with the same arguments, and returns
-// what each printed once every one is over.
-func runRequestsAtOnce(test *testing.T, fixtures []seamFixture, executable string, arguments ...string) []seamResult {
+// afterDiscoveryHold and afterGoChildHold are the instruments a run at once is held in: after discovery listed the
+// tree, which a replay passes too, and after a Go run's cohere-go child ended.
+const (
+	afterDiscoveryHold = "COHERE_TEST_CREATE_AFTER_DISCOVERY"
+	afterGoChildHold   = "COHERE_TEST_WRITE_AFTER_GO_CHILD"
+)
+
+// holdText is what each run at once writes into its hold: more than a pipe holds, 64 KiB on Linux and macOS, so the
+// run's write waits on the test's reading, and less than the 128 KiB Linux allows one variable, since a Go run hands
+// its cohere-go child the environment that carries it.
+var holdText = strings.Repeat("held\n", 20000)
+
+// runRequestsAtOnce runs one request for each fixture in this process at once, with the same arguments, holds each
+// inside its run until every one has reached its hold, and returns what each printed once every one is over. The hold
+// is the instrument holdVariable names, which writes the text of its `_TEXT` variable to the path it names, here a
+// named pipe of the run's own that the test opens to read and write, so the run's open never waits and its write of
+// holdText fills the pipe and waits on the test. The test reads a run's first byte to know it arrived, and reads no
+// more until the last has, so each run was running while every other was, whatever `-parallel` and `GOMAXPROCS` say.
+func runRequestsAtOnce(
+	test *testing.T,
+	fixtures []seamFixture,
+	holdVariable string,
+	executable string,
+	arguments ...string,
+) []seamResult {
 	test.Helper()
-	results := make([]seamResult, len(fixtures))
-	// Run returns once its parallel subtests have, so the runs overlap and are all over below.
-	// Not parallel: it is the group the parallel runs wait in, so it returns only once each has.
-	test.Run("at once", func(test *testing.T) {
-		for index, fixture := range fixtures {
-			test.Run(fmt.Sprint(index), func(test *testing.T) {
-				test.Parallel()
-				results[index] = runRequestIn(test, fixture, executable, arguments...)
-			})
+	holdDirectory := test.TempDir()
+	requests := make([]cohereRequest, len(fixtures))
+	holds := make([]*os.File, 0, len(fixtures))
+	for index, fixture := range fixtures {
+		path := filepath.Join(holdDirectory, fmt.Sprint(index))
+		makeHoldPipe(test, path)
+		hold, openError := os.OpenFile(path, os.O_RDWR, 0)
+		if openError != nil {
+			test.Fatal(openError)
+		}
+		holds = append(holds, hold)
+		fixture.environment = append(slices.Clone(fixture.environment), holdVariable+"="+path,
+			holdVariable+"_TEXT="+holdText)
+		requests[index] = seamRequestIn(test, fixture, executable, arguments...)
+	}
+	exitCodes := make([]int, len(requests))
+	ended := make([]chan struct{}, len(requests))
+	var running sync.WaitGroup
+	for index, request := range requests {
+		ended[index] = make(chan struct{})
+		running.Go(func() {
+			defer close(ended[index])
+			exitCodes[index] = runRequest(request)
+		})
+	}
+	// Each hold drained until the runs are over, then closed, so every run finishes, a run that never reached its
+	// hold before the test failed among them, and the reads below end.
+	release := sync.OnceFunc(func() {
+		for _, hold := range holds {
+			go func() {
+				// Ignored: the drain ends when the hold is closed below, its only error.
+				_, _ = io.Copy(io.Discard, hold)
+			}()
+		}
+		running.Wait()
+		for _, hold := range holds {
+			// Ignored: a pipe of the test's own, read to its end.
+			_ = hold.Close()
 		}
 	})
+	defer release()
+	for index, hold := range holds {
+		arrived := make(chan error, 1)
+		go func() {
+			_, readError := io.ReadFull(hold, make([]byte, 1))
+			arrived <- readError
+		}()
+		select {
+		case readError := <-arrived:
+			if readError != nil {
+				test.Fatalf("reading run %d's hold: %v", index, readError)
+			}
+		case <-ended[index]:
+			result := seamResultOf(test, requests[index], exitCodes[index])
+			test.Fatalf("run %d ended before it reached its hold (%s), so the runs were never held at once:\n%s%s",
+				index, holdVariable, result.output, result.errors)
+		}
+	}
+	release()
+	results := make([]seamResult, len(requests))
+	for index, request := range requests {
+		results[index] = seamResultOf(test, request, exitCodes[index])
+	}
 	return results
 }
 
@@ -171,7 +270,9 @@ func sharedNothing(test *testing.T, fixtures []seamFixture, results []seamResult
 
 // The seam carries a run whole (#5e6zvke): runs in this process at once, each in a directory of its own with a
 // finding of its own, its own streams and its own environment, each report their own finding and exit code and
-// nothing of another's. Run under -race, it is also the proof that they share no state a run writes. Three shapes,
+// nothing of another's. Each is held inside its run until the other has reached the same point (runRequestsAtOnce),
+// so the two are running at once. Run under -race, it is also the proof that they share no state a run writes. Three
+// shapes,
 // since each keeps different state: TypeScript with the run cache off; TypeScript with it on, recorded at once and
 // then replayed at once, which is where the tee, the delivery record, the table locks and the onces live; and a Go
 // module, whose verdict a cohere-go child started from the request's executable computes.
@@ -184,7 +285,7 @@ func TestRunsInProcessAtOnceShareNothing(test *testing.T) {
 			newTypeScriptSeamFixture(test, "export const first: number = \"first\";\n"),
 			newTypeScriptSeamFixture(test, "export const second: string = 2;\n"),
 		}
-		results := runRequestsAtOnce(test, fixtures, executable, "--no-fix", "--no-cache")
+		results := runRequestsAtOnce(test, fixtures, afterDiscoveryHold, executable, "--no-fix", "--no-cache")
 		sharedNothing(test, fixtures, results, "index.ts", 1)
 	})
 	test.Run("TypeScript, recorded then replayed", func(test *testing.T) {
@@ -193,9 +294,9 @@ func TestRunsInProcessAtOnceShareNothing(test *testing.T) {
 			newTypeScriptSeamFixture(test, "export const first: number = \"first\";\n"),
 			newTypeScriptSeamFixture(test, "export const second: string = 2;\n"),
 		}
-		recorded := runRequestsAtOnce(test, fixtures, executable, "--no-fix")
+		recorded := runRequestsAtOnce(test, fixtures, afterDiscoveryHold, executable, "--no-fix")
 		sharedNothing(test, fixtures, recorded, "index.ts", 1)
-		replayed := runRequestsAtOnce(test, fixtures, executable, "--no-fix")
+		replayed := runRequestsAtOnce(test, fixtures, afterDiscoveryHold, executable, "--no-fix")
 		sharedNothing(test, fixtures, replayed, "index.ts", 1)
 		for index, result := range replayed {
 			if !strings.Contains(result.output, "cached") {
@@ -209,7 +310,7 @@ func TestRunsInProcessAtOnceShareNothing(test *testing.T) {
 			newGoSeamFixture(test, "package main\n\nconst FIRST_COUNT = 1\n\nfunc main() { _ = FIRST_COUNT }\n"),
 			newGoSeamFixture(test, "package main\n\nconst SECOND_COUNT = 2\n\nfunc main() { _ = SECOND_COUNT }\n"),
 		}
-		results := runRequestsAtOnce(test, fixtures, executable, "--no-fix")
+		results := runRequestsAtOnce(test, fixtures, afterGoChildHold, executable, "--no-fix")
 		sharedNothing(test, fixtures, results, "main.go", 1)
 		for index, result := range results {
 			if !strings.Contains(result.output, "consistency-no-screaming-snake-case") {
@@ -297,5 +398,69 @@ func TestAVerdictsEndIsRecordedForTheNextRunToReplay(test *testing.T) {
 	if replayed.exitCode != 1 || !strings.Contains(replayed.output, "cached") {
 		test.Errorf("the second run exited %d and did not replay the first's recording:\n%s%s", replayed.exitCode,
 			replayed.output, replayed.errors)
+	}
+}
+
+// A run whose output cannot be written says so on its errors under its program's name, as its command line names it
+// first (runStreams.program), and ends 1 where it would have ended 0. The line is the only word a person gets that the
+// report never reached them, so it names the program they ran, never `.`, the name of no program at all.
+func TestAnOutputThatCannotBeWrittenIsSaidUnderTheRunsProgram(test *testing.T) {
+	test.Parallel()
+	fixture := newTypeScriptSeamFixture(test, "export const value: number = 1;\n")
+	request := seamRequestIn(test, fixture, testInvocation.executable, "--no-fix", "--no-cache")
+	request.arguments[0] = filepath.Join(test.TempDir(), "cohere")
+	unwritable, openError := os.Open(request.output.Name())
+	if openError != nil {
+		test.Fatal(openError)
+	}
+	if closeError := request.output.Close(); closeError != nil {
+		test.Fatal(closeError)
+	}
+	request.output = unwritable
+	result := seamResultOf(test, request, runRequest(request))
+	if result.exitCode != 1 {
+		test.Errorf("a run whose output could not be written exited %d, want 1:\n%s", result.exitCode, result.errors)
+	}
+	said := false
+	for line := range strings.SplitSeq(result.errors, "\n") {
+		said = said || strings.HasPrefix(line, "cohere: Writing the output failed")
+	}
+	if !said {
+		test.Errorf("no line of the run's errors starts `cohere: Writing the output failed`:\n%s", result.errors)
+	}
+}
+
+// rename resolves a relative --directory from where its run stands, as every relative path of a run does (#5e6zvke),
+// never from where the process does: two runs standing in two directories, each naming the same relative directory,
+// each plan the rename in the project below their own.
+func TestRenameResolvesARelativeDirectoryFromWhereItsRunStands(test *testing.T) {
+	test.Parallel()
+	fixtures := make([]seamFixture, 0, 2)
+	for range 2 {
+		fixtures = append(fixtures, newSeamFixture(test, map[string]string{
+			"project/tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "es2022", ` +
+				`"module": "esnext" }, "include": ["*.ts"] }` + "\n",
+			"project/index.ts": "export const counted = 1;\nexport const doubled = counted * 2;\n",
+		}))
+	}
+	for index, fixture := range fixtures {
+		result := runRequestIn(test, fixture, testInvocation.executable, renameVerbName, "--directory", "project",
+			"counted", "tallied")
+		if result.exitCode != 0 {
+			test.Errorf("run %d's rename exited %d, want 0:\n%s%s", index, result.exitCode, result.output,
+				result.errors)
+		}
+		own := filepath.ToSlash(filepath.Join(fixture.root, "project", "index.ts"))
+		if !strings.Contains(result.output, "would rename counted to tallied") ||
+			!strings.Contains(result.output, own) {
+			test.Errorf("run %d did not plan the rename in its own %s:\n%s%s", index, own, result.output,
+				result.errors)
+		}
+		for other, otherFixture := range fixtures {
+			if other != index && strings.Contains(result.output+result.errors, otherFixture.root) {
+				test.Errorf("run %d planned in run %d's directory %s:\n%s", index, other, otherFixture.root,
+					result.output)
+			}
+		}
 	}
 }
