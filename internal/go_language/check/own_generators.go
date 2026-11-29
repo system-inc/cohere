@@ -53,11 +53,10 @@ func generatorName(words string) (string, bool) {
 // cmd/cgo), says it in prose ("by hand for the parity tests"), or names a tool the root does not hold, is withheld and
 // counted, as every generated file was before, so a name that cannot be resolved fails toward withholding.
 //
-// A name with a slash is read as a path from root. A bare name is looked for as tools/<name>, or <name> itself, in the
-// generated file's directory and each above it up to root, the two places our generators sit beside what they write:
-// internal/format/doc/tools/generate_string_width writes internal/format/doc, and
-// internal/go_language/rules/vet/std_version/generate_symbols writes its parent. A directory, or a Go file in it, that
-// a symbolic link takes out of root is not ours, however its path reads.
+// A name with a slash is read as a path from root. A bare name is looked for as tools/<name> in the generated file's
+// directory and each above it up to root, where our generators sit beside what they write:
+// internal/format/doc/tools/generate_string_width writes internal/format/doc. A directory, or a Go file in it, that a
+// symbolic link takes out of root is not ours, however its path reads.
 //
 // The run calls it from one goroutine, after the rules, so its directories are read once each, unlocked.
 type ownGenerators struct {
@@ -103,7 +102,7 @@ func (own *ownGenerators) writes(file storedFile) bool {
 }
 
 // candidates are the directories name may be, as ownGenerators reads it: for a path, the one it names from root; for a
-// bare name, tools/<name> and <name> in from and each directory above it up to root, none when from is outside root. A
+// bare name, tools/<name> in from and each directory above it up to root, none when from is outside root. A
 // candidate a `..` or a symbolic link takes out of root is refused as it is read (readMainPackage).
 func (own *ownGenerators) candidates(name string, from string) []string {
 	if strings.Contains(name, "/") {
@@ -114,7 +113,7 @@ func (own *ownGenerators) candidates(name string, from string) []string {
 		if _, inside := own.relative(directory); !inside {
 			break
 		}
-		found = append(found, filepath.Join(directory, "tools", name), filepath.Join(directory, name))
+		found = append(found, filepath.Join(directory, "tools", name))
 		if directory == own.root {
 			break
 		}
