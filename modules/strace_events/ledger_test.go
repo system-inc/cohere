@@ -3,9 +3,9 @@ package strace_events_test
 // The ledger: every line of the in-repo corpus that Adamic reads otherwise than this package, with
 // both readings, the class that explains it, and what moving onto this package changes for Adamic.
 // TestEveryDifferenceFromEachConsumerIsOnItsLedger holds it to the corpus both ways: a difference
-// with no row fails, and so does a row whose line no longer differs. A reading is the call a line
-// finishes, field by field, then its arguments walked as the consumer walks them, each path as the
-// consumer keys it (differential_test.go).
+// with no row fails, and so does a row whose line no longer differs, a row no class explains, and a
+// known class with no row. A reading is the call a line finishes, field by field, then its arguments
+// walked as the consumer walks them, each path as the consumer keys it (differential_test.go).
 //
 // What the rows say, by class:
 //   - quotedArguments: Adamic reads past a quote that never closes, which strace never prints and
@@ -15,6 +15,8 @@ package strace_events_test
 //     no file has.
 //   - malformedText: a path holding bytes strace never writes bare. This package marks it Malformed;
 //     Adamic keys the bytes as read.
+//   - resumedSpace: Adamic's resumption drops one space after `resumed>`, as an older strace printed,
+//     so a second stays at the end of its arguments, where it reads the same paths.
 //   - lineForm: Adamic reads only a bare pid at the start of a line, so a `[pid N]` line, a line with
 //     no pid, a line with whitespace before it, and the resumption of a call whose first half was one
 //     are all dropped, with whatever they read.
@@ -104,6 +106,13 @@ var adamicLedger = []ledgerRow{
 		module:    `openat pid "23" result 7 opened "/w/split-bracketed.txt" errno "" arguments "AT_FDCWD</w>, \"split-bracketed.txt\", O_RDONLY" [descriptor AT_FDCWD "/w"; path "split-bracketed.txt"]`,
 		class:     lineForm,
 		direction: missedRead,
+	},
+	{
+		line:      `24 <... openat resumed>  ) = 3</w/two-spaces.txt>`,
+		oracle:    `openat pid "24" result 3 opened "/w/two-spaces.txt" errno "" arguments "AT_FDCWD</w>, \"two-spaces.txt\", O_RDONLY  " [descriptor AT_FDCWD "/w"; path "two-spaces.txt"]`,
+		module:    `openat pid "24" result 3 opened "/w/two-spaces.txt" errno "" arguments "AT_FDCWD</w>, \"two-spaces.txt\", O_RDONLY" [descriptor AT_FDCWD "/w"; path "two-spaces.txt"]`,
+		class:     resumedSpace,
+		direction: harmless,
 	},
 	{
 		line:      `30 openat(AT_FDCWD</w>, "angle<>.txt", O_RDONLY) = 3</w/angle\74\76.txt>`,
