@@ -61,7 +61,6 @@ func checkIgnoreSummary(test *testing.T, output string) summaryJson {
 
 func TestAnIgnoreKeepsTheTypeCheckOnlyWhereAnEntryNamesIt(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	broken := map[string]string{
 		"plain/Broken.ts":      "export const plainBroken: number = \"text\";\n",
 		"typed/Broken.ts":      "export const typedBroken: number = \"text\";\n",
@@ -74,7 +73,7 @@ func TestAnIgnoreKeepsTheTypeCheckOnlyWhereAnEntryNamesIt(test *testing.T) {
 		test.Run("type errors under "+strings.Join(arguments, " "), func(test *testing.T) {
 			test.Parallel()
 			root := checkIgnoreFixture(test, broken)
-			output, code := runCohere(test, binary, root, arguments...)
+			output, code := runCohereInProcess(test, root, arguments...)
 			if code == 0 {
 				test.Errorf("exit 0 over two type errors an entry keeping types matched:\n%s", output)
 			}
@@ -100,7 +99,7 @@ func TestAnIgnoreKeepsTheTypeCheckOnlyWhereAnEntryNamesIt(test *testing.T) {
 				test.Errorf("the footer does not say 1 checked and 2 types-only:\n%s", output)
 			}
 
-			output, _ = runCohere(test, binary, root, append(arguments, "--json")...)
+			output, _ = runCohereInProcess(test, root, append(arguments, "--json")...)
 			summary := checkIgnoreSummary(test, output)
 			if summary.FilesInScope != 1 || summary.Checked != 1 || summary.TypesOnly != 2 || summary.TypeErrors != 2 {
 				test.Errorf("the summary reads %d in scope, %d checked, %d types-only, %d type errors, "+
@@ -123,7 +122,7 @@ func TestAnIgnoreKeepsTheTypeCheckOnlyWhereAnEntryNamesIt(test *testing.T) {
 			"typed/Debugged.ts":      debugged("typedDebugged"),
 			"plain/kept/Debugged.ts": debugged("keptDebugged"),
 		})
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code == 0 {
 			test.Errorf("exit 0 over a debugger statement in index.ts:\n%s", output)
 		}
@@ -151,7 +150,7 @@ func TestAnIgnoreKeepsTheTypeCheckOnlyWhereAnEntryNamesIt(test *testing.T) {
 			"typed/Ugly.ts":      ugly,
 			"plain/kept/Ugly.ts": ugly,
 		})
-		if output, code := runCohere(test, binary, root, "--format-only", "--no-cache"); code != 0 {
+		if output, code := runCohereInProcess(test, root, "--format-only", "--no-cache"); code != 0 {
 			test.Fatalf("the writing format run exited %d:\n%s", code, output)
 		}
 		if got := readForTest(test, filepath.Join(root, "index.ts")); got != "export const ugly = 1;\n" {
@@ -170,7 +169,6 @@ func TestAnIgnoreKeepsTheTypeCheckOnlyWhereAnEntryNamesIt(test *testing.T) {
 // no finding.
 func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 
 	test.Run("listed, and never a dead ignore", func(test *testing.T) {
 		test.Parallel()
@@ -181,7 +179,7 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 			".gitignore":          "tsconfig.tsbuildinfo\n",
 			"index.ts":            "export const value = 1;\n",
 		})
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 0 {
 			test.Errorf("exit %d over defaults that matched nothing, want 0:\n%s", code, output)
 		}
@@ -197,7 +195,7 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 			}
 		}
 
-		output, code = runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache", "--json")
+		output, code = runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache", "--json")
 		if code != 0 {
 			test.Errorf("exit %d under --json, want 0:\n%s", code, output)
 		}
@@ -226,7 +224,7 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 				directory + "/Broken.ts":         "export const broken: number = \"text\";\n",
 				directory + "/other/Debugged.ts": "export function debugged(): number {\n  debugger;\n  return 1;\n}\n",
 			})
-			output, _ := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+			output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 			if !strings.Contains(output, filepath.Join(root, directory, "Broken.ts")+":1:14 - error TS2322") {
 				test.Errorf("the type error under %s was not reported:\n%s", directory, output)
 			}
@@ -243,7 +241,7 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 
 			// The type error out of the way, lint runs and reports the file under the default too.
 			writeTree(test, root, map[string]string{directory + "/Broken.ts": "export const broken = 1;\n"})
-			output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+			output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 			if code == 0 {
 				test.Errorf("exit 0 over a debugger statement under %s:\n%s", directory, output)
 			}

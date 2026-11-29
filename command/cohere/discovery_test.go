@@ -2,9 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -481,9 +479,11 @@ func TestSummaryLineCountsTheFormatProject(test *testing.T) {
 // and JSON, the format project's `--json` summary counts the files it accounted for: formatted fresh on the first run,
 // vouched for by the format record on the next, and after one file changes, that one fresh and the other two vouched
 // for. Its label is its own, `. (Formats)`, beside the Go project's `.`. It used to say 0 files in scope.
+//
+// In process; a Go root's run starts cohere-go and the format project as children, the built cohere.
 func TestTheFormatProjectsRecordSaysWhatItCovered(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	children := buildCohere(test)
 	root := newRepository(test, map[string]string{
 		".gitignore":         ".cache/\n",
 		"go.mod":             "module example.com/covered\n\ngo 1.27\n",
@@ -495,17 +495,10 @@ func TestTheFormatProjectsRecordSaysWhatItCovered(test *testing.T) {
 	})
 	summaries := func() map[string]summaryJson {
 		test.Helper()
-		command := exec.Command(binary, "--no-fix", "--format-only", "--json")
-		command.Dir = root
-		command.Env = append(withoutVariable(os.Environ(), goChildVariable), "COHERE_VERDICT_FD=",
-			"CGO_ENABLED=0")
-		output, runError := command.Output()
-		var exitError *exec.ExitError
-		if runError != nil && !errors.As(runError, &exitError) {
-			test.Fatalf("running cohere: %v", runError)
-		}
+		output, _, _ := runInProcessApartAs(test, inProcessRun{children: children}, root,
+			[]string{goChildVariable + "=", "CGO_ENABLED=0"}, "--no-fix", "--format-only", "--json")
 		found := map[string]summaryJson{}
-		for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 			var record summaryJson
 			if decodeError := json.Unmarshal([]byte(line), &record); decodeError != nil {
 				test.Fatalf("a line that is not JSON: %q", line)

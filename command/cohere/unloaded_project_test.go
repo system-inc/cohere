@@ -5,10 +5,7 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 )
@@ -18,9 +15,11 @@ import (
 // Structure base was missing read 170,000 findings: the root linted their files in its own program, where
 // their imports resolve to nothing, so every type-aware rule fired. The run fails naming the error with its
 // text, the unloaded project's files carry no finding of any rule, and the root's own file is still judged.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestAProjectWhoseTsconfigFailsToLoadIsJudgedByThatFailureAlone(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := newRepository(test, map[string]string{
 		"tsconfig.json": `{` + ownershipOptions + `,"include":["**/*.ts"]}`,
 		"CohereSettings.json": `{"rules":{"no-debugger":"error","@typescript-eslint/no-unsafe-call":"error",` +
@@ -30,7 +29,7 @@ func TestAProjectWhoseTsconfigFailsToLoadIsJudgedByThatFailureAlone(test *testin
 		"wire/source/server.ts": "import { start } from \"absent-package\";\n\nexport function serve(): void {\n" +
 			"  debugger;\n  start().listen.now();\n}\n",
 	})
-	output, exitCode := runWithSwiftBinary(test, binary, "", root, "--no-fix", "--no-format")
+	output, exitCode := runInProcessWithSwiftBinary(test, withChildren, "", root, "--no-fix", "--no-format")
 	if exitCode == 0 {
 		test.Fatalf("a project whose tsconfig does not load passed the run:\n%s", output)
 	}
@@ -46,25 +45,11 @@ func TestAProjectWhoseTsconfigFailsToLoadIsJudgedByThatFailureAlone(test *testin
 	}
 }
 
-// runForJson runs the binary with --json and keeps its stdout and its stderr apart, since the contract is
-// that stdout is JSON lines alone.
-func runForJson(test *testing.T, binary string, directory string, arguments ...string) (string, string, int) {
+// runForJson runs cohere in process as run names, with --json, and keeps its stdout and its stderr apart, since the
+// contract is that stdout is JSON lines alone.
+func runForJson(test *testing.T, run inProcessRun, directory string, arguments ...string) (string, string, int) {
 	test.Helper()
-	command := exec.Command(binary, append([]string{"--json"}, arguments...)...)
-	command.Dir = directory
-	command.Env = append(os.Environ(), "COHERE_VERDICT_FD=")
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	command.Stdout, command.Stderr = &stdout, &stderr
-	runError := command.Run()
-	if runError == nil {
-		return stdout.String(), stderr.String(), 0
-	}
-	exited, isExit := runError.(*exec.ExitError)
-	if !isExit {
-		test.Fatalf("running cohere: %v\n%s", runError, stderr.String())
-	}
-	return stdout.String(), stderr.String(), childExitCode(test, exited)
+	return runInProcessApartAs(test, run, directory, nil, append([]string{"--json"}, arguments...)...)
 }
 
 // jsonRecord is a --json line under the names these tests read. Every kind of line spells the four as strings
@@ -106,16 +91,18 @@ func summariesOf(test *testing.T, stdout string) map[string]jsonRecord {
 // error's words, and its stdout is JSON lines alone (#9zqayzh). Before, the error was a line of plain text
 // on stderr and no record, and inside a repository with several projects that line landed in stdout, among
 // the other projects' records: a program reading the stream saw one project fewer and nothing failing.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestAjsonRunWhoseGraphDoesNotBuildEndsOnAFailedSummary(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	broken := `{"extends":"./libraries/structure/TypeScriptConfiguration.jsonc"}`
 	const missing = "TS6053: File './libraries/structure/TypeScriptConfiguration.jsonc' not found."
 
 	test.Run("alone", func(test *testing.T) {
 		test.Parallel()
 		root := newRepository(test, map[string]string{"tsconfig.json": broken, "index.ts": "export const index = 1;\n"})
-		stdout, stderr, exitCode := runForJson(test, binary, root, "--no-fix")
+		stdout, stderr, exitCode := runForJson(test, withChildren, root, "--no-fix")
 		summaries := summariesOf(test, stdout)
 		summary, found := summaries[""]
 		if exitCode == 0 || len(summaries) != 1 || !found {
@@ -147,7 +134,7 @@ func TestAjsonRunWhoseGraphDoesNotBuildEndsOnAFailedSummary(test *testing.T) {
 			"wire/tsconfig.json":  broken,
 			"wire/source/wire.ts": "export const wire = 1;\n",
 		})
-		stdout, stderr, exitCode := runForJson(test, binary, root, "--no-fix", "--no-format")
+		stdout, stderr, exitCode := runForJson(test, withChildren, root, "--no-fix", "--no-format")
 		summaries := summariesOf(test, stdout)
 		if exitCode == 0 || len(summaries) != 2 {
 			test.Fatalf(
