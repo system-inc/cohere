@@ -230,10 +230,13 @@ func runInProcess(
 // binary when it names none; and the cohere it starts as its children, none when it names none, which it is then keyed
 // on too. A run that starts none fails loudly where it would start a child, cohere-go or a project's run, rather than
 // starting the test binary: a root with Go or several projects names a built cohere (buildCohere).
+// Its standard input is input, the nothing a null device reads when it names none, as an editor's save hands a
+// buffer on stdin.
 type inProcessRun struct {
 	provenance release.Provenance
 	executable string
 	children   string
+	input      string
 }
 
 // runInProcessAs is runInProcess as run names, its build and its children.
@@ -340,14 +343,29 @@ func runRequestForTest(
 ) int {
 	test.Helper()
 	// The run reads the first of two variables of one name, and its children the last, so each name is given once:
-	// the test's own, else the default here, else the process's.
+	// the test's own, its last where it names one twice, else the default here, else the process's.
 	given := make([]string, 0, len(environment))
+	lastGiven := map[string]string{}
 	for _, variable := range environment {
 		name, _, _ := strings.Cut(variable, "=")
-		given = append(given, name)
+		if _, isGiven := lastGiven[name]; !isGiven {
+			given = append(given, name)
+		}
+		lastGiven[name] = variable
+	}
+	once := make([]string, 0, len(given))
+	for _, name := range given {
+		once = append(once, lastGiven[name])
 	}
 	defaults := withoutVariables([]string{"HOME=" + inProcessHome(test), "XDG_CACHE_HOME="}, given...)
-	input, openError := os.Open(os.DevNull)
+	inputPath := os.DevNull
+	if run.input != "" {
+		inputPath = filepath.Join(test.TempDir(), "input")
+		if writeError := os.WriteFile(inputPath, []byte(run.input), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	input, openError := os.Open(inputPath)
 	if openError != nil {
 		test.Fatal(openError)
 	}
@@ -358,7 +376,7 @@ func runRequestForTest(
 		arguments: append([]string{"cohere"}, arguments...),
 		environment: append(
 			withoutVariables(os.Environ(), append([]string{"HOME", "XDG_CACHE_HOME"}, given...)...),
-			append(defaults, environment...)...,
+			append(defaults, once...)...,
 		),
 		workingDirectory: directory,
 		// Keyed on the test binary it runs in unless run names another, and never started as a child.
