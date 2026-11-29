@@ -3,22 +3,11 @@
 package bundled
 
 import "github.com/microsoft/TypeScript/tsc/internal/bundled"
-import "github.com/microsoft/TypeScript/tsc/internal/tspath"
-import "github.com/microsoft/TypeScript/tsc/internal/vfs"
-import _ "unsafe"
 
 const Embedded = bundled.Embedded
 
-//go:linkname IsBundled github.com/microsoft/TypeScript/tsc/internal/bundled.IsBundled
-func IsBundled(path string) bool
-
+var IsBundled = bundled.IsBundled
 var LibNames = bundled.LibNames
-
-//go:linkname LibPath github.com/microsoft/TypeScript/tsc/internal/bundled.LibPath
-func LibPath() tspath.RootedDirectoryPath
-
-//go:linkname TestingLibPath github.com/microsoft/TypeScript/tsc/internal/bundled.TestingLibPath
-func TestingLibPath() string
-
-//go:linkname WrapFS github.com/microsoft/TypeScript/tsc/internal/bundled.WrapFS
-func WrapFS(fs vfs.FS) vfs.FS
+var LibPath = bundled.LibPath
+var TestingLibPath = bundled.TestingLibPath
+var WrapFS = bundled.WrapFS

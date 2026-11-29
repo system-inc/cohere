@@ -10,10 +10,7 @@ import "github.com/microsoft/TypeScript/tsc/internal/core"
 import "github.com/microsoft/TypeScript/tsc/internal/diagnostics"
 import "github.com/microsoft/TypeScript/tsc/internal/evaluator"
 import "github.com/microsoft/TypeScript/tsc/internal/jsnum"
-import "github.com/microsoft/TypeScript/tsc/internal/nodebuilder"
-import "github.com/microsoft/TypeScript/tsc/internal/printer"
 import "github.com/microsoft/TypeScript/tsc/internal/scanner"
-import "github.com/microsoft/TypeScript/tsc/internal/tracing"
 import "sync"
 import "unsafe"
 
@@ -582,8 +579,7 @@ func Checker_undefinedType(v *checker.Checker) *checker.Type {
 	return ((*extra_Checker)(unsafe.Pointer(v))).undefinedType
 }
 
-//go:linkname CompareTypes github.com/microsoft/TypeScript/tsc/internal/checker.CompareTypes
-func CompareTypes(t1 *checker.Type, t2 *checker.Type) int
+var CompareTypes = checker.CompareTypes
 
 type CompositeSignature = checker.CompositeSignature
 type CompositeSymbolIdentity = checker.CompositeSymbolIdentity
@@ -604,11 +600,8 @@ const ContextFlagsSkipBindingPatterns = checker.ContextFlagsSkipBindingPatterns
 
 type ContextualInfo = checker.ContextualInfo
 
-//go:linkname CreateModeMismatchDetails github.com/microsoft/TypeScript/tsc/internal/checker.CreateModeMismatchDetails
-func CreateModeMismatchDetails(program checker.Program, file *ast.SourceFile) checker.DiagnosticDetails
-
-//go:linkname CreateModuleNotFoundChain github.com/microsoft/TypeScript/tsc/internal/checker.CreateModuleNotFoundChain
-func CreateModuleNotFoundChain(program checker.Program, file *ast.SourceFile, moduleReference string, mode core.ResolutionMode, packageName string) checker.DiagnosticDetails
+var CreateModeMismatchDetails = checker.CreateModeMismatchDetails
+var CreateModuleNotFoundChain = checker.CreateModuleNotFoundChain
 
 type DeclarationFileLinks = checker.DeclarationFileLinks
 type DeclarationLinks = checker.DeclarationLinks
@@ -708,25 +701,15 @@ type FlowLoopKey = checker.FlowLoopKey
 type FlowState = checker.FlowState
 type FlowType = checker.FlowType
 
-//go:linkname FormatTypeFlags github.com/microsoft/TypeScript/tsc/internal/checker.FormatTypeFlags
-func FormatTypeFlags(flags checker.TypeFlags) []string
+var FormatTypeFlags = checker.FormatTypeFlags
 
 type FunctionTypeMapper = checker.FunctionTypeMapper
 
-//go:linkname GetDeclarationModifierFlagsFromSymbol github.com/microsoft/TypeScript/tsc/internal/checker.GetDeclarationModifierFlagsFromSymbol
-func GetDeclarationModifierFlagsFromSymbol(s *ast.Symbol) ast.ModifierFlags
-
-//go:linkname GetPropertyNameFromType github.com/microsoft/TypeScript/tsc/internal/checker.GetPropertyNameFromType
-func GetPropertyNameFromType(t *checker.Type) string
-
-//go:linkname GetResolvedSignatureForSignatureHelp github.com/microsoft/TypeScript/tsc/internal/checker.GetResolvedSignatureForSignatureHelp
-func GetResolvedSignatureForSignatureHelp(node *ast.Node, argumentCount int, c *checker.Checker) (*checker.Signature, []*checker.Signature)
-
-//go:linkname GetSetAccessorValueParameter github.com/microsoft/TypeScript/tsc/internal/checker.GetSetAccessorValueParameter
-func GetSetAccessorValueParameter(accessor *ast.Node) *ast.Node
-
-//go:linkname GetSingleVariableOfVariableStatement github.com/microsoft/TypeScript/tsc/internal/checker.GetSingleVariableOfVariableStatement
-func GetSingleVariableOfVariableStatement(node *ast.Node) *ast.Node
+var GetDeclarationModifierFlagsFromSymbol = checker.GetDeclarationModifierFlagsFromSymbol
+var GetPropertyNameFromType = checker.GetPropertyNameFromType
+var GetResolvedSignatureForSignatureHelp = checker.GetResolvedSignatureForSignatureHelp
+var GetSetAccessorValueParameter = checker.GetSetAccessorValueParameter
+var GetSingleVariableOfVariableStatement = checker.GetSingleVariableOfVariableStatement
 
 type Host = checker.Host
 type IndexFlags = checker.IndexFlags
@@ -823,32 +806,15 @@ const IntrinsicTypeKindUncapitalize = checker.IntrinsicTypeKindUncapitalize
 const IntrinsicTypeKindUnknown = checker.IntrinsicTypeKindUnknown
 const IntrinsicTypeKindUppercase = checker.IntrinsicTypeKindUppercase
 
-//go:linkname IsDistributedTypeParameter github.com/microsoft/TypeScript/tsc/internal/checker.IsDistributedTypeParameter
-func IsDistributedTypeParameter(t *checker.Type) bool
-
-//go:linkname IsExternalModuleSymbol github.com/microsoft/TypeScript/tsc/internal/checker.IsExternalModuleSymbol
-func IsExternalModuleSymbol(moduleSymbol *ast.Symbol) bool
-
-//go:linkname IsInTypeQuery github.com/microsoft/TypeScript/tsc/internal/checker.IsInTypeQuery
-func IsInTypeQuery(node *ast.Node) bool
-
-//go:linkname IsKnownSymbol github.com/microsoft/TypeScript/tsc/internal/checker.IsKnownSymbol
-func IsKnownSymbol(symbol *ast.Symbol) bool
-
-//go:linkname IsPrivateIdentifierSymbol github.com/microsoft/TypeScript/tsc/internal/checker.IsPrivateIdentifierSymbol
-func IsPrivateIdentifierSymbol(symbol *ast.Symbol) bool
-
-//go:linkname IsTupleType github.com/microsoft/TypeScript/tsc/internal/checker.IsTupleType
-func IsTupleType(t *checker.Type) bool
-
-//go:linkname IsTupleTypeTarget github.com/microsoft/TypeScript/tsc/internal/checker.IsTupleTypeTarget
-func IsTupleTypeTarget(t *checker.Type) bool
-
-//go:linkname IsTypeAny github.com/microsoft/TypeScript/tsc/internal/checker.IsTypeAny
-func IsTypeAny(t *checker.Type) bool
-
-//go:linkname IsTypeUsableAsPropertyName github.com/microsoft/TypeScript/tsc/internal/checker.IsTypeUsableAsPropertyName
-func IsTypeUsableAsPropertyName(t *checker.Type) bool
+var IsDistributedTypeParameter = checker.IsDistributedTypeParameter
+var IsExternalModuleSymbol = checker.IsExternalModuleSymbol
+var IsInTypeQuery = checker.IsInTypeQuery
+var IsKnownSymbol = checker.IsKnownSymbol
+var IsPrivateIdentifierSymbol = checker.IsPrivateIdentifierSymbol
+var IsTupleType = checker.IsTupleType
+var IsTupleTypeTarget = checker.IsTupleTypeTarget
+var IsTypeAny = checker.IsTypeAny
+var IsTypeUsableAsPropertyName = checker.IsTypeUsableAsPropertyName
 
 type IterationTypeKind = checker.IterationTypeKind
 
@@ -944,26 +910,13 @@ const MinArgumentCountFlagsVoidIsNonOptional = checker.MinArgumentCountFlagsVoid
 type ModuleSymbolLinks = checker.ModuleSymbolLinks
 type NarrowedTypeKey = checker.NarrowedTypeKey
 
-//go:linkname NewChecker github.com/microsoft/TypeScript/tsc/internal/checker.NewChecker
-func NewChecker(program checker.Program, tracer *checker.Tracer) (*checker.Checker, *sync.Mutex)
-
-//go:linkname NewDiagnosticChainForNode github.com/microsoft/TypeScript/tsc/internal/checker.NewDiagnosticChainForNode
-func NewDiagnosticChainForNode(chain *ast.Diagnostic, node *ast.Node, message *diagnostics.Message, args ...any) *ast.Diagnostic
-
-//go:linkname NewDiagnosticForNode github.com/microsoft/TypeScript/tsc/internal/checker.NewDiagnosticForNode
-func NewDiagnosticForNode(node *ast.Node, message *diagnostics.Message, args ...any) *ast.Diagnostic
-
-//go:linkname NewNodeBuilder github.com/microsoft/TypeScript/tsc/internal/checker.NewNodeBuilder
-func NewNodeBuilder(ch *checker.Checker, e *printer.EmitContext) *checker.NodeBuilder
-
-//go:linkname NewNodeBuilderEx github.com/microsoft/TypeScript/tsc/internal/checker.NewNodeBuilderEx
-func NewNodeBuilderEx(ch *checker.Checker, e *printer.EmitContext, idToSymbol map[*ast.IdentifierNode]*ast.Symbol) *checker.NodeBuilder
-
-//go:linkname NewSymbolTrackerImpl github.com/microsoft/TypeScript/tsc/internal/checker.NewSymbolTrackerImpl
-func NewSymbolTrackerImpl(context *checker.NodeBuilderContext, tracker nodebuilder.SymbolTracker) *checker.SymbolTrackerImpl
-
-//go:linkname NewTracer github.com/microsoft/TypeScript/tsc/internal/checker.NewTracer
-func NewTracer(tr *tracing.Tracing, checkerIndex int) *checker.Tracer
+var NewChecker = checker.NewChecker
+var NewDiagnosticChainForNode = checker.NewDiagnosticChainForNode
+var NewDiagnosticForNode = checker.NewDiagnosticForNode
+var NewNodeBuilder = checker.NewNodeBuilder
+var NewNodeBuilderEx = checker.NewNodeBuilderEx
+var NewSymbolTrackerImpl = checker.NewSymbolTrackerImpl
+var NewTracer = checker.NewTracer
 
 type NodeBuilder = checker.NodeBuilder
 type NodeBuilderContext = checker.NodeBuilderContext
@@ -1163,8 +1116,7 @@ type SignatureLinks = checker.SignatureLinks
 type SignatureToSignatureDeclarationOptions = checker.SignatureToSignatureDeclarationOptions
 type SimpleTypeMapper = checker.SimpleTypeMapper
 
-//go:linkname SkipAlias github.com/microsoft/TypeScript/tsc/internal/checker.SkipAlias
-func SkipAlias(symbol *ast.Symbol, checker *checker.Checker) *ast.Symbol
+var SkipAlias = checker.SkipAlias
 
 type SourceFileLinks = checker.SourceFileLinks
 type SpreadLinks = checker.SpreadLinks
@@ -1199,8 +1151,7 @@ const TernaryUnknown = checker.TernaryUnknown
 type Tracer = checker.Tracer
 type TrackedSymbolArgs = checker.TrackedSymbolArgs
 
-//go:linkname TryGetModuleSpecifierFromDeclaration github.com/microsoft/TypeScript/tsc/internal/checker.TryGetModuleSpecifierFromDeclaration
-func TryGetModuleSpecifierFromDeclaration(node *ast.Node) *ast.Node
+var TryGetModuleSpecifierFromDeclaration = checker.TryGetModuleSpecifierFromDeclaration
 
 type TupleElementInfo = checker.TupleElementInfo
 type TupleNormalizer = checker.TupleNormalizer
@@ -1486,8 +1437,7 @@ const UnusedKindParameter = checker.UnusedKindParameter
 
 type ValueSymbolLinks = checker.ValueSymbolLinks
 
-//go:linkname ValueToString github.com/microsoft/TypeScript/tsc/internal/checker.ValueToString
-func ValueToString(value any) string
+var ValueToString = checker.ValueToString
 
 type VarianceFlags = checker.VarianceFlags
 

@@ -2,12 +2,7 @@
 
 package osvfs
 
-import "github.com/microsoft/TypeScript/tsc/internal/vfs"
-import _ "github.com/microsoft/TypeScript/tsc/internal/vfs/osvfs"
-import _ "unsafe"
+import "github.com/microsoft/TypeScript/tsc/internal/vfs/osvfs"
 
-//go:linkname FS github.com/microsoft/TypeScript/tsc/internal/vfs/osvfs.FS
-func FS() vfs.FS
-
-//go:linkname GetGlobalTypingsCacheLocation github.com/microsoft/TypeScript/tsc/internal/vfs/osvfs.GetGlobalTypingsCacheLocation
-func GetGlobalTypingsCacheLocation() string
+var FS = osvfs.FS
+var GetGlobalTypingsCacheLocation = osvfs.GetGlobalTypingsCacheLocation

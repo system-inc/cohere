@@ -62,8 +62,9 @@ func creatingGetterCalls(test *testing.T, overlay map[string][]byte) []string {
 				if !ok {
 					return true
 				}
-				function, ok := loadedPackage.TypesInfo.Uses[selector.Sel].(*types.Func)
-				if !ok || function.Pkg() == nil || !strings.Contains(function.Pkg().Path(), "TypeScript/tsc") {
+				function := loadedPackage.TypesInfo.Uses[selector.Sel]
+				if _, isFunction := calledFunction(function); !isFunction || function.Pkg() == nil ||
+					!strings.Contains(function.Pkg().Path(), "TypeScript/tsc") {
 					return true
 				}
 				if creatingGetters[function.Name()] {
@@ -84,6 +85,26 @@ func creatingGetterCalls(test *testing.T, overlay map[string][]byte) []string {
 	}
 	sort.Strings(calls)
 	return calls
+}
+
+// calledFunction is the signature of what object names when it is a function a call reaches by name: a declared
+// function or method, or a package-level variable bound to one, which is how the TypeScript shim re-exports
+// upstream's exported functions (`var GetLocals = ast.GetLocals`). The variable carries the function's name and
+// package, so a scan that judges a callee by those reads the two alike, and one that took only a declared
+// function went blind to every shim call.
+func calledFunction(object types.Object) (*types.Signature, bool) {
+	switch typed := object.(type) {
+	case *types.Func:
+		signature, isSignature := typed.Type().(*types.Signature)
+		return signature, isSignature
+	case *types.Var:
+		if typed.Pkg() == nil || typed.Pkg().Scope().Lookup(typed.Name()) != typed {
+			return nil, false
+		}
+		signature, isSignature := typed.Type().Underlying().(*types.Signature)
+		return signature, isSignature
+	}
+	return nil, false
 }
 
 // The scan sees a creating getter where one is called: planted into no-shadow, it is named.
