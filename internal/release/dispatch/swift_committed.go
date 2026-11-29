@@ -33,7 +33,8 @@ import (
 //     warm: a cold build took 225s, a move three Swift files away rebuilt in 20s, an unchanged tree in 2s.
 //
 // The worktree belongs to this cache and nobody edits it. If it is ever found dirty the build is refused
-// rather than forced, because forcing would discard something without knowing what it was.
+// rather than forced, because forcing would discard something without knowing what it was. If it is found not to be
+// a worktree of this repository at all, there is nothing in it git could show, and it is made again (checkOutWorktree).
 
 // swiftPackageInputs are what decide cohere-swift, as `commit:path` objects: the same three the
 // working-tree hash reads, so a commit that changes only tests reuses the binary. They are also the
@@ -208,25 +209,65 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 	return objects, nil
 }
 
-// checkOutWorktree puts the worktree at commit, creating it the first time.
+// checkOutWorktree puts the worktree at commit, creating it the first time, and again whenever what stands at its path
+// is not a working worktree of this repository.
+//
+// A worktree whose link to this repository broke is a cache entry that no longer proves itself, so it is thrown away
+// and made again, as deleting `.cache/cohere` would. On 2026-11-25 a cleanup pruned `.git/worktrees/swift-source1`
+// while `.cache/cohere/swift-source` still named it, and every run in cohere refused until a person removed the
+// directory, which no agent can (#n0t211t). The recovery says so on one line, because the build after it is a cold one.
 func checkOutWorktree(paths Paths, worktree string, commit string) error {
-	if _, statError := os.Stat(worktree); errors.Is(statError, os.ErrNotExist) {
-		if _, gitOutputError := askGit(
-			paths,
-			paths.ModuleDirectory,
-			"worktree",
-			"add",
-			"--detach",
-			worktree,
-			commit,
-		); gitOutputError != nil {
-			return fmt.Errorf("creating cohere-swift's worktree at %s: %w", worktree, gitOutputError)
+	if _, statError := os.Lstat(worktree); statError == nil {
+		problem, worktreeProblemError := worktreeProblem(paths, worktree)
+		if worktreeProblemError != nil {
+			return worktreeProblemError
 		}
-		return requireWorktreeAt(paths, worktree, commit)
+		if problem == "" {
+			return moveWorktree(paths, worktree, commit)
+		}
+		if removeError := removeSwiftSourceWorktree(paths, worktree); removeError != nil {
+			return fmt.Errorf(
+				"%s is not a working worktree of this repository (%s), so cohere-swift was not built: %w",
+				worktree,
+				problem,
+				removeError,
+			)
+		}
+		// A failure's line, the one kind that prints on every run: the cache was wrong, and the cold build that follows
+		// should not look unexplained.
+		Report.Fail(
+			"cohere: removed %s, which was not a working worktree of this repository (%s); making it again",
+			worktree,
+			strings.ReplaceAll(problem, "\n", " "),
+		)
+	} else if !errors.Is(statError, os.ErrNotExist) {
+		return fmt.Errorf("reading cohere-swift's worktree at %s: %w", worktree, statError)
 	}
 
-	// The worktree exists, so it must be ours and clean before it moves. A plain checkout refuses to
-	// overwrite local changes on its own; this says why before git does, and names the path.
+	// Pruned first, so a worktree whose directory is gone but which git still lists, as deleting `.cache/cohere` leaves
+	// one, is cleared: git refuses to add at a path it lists as "a missing but already registered worktree" (git 2.54.0
+	// on this Mac, 2026-11-25). Prune clears only entries whose directory is gone.
+	if _, gitOutputError := askGit(paths, paths.ModuleDirectory, "worktree", "prune"); gitOutputError != nil {
+		return fmt.Errorf("pruning this repository's worktrees before creating cohere-swift's: %w", gitOutputError)
+	}
+	if _, gitOutputError := askGit(
+		paths,
+		paths.ModuleDirectory,
+		"worktree",
+		"add",
+		"--detach",
+		worktree,
+		commit,
+	); gitOutputError != nil {
+		return fmt.Errorf("creating cohere-swift's worktree at %s: %w", worktree, gitOutputError)
+	}
+	return requireWorktreeAt(paths, worktree, commit)
+}
+
+// moveWorktree moves a worktree this repository owns to commit.
+func moveWorktree(paths Paths, worktree string, commit string) error {
+	// The worktree is ours, so it must be clean before it moves. A plain checkout refuses to overwrite local changes
+	// on its own; this says why before git does, and names the path.
 	if requireCleanWorktreeError := requireCleanWorktree(paths, worktree); requireCleanWorktreeError != nil {
 		return requireCleanWorktreeError
 	}
@@ -234,6 +275,97 @@ func checkOutWorktree(paths Paths, worktree string, commit string) error {
 		return fmt.Errorf("moving cohere-swift's worktree to %s: %w", release.ShortCommit(commit), gitOutputError)
 	}
 	return requireWorktreeAt(paths, worktree, commit)
+}
+
+// worktreeProblem says why worktree is not a working worktree of this repository, and says nothing when it is one.
+//
+// It is one when git, asked in it, names it as its own top level and this repository's git directory as its common
+// one. Each other answer git gave on 2026-11-25 (git 2.54.0, this Mac) is a problem: a worktree whose entry was pruned
+// fails with "fatal: not a git repository: (null)", a directory with no `.git` of its own answers with the enclosing
+// checkout's top level, since the cache sits inside it, and another repository's worktree answers with that
+// repository's git directory.
+//
+// The repository is asked first, and a git that cannot answer it leaves the worktree as it is: a failure that is not
+// the worktree's own never costs it.
+func worktreeProblem(paths Paths, worktree string) (string, error) {
+	repository, gitOutputError := askGit(
+		paths,
+		paths.ModuleDirectory,
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-common-dir",
+	)
+	if gitOutputError != nil {
+		return "", fmt.Errorf(
+			"reading this repository's git directory, so cohere-swift's worktree %s was left as it is: %w",
+			worktree,
+			gitOutputError,
+		)
+	}
+	answer, gitOutputError := askGit(
+		paths,
+		worktree,
+		"rev-parse",
+		"--path-format=absolute",
+		"--show-toplevel",
+		"--git-common-dir",
+	)
+	if gitOutputError != nil {
+		return gitOutputError.Error(), nil
+	}
+	lines := strings.Split(strings.TrimSpace(answer), "\n")
+	if len(lines) != 2 {
+		return fmt.Sprintf("git named %q as its top level and git directory", answer), nil
+	}
+	if resolvedPath(lines[0]) != resolvedPath(worktree) {
+		return fmt.Sprintf("git finds the checkout at %s there, not a worktree of its own", lines[0]), nil
+	}
+	if resolvedPath(lines[1]) != resolvedPath(strings.TrimSpace(repository)) {
+		return fmt.Sprintf(
+			"its git directory is %s, not this repository's %s",
+			lines[1],
+			strings.TrimSpace(repository),
+		), nil
+	}
+	return "", nil
+}
+
+// resolvedPath is path with its links resolved, or as written when it cannot be resolved, so two names for one
+// directory compare equal (macOS's /tmp and /var are links to /private, and git answers with the resolved name).
+func resolvedPath(path string) string {
+	if resolved, resolveError := filepath.EvalSymlinks(path); resolveError == nil {
+		return resolved
+	}
+	return filepath.Clean(path)
+}
+
+// removeSwiftSourceWorktree removes worktree, which is not a working worktree of this repository, and refuses any path
+// that, its links resolved, is not exactly `.cache/cohere/swift-source` inside this repository.
+//
+// A recursive delete in production code, so it holds to the one path it exists for. A link at that path, or one in
+// the cache's own path, that leads anywhere else resolves to somewhere else and is refused, naming both. What is
+// removed is the resolved path that was checked, and os.RemoveAll removes a link inside it without following it, so
+// nothing outside the cache is touched.
+func removeSwiftSourceWorktree(paths Paths, worktree string) error {
+	module, resolveModuleError := filepath.EvalSymlinks(paths.ModuleDirectory)
+	if resolveModuleError != nil {
+		return fmt.Errorf("refusing to remove %s: this repository's own path could not be resolved: %w",
+			worktree, resolveModuleError)
+	}
+	owned := filepath.Join(module, ".cache", "cohere", "swift-source")
+	resolved, resolveError := filepath.EvalSymlinks(worktree)
+	if resolveError != nil {
+		return fmt.Errorf("refusing to remove %s: it could not be resolved, so it is not shown to be %s: %w",
+			worktree, owned, resolveError)
+	}
+	if resolved != owned {
+		return fmt.Errorf("refusing to remove %s: it resolves to %s, and only %s is ever removed",
+			worktree, resolved, owned)
+	}
+	if removeError := os.RemoveAll(resolved); removeError != nil {
+		return fmt.Errorf("removing %s: %w", resolved, removeError)
+	}
+	return nil
 }
 
 // requireCleanWorktree refuses a worktree with anything uncommitted in it, untracked files included.

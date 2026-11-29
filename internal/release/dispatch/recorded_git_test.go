@@ -36,6 +36,10 @@ type gitReplay struct {
 
 	// Answers are what git printed, by key: the directory's placeholder and every argument, one space apart.
 	Answers map[string][]byte `json:"answers"`
+
+	// Failures are what git printed to standard error, by the same keys, for each question git failed: it printed
+	// nothing to standard output and exited 128.
+	Failures map[string]string `json:"failures"`
 }
 
 // newGitReplay is a replay with no answers yet, for git asked in directories, each named by its placeholder.
@@ -50,22 +54,38 @@ func newGitReplay(test *testing.T, directories map[string]string) *gitReplay {
 			named[resolved] = placeholder
 		}
 	}
-	return &gitReplay{test: test, Directories: named, Answers: map[string][]byte{}}
+	return &gitReplay{test: test, Directories: named, Answers: map[string][]byte{}, Failures: map[string]string{}}
 }
 
-// answer records what git printed when asked arguments in the directory placeholder names.
+// answer records what git printed when asked arguments in the directory placeholder names, from now on in place of any
+// failure recorded for the same question.
 func (replay *gitReplay) answer(placeholder string, output []byte, arguments ...string) {
 	replay.lock.Lock()
 	defer replay.lock.Unlock()
-	replay.Answers[strings.Join(append([]string{placeholder}, arguments...), " ")] = output
+	key := strings.Join(append([]string{placeholder}, arguments...), " ")
+	delete(replay.Failures, key)
+	replay.Answers[key] = output
 }
 
-// run is git asked arguments in directory, as Paths runs it: the recorded answer written to standardOutput, or an
-// error, and a failed test, naming the argument list nothing recorded.
+// fail records that git failed when asked arguments in the directory placeholder names, printing standardError, from
+// now on in place of any answer recorded for the same question.
+func (replay *gitReplay) fail(placeholder string, standardError string, arguments ...string) {
+	replay.lock.Lock()
+	defer replay.lock.Unlock()
+	key := strings.Join(append([]string{placeholder}, arguments...), " ")
+	delete(replay.Answers, key)
+	replay.Failures[key] = standardError
+}
+
+// run is git asked arguments in directory, as Paths runs it: the recorded answer written to standardOutput, a recorded
+// failure in the shape runGit gives it, or an error, and a failed test, naming the argument list nothing recorded.
 func (replay *gitReplay) run(directory string, standardOutput io.Writer, arguments ...string) error {
 	replay.lock.Lock()
-	output, refusal := replayGit(replay.Directories, replay.Answers, directory, arguments)
+	output, refusal := replayGit(replay.Directories, replay.Answers, replay.Failures, directory, arguments)
 	replay.lock.Unlock()
+	if failure, failed := errors.AsType[recordedFailure](refusal); failed {
+		return fmt.Errorf("git %s: exit status 128: %s", strings.Join(arguments, " "), failure.standardError)
+	}
 	if refusal != nil {
 		replay.test.Error(refusal)
 		return refusal
@@ -88,16 +108,22 @@ func (replay *gitReplay) writeFile() string {
 	return gitReplayVariable + "=" + path
 }
 
-// replayGit is the recorded answer to git asked arguments in directory.
-func replayGit(directories map[string]string, answers map[string][]byte, directory string, arguments []string) (
-	[]byte,
-	error,
-) {
+// replayGit is the recorded answer to git asked arguments in directory, or the recordedFailure git gave.
+func replayGit(
+	directories map[string]string,
+	answers map[string][]byte,
+	failures map[string]string,
+	directory string,
+	arguments []string,
+) ([]byte, error) {
 	placeholder, named := directories[directory]
 	if !named {
 		return nil, fmt.Errorf("git was asked %q in %s, a directory no recording names", arguments, directory)
 	}
 	key := strings.Join(append([]string{placeholder}, arguments...), " ")
+	if standardError, failed := failures[key]; failed {
+		return nil, recordedFailure{standardError: standardError}
+	}
 	output, recorded := answers[key]
 	if !recorded {
 		return nil, fmt.Errorf("git was asked `%s`, which no recording answers", key)
@@ -153,5 +179,5 @@ func playRecordedGit(arguments []string) ([]byte, error) {
 	if unmarshalError := json.Unmarshal(contents, &replay); unmarshalError != nil {
 		return nil, unmarshalError
 	}
-	return replayGit(replay.Directories, replay.Answers, arguments[1], arguments[2:])
+	return replayGit(replay.Directories, replay.Answers, replay.Failures, arguments[1], arguments[2:])
 }
