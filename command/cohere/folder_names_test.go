@@ -393,8 +393,11 @@ func TestAFolderCheckWhoseSettingsDoNotLoadFailsTheRun(test *testing.T) {
 			"\": \"error\",\n        \"nexus/no-such-rule\": \"error\"\n    }\n}\n",
 	})
 	output, exit := runCohereInProcess(test, root, "--no-fix")
-	if exit == 0 || !strings.Contains(output, "for the folder check") ||
-		!strings.Contains(output, filepath.Join(root, "CohereSettings.json")) {
+	// The failure's own words, the settings file and the rule that kept it from loading, so a nonzero exit from
+	// anything else reads red.
+	settings := filepath.Join(root, "CohereSettings.json")
+	if exit == 0 || !strings.Contains(output, settings+" for the folder check") ||
+		!strings.Contains(output, "nexus/no-such-rule") {
 		test.Errorf("the run exited %d, want nonzero naming the settings the folder check could not read:\n%s",
 			exit, output)
 	}
