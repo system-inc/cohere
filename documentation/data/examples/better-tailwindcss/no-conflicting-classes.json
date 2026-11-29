@@ -8,13 +8,13 @@
                 "line": 1,
                 "column": 20,
                 "endLine": 1,
-                "endColumn": 29,
+                "endColumn": 24,
                 "messageId": "conflictingClasses",
                 "message": "The class \"px-4\" and \"px-8\" set the same CSS property (padding-inline), so only one of them takes effect and which one depends on the order Tailwind emitted them in rather than the order they are written here. Keep the one that was meant and remove the rest."
             },
             {
                 "line": 1,
-                "column": 20,
+                "column": 25,
                 "endLine": 1,
                 "endColumn": 29,
                 "messageId": "conflictingClasses",
