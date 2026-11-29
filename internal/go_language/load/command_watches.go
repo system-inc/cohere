@@ -44,6 +44,16 @@ func WatchBuildContexts(workspace string) (contexts *atomic.Int64, stop func()) 
 	return listerCommandWatches[buildContext].watch(workspace)
 }
 
+// packageListingWatches count the go lists of packages runList starts (WatchPackageListings).
+var packageListingWatches = commandWatches{byWorkspace: map[string]*atomic.Int64{}}
+
+// WatchPackageListings counts every `go list -e -deps` runList starts in workspace, absolute, early or late, until stop
+// is called, for a test holding a warm run over a vendored workspace to starting none at all (ListEarly, #6tj6hxk).
+// Only a test calls it, as WatchBuildLists.
+func WatchPackageListings(workspace string) (listings *atomic.Int64, stop func()) {
+	return packageListingWatches.watch(workspace)
+}
+
 // watch counts each run in workspace, absolute, until stop is called.
 func (watches *commandWatches) watch(workspace string) (runs *atomic.Int64, stop func()) {
 	runs = &atomic.Int64{}

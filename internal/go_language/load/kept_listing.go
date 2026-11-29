@@ -28,8 +28,14 @@ const listingFormatVersion = "go-language-listing-2"
 // ListingStore is where the load keeps go list's answer between runs, by a sha256 key: the findings cache's store for
 // a listing, and the system cache's for a build context (KeepContext).
 type ListingStore interface {
-	Kept(key [sha256.Size]byte) ([]byte, bool)
+	ListingReader
 	Keep(key [sha256.Size]byte, listing []byte) error
+}
+
+// ListingReader is a ListingStore read and never written, as the run's early batch reads the project's store to start
+// no go list whose answer a load would read kept (ListEarly): the load reads and keeps through its session.
+type ListingReader interface {
+	Kept(key [sha256.Size]byte) ([]byte, bool)
 }
 
 // keptListing is go list's answer as the store keeps it, with what it was read from: the directories it walked for

@@ -23,6 +23,12 @@ type buildStarts struct {
 	// contexts is where each build context is kept across runs, the system cache's store, nil for none.
 	contexts load.ListingStore
 
+	// listsEarly has each build whose lister state failed list by go list once that state is fetched, reading listings,
+	// the project's store, nil for none (load.GoEnvironment.ListEarly, #6tj6hxk): set by the early start's batch in a
+	// run that writes nothing before its first load, and never by startChildrenNow, which runs only under `--timing`.
+	listsEarly bool
+	listings   load.ListingReader
+
 	// collector is the run's timing collector, under `--timing` alone, where nothing is predicted or kept, and
 	// oneAtATime, there, has each build start under it, one at a time, so each step's children's CPU is of its own
 	// commands; both nil in any other run.
@@ -44,7 +50,11 @@ type buildStarts struct {
 // not take them between the decision and the read. Such a build is awaited only until its go env has started; any other
 // until its goroutine ends. Once go env answers, its own checks decide (load.GoEnvironment.ShareModulesOf,
 // load.GoEnvironment.KeepContext): a prediction the answer contradicts runs the build's own command then, which, after
-// the first load began, the run's account names as late (load.Children).
+// the first load began, the run's account names as late (load.Children). In a run that lists early (listsEarly), a
+// build is predicted to fork nothing after only when the host's build list did not fail: one that did is a vendored
+// workspace's, whose builds each list by go list after their lister state (load.GoEnvironment.ListEarly, #6tj6hxk),
+// so such a build is waited out whole, its listing before the first load. A build whose own state fails while the
+// host's answered contradicts the prediction, and lists then.
 func (starts *buildStarts) start(extra project.Build) *buildGoEnvironment {
 	build := &buildGoEnvironment{}
 	build.ended.Add(1)
@@ -61,7 +71,8 @@ func (starts *buildStarts) start(extra project.Build) *buildGoEnvironment {
 		environment := extraBuildEnvironment(starts.workspace, extra)
 		predicted := load.PredictContext(starts.contexts, starts.host, environment, timed)
 		build.forksNothingAfter = predicted.Kept() &&
-			load.ModulesPredictedShared(starts.host, starts.workspace.Root, environment, timed)
+			load.ModulesPredictedShared(starts.host, starts.workspace.Root, environment, timed) &&
+			!(starts.listsEarly && starts.host.BuildListFailed())
 		var goEnvironmentStarted func()
 		if build.forksNothingAfter {
 			goEnvironmentStarted = awaited
@@ -73,6 +84,9 @@ func (starts *buildStarts) start(extra project.Build) *buildGoEnvironment {
 			goEnvironment.ShareModulesOf(starts.host, timed)
 			goEnvironment.KeepContext(predicted)
 			goEnvironment.FetchListerState(starts.collector)
+			if starts.listsEarly {
+				goEnvironment.ListEarly(starts.workspace.Patterns(), starts.listings)
+			}
 		}
 		build.goEnvironment = goEnvironment
 	})

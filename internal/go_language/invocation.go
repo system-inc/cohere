@@ -161,6 +161,15 @@ func (request invocation) checkStdin() error {
 	return nil
 }
 
+// writesNothingBeforeLoad is whether the run writes no file before its first load: only under `--no-fix`, and never in
+// the editor's save, which formats its buffer into the bytes the load reads. gofmt then only checks, and nothing wraps
+// or renames, so the disk every load lists and the bytes it reads are those the run found. Such a run's first load runs
+// beside gofmt's check (pipeline.loadsBesideFix), and its go list may run in the early batch (load.GoEnvironment's
+// ListEarly, #6tj6hxk), since go list reads the disk.
+func (request invocation) writesNothingBeforeLoad() bool {
+	return request.switches["no-fix"] && request.stdinPath == ""
+}
+
 // checksEveryBuild reports whether the run checks, beside the host's build, every other build the census needs
 // (otherBuilds): always, unless `--host-build-only` narrows it to the host's alone (#qqyq61s).
 func (request invocation) checksEveryBuild() bool {

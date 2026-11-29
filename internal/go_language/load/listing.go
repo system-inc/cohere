@@ -108,8 +108,12 @@ func list(
 		listed.inProcess = true
 		return listed, nil
 	}
-	listed, listError := listWithGoList(goEnvironment.guard, goEnvironment.workspace, goEnvironment.fullEnvironment,
-		patterns, collector)
+	// What the early batch's go list of the same patterns under the same answer printed, when it ran one, is what each
+	// go list this runs would print, started before the heap grew (ListEarly), and decoded here as this decodes its
+	// own.
+	goList := goEnvironment.early.answering(goListPrinter(goEnvironment.guard, goEnvironment.workspace,
+		goEnvironment.fullEnvironment, collector))
+	listed, listError := listPrinted(goEnvironment.workspace, patterns, goList)
 	if listError != nil {
 		return nil, listError
 	}
@@ -118,8 +122,7 @@ func list(
 }
 
 // listWithGoList is list by `go list -deps -json -e` alone, the one go command a runner of prebuilt tests answers,
-// beside guard's copy of the go.work. go list -deps follows no test's imports, and -test is refused there, so what
-// only the tests import is listed a second time by name, and added after.
+// beside guard's copy of the go.work (listPrinted).
 func listWithGoList(
 	guard *workspaceSumGuard,
 	workspace string,
@@ -127,7 +130,34 @@ func listWithGoList(
 	patterns []string,
 	collector *timing.Collector,
 ) (*listing, error) {
-	listed, listError := runList(guard, workspace, environment, patterns, collector)
+	return listPrinted(workspace, patterns, goListPrinter(guard, workspace, environment, collector))
+}
+
+// printList is one go list of patterns, what it printed or how it failed, as runList gives them.
+type printList func(patterns []string) ([]byte, error)
+
+// goListPrinter is runList beside guard's copy of the go.work in workspace under environment, adding go list's CPU to
+// collector.
+func goListPrinter(
+	guard *workspaceSumGuard,
+	workspace string,
+	environment []string,
+	collector *timing.Collector,
+) printList {
+	return func(patterns []string) ([]byte, error) {
+		return runList(guard, workspace, environment, patterns, collector)
+	}
+}
+
+// listPrinted is the listing of patterns in workspace from what goList printed of them: go list -deps follows no
+// test's imports, and -test is refused where only go list runs, so what only the tests import is printed a second time
+// by name, and added after. Each listing decodes its own packages from the printed bytes, so no two share one.
+func listPrinted(workspace string, patterns []string, goList printList) (*listing, error) {
+	output, printError := goList(patterns)
+	if printError != nil {
+		return nil, printError
+	}
+	listed, listError := decodeList(workspace, patterns, output)
 	if listError != nil {
 		return nil, listError
 	}
@@ -154,7 +184,11 @@ func listWithGoList(
 		return result, nil
 	}
 	slices.Sort(testImports)
-	extra, extraError := runList(guard, workspace, environment, testImports, collector)
+	extraOutput, extraPrintError := goList(testImports)
+	if extraPrintError != nil {
+		return nil, extraPrintError
+	}
+	extra, extraError := decodeList(workspace, testImports, extraOutput)
 	if extraError != nil {
 		return nil, extraError
 	}
@@ -184,15 +218,16 @@ func (listing *listing) add(listed []*listedPackage) {
 	}
 }
 
-// runList runs go list once beside guard's copy of the go.work and reads what it printed, dependencies first, adding go
-// list's CPU to collector.
+// runList runs go list once beside guard's copy of the go.work and returns what it printed, adding go list's CPU to
+// collector (decodeList reads it).
 func runList(
 	guard *workspaceSumGuard,
 	workspace string,
 	environment []string,
 	patterns []string,
 	collector *timing.Collector,
-) ([]*listedPackage, error) {
+) ([]byte, error) {
+	packageListingWatches.counted(workspace)
 	// No "--" before the patterns: a runner's stand-in go refuses any flag it does not know, that one too.
 	arguments := append([]string{"list", "-e", "-deps", "-json=" + listedFields}, patterns...)
 	command := exec.Command("go", arguments...)
@@ -208,6 +243,11 @@ func runList(
 		return nil, fmt.Errorf("listing %s with go list in %s: %w: %s", strings.Join(patterns, " "), workspace,
 			runError, strings.TrimSpace(string(standardError)))
 	}
+	return output, nil
+}
+
+// decodeList reads what go list printed of patterns in workspace, dependencies first, each package decoded anew.
+func decodeList(workspace string, patterns []string, output []byte) ([]*listedPackage, error) {
 	var listed []*listedPackage
 	decoder := json.NewDecoder(bytes.NewReader(output))
 	for {
