@@ -271,7 +271,13 @@ func requireArchitecture(path string, architecture string) error {
 	if outputError != nil {
 		return fmt.Errorf("reading the architectures of %s: %w", path, outputError)
 	}
-	if found := strings.TrimSpace(string(output)); found != architecture {
+	return judgeArchitecture(string(output), path, architecture)
+}
+
+// judgeArchitecture refuses the binary at path unless lipoOutput, what `lipo -archs` printed for it, names
+// exactly architecture. A universal binary names two and is refused too.
+func judgeArchitecture(lipoOutput string, path string, architecture string) error {
+	if found := strings.TrimSpace(lipoOutput); found != architecture {
 		return fmt.Errorf("%s is built for %q, and its package is for %s", path, found, architecture)
 	}
 	return nil
@@ -287,9 +293,14 @@ func requireMinimumMacOs(path string, allowed string) error {
 	if outputError != nil {
 		return fmt.Errorf("reading the minimum macOS of %s: %w", path, outputError)
 	}
+	return judgeMinimumMacOs(string(output), path, allowed)
+}
 
+// judgeMinimumMacOs refuses the binary at path when vtoolOutput, what `vtool -show-build` printed for it, records
+// a minimum macOS newer than allowed, or records none.
+func judgeMinimumMacOs(vtoolOutput string, path string, allowed string) error {
 	minimum := ""
-	for _, line := range strings.Split(string(output), "\n") {
+	for _, line := range strings.Split(vtoolOutput, "\n") {
 		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "minos" {
 			minimum = fields[1]
 		}

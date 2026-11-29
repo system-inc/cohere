@@ -1,125 +1,103 @@
 package release
 
 import (
-	"errors"
-	"fmt"
-	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"sync"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// smallMacBinaryTemplate is the one small macOS binary the package builds, the first time a test asks for
-// one. Both tests that read it read it unchanged (vtool writes its rewrite to a path of its own), so one
-// `go build` serves them. TestMain removes it.
-var smallMacBinaryTemplate struct {
-	once       sync.Once
-	root       string
-	binary     string
-	buildError error
-}
+// The guards read real Mach-O load commands through lipo and vtool, so they are judged on what those tools
+// printed for real Mach-O binaries rather than on text written to look like it. Recorded on 2026-11-25 on
+// macOS 27.2.1 with Xcode 27.2 (27B52): a Go 1.27.4 program, `func main() {}`, built with `CGO_ENABLED=0` for
+// darwin/arm64 as small-arm64 and darwin/amd64 as small-amd64; the two joined by `lipo -create` as
+// small-universal; small-arm64 rewritten by `vtool -set-build-version macos 27.0 27.0 -replace` as too-new; and
+// small-arm64 with `vtool -remove-build-version macos` as no-build-version. Each is the tool's output, byte for byte.
+const (
+	// `lipo -archs small-arm64`.
+	lipoArm64 = "arm64\n"
 
-// smallMacBinary is a tiny Go program built for arm64 macOS, built once and shared. The guards below read
-// real Mach-O load commands, so they are tested against a real Mach-O rather than a byte pattern written to
-// look like one.
-func smallMacBinary(test *testing.T) string {
-	test.Helper()
+	// `lipo -archs small-amd64`.
+	lipoAmd64 = "x86_64\n"
 
-	if runtime.GOOS != "darwin" {
-		test.Skip("NOT MEASURED: lipo and vtool are macOS tools, and cohere-swift is only packaged on macOS")
-	}
+	// `lipo -archs small-universal`.
+	lipoUniversal = "x86_64 arm64\n"
 
-	smallMacBinaryTemplate.once.Do(func() {
-		// Said first and cleared when the build is done, so a build the first test's Fatal stopped reads as
-		// failed to every test after it, rather than as a binary at an empty path.
-		smallMacBinaryTemplate.buildError = errors.New("the test that built it stopped before the build finished")
+	// `vtool -show-build small-arm64`: the minimum Go records.
+	vtoolGoBuilt = "small-arm64:\nLoad command 6\n      cmd LC_BUILD_VERSION\n  cmdsize 24\n platform MACOS\n" +
+		"    minos 13.0\n      sdk 26.2\n   ntools 0\n"
 
-		directory, temporaryDirectoryError := os.MkdirTemp("", "cohere-small-mac-binary-")
-		if temporaryDirectoryError != nil {
-			smallMacBinaryTemplate.buildError = temporaryDirectoryError
-			return
-		}
-		smallMacBinaryTemplate.root = directory
-		writeFile(test, filepath.Join(directory, "go.mod"), "module small\n\ngo 1.21\n")
-		writeFile(test, filepath.Join(directory, "main.go"), "package main\n\nfunc main() {}\n")
+	// `vtool -show-build too-new`: the minimum rewritten to macOS 27.
+	vtoolTooNew = "too-new:\nLoad command 14\n      cmd LC_BUILD_VERSION\n  cmdsize 24\n platform MACOS\n" +
+		"    minos 27.0\n      sdk 27.0\n   ntools 0\n"
 
-		binary := filepath.Join(directory, "small")
-		command := exec.Command("go", "build", "-o", binary, ".")
-		command.Dir = build_inputs.OutsideModule(test, directory)
-		command.Env = append(command.Environ(), "GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=0")
-		if output, outputError := command.CombinedOutput(); outputError != nil {
-			smallMacBinaryTemplate.buildError = fmt.Errorf("building the sample binary: %w\n%s", outputError, output)
-			return
-		}
-		smallMacBinaryTemplate.binary, smallMacBinaryTemplate.buildError = binary, nil
-	})
-	if smallMacBinaryTemplate.buildError != nil {
-		test.Fatal(smallMacBinaryTemplate.buildError)
-	}
-	return smallMacBinaryTemplate.binary
-}
+	// `vtool -show-build no-build-version`, which exits 0 having named no minimum.
+	vtoolNoBuildVersion = "no-build-version:\n"
+)
 
 // TestArchitectureIsReadFromTheBinary holds both directions: a binary for the package's architecture
-// passes, and one for the other Mac is refused, naming what it was built for.
+// passes, and one for the other Mac, or for both, is refused, naming what it was built for.
 func TestArchitectureIsReadFromTheBinary(test *testing.T) {
 	test.Parallel()
 
-	arm := smallMacBinary(test)
-	if requireArchitectureError := requireArchitecture(arm, "arm64"); requireArchitectureError != nil {
-		test.Fatalf("an arm64 binary was refused as arm64: %v", requireArchitectureError)
+	if judgeArchitectureError := judgeArchitecture(lipoArm64, "small-arm64", "arm64"); judgeArchitectureError != nil {
+		test.Fatalf("an arm64 binary was refused as arm64: %v", judgeArchitectureError)
+	}
+	if judgeArchitectureError := judgeArchitecture(lipoAmd64, "small-amd64", "x86_64"); judgeArchitectureError != nil {
+		test.Fatalf("an x86_64 binary was refused as x86_64: %v", judgeArchitectureError)
 	}
 
-	requireArchitectureError := requireArchitecture(arm, "x86_64")
-	if requireArchitectureError == nil {
-		test.Fatal("an arm64 binary was accepted for an x86_64 package")
-	}
-	if !strings.Contains(requireArchitectureError.Error(), "arm64") {
-		test.Fatalf("the refusal does not say what the binary was built for: %v", requireArchitectureError)
+	for _, testCase := range []struct {
+		lipoOutput   string
+		architecture string
+		says         string
+	}{
+		{lipoArm64, "x86_64", `"arm64"`},
+		{lipoAmd64, "arm64", `"x86_64"`},
+		{lipoUniversal, "arm64", `"x86_64 arm64"`},
+	} {
+		judgeArchitectureError := judgeArchitecture(testCase.lipoOutput, "the binary", testCase.architecture)
+		if judgeArchitectureError == nil {
+			test.Errorf("lipo's %q was accepted for an %s package", testCase.lipoOutput, testCase.architecture)
+			continue
+		}
+		if !strings.Contains(judgeArchitectureError.Error(), testCase.says) {
+			test.Errorf("the refusal does not say what the binary was built for: %v", judgeArchitectureError)
+		}
 	}
 }
 
-// TestMinimumMacOsIsReadFromTheBinary uses one binary twice: as Go built it, which passes, and with its
-// recorded minimum rewritten to macOS 27 by vtool, which is refused. The rewritten copy is the case the
-// guard exists for, a binary built against a deployment target newer than the release promises.
+// TestMinimumMacOsIsReadFromTheBinary judges one binary twice: as Go built it, which passes, and with its
+// recorded minimum rewritten to macOS 27 by vtool, which is refused. The rewritten copy is the case the guard
+// exists for, a binary built against a deployment target newer than the release promises.
 func TestMinimumMacOsIsReadFromTheBinary(test *testing.T) {
 	test.Parallel()
 
-	binary := smallMacBinary(test)
-	if requireMinimumMacOsError := requireMinimumMacOs(
-		binary,
+	if judgeMinimumMacOsError := judgeMinimumMacOs(
+		vtoolGoBuilt,
+		"small-arm64",
 		MinimumSwiftBinaryMacOs,
-	); requireMinimumMacOsError != nil {
-		test.Fatalf("a binary Go built for an old macOS was refused: %v", requireMinimumMacOsError)
+	); judgeMinimumMacOsError != nil {
+		test.Fatalf("a binary Go built for an old macOS was refused: %v", judgeMinimumMacOsError)
 	}
 
-	tooNew := filepath.Join(test.TempDir(), "too-new")
-	rewrite := exec.Command(
-		"vtool",
-		"-set-build-version",
-		"macos",
-		"27.0",
-		"27.0",
-		"-replace",
-		"-output",
-		tooNew,
-		binary,
-	)
-	if output, outputError := rewrite.CombinedOutput(); outputError != nil {
-		test.Fatalf("rewriting the minimum macOS: %v\n%s", outputError, output)
-	}
-
-	requireMinimumMacOsError := requireMinimumMacOs(tooNew, MinimumSwiftBinaryMacOs)
-	if requireMinimumMacOsError == nil {
+	judgeMinimumMacOsError := judgeMinimumMacOs(vtoolTooNew, "too-new", MinimumSwiftBinaryMacOs)
+	if judgeMinimumMacOsError == nil {
 		test.Fatal("a binary requiring macOS 27 was accepted for a release promising macOS 15")
 	}
-	if !strings.Contains(requireMinimumMacOsError.Error(), "requires macOS 27.0") {
-		test.Fatalf("the refusal does not name the minimum it found: %v", requireMinimumMacOsError)
+	if !strings.Contains(judgeMinimumMacOsError.Error(), "requires macOS 27.0") {
+		test.Fatalf("the refusal does not name the minimum it found: %v", judgeMinimumMacOsError)
+	}
+
+	// A binary with no build version, which vtool shows without complaint: refused rather than passed.
+	if judgeMinimumMacOsError := judgeMinimumMacOs(
+		vtoolNoBuildVersion,
+		"no-build-version",
+		MinimumSwiftBinaryMacOs,
+	); judgeMinimumMacOsError == nil ||
+		!strings.Contains(judgeMinimumMacOsError.Error(), "records no minimum macOS") {
+		test.Fatalf("a binary recording no minimum was not refused for it: %v", judgeMinimumMacOsError)
 	}
 }
 
