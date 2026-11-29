@@ -18,6 +18,13 @@ func (times *layTimes) timed(name string, part func() error) error {
 	return partError
 }
 
+// join keeps the parts of others after its own, in order: parts timed at once, each in a layTimes of its own.
+func (times *layTimes) join(others ...layTimes) {
+	for _, other := range others {
+		times.parts = append(times.parts, other.parts...)
+	}
+}
+
 // String is the parts as the account line says them.
 func (times *layTimes) String() string {
 	return strings.Join(times.parts, ", ")
