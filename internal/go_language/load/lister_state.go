@@ -124,10 +124,10 @@ func (state *listerState) keptContextKey(index int, goEnvironment *GoEnvironment
 // workspace are predicted to read host's build list (modulesSharedWith), from what can be compared before the build's
 // go env answers (#sfjj2rh): not in a run under `--timing`; the same workspace; host's `GOFIPS140` off, which the
 // build's environment, the host's but its target, cgo and flags, keeps; and the build's flags as environment gives
-// them, with -pgo=off last as ReadGoEnvironment adds it, the same as host's once every -tags and -pgo is taken out,
-// each passing listerFlagsOnly. A build whose environment sets no flags reads its go env file's, which only its go env
-// answers, so it is predicted to list its own. The check once the build's go env answers (ShareModulesOf) decides;
-// this only says whether the build is waited out whole before the first load.
+// them, with -pgo=off as ReadGoEnvironment makes them (loadGoFlags), the same as host's once every -tags and -pgo is
+// taken out, each passing listerFlagsOnly. A build whose environment sets no flags reads its go env file's, which
+// only its go env answers, so it is predicted to list its own. The check once the build's go env answers
+// (ShareModulesOf) decides; this only says whether the build is waited out whole before the first load.
 func ModulesPredictedShared(host *GoEnvironment, workspace string, environment []string, timed bool) bool {
 	if timed || host == nil {
 		return false
@@ -143,7 +143,7 @@ func ModulesPredictedShared(host *GoEnvironment, workspace string, environment [
 	if variables["GOFLAGS"] == "" {
 		return false
 	}
-	goFlags := withModulesReadOnly(append(strings.Fields(variables["GOFLAGS"]), "-pgo=off"))
+	goFlags := loadGoFlags(strings.Fields(variables["GOFLAGS"]))
 	return slices.Equal(flagsBuildListReads(goFlags), flagsBuildListReads(host.reported.goFlags)) &&
 		listerFlagsOnly(strings.Join(goFlags, " ")) == "" && listerFlagsOnly(host.value("GOFLAGS")) == ""
 }
@@ -174,8 +174,8 @@ var buildListUnread = map[string]bool{
 // both answers are of the same workspace, both run with no flag but the lister's (listerFlagsOnly) and with no
 // `GOFIPS140` on, so the host's answer never stands in for one the build's target would refuse, as go refuses -race
 // or a purego tag beside a `GOFIPS140` snapshot. Not unless their flags are the same once every -tags and -pgo is
-// taken out, since the build list reads neither, and an extra build holds -pgo=off twice, its own and the host's
-// it copies (project.Build.Flags). And not unless go env answers every other name the same, buildListUnread's left
+// taken out, since the build list reads neither, and an extra build's flags are the host's with its own -tags
+// (project.Build.Flags). And not unless go env answers every other name the same, buildListUnread's left
 // out, so a name nobody thought of refuses. That fails closed only over the names go env is asked
 // (goEnvironmentNames): a variable go reads and is not asked about, as `GOAUTH`, `GIT_*` or `HOME`, is the same for
 // host and build only because both run under the same process environment, the build's with just its four entries
