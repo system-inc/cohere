@@ -62,14 +62,16 @@ const boxShardListingMarker = "cohere-dev-gate: listed "
 const boxShardMarker = "cohere-dev-gate: shard "
 
 // sharedBoxShards is sharedBoxGate's run of one row of boxShardTable, given its import path as sharded, the shards
-// its row asks for as shardsAsked and its pins as shardPins, countFlag (sharedBoxCacheBlock) and testsFailed, which it
+// its row asks for as shardsAsked and its pins as shardPins, raceFlag, `-race` for the -race run's shards and empty
+// for the plain run's, its listing built under it too so the shards reuse the listing's binary, countFlag
+// (sharedBoxCacheBlock) and testsFailed, which it
 // sets to 1 when a shard fails or a pin names no test the listing holds. A listing that fails is a package that
 // doesn't build, and one listing no test has nothing to deal, so either runs as one go test, which reports it as the
 // gate always has. Otherwise each pin is a shard of its own and the rest are dealt over the shards the row leaves,
 // at least one and never more than the tests left; a row asking for 0 asks for a shard per two cores, the cores being
 // the box's core budget when she has one. Each shard runs on 2 threads. The shards' outputs are printed after all
 // have ended, each whole after its marker, so Kirk's Mac reads every event under the shard that ran it.
-const sharedBoxShards = `listing=$(go test $countFlag -list '.*' "$sharded" 2>&1) || listing=""
+const sharedBoxShards = `listing=$(go test $countFlag ${raceFlag:-} -list '.*' "$sharded" 2>&1) || listing=""
 # go test runs tests, examples and fuzz targets' seeds; a benchmark runs only under -bench, so none is dealt.
 listed=$(printf '%s\n' "$listing" | grep -E '^(Test|Example|Fuzz)[^[:space:]]*$' || true)
 # A pin is a test's name, or several joined by +, a group dealt one shard together, so tests that share a costly
@@ -105,7 +107,7 @@ if [ -n "$unlisted" ]; then
   echo "` + sharedBoxRefusedMarker + `the shard table pins$unlisted to $sharded, whose listing holds no such test"
   testsFailed=1
 elif [ -z "$listed" ]; then
-  go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$sharded" |
+  go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json "$sharded" |
     grep -vE '"Action":"(start|run|pause|cont)"' || testsFailed=1
 else
   shardCount="${shardsAsked:-0}"
@@ -146,8 +148,8 @@ else
     # Each shard keeps its own wall, from its start to its end, which its marker says against the bar on a binary.
     (
       shardStarted=$(date +%s); shardFailed=0
-      GOMAXPROCS=2 go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -run "^(${shardNames[shard]// /|})$" \
-        "$sharded" > "$shards/$shard" 2>&1 || shardFailed=1
+      GOMAXPROCS=2 go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json \
+        -run "^(${shardNames[shard]// /|})$" "$sharded" > "$shards/$shard" 2>&1 || shardFailed=1
       echo "$(($(date +%s) - shardStarted))" > "$shards/$shard.wall"
       exit "$shardFailed"
     ) &

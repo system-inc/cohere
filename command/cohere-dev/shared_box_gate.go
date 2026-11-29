@@ -359,7 +359,7 @@ while read -r sharded shardsAsked shardPins; do
   [ -n "$among" ] || continue
   shardJob=$((shardJob + 1))
   (
-    started=$(date +%s); testsFailed=0
+    started=$(date +%s); testsFailed=0; raceFlag=""
     trap '[ -z "${shards:-}" ] || rm -rf "$shards"' EXIT
 ` + sharedBoxShards + `    ended "$testsFailed" "$started" "sharded-$shardJob"
   ) < /dev/null > "$beside/sharded-$shardJob" 2>&1 &
@@ -369,9 +369,29 @@ done < <(printf '%s\n' "$shardTable")
 if [ -n "$races" ]; then
   # Split on commas alone, never on a run's characters, and each run quoted, so nothing of it globs.
   IFS=, read -r -a raceTokens < <(printf '%s\n' "$races")
-  plainRaces=""
+  plainRaces=""; raceShardJobs=""; raceShardJob=0
   for race in "${raceTokens[@]}"; do
-    case "$race" in *` + raceRunSeparator + `*) ;; *) plainRaces="$plainRaces $race" ;; esac
+    case "$race" in *` + raceRunSeparator + `*) continue ;; esac
+    # A plain token whose package is a row of the shard table runs in that row's shards under -race, as the plain run
+    # does, so command/cohere's -race run isn't one 5-minute binary (#9b9d4x3). A row is looked for by the token's
+    # directory ending its import path, then confirmed by go list, so only a row's own package is ever sharded.
+    raceRow=""
+    while read -r sharded shardsAsked shardPins; do
+      case "$sharded" in */"${race#./}")
+        [ "$(go list -f '{{.ImportPath}}' "$race" 2>/dev/null || true)" != "$sharded" ] ||
+          raceRow="$sharded $shardsAsked $shardPins" ;;
+      esac
+    done < <(printf '%s\n' "$shardTable")
+    if [ -z "$raceRow" ]; then plainRaces="$plainRaces $race"; continue; fi
+    raceShardJob=$((raceShardJob + 1))
+    (
+      read -r sharded shardsAsked shardPins < <(printf '%s\n' "$raceRow")
+      started=$(date +%s); testsFailed=0; raceFlag=-race
+      trap '[ -z "${shards:-}" ] || rm -rf "$shards"' EXIT
+` + sharedBoxShards + `      ended "$testsFailed" "$started" "race-sharded-$raceShardJob"
+    ) < /dev/null > "$beside/race-sharded-$raceShardJob" 2>&1 &
+    besideJob "$!"
+    raceShardJobs="$raceShardJobs $raceShardJob:${raceRow%% *}"
   done
   (
     started=$(date +%s); failed=0
@@ -414,20 +434,26 @@ printJob() {
   [01]:[0-9]*) case "$jobSeconds" in *[!0-9]*) jobFailed=1; jobSeconds=0; unspoken="${2:-$1}" ;; esac ;;
   *) jobFailed=1; jobSeconds=0; unspoken="${2:-$1}" ;;
   esac
-  echo "` + boxStepMarker + `${2:-$1} $jobSeconds ` + boxStepBeside + `"
+  # Marked beside only when the jobs ran at once: run one after another, each job's seconds are the stage's, summed.
+  echo "` + boxStepMarker + `${2:-$1} $jobSeconds${besideAtOnce:+ ` + boxStepBeside + `}"
 }
 testsFailed=0
 printJob tests; [ "$jobFailed" = 0 ] || testsFailed=1
 for shardJob in $shardJobs; do
   printJob "sharded-${shardJob%%:*}" "sharded:${shardJob#*:}"; [ "$jobFailed" = 0 ] || testsFailed=1
 done
-stepStarted=$besideStarted; step beside
+# The stage's wall, counted once, is said only of jobs that ran beside each other: in series their own steps add to it.
+if [ -n "$besideAtOnce" ]; then stepStarted=$besideStarted; step beside; fi
 [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"
 [ "$testsFailed" = 0 ] || exit 1
 if [ -n "$races" ]; then
   echo "` + boxRaceMarker + `"
   raceFailed=0
   printJob race; [ "$jobFailed" = 0 ] || raceFailed=1
+  for raceShardJob in $raceShardJobs; do
+    printJob "race-sharded-${raceShardJob%%:*}" "race-sharded:${raceShardJob#*:}"
+    [ "$jobFailed" = 0 ] || raceFailed=1
+  done
   printJob race-runs; [ "$jobFailed" = 0 ] || raceFailed=1
   [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"
   [ "$raceFailed" = 0 ] || exit 1
