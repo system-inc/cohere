@@ -91,7 +91,7 @@ type CacheCounts struct {
 
 	// FromSystemCache is the standard-library packages restored from the system cache's store under the build's
 	// context's keys, which nothing analyzed, apart from Hit. Under `--no-cache` it and SystemCacheWritten are the
-	// counts a run can have.
+	// counts of a store a run can have, beside an extra build's SharedBodyHits among them.
 	FromSystemCache int
 
 	// SystemCacheWritten is the standard-library packages whose entries the run wrote to the system cache's store,
@@ -113,9 +113,12 @@ type CacheCounts struct {
 	Written int
 
 	// SharedBodyHits is the hits the run kept, past dropShortHits, whose body was taken from the run's memo of decoded
-	// bodies (decodedBodies), which the session neither read from the store at BodyAt nor decoded: in an extra build,
-	// those whose own record names a body the host's session or an earlier build decoded, and 0 for a session with no
-	// memo, as under `--no-cache`.
+	// bodies (decodedBodies), which the session neither read from the store at BodyAt nor decoded, of Hit and
+	// FromSystemCache alike: in an extra build, those whose own record names a body the host's session or an earlier
+	// build decoded, and 0 for a session with no memo. Under `--no-cache` the host's session keeps a memo still
+	// (KeepForBuilds), filled by its hits in the system cache, so an extra build counts the standard library's bodies
+	// it names there. A body the host never decoded counts in every build that took it after another decoded it, and
+	// which build decoded it first turns on the schedule when builds run side by side.
 	SharedBodyHits int
 
 	// WrittenThrough is, in an extra build, the packages restored from the host's run whose entry the build wrote
