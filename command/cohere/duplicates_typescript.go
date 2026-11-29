@@ -14,7 +14,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/cache_directory"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/duplicate_functions"
 	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/lint/ecmascript/canonical_function_hash"
@@ -46,7 +45,7 @@ func writeDuplicatesNotRun(requested bool, reason string) {
 	if !requested {
 		return
 	}
-	writeDuplicatesReport(streams.Output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
+	writeDuplicatesReport(activeStreams.output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
 		NotRun: reason + ", and a name that does not resolve would hash as a global, joining callees that differ"})
 }
 
@@ -67,7 +66,7 @@ func writeTypeScriptDuplicates(
 		return
 	}
 	if graph == nil {
-		writeDuplicatesReport(streams.Output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
+		writeDuplicatesReport(activeStreams.output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
 			NotRun: "this run built no program to read functions from, as --format-only builds none"})
 		return
 	}
@@ -75,13 +74,14 @@ func writeTypeScriptDuplicates(
 	if settings == nil {
 		loaded, loadForError := configuration.LoadFor(location.LintConfigFileName, registeredRuleNames())
 		if loadForError != nil {
-			writeDuplicatesReport(streams.Output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
+			writeDuplicatesReport(activeStreams.output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
 				NotRun: fmt.Sprintf("reading %s: %v", location.LintConfigFileName, loadForError)})
 			return
 		}
 		settings = loaded
 	}
-	writeDuplicatesReport(streams.Output, typeScriptDuplicates(callerContext, graph, projectFiles, settings, location))
+	writeDuplicatesReport(activeStreams.output,
+		typeScriptDuplicates(callerContext, graph, projectFiles, settings, location))
 }
 
 // typeScriptDuplicates is the duplicates report over a TypeScript program: every function of every project file the

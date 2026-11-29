@@ -219,7 +219,7 @@ func applyProposedFixes(
 		}
 	}
 	reportWithheld(withheld, writable)
-	reportInNestedRepositories(accountOutput(streams.Errors), inNestedRepository)
+	reportInNestedRepositories(accountOutput(activeStreams.errors), inNestedRepository)
 	showWarning()
 
 	// The file set is the union of "something proposed a fix here" and "this file can be formatted",
@@ -340,9 +340,9 @@ func applyProposedFixes(
 	speculated := speculation.keepable(byFileName, graph)
 	// A file's stall notice writes to the terminal itself, from a timer of its own, so what this run said first
 	// is delivered first. See watchedFile.
-	streams.Show(streams.Errors)
+	streams.Show(activeStreams.errors)
 	attempts := formatInParallel(fileNames, byFileName, speculated, func(fileName string) (edit.FileResult, error) {
-		return watchedFile(os.Stderr, slowFixNotice, fileName, func() (edit.FileResult, error) {
+		return watchedFile(activeStreams.errorsFile, slowFixNotice, fileName, func() (edit.FileResult, error) {
 			return process(fileName, propose(fileName, refuseToRelint), transform, maximumPasses)
 		})
 	})
@@ -352,15 +352,20 @@ func applyProposedFixes(
 		fileResult, processError := attempts[index].result, attempts[index].formatError
 		if !attempts[index].done {
 			// Again for each file this loop formats, since a file before it may have failed and said so.
-			streams.Show(streams.Errors)
-			fileResult, processError = watchedFile(os.Stderr, slowFixNotice, fileName, func() (edit.FileResult, error) {
-				return process(fileName, propose(fileName, serially), transform, maximumPasses)
-			})
+			streams.Show(activeStreams.errors)
+			fileResult, processError = watchedFile(
+				activeStreams.errorsFile,
+				slowFixNotice,
+				fileName,
+				func() (edit.FileResult, error) {
+					return process(fileName, propose(fileName, serially), transform, maximumPasses)
+				},
+			)
 		}
 		if processError != nil {
 			// One file failing must not abandon the rest. The failure is reported rather than
 			// swallowed, and the tree is left in a state where every other fix still landed.
-			fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.FromError(processError))
+			fmt.Fprintf(activeStreams.errors, "cohere: %s\n", sentence.FromError(processError))
 			showWarning()
 
 			// A failure is its own category rather than a flavor of "did not converge". The two send a
@@ -375,12 +380,12 @@ func applyProposedFixes(
 		results = append(results, fileResult)
 	}
 
-	lineEndings.report(accountOutput(streams.Errors), write)
+	lineEndings.report(accountOutput(activeStreams.errors), write)
 	showWarning()
 
 	summary := edit.Summarize(results)
-	reportNotWritten(accountOutput(streams.Errors), summary.NotWritten)
-	reportChangedDuringRun(accountOutput(streams.Errors), summary.ChangedDuringRun)
+	reportNotWritten(accountOutput(activeStreams.errors), summary.NotWritten)
+	reportChangedDuringRun(accountOutput(activeStreams.errors), summary.ChangedDuringRun)
 	showWarning()
 	summary.Checked = !write
 	return summary, result, lineEndings, nil
@@ -392,7 +397,7 @@ func applyProposedFixes(
 //
 // The notice is written from the timer's own goroutine, so out is never one of package streams' buffered
 // streams, which only the main goroutine writes: it is the real stderr, unbuffered, and a write to it that
-// fails is reported to package streams, which counts it in the exit code. The caller shows streams.Errors
+// fails is reported to package streams, which counts it in the exit code. The caller shows activeStreams.errors
 // first, so the notice cannot arrive ahead of what was said before it.
 func watchedFile(
 	out io.Writer,
@@ -549,7 +554,7 @@ func reportWithheld(withheld map[string]struct{}, writable formatScope) {
 	if len(names) == 1 {
 		verb = "was"
 	}
-	fmt.Fprintf(accountOutput(streams.Errors),
+	fmt.Fprintf(accountOutput(activeStreams.errors),
 		"note: %d file%s outside %s had fixable findings and %s not rewritten, because only what was stated is written: %s%s\n",
 		len(names), plural(len(names)), stated, verb, strings.Join(listed, ", "), more)
 	showWarning()
@@ -562,7 +567,7 @@ func reportWithheld(withheld map[string]struct{}, writable formatScope) {
 func fixWriteRoot(root string, write bool) write_root.WriteRoot {
 	writeRoot, writeRootError := write_root.New(root)
 	if writeRootError != nil && write {
-		fmt.Fprintf(accountOutput(streams.Errors), "note: no file will be written: %s\n",
+		fmt.Fprintf(accountOutput(activeStreams.errors), "note: no file will be written: %s\n",
 			sentence.FromError(writeRootError))
 		showWarning()
 	}
@@ -623,7 +628,7 @@ func recordFixedFiles(summary edit.Summary, root string, write bool) {
 		return
 	}
 	activeSummary.Changed = changedFilesFrom(summary.ChangedFiles, root)
-	printChangedFiles(streams.Output, activeSummary.Changed)
+	printChangedFiles(activeStreams.output, activeSummary.Changed)
 	for _, file := range summary.NotWritten {
 		activeSummary.Gaps.NotWritten = append(activeSummary.Gaps.NotWritten,
 			notWrittenFile{File: file.FileName, RealPath: file.RealPath})

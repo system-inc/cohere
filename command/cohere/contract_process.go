@@ -60,8 +60,8 @@ func runContractBinaryUntil(
 	}
 	// The child's stderr is the terminal's, written by the child itself, so what this run said first is
 	// delivered first.
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
+	streams.Show(activeStreams.output)
+	streams.Show(activeStreams.errors)
 	if startError := command.Start(); startError != nil {
 		return 1, fmt.Errorf("starting %s %s: %w", run.language.programName(), binaryPath, startError)
 	}
@@ -144,7 +144,7 @@ func runContractForText(
 	startInOwnProcessGroup(command)
 	command.WaitDelay = contractWaitDelay
 	// Anything this run said first reaches stderr before the child's own words.
-	streams.Show(streams.Errors)
+	streams.Show(activeStreams.errors)
 	if startError := command.Start(); startError != nil {
 		return nil, 1, "", fmt.Errorf("starting the child %s: %w", binaryPath, startError)
 	}

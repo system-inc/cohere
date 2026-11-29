@@ -6,7 +6,6 @@ import (
 	"runtime/pprof"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
 // profileFile is the open `--profile` file while the CPU profile is running, nil otherwise.
@@ -48,13 +47,13 @@ type runEnd struct {
 func finishProcess(code int) int {
 	// A run whose path wrote no run end still says a dead ignore it fails on. See writeDiscoveredIgnores.
 	if unusedIgnoreCount(discoveredIgnores) > 0 {
-		writeDiscoveredIgnores(streams.Output)
+		writeDiscoveredIgnores(activeStreams.output)
 	}
 	finishOpen()
 	if profileFile != nil {
 		pprof.StopCPUProfile()
 		if closeError := profileFile.Close(); closeError != nil {
-			fmt.Fprintf(streams.Errors, "cohere: %s\n",
+			fmt.Fprintf(activeStreams.errors, "cohere: %s\n",
 				sentence.FromError(fmt.Errorf("closing the profile: %w", closeError)))
 		}
 		profileFile = nil
@@ -63,7 +62,7 @@ func finishProcess(code int) int {
 	// could not be, since a report that never arrived is not a clean run (see package streams). A run cache
 	// that finished first has flushed them already, and then this changes nothing. So is it 1 for a clean run
 	// when discovery found an ignore that matched nothing (see ignoreVerdict).
-	exitCode := streams.Finish(ignoreVerdict(code))
+	exitCode := activeStreams.finish(ignoreVerdict(code))
 	// Every exit answers the caller, if a run cache has not already: what follows, keeping what the run read
 	// in the content pack and the heap's teardown, is nothing the caller waits for. See sendVerdict.
 	sendVerdict(exitCode)
