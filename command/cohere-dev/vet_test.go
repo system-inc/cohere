@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
 // unkeyedLiteral is a module whose package user builds another package's struct with unkeyed fields, which
@@ -66,11 +64,7 @@ func TestTheGateRefusesWhatPlainGoVetReports(test *testing.T) {
 // (#kr2yp54). A caller's own -vet is kept.
 func TestCohereDevTestVetsWithEveryCheck(test *testing.T) {
 	test.Parallel()
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	module := test.TempDir()
 	writeFiles(test, module, unkeyedLiteral)
 	home := privatePool(test)

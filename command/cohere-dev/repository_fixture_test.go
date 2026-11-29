@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
@@ -34,18 +33,8 @@ func newRepositoryFixture(test *testing.T) *repositoryFixture {
 	test.Helper()
 	fixture := &repositoryFixture{
 		test:       test,
-		wrapper:    filepath.Join(test.TempDir(), "cohere-dev"),
+		wrapper:    cohereDevBinary(test),
 		repository: test.TempDir(),
-	}
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command(
-		"go",
-		"build",
-		"-o",
-		fixture.wrapper,
-		".",
-	).CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
 	}
 	bin := test.TempDir()
 	fixture.log = filepath.Join(bin, "gates")
