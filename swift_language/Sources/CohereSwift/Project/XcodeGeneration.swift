@@ -11,6 +11,21 @@ import Foundation
  the real root, which keeps every source path pointing at the real files (measured 2026-11-05: the tree stayed
  byte-identical).
 
+ The project must also resolve against the spec's folder, as it would beside the spec (#g02pg25). Xcode resolves a
+ source-root-relative setting (`INFOPLIST_FILE: App/Info.plist`, `CODE_SIGN_ENTITLEMENTS`, a `$(SRCROOT)` path)
+ against the project's directory, which is the bundle's folder unless PBXProject's `projectDirPath` says otherwise,
+ and neither `SRCROOT` nor `PROJECT_DIR` set in the spec or on xcodebuild's command line moves it (measured
+ 2026-11-28 with Xcode 27.2: both still read the plist from the scratch, "Build input file cannot be found").
+ So `projectDirPath` names the root (`pointProjectDirectory`). That is only right if every path xcodegen writes
+ counts from the root, and with `--project <scratch>` they do not: it writes a top-level group's path, and a local
+ package's file reference, from the folder the bundle is written to, while a setting, a folder reference, a
+ synchronized folder and a package reference's `relativePath` stay as the spec spells them, from the root. So the
+ bundle is generated with `--project <root>`, which makes the two the same folder, and the spec's `name` is the
+ bundle's absolute path in the scratch, less `.xcodeproj`: xcodegen writes the bundle at `<project> + <name>`, and
+ PathKit joins an absolute path by taking it whole. The name reaches nothing else a build reads, only a comment in
+ the project file and the scheme containers xcodegen writes, which name the bundle by that absolute path; Xcode
+ names a project by its bundle's file name.
+
  What `generate` writes, read from XcodeGen 2.45.4 (`GenerateCommand.swift`, `FileWriter.swift`, and
  ProjectSpec.md): the `.xcodeproj` bundle, by way of a process-unique folder under the system's temporary
  directory that it removes again; each target's `info` and `entitlements` plist, at its `path`; the spec cache
@@ -74,6 +89,8 @@ enum XcodeGeneration {
         )
 
         try replaceContents(of: directory, root: root, specFile: specFile)
+        let project = directory.appendingPathComponent("\(name).xcodeproj", isDirectory: true)
+        spec["name"] = project.deletingPathExtension().path
         let generatedSpec = directory.appendingPathComponent("project.json")
         try JSONSerialization.data(
             withJSONObject: spec,
@@ -83,26 +100,51 @@ enum XcodeGeneration {
 
         /*
          `--no-env` because the dump already expanded the environment's variables, and a second pass would expand
-         whatever a value spelled `${...}` after the first, which xcodegen itself never does.
+         whatever a value spelled `${...}` after the first, which xcodegen itself never does. `--project` is the root
+         so every path counts from it, and the bundle goes where the absolute name puts it, in the scratch.
          */
         _ = try runXcodegen(
             [
                 "generate", "--quiet", "--no-env", "--spec", generatedSpec.path, "--project-root", root.path,
                 "--project",
-                directory.path,
+                root.path,
             ],
             in: directory,
             specFile: specFile,
             runner: runner,
         )
-        let project = directory.appendingPathComponent("\(name).xcodeproj", isDirectory: true)
         guard FileManager.default.fileExists(atPath: project.appendingPathComponent("project.pbxproj").path) else {
             throw Refusal(
                 description:
                     "xcodegen reported success for \(specFile.path) but wrote no project at \(project.path), so nothing in it was checked."
             )
         }
+        try pointProjectDirectory(of: project, at: root, specFile: specFile)
         return project
+    }
+
+    /*
+     Sets the generated project's `projectDirPath` to `root`, so Xcode's `SRCROOT` is the spec's folder and every
+     path in the project resolves as it would beside the spec. xcodegen leaves it empty, written as one line, and a
+     project file holding any other spelling is refused rather than guessed at, since a source root left in the
+     scratch builds against files that are not there.
+     */
+    static func pointProjectDirectory(of project: URL, at root: URL, specFile: URL) throws {
+        let projectFile = project.appendingPathComponent("project.pbxproj")
+        let text = try String(contentsOf: projectFile, encoding: .utf8)
+        let empty = "projectDirPath = \"\";"
+        guard text.components(separatedBy: empty).count == 2 else {
+            throw Refusal(
+                description:
+                    "the project xcodegen generated from \(specFile.path) does not hold one empty projectDirPath, so its source root could not be pointed at \(root.path) and nothing in it was checked."
+            )
+        }
+        let quoted = root.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(
+            of: "\"",
+            with: "\\\"",
+        )
+        try text.replacingOccurrences(of: empty, with: "projectDirPath = \"\(quoted)\";")
+            .write(to: projectFile, atomically: true, encoding: .utf8)
     }
 
     /*
