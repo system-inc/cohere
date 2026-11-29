@@ -34,8 +34,8 @@ import Foundation
  - every Swift file no target compiles that the walk read to tell whether it is a script (`FileSet.filesRead`), a file
    of declarations among them, since an edit can make it one. At a scripts-only root, where no root is walked, these,
    the scripts and the walk's listings are the whole of what decides which files it checks and what it finds there;
- - a `.swift-format` in each directory from each file of ours up to the repository, absent, since one appearing
-   refuses the run;
+ - a `.swift-format` in each directory from each file of ours up to the repository, there or absent, since one
+   appearing is a finding and skips formatting, and one deleted lets formatting run;
  - the settings file, there or absent;
  - the toolchain: the `swift` that `/usr/bin/env` runs (the first on `PATH`), the `swift` xcrun names with the
    compiler and package tools beside it, the toolchain's `ToolchainInfo.plist`, the Xcode around it by its
