@@ -21,15 +21,15 @@ import (
 // Roots are the directories, relative to the repository's root and slash-separated, that hold every TypeScript
 // fixture in the repository.
 var Roots = []string{
-	"internal/lint/ecmascript/canonical_function_hash/testdata",
-	"internal/lint/ecmascript/high_level_intermediate_representation/testdata",
-	"internal/lint/rules/adamic/testdata",
-	"internal/lint/rules/nexus/testdata",
-	"internal/lint/rules/react/conformance/testdata",
-	"internal/lint/rules/tailwind/collapse/testdata",
-	"internal/rename/testdata",
+	"internal/typescript_language/ecmascript/canonical_function_hash/testdata",
+	"internal/typescript_language/ecmascript/high_level_intermediate_representation/testdata",
+	"internal/typescript_language/rules/adamic/testdata",
+	"internal/typescript_language/rules/nexus/testdata",
+	"internal/typescript_language/rules/react/conformance/testdata",
+	"internal/typescript_language/rules/tailwind/collapse/testdata",
+	"internal/typescript_language/rename/testdata",
 	"internal/text_rules/conformance/testdata",
-	"internal/unused_exports/testdata",
+	"internal/typescript_language/unused_exports/testdata",
 }
 
 // Files is every file under Roots whose extension, lowercased, is one of extensions. A root that is missing

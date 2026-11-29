@@ -1,6 +1,6 @@
 // Package unicode_properties provides ECMAScript character properties from Unicode 17.0.0.
 // Aliases follow ECMAScript's exact, case-sensitive spellings, without `UCD` loose matching. In cohere,
-// internal/lint/ecmascript/regexp reads it; in Adamic, internal/unicodeproperties and internal/native.
+// internal/typescript_language/ecmascript/regexp reads it; in Adamic, internal/unicodeproperties and internal/native.
 //
 // It is a module of its own, in cohere's modules/, so Adamic can require it by tag without requiring cohere's
 // root module.
