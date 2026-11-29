@@ -1982,7 +1982,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - Source: https://github.com/wooorm/character-entities
 - Version: 2.0.2
 - License: `MIT`
-- In cohere: The named character references captured into internal/format/markdown/micromark/entities_generated.go.
+- In cohere: The named character references captured into internal/format/markdown/micromark/entities_table.go.
 
 ```text
 (The MIT License)
@@ -2014,7 +2014,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - Source: https://github.com/ikatyang/linguist-languages
 - Version: 9.4.0
 - License: `MIT`
-- In cohere: GitHub Linguist's language list, captured through Prettier into internal/format/markdown/languages_generated.go.
+- In cohere: GitHub Linguist's language list, captured through Prettier into internal/format/markdown/languages_table.go.
 
 ```text
 MIT License
@@ -2045,7 +2045,7 @@ SOFTWARE.
 - Source: https://github.com/ikatyang/cjk-regex
 - Version: 3.4.0
 - License: `MIT`
-- In cohere: Character classes captured through Prettier into internal/format/markdown/classes_generated.go.
+- In cohere: Character classes captured through Prettier into internal/format/markdown/classes_table.go.
 
 ```text
 MIT License
@@ -2076,7 +2076,7 @@ SOFTWARE.
 - Source: https://github.com/ikatyang/unicode-regex
 - Version: 4.2.0
 - License: `MIT`
-- In cohere: Character classes captured through Prettier into internal/format/markdown/classes_generated.go.
+- In cohere: Character classes captured through Prettier into internal/format/markdown/classes_table.go.
 
 ```text
 MIT License
