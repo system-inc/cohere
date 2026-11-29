@@ -31,7 +31,7 @@ type cohereInvocation struct {
 	profileFile *os.File
 	// verdictFile is where this run's exit code goes the moment the report is out, nil when nobody listens.
 	//
-	// Taken when the invocation is made, marked close-on-exec and removed from the environment, so a process this
+	// Taken by main before anything else, marked close-on-exec and removed from the environment, so a process this
 	// one starts, cohere-swift or anything else, neither holds the descriptor nor finds the variable pointing at a
 	// number that means something else in it.
 	verdictFile *os.File
@@ -80,11 +80,11 @@ type cohereInvocation struct {
 }
 
 // newCohereInvocation is a run's state before anything has run: the streams it was handed, the human view until its
-// flags say otherwise, and the verdict descriptor the dispatcher passed it, if any.
-func newCohereInvocation(standardStreams *runStreams) *cohereInvocation {
+// flags say otherwise, and the verdict descriptor main took for it (takeVerdictFile), nil when nobody listens.
+func newCohereInvocation(standardStreams *runStreams, verdictFile *os.File) *cohereInvocation {
 	return &cohereInvocation{
 		streams:     standardStreams,
 		output:      outputSettings{Mode: outputHuman},
-		verdictFile: takeVerdictFile(),
+		verdictFile: verdictFile,
 	}
 }
