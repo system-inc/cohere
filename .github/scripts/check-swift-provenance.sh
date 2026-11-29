@@ -33,11 +33,11 @@ stamp="$checkout/swift_language/Sources/CohereSwift/Command/ReleaseStamp.generat
 failed=0
 
 for platform in "$@"; do
-    bin="dist/cohere-$platform/bin"
+    binaries="dist/cohere-$platform/bin"
     # The contract the cohere beside it speaks, read as the release reads it, so cohere-swift answers its
     # provenance rather than refusing the flag.
-    contract=$("$bin/cohere" --version | sed -n 's/^ *swift contract: *//p')
-    record=$("$bin/cohere-swift" --contract "$contract" --version | head -1)
+    contract=$("$binaries/cohere" --version | sed -n 's/^ *swift contract: *//p')
+    record=$("$binaries/cohere-swift" --contract "$contract" --version | head -1)
     echo "$platform: $record"
     # A record jq cannot read gives empty answers, which fail both cases below by name.
     built_from=$(printf '%s' "$record" | jq -r '.commit' 2>/dev/null || true)
