@@ -59,17 +59,24 @@ const finishIsTheProcesss = "Finish finishes the process's own pair, for cohere-
 const dispatchsModuleLookup = "cohere-dispatch's lookup from its own process; a cohere run calls " +
 	"FindModuleDirectoryFrom with its request's executable and directory"
 
+// memoryPolicyIsTheProcesss is why memory.go still reads the process's environment.
+const memoryPolicyIsTheProcesss = "the memory policy is the process's, decided once at initialization from the " +
+	"machine, so every run shares it"
+
 // dispatchsFallback is why dispatch's Swift build still reads the process's environment.
 const dispatchsFallback = "cohere-dispatch's fallback when it hands no environment; a cohere run hands its own " +
 	"(Run.Environment)"
 
 // processReadsLeft is each read of the process a cohere run still makes, in command/cohere outside func main or in a
-// package of ours it imports, outside initialization, keyed per read: `path: function: what(argument)`, with ` #2` and
-// on for a function's second read of the same argument, and why it stays. The guard fails on a read not named and on
-// a name no read stands at, so a read moved to the run's own cannot quietly move back.
+// package of ours it imports, keyed per read: `path: declaration: what(argument)`, the declaration a function or a
+// package-level `var name`, with ` #2` and on for a declaration's second read of the same argument, and why it stays.
+// The guard fails on a read not named and on a name no read stands at, so a read moved to the run's own cannot quietly
+// move back.
 var processReadsLeft = map[string]string{
 	// command/cohere's own run.
 	"command/cohere/go_run_cache.go: beginGoRunCache: exec.LookPath as a value": searchesThePath,
+
+	"command/cohere/memory.go: var activeMemoryPolicy: os.LookupEnv as a value": memoryPolicyIsTheProcesss,
 
 	"command/cohere/open.go: launchEditor: exec.LookPath(\"code\")": searchesThePath,
 
@@ -194,8 +201,9 @@ func TestCoheresRunUsesNoProcessStream(test *testing.T) {
 // invocation.environmentValue, invocation.workingDirectory with absoluteFrom, invocation.cohereExecutable), so two
 // runs in one process, each with a request of its own, read nothing of each other's. This reads command/cohere and
 // every package of ours it imports, as TestOnlyCoheresMainExitsTheProcess does, stopping at the child's root, and names
-// each read processReads lists outside command/cohere's func main and any package's initialization, keyed per read,
-// and each child command/cohere starts by a bare name, which exec.Command looks up in the process's PATH. Each must be
+// each read processReads lists outside command/cohere's func main, keyed per read, a package-level variable's and an
+// init's among them, since what initialization reads every run after it is handed, and each child command/cohere
+// starts by a bare name, which exec.Command looks up in the process's PATH. Each must be
 // one processReadsLeft names with why it stays, and each name must still stand.
 func TestTheRunReadsTheProcessOnlyWhereNamed(test *testing.T) {
 	test.Parallel()
@@ -317,9 +325,9 @@ var _ = os.Stdout
 	}
 }
 
-// The read guard keys each read by what it reads, follows the run into the packages it imports, names a function
-// literal an initializer keeps for later, and leaves main's own, initialization's, and what only the child's root
-// reaches.
+// The read guard keys each read by what it reads and the declaration it stands in, follows the run into the packages
+// it imports, names initialization's, a function or a value a package-level variable keeps for later, one it takes
+// there, and an init's, and leaves main's own and what only the child's root reaches.
 func TestTheReadGuardKeysEachReadAndFollowsTheRun(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -336,9 +344,16 @@ import (
 
 const nameVariable = "NAME"
 
-var policy = func() string { value, _ := os.LookupEnv("GOGC"); return value }()
+var policy = func() string { value, _ := os.LookupEnv("GOGC"); return value }() // want
 
-func init() { _ = os.Getenv("AT_INITIALIZATION") }
+var lookup = os.Getenv // want
+
+var (
+	commandLine  = os.Args    // want
+	directory, _ = os.Getwd() // want
+)
+
+func init() { _ = os.Getenv("AT_INITIALIZATION") } // want
 
 func main() {
 	helper.Run(os.Getenv("MAIN"))
@@ -379,6 +394,7 @@ func Main() { _ = os.Getenv("THE_CHILD'S") }
 		test.Fatal(readError)
 	}
 	want := []string{
+		"command/tool/main.go: init: os.Getenv(\"AT_INITIALIZATION\")",
 		"command/tool/main.go: run: exec.Command(\"xcrun\")'s PATH lookup",
 		"command/tool/main.go: run: filepath.Abs(\"relative\")",
 		"command/tool/main.go: run: os.Args",
@@ -386,9 +402,13 @@ func Main() { _ = os.Getenv("THE_CHILD'S") }
 		"command/tool/main.go: run: os.Getenv(nameVariable)",
 		"command/tool/main.go: run: os.Getenv(nameVariable) #2",
 		"command/tool/main.go: run: os.LookupEnv as a value",
+		"command/tool/main.go: var commandLine: os.Args",
+		"command/tool/main.go: var directory, _: os.Getwd()",
+		"command/tool/main.go: var lookup: os.Getenv as a value",
+		"command/tool/main.go: var policy: os.LookupEnv(\"GOGC\")",
 		"internal/helper/helper.go: Run: exec.LookPath(\"code\")",
 		"internal/helper/helper.go: Run: os.Getwd()",
-		"internal/helper/helper.go: package level: os.Getenv(\"LATER\")",
+		"internal/helper/helper.go: var later: os.Getenv(\"LATER\")",
 	}
 	if strings.Join(reads, "\n") != strings.Join(want, "\n") || packages != 2 {
 		test.Errorf("read %d packages and found\n  %s\nwant 2 packages and\n  %s", packages,
@@ -528,56 +548,29 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 		importPath, isNamed := processPackages[owner.Name]
 		return importPath, selector.Sel.Name, isNamed
 	}
-	for _, declaration := range found.file.Decls {
-		function, isFunction := declaration.(*ast.FuncDecl)
-		inMain := holdsGuardedMain && isFunction && function.Recv == nil && function.Name.Name == "main"
-		where := "package level"
-		if isFunction {
-			where = function.Name.Name
-		}
-		// Initialization, func init and the package-level initializers, is the process's before any run starts, so
-		// its reads are not named, but a function literal an initializer holds and does not call there runs later.
-		atInitialization := !isFunction || (function.Recv == nil && function.Name.Name == "init")
-		// The selectors a call is made through, so a read handed on as a value is told from one called, and the
-		// function literals called where they stand.
+	for _, unit := range readUnitsOf(found.file) {
+		function := unit.function
+		inMain := holdsGuardedMain && function != nil && function.Recv == nil && function.Name.Name == "main"
+		// The selectors a call is made through, so a read handed on as a value is told from one called.
 		called := map[*ast.SelectorExpr]*ast.CallExpr{}
-		calledLiterals := map[*ast.FuncLit]bool{}
-		ast.Inspect(declaration, func(node ast.Node) bool {
+		ast.Inspect(unit.node, func(node ast.Node) bool {
 			if call, isCall := node.(*ast.CallExpr); isCall {
 				if selector, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr); isSelector {
 					called[selector] = call
 				}
-				if literal, isLiteral := ast.Unparen(call.Fun).(*ast.FuncLit); isLiteral {
-					calledLiterals[literal] = true
-				}
 			}
 			return true
 		})
-		// laterLiterals are the function literals an initializer keeps for later, whose reads are named.
-		laterLiterals := map[ast.Node]bool{}
-		if atInitialization {
-			ast.Inspect(declaration, func(node ast.Node) bool {
-				if literal, isLiteral := node.(*ast.FuncLit); isLiteral && !calledLiterals[literal] {
-					ast.Inspect(literal.Body, func(inner ast.Node) bool {
-						if inner != nil {
-							laterLiterals[inner] = true
-						}
-						return true
-					})
-				}
-				return true
-			})
-		}
 		seen := map[string]int{}
 		read := func(what string) {
 			seen[what]++
-			key := fmt.Sprintf("%s: %s: %s", found.relative, where, what)
+			key := fmt.Sprintf("%s: %s: %s", found.relative, unit.where, what)
 			if seen[what] > 1 {
 				key += fmt.Sprintf(" #%d", seen[what])
 			}
 			uses.reads = append(uses.reads, key)
 		}
-		ast.Inspect(declaration, func(node ast.Node) bool {
+		ast.Inspect(unit.node, func(node ast.Node) bool {
 			selector, isSelector := node.(*ast.SelectorExpr)
 			if !isSelector {
 				return true
@@ -589,7 +582,6 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 			what := filepath.Base(importPath) + "." + name
 			isRead := slices.Contains(processReads[importPath], name)
 			switch {
-			case isRead && atInitialization && !laterLiterals[selector]:
 			case isRead && !inMain && name == "Args":
 				read(what)
 			case isRead && !inMain:
@@ -623,11 +615,47 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 			}
 			return true
 		})
-		if isFunction && function.Body != nil && information != nil && !inMain {
+		if function != nil && function.Body != nil && information != nil && !inMain {
 			uses.uses = append(uses.uses, childrenNotPlaced(found, function.Body, selected, information)...)
 		}
 	}
 	return uses, nil
+}
+
+// readUnit is one declaration the read guard keys a read by: a function, by its name, or one spec of a package-level
+// declaration, a variable by the names it declares (`var name`). A variable's initializer runs at initialization, but
+// what it reads it keeps for every run after, `var lookup = os.LookupEnv` or `var arguments = os.Args` as surely as a
+// value taken there, so its reads are named as a function's are.
+type readUnit struct {
+	node     ast.Node
+	where    string
+	function *ast.FuncDecl
+}
+
+// readUnitsOf is each declaration of file the read guard keys its reads by.
+func readUnitsOf(file *ast.File) []readUnit {
+	var units []readUnit
+	for _, declaration := range file.Decls {
+		switch typed := declaration.(type) {
+		case *ast.FuncDecl:
+			units = append(units, readUnit{node: typed, where: typed.Name.Name, function: typed})
+		case *ast.GenDecl:
+			for _, spec := range typed.Specs {
+				where := "package level"
+				if value, isValue := spec.(*ast.ValueSpec); isValue {
+					names := make([]string, 0, len(value.Names))
+					for _, name := range value.Names {
+						names = append(names, name.Name)
+					}
+					where = typed.Tok.String() + " " + strings.Join(names, ", ")
+				}
+				units = append(units, readUnit{node: spec, where: where})
+			}
+		default:
+			units = append(units, readUnit{node: declaration, where: "package level"})
+		}
+	}
+	return units
 }
 
 // childrenNotPlaced is each child body makes with one of childStarters that it does not hold in a variable it hands

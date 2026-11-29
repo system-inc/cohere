@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -165,12 +166,58 @@ func (invocation *cohereInvocation) environmentValue(name string) string {
 func (invocation *cohereInvocation) lookupEnvironment(name string) (string, bool) {
 	invocation.environmentLock.Lock()
 	defer invocation.environmentLock.Unlock()
-	for _, variable := range invocation.environment {
-		if variableName, value, _ := strings.Cut(variable, "="); variableName == name {
+	return lookupVariable(runtime.GOOS, invocation.environment, name)
+}
+
+// lookupVariable is environment's value of the variable name, each `NAME=value`, and whether it has one at all, as
+// os.LookupEnv answers on the system goos names (variableNamesMatch).
+func lookupVariable(goos string, environment []string, name string) (string, bool) {
+	for _, variable := range environment {
+		if variableName, value, _ := strings.Cut(variable, "="); variableNamesMatch(goos, variableName, name) {
 			return value, true
 		}
 	}
 	return "", false
+}
+
+// variableNamesMatch is whether first and second name one variable on the system goos names: in any case on Windows,
+// whose own lookup (os.LookupEnv) and a child's environment (exec.Cmd) read `Path` and `PATH` as one, and letter for
+// letter everywhere else.
+func variableNamesMatch(goos string, first string, second string) bool {
+	if goos == "windows" {
+		return strings.EqualFold(first, second)
+	}
+	return first == second
+}
+
+// temporaryDirectory is the directory the run makes its temporary files in, as os.TempDir answers for the process,
+// from the run's own environment (temporaryDirectoryOf).
+func (invocation *cohereInvocation) temporaryDirectory() string {
+	return temporaryDirectoryOf(runtime.GOOS, invocation.lookupEnvironment)
+}
+
+// temporaryDirectoryOf is the temporary directory os.TempDir answers with on the system goos names, read from an
+// environment through lookup. On Windows it is GetTempPath's, the first of `TMP`, `TEMP` and `USERPROFILE` set, and
+// otherwise the Windows directory, which only the system can say, so it is "" there, and os.MkdirTemp asks
+// os.TempDir for it. A process running as `SYSTEM` is the one difference: Go asks GetTempPath2 there, which answers
+// with a directory of the system's own rather than `TMP`. Everywhere else it is `TMPDIR`, or /tmp without one, and
+// /data/local/tmp on Android.
+func temporaryDirectoryOf(goos string, lookup func(string) (string, bool)) string {
+	if goos == "windows" {
+		for _, name := range []string{"TMP", "TEMP", "USERPROFILE"} {
+			if value, _ := lookup(name); value != "" {
+				return value
+			}
+		}
+		return ""
+	}
+	if value, _ := lookup("TMPDIR"); value != "" {
+		return value
+	}
+	if goos == "android" {
+		return "/data/local/tmp"
+	}
+	return "/tmp"
 }
 
 // programName is the run's program, as its command line names it first, and cohere for a run handed none.
