@@ -317,6 +317,14 @@ func tablesDeclaredInPackage(test *testing.T) map[string]tableInPackage {
 	}
 
 	declared := make(map[string]tableInPackage)
+	// A table too long for one file is written in literal parts a call joins, `FrameworkSuggestions =
+	// joinedSuggestions(frameworkSuggestionsPart1, ...)`, and it is one table: the joined name, holding its parts'
+	// entries, with the parts accounted for by it.
+	type joinedTable struct {
+		file  string
+		parts []string
+	}
+	joins := map[string]joinedTable{}
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
@@ -340,6 +348,18 @@ func tablesDeclaredInPackage(test *testing.T) map[string]tableInPackage {
 					if index >= len(value.Values) {
 						continue
 					}
+					if call, isCall := value.Values[index].(*ast.CallExpr); isCall && len(call.Args) > 0 {
+						join := joinedTable{file: path}
+						for _, argument := range call.Args {
+							if part, isName := argument.(*ast.Ident); isName {
+								join.parts = append(join.parts, part.Name)
+							}
+						}
+						if len(join.parts) == len(call.Args) {
+							joins[name.Name] = join
+						}
+						continue
+					}
 					literal, isLiteral := value.Values[index].(*ast.CompositeLit)
 					if !isLiteral {
 						continue
@@ -351,6 +371,23 @@ func tablesDeclaredInPackage(test *testing.T) map[string]tableInPackage {
 				}
 			}
 		}
+	}
+
+	for name, join := range joins {
+		entries := 0
+		joinsTables := true
+		for _, part := range join.parts {
+			table, isTable := declared[part]
+			joinsTables = joinsTables && isTable
+			entries += table.entries
+		}
+		if !joinsTables {
+			continue
+		}
+		for _, part := range join.parts {
+			delete(declared, part)
+		}
+		declared[name] = tableInPackage{file: join.file, entries: entries}
 	}
 
 	if len(declared) == 0 {
