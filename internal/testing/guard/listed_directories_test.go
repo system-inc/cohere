@@ -15,16 +15,18 @@ import (
 // listedDirectoriesChildVariable names the loader and the fixture module TestListedDirectoriesChild loads.
 const listedDirectoriesChildVariable = "COHERE_LISTED_DIRECTORIES_CHILD"
 
-// Both loaders a test reaches packages through, the language's load and the tests' go_types, open in the test's own
+// Both loaders a test reaches packages through, the language's load and the tests' go_types, read in the test's own
 // process every directory their go list read, so Go's test cache keys a test's result on its fixtures (#cmpsz8p).
 // Before, go list read them in its own process and nothing was keyed: a rule's planted fixture file, which fails the
 // rule's test when run uncached, read `ok (cached)` after it was added.
 //
 // What Go keys a result on is what the test binary logs under -test.testlogfile, so this reads that log. It runs
-// itself again as a child with the flag set, the child loads a fixture through one loader, and the log must open each
-// fixture package's directory, and a directory below the wildcard that holds no package, where a new package would
-// appear. Three ways in: go_types, which always asks go list; load on a module, which its in-process lister answers
-// and which keys itself; and load in `GOPATH` mode, as the rule fixtures' analysistest loads, where go list answers.
+// itself again as a child with the flag set, the child loads a fixture through one loader, and the log must read each
+// fixture package's directory, and open each directory below a wildcard, the one that holds no package among them,
+// where a new package would appear. A package a pattern names outright may be only stated, which keys a file added
+// or removed there (#pp8rm6e), as `GOPATH` mode's alpha is. Three ways in: go_types, which always asks go list; load
+// on a module, which its in-process lister answers and which keys itself; and load in `GOPATH` mode, as the rule
+// fixtures' analysistest loads, where go list answers.
 func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 	test.Parallel()
 	for _, loader := range []string{"load", "go_types", "load-gopath"} {
@@ -59,16 +61,24 @@ func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 			if readError != nil {
 				test.Fatal(readError)
 			}
-			opened := map[string]bool{}
+			opened, stated := map[string]bool{}, map[string]bool{}
 			for _, line := range strings.Split(string(contents), "\n") {
 				if path, isOpen := strings.CutPrefix(line, "open "); isOpen {
 					opened[resolvedPath(path)] = true
 				}
+				if path, isStat := strings.CutPrefix(line, "stat "); isStat {
+					stated[resolvedPath(path)] = true
+				}
 			}
-			for _, wanted := range []string{"alpha", "beta", "beta/gamma"} {
+			alpha := resolvedPath(filepath.Join(module, packages+"alpha"))
+			if !opened[alpha] && !stated[alpha] {
+				test.Errorf("%s's go list read alpha, and the test process never read it, so Go's cache cannot key on "+
+					"it", loader)
+			}
+			for _, wanted := range []string{"beta", "beta/gamma"} {
 				if !opened[resolvedPath(filepath.Join(module, packages+wanted))] {
-					test.Errorf("%s's go list read %s, and the test process never opened it, so Go's cache cannot "+
-						"key on it", loader, wanted)
+					test.Errorf("%s's go list walked %s below a wildcard, and the test process never opened it, so "+
+						"Go's cache cannot key on a package appearing there", loader, wanted)
 				}
 			}
 		})

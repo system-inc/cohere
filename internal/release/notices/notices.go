@@ -115,8 +115,11 @@ func Generate(moduleDirectory string) (Files, error) {
 func CompiledModules(moduleDirectory string) ([]Module, error) {
 	byPath := map[string]Module{}
 	for _, target := range release.Targets {
+		// The files joined by a zero byte, which no file name holds, since a tab between them would make the fields
+		// that follow uncountable.
 		command := exec.Command("go", "list", "-deps", "-f",
-			"{{.Dir}}\t{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}", "./command/cohere")
+			"{{.Dir}}\t{{join .GoFiles \"\\x00\"}}\t{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}",
+			"./command/cohere")
 		command.Dir = moduleDirectory
 		command.Env = append(
 			os.Environ(),
@@ -138,14 +141,18 @@ func CompiledModules(moduleDirectory string) ([]Module, error) {
 		var listed []listed_directories.Package
 		for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
 			packageFields := strings.Split(line, "\t")
-			if len(packageFields) > 0 {
-				listed = append(listed, listed_directories.Package{Directory: packageFields[0]})
+			if len(packageFields) > 1 {
+				listed = append(listed, listed_directories.Package{
+					Directory: packageFields[0],
+					// A package with no Go file names none, and an empty name would open the directory itself.
+					Files: strings.FieldsFunc(packageFields[1], func(character rune) bool { return character == 0 }),
+				})
 			}
-			// The package's own directory, then its module's path, version and directory.
-			if len(packageFields) != 4 {
+			// The package's own directory and files, then its module's path, version and directory.
+			if len(packageFields) != 5 {
 				continue
 			}
-			fields := packageFields[1:]
+			fields := packageFields[2:]
 			if isCohere(fields[0]) || strings.HasPrefix(fields[0], compilerModulePrefix) {
 				continue
 			}
@@ -157,7 +164,10 @@ func CompiledModules(moduleDirectory string) ([]Module, error) {
 			byPath[fields[0]] = module
 		}
 		// What go list read, read again in this process, so the test that holds the committed notices current has
-		// its result keyed on a package of ours that starts importing a module (#cmpsz8p).
+		// its result keyed on it (#cmpsz8p): each package's Go files, opened, since the modules it imports are
+		// judged from their import lines and nothing here opens them, so a package of ours that starts importing a
+		// module moves the key; and each package's directory, stated, so a file added or removed moves it while an
+		// edit to a test file there does not (#pp8rm6e).
 		listed_directories.Open(moduleDirectory, []string{"./command/cohere"}, listed)
 	}
 	for path, module := range byPath {
