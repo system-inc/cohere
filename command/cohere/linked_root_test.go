@@ -62,8 +62,67 @@ func TestAPlainCohereAtALinkedRootChecksWhatItsRealPathDoes(test *testing.T) {
 		}
 		return strings.Join(lines, "\n")
 	}
-	if linkExit != realExit || checked(atLink) != checked(atReal) || checked(atReal) == "" {
+	// Each run names its files under the root as it was given (#k68pw60), so the link's run reads as the real path's
+	// with the root spelled as the link.
+	if linkExit != realExit || checked(atLink) != strings.ReplaceAll(checked(atReal), real, linked) ||
+		checked(atReal) == "" {
 		test.Errorf("at the link, exit %d:\n%s\nat the real path, exit %d:\n%s", linkExit, atLink, realExit, atReal)
+	}
+}
+
+// A cold run at a Go root reached through a symbolic link and its replay print the same paths, each under the root as
+// the run was given it, the link (#k68pw60). Before, the cold run printed them as cohere-go resolves its root, the real
+// path, and the replay as the run cache spells them back, the link, so the same tree read two ways in one shell.
+//
+// In process; a Go root starts cohere-go as a child, the built cohere.
+func TestAColdRunAndItsReplayAtALinkedRootPrintTheSamePaths(test *testing.T) {
+	test.Parallel()
+	children := buildCohere(test)
+	base, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatalf("resolving the temporary directory: %v", resolveError)
+	}
+	real, linked := filepath.Join(base, "real"), filepath.Join(base, "linked")
+	writeTree(test, real, map[string]string{
+		goModuleMarker:   "module example.com/linked\n\ngo 1.27\n",
+		".gitignore":     ".cache/\n",
+		"alpha/alpha.go": "// Package alpha is one.\npackage alpha\n\n// MAX_SIZE shouts.\nconst MAX_SIZE = 1\n",
+	})
+	markRepository(test, real)
+	if linkError := os.Symlink(real, linked); linkError != nil {
+		test.Fatalf("linking the root: %v", linkError)
+	}
+	environment := []string{goChildVariable + "="}
+	findingLines := func(output string) []string {
+		var lines []string
+		for line := range strings.SplitSeq(output, "\n") {
+			if strings.Contains(line, ".go:") {
+				lines = append(lines, line)
+			}
+		}
+		return lines
+	}
+	run := func() (string, int) {
+		test.Helper()
+		return runInProcessAs(test, inProcessRun{children: children}, linked, environment,
+			verboseArguments([]string{"--no-fix"})...)
+	}
+	cold, coldExit := run()
+	replayed, replayExit := run()
+	if coldExit != 1 || replayExit != 1 || strings.Contains(cold, "• replayed") ||
+		!strings.Contains(replayed, "• replayed") {
+		test.Fatalf("want a cold run then its replay, each exiting 1; cold exited %d:\n%s\nreplay exited %d:\n%s",
+			coldExit, cold, replayExit, replayed)
+	}
+	want := []string{filepath.Join(linked, "alpha", "alpha.go")}
+	for name, output := range map[string]string{"cold": cold, "replayed": replayed} {
+		lines := findingLines(output)
+		if len(lines) != 1 || !strings.HasPrefix(lines[0], want[0]+":") {
+			test.Errorf("the %s run's finding lines are %q, want one under the link, %s", name, lines, want[0])
+		}
+	}
+	if strings.Join(findingLines(cold), "\n") != strings.Join(findingLines(replayed), "\n") {
+		test.Errorf("the cold run printed %q and its replay %q", findingLines(cold), findingLines(replayed))
 	}
 }
 

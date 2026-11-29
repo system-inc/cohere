@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/duplicate_functions"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/types/program"
 )
 
 // contractVersion is the version of documentation/contract/Contract.md this front door speaks.
@@ -402,6 +404,13 @@ type contractRun struct {
 	// duplicatesUnanswered is why a child with no duplicates report did not run one under `--duplicates`, printed
 	// as a report that did not run before the run's end, and empty otherwise.
 	duplicatesUnanswered string
+
+	// resolvedRoot and givenRoot are the project root as the child names it and as the run was given it, each as a
+	// JSON string spells it, set only where the two differ: cohere-go resolves a root reached through a symbolic link
+	// (#yyv7nr2) and names its files under the real path, and each record but the inputs record is respelled under
+	// the root as given before it is read (respelledUnderGivenRoot).
+	resolvedRoot []byte
+	givenRoot    []byte
 }
 
 // newContractRun starts rendering one language's run, naming the step nothing can skip by what the child
@@ -457,44 +466,82 @@ func (run *contractRun) accept(line []byte) error {
 			envelope.Kind)
 	}
 
+	// The inputs record is kept as the child read it, since the run cache stats those paths, under either root.
+	spelled := line
+	if envelope.Kind != "inputs" {
+		spelled = run.respelledUnderGivenRoot(line)
+	}
+
 	switch envelope.Kind {
 	case "provenance":
-		return decodeRecord(line, &contractProvenanceRecord{}, run.acceptProvenance)
+		return decodeRecord(spelled, &contractProvenanceRecord{}, run.acceptProvenance)
 	case "project":
-		return decodeRecord(line, &contractProjectRecord{}, run.acceptProject)
+		return decodeRecord(spelled, &contractProjectRecord{}, run.acceptProject)
 	case "unreadable":
-		return decodeRecord(line, &contractUnreadableRecord{}, run.acceptUnreadable)
+		return decodeRecord(spelled, &contractUnreadableRecord{}, run.acceptUnreadable)
 	case "finding":
-		return decodeRecord(line, &contractFindingRecord{}, run.acceptFinding)
+		return decodeRecord(spelled, &contractFindingRecord{}, run.acceptFinding)
 	case "fix":
-		return decodeRecord(line, &contractFixRecord{}, run.acceptFix)
+		return decodeRecord(spelled, &contractFixRecord{}, run.acceptFix)
 	case "types":
-		return decodeRecord(line, &contractTypesRecord{}, run.acceptTypes)
+		return decodeRecord(spelled, &contractTypesRecord{}, run.acceptTypes)
 	case "lint":
-		return decodeRecord(line, &contractLintRecord{}, run.acceptLint)
+		return decodeRecord(spelled, &contractLintRecord{}, run.acceptLint)
 	case "phase":
-		return decodeRecord(line, &contractPhaseRecord{}, run.acceptPhase)
+		return decodeRecord(spelled, &contractPhaseRecord{}, run.acceptPhase)
 	case "rule":
-		return decodeRecord(line, &contractRuleRecord{}, run.acceptRule)
+		return decodeRecord(spelled, &contractRuleRecord{}, run.acceptRule)
 	case "unused":
-		return decodeRecord(line, &contractUnusedRecord{}, run.acceptUnused)
+		return decodeRecord(spelled, &contractUnusedRecord{}, run.acceptUnused)
 	case "unusedCoverage":
-		return decodeRecord(line, &contractUnusedCoverageRecord{}, run.acceptUnusedCoverage)
+		return decodeRecord(spelled, &contractUnusedCoverageRecord{}, run.acceptUnusedCoverage)
 	case "duplicates":
-		return decodeRecord(line, &duplicate_functions.Report{}, run.acceptDuplicates)
+		return decodeRecord(spelled, &duplicate_functions.Report{}, run.acceptDuplicates)
 	case "inputs":
-		return decodeRecord(line, &contractInputsRecord{}, run.acceptInputs)
+		return decodeRecord(spelled, &contractInputsRecord{}, run.acceptInputs)
 	case "timing":
-		return decodeRecord(line, &contract.TimingRecord{}, run.acceptTiming)
+		return decodeRecord(spelled, &contract.TimingRecord{}, run.acceptTiming)
 	case "timeline":
-		return decodeRecord(line, &contract.TimelineRecord{}, run.acceptTimeline)
+		return decodeRecord(spelled, &contract.TimelineRecord{}, run.acceptTimeline)
 	case "summary":
-		return decodeRecord(line, &contractSummaryRecord{}, run.acceptSummary)
+		return decodeRecord(spelled, &contractSummaryRecord{}, run.acceptSummary)
 	default:
 		// An unknown kind is refused rather than ignored: it is a record this front door cannot render,
 		// so whatever it carried would reach nobody.
 		return fmt.Errorf("a record of unknown kind %q", envelope.Kind)
 	}
+}
+
+// spellUnderGivenRoot makes the run read each record's paths under root as the run was given it, where the child names
+// them under root's real path, so a cold run prints the paths its replay prints (#k68pw60): the run cache records a
+// run's output with either spelling of the root as one, and replays it under the root as given.
+func (run *contractRun) spellUnderGivenRoot(root string) {
+	anchor := program.NewPathAnchor(root)
+	if anchor.Resolved() == anchor.Root() {
+		return
+	}
+	run.resolvedRoot, run.givenRoot = jsonStringContents(anchor.Resolved()), jsonStringContents(anchor.Root())
+}
+
+// respelledUnderGivenRoot is line with each whole path under the resolved root moved under the root as given, by the
+// rule the run cache records a run's output with (replaceRoot), and line itself where the two roots are one.
+func (run *contractRun) respelledUnderGivenRoot(line []byte) []byte {
+	if run.resolvedRoot == nil {
+		return line
+	}
+	return replaceRoot(line, run.resolvedRoot, run.givenRoot)
+}
+
+// jsonStringContents is text as it reads between the quotes of a JSON string the child writes, which escapes no <, >
+// or & (contract.Writer).
+func jsonStringContents(text string) []byte {
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	// Ignored: a string always encodes.
+	_ = encoder.Encode(text)
+	quoted := bytes.TrimSuffix(encoded.Bytes(), []byte("\n"))
+	return quoted[1 : len(quoted)-1]
 }
 
 // decodeRecord decodes a line into its record type and hands it on.

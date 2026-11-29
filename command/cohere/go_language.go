@@ -157,6 +157,7 @@ func runGoProject(
 	run.timelineRequested = given["timeline"] && flagValue("timeline") == "true"
 	run.duplicatesRequested = given["duplicates"] && flagValue("duplicates") == "true"
 	run.childEnvironment = []string{goChildVariable + "=1"}
+	run.spellUnderGivenRoot(location.Root)
 	// The run's stderr is read here, after the run cache began, so the child writes into the recording's tee.
 	exitCode, runError := runContractBinary(invocation, executable, append([]string{goLanguageVerb}, arguments...), run,
 		invocation.streams.errorsFile)
