@@ -199,6 +199,12 @@ var EnforceCanonicalClasses = rule.Rule[EnforceCanonicalClassesOptions]{
 // Applied repeatedly, because collapses compose: `mt-1 mb-1 ml-1 mr-1` becomes `m-1` only through
 // `mt+mb => my`, then `ml+mr => mx`, then `my+mx => m`. Verified against Tailwind, which produces
 // the same single finding for the four-class case.
+//
+// A collapse's finding sits on the first written class it stands for. Upstream 4.11.0 reports one
+// finding per class taking part, each at its own range, the first carrying the fix: `w-4 h-4` reports
+// at `w-4` and at `h-4`. This reports one, where upstream's first sits, and the count is #spttmkt's. A
+// literal whose source is not its decoded value has no class ranges to give, and its findings sit on
+// the literal (literalClassTokens).
 func reportCollapses(
 	ruleContext rule.Context,
 	literal ClassLiteral,
@@ -207,16 +213,25 @@ func reportCollapses(
 	canonicalizer *tailwindcollapse.Canonicalizer,
 	collapse canonicalCollapseOptions,
 ) map[string]bool {
+	classes := SplitClasses(literal.Text)
 	collapses, reported := collapsesIn(
-		SplitClasses(literal.Text),
+		classes,
 		ignored,
 		ruleContext.PatternTimedOut,
 		designSystem,
 		canonicalizer,
 		collapse,
 	)
+	if len(collapses) == 0 {
+		return reported
+	}
+	// The rule declines a file with no source before it listens, so the source is always here.
+	classTokens, _ := literalClassTokens(ruleContext.SourceFile.Text(), literal, classes)
 	for _, found := range collapses {
-		ruleContext.ReportRange(literal.Range, messageCanonicalCollapse(found.inputs, found.output))
+		ruleContext.ReportRange(
+			classFindingRange(literal, classTokens, firstClassIndexOf(classes, found.written)),
+			messageCanonicalCollapse(found.inputs, found.output),
+		)
 	}
 	return reported
 }
@@ -225,6 +240,9 @@ func reportCollapses(
 type canonicalCollapse struct {
 	inputs []string
 	output string
+	// written is the classes as written that the set stands for: the inputs themselves at the first
+	// step, and the classes behind an earlier step's output after it.
+	written []string
 }
 
 // collapsesIn finds every collapse among a list of classes, returning the classes that took part so
@@ -267,13 +285,26 @@ func collapsesIn(
 	// forever, and a rule that hangs is worse than one that misses. Four passes covers the deepest
 	// real chain, which is the three steps of `m-1` plus one to notice there is nothing left.
 	const maximumPasses = 6
+	// writtenBy maps each earlier collapse's output to the written classes it stands for, so a later
+	// step that merges `my-1` and `mx-1` still knows it covers `mt-1 mb-1 ml-1 mr-1`.
+	writtenBy := map[string][]string{}
 	for pass := 0; pass < maximumPasses; pass++ {
 		inputs, output, didMerge := mergeOnce(remaining, designSystem, canonicalizer, collapse)
 		if !didMerge {
 			return collapses, reported
 		}
 
-		collapses = append(collapses, canonicalCollapse{inputs: inputs, output: output})
+		var written []string
+		for _, input := range inputs {
+			if earlier, isOutput := writtenBy[input]; isOutput {
+				written = append(written, earlier...)
+				continue
+			}
+			written = append(written, input)
+		}
+		writtenBy[output] = written
+
+		collapses = append(collapses, canonicalCollapse{inputs: inputs, output: output, written: written})
 		for _, input := range inputs {
 			reported[input] = true
 		}
