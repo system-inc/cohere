@@ -63,7 +63,9 @@ phase() { echo "phase $1"; }
 `
 			bash := exec.Command("bash", "-c", "set -euo pipefail\n"+script)
 			bash.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-				"loads="+loads, "looked="+looked, "settlePause=0.01", "settleMost=2")
+				// settleMost is read against `date +%s`, whole seconds, so 3 leaves at least 2 for looks on a loaded
+				// box, where 2 left as little as 1 and a mutant run saw 2 looks (#s7esk3t).
+				"loads="+loads, "looked="+looked, "settlePause=0.01", "settleMost=3")
 			output, bashError := bash.CombinedOutput()
 			if bashError != nil || !strings.Contains(string(output), "phase settle\n") {
 				test.Fatalf("the block failed or said no settle phase (%v):\n%s", bashError, output)

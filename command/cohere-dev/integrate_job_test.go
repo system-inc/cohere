@@ -644,25 +644,42 @@ func TestAnIntegrateJobMeasuresABinaryItsBaselineCantVouchFor(test *testing.T) {
 }
 
 // A measurement on a box that wasn't quiet records no numbers (#6ex523f, system_cohere's ruling): her one-minute load
-// over a quarter of her cores before or after, as J-ge4cc9w's 8.75 on Shackler's 16, writes a skipped record, measured
-// false with no checks, her load in it and never that she was held quiet, read against the baseline when there is
-// one, and the landing says her load and that a later landing measures. Loaded before and quiet after, and quiet
-// before and loaded after, each skip, so a reading of one side alone is red (the Go Square's should on #s7esk3t).
+// over a quarter of her cores before, as J-ge4cc9w's 8.75 on Shackler's 16, or other processes using more than a
+// quarter of her cores while the runs ran (#s7esk3t), writes a skipped record, measured false with no checks, her load
+// in it and never that she was held quiet, read against the baseline when there is one, and the landing says why and
+// that a later landing measures. A measurement whose sampler said nothing is judged by her load after, as before the
+// samples.
 func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 	test.Parallel()
+	quiet := shacklerSays([]int64{9900, 9700, 9800})
+	cpuSaid := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(performanceMarker) + `cpu every .*$`)
+	if !cpuSaid.MatchString(quiet) {
+		test.Fatal("the stand-in says no cpu line to replace")
+	}
+	loadBefore := func(said string) string {
+		return strings.Replace(said, "load before 0.89 0.91 1.28", "load before 8.75 7.88 16.96", 1)
+	}
 	for _, row := range []struct {
 		name     string
 		baseline bool
-		// line is the stand-in's load line the row loads, loaded the line it says instead, and load the sentence
-		// the skip says of her.
-		line, loaded, load string
+		// edit makes the stand-in's quiet output busy, and reason is what the skip says of her.
+		edit   func(string) string
+		reason *regexp.Regexp
 	}{
-		{"a baseline, loaded before", true, "load before 0.89 0.91 1.28", "load before 8.75 7.88 16.96",
-			"her one-minute load 8.75 before and 1.10 after"},
-		{"no baseline, loaded before", false, "load before 0.89 0.91 1.28", "load before 8.75 7.88 16.96",
-			"her one-minute load 8.75 before and 1.10 after"},
-		{"no baseline, loaded after", false, "load after 1.10 0.95 1.27", "load after 9.40 6.12 3.30",
-			"her one-minute load 0.89 before and 9.40 after"},
+		{"a baseline, loaded before", true, loadBefore, regexp.MustCompile(`^her one-minute load 8\.75 before on 12 ` +
+			`cores, where a quiet box starts at or under 3\.00$`)},
+		{"no baseline, loaded before", false, loadBefore, regexp.MustCompile(`^her one-minute load 8\.75 before on ` +
+			`12 cores, where a quiet box starts at or under 3\.00$`)},
+		{"others beside the runs", false, func(said string) string {
+			return cpuSaid.ReplaceAllString(said, performanceMarker+"cpu every 2"+strings.Repeat(" 10", 51))
+		}, regexp.MustCompile(`^other processes used [0-9]+\.[0-9]{2} of her 12 cores on average while it ran, ` +
+			`where a quiet box gives them at most 3\.00$`)},
+		{"nothing sampled, loaded after", false, func(said string) string {
+			return strings.Replace(cpuSaid.ReplaceAllString(said, performanceMarker+"cpu every 2 "),
+				"load after 1.10 0.95 1.27", "load after 9.40 6.12 3.30", 1)
+		}, regexp.MustCompile(`^nothing was sampled of what ran during it \(iostat gave no report\), so her load ` +
+			`after judges her: her one-minute load 0\.89 before and 9\.40 after on 12 cores, where a quiet box stays ` +
+			`at or under 3\.00$`)},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -674,9 +691,9 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 					performanceSpreadOf(39000, 38000, 40000))))
 				against = performancePreviousCommit
 			}
-			busy := strings.Replace(shacklerSays([]int64{9900, 9700, 9800}), row.line, row.loaded, 1)
-			if !strings.Contains(busy, row.loaded) {
-				test.Fatal("the stand-in's load line wasn't found to replace")
+			busy := row.edit(quiet)
+			if busy == quiet {
+				test.Fatal("the row changed nothing of the stand-in's output")
 			}
 			fixture.reply("measure.run", busy)
 			merge := fixture.merged()
@@ -686,21 +703,47 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 			}
 			said := readLanding(test, ran.output)
 			fixture.checkMergesOwnTree(merge, said)
-			skipped := performanceBox + " wasn't quiet, " + row.load + " on 12 cores, where a quiet box stays at or " +
-				"under 3.00"
-			if want := "Not measured: " + skipped + ", so "; !strings.Contains(said.message, want) {
-				test.Errorf("the landing's message doesn't say %q:\n%s", want, said.message)
-			}
 			if said.record == nil {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
 			record, written := *said.record, said.written
-			if record.Measured || record.Skipped != skipped || strings.Contains(written, `"checks"`) ||
-				strings.Contains(written, `"heldQuiet"`) || record.Machine.Cores != 12 || record.Against != against ||
-				record.Commit != merge {
+			reason, found := strings.CutPrefix(record.Skipped, performanceBox+" wasn't quiet, ")
+			if !found || !row.reason.MatchString(reason) {
+				test.Errorf(
+					"the record skipped %q, want %s wasn't quiet, %s",
+					record.Skipped,
+					performanceBox,
+					row.reason,
+				)
+			}
+			if want := "Not measured: " + record.Skipped + ", so "; !strings.Contains(said.message, want) {
+				test.Errorf("the landing's message doesn't say %q:\n%s", want, said.message)
+			}
+			if record.Measured || strings.Contains(written, `"checks"`) || strings.Contains(written, `"heldQuiet"`) ||
+				record.Machine.Cores != 12 || record.Against != against || record.Commit != merge {
 				test.Errorf("the record isn't a skipped one of a busy box:\n%s", written)
 			}
 		})
+	}
+}
+
+// A measurement whose own runs load her keeps its numbers (#s7esk3t): her one-minute load read after is mostly the
+// measurement itself, as #114's J-003q17n read 8.82 on 16 cores with nothing else on her, so a load after past a
+// quarter of her cores, with her samples saying only half a core of others, is measured and held quiet.
+func TestAnIntegrateJobMeasuresABoxItsOwnRunsLoaded(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	loaded := strings.Replace(shacklerSays([]int64{9900, 9700, 9800}), "load after 1.10 0.95 1.27",
+		"load after 9.40 6.12 3.30", 1)
+	fixture.reply("measure.run", loaded)
+	merge := fixture.merged()
+	ran := fixture.integrateJob(merge)
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
+	}
+	said := readLanding(test, ran.output)
+	if said.record == nil || !said.record.Measured || said.record.Checks == nil || !said.record.Machine.HeldQuiet {
+		test.Fatalf("a measurement its own runs loaded kept no numbers:\n%s", said.written)
 	}
 }
 
