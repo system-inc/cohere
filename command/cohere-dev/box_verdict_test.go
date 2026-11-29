@@ -358,11 +358,15 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 					"package edit\n\nimport \"testing\"\n\nfunc TestPlantedRace(test *testing.T) {}\n")
 			}
 			commit := strings.Repeat("0123456789", 4)
-			git := recordedGit(test, map[string]gitAnswer{
-				gitCallKey(worktreeA, "log", "-1", "--first-parent", "--format=%b", "main"): {
+			// Only a run that lands reads main's last landing, to compare its skips with, and an answer never asked
+			// for fails the test.
+			answers := map[string]gitAnswer{}
+			if testCase.lands {
+				answers[gitCallKey(worktreeA, "log", "-1", "--first-parent", "--format=%b", "main")] = gitAnswer{
 					output: testCase.mainBody,
-				},
-			})
+				}
+			}
+			git := recordedGit(test, answers)
 			covered, coveredError := readGatedWorkspace(worktreeA)
 			if coveredError != nil {
 				test.Fatal(coveredError)

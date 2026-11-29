@@ -51,7 +51,14 @@ func newRecordedWorktreeFixture(test *testing.T) *recordedWorktreeFixture {
 		mainCheckout: filepath.Join(root, "main"),
 	}
 	writeFiles(test, fixture.mainCheckout, map[string]string{"base.txt": "base.txt\n"})
+	writeFiles(test, fixture.otherCheckout(), map[string]string{"base.txt": "base.txt\n"})
 	return fixture
+}
+
+// otherCheckout is a worktree of the repository on a branch of its own, other, which git lists before the checkout of
+// main, so a run that took any branch's checkout for main's would ask its git there, which the recorded git refuses.
+func (fixture *recordedWorktreeFixture) otherCheckout() string {
+	return filepath.Join(filepath.Dir(fixture.mainCheckout), "other")
 }
 
 // path is where the worktree of a name is: beside the checkout of main.
@@ -60,9 +67,13 @@ func (fixture *recordedWorktreeFixture) path(name string) string {
 }
 
 // located is git's answers to what every run asks first, from the checkout of main where each test runs it: the
-// repository's top, and its worktrees, the checkout of main on main and each one given detached.
+// repository's top, and its worktrees, the other checkout on its branch, the checkout of main on main and each one
+// given detached.
 func (fixture *recordedWorktreeFixture) located(worktrees ...string) map[string]gitAnswer {
-	listed := []string{"worktree " + fixture.mainCheckout + "\nHEAD " + recordedMainHead + "\nbranch refs/heads/main"}
+	listed := []string{
+		"worktree " + fixture.otherCheckout() + "\nHEAD " + recordedWorktreeHead + "\nbranch refs/heads/other",
+		"worktree " + fixture.mainCheckout + "\nHEAD " + recordedMainHead + "\nbranch refs/heads/main",
+	}
 	for _, worktree := range worktrees {
 		listed = append(listed, "worktree "+worktree+"\nHEAD "+recordedWorktreeHead+"\ndetached")
 	}
@@ -95,7 +106,8 @@ func (fixture *recordedWorktreeFixture) movedAnswers(path string, changed string
 
 // worktree runs cohere-dev worktree with arguments from the checkout of main, git answered from answers, and returns
 // what it printed on each stream and its exit code. A call answers does not hold fails the test: the recorded git
-// refuses it, and cohere-dev says git's refusal in the failure it reports.
+// refuses it, and cohere-dev says git's refusal in the failure it reports. So does an answer the run never asks for,
+// once the test is done (recordedGitOnPath), so a table holds exactly the calls its path makes.
 func (fixture *recordedWorktreeFixture) worktree(
 	answers map[string]gitAnswer,
 	arguments ...string,

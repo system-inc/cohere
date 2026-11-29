@@ -66,7 +66,9 @@ esac
 echo "the stand-in has no answer for: $*"; exit 2
 `
 
-func newPerformanceFixture(test *testing.T) *performanceFixture {
+// newPerformanceFixture makes the fixture. measured says whether its measurement goes through, which alone reads the
+// commit's first parent for the record: a recorded answer the run never asks for fails the test (recordedGitOnPath).
+func newPerformanceFixture(test *testing.T, measured bool) *performanceFixture {
 	test.Helper()
 	worktree, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
@@ -75,13 +77,16 @@ func newPerformanceFixture(test *testing.T) *performanceFixture {
 	fixture := &performanceFixture{test: test, wrapper: builtWrapper(test), worktree: worktree,
 		replies: test.TempDir()}
 	bin := test.TempDir()
-	recordedGitOnPath(test, bin, map[string]gitAnswer{
+	answers := map[string]gitAnswer{
 		gitCallKey(worktree, "rev-parse", "--show-toplevel"):           {output: worktree},
 		gitCallKey(worktree, "rev-parse", "--verify", "HEAD^{commit}"): {output: performanceFixtureCommit},
-		gitCallKey(worktree, "rev-parse", "--verify", "--quiet", performanceFixtureCommit+"^1"): {
+	}
+	if measured {
+		answers[gitCallKey(worktree, "rev-parse", "--verify", "--quiet", performanceFixtureCommit+"^1")] = gitAnswer{
 			output: performanceFixtureParent,
-		},
-	})
+		}
+	}
+	recordedGitOnPath(test, bin, answers)
 	ahra := filepath.Join(test.TempDir(), "ahra")
 	if writeError := executable_testing.WriteFile(ahra, []byte(measureAhra), 0o755); writeError != nil {
 		test.Fatal(writeError)
@@ -388,7 +393,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			fixture := newPerformanceFixture(test)
+			fixture := newPerformanceFixture(test, true)
 			environment := []string{}
 			if testCase.previous != nil {
 				environment = append(environment, baselineSetting(test, *testCase.previous))
@@ -450,7 +455,7 @@ func TestAMeasurementNeverReadsTheTestsOwnBaseline(test *testing.T) {
 	test.Setenv(performanceBaselineVariable, strings.TrimPrefix(baselineSetting(test, previousPerformance(test,
 		performancePreviousCommit, performanceBox, performanceSpreadOf(9850, 9600, 10000),
 		performanceSpreadOf(39000, 38000, 40000))), performanceBaselineVariable+"="))
-	fixture := newPerformanceFixture(test)
+	fixture := newPerformanceFixture(test, true)
 	writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"),
 		shacklerSays([]int64{9900, 9700, 9800}))
 	_, output, _, measureError := fixture.measuring()
@@ -467,7 +472,7 @@ func TestAMeasurementNeverReadsTheTestsOwnBaseline(test *testing.T) {
 // COHERE_DEV_PERFORMANCE_WAIT has passed refuses, naming the holder.
 func TestAMeasurementWaitsForShacklerAndRefusesOnceTheWaitPasses(test *testing.T) {
 	test.Parallel()
-	fixture := newPerformanceFixture(test)
+	fixture := newPerformanceFixture(test, false)
 	claim := "Shackler's hand gap is claimed by system_cohere_go_codebase pair 7, since 01:09Z (14 minutes ago), " +
 		"until 01:24Z"
 	writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".held"), "no gap:\n  "+claim+"\n")
@@ -571,7 +576,7 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			fixture := newPerformanceFixture(test)
+			fixture := newPerformanceFixture(test, false)
 			writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"), testCase.run)
 			if testCase.exit != "" {
 				writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".exit"), testCase.exit)

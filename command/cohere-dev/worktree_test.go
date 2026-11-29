@@ -59,14 +59,15 @@ func sameFile(test *testing.T, one string, other string) bool {
 
 // A new name makes a worktree at main beside the checkout of main, its submodule a symlink to that checkout's
 // rather than a second copy, and prints its path as the only line on standard output, so a caller can cd to
-// it. It runs from any worktree of the repository, here a's.
+// it. It runs from any worktree of the repository, here a's. With --branch the new worktree is on that branch, started
+// by a real git switch -c in a tree whose submodule is a symlink.
 func TestAWorktreeIsMadeAtMainWithItsSubmoduleLinked(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	library := fixture.pinLibrary()
 	path := fixture.namedWorktreePath("tools")
 
-	standardOutput, standardError, code := fixture.namedWorktree(fixture.worktree("a"), "tools")
+	standardOutput, standardError, code := fixture.namedWorktree(fixture.worktree("a"), "tools", "--branch", "feature")
 	if code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
@@ -76,6 +77,9 @@ func TestAWorktreeIsMadeAtMainWithItsSubmoduleLinked(test *testing.T) {
 	}
 	if !strings.Contains(standardError, "created") {
 		test.Errorf("it did not say it created the worktree:\n%s", standardError)
+	}
+	if branch := fixture.git(path, "branch", "--show-current"); branch != "feature" {
+		test.Errorf("the new worktree is on %q, want the branch it was given, feature", branch)
 	}
 	if head, main := fixture.git(
 		path,
@@ -281,8 +285,8 @@ func TestAWorktreeRefusesABadName(test *testing.T) {
 }
 
 // --branch starts that branch at main in the worktree after a move, by git switch -c there, and a branch that exists
-// already is refused in git's own words. A make reaches the same switch after its worktree add, which
-// TestAWorktreeIsMadeAtMainWithItsSubmoduleLinked runs against a real git.
+// already is refused in git's own words. A make with --branch is TestAWorktreeIsMadeAtMainWithItsSubmoduleLinked's,
+// against a real git.
 func TestAWorktreeStartsTheBranchItIsGiven(test *testing.T) {
 	test.Parallel()
 	fixture := newRecordedWorktreeFixture(test)
