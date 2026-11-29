@@ -32,21 +32,23 @@ import (
 // no toolchain anything and starts no process: one stat of each recorded input. The one exception is a child built from
 // the working tree, whose key takes the tree's clean or dirty state from git (see swiftRunCacheFacts).
 
-// beginSwiftRunCache replays a recorded Swift run and exits when every input is unchanged, and otherwise starts
-// recording this one. It does nothing for a run the run cache does not admit, `--no-cache` among them.
-func beginSwiftRunCache(location projectLocation) {
+// beginSwiftRunCache replays a recorded Swift run when every input is unchanged, returning the replay the run
+// ends with, and otherwise starts recording this one. It does nothing for a run the run cache does not admit,
+// `--no-cache` among them.
+func beginSwiftRunCache(location projectLocation) runCacheReplay {
 	if !runCacheEligible() {
-		return
+		return runCacheReplay{}
 	}
 	anchor := program.NewPathAnchor(location.Root)
 	facts := swiftRunCacheFacts(anchor, location.LintConfigFileName, activeOutput.Style.color,
 		activeProjectYieldFingerprint(), swiftBinaryChoice(os.Getenv(dispatch.SwiftBinaryOverrideVariable),
 			release.Current()), workingTreeModified, os.Environ(), exec.LookPath, os.Readlink)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk.
-	session := beginRunCacheSession(location.Root, anchor, program.CacheTableSections{}, facts...)
+	session, replay := beginRunCacheSession(location.Root, anchor, program.CacheTableSections{}, facts...)
 	if session != nil {
 		session.projectRoots = []string{anchor.Root(), anchor.Resolved()}
 	}
+	return replay
 }
 
 // swiftKeyedVariables are the variables a Swift run's key takes by name, beside every one whose name starts with

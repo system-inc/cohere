@@ -20,20 +20,21 @@ import (
 // The replay is decided here, before the child is started, so a run with nothing changed costs one stat of each
 // recorded input and never a process. Starting the child at all would cost more than the whole budget.
 
-// beginGoRunCache replays a recorded Go run and exits when every input is unchanged, and otherwise starts
-// recording this one. It does nothing for a run the run cache does not admit, `--no-cache` among them.
-func beginGoRunCache(location projectLocation) {
+// beginGoRunCache replays a recorded Go run when every input is unchanged, returning the replay the run ends
+// with, and otherwise starts recording this one. It does nothing for a run the run cache does not admit,
+// `--no-cache` among them.
+func beginGoRunCache(location projectLocation) runCacheReplay {
 	if !runCacheEligible() {
-		return
+		return runCacheReplay{}
 	}
 	anchor := program.NewPathAnchor(location.Root)
 	facts := goRunCacheFacts(anchor, location.LintConfigFileName, activeOutput.Style.color, os.Environ(),
 		exec.LookPath)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk,
 	// and cohere-go walks none of them.
-	session := beginRunCacheSession(location.Root, anchor, program.CacheTableSections{}, facts...)
+	session, replay := beginRunCacheSession(location.Root, anchor, program.CacheTableSections{}, facts...)
 	if session == nil {
-		return
+		return replay
 	}
 	session.projectRoots = []string{anchor.Root(), anchor.Resolved()}
 	// Decided before the run, from what the run is given: the record could not name what it would read.
@@ -41,6 +42,7 @@ func beginGoRunCache(location projectLocation) {
 		declineRunCache(reason)
 		session.note("the run cache does not record this run: " + reason)
 	}
+	return replay
 }
 
 // goEnvironmentUnnameable is why a run under environment reads what no inputs record can name, empty when it does

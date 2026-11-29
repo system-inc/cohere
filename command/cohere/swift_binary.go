@@ -40,9 +40,9 @@ var swiftFlags = contractFlags{
 // A released cohere runs the child its package ships beside it. A development cohere resolves one the
 // way the launcher resolves cohere: from this module's `swift_language/` sources, rebuilt when they or the
 // toolchain change. See resolveSwiftBinary for the order.
-func runSwiftProject(location projectLocation, given map[string]bool, positionals []string) (int, error) {
+func runSwiftProject(location projectLocation, given map[string]bool, positionals []string) (runEnd, error) {
 	if given["tsconfig"] {
-		return 1, fmt.Errorf(
+		return runEnd{exitCode: 1}, fmt.Errorf(
 			"--tsconfig names a TypeScript program, and %s is a Swift package (it holds a %s), so there is no tsconfig to use",
 			location.Root, swiftProjectMarker)
 	}
@@ -56,7 +56,7 @@ func runSwiftProject(location projectLocation, given map[string]bool, positional
 		positionals,
 	)
 	if contractArgumentsError != nil {
-		return 1, contractArgumentsError
+		return runEnd{exitCode: 1}, contractArgumentsError
 	}
 	// The front door profiles its own process to the file, and cohere-swift takes no `--profile` (swiftFlags has
 	// no ProfileName), so the run says no Swift profile was written rather than leave the caller to find none, or an
@@ -67,12 +67,14 @@ func runSwiftProject(location projectLocation, given map[string]bool, positional
 				"profile was written", flagValue("profile"))))
 	}
 
-	// Before the child is resolved, so a run with nothing changed replays here and exits having hashed no child
+	// Before the child is resolved, so a run with nothing changed replays here and ends having hashed no child
 	// source, asked no toolchain and started no process. Only a check: a listing is no verdict, and none of its flags
 	// is one the run cache admits anyway.
 	binaryChoice := swiftBinaryChoice(os.Getenv(dispatch.SwiftBinaryOverrideVariable), release.Current())
 	if mode == contractModeCheck {
-		beginSwiftRunCache(location)
+		if replay := beginSwiftRunCache(location); replay.replayed {
+			return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
+		}
 	}
 
 	// Building the child is a step the launcher's progress shows: in full under --verbose, otherwise one
@@ -84,7 +86,7 @@ func runSwiftProject(location projectLocation, given map[string]bool, positional
 	binaryPath, sourceCommit, resolveSwiftBinaryError := resolvedSwiftBinary(location)
 	dispatch.Report.Clear()
 	if resolveSwiftBinaryError != nil {
-		return 1, resolveSwiftBinaryError
+		return runEnd{exitCode: 1}, resolveSwiftBinaryError
 	}
 
 	run := swiftContractRun(streams.Output, mode, location)
@@ -100,7 +102,7 @@ func runSwiftProject(location projectLocation, given map[string]bool, positional
 	// discovery.swiftYield). Resolved once here, as the child's paths are resolved against it.
 	yield, activeProjectYieldError := activeProjectYield()
 	if activeProjectYieldError != nil {
-		return 1, activeProjectYieldError
+		return runEnd{exitCode: 1}, activeProjectYieldError
 	}
 	for _, directory := range yield.Directories {
 		run.yieldedDirectories = append(run.yieldedDirectories, resolvedPath(directory))
@@ -112,17 +114,17 @@ func runSwiftProject(location projectLocation, given map[string]bool, positional
 	// TestASwiftInputChangedDuringTheRunIsNeverReplayedOver.
 	if written := os.Getenv("COHERE_TEST_WRITE_AFTER_SWIFT_CHILD"); written != "" {
 		if createDirectoryError := os.MkdirAll(filepath.Dir(written), 0o755); createDirectoryError != nil {
-			return 1, createDirectoryError
+			return runEnd{exitCode: 1}, createDirectoryError
 		}
 		text := []byte(os.Getenv("COHERE_TEST_WRITE_AFTER_SWIFT_CHILD_TEXT"))
 		if writeError := os.WriteFile(written, text, 0o644); writeError != nil {
-			return 1, writeError
+			return runEnd{exitCode: 1}, writeError
 		}
 	}
 	if runError == nil {
 		declareSwiftRunCacheInputs(run, exitCode, location.LintConfigFileName, binaryPath, binaryChoice)
 	}
-	return exitCode, runError
+	return runEnd{exitCode: exitCode}, runError
 }
 
 // swiftContractRun is a Swift run timed from its check's start, so a build of the child before it is said apart
