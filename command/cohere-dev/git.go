@@ -19,6 +19,11 @@ func exitCodeOf(runError error) int {
 	return 1
 }
 
+// gitReader runs git in a directory, the working directory when it is empty, and returns its trimmed output, as
+// gitOutput does. A function that reads git takes one, so a run hands it gitOutput and a test hands it recorded answers
+// (recordedGit), starting no git.
+type gitReader func(directory string, arguments ...string) (string, error)
+
 // gitOutput runs git in a directory, the working directory when it is empty, and returns its trimmed output.
 func gitOutput(directory string, arguments ...string) (string, error) {
 	command := exec.Command("git", arguments...)

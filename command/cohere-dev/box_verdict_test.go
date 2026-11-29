@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -120,8 +119,7 @@ func TestATimeoutIsReportedWithEveryGoroutine(test *testing.T) {
 // box's word on the landing.
 func TestOnlyAHeldBoxIsPassedOver(test *testing.T) {
 	test.Parallel()
-	refused := exec.Command("sh", "-c", "exit 3").Run()
-	failed := exec.Command("sh", "-c", "exit 1").Run()
+	refused, failed := exitedWith(test, gapRefusedExitCode), exitedWith(test, 1)
 	for _, row := range []struct {
 		name     string
 		runError error
@@ -211,20 +209,23 @@ func TestTheTestsLinuxNeverCompilesAreFoundFromTheSyntax(test *testing.T) {
 }
 
 // A box's run is read whole and said as the job's account says it (readBoxRun, verdictLine): what the box skipped and
-// what Linux never compiles are named as run nowhere; a box's opt-in skips are named as opt-in; a race on the box
-// refuses the landing with its reports; and a box with no verdict, unreachable, answering about another tree, silent on
-// its -race run or short of its shards' listing, refuses the landing.
+// what Linux never compiles are named as run nowhere; a box's opt-in skips are named as opt-in; far more skips than
+// main's last landing body counts, read through git, are said as a jump; a race on the box refuses the landing with its
+// reports; and a box with no verdict, unreachable, answering about another tree, silent on its -race run or short of
+// its shards' listing, refuses the landing.
 // Not parallel: verdictLine writes the package-wide streams, which the test reads.
 func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 	needs.Platform(test, "darwin", "its fixture's darwin-only test is one the box's Linux never compiles only when "+
 		"the reader is darwin")
 	for _, testCase := range []struct {
-		name    string
-		box     func(commit string) string
-		raced   bool
-		lands   bool
-		inBody  []string
-		refusal []string
+		name string
+		box  func(commit string) string
+		// mainBody is the body of main's last landing, as git answers it; empty, it counts no skips.
+		mainBody string
+		raced    bool
+		lands    bool
+		inBody   []string
+		refusal  []string
 	}{
 		{
 			// An opt-in skip is no gate's test, named as opt-in and never as run nowhere, and an opt-in subtest beside
@@ -249,6 +250,22 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 				"(example.com/fixture/alpha); opt-in, which no gate runs: TestPlantedCensus " +
 				"(example.com/fixture/alpha), TestPlantedRows/measured (example.com/fixture/alpha); its gate by step " +
 				"modules 41s; slowest test binaries example.com/fixture/alpha 12.5s"},
+		},
+		{
+			name: "the box skips far more than main's last landing did",
+			box: func(commit string) string {
+				said := boxMarker + commit + " on linux/amd64\n" +
+					`{"Action":"pass","Package":"example.com/fixture/alpha"}` + "\n"
+				for index := range 25 {
+					said += fmt.Sprintf(`{"Action":"skip","Package":"example.com/fixture/alpha","Test":"TestSkip%02d"}`,
+						index) + "\n"
+				}
+				return said
+			},
+			mainBody: "on Sun2 (linux/amd64, 1 packages, scratch box, shared uid), 2 skipped on Sun2 and run nowhere",
+			lands:    true,
+			inBody: []string{"; look before trusting this green: 25 tests skipped, against 2 at main's last landing, " +
+				"so something this gate used to run ran nowhere"},
 		},
 		{
 			name: "the box passes, and its race run passes",
@@ -330,8 +347,7 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 	} {
 		// Not parallel: verdictLine writes the package-wide streams, which the case reads.
 		test.Run(testCase.name, func(test *testing.T) {
-			fixture := newRepositoryFixture(test)
-			worktreeA := fixture.worktree("a")
+			worktreeA := test.TempDir()
 			// A module whose one package has a test only a darwin reader compiles.
 			writeFixtureFile(test, filepath.Join(worktreeA, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
 			writeFixtureFile(test, filepath.Join(worktreeA, "alpha", "alpha_darwin_test.go"),
@@ -341,9 +357,12 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 				writeFixtureFile(test, filepath.Join(worktreeA, "internal", "edit", "edit_test.go"),
 					"package edit\n\nimport \"testing\"\n\nfunc TestPlantedRace(test *testing.T) {}\n")
 			}
-			fixture.git(worktreeA, "add", ".")
-			fixture.git(worktreeA, "commit", "-q", "-m", fixtureSubject("a module"))
-			commit := fixture.git(worktreeA, "rev-parse", "HEAD")
+			commit := strings.Repeat("0123456789", 4)
+			git := recordedGit(test, map[string]gitAnswer{
+				gitCallKey(worktreeA, "log", "-1", "--first-parent", "--format=%b", "main"): {
+					output: testCase.mainBody,
+				},
+			})
 			covered, coveredError := readGatedWorkspace(worktreeA)
 			if coveredError != nil {
 				test.Fatal(coveredError)
@@ -363,7 +382,7 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 					fmt.Fprintln(streams.Errors, unavailable)
 					return
 				}
-				code, where = verdictLine(worktreeA, covered, verdict, "scratch box, shared uid")
+				code, where = verdictLine(git, worktreeA, covered, verdict, "scratch box, shared uid")
 			})
 			if lands := code == 0; lands != testCase.lands {
 				test.Fatalf("passed: %t, want %t:\n%s", lands, testCase.lands, said)
@@ -382,6 +401,30 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// main's last landing's body says what its gate skipped: a count, "nothing it skipped" as none, and a body saying
+// neither, or a main git can't read, as no count to compare.
+func TestTheLastLandingsSkipsAreReadFromMainsBody(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name   string
+		answer gitAnswer
+		want   int
+	}{
+		{"a count", gitAnswer{output: "on Sun2 (linux/amd64, 4 packages, shared uid), 12 skipped on Sun2 and run " +
+			"nowhere: TestOne (example.com/one)"}, 12},
+		{"nothing skipped", gitAnswer{output: "on Sun2 (linux/amd64, 4 packages, shared uid), nothing it skipped"}, 0},
+		{"no count", gitAnswer{output: "markdown: four captured tables are ours (#hsn8j0j)"}, -1},
+		{"no main", gitAnswer{output: "fatal: ambiguous argument 'main'", exit: 128}, -1},
+	} {
+		git := recordedGit(test, map[string]gitAnswer{
+			gitCallKey("/the/tree", "log", "-1", "--first-parent", "--format=%b", "main"): row.answer,
+		})
+		if got := previousSkipped(git, "/the/tree"); got != row.want {
+			test.Errorf("%s read as %d skipped, want %d", row.name, got, row.want)
+		}
 	}
 }
 
