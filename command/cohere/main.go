@@ -35,13 +35,17 @@ var processStart = time.Now()
 // main is the one place the process exits: everything beneath it returns its exit code here, so a run can be
 // called and returned from, and the code goes through finishProcess, since os.Exit runs no deferred call.
 func main() {
+	// The dispatcher's verdict descriptor, taken first, whatever this process goes on to be, as the package's
+	// initializer took it: marked close-on-exec and its variable unset, so no process this one starts, cohere-go's
+	// children among them, holds the descriptor or finds the variable naming it. See takeVerdictFile.
+	verdictFile := takeVerdictFile()
 	// cohere-go is this binary in a hidden mode, matched before anything reads the command line or starts
 	// a run cache, since a child is neither a front door nor a run of its own. So it is handed the process's own
 	// streams, never a run's, and finishes package streams' pair, as cohere-dev and cohere-dispatch do.
 	if len(os.Args) > 1 && os.Args[1] == goLanguageVerb {
 		os.Exit(streams.Finish(runGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}
-	invocation := newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr))
+	invocation := newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr), verdictFile)
 	ending, runError := run(invocation)
 	if runError != nil {
 		// A failure of the tool is never recorded by the run cache, and the recording stops before the

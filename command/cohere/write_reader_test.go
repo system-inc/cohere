@@ -2,9 +2,11 @@ package main
 
 import (
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"slices"
+	"testing"
 )
 
 // mutatingFunctions is each function of the standard library's sort, slices and maps packages that writes into the
@@ -248,4 +250,74 @@ func (reader *writeReader) methodWrites(selector *ast.SelectorExpr) (writes bool
 		return true, true
 	}
 	return false, true
+}
+
+// writeReaderCase is one package of one file the reader reads, and the package-level variables it must find written.
+type writeReaderCase struct {
+	name    string
+	source  string
+	written []string
+}
+
+// writeReaderCases are each kind of write the reader must see and each read it must not take for one.
+var writeReaderCases = []writeReaderCase{
+	{"a write through a local slice", "var names = []string{\"a\"}\n\nfunc f() { local := names; local[0] = \"b\" }",
+		[]string{"names"}},
+	{"a write through a local map", "var table = map[string]int{}\n\nfunc f() { local := table; local[\"a\"] = 1 }",
+		[]string{"table"}},
+	{"a write through a local pointer", "var target = new(int)\n\nfunc f() { local := target; *local = 2 }",
+		[]string{"target"}},
+	{"the address taken", "var count int\n\nfunc f() { pointer := &count; _ = pointer }", []string{"count"}},
+	{"clear", "var table = map[string]int{}\n\nfunc f() { clear(table) }", []string{"table"}},
+	{"delete through a local map", "var table = map[string]int{}\n\nfunc f() { local := table; delete(local, \"a\") }",
+		[]string{"table"}},
+	{"slices.Sort", "import \"slices\"\n\nvar names = []string{}\n\nfunc f() { slices.Sort(names) }",
+		[]string{"names"}},
+	{"sort.Slice under another name", "import order \"sort\"\n\nvar names []string\n\n" +
+		"func f() { order.Slice(names, func(first int, second int) bool { return first < second }) }",
+		[]string{"names"}},
+	{"a pointer-receiver method", "type counter struct{ count int }\n\nfunc (tally *counter) bump() { tally.count++ }" +
+		"\n\nvar total counter\n\nfunc f() { total.bump() }", []string{"total"}},
+	{"a call of a function a once made", "import \"sync\"\n\nvar answer = sync.OnceValue(func() int { return 1 })" +
+		"\n\nfunc f() { _ = answer() }", []string{"answer"}},
+	{"a send", "var signals = make(chan int, 1)\n\nfunc f() { signals <- 1 }", []string{"signals"}},
+	{"a range by value", "var names = []string{\"a\"}\n\n" +
+		"func f() { for _, name := range names { name = \"b\"; _ = name } }", nil},
+	{"a local alias reassigned", "var names = []string{\"a\"}\n\nfunc f() { local := names; local = nil; _ = local }",
+		nil},
+	{"a value-receiver method", "type counter struct{ count int }\n\n" +
+		"func (tally counter) read() int { return tally.count }\n\nvar total counter\n\nfunc f() { _ = total.read() }",
+		nil},
+}
+
+// The reader the guard rests on sees each kind of write to a package-level variable, and takes no read for one, over a
+// package of one file held in memory (#5e6zvke). The guard on this package's own files exercises only the kinds its
+// code makes today, so a kind the reader lost, a mutating function dropped from its lists or a dereference read as
+// memory the local does not share, would let a later such write pass unseen. Each case pins one.
+func TestTheWriteReaderSeesEachKindOfWrite(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range writeReaderCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			fileSet := token.NewFileSet()
+			file, parseError := parser.ParseFile(fileSet, "fixture.go", "package main\n\n"+testCase.source+"\n",
+				parser.SkipObjectResolution)
+			if parseError != nil {
+				test.Fatal(parseError)
+			}
+			files := []*ast.File{file}
+			checked, information := checkedPackage(fileSet, files)
+			writes, _ := packageVariableWritesOf(fileSet, files, checked, information)
+			var written []string
+			for name, where := range writes {
+				if len(where.fromCode) > 0 {
+					written = append(written, name)
+				}
+			}
+			slices.Sort(written)
+			if !slices.Equal(written, testCase.written) {
+				test.Errorf("the reader found %v written, want %v, in\n%s", written, testCase.written, testCase.source)
+			}
+		})
+	}
 }
