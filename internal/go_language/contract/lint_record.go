@@ -163,10 +163,14 @@ type BuildRecord struct {
 	// `--no-system-cache`, or one whose table held everything it reached, writes none.
 	SystemCacheRestored int `json:"systemCacheRestored,omitempty"`
 	SystemCacheWritten  int `json:"systemCacheWritten,omitempty"`
-	// SharedBodyHits, additive within contract 3, counts the packages a build hit in its own findings cache whose body
-	// it took from the run's memo of decoded bodies (#qqyq61s), the bodies the host's session read from its store and
-	// those an earlier build read, rather than read the host's record its own names and decode the body again. Written
-	// only when not 0, so a cold run, whose host read nothing from its store, and a run under `--no-cache` write none.
+	// SharedBodyHits, additive within contract 3, counts the packages a build hit in its own findings cache or the
+	// system cache whose body it took from the run's memo of decoded bodies (#qqyq61s), the bodies the host's session
+	// read from either store and those an earlier build read, rather than read the body again and decode it. Under
+	// `--no-cache` the host's hits in the system cache fill the memo still, so a build whose standard library records
+	// name the bodies the host read counts them. A body the host never read counts in every build that took it after
+	// another read it, and which build read it first turns on the schedule when builds run side by side, so two runs of
+	// one tree can count otherwise. Written only when not 0, as when the host read no body from either store and no
+	// build read one another had.
 	SharedBodyHits int `json:"sharedBodyHits,omitempty"`
 	// Packs, additive within contract 3, is what an extra build did with its packs (#b2t9xmf), absent on the host's
 	// record, which keeps none, and for a build whose rules never ran.

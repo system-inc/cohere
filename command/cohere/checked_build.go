@@ -40,8 +40,8 @@ type checkedBuild struct {
 	// table of its build context and the entries it added to that table (#syscache), each absent when 0.
 	SystemCacheRestored int `json:"systemCacheRestored,omitempty"`
 	SystemCacheWritten  int `json:"systemCacheWritten,omitempty"`
-	// SharedBodyHits is the packages it hit in its own findings cache whose body it took from the run's memo of
-	// decoded bodies rather than read and decode again (#qqyq61s), absent when 0.
+	// SharedBodyHits is the packages it hit in its own findings cache or the system cache whose body it took from the
+	// run's memo of decoded bodies rather than read and decode again (#qqyq61s), under `--no-cache` too, absent when 0.
 	SharedBodyHits int `json:"sharedBodyHits,omitempty"`
 	// Packs is what another build did with its packs (#b2t9xmf), carried for `--json`, absent on the host's build,
 	// which keeps none.

@@ -968,9 +968,12 @@ var (
 		`,"((load|lint|decide|keep|wait|shareGateWait|lintWait)Milliseconds|heldAt(LoadEnd|LintPeak)Bytes)":\d+`)
 	// systemCacheCountsPattern is what the system cache restored and wrote, the run's and each build's (#syscache),
 	// which count the toolchain's own packages, as the findings cache's do, and turn on what ran before over the same
-	// system cache, each written only when not 0: left out as the times are.
+	// system cache, and each build's hits whose body it took from the run's memo of decoded bodies (#qqyq61s), which
+	// under `--no-cache` too count the standard library's bodies the host read from the system cache, and turn on
+	// which build read a body first when builds run side by side, each written only when not 0: left out as the times
+	// are. A test of what the memo shared reads the stream before this.
 	systemCacheCountsPattern = regexp.MustCompile(
-		`,"(standardLibraryFromSystemCache|systemCacheWritten|systemCacheRestored)":\d+`)
+		`,"(standardLibraryFromSystemCache|systemCacheWritten|systemCacheRestored|sharedBodyHits)":\d+`)
 	// lintWaitedPattern is whether an extra build's lint waited for its weight at the gate, which turns on how the
 	// builds side by side fall in time and never reaches the verdict, so it is left out as the times are.
 	lintWaitedPattern     = regexp.MustCompile(`,"lintWaited":true`)
