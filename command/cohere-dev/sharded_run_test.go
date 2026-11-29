@@ -4,6 +4,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -644,5 +645,138 @@ func TestAShardedPackageReadsAsOnePackageAndItsShardsCoverItsListing(test *testi
 	); len(plain.shardGaps) > 0 ||
 		plain.packagesPassed != 1 {
 		test.Errorf("a plain run read as %d passed, gaps %v", plain.packagesPassed, plain.shardGaps)
+	}
+}
+
+// raceShardGo stands in for a box's go for a gate whose -race run shards a tabled package: go list names a
+// directory's import path, `<module>/<directory>`, a listing holds TestOne, TestTwo and TestThree, a run of some of
+// them passes each and its package, but RACE_FAILS, which under -race fails with its package, and any other test run
+// passes each package it names, the module's patterns as example.com/module. Each test call is kept in RACE_CALLS, a
+// line each.
+const raceShardGo = `#!/bin/bash
+case "$1" in
+env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
+mod) [ "$2" = verify ] && echo "all modules verified"; exit 0 ;;
+list) for argument in "$@"; do case "$argument" in ./*) echo "example.com/module/${argument#./}" ;; esac; done; exit 0 ;;
+esac
+echo "$*" >> "$RACE_CALLS"
+package=""; run=""; list=""; packages=""; race=""
+shift
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+  -race) race=1 ;;
+  -list) list=1; shift ;;
+  -run) run="$2"; shift ;;
+  -timeout) shift ;;
+  -*) ;;
+  ./...) packages="$packages example.com/module" ;;
+  ./*) packages="$packages example.com/module/${1#./}" ;;
+  *) packages="$packages $1"; package="$1" ;;
+  esac
+  shift
+done
+if [ -n "$list" ]; then printf '%s\n' TestOne TestTwo TestThree; printf 'ok  \t%s\t0.1s\n' "$package"; exit 0; fi
+if [ -n "$run" ]; then
+  ended=pass
+  for name in $(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' '); do
+    if [ "$name" = "${RACE_FAILS:-}" ] && [ -n "$race" ]; then
+      echo '{"Action":"output","Package":"'"$package"'","Test":"'"$name"'","Output":"WARNING: DATA RACE\n"}'
+      echo '{"Action":"fail","Package":"'"$package"'","Test":"'"$name"'"}'; ended=fail
+      continue
+    fi
+    echo '{"Action":"pass","Package":"'"$package"'","Test":"'"$name"'"}'
+  done
+  echo '{"Action":"'"$ended"'","Package":"'"$package"'","Elapsed":1}'
+  [ "$ended" = pass ]; exit
+fi
+for each in $packages; do echo '{"Action":"pass","Package":"'"$each"'","Elapsed":1}'; done
+`
+
+// The -race run shards a package of the shard table as the plain run does (system_cohere's ask on #9b9d4x3, after
+// command/cohere's -race run stood at 315 s unsplit): its race token's directory found as the row's import path, its
+// listing and every shard under -race, a group pin dealt one shard together, and each shard's tests read under the
+// race marker, covering the listing once, so the verdict holds; a race token whose package isn't tabled still runs as
+// the one -race run. A race found in one shard fails the gate, which exits 1, and its verdict is red naming the test
+// (the Go Square's must on #129).
+func TestTheGatesRaceRunShardsATabledPackage(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	for _, row := range []struct {
+		name  string
+		fails string
+	}{{"every shard passing", ""}, {"a race found in one shard", "TestThree"}} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			calls := filepath.Join(test.TempDir(), "calls")
+			table := boxShardTableLine
+			commit, output, gateError := gateRunWithGo(test, raceShardGo, "./checker,./edit",
+				func(_ string, bash *exec.Cmd) {
+					bash.Args[2] = strings.Replace(bash.Args[2], table,
+						"shardTable='example.com/module/checker 2 TestOne+TestTwo'", 1)
+				}, "RACE_CALLS="+calls, "RACE_FAILS="+row.fails)
+			said := string(output)
+			verdict, unavailable := readBoxRun(output, gateError, "the box", commit, []string{"./checker", "./edit"})
+			if row.fails != "" {
+				var exited *exec.ExitError
+				if !errors.As(gateError, &exited) || exited.ExitCode() != 1 {
+					test.Errorf("a race found in a shard ended the gate %v, want exit 1:\n%s", gateError, said)
+				}
+				if unavailable != "" || verdict.race == nil || !verdict.race.failed() || !slices.Contains(
+					verdict.race.failedTests, "example.com/module/checker "+row.fails) {
+					test.Errorf("a race found in a shard read as %q, race %+v", unavailable, verdict.race)
+				}
+				return
+			}
+			if gateError != nil {
+				test.Fatalf("the gate failed (%v):\n%s", gateError, said)
+			}
+			raceAt := strings.Index(said, boxRaceMarker+"\n")
+			if raceAt < 0 {
+				test.Fatalf("the gate said no -race run:\n%s", said)
+			}
+			raced := said[raceAt:]
+			for _, want := range []string{boxShardMarker + "1 of 2 example.com/module/checker ",
+				boxShardMarker + "2 of 2 example.com/module/checker "} {
+				if !strings.Contains(raced, want) {
+					test.Errorf("the -race run doesn't say %q:\n%s", want, said)
+				}
+			}
+			ran := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, calls))), "\n")
+			shards, oneRace := 0, ""
+			for _, call := range ran {
+				switch {
+				case strings.Contains(call, "-race") && strings.Contains(call, " -run ") &&
+					strings.HasSuffix(call, " example.com/module/checker"):
+					shards++
+				case strings.Contains(call, "-race") && !strings.Contains(call, "-list") &&
+					!strings.Contains(call, " -run "):
+					oneRace = call
+				}
+			}
+			if shards != 2 || !slices.ContainsFunc(ran, func(call string) bool {
+				return strings.Contains(call, "-race -list") && strings.HasSuffix(call, "example.com/module/checker")
+			}) {
+				test.Errorf("the tabled package's -race listing and 2 shards didn't run under -race:\n%s",
+					strings.Join(ran, "\n"))
+			}
+			if !strings.HasSuffix(oneRace, " ./edit") || strings.Contains(oneRace, "checker") {
+				test.Errorf("the one -race run is %q, want ./edit alone", oneRace)
+			}
+			if unavailable != "" || verdict.race == nil || verdict.shardRefusal() != "" ||
+				verdict.race.shardedRuns["example.com/module/checker"] == nil {
+				test.Errorf("the -race shards read as %q, refusal %q", unavailable, verdict.shardRefusal())
+			}
+		})
+	}
+}
+
+// A -race run whose shards miss a listed test gives no verdict, as the plain run's do, its gap said under -race.
+func TestARaceRunsShardGapRefusesTheVerdict(test *testing.T) {
+	test.Parallel()
+	verdict := boxVerdict{box: "the box", race: &boxVerdict{shardGaps: []string{"example.com/m's TestTwo ran in no " +
+		"shard"}}}
+	if refusal := verdict.shardRefusal(); !strings.Contains(refusal, "under -race, example.com/m's TestTwo") {
+		test.Errorf("a -race run's shard gap refused as %q", refusal)
 	}
 }

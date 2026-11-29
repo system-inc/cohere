@@ -162,12 +162,20 @@ func gateRunWith(test *testing.T, hold func(tree string, bash *exec.Cmd), enviro
 	error,
 ) {
 	test.Helper()
+	return gateRunWithGo(test, barrierGo, "./internal/edit,./internal/go_language@AtOnce", hold, environment...)
+}
+
+// gateRunWithGo is gateRunWith against goScript, the toolchain's go, and races, the race tokens.
+func gateRunWithGo(test *testing.T, goScript string, races string, hold func(tree string, bash *exec.Cmd),
+	environment ...string,
+) (string, []byte, error) {
+	test.Helper()
 	goroot := filepath.Join(test.TempDir(), "go")
 	writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
 	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(barrierGo),
+	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(goScript),
 		0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -193,7 +201,7 @@ func gateRunWith(test *testing.T, hold func(tree string, bash *exec.Cmd), enviro
 	script := "set -euo pipefail\n" +
 		`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" + sharedBoxGate
 	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-		strings.Repeat("0", 64), "./internal/edit,./internal/go_language@AtOnce", "./...")
+		strings.Repeat("0", 64), races, "./...")
 	gate.Dir = tree
 	// The runner's variables the test itself runs under, on Shackler inside an integrate job, are never the run's: the
 	// script drops them, so a test naming what it drops would name Shackler's too (J-7dqqs66). Each test names its own.
@@ -321,10 +329,16 @@ func TestAGateBoxRunsItsTestJobsOneAfterAnotherUnlessAsked(test *testing.T) {
 			if !strings.Contains(said, boxSeriesMarker+row.says) {
 				test.Errorf("the run doesn't say %q:\n%s", row.says, said)
 			}
+			// Run one after another, each step's seconds are its own and add to the run's wall, so none is marked
+			// beside and the stage says no wall of its own (system_cohere's correction on #9b9d4x3).
 			for _, step := range []string{"tests", "race", "race-runs"} {
-				if !strings.Contains(said, boxStepMarker+step+" ") {
-					test.Errorf("the run doesn't say the step %s:\n%s", step, said)
+				if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(boxStepMarker+step) + ` [0-9]+$`).
+					MatchString(said) {
+					test.Errorf("the run doesn't say the step %s, unmarked:\n%s", step, said)
 				}
+			}
+			if strings.Contains(said, boxStepMarker+"beside ") {
+				test.Errorf("a run of its jobs one after another says a stage beside:\n%s", said)
 			}
 		})
 	}
