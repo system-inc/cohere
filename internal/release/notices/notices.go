@@ -71,13 +71,20 @@ type Module struct {
 // Files are the two generated files, by the name each is written under.
 type Files map[string][]byte
 
-// Generate renders both files for the module at moduleDirectory.
+// Generate renders both files for the module at moduleDirectory. Its go children run in this process's
+// environment, network and all, so a module the cache lacks is downloaded and credited.
 func Generate(moduleDirectory string) (Files, error) {
-	compiled, compiledModulesError := CompiledModules(moduleDirectory)
+	return generate(moduleDirectory, os.Environ())
+}
+
+// generate is Generate with its go children run in environment, which a test sets to keep them off the
+// network.
+func generate(moduleDirectory string, environment []string) (Files, error) {
+	compiled, compiledModulesError := CompiledModules(moduleDirectory, environment)
 	if compiledModulesError != nil {
 		return nil, compiledModulesError
 	}
-	repositoryOnly, repositoryOnlyModulesError := repositoryOnlyModules(moduleDirectory, compiled)
+	repositoryOnly, repositoryOnlyModulesError := repositoryOnlyModules(moduleDirectory, compiled, environment)
 	if repositoryOnlyModulesError != nil {
 		return nil, repositoryOnlyModulesError
 	}
@@ -111,15 +118,16 @@ func Generate(moduleDirectory string) (Files, error) {
 // CompiledModules are the third-party Go modules in cohere's build graph, on any release target.
 //
 // Every target, because the graph differs by platform: golang.org/x/sys carries different files for
-// Windows, and a module only one platform links would otherwise ship there uncredited.
-func CompiledModules(moduleDirectory string) ([]Module, error) {
+// Windows, and a module only one platform links would otherwise ship there uncredited. go list runs in
+// environment, with the target's added.
+func CompiledModules(moduleDirectory string, environment []string) ([]Module, error) {
 	byPath := map[string]Module{}
 	for _, target := range release.Targets {
 		command := exec.Command("go", "list", "-deps", "-f",
 			"{{.Dir}}\t{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}", "./command/cohere")
 		command.Dir = moduleDirectory
 		command.Env = append(
-			os.Environ(),
+			slices.Clip(environment),
 			"GOOS="+target.GoOperatingSystem,
 			"GOARCH="+target.GoArchitecture,
 			"CGO_ENABLED=0",
@@ -171,10 +179,11 @@ func CompiledModules(moduleDirectory string) ([]Module, error) {
 
 // repositoryOnlyModules are the modules go.mod requires that no release target compiles in: the ones
 // only tests and tools use. They ship in no package, and are credited because the repository holds code
-// that imports them.
-func repositoryOnlyModules(moduleDirectory string, compiled []Module) ([]Module, error) {
+// that imports them. go runs in environment.
+func repositoryOnlyModules(moduleDirectory string, compiled []Module, environment []string) ([]Module, error) {
 	command := exec.Command("go", "mod", "edit", "-json")
 	command.Dir = moduleDirectory
+	command.Env = environment
 	output, outputError := command.Output()
 	if outputError != nil {
 		return nil, fmt.Errorf("reading go.mod: %w", outputError)
@@ -194,19 +203,27 @@ func repositoryOnlyModules(moduleDirectory string, compiled []Module) ([]Module,
 		}
 		download := exec.Command("go", "mod", "download", "-json", requirement.Path+"@"+requirement.Version)
 		download.Dir = moduleDirectory
+		download.Env = environment
+		var standardError bytes.Buffer
+		download.Stderr = &standardError
 		output, outputError := download.Output()
+		// A module go could not find exits 1 and says why in its record's Error, on standard output, as
+		// "module lookup disabled by GOPROXY=off" for one the cache lacks while the network is refused.
+		var downloaded struct {
+			Directory string `json:"Dir"`
+			Error     string
+		}
+		decodeError := json.Unmarshal(output, &downloaded)
 		if outputError != nil {
 			return nil, fmt.Errorf(
-				"finding %s@%s to read its license: %w",
+				"finding %s@%s to read its license: %w\n%s",
 				requirement.Path,
 				requirement.Version,
 				outputError,
+				strings.TrimSpace(downloaded.Error+"\n"+standardError.String()),
 			)
 		}
-		var downloaded struct {
-			Directory string `json:"Dir"`
-		}
-		if decodeError := json.Unmarshal(output, &downloaded); decodeError != nil {
+		if decodeError != nil {
 			return nil, decodeError
 		}
 		byPath[requirement.Path] = Module{
