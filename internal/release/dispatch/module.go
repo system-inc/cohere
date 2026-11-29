@@ -17,15 +17,25 @@ import (
 // cohere-swift from the `swift_language/` directory beside it. Both ask the same question and must get the
 // same answer, so there is one walk.
 func FindModuleDirectory() (string, error) {
+	// Ignored: an executable or a working directory that cannot be read is no candidate, which the walk skips.
+	executable, _ := os.Executable()
+	workingDirectory, _ := os.Getwd() // Ignored: as the executable's, above.
+	return FindModuleDirectoryFrom(executable, workingDirectory)
+}
+
+// FindModuleDirectoryFrom is FindModuleDirectory from an executable and a working directory the caller names, as a
+// cohere run hands its own rather than the process's (#5e6zvke). An empty one is no candidate.
+func FindModuleDirectoryFrom(executable string, workingDirectory string) (string, error) {
 	candidates := []string{}
 
-	if executable, executableError := os.Executable(); executableError == nil {
-		if resolved, resolveSymlinksError := filepath.EvalSymlinks(executable); resolveSymlinksError == nil {
-			executable = resolved
+	if executable != "" {
+		resolved := executable
+		if linked, resolveSymlinksError := filepath.EvalSymlinks(executable); resolveSymlinksError == nil {
+			resolved = linked
 		}
-		candidates = append(candidates, filepath.Dir(executable))
+		candidates = append(candidates, filepath.Dir(resolved))
 	}
-	if workingDirectory, workingDirectoryError := os.Getwd(); workingDirectoryError == nil {
+	if workingDirectory != "" {
 		candidates = append(candidates, workingDirectory)
 	}
 

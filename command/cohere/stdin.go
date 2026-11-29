@@ -66,7 +66,7 @@ func runStdin(
 	path = filepath.Clean(path)
 
 	// The gate's own decision: formatting by default, left out by --no-format.
-	formatter, configuredFormatterError := configuredFormatter(!request.NoFormat)
+	formatter, configuredFormatterError := configuredFormatter(request.WorkingDirectory, !request.NoFormat)
 	if configuredFormatterError != nil {
 		return configuredFormatterError
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -90,6 +89,16 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 	if parseError := flags.Parse(arguments); parseError != nil {
 		return parseError
 	}
+	// What paths resolve against: --directory, or else where the run stands, never the process's directory. The
+	// program's own file names are absolute, so a relative path from the command line would match nothing and produce
+	// a "not in the program" error that names the wrong cause.
+	base := *directory
+	if base == "" {
+		if invocation.workingDirectoryError != nil {
+			return fmt.Errorf("resolving the working directory: %w", invocation.workingDirectoryError)
+		}
+		base = invocation.workingDirectory
+	}
 
 	positional := flags.Args()
 	if len(positional) != 2 {
@@ -115,7 +124,7 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 
 	graph, buildError := program.Build(program.Options{
 		ConfigFileName:   *configurationFileName,
-		CurrentDirectory: *directory,
+		CurrentDirectory: base,
 		SingleThreaded:   *singleThreaded,
 	})
 	if buildError != nil {
@@ -129,10 +138,7 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 
 	position, isPosition := rename.ParsePosition(target)
 	if isPosition {
-		resolved, absolutePathError := absolutePath(position.FileName, *directory)
-		if absolutePathError != nil {
-			return absolutePathError
-		}
+		resolved := filepath.Clean(absoluteFrom(base, position.FileName))
 		// In the compiler's spelling, which is how the program names its files and what the anchor is
 		// matched against. On Windows Clean leaves `C:\work\a.ts`, which no program file's
 		// `C:/work/a.ts` equals, and every position was refused as not in the program.
@@ -169,10 +175,7 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 		return buildError
 	}
 	// The markdown searched is the program's directory's, where its tsconfig is.
-	markdownRoot, markdownRootError := absolutePath(filepath.Dir(*configurationFileName), *directory)
-	if markdownRootError != nil {
-		return markdownRootError
-	}
+	markdownRoot := filepath.Clean(absoluteFrom(base, filepath.Dir(*configurationFileName)))
 	if collectError := rename.CollectMentions(graph, plan, markdownRoot); collectError != nil {
 		return collectError
 	}
@@ -202,25 +205,6 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 	}
 	fmt.Fprintf(invocation.streams.output, "\nwrote %d files.\n", written)
 	return nil
-}
-
-// absolutePath resolves a path the user typed against the directory the run is rooted at.
-//
-// The program's own file names are absolute, so a relative path from the command line would match
-// nothing and produce a "not in the program" error that names the wrong cause.
-func absolutePath(fileName string, directory string) (string, error) {
-	if filepath.IsAbs(fileName) {
-		return filepath.Clean(fileName), nil
-	}
-	base := directory
-	if base == "" {
-		working, workingDirectoryError := os.Getwd()
-		if workingDirectoryError != nil {
-			return "", fmt.Errorf("resolving %s: %w", fileName, workingDirectoryError)
-		}
-		base = working
-	}
-	return filepath.Clean(filepath.Join(base, fileName)), nil
 }
 
 // isRenameVerb reports whether the first argument names the rename verb.

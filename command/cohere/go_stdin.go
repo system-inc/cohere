@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 )
 
 // runGoStdin is the editor's save in a Go module or workspace, `cohere --fix [--format] --stdin-filepath <path>` with
@@ -36,7 +35,7 @@ func runGoStdin(
 	if argumentsError != nil {
 		return 1, argumentsError
 	}
-	executable, executableError := os.Executable()
+	executable, executableError := invocation.cohereExecutable()
 	if executableError != nil {
 		return 1, fmt.Errorf("finding this cohere's own executable, which runs as cohere-go: %w", executableError)
 	}

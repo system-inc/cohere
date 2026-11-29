@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -81,9 +82,17 @@ type cohereInvocation struct {
 	// pendingTypes is the types section of a run the run cache does not record, nil for every other run.
 	pendingTypes *typesRecord
 
-	// workingDirectory is where the run was started, set by run as it begins, and where every child the run starts
-	// runs. Empty until then, which a child reads as the process's own.
-	workingDirectory string
+	// arguments are the run's command line as os.Args spells one, the program's name first.
+	arguments []string
+	// workingDirectory is where the run stands, which every relative path it is given resolves against, and where
+	// every child it starts begins. workingDirectoryError is why there is none, which the run reports before it reads
+	// a path.
+	workingDirectory      string
+	workingDirectoryError error
+	// executable is the cohere the run starts as cohere-go and as each project's run, and beside which a released
+	// cohere's cohere-swift ships. executableError is why there is none, reported only by a run that needs one.
+	executable      string
+	executableError error
 	// started is when the run began, as close to it as the caller can say: main hands it processStart, so a run's
 	// phase line says how much of the process its own numbers explain.
 	started time.Time
@@ -147,14 +156,48 @@ func (invocation *cohereInvocation) armOnces() {
 
 // environmentValue is the run's value of the variable name, empty when it has none.
 func (invocation *cohereInvocation) environmentValue(name string) string {
+	value, _ := invocation.lookupEnvironment(name)
+	return value
+}
+
+// lookupEnvironment is the run's value of the variable name, and whether the run has it at all, as os.LookupEnv
+// answers for the process.
+func (invocation *cohereInvocation) lookupEnvironment(name string) (string, bool) {
 	invocation.environmentLock.Lock()
 	defer invocation.environmentLock.Unlock()
 	for _, variable := range invocation.environment {
 		if variableName, value, _ := strings.Cut(variable, "="); variableName == name {
-			return value
+			return value, true
 		}
 	}
-	return ""
+	return "", false
+}
+
+// programName is the run's program, as its command line names it first, and cohere for a run handed none.
+func (invocation *cohereInvocation) programName() string {
+	if len(invocation.arguments) == 0 {
+		return "cohere"
+	}
+	return invocation.arguments[0]
+}
+
+// commandArguments are the run's arguments after its program's name.
+func (invocation *cohereInvocation) commandArguments() []string {
+	if len(invocation.arguments) == 0 {
+		return nil
+	}
+	return invocation.arguments[1:]
+}
+
+// cohereExecutable is the cohere the run starts as its children, or why there is none.
+func (invocation *cohereInvocation) cohereExecutable() (string, error) {
+	if invocation.executableError != nil {
+		return "", invocation.executableError
+	}
+	if invocation.executable == "" {
+		return "", errors.New("the run was handed no executable")
+	}
+	return invocation.executable, nil
 }
 
 // setEnvironment gives the run's variable name value, for the run and every child it starts after.

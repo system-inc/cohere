@@ -97,7 +97,7 @@ func runGoProject(
 	flagValue func(name string) string,
 	positionals []string,
 ) (runEnd, error) {
-	if os.Getenv(goChildVariable) != "" {
+	if invocation.environmentValue(goChildVariable) != "" {
 		// Exit 2, the contract's "did not run", so the front door above reports nothing checked.
 		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
 			"this process was started as cohere-go (%s is set) and was about to start another, "+
@@ -127,7 +127,7 @@ func runGoProject(
 	if argumentsError != nil {
 		return runEnd{exitCode: 1}, argumentsError
 	}
-	executable, executableError := os.Executable()
+	executable, executableError := invocation.cohereExecutable()
 	if executableError != nil {
 		return runEnd{exitCode: 1}, fmt.Errorf(
 			"finding this cohere's own executable, which runs as cohere-go: %w",
@@ -163,11 +163,11 @@ func runGoProject(
 	// A test instrument: a file written after the child read the tree and before its run is recorded, holding
 	// COHERE_TEST_WRITE_AFTER_GO_CHILD_TEXT, so a test can change an input the verdict was read from. See
 	// TestAGoInputChangedDuringTheRunIsNeverReplayedOver.
-	if written := os.Getenv("COHERE_TEST_WRITE_AFTER_GO_CHILD"); written != "" {
+	if written := invocation.environmentValue("COHERE_TEST_WRITE_AFTER_GO_CHILD"); written != "" {
 		if createDirectoryError := os.MkdirAll(filepath.Dir(written), 0o755); createDirectoryError != nil {
 			return runEnd{exitCode: 1}, createDirectoryError
 		}
-		text := []byte(os.Getenv("COHERE_TEST_WRITE_AFTER_GO_CHILD_TEXT"))
+		text := []byte(invocation.environmentValue("COHERE_TEST_WRITE_AFTER_GO_CHILD_TEXT"))
 		if writeError := os.WriteFile(written, text, 0o644); writeError != nil {
 			return runEnd{exitCode: 1}, writeError
 		}

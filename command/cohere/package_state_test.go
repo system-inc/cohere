@@ -36,6 +36,10 @@ type packageState struct {
 	verdictSent               bool
 	verdictFile               *os.File
 	workingDirectory          string
+	workingDirectoryError     error
+	arguments                 []string
+	executable                string
+	executableError           error
 	started                   time.Time
 	environment               []string
 }
@@ -81,6 +85,10 @@ func capturePackageState() packageState {
 		verdictSent:               testInvocation.verdictSent,
 		verdictFile:               testInvocation.verdictFile,
 		workingDirectory:          testInvocation.workingDirectory,
+		workingDirectoryError:     testInvocation.workingDirectoryError,
+		arguments:                 testInvocation.arguments,
+		executable:                testInvocation.executable,
+		executableError:           testInvocation.executableError,
 		started:                   testInvocation.started,
 		environment:               testInvocation.environment,
 	}
@@ -113,6 +121,10 @@ func (state packageState) restore() {
 	testInvocation.verdictSent = state.verdictSent
 	testInvocation.verdictFile = state.verdictFile
 	testInvocation.workingDirectory = state.workingDirectory
+	testInvocation.workingDirectoryError = state.workingDirectoryError
+	testInvocation.arguments = state.arguments
+	testInvocation.executable = state.executable
+	testInvocation.executableError = state.executableError
 	testInvocation.started = state.started
 	testInvocation.environmentLock.Lock()
 	testInvocation.environment = state.environment

@@ -38,10 +38,10 @@ func TestAProgramBuildIsRecordedAndLeftOutOfTheCheck(test *testing.T) {
 	keptResolve, keptPlatform := resolveDevelopmentSwiftBinary, swiftBinaryPlatform
 	test.Cleanup(func() { resolveDevelopmentSwiftBinary, swiftBinaryPlatform = keptResolve, keptPlatform })
 	swiftBinaryPlatform = release.Target{GoOperatingSystem: "darwin", GoArchitecture: "arm64"}
-	// No override, which this landing still reads from the process, and no inherited child, which the run reads from
-	// its own environment, decides this resolve; testInvocation's environment is put back after.
-	test.Setenv(dispatch.SwiftBinaryOverrideVariable, "")
+	// Neither an override nor an inherited child, both read from the run's environment, decides this resolve, and
+	// testInvocation's environment is put back after.
 	restorePackageStateAfter(test)
+	testInvocation.unsetEnvironment(dispatch.SwiftBinaryOverrideVariable)
 	testInvocation.unsetEnvironment(swiftBinaryPathVariable)
 	const pause = 300 * time.Millisecond
 	for _, resolve := range []struct {

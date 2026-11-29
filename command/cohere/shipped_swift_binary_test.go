@@ -238,13 +238,12 @@ func TestADevelopmentCohereIgnoresASwiftBinaryBesideIt(test *testing.T) {
 // Where the child does not ship, a Swift package is refused by name before anything is looked for or
 // built, whichever kind of cohere is running. The child named by the override still runs: it is the
 // child developer's, and naming one is saying what to run.
-// Not parallel: it sets cohere-swift override variable with test.Setenv, the working directory with test.Chdir,
-// and the package-level swiftBinaryPlatform
+// Not parallel: it sets the package-level swiftBinaryPlatform
 func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
-	test.Setenv(dispatch.SwiftBinaryOverrideVariable, "")
 	// Outside any cohere module, so a resolver that skipped the refusal fails at once on the checkout it
 	// cannot find, rather than starting a Swift build from the module this test runs in.
-	test.Chdir(test.TempDir())
+	outside := test.TempDir()
+	invocation := testInvocationIn(outside, dispatch.SwiftBinaryOverrideVariable+"=")
 	original := swiftBinaryPlatform
 	test.Cleanup(func() { swiftBinaryPlatform = original })
 	location := projectLocation{Root: "/work/Toy"}
@@ -256,7 +255,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 	} {
 		swiftBinaryPlatform = platform
 		for _, provenance := range []release.Provenance{{Version: "1.0.0"}, {Version: "dev"}} {
-			_, _, resolveSwiftBinaryError := resolveSwiftBinary(testInvocation, location, provenance)
+			_, _, resolveSwiftBinaryError := resolveSwiftBinary(invocation, location, provenance)
 			want := "Swift is not available on this platform (" + platform.String() +
 				"): cohere-swift ships only for macOS, so nothing in /work/Toy was checked"
 			if resolveSwiftBinaryError == nil || resolveSwiftBinaryError.Error() != want {
@@ -274,7 +273,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 	// The control: on macOS the same released cohere gets past the platform, to its sibling.
 	swiftBinaryPlatform = release.Target{GoOperatingSystem: "darwin", GoArchitecture: "arm64"}
 	if _, _, resolveSwiftBinaryError := resolveSwiftBinary(
-		testInvocation,
+		invocation,
 		location,
 		release.Provenance{Version: "1.0.0"},
 	); resolveSwiftBinaryError == nil ||
@@ -283,10 +282,10 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 	}
 
 	swiftBinary := fakeSwiftBinary(test, "")
-	test.Setenv(dispatch.SwiftBinaryOverrideVariable, swiftBinary)
+	named := testInvocationIn(outside, dispatch.SwiftBinaryOverrideVariable+"="+swiftBinary)
 	swiftBinaryPlatform = release.Target{GoOperatingSystem: "linux", GoArchitecture: "amd64"}
 	if binaryPath, _, resolveSwiftBinaryError := resolveSwiftBinary(
-		testInvocation,
+		named,
 		location,
 		release.Provenance{Version: "1.0.0"},
 	); resolveSwiftBinaryError != nil || binaryPath != swiftBinary {

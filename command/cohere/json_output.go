@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"time"
 
@@ -267,7 +266,7 @@ func writeFailedRunSummary(invocation *cohereInvocation, out *bufio.Writer, runE
 	}
 	summary := invocation.summary
 	summary.Total = time.Since(invocation.started)
-	if label := os.Getenv(projectLabelVariable); label != "" {
+	if label := invocation.environmentValue(projectLabelVariable); label != "" {
 		summary.Label = label
 	}
 	summary.Gaps.PhasesNotRun = summary.phasesNotRun()

@@ -156,10 +156,13 @@ func toolOnPath(name string, lookPath func(string) (string, error)) string {
 	if lookPathError != nil {
 		return "not found"
 	}
-	absolute, absoluteError := filepath.Abs(found)
-	if absoluteError != nil {
+	// exec.LookPath answers a path PATH named, absolute, or an error: a name it finds through a relative PATH entry
+	// is refused with exec.ErrDot. So a relative answer, as a stand-in's could be, says so rather than resolving
+	// against a working directory the run never chose.
+	if !filepath.IsAbs(found) {
 		return "not absolute: " + found
 	}
+	absolute := filepath.Clean(found)
 	resolved, resolveError := filepath.EvalSymlinks(absolute)
 	if resolveError != nil {
 		return absolute + " (links unresolved)"

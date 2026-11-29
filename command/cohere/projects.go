@@ -69,12 +69,16 @@ func discoveryApplies(given map[string]bool, arguments []string) bool {
 // TypeScript's alone and checked nothing else, in silence. A child run, which names the child, is one project as
 // ever: it never discovers, so a project's run never starts runs of its own.
 func namedDirectoryHoldsSeveral(
+	invocation *cohereInvocation,
 	given map[string]bool,
 	arguments []string,
 	location projectLocation,
 	locateError error,
 ) bool {
-	if !given["directory"] || len(arguments) > 0 || locateError != nil || os.Getenv(projectKindVariable) != "" {
+	if !given["directory"] ||
+		len(arguments) > 0 ||
+		locateError != nil ||
+		invocation.environmentValue(projectKindVariable) != "" {
 		return false
 	}
 	if slices.ContainsFunc(narrowingFlags, func(name string) bool { return given[name] }) {
@@ -228,7 +232,7 @@ func checkDiscoveredProjects(
 	return runProjects(
 			invocation,
 			found,
-			childArguments(os.Args[1:], lintConfigFileName, atNamedDirectory),
+			childArguments(invocation.commandArguments(), lintConfigFileName, atNamedDirectory),
 			invocation.streams.output,
 		),
 		true, nil
@@ -275,9 +279,13 @@ func withoutValuedFlags(arguments []string, dropped []string) []string {
 // lintsLocatedProject reports whether a run discovery does not apply to lints its located project, whole or by named
 // paths: not one of discovery's children, which its parent already judged, nor a run that only answers, explains
 // one file or formats one from standard input (#zyq63kk).
-func lintsLocatedProject(given map[string]bool, locateError error) bool {
-	return locateError == nil && os.Getenv(projectKindVariable) == "" && runLints(given) && !answersOnly(given) &&
-		!given["explain"] && !given["stdin-filepath"]
+func lintsLocatedProject(invocation *cohereInvocation, given map[string]bool, locateError error) bool {
+	return locateError == nil &&
+		invocation.environmentValue(projectKindVariable) == "" &&
+		runLints(given) &&
+		!answersOnly(given) &&
+		!given["explain"] &&
+		!given["stdin-filepath"]
 }
 
 // lintsWholeLocatedProject reports whether such a run lints its project whole: one given `--directory` into one
@@ -285,12 +293,13 @@ func lintsLocatedProject(given map[string]bool, locateError error) bool {
 // is the bare run (#xd2q11d). A path below the root narrows the run to those files, partial by its nature, so its
 // folders are not judged, and the run says so (noteFolderCheckSkipped).
 func lintsWholeLocatedProject(
+	invocation *cohereInvocation,
 	given map[string]bool,
 	arguments []string,
 	locateError error,
 	location projectLocation,
 ) bool {
-	return lintsLocatedProject(given, locateError) &&
+	return lintsLocatedProject(invocation, given, locateError) &&
 		(len(arguments) == 0 || namesOnlyTheRoot(arguments, location.ArgumentBase, location.Root))
 }
 
@@ -489,7 +498,7 @@ type projectRun struct {
 //
 // Mutates: invocation the run's open report is settled from what each project's run checked
 func runProjects(invocation *cohereInvocation, found discovery, arguments []string, out *bufio.Writer) int {
-	if depth := os.Getenv(runDepthVariable); depth != "" {
+	if depth := invocation.environmentValue(runDepthVariable); depth != "" {
 		// Exit 2, "did not run", so the run above reports this project as not checked.
 		failRunProjects(
 			invocation,
@@ -501,12 +510,13 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 		)
 		return 2
 	}
-	executable, executableError := os.Executable()
+	executable, executableError := invocation.cohereExecutable()
 	if executableError != nil {
 		failRunProjects(invocation, out, fmt.Errorf("finding this binary to run each project: %w", executableError))
 		return 1
 	}
-	yieldDirectory, temporaryDirectoryError := os.MkdirTemp("", "cohere-yield-")
+	// In the run's temporary directory, as its environment names one, and otherwise the system's.
+	yieldDirectory, temporaryDirectoryError := os.MkdirTemp(invocation.environmentValue("TMPDIR"), "cohere-yield-")
 	if temporaryDirectoryError != nil {
 		failRunProjects(
 			invocation,
@@ -617,7 +627,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 			if checked.open != nil {
 				invocation.open.HasFindings = invocation.open.HasFindings || checked.open.HasFindings
 				for _, path := range checked.open.Paths {
-					invocation.open.add(path)
+					invocation.open.add(invocation.workingDirectory, path)
 				}
 			}
 		}
