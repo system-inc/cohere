@@ -317,6 +317,10 @@ func TestAGateBoxRunsItsTestJobsOneAfterAnotherUnlessAsked(test *testing.T) {
 			budgeted},
 		{"a box asked for nothing", nil, "the test jobs run one after another, since " + boxBesideVariable +
 			" is not on"},
+		// The integrate job's forecast is its one choice (macBoxBesideLine, #ca09g8n): asked in series, the variable
+		// on in the job's environment moves nothing.
+		{"an integrate job whose forecast asks for series", []string{"besideAsked=off", boxBesideVariable + "=on"},
+			"the test jobs run one after another, as the integrate job's forecast asks"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -341,6 +345,37 @@ func TestAGateBoxRunsItsTestJobsOneAfterAnotherUnlessAsked(test *testing.T) {
 				test.Errorf("a run of its jobs one after another says a stage beside:\n%s", said)
 			}
 		})
+	}
+}
+
+// An integrate job whose forecast asks for its test parts beside each other gets them beside each other, with no
+// variable of its environment asking (macBoxBesideLine, #ca09g8n): each go test the barrier go is asked waits for
+// the other two, so run one after another the first waits out its time and fails. Each part's step is marked beside,
+// and the verdict reads as it does in series.
+func TestAnIntegrateJobsForecastRunsTheGatesTestJobsBesideEachOther(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	commit, output, gateError := gateRun(test, "GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=3",
+		"besideAsked=on")
+	said := string(output)
+	if gateError != nil || strings.Contains(said, "example.com/alone") {
+		test.Fatalf("the forecast's beside ran the jobs one after another (%v):\n%s", gateError, said)
+	}
+	if strings.Contains(said, boxSeriesMarker) {
+		test.Errorf("a run asked beside says it ran in series:\n%s", said)
+	}
+	for _, step := range []string{"tests", "race", "race-runs"} {
+		if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(boxStepMarker+step) + ` [0-9]+ ` + boxStepBeside + `$`).
+			MatchString(said) {
+			test.Errorf("the run doesn't say the step %s beside the others:\n%s", step, said)
+		}
+	}
+	verdict, unavailable := readBoxRun(output, gateError, "Shackler", commit,
+		[]string{"./internal/edit", "./internal/go_language@AtOnce"})
+	if unavailable != "" || verdict.refused != "" {
+		test.Errorf("the box's run beside reads as no verdict %q, refused %q, want its verdict", unavailable,
+			verdict.refused)
 	}
 }
 
