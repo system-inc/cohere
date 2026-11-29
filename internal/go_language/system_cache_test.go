@@ -19,6 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // Every run in this package's tests reads a system cache of the test binary's own, never the person's: TestMain set
@@ -72,7 +73,8 @@ func TestMain(suite *testing.M) {
 		}
 	}
 	testsEnvironment = slices.Sorted(slices.Values(os.Environ()))
-	code := suite.Run()
+	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
+	code := test_log.Trim(suite.Run(), os.Stderr)
 	removeSystemCache()
 	os.Exit(code)
 }
