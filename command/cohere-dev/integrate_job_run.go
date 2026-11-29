@@ -219,6 +219,9 @@ type integrateJobRun struct {
 	// when there was nothing to measure.
 	testOutput []byte
 	measuredAs string
+	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
+	// them (setAsideLeftovers), nil when none were set aside.
+	leftovers chan []string
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -472,6 +475,9 @@ func (job *integrateJobRun) integrate() int {
 		}
 		return job.step("checks", func() (string, int) { return job.checks(share) })
 	})
+	// The tests' leftovers were removed beside the checks, and are waited for once the steps have ended, so nothing of
+	// the job's runs after it.
+	job.awaitLeftovers()
 	// A pool that couldn't be read or waited in refuses as a step does, and the quiet window keeps its 75.
 	if code != 0 && code != quietRefusedExitCode {
 		return 1
@@ -1147,8 +1153,8 @@ func (job *integrateJobRun) measure() (string, int) {
 
 // tests runs the module's tests here as a gate box runs them: macBoxScript, handed the packages the laid tree lists,
 // through the integrate job's own bash, its mirrors the integrate job's and its Go cache the one
-// integrateJobCacheVariable keeps, and reads the run as a gate box's (readBoxRun, verdictLine). share is the pool
-// token's environment for a step.
+// integrateJobCacheVariable keeps, its parts beside each other or one after another as forecastTests says, and reads
+// the run as a gate box's (readBoxRun, verdictLine). share is the pool token's environment for a step.
 func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
@@ -1168,13 +1174,23 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		fmt.Fprintln(streams.Errors, "cohere-dev: the gate's patterns list no package, so no test ran")
 		return "", 1
 	}
+	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
+	// the whole box for each part (testsForecast, #ca09g8n).
+	forecastStarted := time.Now()
+	forecast := job.forecastTests(listing.packages, races)
+	job.say("test parts %s: %s (%s)", forecast.said(), forecast.why, integrateJobSeconds(time.Since(forecastStarted)))
 	script, scriptError := withIntegrateJobMirrors(macBoxScript, job.mirrors)
+	if scriptError == nil {
+		script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
+	}
 	if scriptError == nil {
 		// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 		script, scriptError = replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
 	}
-	// Each go test's work directory, its test log among it, kept in one folder emptied before and after (testReads).
+	// Each go test's work directory, its test log among it, kept in one folder emptied before and set aside after
+	// (testReads, setAsideLeftovers), and what a job killed before its end left aside removed first.
 	testWork := filepath.Join(job.scratch, "test-work")
+	job.removeLeftLeftovers()
 	if scriptError == nil {
 		scriptError = errors.Join(os.RemoveAll(testWork), os.MkdirAll(testWork, 0o755))
 	}
@@ -1240,13 +1256,15 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		}
 	}
 	job.sayPackages(output)
+	job.sayPlainTimeline(output, testsStarted)
+	readsStarted := time.Now()
 	reads, readsError := testReads(testWork)
-	if size, sizeError := sizeKilobytes(testWork); sizeError == nil {
-		job.say("disk tests' work directories %d KiB at %s, removed now", size, testWork)
-	}
-	if removeError := os.RemoveAll(testWork); removeError != nil {
-		job.say("why tests the tests' work directories at %s weren't removed: %v", testWork, removeError)
-	}
+	job.say("disk tests' work directories' test logs read at %s in %s", testWork,
+		integrateJobSeconds(time.Since(readsStarted)))
+	// Read now, the work directories and the tests' temporary directory are nothing anyone reads again, so they are
+	// measured and removed beside the checks rather than on this step's path (setAsideLeftovers).
+	job.setAsideLeftovers([][2]string{{"tests' work directories", testWork},
+		{"tests' temporary directory", job.testsTemporary()}})
 	if readsError != nil {
 		job.say("why tests the test logs at %s are unread: %v", testWork, readsError)
 	}
