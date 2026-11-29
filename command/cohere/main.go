@@ -1597,6 +1597,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}
 			result = walked
 			reportForeignCheckers(invocation, graph, walked, len(projectFiles))
+			reportTestCheckers(invocation, graph)
 		}
 		lintDuration := time.Since(lintStart)
 
