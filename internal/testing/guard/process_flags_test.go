@@ -14,13 +14,15 @@ import (
 )
 
 // flagPackageApart are the names package flag declares that never touch the process's own set, flag.CommandLine:
-// the types, the constructor of a set of one's own, the error handlings, ErrHelp, and UnquoteUsage, which reads a flag
-// it is handed. Every other name the package declares is CommandLine or works on it: flag.String, flag.Bool, flag.Int
+// the types, the constructor of a set of one's own, ContinueOnError, ErrHelp, and UnquoteUsage, which reads a flag it
+// is handed. Every other name the package declares is CommandLine or works on it: flag.String, flag.Bool, flag.Int
 // and the rest of the definitions, flag.Var and flag.Func, flag.Parse, flag.Args, flag.Arg, flag.NArg, flag.Lookup,
-// flag.Visit, flag.VisitAll, flag.Set, flag.Usage, flag.PrintDefaults.
+// flag.Visit, flag.VisitAll, flag.Set, flag.Usage, flag.PrintDefaults. Or it ends the process from beneath main:
+// ExitOnError exits through os.Exit inside the standard library on a refused flag or `-h`, and PanicOnError panics
+// there, so a set of one's own must continue on its error and hand the run an error to return.
 var flagPackageApart = map[string]bool{
 	"Flag": true, "FlagSet": true, "Value": true, "Getter": true, "ErrorHandling": true, "NewFlagSet": true,
-	"ContinueOnError": true, "ExitOnError": true, "PanicOnError": true, "ErrHelp": true, "UnquoteUsage": true,
+	"ContinueOnError": true, "ErrHelp": true, "UnquoteUsage": true,
 }
 
 // A run's flags are its own (#5e6zvke): command/cohere defines, parses and reads them on a flag set the run builds
@@ -30,7 +32,10 @@ var flagPackageApart = map[string]bool{
 //
 // This reads every Go file of command/cohere that is not a test and names, by path and line, each use of a name
 // package flag declares outside flagPackageApart, under whatever name the file imports the package by, a function
-// value as much as a call. A dot import of package flag is named too, since its names then read bare.
+// value as much as a call. A dot import of package flag is named too, since its names then read bare, and so is a
+// flag.NewFlagSet whose error handling is anything but flag.ContinueOnError, such as ExitOnError's value spelled as
+// a number or held in a variable. A set's Init can change its handling too; the guard does not follow that method,
+// which nothing in command/cohere calls.
 func TestCoheresRunUsesNoProcessFlag(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
@@ -48,8 +53,9 @@ func TestCoheresRunUsesNoProcessFlag(test *testing.T) {
 	if len(uses) > 0 {
 		test.Errorf(
 			"%d uses of the process's own flag set in command/cohere, which a second run in one process panics on "+
-				"or reads stale: define and read the flag on the run's own set (newRunFlags), or hand the value to "+
-				"the code that needs it:\n  %s",
+				"or reads stale, or of an error handling that ends the process beneath main: define and read the "+
+				"flag on the run's own set (newRunFlags), continuing on its error, or hand the value to the code "+
+				"that needs it:\n  %s",
 			len(uses),
 			strings.Join(uses, "\n  "),
 		)
@@ -83,6 +89,11 @@ func run(arguments []string) error {
 	_ = flag.Args() // want
 	usage := flag.Usage // want
 	_, _ = name, usage
+	_ = flag.NewFlagSet("exits", flag.ExitOnError) // want, twice
+	_ = flag.NewFlagSet("panics", options.PanicOnError) // want, twice
+	_ = flag.NewFlagSet("exits by number", 1) // want
+	handling := flag.ContinueOnError
+	_ = flag.NewFlagSet("held", handling) // want
 	return nil
 }
 `)
@@ -107,6 +118,12 @@ var _ = flag.CommandLine
 		"command/tool/main.go:19: flag.Parse",
 		"command/tool/main.go:20: flag.Args",
 		"command/tool/main.go:21: flag.Usage",
+		"command/tool/main.go:23: flag.ExitOnError",
+		"command/tool/main.go:23: flag.NewFlagSet without flag.ContinueOnError",
+		"command/tool/main.go:24: flag.NewFlagSet without flag.ContinueOnError",
+		"command/tool/main.go:24: flag.PanicOnError",
+		"command/tool/main.go:25: flag.NewFlagSet without flag.ContinueOnError",
+		"command/tool/main.go:27: flag.NewFlagSet without flag.ContinueOnError",
 		"command/tool/other.go:3: a dot import of flag",
 	}
 	if strings.Join(uses, "\n") != strings.Join(want, "\n") || read != 2 {
@@ -138,7 +155,9 @@ func readProcessFlagUses(root string, directory string) (uses []string, read int
 		}
 		uses = append(uses, fileUses...)
 	}
-	sort.Slice(uses, func(first int, second int) bool { return processExitLess(uses[first], uses[second]) })
+	// By text first, so two uses on one line keep one order, then stably by path and line.
+	sort.Strings(uses)
+	sort.SliceStable(uses, func(first int, second int) bool { return processExitLess(uses[first], uses[second]) })
 	return uses, read, nil
 }
 
@@ -178,7 +197,28 @@ func processFlagUsesOf(files *token.FileSet, file *ast.File, relative string) ([
 			selector.Sel.Name))
 		return true
 	})
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, isCall := node.(*ast.CallExpr)
+		if !isCall || !isFlagSelector(call.Fun, flagNames, "NewFlagSet") {
+			return true
+		}
+		if len(call.Args) != 2 || !isFlagSelector(call.Args[1], flagNames, "ContinueOnError") {
+			uses = append(uses, fmt.Sprintf("%s:%d: flag.NewFlagSet without flag.ContinueOnError", relative,
+				files.Position(call.Pos()).Line))
+		}
+		return true
+	})
 	return uses, nil
+}
+
+// isFlagSelector reports whether expression is name selected from package flag, under one of the file's flagNames.
+func isFlagSelector(expression ast.Expr, flagNames map[string]bool, name string) bool {
+	selector, isSelector := ast.Unparen(expression).(*ast.SelectorExpr)
+	if !isSelector || selector.Sel.Name != name {
+		return false
+	}
+	owner, isIdentifier := selector.X.(*ast.Ident)
+	return isIdentifier && flagNames[owner.Name]
 }
 
 // writeFixture writes contents to relative below root, making its directories, for a guard's planted tree.
