@@ -220,6 +220,7 @@ func main() {
 			// //go:linkname only allowed in Go files that import "unsafe"
 			importPackage("unsafe", false)
 			importPackage(goPackage.Types.Path(), false)
+			writeComment(&shimBuilder, linknameReason(function))
 			shimBuilder.WriteString("//go:linkname ")
 			shimBuilder.WriteString(localName)
 			shimBuilder.WriteByte(' ')
@@ -391,8 +392,12 @@ func main() {
 					matchedExtraFields[name] = true
 					mirrorStructName := "extra_" + name
 
-					var emitExtraStruct func(name string, structType *types.Struct)
-					emitExtraStruct = func(name string, structType *types.Struct) {
+					// emitExtraStruct writes the mirror of structType and the mirrors it points to, and says whether
+					// any of its own fields took a stand-in from TypeSubstitutions. A pointed-to mirror's stand-ins
+					// are not counted: a pointer is one word whatever it points to, so they move no offset here.
+					var emitExtraStruct func(name string, structType *types.Struct) bool
+					emitExtraStruct = func(name string, structType *types.Struct) bool {
+						standsIn := false
 						shimBuilder.WriteString("type extra_")
 						shimBuilder.WriteString(name)
 						shimBuilder.WriteString(" struct {")
@@ -426,10 +431,12 @@ func main() {
 								}
 							}
 
-							fieldType := types.TypeString(field.Type(), qualifierOnlyPackageName)
+							upstreamFieldType := types.TypeString(field.Type(), qualifierOnlyPackageName)
+							fieldType := upstreamFieldType
 							for from, to := range extraShim.TypeSubstitutions {
 								fieldType = strings.ReplaceAll(fieldType, from, to)
 							}
+							standsIn = standsIn || fieldType != upstreamFieldType
 							shimBuilder.WriteString(fieldType)
 						}
 						shimBuilder.WriteString("\n}\n")
@@ -437,6 +444,7 @@ func main() {
 						for _, dep := range dependencies {
 							emitExtraStruct(dep.string, dep.Struct)
 						}
+						return standsIn
 					}
 
 					strct, ok := named.Underlying().(*types.Struct)
@@ -444,7 +452,7 @@ func main() {
 						log.Fatalf("expected %v to be struct", name)
 					}
 
-					emitExtraStruct(name, strct)
+					mirrorStandsIn := emitExtraStruct(name, strct)
 
 					mappedFieldTypes := make(map[string]*types.Var, strct.NumFields())
 					for field := range strct.Fields() {
@@ -452,6 +460,7 @@ func main() {
 					}
 
 					for _, field := range extraShim.ExtraFields[name] {
+						writeComment(&shimBuilder, readerReason(name, field, mirrorStructName, mirrorStandsIn))
 						shimBuilder.WriteString("func ")
 						shimBuilder.WriteString(name)
 						shimBuilder.WriteByte('_')
@@ -545,6 +554,57 @@ func main() {
 		shimHeaderBuilder.Reset()
 		shimBuilder.Reset()
 	}
+}
+
+// commentWidth is the widest a generated comment line may be, the house's line limit, so a reason written at column
+// zero is never a long line of its own.
+const commentWidth = 120
+
+// writeComment writes text into builder as `//` lines at column zero, broken between words so no line is wider than
+// commentWidth. A word wider than a line has one to itself.
+func writeComment(builder *strings.Builder, text string) {
+	line := "//"
+	for _, word := range strings.Fields(text) {
+		if line != "//" && len(line)+1+len(word) > commentWidth {
+			builder.WriteString(line)
+			builder.WriteString("\n")
+			line = "//"
+		}
+		line += " " + word
+	}
+	builder.WriteString(line)
+	builder.WriteString("\n")
+}
+
+// linknameReason is the `Unsafe:` reason above function's //go:linkname directive, saying only what the generator
+// knows as it writes the link: the unexported name of upstream's it binds, that extra-shim.json lists it, and that the
+// declaration below carries upstream's signature at the pin the shim is generated from. Nothing checks that signature
+// again when the pin moves, so the reason claims no guard. Rechecking it on a sync is the step by hand that
+// ExtraShim's doc describes.
+func linknameReason(function *types.Func) string {
+	bound := function.Pkg().Name() + "." + function.Name()
+	list := "ExtraFunctions"
+	if receiver := function.Signature().Recv(); receiver != nil {
+		unqualified := func(*types.Package) string { return "" }
+		receiverName := strings.TrimPrefix(types.TypeString(receiver.Type(), unqualified), "*")
+		bound = "method " + receiverName + "." + function.Name()
+		list = "ExtraMethods"
+	}
+	return "Unsafe: binds upstream's unexported " + bound + ", which extra-shim.json lists under " + list +
+		". The signature below is upstream's at the pin this shim was generated from."
+}
+
+// readerReason is the `Unsafe:` reason above the reader of typeName's field, which converts through unsafe.Pointer to
+// mirror. It says what the generator knows as it writes the reader: the mirror is written from upstream's struct, and
+// verifyTypeSubstitutions measured each stand-in in it for size and alignment before anything was written, or there
+// was none. The row ExtraFields obliges in shim_layout_test.go is what holds the reader to the field it names.
+func readerReason(typeName string, field string, mirror string, standsIn bool) string {
+	standIns := "with no stand-ins"
+	if standsIn {
+		standIns = "whose stand-ins verifyTypeSubstitutions checked for size and alignment"
+	}
+	return "Unsafe: reads " + typeName + "." + field + " through " + mirror + ", mirrored from upstream's struct " +
+		standIns + ". internal/types/program/shim_layout_test.go holds the field."
 }
 
 // deprecatedDeclarations maps each package-level name in files whose doc comment holds a Deprecated paragraph to
