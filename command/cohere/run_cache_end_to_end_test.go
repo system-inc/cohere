@@ -35,13 +35,16 @@ var testInvocation *cohereInvocation
 // the table is keyed by the project root, so no two tests share a table; a test that needs a cold run
 // says `--no-cache`, and TestRunCacheEndToEnd sets a home of its own for its runs.
 func TestMain(suite *testing.M) {
+	// Taken first, as cohere's main takes it, so this binary and every child it starts, its own among them, holds
+	// no verdict descriptor and finds no variable naming one. See takeVerdictFile.
+	verdictFile := takeVerdictFile()
 	// A child a test started from this binary plays its role and runs no test (own_child_test.go).
 	if role, isOwnChild := os.LookupEnv(ownChildVariable); isOwnChild {
 		os.Exit(playOwnChild(ownChildRole(role), os.Args[1:]))
 	}
 	// In-process, the tests read the verbose account, as the binary tests do through verboseArguments, and print
 	// through the test process's own streams, as main hands a run the process's.
-	testInvocation = newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr))
+	testInvocation = newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr), verdictFile)
 	testInvocation.output = outputSettings{Mode: outputVerbose}
 	pinGoEnvironment()
 	// Ignored: a machine with no user cache directory has none a test could reach, which the guard's test reads as

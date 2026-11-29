@@ -30,7 +30,8 @@ func TestTheVerdictDescriptorIsNotInheritedByAChild(test *testing.T) {
 		test.Fatal(duplicateError)
 	}
 	// The child is this test binary, which says whether it holds the descriptor. The variable is read from the
-	// environment its command was started with, since the child's own startup takes the variable, as cohere's does.
+	// environment its command was started with, since the child's TestMain takes the variable before it plays its
+	// role, as cohere's main takes it before anything else.
 	probe := func() string {
 		command := ownChild(test, ownChildDescriptor, strconv.Itoa(descriptor))
 		output, outputError := command.Output()
