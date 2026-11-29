@@ -534,6 +534,7 @@ func (job *integrateJobRun) preflight() (string, int) {
 		return "", 1
 	}
 	job.candidate = fields[2]
+	job.sayHistoryCount()
 	message := job.options.Message
 	if message == "" {
 		// On the PR road no --message is given, and GitHub's merge group commit carries the pull request's title.
@@ -819,6 +820,30 @@ func pullRequestTitle(message string, task string) (string, string) {
 			"characters", number, subjectLimit)
 	}
 	return title, ""
+}
+
+// sayHistoryCount says how many commits the history Loom's runner laid holds from main to the candidate, `rev-list
+// --count` read in the history itself, beside the pull request the merge group's commit names, so one line of the log
+// holds the runner's history to GitHub's own count for that pull request (#tbtmxpd, Machines' read-back of
+// adamic-loom 0.8.1565, which lays a pull request that merged main whole). The job has no network, so GitHub's count
+// is the reader's to read beside it. A count or a subject that can't be read is said, never a refusal: the line checks
+// the runner, and the job's verdict doesn't rest on it.
+func (job *integrateJobRun) sayHistoryCount() {
+	pullRequest := "its merge names no pull request"
+	subject, subjectError := gitOutput(job.repository, "log", "-1", "--format=%s", job.merge)
+	if subjectError != nil {
+		pullRequest = fmt.Sprintf("its merge's subject unread: %v", subjectError)
+	} else if found := pullRequestMergeSubject.FindStringSubmatch(subject); found != nil {
+		pullRequest = "for pull request #" + found[1]
+	}
+	count, countError := job.historyGit("rev-list", "--count", job.running+".."+job.candidate)
+	if countError != nil {
+		job.say("history commits unread from main %s to %s in %s: %v, %s", shortCommit(job.running),
+			shortCommit(job.candidate), filepath.Join(job.history, "cohere.git"), countError, pullRequest)
+		return
+	}
+	job.say("history commits %s from main %s to %s, rev-list --count in %s, %s", count, shortCommit(job.running),
+		shortCommit(job.candidate), filepath.Join(job.history, "cohere.git"), pullRequest)
 }
 
 // lay checks the merge's tree out under the integrate job's scratch, a worktree of its own cohere.git, borrowing the
