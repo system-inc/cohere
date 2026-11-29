@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // phaseName is one step of the pipeline, in the order it runs.
@@ -404,7 +402,10 @@ func (report *pipelineReport) Write(out *bufio.Writer) {
 	//
 	// Silent on a clean build. A line on every ordinary run is one people learn to skip, which would
 	// cost exactly the case it exists for.
-	report.writeProvenanceWarning(out, release.Current().SourceTreeModified || report.contractSourceTreeModified)
+	report.writeProvenanceWarning(
+		out,
+		report.invocation.provenance.SourceTreeModified || report.contractSourceTreeModified,
+	)
 
 	if report.rootNote != "" {
 		fmt.Fprintf(out, "  %s\n", report.rootNote)

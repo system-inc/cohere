@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -40,6 +41,7 @@ type packageState struct {
 	arguments                 []string
 	executable                string
 	executableError           error
+	provenance                release.Provenance
 	started                   time.Time
 	environment               []string
 }
@@ -89,6 +91,7 @@ func capturePackageState() packageState {
 		arguments:                 testInvocation.arguments,
 		executable:                testInvocation.executable,
 		executableError:           testInvocation.executableError,
+		provenance:                testInvocation.provenance,
 		started:                   testInvocation.started,
 		environment:               testInvocation.environment,
 	}
@@ -125,6 +128,7 @@ func (state packageState) restore() {
 	testInvocation.arguments = state.arguments
 	testInvocation.executable = state.executable
 	testInvocation.executableError = state.executableError
+	testInvocation.provenance = state.provenance
 	testInvocation.started = state.started
 	testInvocation.environmentLock.Lock()
 	testInvocation.environment = state.environment

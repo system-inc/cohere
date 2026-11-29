@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,26 +16,24 @@ import (
 func TestPipelineRefusesAZeroMatchOverrideSelector(test *testing.T) {
 	test.Parallel()
 
-	binary := buildCohere(test)
-
 	directory := test.TempDir()
 	writeSelectorValidationProject(test, directory, "missing/**")
+	// The run stands in an empty directory of its own, so the project is the one --directory names.
+	elsewhere := test.TempDir()
 
-	command := exec.Command(binary, "--lint", "--no-fix", "--directory", directory)
-	output, outputError := command.CombinedOutput()
-	if outputError == nil {
+	output, code := runInProcess(test, elsewhere, nil, "--lint", "--no-fix", "--directory", directory)
+	if code == 0 {
 		test.Fatalf("the pipeline exited successfully with a zero-match override selector:\n%s", output)
 	}
-	if !strings.Contains(string(output), "missing/**") {
+	if !strings.Contains(output, "missing/**") {
 		test.Fatalf("the pipeline failure does not name the selector to repair:\n%s", output)
 	}
 
 	writeSelectorValidationProject(test, directory, "**/*.ts")
-	command = exec.Command(binary, "--lint", "--no-fix", "--directory", directory)
-	if output, outputError := command.CombinedOutput(); outputError != nil {
+	if output, code := runInProcess(test, elsewhere, nil, "--lint", "--no-fix", "--directory", directory); code != 0 {
 		test.Fatalf(
-			"the same project failed after its selector was changed to match index.ts: %v\n%s",
-			outputError,
+			"the same project failed after its selector was changed to match index.ts: exit %d\n%s",
+			code,
 			output,
 		)
 	}

@@ -18,7 +18,6 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/gitignore"
-	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -85,7 +84,7 @@ type formatRecord struct {
 // be read is an empty one, and absent says why.
 func loadFormatRecord(invocation *cohereInvocation, root string) *formatRecord {
 	record := &formatRecord{invocation: invocation, root: root, entries: map[string]program.FormatEntry{}}
-	key, formatRecordKeyError := formatRecordKey(invocation.executable, root)
+	key, formatRecordKeyError := formatRecordKey(invocation, root)
 	if formatRecordKeyError != nil {
 		record.absent = fmt.Sprintf(
 			"cohere could not identify its own binary (%v)",
@@ -100,7 +99,7 @@ func loadFormatRecord(invocation *cohereInvocation, root string) *formatRecord {
 	switch {
 	case section == nil:
 		record.absent = "no earlier check is on record"
-	case section.Key != key && release.Current().FormatterIdentity == "":
+	case section.Key != key && invocation.provenance.FormatterIdentity == "":
 		// A build nobody stamped keys its record on the binary file itself (see formatRecordKey), so a copy of the
 		// same build, or the same file rebuilt or touched, reads as another formatter. Said so, since a build that
 		// misses on every run would otherwise read as a formatter that changes every run (#9h6g0s3).
@@ -128,11 +127,11 @@ func formatRecordOff(invocation *cohereInvocation, reason string) *formatRecord 
 // for this key to decide), so the key carries the whole claim. A build nobody stamped, such as a `go
 // build` or a test binary, cannot say what its formatter is, so its key is the binary itself, which no
 // other build shares.
-func formatRecordKey(executable string, root string) (string, error) {
-	if identity := release.Current().FormatterIdentity; identity != "" {
+func formatRecordKey(invocation *cohereInvocation, root string) (string, error) {
+	if identity := invocation.provenance.FormatterIdentity; identity != "" {
 		return "formatter " + identity, nil
 	}
-	return program.RunCacheKey(executable, nil, program.NewPathAnchor(root).Resolved(), "format-record")
+	return program.RunCacheKey(invocation.executable, nil, program.NewPathAnchor(root).Resolved(), "format-record")
 }
 
 // unformatted returns the files whose current bytes are not on record as formatted under the options

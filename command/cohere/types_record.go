@@ -46,7 +46,7 @@ func (record *typesRecord) write() {
 	if writeCacheTableError := program.WriteCacheTable(
 		record.directory,
 		table,
-		cacheTableIdentity(),
+		cacheTableIdentity(record.invocation),
 		sections,
 		record.anchor,
 	); writeCacheTableError != nil {

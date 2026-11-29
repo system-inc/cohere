@@ -254,7 +254,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	if optionsFingerprintError != nil {
 		test.Fatal(optionsFingerprintError)
 	}
-	key, formatRecordKeyError := formatRecordKey(testInvocation.executable, library)
+	key, formatRecordKeyError := formatRecordKey(testInvocation, library)
 	if formatRecordKeyError != nil {
 		test.Fatal(formatRecordKeyError)
 	}

@@ -65,6 +65,7 @@ func main() {
 		errors:                os.Stderr,
 		verdictFile:           verdictFile,
 		started:               processStart,
+		provenance:            release.Current(),
 	}))
 }
 
@@ -447,7 +448,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// with the number a reader carries away rather than sitting one command to the side.
 		//
 		// It goes to stderr so the rule list on stdout stays diffable between two binaries.
-		if provenance := release.Current(); provenance.IsDevelopment() {
+		if provenance := invocation.provenance; provenance.IsDevelopment() {
 			fmt.Fprintln(invocation.streams.errors, rulesProvenanceNote(provenance, len(names)))
 		}
 		return runEnd{}, nil
@@ -547,7 +548,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The full provenance rather than a bare number, because the number alone does not identify
 		// what ran: the pinned typescript-go commit is most of the code in this binary and moves
 		// independently of the version. A bug report that names all of it is reproducible.
-		fmt.Fprintln(invocation.streams.output, versionReport())
+		fmt.Fprintln(invocation.streams.output, versionReport(invocation))
 		return runEnd{}, nil
 	}
 

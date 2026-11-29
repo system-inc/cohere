@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
+	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // cohereRequest is everything a run reads of the process that starts it (#5e6zvke): its command line, environment,
@@ -19,7 +20,8 @@ type cohereRequest struct {
 	// workingDirectory is where the run stands, and workingDirectoryError why there is none.
 	workingDirectory      string
 	workingDirectoryError error
-	// executable is the cohere the run starts as its children, and executableError why there is none.
+	// executable is the binary the run is, which keys its caches, and the cohere it starts as its children;
+	// executableError is why it may start none.
 	executable      string
 	executableError error
 	// input, output and errors are the run's standard input, output and error.
@@ -30,6 +32,10 @@ type cohereRequest struct {
 	verdictFile *os.File
 	// started is when the run began: main hands it processStart.
 	started time.Time
+	// provenance is the build the run is, its commit and formatter identity among it: main hands it
+	// release.Current(), the stamps this binary's linker wrote, and a test a stamp of its own. A request that names
+	// none runs as this binary.
+	provenance release.Provenance
 }
 
 // runRequest runs cohere once for request and returns the code it ends with, everything main does but end the
@@ -47,6 +53,10 @@ func runRequest(request cohereRequest) int {
 	invocation.workingDirectory, invocation.workingDirectoryError =
 		request.workingDirectory, request.workingDirectoryError
 	invocation.executable, invocation.executableError = request.executable, request.executableError
+	invocation.provenance = request.provenance
+	if invocation.provenance == (release.Provenance{}) {
+		invocation.provenance = release.Current()
+	}
 	ending, runError := run(invocation)
 	if runError != nil {
 		// A failure of the tool is never recorded by the run cache, and the recording stops before the

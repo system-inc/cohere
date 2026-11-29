@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,8 +18,6 @@ import (
 // again so the next change starts from a replaying tree.
 func TestANoFixFormatRunReplaysUntilWhatItsWalkReadMoves(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
-	home := test.TempDir()
 	root := test.TempDir()
 	// The program is the root's own TypeScript, so the build lists no subdirectory: quiet/ is a directory only
 	// the format walk lists, as most of a real tree's are.
@@ -40,17 +37,7 @@ func TestANoFixFormatRunReplaysUntilWhatItsWalkReadMoves(test *testing.T) {
 	})
 	run := func() (string, int) {
 		test.Helper()
-		command := exec.Command(binary, "--verbose", "--no-fix", "--format")
-		command.Dir = root
-		command.Env = append(os.Environ(), "HOME="+home, "XDG_CACHE_HOME=")
-		output, outputError := command.CombinedOutput()
-		if exitError, isExit := outputError.(*exec.ExitError); isExit {
-			return string(output), childExitCode(test, exitError)
-		}
-		if outputError != nil {
-			test.Fatalf("running cohere: %v\n%s", outputError, output)
-		}
-		return string(output), 0
+		return runInProcess(test, root, nil, "--verbose", "--no-fix", "--format")
 	}
 	replays := func(when string) {
 		test.Helper()
@@ -105,8 +92,6 @@ func TestANoFixFormatRunReplaysUntilWhatItsWalkReadMoves(test *testing.T) {
 // either edit, so each is made from a replaying tree, must not replay, and must report what the edit changed.
 func TestAnIgnoreFileTheWalkReadBreaksTheFormatReplay(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
-	home := test.TempDir()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
@@ -121,17 +106,7 @@ func TestAnIgnoreFileTheWalkReadBreaksTheFormatReplay(test *testing.T) {
 	})
 	run := func() (string, int) {
 		test.Helper()
-		command := exec.Command(binary, "--verbose", "--no-fix", "--format")
-		command.Dir = root
-		command.Env = append(os.Environ(), "HOME="+home, "XDG_CACHE_HOME=")
-		output, outputError := command.CombinedOutput()
-		if exitError, isExit := outputError.(*exec.ExitError); isExit {
-			return string(output), childExitCode(test, exitError)
-		}
-		if outputError != nil {
-			test.Fatalf("running cohere: %v\n%s", outputError, output)
-		}
-		return string(output), 0
+		return runInProcess(test, root, nil, "--verbose", "--no-fix", "--format")
 	}
 	replays := func(when string, reported string) {
 		test.Helper()

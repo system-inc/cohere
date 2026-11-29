@@ -35,7 +35,6 @@ var legacyIgnored = excludedReason{
 
 func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	legacy := map[string]string{
 		"legacy/Old.ts":   "export const old = 1;\n",
 		"legacy/Older.ts": "export const older = 2;\n",
@@ -130,8 +129,8 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 				wantVerdict = "fail"
 			}
 
-			output, code := runCohereWithEnvironment(test, binary, root, environment,
-				slices.Concat(testCase.arguments, testCase.paths)...)
+			output, code := runInProcess(test, root, environment,
+				verboseArguments(slices.Concat(testCase.arguments, testCase.paths))...)
 			footerLine := lastLine(output)
 			if failed := code != 0; failed != (testCase.sentence != "") && !testCase.formattingDecides {
 				test.Errorf("exit %d over a run whose footer should say %q:\n%s", code, testCase.sentence, output)
@@ -156,7 +155,7 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 				test.Errorf("the footer does not say %q:\n%s", testCase.counted, footerLine)
 			}
 
-			output, _ = runCohereWithEnvironment(test, binary, root, environment,
+			output, _ = runInProcess(test, root, environment,
 				slices.Concat(testCase.arguments, []string{"--json"}, testCase.paths)...)
 			summary := checkIgnoreSummary(test, output)
 			if summary.Verdict != wantVerdict && !testCase.formattingDecides {

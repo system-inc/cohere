@@ -28,6 +28,7 @@ func testInvocationIn(directory string, variables ...string) *cohereInvocation {
 	invocation.arguments = testInvocation.arguments
 	invocation.workingDirectory = directory
 	invocation.executable, invocation.executableError = testInvocation.executable, testInvocation.executableError
+	invocation.provenance = testInvocation.provenance
 	return invocation
 }
 

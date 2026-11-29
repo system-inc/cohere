@@ -10,13 +10,12 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 )
 
-// TestTheFormatOnlyGateExitsOnFormattingAlone is the commit gate's command, through the binary: `--no-fix
+// TestTheFormatOnlyGateExitsOnFormattingAlone is the commit gate's command, run in process: `--no-fix
 // --format-only` exits 0 over a tree whose only findings are lint's, and nonzero, naming the file, when
 // formatting would change one in the repository or in a nested repository it reads, or when the formatter
 // could not read one of the repository's own. One in a nested repository it could not read is a named gap.
 func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	debugged := "export function value(): number {\n  debugger;\n  return 1;\n}\n"
 	writeTree(test, root, map[string]string{
@@ -32,7 +31,7 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 		"library/Debugged.ts": debugged,
 	})
 	// The settings files are formatted by a writing run first, which proposes no fixes either.
-	if output, code := runCohere(test, binary, root, "--format-only"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--format-only"); code != 0 {
 		test.Fatalf("the writing format-only run exited %d:\n%s", code, output)
 	}
 	if got := readForTest(test, filepath.Join(root, "Producer.ts")); got != debugged {
@@ -45,7 +44,7 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 		root,
 		map[string]string{"Reformatted.ts": "export function other(): number {\n  debugger;\n  return   2;\n}\n"},
 	)
-	if output, code := runCohere(test, binary, root, "--format-only", "Reformatted.ts"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--format-only", "Reformatted.ts"); code != 0 {
 		test.Fatalf("the writing format-only run exited %d:\n%s", code, output)
 	}
 	if got := readForTest(
@@ -61,7 +60,7 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 			{"--no-fix", "--format-only"},
 			{"--no-fix", "--format-only", "--format-all"},
 		} {
-			output, code := runCohere(test, binary, root, arguments...)
+			output, code := runCohereInProcess(test, root, arguments...)
 			if code != wantExit {
 				test.Fatalf("%s, %v: exit %d, want %d:\n%s", label, arguments, code, wantExit, output)
 			}
@@ -80,7 +79,7 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 
 	// Nothing to format, lint findings present here and in the library: 0. A whole run says otherwise.
 	gate("lint findings and nothing to format", 0, "0 files would change")
-	if _, code := runCohere(test, binary, root, "--no-fix"); code == 0 {
+	if _, code := runCohereInProcess(test, root, "--no-fix"); code == 0 {
 		test.Fatalf("the lint finding was not a finding to a whole run, so this test proves nothing")
 	}
 
@@ -120,7 +119,7 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 	gate("neither", 0, "0 files would change")
 
 	for _, other := range []string{"--fix", "--types", "--lint", "--unused"} {
-		output, code := runCohere(test, binary, root, "--no-fix", "--format-only", other)
+		output, code := runCohereInProcess(test, root, "--no-fix", "--format-only", other)
 		if code == 0 || !strings.Contains(output, "--format-only and "+other+" contradict each other") {
 			test.Fatalf("--format-only with %s was not refused by name, exit %d:\n%s", other, code, output)
 		}
@@ -132,11 +131,10 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 // were declined as types no printer handles, so the gate read them as formatted whatever they held.
 func TestTheFormatWalkChecksModuleAndCommonJsTypeScript(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	fixScopeProject(test, root, nil)
 	// The settings files are formatted first, so the gate below hears only the two under test.
-	if output, code := runCohere(test, binary, root, "--format-only"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--format-only"); code != 0 {
 		test.Fatalf("the writing format-only run exited %d:\n%s", code, output)
 	}
 	names := []string{"Module.mts", "Common.cts"}
@@ -144,7 +142,7 @@ func TestTheFormatWalkChecksModuleAndCommonJsTypeScript(test *testing.T) {
 		writeTree(test, root, map[string]string{name: moduleTypeScriptBuffer})
 	}
 
-	output, code := runCohere(test, binary, root, "--no-fix", "--format-only", "--format-all")
+	output, code := runCohereInProcess(test, root, "--no-fix", "--format-only", "--format-all")
 	if code != 1 {
 		test.Fatalf("the gate exited %d over two unformatted files, want 1:\n%s", code, output)
 	}
@@ -155,7 +153,7 @@ func TestTheFormatWalkChecksModuleAndCommonJsTypeScript(test *testing.T) {
 		}
 	}
 
-	if output, code := runCohere(test, binary, root, "--format-only"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--format-only"); code != 0 {
 		test.Fatalf("the writing format-only run exited %d:\n%s", code, output)
 	}
 	for _, name := range names {
@@ -163,7 +161,7 @@ func TestTheFormatWalkChecksModuleAndCommonJsTypeScript(test *testing.T) {
 			test.Errorf("%s was written as\n%s\nand the fork prints\n%s", name, got, moduleTypeScriptFormatted)
 		}
 	}
-	if output, code := runCohere(test, binary, root, "--no-fix", "--format-only", "--format-all"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--no-fix", "--format-only", "--format-all"); code != 0 {
 		test.Fatalf("the gate exited %d once both were formatted:\n%s", code, output)
 	}
 }
@@ -222,7 +220,6 @@ func removeForTest(test *testing.T, fileName string) {
 // it built no graph.
 func TestFormatOnlyBuildsNoGraph(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            "{ \"compilerOptions\": \n",
@@ -231,16 +228,15 @@ func TestFormatOnlyBuildsNoGraph(test *testing.T) {
 		".gitignore":               ".cache/\n",
 		"Tidy.ts":                  "export const tidy = 1;\n",
 	})
-	if output, code := runCohere(
+	if output, code := runCohereInProcess(
 		test,
-		binary,
 		root,
 		"--no-fix",
 	); code == 0 || !strings.Contains(output, "Building the type graph") {
 		test.Fatalf("the tsconfig built a program, so this test proves nothing, exit %d:\n%s", code, output)
 	}
 
-	output, code := runCohere(test, binary, root, "--no-fix", "--format-only")
+	output, code := runCohereInProcess(test, root, "--no-fix", "--format-only")
 	if code != 0 ||
 		!strings.Contains(output, "graph not built: --format-only reads the disk, not the program") ||
 		strings.Contains(output, "graph built in") ||
@@ -249,14 +245,13 @@ func TestFormatOnlyBuildsNoGraph(test *testing.T) {
 	}
 
 	writeTree(test, root, map[string]string{"Ugly.ts": "export const ugly   =   1;\n"})
-	output, code = runCohere(test, binary, root, "--no-fix", "--format-only")
+	output, code = runCohereInProcess(test, root, "--no-fix", "--format-only")
 	if code == 0 ||
 		!strings.Contains(output, filepath.Join(root, "Ugly.ts")+":1:1 - --fix would rewrite this file: format") {
 		test.Fatalf("with no graph, an unformatted file was not reported, exit %d:\n%s", code, output)
 	}
-	if output, code = runCohere(
+	if output, code = runCohereInProcess(
 		test,
-		binary,
 		root,
 		"--format-only",
 		"Ugly.ts",
@@ -272,7 +267,6 @@ func TestFormatOnlyBuildsNoGraph(test *testing.T) {
 // is the control that the run looked. A file named by itself is the caller's own choice, and is formatted.
 func TestANamedDirectoryNeverFormatsWhatTheIgnoreLayersKeepOut(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	misformatted := "export const value   =   1\n"
 	formatted := "export const value = 1;\n"
 	kept := map[string]string{
@@ -296,7 +290,7 @@ func TestANamedDirectoryNeverFormatsWhatTheIgnoreLayersKeepOut(test *testing.T) 
 			}
 			writeTree(test, root, files)
 
-			output, _ := runCohere(test, binary, root, append(slices.Clone(mode), "source")...)
+			output, _ := runCohereInProcess(test, root, append(slices.Clone(mode), "source")...)
 			for name, contents := range kept {
 				if got := readForTest(test, filepath.Join(root, name)); got != contents {
 					test.Errorf("%s was rewritten to %q:\n%s", name, got, output)
@@ -317,7 +311,7 @@ func TestANamedDirectoryNeverFormatsWhatTheIgnoreLayersKeepOut(test *testing.T) 
 			}
 
 			named := filepath.Join("source", "gaps", "Gap.ts")
-			if output, code := runCohere(test, binary, root, append(slices.Clone(mode), named)...); code > 1 {
+			if output, code := runCohereInProcess(test, root, append(slices.Clone(mode), named)...); code > 1 {
 				test.Fatalf("naming the ignored file exited %d:\n%s", code, output)
 			}
 			if got := readForTest(test, filepath.Join(root, named)); got != formatted {
