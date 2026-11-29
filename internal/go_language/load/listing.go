@@ -94,12 +94,14 @@ type listing struct {
 // them: read in this process when the lister can answer exactly, each file held holds read from its held bytes, and by
 // go list itself, which reads the disk, when it has any doubt. The lister walks each pattern through walks, which a nil
 // one walks again (PackageWalks). The go commands either runs add their CPU to collector, and so do the lister's
-// goroutines.
+// goroutines. go list's own answer is the early batch's when it listed the same patterns under the answer and nothing
+// it read has moved since, by the fingerprint read through fingerprints, nil for none (earlyListing.answering).
 func list(
 	goEnvironment *GoEnvironment,
 	patterns []string,
 	held Held,
 	shared *SharedReads,
+	fingerprints *Fingerprints,
 	walks *PackageWalks,
 	collector *timing.Collector,
 ) (*listing, error) {
@@ -112,7 +114,7 @@ func list(
 	// go list this runs would print, started before the heap grew (ListEarly), and decoded here as this decodes its
 	// own.
 	goList := goEnvironment.early.answering(goListPrinter(goEnvironment.guard, goEnvironment.workspace,
-		goEnvironment.fullEnvironment, collector))
+		goEnvironment.fullEnvironment, collector), held, fingerprints)
 	listed, listError := listPrinted(goEnvironment.workspace, patterns, goList)
 	if listError != nil {
 		return nil, listError

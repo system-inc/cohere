@@ -35,13 +35,24 @@ func (goEnvironment *GoEnvironment) ListEarly(patterns []string, listings Listin
 	}
 	run := goListPrinter(goEnvironment.guard, goEnvironment.workspace, goEnvironment.fullEnvironment, nil)
 	var printed []printedList
-	// Ignored: the listing and its error are each load's own to decode from the bytes kept, and a failed go list is
-	// kept with its failure, which each load returns as its own.
-	_, _ = listPrinted(goEnvironment.workspace, patterns, func(listed []string) ([]byte, error) {
-		output, listError := run(listed)
-		printed = append(printed, printedList{patterns: slices.Clone(listed), output: output, listError: listError})
-		return output, listError
+	listed, listError := listPrinted(goEnvironment.workspace, patterns, func(asked []string) ([]byte, error) {
+		output, runError := run(asked)
+		printed = append(printed, printedList{patterns: slices.Clone(asked), output: output, listError: runError})
+		return output, runError
 	})
 	early.printed = printed
+	// A go list that failed listed nothing to fingerprint, and is never taken (unmoved): each load runs its own and
+	// fails with its own words.
+	if listError == nil {
+		early.reads = listingReads(goEnvironment.workspace, goEnvironment.value("GOMODCACHE"),
+			goEnvironment.value("GOROOT"), listed)
+		// Read right after go list printed, so a file added before the load moves it (earlyListing.unmoved). From disk,
+		// with no held bytes and no fingerprints: the answer's held reader is the description's map of what it read,
+		// which the early batch runs beside it filling, and only a load may read, and the run's fingerprints are made
+		// only once its pipeline is. The held bytes a load reads are the disk's as the description read them, so a
+		// file the description read otherwise than this reads moves the fingerprint, and the load runs its own go list.
+		early.fingerprint, early.certain = listingFingerprint(early.reads.Roots, early.reads.Directories,
+			early.reads.ModuleFiles, nil, nil)
+	}
 	early.listedEarly = true
 }

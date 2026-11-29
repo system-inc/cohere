@@ -263,8 +263,8 @@ func TestEachPatternIsWalkedOnceARun(test *testing.T) {
 	for _, pattern := range []string{"./...", "example.com/targeted/..."} {
 		for _, target := range sharedListingTargets[1:] {
 			goEnvironment := goEnvironmentOf(test, directory, append([]string{"GOWORK=off"}, target...))
-			alone, aloneError := list(goEnvironment, []string{pattern}, nil, nil, nil, nil)
-			through, throughError := list(goEnvironment, []string{pattern}, nil, NewSharedReads(), walks, nil)
+			alone, aloneError := list(goEnvironment, []string{pattern}, nil, nil, nil, nil, nil)
+			through, throughError := list(goEnvironment, []string{pattern}, nil, NewSharedReads(), nil, walks, nil)
 			if aloneError != nil || throughError != nil {
 				test.Fatalf("%s %v: listed alone with %v, shared with %v", pattern, target, aloneError, throughError)
 			}
@@ -409,7 +409,7 @@ func TestAListingFingerprintIsKeyedByTheDirectoriesItNames(test *testing.T) {
 		test.Errorf("after lib moved, freebsd's listing kept %v and linux's %v, want freebsd's alone kept",
 			freebsdKept, linuxKept)
 	}
-	fresh, freshError := list(linux, []string{"./..."}, nil, nil, nil, nil)
+	fresh, freshError := list(linux, []string{"./..."}, nil, nil, nil, nil, nil)
 	if freshError != nil {
 		test.Fatal(freshError)
 	}

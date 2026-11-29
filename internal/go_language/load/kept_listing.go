@@ -112,7 +112,7 @@ func storedList(
 	collector *timing.Collector,
 ) (*listing, bool, error) {
 	if listings == nil {
-		listed, listError := list(goEnvironment, patterns, held, shared, walks, collector)
+		listed, listError := list(goEnvironment, patterns, held, shared, fingerprints, walks, collector)
 		return listed, false, listError
 	}
 	if contents, stored := listings.Kept(key); stored {
@@ -125,7 +125,7 @@ func storedList(
 			}
 		}
 	}
-	listed, listError := list(goEnvironment, patterns, held, shared, walks, collector)
+	listed, listError := list(goEnvironment, patterns, held, shared, fingerprints, walks, collector)
 	if listError != nil {
 		return nil, false, listError
 	}
@@ -201,6 +201,18 @@ func keepListing(
 // standard library, which moves only with the toolchain's version the key hashes. Anything else there, a replace
 // into the module cache by path, say, is read like any directory of the workspace.
 func listingInputs(workspace string, moduleCache string, toolchainRoot string, listed *listing) (keptListing, bool) {
+	for _, listedPackage := range listed.packages {
+		if listedPackage.Error != nil {
+			return keptListing{}, false
+		}
+	}
+	return listingReads(workspace, moduleCache, toolchainRoot, listed), true
+}
+
+// listingReads is listingInputs whatever errors listed holds: what go list's answer was read from, the roots, the
+// directories that can move and the module files, which the early batch fingerprints a listing it never keeps by too,
+// one with an error in it among them (ListEarly).
+func listingReads(workspace string, moduleCache string, toolchainRoot string, listed *listing) keptListing {
 	roots := []string{workspace}
 	directories := map[string]bool{}
 	moduleFiles := map[string]bool{}
@@ -208,9 +220,6 @@ func listingInputs(workspace string, moduleCache string, toolchainRoot string, l
 		moduleFiles[filepath.Join(workspace, filepath.FromSlash(name))] = true
 	}
 	for _, listedPackage := range listed.packages {
-		if listedPackage.Error != nil {
-			return keptListing{}, false
-		}
 		module := listedPackage.Module
 		versioned := module != nil && module.Version != "" && (module.Replace == nil || module.Replace.Version != "")
 		immutable := isUnder(listedPackage.Directory, []string{moduleCache}) && versioned ||
@@ -235,7 +244,7 @@ func listingInputs(workspace string, moduleCache string, toolchainRoot string, l
 		Packages:    listed.packages,
 		RootPaths:   sortedKeys(listed.roots),
 		TestOnly:    sortedKeys(listed.testOnly),
-	}, true
+	}
 }
 
 // listing is the kept answer as list gives it.

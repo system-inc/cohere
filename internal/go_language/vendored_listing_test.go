@@ -2,8 +2,10 @@ package go_language
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
@@ -127,6 +129,82 @@ func TestAVendoredRunOverAWarmSystemCacheStartsNothingLate(test *testing.T) {
 	}
 	if lint := lintRecordOf(test, warm); lint.ChildProcessesAfterLoad != 0 {
 		test.Errorf("the warm run started %d go commands after its first load began, want 0: %s",
+			lint.ChildProcessesAfterLoad, strings.Join(lint.ChildProcessesAfterLoadNamed, "; "))
+	}
+}
+
+// addedFile is a Go file of the vendored fixture's root package that its first run's description never read, with an
+// else after a return, so a run whose listing holds it finds it.
+const addedFile = "package vendored\n\n// Sign is + for a number above zero and - for any other.\n" +
+	"func Sign(number int) string {\n\tif number > 0 {\n\t\treturn \"+\"\n\t} else {\n\t\treturn \"-\"\n\t}\n}\n"
+
+// A Go file added to the vendored module's root package after the early batch listed it, as the run's first load
+// begins, moves what that listing was read from, so every load lists by go list of its own, after its first load
+// began, two a build, as main's loads do (#6tj6hxk). The run's listing holds the file, which its census, taken before,
+// never counted, so the run says it checked none of it and is incomplete. The listing each load keeps holds the file
+// too, so the next run, over the same store, finds the file's else after a return; a run that took the batch's bytes
+// would keep a listing without the file under a fingerprint with it, and the next run would replay it and find
+// nothing.
+func TestAFileAddedAfterTheEarlyBatchIsListedAndKept(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, filepath.Join("testdata", "vendored-builds"))
+	added := filepath.Join(root, "added.go")
+	addAsTheLoadBegins := func(pipeline *pipeline) {
+		var once sync.Once
+		pipeline.watchPrelude = func(step preludeStep) {
+			if step != preludeLoadBegan {
+				return
+			}
+			once.Do(func() {
+				if writeError := os.WriteFile(added, []byte(addedFile), 0o644); writeError != nil {
+					test.Error(writeError)
+				}
+			})
+		}
+	}
+	first, firstStream, firstError, firstExit := runOverExiting(test, root, rules.All(), addAsTheLoadBegins,
+		"--no-fix")
+	if firstExit != exitFindings {
+		// Errorf, so a run that took the stale bytes goes on to show the next run replaying them.
+		test.Errorf("the first run exited %d, want %d, incomplete:\n%s\n%s", firstExit, exitFindings, firstStream,
+			firstError)
+	}
+	if len(first.censusMissed) != 1 || first.censusMissed[0].File != added {
+		test.Errorf("the first run's load reached %v outside its census, want %s alone", first.censusMissed, added)
+	}
+	named := lintRecordOf(test, normalize(firstStream, root)).ChildProcessesAfterLoadNamed
+	if late := listingsOf(named); late != 2*len(first.buildRuns) {
+		test.Errorf("the first run listed by go list %d times after its first load began, want two a build, %d: %s",
+			late, 2*len(first.buildRuns), strings.Join(named, "; "))
+	}
+	_, nextStream := runOverWith(test, root, exitFindings, "--no-fix")
+	found := false
+	for _, line := range findingLines(nextStream) {
+		found = found || strings.Contains(line, "added.go")
+	}
+	if !found {
+		test.Errorf("the next run found nothing in added.go, so its listing lacks the file:\n%s",
+			strings.Join(findingLines(nextStream), ""))
+	}
+}
+
+// A run under `--no-fix` over a module whose lister state answers, whose loads list in process, starts no go list of
+// its packages at all, early or late (#6tj6hxk): the early batch lists only an answer whose lister state failed, so a
+// tree that vendors nothing pays for no go list it would never read.
+func TestANonVendoredRunStartsNoEarlyListing(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, filepath.Join("testdata", "other-builds"))
+	listings, stop := load.WatchPackageListings(root)
+	defer stop()
+	pipeline, stream := runOver(test, root, exitFindings, "--no-fix")
+	if len(pipeline.buildRuns) != 3 {
+		test.Fatalf("the run checked %d builds, want the host's and two extra", len(pipeline.buildRuns))
+	}
+	if listed := listings.Load(); listed != 0 {
+		test.Errorf("the run listed by go list %d times, want none", listed)
+	}
+	if lint := lintRecordOf(test, stream); lint.ChildProcessesAfterLoad != 0 {
+		test.Errorf("the run started %d go commands after its first load began, want 0: %s",
 			lint.ChildProcessesAfterLoad, strings.Join(lint.ChildProcessesAfterLoadNamed, "; "))
 	}
 }

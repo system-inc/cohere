@@ -3,6 +3,7 @@ package load
 import (
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -88,11 +89,11 @@ func TestTwoTakesShareNoDecodedPackage(test *testing.T) {
 	if freshError != nil {
 		test.Fatal(freshError)
 	}
-	first, firstError := list(goEnvironment, patterns, nil, nil, nil, nil)
+	first, firstError := list(goEnvironment, patterns, nil, nil, nil, nil, nil)
 	if firstError != nil {
 		test.Fatal(firstError)
 	}
-	second, secondError := list(goEnvironment, patterns, nil, nil, nil, nil)
+	second, secondError := list(goEnvironment, patterns, nil, nil, nil, nil, nil)
 	if secondError != nil {
 		test.Fatal(secondError)
 	}
@@ -144,7 +145,7 @@ func TestOnlyTheSameAnswerAndPatternsTakeTheEarlyListing(test *testing.T) {
 	}
 	for _, each := range cases {
 		listings.Store(0)
-		listed, listError := list(each.goEnvironment, each.patterns, nil, nil, nil, nil)
+		listed, listError := list(each.goEnvironment, each.patterns, nil, nil, nil, nil, nil)
 		if listError != nil {
 			test.Fatalf("%s: %v", each.name, listError)
 		}
@@ -162,15 +163,20 @@ func TestOnlyTheSameAnswerAndPatternsTakeTheEarlyListing(test *testing.T) {
 	}
 }
 
-// A go list that failed in the early batch fails every load that takes it with the error the load's own go list
-// returns (#6tj6hxk): a go.mod that requires a module the vendor directory does not hold, which vendor mode refuses.
-func TestAFailedEarlyListingFailsTheLoadAsItsOwnWould(test *testing.T) {
+// A go list that failed in the early batch listed nothing to fingerprint, so no load takes it (#6tj6hxk): each runs go
+// list of its own, as main's loads do, and fails with its words, here a go.mod that requires a module the vendor
+// directory does not hold, which vendor mode refuses.
+func TestAFailedEarlyListingIsNeverTaken(test *testing.T) {
 	test.Parallel()
 	root := vendoredWorkspace(test)
 	writeListingFiles(test, root, map[string]string{
 		"go.mod": "module example.com/vendored\n\ngo 1.24\n\nrequire (\n\texample.com/dependency v1.0.0\n" +
 			"\texample.com/missing v1.0.0\n)\n",
 	})
+	workspace, absoluteError := filepath.Abs(root)
+	if absoluteError != nil {
+		test.Fatal(absoluteError)
+	}
 	patterns := []string{"./..."}
 	goEnvironment := listedEarlyIn(test, root, nil, patterns)
 	_, ownError := listWithGoList(goEnvironment.guard, goEnvironment.workspace, goEnvironment.fullEnvironment,
@@ -178,10 +184,68 @@ func TestAFailedEarlyListingFailsTheLoadAsItsOwnWould(test *testing.T) {
 	if ownError == nil {
 		test.Fatal("go list listed a vendored module whose go.mod requires a module vendor/modules.txt lacks")
 	}
-	for _, take := range []string{"the first take", "the second take"} {
-		_, takenError := list(goEnvironment, patterns, nil, nil, nil, nil)
+	listings, stop := WatchPackageListings(workspace)
+	defer stop()
+	for _, take := range []string{"the first load", "the second load"} {
+		listings.Store(0)
+		_, takenError := list(goEnvironment, patterns, nil, nil, nil, nil, nil)
 		if takenError == nil || takenError.Error() != ownError.Error() {
 			test.Errorf("%s failed with %v, want go list's own %v", take, takenError, ownError)
 		}
+		if ran := listings.Load(); ran != 1 {
+			test.Errorf("%s ran go list %d times, want its own one", take, ran)
+		}
+	}
+}
+
+// rootFiles are the Go files of each variant of the root package path a load holds, by name.
+func rootFiles(loaded *Loaded, path string) []string {
+	var names []string
+	for _, loadedPackage := range loaded.Packages {
+		if loadedPackage.PkgPath != path {
+			continue
+		}
+		for _, file := range loadedPackage.GoFiles {
+			names = append(names, filepath.Base(file))
+		}
+	}
+	return names
+}
+
+// A Go file added to a listed directory between the early batch's go list and the load moves the fingerprint the batch
+// read right after it, so the load runs its own go list, after the first load began, and lists the file (#6tj6hxk);
+// the listing it keeps holds the file, so the next run, a new answer over the same store, reads it kept and holds the
+// file too. A load that took the batch's bytes would hold no file the go list never saw, and keep that listing under
+// a fingerprint that holds it, which every next run would read as unmoved and replay.
+func TestAFileAddedAfterTheEarlyListingIsListedByTheLoad(test *testing.T) {
+	test.Parallel()
+	root := vendoredWorkspace(test)
+	store := newMemoryStore()
+	children := &Children{}
+	goEnvironment := listedEarlyIn(test, root, children, []string{"./..."})
+	writeListingFiles(test, root, map[string]string{
+		"added.go": "package vendored\n\n// Added is one.\nconst Added = 1\n",
+	})
+	children.LoadBegins()
+	loaded, loadError := PackagesCached(root, []string{"./..."}, nil, nil,
+		Caching{GoEnvironment: goEnvironment, Children: children, Listings: store})
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	if files := rootFiles(loaded, "example.com/vendored"); !slices.Contains(files, "added.go") {
+		test.Errorf("the load holds %q of the root package, want added.go among them", files)
+	}
+	if late := children.Late(); len(late) == 0 {
+		test.Error("the load started no go command after it began, so it took the batch's listing from before the add")
+	}
+	next, nextError := PackagesCached(root, []string{"./..."}, nil, nil, Caching{Listings: store})
+	if nextError != nil {
+		test.Fatal(nextError)
+	}
+	if !next.ListingKept {
+		test.Error("the next run listed again, so it never read the listing the load kept")
+	}
+	if files := rootFiles(next, "example.com/vendored"); !slices.Contains(files, "added.go") {
+		test.Errorf("the next run holds %q of the root package, want added.go among them", files)
 	}
 }
