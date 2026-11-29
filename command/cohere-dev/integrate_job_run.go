@@ -1255,7 +1255,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		)
 		return "", 1
 	}
-	code, where := verdictLine(gitOutput, job.tree, covered, verdict, "shared uid, "+job.cacheSaid())
+	code, where := verdictKept(job.rerunRecordDirectory(), job.merge, job.tree, covered, verdict,
+		"shared uid, "+job.cacheSaid())
 	if code != 0 {
 		return "", code
 	}
