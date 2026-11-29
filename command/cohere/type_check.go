@@ -9,7 +9,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/types/program"
 )
@@ -160,7 +159,7 @@ func finishTypeCheck(
 			// A failed build-info write must not pass silently. The next run would be cold while
 			// this one reported success, and the symptom is a saving that quietly never appears.
 			for _, diagnostic := range writeDiagnostics {
-				fmt.Fprintf(streams.Errors, "cohere: %s\n",
+				fmt.Fprintf(activeStreams.errors, "cohere: %s\n",
 					sentence.Of(fmt.Sprintf("writing the incremental cache: %s", diagnostic.MessageKey())))
 			}
 			showWarning()

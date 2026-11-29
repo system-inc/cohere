@@ -66,7 +66,7 @@ func runSwiftProject(
 	// no ProfileName), so the run says no Swift profile was written rather than leave the caller to find none, or an
 	// empty file that reads as a profile of nothing (#r33n96f).
 	if given["profile"] && flagValue("profile") != "" {
-		fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
+		fmt.Fprintf(activeStreams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
 			"cohere-swift takes no --profile, so %s profiles the front door's process alone, and no Swift "+
 				"profile was written", flagValue("profile"))))
 	}
@@ -84,8 +84,8 @@ func runSwiftProject(
 	// Building the child is a step the launcher's progress shows: in full under --verbose, otherwise one
 	// line on a terminal, cleared before the report (#ytqqv8v).
 	// The progress writes to the terminal itself, so what this run said first is delivered first.
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
+	streams.Show(activeStreams.output)
+	streams.Show(activeStreams.errors)
 	dispatch.Report.SetVerbose(given["verbose"] && flagValue("verbose") == "true")
 	binaryPath, sourceCommit, resolveSwiftBinaryError := resolvedSwiftBinary(location)
 	dispatch.Report.Clear()
@@ -93,7 +93,7 @@ func runSwiftProject(
 		return runEnd{exitCode: 1}, resolveSwiftBinaryError
 	}
 
-	run := swiftContractRun(streams.Output, mode, location)
+	run := swiftContractRun(activeStreams.output, mode, location)
 	run.details = given["coverage"] && flagValue("coverage") == "true"
 	run.swiftSourceCommit = sourceCommit
 	run.requested = contractRequestedPhases(given, flagValue)
@@ -111,8 +111,8 @@ func runSwiftProject(
 	for _, directory := range yield.Directories {
 		run.yieldedDirectories = append(run.yieldedDirectories, resolvedPath(directory))
 	}
-	// os.Stderr is read here, after the run cache began, so the child writes into the recording's tee.
-	exitCode, runError := runContractBinary(binaryPath, arguments, run, os.Stderr)
+	// The run's stderr is read here, after the run cache began, so the child writes into the recording's tee.
+	exitCode, runError := runContractBinary(binaryPath, arguments, run, activeStreams.errorsFile)
 	// A test instrument: a file written after the child read the tree and before its run is recorded, holding
 	// COHERE_TEST_WRITE_AFTER_SWIFT_CHILD_TEXT, so a test can change an input the verdict was read from. See
 	// TestASwiftInputChangedDuringTheRunIsNeverReplayedOver.
@@ -179,7 +179,7 @@ func resolveSwiftBinary(location projectLocation, provenance release.Provenance)
 		}
 		// The invocation's, as a graph line is (see invocationTag): a replay ran no child, named or not.
 		printInvocation(
-			streams.Errors,
+			activeStreams.errors,
 			"cohere: running cohere-swift %s named by %s, not one built from the sources on disk\n",
 			named,
 			dispatch.SwiftBinaryOverrideVariable,

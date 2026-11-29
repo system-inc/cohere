@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language"
 )
 
@@ -99,7 +98,7 @@ func runGoProject(
 ) (runEnd, error) {
 	if os.Getenv(goChildVariable) != "" {
 		// Exit 2, the contract's "did not run", so the front door above reports nothing checked.
-		fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
+		fmt.Fprintf(activeStreams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
 			"this process was started as cohere-go (%s is set) and was about to start another, "+
 				"so it refused, and nothing was checked", goChildVariable)))
 		showWarning()
@@ -111,7 +110,8 @@ func runGoProject(
 			location.Root, goContainer(location.Root))
 	}
 	if given["stdin-filepath"] {
-		exitCode, runGoStdinError := runGoStdin(location, given, flagValue, positionals, os.Stdin, os.Stdout)
+		exitCode, runGoStdinError := runGoStdin(location, given, flagValue, positionals, activeStreams.inputFile,
+			activeStreams.outputFile)
 		return runEnd{exitCode: exitCode}, runGoStdinError
 	}
 	language := goLanguage(goContainer(location.Root))
@@ -135,15 +135,16 @@ func runGoProject(
 		}
 	}
 
-	run := newContractRun(streams.Output, mode, language, location.rootNote(), processStart)
+	run := newContractRun(activeStreams.output, mode, language, location.rootNote(), processStart)
 	run.details = given["coverage"] && flagValue("coverage") == "true"
 	run.requested = contractRequestedPhases(given, flagValue)
 	run.timingRequested = given["timing"] && flagValue("timing") == "true"
 	run.timelineRequested = given["timeline"] && flagValue("timeline") == "true"
 	run.duplicatesRequested = given["duplicates"] && flagValue("duplicates") == "true"
 	run.childEnvironment = []string{goChildVariable + "=1"}
-	// os.Stderr is read here, after the run cache began, so the child writes into the recording's tee.
-	exitCode, runError := runContractBinary(executable, append([]string{goLanguageVerb}, arguments...), run, os.Stderr)
+	// The run's stderr is read here, after the run cache began, so the child writes into the recording's tee.
+	exitCode, runError := runContractBinary(executable, append([]string{goLanguageVerb}, arguments...), run,
+		activeStreams.errorsFile)
 	// A test instrument: a file written after the child read the tree and before its run is recorded, holding
 	// COHERE_TEST_WRITE_AFTER_GO_CHILD_TEXT, so a test can change an input the verdict was read from. See
 	// TestAGoInputChangedDuringTheRunIsNeverReplayedOver.

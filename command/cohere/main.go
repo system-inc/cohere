@@ -44,10 +44,12 @@ var processStart = time.Now()
 // called and returned from, and the code goes through finishProcess, since os.Exit runs no deferred call.
 func main() {
 	// cohere-go is this binary in a hidden mode, matched before anything reads the command line or starts
-	// a run cache, since a child is neither a front door nor a run of its own.
+	// a run cache, since a child is neither a front door nor a run of its own. So it is handed the process's own
+	// streams, never a run's, and finishes package streams' pair, as cohere-dev and cohere-dispatch do.
 	if len(os.Args) > 1 && os.Args[1] == goLanguageVerb {
 		os.Exit(streams.Finish(runGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}
+	activeStreams = newRunStreams(os.Stdin, os.Stdout, os.Stderr)
 	ending, runError := run()
 	if runError != nil {
 		// A failure of the tool is never recorded by the run cache, and the recording stops before the
@@ -58,8 +60,8 @@ func main() {
 		}
 		// The chain is lowercase clauses until here, the one place a person reads it, where it becomes a
 		// sentence (see package sentence).
-		fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.FromError(runError))
-		writeFailedRunSummary(streams.Output, runError)
+		fmt.Fprintf(activeStreams.errors, "cohere: %s\n", sentence.FromError(runError))
+		writeFailedRunSummary(activeStreams.output, runError)
 		os.Exit(finishProcess(1))
 	}
 	if !ending.skipsRunCache {
@@ -278,7 +280,7 @@ func run() (runEnd, error) {
 	}
 	adamicReadinessRequested = *adamicReadiness
 	activeSummary.AdamicRequested = *adamicReadiness
-	activeOutput = outputSettings{Mode: outputHuman, Phases: *showPhases, Style: styleFor(os.Stdout)}
+	activeOutput = outputSettings{Mode: outputHuman, Phases: *showPhases, Style: styleFor(activeStreams.outputFile)}
 	switch {
 	case *verbose:
 		activeOutput.Mode = outputVerbose
@@ -418,7 +420,7 @@ func run() (runEnd, error) {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			fmt.Fprintln(streams.Output, name)
+			fmt.Fprintln(activeStreams.output, name)
 		}
 		// The provenance travels with the list rather than waiting behind `-version`.
 		//
@@ -431,7 +433,7 @@ func run() (runEnd, error) {
 		//
 		// It goes to stderr so the rule list on stdout stays diffable between two binaries.
 		if provenance := release.Current(); provenance.IsDevelopment() {
-			fmt.Fprintln(streams.Errors, rulesProvenanceNote(provenance, len(names)))
+			fmt.Fprintln(activeStreams.errors, rulesProvenanceNote(provenance, len(names)))
 		}
 		return runEnd{}, nil
 	}
@@ -467,12 +469,12 @@ func run() (runEnd, error) {
 		}
 		resolved := lintConfiguration.Resolve(probePath)
 		if resolved.Ignored {
-			fmt.Fprintf(streams.Errors, "note: %s is excluded by ignore pattern %q, so no rule applies to it\n",
+			fmt.Fprintf(activeStreams.errors, "note: %s is excluded by ignore pattern %q, so no rule applies to it\n",
 				probePath, resolved.IgnoredBy)
 			return runEnd{}, nil
 		}
 		if *printConfiguration {
-			return runEnd{}, writeResolvedConfiguration(streams.Output, lintConfiguration, resolved, location,
+			return runEnd{}, writeResolvedConfiguration(activeStreams.output, lintConfiguration, resolved, location,
 				probePath)
 		}
 
@@ -504,13 +506,13 @@ func run() (runEnd, error) {
 		}
 		sort.Slice(enabled, func(first, second int) bool { return enabled[first].name < enabled[second].name })
 		for _, rule := range enabled {
-			fmt.Fprintf(streams.Output, "%s\t%s\n", rule.name, rule.severity)
+			fmt.Fprintf(activeStreams.output, "%s\t%s\n", rule.name, rule.severity)
 		}
 
-		fmt.Fprintf(streams.Errors, "note: %d rules enabled for %s, of %d implemented by this binary\n",
+		fmt.Fprintf(activeStreams.errors, "note: %d rules enabled for %s, of %d implemented by this binary\n",
 			len(enabled), probePath, len(implemented))
 		if unimplemented > 0 {
-			fmt.Fprintf(streams.Errors,
+			fmt.Fprintf(activeStreams.errors,
 				"note: %d config keys name a rule this binary does not implement, so their setting applies to nothing\n",
 				unimplemented)
 		}
@@ -521,7 +523,7 @@ func run() (runEnd, error) {
 		// The full provenance rather than a bare number, because the number alone does not identify
 		// what ran: the pinned typescript-go commit is most of the code in this binary and moves
 		// independently of the version. A bug report that names all of it is reproducible.
-		fmt.Fprintln(streams.Output, versionReport())
+		fmt.Fprintln(activeStreams.output, versionReport())
 		return runEnd{}, nil
 	}
 
@@ -660,7 +662,7 @@ func run() (runEnd, error) {
 			NoFormat:         *noFormat,
 			MaxPasses:        *maximumFixPasses,
 			SingleThreaded:   *singleThreaded,
-		}, os.Stdin, os.Stdout)
+		}, activeStreams.inputFile, activeStreams.outputFile)
 	}
 
 	// The repository's own way of printing, from its settings, under whatever the command line named.
@@ -829,10 +831,10 @@ func run() (runEnd, error) {
 
 	switch {
 	case graph == nil:
-		printInvocation(accountOutput(streams.Output),
+		printInvocation(accountOutput(activeStreams.output),
 			"graph not built: --format-only reads the disk, not the program\n")
 	case lintScope.Everything:
-		printInvocation(accountOutput(streams.Output),
+		printInvocation(accountOutput(activeStreams.output),
 			"graph built in %s: %d files in the program, %d of them ours\n",
 			round(buildDuration), len(graph.SourceFiles()), wholeProgramCount,
 		)
@@ -848,13 +850,13 @@ func run() (runEnd, error) {
 		// for one file and sees eleven checked should be told why without having to know that this
 		// binary walks imports at all.
 		if lintScope.DependentCount > 0 {
-			printInvocation(accountOutput(streams.Output),
+			printInvocation(accountOutput(activeStreams.output),
 				"graph built in %s: %d files in the program, %d of them ours, %d in scope (%s plus %d that import it)\n",
 				round(buildDuration), len(graph.SourceFiles()), wholeProgramCount,
 				len(projectFiles), lintScope.RequestDescription, lintScope.DependentCount,
 			)
 		} else {
-			printInvocation(accountOutput(streams.Output),
+			printInvocation(accountOutput(activeStreams.output),
 				"graph built in %s: %d files in the program, %d of them ours, %d in scope (%s)\n",
 				round(buildDuration), len(graph.SourceFiles()), wholeProgramCount,
 				len(projectFiles), lintScope.RequestDescription,
@@ -866,17 +868,17 @@ func run() (runEnd, error) {
 	// says where the rest went (see ownership.go).
 	if graph != nil && graph.YieldedFiles > 0 {
 		printInvocation(
-			accountOutput(streams.Output),
+			accountOutput(activeStreams.output),
 			"left %d files the tsconfig includes to the nearer tsconfigs that own them, whose runs check them\n",
 			graph.YieldedFiles,
 		)
 	}
 
 	// The graph's line is out before the fix phase's wait.
-	streams.Show(streams.Output)
+	streams.Show(activeStreams.output)
 
 	if graphTiming != nil && graph != nil {
-		printGraphTiming(streams.Output, graphTiming, buildDuration, contentPackOpened, graph.Workers())
+		printGraphTiming(activeStreams.output, graphTiming, buildDuration, contentPackOpened, graph.Workers())
 	}
 
 	findings := 0
@@ -928,7 +930,7 @@ func run() (runEnd, error) {
 			return runEnd{}, configureLintError
 		}
 		lintConfiguration = loaded
-		writeSetsLine(accountOutput(streams.Output), lintConfiguration)
+		writeSetsLine(accountOutput(activeStreams.output), lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.
 		attachFindingsCache(graph, location)
 	}
@@ -1112,7 +1114,7 @@ func run() (runEnd, error) {
 						// Said rather than swallowed: the `.a` files stay out of the scope, and the reason is the
 						// run's.
 						fmt.Fprintf(
-							streams.Errors,
+							activeStreams.errors,
 							"⚠ the Adamic .a files were not formatted: reading the tsconfig to see which are source: %v\n",
 							includedError,
 						)
@@ -1124,7 +1126,7 @@ func run() (runEnd, error) {
 				if recordUniverse != nil {
 					recordUniverse = slices.Concat(recordUniverse, claimedAdamic)
 				}
-				activeSummary.Gaps.AdamicIgnored = reportIgnoredAdamic(streams.Errors, repositoryRoot, held)
+				activeSummary.Gaps.AdamicIgnored = reportIgnoredAdamic(activeStreams.errors, repositoryRoot, held)
 				showWarning()
 			}
 		}
@@ -1187,24 +1189,24 @@ func run() (runEnd, error) {
 			// is meaningless, so the pipeline stops and says which phases never ran.
 			report.record(phaseFix, outcomeRan, fixDuration, "")
 			report.markRemainingNotReachedFor(phaseFix, applyProposedFixesError.Error(), unusedRequest)
-			writeRunEnd(report, streams.Output)
+			writeRunEnd(report, activeStreams.output)
 			return runEnd{}, fmt.Errorf("fix: %w", applyProposedFixesError)
 		}
 		// True of the tree and actionable, so a replay keeps it, but it says which run produced it.
-		printProvenance(accountOutput(streams.Output), "%v\n", fixSummary)
+		printProvenance(accountOutput(activeStreams.output), "%v\n", fixSummary)
 		for _, refusal := range fixSummary.Refusals() {
-			printProvenance(accountOutput(streams.Output), "%s\n", "  "+refusal)
+			printProvenance(accountOutput(activeStreams.output), "%s\n", "  "+refusal)
 		}
 		// The files the fix phase rewrote, above the findings, and those it would have and did not.
 		recordFixedFiles(fixSummary, location.Root, mutate)
 		// The fix phase's line is out before the format record's write.
-		streams.Show(streams.Output)
+		streams.Show(activeStreams.output)
 
 		// Not writing the record costs the next run a format of files already formatted, never a skip,
 		// so it is a note rather than a failure.
 		if saveError := record.save(recordUniverse); saveError != nil {
 			fmt.Fprintf(
-				accountOutput(streams.Errors),
+				accountOutput(activeStreams.errors),
 				"note: the format record could not be written: %v\n",
 				firstLine(saveError.Error()),
 			)
@@ -1222,22 +1224,22 @@ func run() (runEnd, error) {
 		// tree, and what is not on record as formatted are three different answers to "what was
 		// formatted", and a reader cannot tell which one they got from a number alone. It describes the run
 		// that drew the scope, record included, so a replay says which run that was.
-		printProvenance(accountOutput(streams.Output), "format scope: %s\n", scope.Description)
+		printProvenance(accountOutput(activeStreams.output), "format scope: %s\n", scope.Description)
 		// And its scope before the nested repositories' wait.
-		streams.Show(streams.Output)
+		streams.Show(activeStreams.output)
 
 		// A run whose verdict is formatting alone counts every file it could not read: an empty scope from
 		// a failed walk, or a file the formatter declined because it does not parse, or broke on, would
 		// otherwise read as a clean tree. Other runs leave those to the phases that report them.
 		if *formatOnly {
-			findings += reportFormatOnly(streams.Output, fixSummary, scope, recordUniverse)
+			findings += reportFormatOnly(activeStreams.output, fixSummary, scope, recordUniverse)
 		}
 		if mutate {
 			report.record(phaseFix, outcomeRan, fixDuration, "")
 		} else {
 			// Each file a writing run would change is a finding, and the count joins the verdict: a
 			// `--no-fix` run over a tree `--fix` would rewrite is not clean.
-			printWouldChange(streams.Output, fixSummary.ChangedFiles, lineEndings)
+			printWouldChange(activeStreams.output, fixSummary.ChangedFiles, lineEndings)
 			findings += len(fixSummary.ChangedFiles)
 			activeSummary.WouldChange += len(fixSummary.ChangedFiles)
 			activeSummary.WouldChangeConsidered += fixSummary.FilesConsidered
@@ -1259,10 +1261,10 @@ func run() (runEnd, error) {
 						noteFormatWalkGaps(walk)
 					}
 					for _, note := range nested.Notes {
-						fmt.Fprintln(accountOutput(streams.Errors), note)
+						fmt.Fprintln(accountOutput(activeStreams.errors), note)
 					}
 					showWarning()
-					printNestedDrift(streams.Output, nested)
+					printNestedDrift(activeStreams.output, nested)
 					findings += len(nested.Drift)
 					// In WouldChange, since each is a finding line, and apart in NestedWouldChange, so the footer
 					// sets it against the nested files read rather than this project's (#hb90yfp).
@@ -1272,11 +1274,11 @@ func run() (runEnd, error) {
 					// A nested file the formatter could not check is named in every mode and counted as a gap, never as
 					// a finding: the nested repository is read-only here, and its own run fails on it (#zmt3tv5).
 					for _, file := range nestedUnchecked(nested) {
-						fmt.Fprintf(accountOutput(streams.Errors), "note: %s not checked: %s\n", file.FileName,
+						fmt.Fprintf(accountOutput(activeStreams.errors), "note: %s not checked: %s\n", file.FileName,
 							file.Reason)
 					}
 					activeSummary.Gaps.NestedUnchecked = len(nested.Unchecked)
-					printProvenance(accountOutput(streams.Output), "%s\n", nestedSummary(nested))
+					printProvenance(accountOutput(activeStreams.output), "%s\n", nestedSummary(nested))
 				}
 			}
 			report.recordChecked(phaseFix, fixDuration, len(fixSummary.ChangedFiles))
@@ -1310,7 +1312,7 @@ func run() (runEnd, error) {
 					fmt.Sprintf("the graph could not be rebuilt after fixing: %v", rebuildGraphError),
 					unusedRequest,
 				)
-				writeRunEnd(report, streams.Output)
+				writeRunEnd(report, activeStreams.output)
 				return runEnd{}, fmt.Errorf("rebuilding the type graph after fixing: %w", rebuildGraphError)
 			}
 			// The early check was of the bytes the fixer just replaced. It is retired and left to finish
@@ -1328,7 +1330,7 @@ func run() (runEnd, error) {
 			rescoped, lost := rescopeAfterRebuild(graph.ProjectFiles(), projectFiles, lintScope.Everything)
 			for _, fileName := range lost {
 				fmt.Fprintf(
-					accountOutput(streams.Errors),
+					accountOutput(activeStreams.errors),
 					"note: %s was in scope and is not in the rebuilt program, so it is not checked\n",
 					fileName,
 				)
@@ -1343,12 +1345,12 @@ func run() (runEnd, error) {
 				)
 			}
 			projectFiles = rescoped
-			fmt.Fprintf(accountOutput(streams.Output),
+			fmt.Fprintf(accountOutput(activeStreams.output),
 				"graph rebuilt in %s: %d files changed, so every later phase reads the new text\n",
 				round(rebuildDuration), fixSummary.FilesChanged,
 			)
 			// The rebuild's line is out before the types phase's wait.
-			streams.Show(streams.Output)
+			streams.Show(activeStreams.output)
 		}
 
 		// The fix phase's walk is reusable by lint only when nothing was rewritten.
@@ -1423,12 +1425,12 @@ func run() (runEnd, error) {
 					inScope, len(typeChecked))
 			}
 		}
-		printInvocation(accountOutput(streams.Output),
+		printInvocation(accountOutput(activeStreams.output),
 			"types: %d diagnostics over %d files in %s%s\n",
 			len(typeDiagnostics), len(typeChecked), round(typesDuration), replayedClause,
 		)
 		// The types phase's line is out before the lint phase's wait.
-		streams.Show(streams.Output)
+		streams.Show(activeStreams.output)
 		report.record(phaseTypes, outcomeRan, typesDuration, "")
 
 		// Types gate lint. Rule findings against code whose semantics are wrong are noise the reader
@@ -1467,7 +1469,7 @@ func run() (runEnd, error) {
 			}
 			writeDuplicatesNotRun(duplicatesRequested,
 				fmt.Sprintf("types bailed with %d type diagnostics", sourceDiagnostics))
-			writeRunEnd(report, streams.Output)
+			writeRunEnd(report, activeStreams.output)
 			return runEnd{exitCode: 1}, nil
 		}
 	}
@@ -1538,7 +1540,7 @@ func run() (runEnd, error) {
 
 		// The findings, the lint line, and the coverage block, which prints unconditionally. See
 		// writeLintReport.
-		writeLintReport(streams.Output, lintReport{
+		writeLintReport(activeStreams.output, lintReport{
 			Result:            result,
 			Rules:             rules,
 			LintConfiguration: lintConfiguration,
@@ -1546,7 +1548,7 @@ func run() (runEnd, error) {
 			Details:           *showCoverage,
 		})
 		// The lint phase's line and its coverage are out before whatever runs next, the unused report among it.
-		streams.Show(streams.Output)
+		streams.Show(activeStreams.output)
 
 		// Every phase ran and a file still went unchecked. The phase line cannot express that, so the
 		// closing warning names it rather than letting a run that lost a file to a panic end on a clean
@@ -1564,7 +1566,7 @@ func run() (runEnd, error) {
 		}
 
 		if *showTiming {
-			printTimings(streams.Output, result.Timings, lintDuration)
+			printTimings(activeStreams.output, result.Timings, lintDuration)
 		}
 
 		if *explainFile != "" {
@@ -1583,7 +1585,7 @@ func run() (runEnd, error) {
 				// Naming the file that was not found rather than explaining nothing, because an
 				// empty explanation reads as a file with nothing to say.
 				fmt.Fprintf(
-					streams.Output,
+					activeStreams.output,
 					"\nexplain: %s is not in the program, so there is nothing to explain\n",
 					*explainFile,
 				)
@@ -1592,7 +1594,7 @@ func run() (runEnd, error) {
 				if explainError != nil {
 					return runEnd{}, fmt.Errorf("explaining %s: %w", *explainFile, explainError)
 				}
-				printExplanation(streams.Output, explanation)
+				printExplanation(activeStreams.output, explanation)
 			}
 		}
 
@@ -1622,7 +1624,7 @@ func run() (runEnd, error) {
 		// and is fully trustworthy either way, so refusing to run would withhold good findings over a
 		// caveat that only applies to the other half.
 		if !runTypes {
-			fmt.Fprintf(streams.Output,
+			fmt.Fprintf(activeStreams.output,
 				"\nunused: types did not run, so the reference half of this report is UNRELIABLE: "+
 					"unresolved symbols look exactly like unreferenced ones. The unreachable half "+
 					"below needs no types and is unaffected.\n",
@@ -1635,7 +1637,7 @@ func run() (runEnd, error) {
 		}
 		unusedDuration := time.Since(unusedStart)
 
-		if writeError := unused_exports.Write(streams.Output, unusedResult, *unusedAll); writeError != nil {
+		if writeError := unused_exports.Write(activeStreams.output, unusedResult, *unusedAll); writeError != nil {
 			return runEnd{}, writeError
 		}
 
@@ -1652,7 +1654,7 @@ func run() (runEnd, error) {
 	// The phase line prints on every run, success included. A run that checked nothing must not be
 	// able to print like a run that checked everything and found it clean, and a phase summary that
 	// only appeared on failure would reintroduce exactly that ambiguity for the successful case.
-	writeRunEnd(report, streams.Output)
+	writeRunEnd(report, activeStreams.output)
 
 	// A crash fails the run as a finding does, though it is not one: see runCrash. So does a generated file
 	// the program asks for that does not exist, even with no type error after it, since what it declares
@@ -1791,7 +1793,7 @@ func printCompilerDiagnostic(diagnostic *ast.Diagnostic) {
 	sourceFile := diagnostic.File()
 	if sourceFile == nil {
 		printFinding(
-			streams.Output,
+			activeStreams.output,
 			compilerFinding(diagnostic),
 			fmt.Sprintf("error TS%d: %s\n", diagnostic.Code(), diagnosticMessage(diagnostic)),
 		)
@@ -1799,7 +1801,7 @@ func printCompilerDiagnostic(diagnostic *ast.Diagnostic) {
 	}
 
 	line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Loc().Pos())
-	printFinding(streams.Output, compilerFinding(diagnostic), fmt.Sprintf(
+	printFinding(activeStreams.output, compilerFinding(diagnostic), fmt.Sprintf(
 		"%s:%d:%d - error TS%d: %s\n",
 		sourceFile.FileName(), line+1, character+1, diagnostic.Code(), diagnosticMessage(diagnostic),
 	))
@@ -1982,7 +1984,7 @@ func narrowToClosure(
 	seeds := filterToScope(projectFiles, scope)
 	closure, within := graph.DependentClosure(seeds)
 	if !within {
-		fmt.Fprintf(accountOutput(streams.Errors),
+		fmt.Fprintf(accountOutput(activeStreams.errors),
 			"note: %s reaches more than %d files through imports, so the whole tree is checked\n",
 			scope.RequestDescription, program.DependentClosureLimit)
 		showWarning()

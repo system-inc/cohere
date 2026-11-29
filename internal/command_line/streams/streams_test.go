@@ -137,3 +137,38 @@ func TestShowDeliversWhatWasWritten(test *testing.T) {
 		test.Fatalf("Show delivered %q", arrived.String())
 	}
 }
+
+// TestFinishOverFlushesTheCallersOwnPair: a pair of streams made with Over over files of the caller's own is
+// delivered there by FinishOver, and a clean exit stays clean.
+func TestFinishOverFlushesTheCallersOwnPair(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	outputFile, outputError := os.Create(filepath.Join(directory, "output"))
+	if outputError != nil {
+		test.Fatal(outputError)
+	}
+	errorsFile, errorsError := os.Create(filepath.Join(directory, "errors"))
+	if errorsError != nil {
+		test.Fatal(errorsError)
+	}
+	output, errorStream := Over(&outputFile), Over(&errorsFile)
+	output.WriteString("a finding\n")
+	errorStream.WriteString("a note\n")
+	if exitCode := FinishOver(0, output, errorStream, &errorsFile); exitCode != 0 {
+		test.Fatalf("FinishOver(0) = %d, expected 0", exitCode)
+	}
+	for _, file := range []*os.File{outputFile, errorsFile} {
+		if closeError := file.Close(); closeError != nil {
+			test.Fatal(closeError)
+		}
+	}
+	for name, expected := range map[string]string{"output": "a finding\n", "errors": "a note\n"} {
+		content, readError := os.ReadFile(filepath.Join(directory, name))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if string(content) != expected {
+			test.Errorf("%s holds %q, expected %q", name, content, expected)
+		}
+	}
+}

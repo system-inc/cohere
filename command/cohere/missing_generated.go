@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/types/program"
 )
@@ -129,7 +128,7 @@ func printMissingInputs(missing []program.MissingInput) {
 			severity, rule = "warning", unresolvedInputRule
 			message = unresolvedInputMessage(input, sites[input.Target]-1)
 		}
-		printFinding(streams.Output, runFinding{
+		printFinding(activeStreams.output, runFinding{
 			Path:     input.Importer,
 			Line:     input.Line,
 			Column:   input.Column,
@@ -165,7 +164,7 @@ func foldTypeDiagnostics(missing []program.MissingInput, diagnostics []*ast.Diag
 	if !generatedMissing(missing) || len(diagnostics) == 0 || activeOutput.Mode != outputHuman {
 		return false
 	}
-	fmt.Fprintln(streams.Output, activeOutput.Style.dim(foldedLine(diagnostics)))
+	fmt.Fprintln(activeStreams.output, activeOutput.Style.dim(foldedLine(diagnostics)))
 	return true
 }
 

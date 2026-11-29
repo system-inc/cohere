@@ -34,8 +34,10 @@ func TestMain(suite *testing.M) {
 	if role, isOwnChild := os.LookupEnv(ownChildVariable); isOwnChild {
 		os.Exit(playOwnChild(ownChildRole(role), os.Args[1:]))
 	}
-	// In-process, the tests read the verbose account, as the binary tests do through verboseArguments.
+	// In-process, the tests read the verbose account, as the binary tests do through verboseArguments, and print
+	// through the test process's own streams, as main hands a run the process's.
 	activeOutput = outputSettings{Mode: outputVerbose}
+	activeStreams = newRunStreams(os.Stdin, os.Stdout, os.Stderr)
 	pinGoEnvironment()
 	// Ignored: a machine with no user cache directory has none a test could reach, which the guard's test reads as
 	// nothing to compare with.

@@ -50,12 +50,12 @@ func accountOutput(out *bufio.Writer) *bufio.Writer {
 	return discardedOutput()
 }
 
-// showWarning delivers a warning or note just written to streams.Errors where it happened, among the findings, as
+// showWarning delivers a warning or note just written to activeStreams.errors where it happened, among the findings, as
 // it landed when stderr was written straight to the terminal: stdout first, so nothing said before the warning
 // on stdout is left behind it, then stderr. Main goroutine only, as the streams are.
 func showWarning() {
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
+	streams.Show(activeStreams.output)
+	streams.Show(activeStreams.errors)
 }
 
 // discardedOutput is a stream for a line no one reads, a stream rather than io.Discard so that every print through
