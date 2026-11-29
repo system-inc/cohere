@@ -23,13 +23,15 @@ import (
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
-// duplicatesRequested is `--duplicates`: a report beside --unused, never a gate (#jfvhbj7, @system_cohere's ruling on
-// #6rj7jw7). Opt-in for unused's reason: it answers "was this written twice", which no build can enforce, so it never
-// moves the exit code. Registered here rather than among run's flags, which is where every other flag is, only
-// because main.go is at the house's length limit; flag.Parse in run reads it all the same.
-var duplicatesRequested = flag.Bool("duplicates", false,
-	"report functions that compute the same thing, written more than once: groups whose canonical IR is one graph, "+
-		"size 11 and up, a report that never fails a build")
+// defineDuplicatesFlag defines `--duplicates` on a run's flags: a report beside --unused, never a gate (#jfvhbj7,
+// @system_cohere's ruling on #6rj7jw7). Opt-in for unused's reason: it answers "was this written twice", which no
+// build can enforce, so it never moves the exit code. Defined here rather than among run's flags, which is where
+// every other flag is, only because main.go is at the house's length limit; run parses and reads it all the same.
+func defineDuplicatesFlag(commandLine *flag.FlagSet) {
+	commandLine.Bool("duplicates", false,
+		"report functions that compute the same thing, written more than once: groups whose canonical IR is one "+
+			"graph, size 11 and up, a report that never fails a build")
+}
 
 // directiveRuleNames are the names a suppression may give that the walk knows: every rule the registry holds, and the
 // duplicates report's, which a suppression gives to keep a function in its shape. The walk never runs that one, so it
@@ -38,28 +40,30 @@ func directiveRuleNames() []string {
 	return append(registry.Names(), duplicate_functions.TypeScriptRuleName)
 }
 
-// writeDuplicatesNotRun says, under `--duplicates`, that the report did not run and why, for a run that ends before
-// it: a name that does not resolve would hash as a global, joining callees that differ.
-func writeDuplicatesNotRun(reason string) {
-	if !*duplicatesRequested {
+// writeDuplicatesNotRun says, under `--duplicates` (requested), that the report did not run and why, for a run that
+// ends before it: a name that does not resolve would hash as a global, joining callees that differ.
+func writeDuplicatesNotRun(requested bool, reason string) {
+	if !requested {
 		return
 	}
 	writeDuplicatesReport(streams.Output, duplicate_functions.Report{Floor: duplicate_functions.Floor,
 		NotRun: reason + ", and a name that does not resolve would hash as a global, joining callees that differ"})
 }
 
-// writeTypeScriptDuplicates prints the duplicates report under `--duplicates`, after every phase, over the graph they
-// checked. A run that built no graph, as `--format-only` builds none, says the report did not run. A run that neither
-// fixes nor lints loaded no settings, so they are read here, since the report leaves out what they ignore, and
-// settings that cannot be read say the report did not run rather than fail a run the report must not move.
+// writeTypeScriptDuplicates prints the duplicates report under `--duplicates` (requested), after every phase, over the
+// graph they checked. A run that built no graph, as `--format-only` builds none, says the report did not run. A run
+// that neither fixes nor lints loaded no settings, so they are read here, since the report leaves out what they
+// ignore, and settings that cannot be read say the report did not run rather than fail a run the report must not
+// move.
 func writeTypeScriptDuplicates(
 	callerContext context.Context,
+	requested bool,
 	graph *program.Graph,
 	projectFiles []*ast.SourceFile,
 	lintConfiguration *configuration.Configuration,
 	location projectLocation,
 ) {
-	if !*duplicatesRequested {
+	if !requested {
 		return
 	}
 	if graph == nil {
