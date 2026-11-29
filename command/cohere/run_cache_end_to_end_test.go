@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
 )
 
@@ -22,14 +23,19 @@ import (
 // home, empty when the machine has none.
 var usersCacheDirectory string
 
-// TestMain gives every binary this package's tests launch a user cache of its own, and cohere-go a system cache
-// of its own.
+// TestMain gives every binary this package's tests launch a user cache of its own, cohere-go a system cache of its
+// own, and every git a configuration of none but a repository's own (sealed_git).
 //
 // Child processes inherit the test process's environment, so without this every test that runs the
 // binary would read and write the developer's real cache table and system cache. Each fixture is a fresh directory and
 // the table is keyed by the project root, so no two tests share a table; a test that needs a cold run
 // says `--no-cache`, and TestRunCacheEndToEnd sets a home of its own for its runs.
 func TestMain(suite *testing.M) {
+	// Every git this process starts, and every one its children start, reads no configuration of the machine's
+	// (sealed_git): cohere-go's `git ls-files` at a go.work's root sets no environment of its own.
+	if sealError := sealed_git.Seal(); sealError != nil {
+		panic(sealError)
+	}
 	// A child a test started from this binary plays its role and runs no test (own_child_test.go).
 	if role, isOwnChild := os.LookupEnv(ownChildVariable); isOwnChild {
 		os.Exit(playOwnChild(ownChildRole(role), os.Args[1:]))
