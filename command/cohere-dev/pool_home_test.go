@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
@@ -32,11 +31,7 @@ func TestARunUnderAScratchHomeUsesTheMachinesPool(test *testing.T) {
 		test.Skipf("the account's home in the user database, %s, can't be written, so the machine's pool can't be "+
 			"made there: %v", account.HomeDir, poolError)
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	scratch := scratchHome(test)
 	status := exec.Command(wrapper, "status")
 	status.Env = append(outsideThePool(os.Environ()), "HOME="+scratch)
@@ -95,11 +90,7 @@ func TestATrimRefusesACacheItsPoolDoesNotGuard(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("the trim holds tokens, a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	home := test.TempDir()
 	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
 	if createDirectoryError := os.MkdirAll(slots, 0o755); createDirectoryError != nil {
