@@ -95,640 +95,715 @@ const CheckModeTypeOnly = checker.CheckModeTypeOnly
 type Checker = checker.Checker
 
 // Unsafe: binds upstream's unexported method Checker.getImmediateAliasedSymbol, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: symbol.
 //
 //go:linkname Checker_getImmediateAliasedSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getImmediateAliasedSymbol
-func Checker_getImmediateAliasedSymbol(recv *checker.Checker, symbol *ast.Symbol) *ast.Symbol
+func Checker_getImmediateAliasedSymbol(*checker.Checker, *ast.Symbol) *ast.Symbol
 
 // Unsafe: binds upstream's unexported method Checker.isUnwrappedReturnTypeUndefinedVoidOrAny, which extra-shim.json
-// lists under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// lists under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters
+// are unnamed, since a declaration with no body reads none. Upstream names them, after the receiver: fn, returnType.
 //
 //go:linkname Checker_isUnwrappedReturnTypeUndefinedVoidOrAny github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isUnwrappedReturnTypeUndefinedVoidOrAny
-func Checker_isUnwrappedReturnTypeUndefinedVoidOrAny(recv *checker.Checker, fn *ast.Node, returnType *checker.Type) bool
+func Checker_isUnwrappedReturnTypeUndefinedVoidOrAny(*checker.Checker, *ast.Node, *checker.Type) bool
 
 // Unsafe: binds upstream's unexported method Checker.getResolvedSignature, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: node, candidatesOutArray,
+// checkMode.
 //
 //go:linkname Checker_getResolvedSignature github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getResolvedSignature
-func Checker_getResolvedSignature(recv *checker.Checker, node *ast.Node, candidatesOutArray *[]*checker.Signature, checkMode checker.CheckMode) *checker.Signature
+func Checker_getResolvedSignature(
+	*checker.Checker,
+	*ast.Node,
+	*[]*checker.Signature,
+	checker.CheckMode,
+) *checker.Signature
 
 // Unsafe: binds upstream's unexported method Checker.isReadonlySymbol, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: symbol.
 //
 //go:linkname Checker_isReadonlySymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isReadonlySymbol
-func Checker_isReadonlySymbol(recv *checker.Checker, symbol *ast.Symbol) bool
+func Checker_isReadonlySymbol(*checker.Checker, *ast.Symbol) bool
 
 // Unsafe: binds upstream's unexported method Checker.resolveAlias, which extra-shim.json lists under ExtraMethods. The
-// signature below is upstream's at the pin this shim was generated from.
+// signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: symbol.
 //
 //go:linkname Checker_resolveAlias github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).resolveAlias
-func Checker_resolveAlias(recv *checker.Checker, symbol *ast.Symbol) *ast.Symbol
+func Checker_resolveAlias(*checker.Checker, *ast.Symbol) *ast.Symbol
 
 // Unsafe: binds upstream's unexported method Checker.getWriteTypeOfSymbol, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: symbol.
 //
 //go:linkname Checker_getWriteTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getWriteTypeOfSymbol
-func Checker_getWriteTypeOfSymbol(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
+func Checker_getWriteTypeOfSymbol(*checker.Checker, *ast.Symbol) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getTypeOfSymbol, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: symbol.
 //
 //go:linkname Checker_getTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeOfSymbol
-func Checker_getTypeOfSymbol(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
+func Checker_getTypeOfSymbol(*checker.Checker, *ast.Symbol) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getNonMissingTypeOfSymbol, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: symbol.
 //
 //go:linkname Checker_getNonMissingTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getNonMissingTypeOfSymbol
-func Checker_getNonMissingTypeOfSymbol(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
+func Checker_getNonMissingTypeOfSymbol(*checker.Checker, *ast.Symbol) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getRestType, which extra-shim.json lists under ExtraMethods. The
-// signature below is upstream's at the pin this shim was generated from.
+// signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: source, properties, symbol.
 //
 //go:linkname Checker_getRestType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getRestType
-func Checker_getRestType(recv *checker.Checker, source *checker.Type, properties []*ast.Node, symbol *ast.Symbol) *checker.Type
+func Checker_getRestType(*checker.Checker, *checker.Type, []*ast.Node, *ast.Symbol) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getWidenedType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getWidenedType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getWidenedType
-func Checker_getWidenedType(recv *checker.Checker, t *checker.Type) *checker.Type
+func Checker_getWidenedType(*checker.Checker, *checker.Type) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getTypeOfAccessors, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: symbol.
 //
 //go:linkname Checker_getTypeOfAccessors github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeOfAccessors
-func Checker_getTypeOfAccessors(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
+func Checker_getTypeOfAccessors(*checker.Checker, *ast.Symbol) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getPropertiesOfType, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getPropertiesOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getPropertiesOfType
-func Checker_getPropertiesOfType(recv *checker.Checker, t *checker.Type) []*ast.Symbol
+func Checker_getPropertiesOfType(*checker.Checker, *checker.Type) []*ast.Symbol
 
 // Unsafe: binds upstream's unexported method Checker.getPropertyOfType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t, name.
 //
 //go:linkname Checker_getPropertyOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getPropertyOfType
-func Checker_getPropertyOfType(recv *checker.Checker, t *checker.Type, name string) *ast.Symbol
+func Checker_getPropertyOfType(*checker.Checker, *checker.Type, string) *ast.Symbol
 
 // Unsafe: binds upstream's unexported method Checker.getSignaturesOfType, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t, kind.
 //
 //go:linkname Checker_getSignaturesOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getSignaturesOfType
-func Checker_getSignaturesOfType(recv *checker.Checker, t *checker.Type, kind checker.SignatureKind) []*checker.Signature
+func Checker_getSignaturesOfType(*checker.Checker, *checker.Type, checker.SignatureKind) []*checker.Signature
 
 // Unsafe: binds upstream's unexported method Checker.getIndexTypeOfType, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t, keyType.
 //
 //go:linkname Checker_getIndexTypeOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getIndexTypeOfType
-func Checker_getIndexTypeOfType(recv *checker.Checker, t *checker.Type, keyType *checker.Type) *checker.Type
+func Checker_getIndexTypeOfType(*checker.Checker, *checker.Type, *checker.Type) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getApplicableIndexInfo, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t, keyType.
 //
 //go:linkname Checker_getApplicableIndexInfo github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getApplicableIndexInfo
-func Checker_getApplicableIndexInfo(recv *checker.Checker, t *checker.Type, keyType *checker.Type) *checker.IndexInfo
+func Checker_getApplicableIndexInfo(*checker.Checker, *checker.Type, *checker.Type) *checker.IndexInfo
 
 // Unsafe: binds upstream's unexported method Checker.getBaseTypes, which extra-shim.json lists under ExtraMethods. The
-// signature below is upstream's at the pin this shim was generated from.
+// signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getBaseTypes github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getBaseTypes
-func Checker_getBaseTypes(recv *checker.Checker, t *checker.Type) []*checker.Type
+func Checker_getBaseTypes(*checker.Checker, *checker.Type) []*checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getCanonicalSignature, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: signature.
 //
 //go:linkname Checker_getCanonicalSignature github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getCanonicalSignature
-func Checker_getCanonicalSignature(recv *checker.Checker, signature *checker.Signature) *checker.Signature
+func Checker_getCanonicalSignature(*checker.Checker, *checker.Signature) *checker.Signature
 
 // Unsafe: binds upstream's unexported method Checker.instantiateSignatureInContextOf, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: signature, contextualSignature,
+// inferenceContext, compareTypes.
 //
 //go:linkname Checker_instantiateSignatureInContextOf github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).instantiateSignatureInContextOf
-func Checker_instantiateSignatureInContextOf(recv *checker.Checker, signature *checker.Signature, contextualSignature *checker.Signature, inferenceContext *checker.InferenceContext, compareTypes checker.TypeComparer) *checker.Signature
+func Checker_instantiateSignatureInContextOf(
+	*checker.Checker,
+	*checker.Signature,
+	*checker.Signature,
+	*checker.InferenceContext,
+	checker.TypeComparer,
+) *checker.Signature
 
 // Unsafe: binds upstream's unexported method Checker.getSignatureFromDeclaration, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: declaration.
 //
 //go:linkname Checker_getSignatureFromDeclaration github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getSignatureFromDeclaration
-func Checker_getSignatureFromDeclaration(recv *checker.Checker, declaration *ast.Node) *checker.Signature
+func Checker_getSignatureFromDeclaration(*checker.Checker, *ast.Node) *checker.Signature
 
 // Unsafe: binds upstream's unexported method Checker.getReturnTypeOfSignature, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: sig.
 //
 //go:linkname Checker_getReturnTypeOfSignature github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getReturnTypeOfSignature
-func Checker_getReturnTypeOfSignature(recv *checker.Checker, sig *checker.Signature) *checker.Type
+func Checker_getReturnTypeOfSignature(*checker.Checker, *checker.Signature) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getReturnTypeFromAnnotation, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: declaration.
 //
 //go:linkname Checker_getReturnTypeFromAnnotation github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getReturnTypeFromAnnotation
-func Checker_getReturnTypeFromAnnotation(recv *checker.Checker, declaration *ast.Node) *checker.Type
+func Checker_getReturnTypeFromAnnotation(*checker.Checker, *ast.Node) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.functionHasImplicitReturn, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: fn.
 //
 //go:linkname Checker_functionHasImplicitReturn github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).functionHasImplicitReturn
-func Checker_functionHasImplicitReturn(recv *checker.Checker, fn *ast.Node) bool
+func Checker_functionHasImplicitReturn(*checker.Checker, *ast.Node) bool
 
 // Unsafe: binds upstream's unexported method Checker.unwrapReturnType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: returnType, functionFlags.
 //
 //go:linkname Checker_unwrapReturnType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).unwrapReturnType
-func Checker_unwrapReturnType(recv *checker.Checker, returnType *checker.Type, functionFlags ast.FunctionFlags) *checker.Type
+func Checker_unwrapReturnType(*checker.Checker, *checker.Type, ast.FunctionFlags) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getApparentType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getApparentType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getApparentType
-func Checker_getApparentType(recv *checker.Checker, t *checker.Type) *checker.Type
+func Checker_getApparentType(*checker.Checker, *checker.Type) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getTypeArguments, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getTypeArguments github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeArguments
-func Checker_getTypeArguments(recv *checker.Checker, t *checker.Type) []*checker.Type
+func Checker_getTypeArguments(*checker.Checker, *checker.Type) []*checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.instantiateType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t, m.
 //
 //go:linkname Checker_instantiateType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).instantiateType
-func Checker_instantiateType(recv *checker.Checker, t *checker.Type, m *checker.TypeMapper) *checker.Type
+func Checker_instantiateType(*checker.Checker, *checker.Type, *checker.TypeMapper) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getTypeFromTypeNode, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: node.
 //
 //go:linkname Checker_getTypeFromTypeNode github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeFromTypeNode
-func Checker_getTypeFromTypeNode(recv *checker.Checker, node *ast.Node) *checker.Type
+func Checker_getTypeFromTypeNode(*checker.Checker, *ast.Node) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.isArrayType, which extra-shim.json lists under ExtraMethods. The
-// signature below is upstream's at the pin this shim was generated from.
+// signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_isArrayType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isArrayType
-func Checker_isArrayType(recv *checker.Checker, t *checker.Type) bool
+func Checker_isArrayType(*checker.Checker, *checker.Type) bool
 
 // Unsafe: binds upstream's unexported method Checker.isArrayOrTupleType, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_isArrayOrTupleType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isArrayOrTupleType
-func Checker_isArrayOrTupleType(recv *checker.Checker, t *checker.Type) bool
+func Checker_isArrayOrTupleType(*checker.Checker, *checker.Type) bool
 
 // Unsafe: binds upstream's unexported method Checker.getDeclaredTypeOfSymbol, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: symbol.
 //
 //go:linkname Checker_getDeclaredTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getDeclaredTypeOfSymbol
-func Checker_getDeclaredTypeOfSymbol(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
+func Checker_getDeclaredTypeOfSymbol(*checker.Checker, *ast.Symbol) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getBaseTypeOfLiteralType, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getBaseTypeOfLiteralType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getBaseTypeOfLiteralType
-func Checker_getBaseTypeOfLiteralType(recv *checker.Checker, t *checker.Type) *checker.Type
+func Checker_getBaseTypeOfLiteralType(*checker.Checker, *checker.Type) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getBaseConstraintOfType, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getBaseConstraintOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getBaseConstraintOfType
-func Checker_getBaseConstraintOfType(recv *checker.Checker, t *checker.Type) *checker.Type
+func Checker_getBaseConstraintOfType(*checker.Checker, *checker.Type) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.maybeTypeOfKind, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t, kind.
 //
 //go:linkname Checker_maybeTypeOfKind github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).maybeTypeOfKind
-func Checker_maybeTypeOfKind(recv *checker.Checker, t *checker.Type, kind checker.TypeFlags) bool
+func Checker_maybeTypeOfKind(*checker.Checker, *checker.Type, checker.TypeFlags) bool
 
 // Unsafe: binds upstream's unexported method Checker.getContextualType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: node, contextFlags.
 //
 //go:linkname Checker_getContextualType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getContextualType
-func Checker_getContextualType(recv *checker.Checker, node *ast.Node, contextFlags checker.ContextFlags) *checker.Type
+func Checker_getContextualType(*checker.Checker, *ast.Node, checker.ContextFlags) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getContextualTypeForArgumentAtIndex, which extra-shim.json lists
-// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are
+// unnamed, since a declaration with no body reads none. Upstream names them, after the receiver: callTarget, argIndex.
 //
 //go:linkname Checker_getContextualTypeForArgumentAtIndex github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getContextualTypeForArgumentAtIndex
-func Checker_getContextualTypeForArgumentAtIndex(recv *checker.Checker, callTarget *ast.Node, argIndex int) *checker.Type
+func Checker_getContextualTypeForArgumentAtIndex(*checker.Checker, *ast.Node, int) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getAwaitedType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getAwaitedType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getAwaitedType
-func Checker_getAwaitedType(recv *checker.Checker, t *checker.Type) *checker.Type
+func Checker_getAwaitedType(*checker.Checker, *checker.Type) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getAccessedPropertyName, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: access.
 //
 //go:linkname Checker_getAccessedPropertyName github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getAccessedPropertyName
-func Checker_getAccessedPropertyName(recv *checker.Checker, access *ast.Node) (string, bool)
+func Checker_getAccessedPropertyName(*checker.Checker, *ast.Node) (string, bool)
 
 // Unsafe: binds upstream's unexported method Checker.getPropertyNameForKnownSymbolName, which extra-shim.json lists
-// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are
+// unnamed, since a declaration with no body reads none. Upstream names them, after the receiver: symbolName.
 //
 //go:linkname Checker_getPropertyNameForKnownSymbolName github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getPropertyNameForKnownSymbolName
-func Checker_getPropertyNameForKnownSymbolName(recv *checker.Checker, symbolName string) string
+func Checker_getPropertyNameForKnownSymbolName(*checker.Checker, string) string
 
 // Unsafe: binds upstream's unexported method Checker.getAssignedType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: node.
 //
 //go:linkname Checker_getAssignedType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getAssignedType
-func Checker_getAssignedType(recv *checker.Checker, node *ast.Node) *checker.Type
+func Checker_getAssignedType(*checker.Checker, *ast.Node) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getTypeOfDestructuredSpreadExpression, which extra-shim.json lists
-// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are
+// unnamed, since a declaration with no body reads none. Upstream names them, after the receiver: t.
 //
 //go:linkname Checker_getTypeOfDestructuredSpreadExpression github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeOfDestructuredSpreadExpression
-func Checker_getTypeOfDestructuredSpreadExpression(recv *checker.Checker, t *checker.Type) *checker.Type
+func Checker_getTypeOfDestructuredSpreadExpression(*checker.Checker, *checker.Type) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.getTypeWithDefault, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t, defaultExpression.
 //
 //go:linkname Checker_getTypeWithDefault github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeWithDefault
-func Checker_getTypeWithDefault(recv *checker.Checker, t *checker.Type, defaultExpression *ast.Node) *checker.Type
+func Checker_getTypeWithDefault(*checker.Checker, *checker.Type, *ast.Node) *checker.Type
 
 // Unsafe: binds upstream's unexported method Checker.isTypeIdenticalTo, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: source, target.
 //
 //go:linkname Checker_isTypeIdenticalTo github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isTypeIdenticalTo
-func Checker_isTypeIdenticalTo(recv *checker.Checker, source *checker.Type, target *checker.Type) bool
+func Checker_isTypeIdenticalTo(*checker.Checker, *checker.Type, *checker.Type) bool
 
 // Unsafe: binds upstream's unexported method Checker.isTypeAssignableTo, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: source, target.
 //
 //go:linkname Checker_isTypeAssignableTo github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isTypeAssignableTo
-func Checker_isTypeAssignableTo(recv *checker.Checker, source *checker.Type, target *checker.Type) bool
+func Checker_isTypeAssignableTo(*checker.Checker, *checker.Type, *checker.Type) bool
 
 // Unsafe: binds upstream's unexported method Checker.isTypeStrictSubtypeOf, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: source, target.
 //
 //go:linkname Checker_isTypeStrictSubtypeOf github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isTypeStrictSubtypeOf
-func Checker_isTypeStrictSubtypeOf(recv *checker.Checker, source *checker.Type, target *checker.Type) bool
+func Checker_isTypeStrictSubtypeOf(*checker.Checker, *checker.Type, *checker.Type) bool
 
 // Unsafe: binds upstream's unexported method Checker.sliceTupleType, which extra-shim.json lists under ExtraMethods.
-// The signature below is upstream's at the pin this shim was generated from.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: t, index, endSkipCount.
 //
 //go:linkname Checker_sliceTupleType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).sliceTupleType
-func Checker_sliceTupleType(recv *checker.Checker, t *checker.Type, index int, endSkipCount int) *checker.Type
+func Checker_sliceTupleType(*checker.Checker, *checker.Type, int, int) *checker.Type
 
-type extra_Checker struct {
-	id                                          uint32
-	program                                     checker.Program
-	compilerOptions                             *core.CompilerOptions
-	files                                       []*ast.SourceFile
-	fileIndexMap                                map[*ast.SourceFile]int
-	compareSymbols                              func(*ast.Symbol, *ast.Symbol) int
-	compareSymbolChains                         func([]*ast.Symbol, []*ast.Symbol) int
-	TypeCount                                   uint32
-	SymbolCount                                 uint32
-	SignatureCount                              uint32
-	TotalInstantiationCount                     uint32
-	instantiationCount                          uint32
-	instantiationStack                          []*checker.Type
-	conditionalConstraintDepth                  uint32
-	inlineLevel                                 int
-	serializationLevel                          int
-	currentNode                                 *ast.Node
-	varianceTypeParameter                       *checker.Type
-	languageVersion                             core.ScriptTarget
-	moduleKind                                  core.ModuleKind
-	moduleResolutionKind                        core.ModuleResolutionKind
-	isInferencePartiallyBlocked                 bool
-	legacyDecorators                            bool
-	emitStandardClassFields                     bool
-	strictNullChecks                            bool
-	strictFunctionTypes                         bool
-	strictBindCallApply                         bool
-	strictPropertyInitialization                bool
-	strictBuiltinIteratorReturn                 bool
-	noImplicitAny                               bool
-	noImplicitThis                              bool
-	useUnknownInCatchVariables                  bool
-	exactOptionalPropertyTypes                  bool
-	canCollectSymbolAliasAccessibilityData      bool
-	wasCanceled                                 bool
-	arrayVariances                              []checker.VarianceFlags
-	globals                                     ast.SymbolTable
-	evaluate                                    evaluator.Evaluator
-	stringLiteralTypes                          map[string]*checker.Type
-	numberLiteralTypes                          map[jsnum.Number]*checker.Type
-	nanType                                     *checker.Type
-	bigintLiteralTypes                          map[jsnum.PseudoBigInt]*checker.Type
-	enumLiteralTypes                            map[checker.EnumLiteralKey]*checker.Type
-	enumNaNLiteralTypes                         map[*ast.Symbol]*checker.Type
-	indexedAccessTypes                          map[checker.CacheHashKey]*checker.Type
-	templateLiteralTypes                        map[checker.CacheHashKey]*checker.Type
-	stringMappingTypes                          map[checker.StringMappingKey]*checker.Type
-	uniqueESSymbolTypes                         map[*ast.Symbol]*checker.Type
-	thisExpandoKinds                            map[*ast.Symbol]int32
-	thisExpandoLocations                        map[*ast.Symbol]*ast.Node
-	subtypeReductionCache                       map[checker.CacheHashKey][]*checker.Type
-	cachedTypes                                 map[checker.CachedTypeKey]*checker.Type
-	cachedSignatures                            map[checker.CachedSignatureKey]*checker.Signature
-	undefinedProperties                         map[string]*ast.Symbol
-	narrowedTypes                               map[checker.NarrowedTypeKey]*checker.Type
-	assignmentReducedTypes                      map[checker.AssignmentReducedKey]*checker.Type
-	discriminatedContextualTypes                map[checker.DiscriminatedContextualTypeKey]*checker.Type
-	instantiationExpressionTypes                map[checker.InstantiationExpressionKey]*checker.Type
-	substitutionTypes                           map[checker.SubstitutionTypeKey]*checker.Type
-	reverseMappedCache                          map[checker.ReverseMappedTypeKey]*checker.Type
-	reverseHomomorphicMappedCache               map[checker.ReverseMappedTypeKey]*checker.Type
-	iterationTypesCache                         map[checker.IterationTypesKey]checker.IterationTypes
-	markerTypes                                 map[*checker.Type][]*ast.Symbol
-	resolvingExplicitTypeOfSymbol               collections.Set[*ast.Symbol]
-	undefinedSymbol                             *ast.Symbol
-	argumentsSymbol                             *ast.Symbol
-	requireSymbol                               *ast.Symbol
-	unknownSymbol                               *ast.Symbol
-	unresolvedSymbols                           map[string]*ast.Symbol
-	errorTypes                                  map[checker.CacheHashKey]*checker.Type
-	moduleSymbols                               map[*ast.Node]*ast.Symbol
-	globalThisSymbol                            *ast.Symbol
-	symbolTableAliasCache                       map[uint64][]*ast.Symbol
-	classExpressionNameTables                   map[ast.NodeId]ast.SymbolTable
-	resolveName                                 func(location *ast.Node, name string, meaning ast.SymbolFlags, nameNotFoundMessage *diagnostics.Message, isUse bool, excludeGlobals bool) *ast.Symbol
-	resolveNameForSymbolSuggestion              func(location *ast.Node, name string, meaning ast.SymbolFlags, nameNotFoundMessage *diagnostics.Message, isUse bool, excludeGlobals bool) *ast.Symbol
-	tupleTypes                                  map[checker.CacheHashKey]*checker.Type
-	unionTypes                                  map[checker.CacheHashKey]*checker.Type
-	unionOfUnionTypes                           map[checker.UnionOfUnionKey]*checker.Type
-	intersectionTypes                           map[checker.CacheHashKey]*checker.Type
-	propertiesTypes                             map[checker.PropertiesTypesKey]*checker.Type
-	diagnostics                                 ast.DiagnosticsCollection
-	suggestionDiagnostics                       ast.DiagnosticsCollection
-	symbolArena                                 core.Arena[ast.Symbol]
-	signatureArena                              core.Arena[checker.Signature]
-	indexInfoArena                              core.Arena[checker.IndexInfo]
-	mergedSymbols                               map[*ast.Symbol]*ast.Symbol
-	mergedExportsChecked                        collections.Set[*ast.Symbol]
-	factory                                     ast.NodeFactory
-	nodeLinks                                   core.LinkStore[*ast.Node, checker.NodeLinks]
-	signatureLinks                              core.LinkStore[*ast.Node, checker.SignatureLinks]
-	symbolNodeLinks                             core.PagedLinkStore[checker.SymbolNodeLinks]
-	typeNodeLinks                               core.LinkStore[*ast.Node, checker.TypeNodeLinks]
-	enumMemberLinks                             core.LinkStore[*ast.Node, checker.EnumMemberLinks]
-	assertionLinks                              core.LinkStore[*ast.Node, checker.AssertionLinks]
-	arrayLiteralLinks                           core.LinkStore[*ast.Node, checker.ArrayLiteralLinks]
-	switchStatementLinks                        core.LinkStore[*ast.Node, checker.SwitchStatementLinks]
-	jsxElementLinks                             core.LinkStore[*ast.Node, checker.JsxElementLinks]
-	computedNameLinks                           core.LinkStore[*ast.Node, checker.ComputedNameNodeLinks]
-	symbolReferenceLinks                        core.LinkStore[*ast.Symbol, checker.SymbolReferenceLinks]
-	valueSymbolLinks                            arenaPagedLinkStore[checker.ValueSymbolLinks]
-	mappedSymbolLinks                           core.LinkStore[*ast.Symbol, checker.MappedSymbolLinks]
-	deferredSymbolLinks                         core.LinkStore[*ast.Symbol, checker.DeferredSymbolLinks]
-	aliasSymbolLinks                            core.LinkStore[*ast.Symbol, checker.AliasSymbolLinks]
-	moduleSymbolLinks                           core.LinkStore[*ast.Symbol, checker.ModuleSymbolLinks]
-	lateBoundLinks                              core.LinkStore[*ast.Symbol, checker.LateBoundLinks]
-	exportTypeLinks                             core.LinkStore[*ast.Symbol, checker.ExportTypeLinks]
-	membersAndExportsLinks                      core.LinkStore[*ast.Symbol, checker.MembersAndExportsLinks]
-	typeAliasLinks                              core.LinkStore[*ast.Symbol, checker.TypeAliasLinks]
-	declaredTypeLinks                           core.LinkStore[*ast.Symbol, checker.DeclaredTypeLinks]
-	spreadLinks                                 core.LinkStore[*ast.Symbol, checker.SpreadLinks]
-	varianceLinks                               core.LinkStore[*ast.Symbol, checker.VarianceLinks]
-	ReverseMappedSymbolLinks                    core.LinkStore[*ast.Symbol, checker.ReverseMappedSymbolLinks]
-	markedAssignmentSymbolLinks                 core.LinkStore[*ast.Symbol, checker.MarkedAssignmentSymbolLinks]
-	symbolContainerLinks                        core.LinkStore[*ast.Symbol, checker.ContainingSymbolLinks]
-	sourceFileLinks                             core.LinkStore[*ast.SourceFile, checker.SourceFileLinks]
-	regExpScanner                               *scanner.Scanner
-	patternForType                              map[*checker.Type]*ast.Node
-	contextFreeTypes                            map[*ast.Node]*checker.Type
-	anyType                                     *checker.Type
-	autoType                                    *checker.Type
-	wildcardType                                *checker.Type
-	blockedStringType                           *checker.Type
-	errorType                                   *checker.Type
-	unresolvedType                              *checker.Type
-	nonInferrableAnyType                        *checker.Type
-	intrinsicMarkerType                         *checker.Type
-	unknownType                                 *checker.Type
-	undefinedType                               *checker.Type
-	undefinedWideningType                       *checker.Type
-	missingType                                 *checker.Type
-	undefinedOrMissingType                      *checker.Type
-	optionalType                                *checker.Type
-	nullType                                    *checker.Type
-	nullWideningType                            *checker.Type
-	stringType                                  *checker.Type
-	numberType                                  *checker.Type
-	bigintType                                  *checker.Type
-	regularFalseType                            *checker.Type
-	falseType                                   *checker.Type
-	regularTrueType                             *checker.Type
-	trueType                                    *checker.Type
-	booleanType                                 *checker.Type
-	esSymbolType                                *checker.Type
-	voidType                                    *checker.Type
-	neverType                                   *checker.Type
-	silentNeverType                             *checker.Type
-	implicitNeverType                           *checker.Type
-	unreachableNeverType                        *checker.Type
-	nonPrimitiveType                            *checker.Type
-	stringOrNumberType                          *checker.Type
-	stringNumberSymbolType                      *checker.Type
-	numberOrBigIntType                          *checker.Type
-	templateConstraintType                      *checker.Type
-	numericStringType                           *checker.Type
-	uniqueLiteralType                           *checker.Type
-	uniqueLiteralMapper                         *checker.TypeMapper
-	reliabilityFlags                            checker.RelationComparisonResult
-	reportUnreliableMapper                      *checker.TypeMapper
-	reportUnmeasurableMapper                    *checker.TypeMapper
-	restrictiveMapper                           *checker.TypeMapper
-	permissiveMapper                            *checker.TypeMapper
-	emptyObjectType                             *checker.Type
-	emptyJsxObjectType                          *checker.Type
-	emptyFreshJsxObjectType                     *checker.Type
-	emptyTypeLiteralType                        *checker.Type
-	unknownEmptyObjectType                      *checker.Type
-	unknownUnionType                            *checker.Type
-	emptyGenericType                            *checker.Type
-	anyFunctionType                             *checker.Type
-	noConstraintType                            *checker.Type
-	circularConstraintType                      *checker.Type
-	resolvingDefaultType                        *checker.Type
-	markerSuperType                             *checker.Type
-	markerSubType                               *checker.Type
-	markerOtherType                             *checker.Type
-	markerSuperTypeForCheck                     *checker.Type
-	markerSubTypeForCheck                       *checker.Type
-	noTypePredicate                             *checker.TypePredicate
-	anySignature                                *checker.Signature
-	unknownSignature                            *checker.Signature
-	resolvingSignature                          *checker.Signature
-	silentNeverSignature                        *checker.Signature
-	cachedArgumentsReferenced                   map[*ast.Node]bool
-	enumNumberIndexInfo                         *checker.IndexInfo
-	anyBaseTypeIndexInfo                        *checker.IndexInfo
-	patternAmbientModules                       []*ast.PatternAmbientModule
-	patternAmbientModuleAugmentations           ast.SymbolTable
-	patternAmbientModuleAugmentationTargets     ast.SymbolTable
-	moduleImportAttributesTypes                 map[*ast.Symbol]*checker.Type
-	globalObjectType                            *checker.Type
-	globalFunctionType                          *checker.Type
-	globalCallableFunctionType                  *checker.Type
-	globalNewableFunctionType                   *checker.Type
-	globalArrayType                             *checker.Type
-	globalReadonlyArrayType                     *checker.Type
-	globalStringType                            *checker.Type
-	globalNumberType                            *checker.Type
-	globalBooleanType                           *checker.Type
-	globalRegExpType                            *checker.Type
-	globalThisType                              *checker.Type
-	anyArrayType                                *checker.Type
-	autoArrayType                               *checker.Type
-	anyReadonlyArrayType                        *checker.Type
-	deferredGlobalImportMetaExpressionType      *checker.Type
-	contextualBindingPatterns                   []*ast.Node
-	emptyStringType                             *checker.Type
-	zeroType                                    *checker.Type
-	zeroBigIntType                              *checker.Type
-	typeofType                                  *checker.Type
-	typeResolutions                             []checker.TypeResolution
-	resolutionStart                             int
-	varianceStack                               []checker.VarianceStackEntry
-	varianceSerial                              uint64
-	varianceProvisional                         []checker.VarianceStackEntry
-	varianceRelationLog                         []checker.VarianceRelationEntry
-	varianceRestarts                            []*ast.Symbol
-	callResolutionStack                         []*ast.Node
-	apparentArgumentCount                       *int
-	lastGetCombinedNodeFlagsNode                *ast.Node
-	lastGetCombinedNodeFlagsResult              ast.NodeFlags
-	lastGetCombinedModifierFlagsNode            *ast.Node
-	lastGetCombinedModifierFlagsResult          ast.ModifierFlags
-	freeinferenceState                          *checker.InferenceState
-	freeFlowState                               *checker.FlowState
-	flowLoopCache                               map[checker.FlowLoopKey]*checker.Type
-	flowLoopStack                               []checker.FlowLoopInfo
-	sharedFlows                                 []checker.SharedFlow
-	antecedentTypes                             []*checker.Type
-	flowAnalysisDisabled                        bool
-	flowInvocationCount                         int
-	flowTypeCache                               map[*ast.Node]*checker.Type
-	lastFlowNode                                *ast.FlowNode
-	lastFlowNodeReachable                       bool
-	flowNodeReachable                           map[*ast.FlowNode]bool
-	flowNodePostSuper                           map[*ast.FlowNode]bool
-	renamedBindingElementsInTypes               []*ast.Node
-	contextualInfos                             []checker.ContextualInfo
-	inferenceContextInfos                       []checker.InferenceContextInfo
-	awaitedTypeStack                            []*checker.Type
-	reverseMappedSourceStack                    []*checker.Type
-	reverseMappedTargetStack                    []*checker.Type
-	reverseExpandingFlags                       checker.ExpandingFlags
-	freeRelater                                 *checker.Relater
-	subtypeRelation                             *checker.Relation
-	strictSubtypeRelation                       *checker.Relation
-	assignableRelation                          *checker.Relation
-	comparableRelation                          *checker.Relation
-	identityRelation                            *checker.Relation
-	enumRelation                                map[checker.EnumRelationKey]checker.RelationComparisonResult
-	getGlobalESSymbolType                       func() *checker.Type
-	getGlobalBigIntType                         func() *checker.Type
-	getGlobalImportMetaType                     func() *checker.Type
-	getGlobalImportAttributesType               func() *checker.Type
-	getGlobalImportAttributesTypeChecked        func() *checker.Type
-	getGlobalNonNullableTypeAliasOrNil          func() *ast.Symbol
-	getGlobalExtractSymbol                      func() *ast.Symbol
-	getGlobalDisposableType                     func() *checker.Type
-	getGlobalAsyncDisposableType                func() *checker.Type
-	getGlobalAwaitedSymbol                      func() *ast.Symbol
-	getGlobalAwaitedSymbolOrNil                 func() *ast.Symbol
-	getGlobalNaNSymbolOrNil                     func() *ast.Symbol
-	getGlobalRecordSymbol                       func() *ast.Symbol
-	getGlobalTemplateStringsArrayType           func() *checker.Type
-	getGlobalESSymbolConstructorSymbolOrNil     func() *ast.Symbol
-	getGlobalESSymbolConstructorTypeSymbolOrNil func() *ast.Symbol
-	getGlobalImportCallOptionsType              func() *checker.Type
-	getGlobalImportCallOptionsTypeChecked       func() *checker.Type
-	getGlobalPromiseType                        func() *checker.Type
-	getGlobalPromiseTypeChecked                 func() *checker.Type
-	getGlobalPromiseLikeType                    func() *checker.Type
-	getGlobalAbstractModuleSourceType           func() *checker.Type
-	getGlobalPromiseConstructorSymbol           func() *ast.Symbol
-	getGlobalPromiseConstructorSymbolOrNil      func() *ast.Symbol
-	getGlobalOmitSymbol                         func() *ast.Symbol
-	getGlobalNoInferSymbolOrNil                 func() *ast.Symbol
-	getGlobalIteratorType                       func() *checker.Type
-	getGlobalIterableType                       func() *checker.Type
-	getGlobalIterableTypeChecked                func() *checker.Type
-	getGlobalIterableIteratorType               func() *checker.Type
-	getGlobalIterableIteratorTypeChecked        func() *checker.Type
-	getGlobalIteratorObjectType                 func() *checker.Type
-	getGlobalGeneratorType                      func() *checker.Type
-	getGlobalAsyncIteratorType                  func() *checker.Type
-	getGlobalAsyncIterableType                  func() *checker.Type
-	getGlobalAsyncIterableTypeChecked           func() *checker.Type
-	getGlobalAsyncIterableIteratorType          func() *checker.Type
-	getGlobalAsyncIterableIteratorTypeChecked   func() *checker.Type
-	getGlobalAsyncIteratorObjectType            func() *checker.Type
-	getGlobalAsyncGeneratorType                 func() *checker.Type
-	getGlobalIteratorYieldResultType            func() *checker.Type
-	getGlobalIteratorReturnResultType           func() *checker.Type
-	getGlobalTypedPropertyDescriptorType        func() *checker.Type
-	getGlobalClassDecoratorContextType          func() *checker.Type
-	getGlobalClassMethodDecoratorContextType    func() *checker.Type
-	getGlobalClassGetterDecoratorContextType    func() *checker.Type
-	getGlobalClassSetterDecoratorContextType    func() *checker.Type
-	getGlobalClassAccessorDecoratorContxtType   func() *checker.Type
-	getGlobalClassAccessorDecoratorContextType  func() *checker.Type
-	getGlobalClassAccessorDecoratorTargetType   func() *checker.Type
-	getGlobalClassAccessorDecoratorResultType   func() *checker.Type
-	getGlobalClassFieldDecoratorContextType     func() *checker.Type
-	syncIterationTypesResolver                  *checker.IterationTypesResolver
-	asyncIterationTypesResolver                 *checker.IterationTypesResolver
-	isPrimitiveOrObjectOrEmptyType              func(*checker.Type) bool
-	containsMissingType                         func(*checker.Type) bool
-	couldContainTypeVariables                   func(*checker.Type) bool
-	isStringIndexSignatureOnlyType              func(*checker.Type) bool
-	markNodeAssignments                         func(*ast.Node) bool
-	compareTypesAssignable                      checker.TypeComparer
-	emitResolver                                *checker.EmitResolver
-	emitResolverOnce                            sync.Once
-	_jsxNamespace                               string
-	_jsxFactoryEntity                           *ast.Node
-	skipDirectInferenceNodes                    collections.Set[*ast.Node]
-	ctx                                         context.Context
-	packagesMap                                 map[string]bool
-	activeMappers                               []*checker.TypeMapper
-	activeTypeMappersCaches                     []map[checker.CacheHashKey]*checker.Type
-	ambientModulesOnce                          sync.Once
-	ambientModules                              []*ast.Symbol
-	withinUnreachableCode                       bool
-	reportedUnreachableNodes                    collections.Set[*ast.Node]
-	nonExistentProperties                       collections.Set[checker.NonExistentPropertyKey]
-	deferredDiagnosticCallbacks                 []func()
-	typeToStringNodebuilder                     *checker.NodeBuilder
-	mu                                          sync.Mutex
-	tracer                                      *checker.Tracer
+type mirrorChecker struct {
+	_ uint32                                                   // id
+	_ checker.Program                                          // program
+	_ *core.CompilerOptions                                    // compilerOptions
+	_ []*ast.SourceFile                                        // files
+	_ map[*ast.SourceFile]int                                  // fileIndexMap
+	_ func(*ast.Symbol, *ast.Symbol) int                       // compareSymbols
+	_ func([]*ast.Symbol, []*ast.Symbol) int                   // compareSymbolChains
+	_ uint32                                                   // TypeCount
+	_ uint32                                                   // SymbolCount
+	_ uint32                                                   // SignatureCount
+	_ uint32                                                   // TotalInstantiationCount
+	_ uint32                                                   // instantiationCount
+	_ []*checker.Type                                          // instantiationStack
+	_ uint32                                                   // conditionalConstraintDepth
+	_ int                                                      // inlineLevel
+	_ int                                                      // serializationLevel
+	_ *ast.Node                                                // currentNode
+	_ *checker.Type                                            // varianceTypeParameter
+	_ core.ScriptTarget                                        // languageVersion
+	_ core.ModuleKind                                          // moduleKind
+	_ core.ModuleResolutionKind                                // moduleResolutionKind
+	_ bool                                                     // isInferencePartiallyBlocked
+	_ bool                                                     // legacyDecorators
+	_ bool                                                     // emitStandardClassFields
+	_ bool                                                     // strictNullChecks
+	_ bool                                                     // strictFunctionTypes
+	_ bool                                                     // strictBindCallApply
+	_ bool                                                     // strictPropertyInitialization
+	_ bool                                                     // strictBuiltinIteratorReturn
+	_ bool                                                     // noImplicitAny
+	_ bool                                                     // noImplicitThis
+	_ bool                                                     // useUnknownInCatchVariables
+	_ bool                                                     // exactOptionalPropertyTypes
+	_ bool                                                     // canCollectSymbolAliasAccessibilityData
+	_ bool                                                     // wasCanceled
+	_ []checker.VarianceFlags                                  // arrayVariances
+	_ ast.SymbolTable                                          // globals
+	_ evaluator.Evaluator                                      // evaluate
+	_ map[string]*checker.Type                                 // stringLiteralTypes
+	_ map[jsnum.Number]*checker.Type                           // numberLiteralTypes
+	_ *checker.Type                                            // nanType
+	_ map[jsnum.PseudoBigInt]*checker.Type                     // bigintLiteralTypes
+	_ map[checker.EnumLiteralKey]*checker.Type                 // enumLiteralTypes
+	_ map[*ast.Symbol]*checker.Type                            // enumNaNLiteralTypes
+	_ map[checker.CacheHashKey]*checker.Type                   // indexedAccessTypes
+	_ map[checker.CacheHashKey]*checker.Type                   // templateLiteralTypes
+	_ map[checker.StringMappingKey]*checker.Type               // stringMappingTypes
+	_ map[*ast.Symbol]*checker.Type                            // uniqueESSymbolTypes
+	_ map[*ast.Symbol]int32                                    // thisExpandoKinds
+	_ map[*ast.Symbol]*ast.Node                                // thisExpandoLocations
+	_ map[checker.CacheHashKey][]*checker.Type                 // subtypeReductionCache
+	_ map[checker.CachedTypeKey]*checker.Type                  // cachedTypes
+	_ map[checker.CachedSignatureKey]*checker.Signature        // cachedSignatures
+	_ map[string]*ast.Symbol                                   // undefinedProperties
+	_ map[checker.NarrowedTypeKey]*checker.Type                // narrowedTypes
+	_ map[checker.AssignmentReducedKey]*checker.Type           // assignmentReducedTypes
+	_ map[checker.DiscriminatedContextualTypeKey]*checker.Type // discriminatedContextualTypes
+	_ map[checker.InstantiationExpressionKey]*checker.Type     // instantiationExpressionTypes
+	_ map[checker.SubstitutionTypeKey]*checker.Type            // substitutionTypes
+	_ map[checker.ReverseMappedTypeKey]*checker.Type           // reverseMappedCache
+	_ map[checker.ReverseMappedTypeKey]*checker.Type           // reverseHomomorphicMappedCache
+	_ map[checker.IterationTypesKey]checker.IterationTypes     // iterationTypesCache
+	_ map[*checker.Type][]*ast.Symbol                          // markerTypes
+	_ collections.Set[*ast.Symbol]                             // resolvingExplicitTypeOfSymbol
+	_ *ast.Symbol                                              // undefinedSymbol
+	_ *ast.Symbol                                              // argumentsSymbol
+	_ *ast.Symbol                                              // requireSymbol
+	_ *ast.Symbol                                              // unknownSymbol
+	_ map[string]*ast.Symbol                                   // unresolvedSymbols
+	_ map[checker.CacheHashKey]*checker.Type                   // errorTypes
+	_ map[*ast.Node]*ast.Symbol                                // moduleSymbols
+	_ *ast.Symbol                                              // globalThisSymbol
+	_ map[uint64][]*ast.Symbol                                 // symbolTableAliasCache
+	_ map[ast.NodeId]ast.SymbolTable                           // classExpressionNameTables
+	_ func(
+		location *ast.Node,
+		name string,
+		meaning ast.SymbolFlags,
+		nameNotFoundMessage *diagnostics.Message,
+		isUse bool,
+		excludeGlobals bool,
+	) *ast.Symbol // resolveName
+	_ func(
+		location *ast.Node,
+		name string,
+		meaning ast.SymbolFlags,
+		nameNotFoundMessage *diagnostics.Message,
+		isUse bool,
+		excludeGlobals bool,
+	) *ast.Symbol // resolveNameForSymbolSuggestion
+	_             map[checker.CacheHashKey]*checker.Type                           // tupleTypes
+	_             map[checker.CacheHashKey]*checker.Type                           // unionTypes
+	_             map[checker.UnionOfUnionKey]*checker.Type                        // unionOfUnionTypes
+	_             map[checker.CacheHashKey]*checker.Type                           // intersectionTypes
+	_             map[checker.PropertiesTypesKey]*checker.Type                     // propertiesTypes
+	_             ast.DiagnosticsCollection                                        // diagnostics
+	_             ast.DiagnosticsCollection                                        // suggestionDiagnostics
+	_             core.Arena[ast.Symbol]                                           // symbolArena
+	_             core.Arena[checker.Signature]                                    // signatureArena
+	_             core.Arena[checker.IndexInfo]                                    // indexInfoArena
+	_             map[*ast.Symbol]*ast.Symbol                                      // mergedSymbols
+	_             collections.Set[*ast.Symbol]                                     // mergedExportsChecked
+	_             ast.NodeFactory                                                  // factory
+	_             core.LinkStore[*ast.Node, checker.NodeLinks]                     // nodeLinks
+	_             core.LinkStore[*ast.Node, checker.SignatureLinks]                // signatureLinks
+	_             core.PagedLinkStore[checker.SymbolNodeLinks]                     // symbolNodeLinks
+	_             core.LinkStore[*ast.Node, checker.TypeNodeLinks]                 // typeNodeLinks
+	_             core.LinkStore[*ast.Node, checker.EnumMemberLinks]               // enumMemberLinks
+	_             core.LinkStore[*ast.Node, checker.AssertionLinks]                // assertionLinks
+	_             core.LinkStore[*ast.Node, checker.ArrayLiteralLinks]             // arrayLiteralLinks
+	_             core.LinkStore[*ast.Node, checker.SwitchStatementLinks]          // switchStatementLinks
+	_             core.LinkStore[*ast.Node, checker.JsxElementLinks]               // jsxElementLinks
+	_             core.LinkStore[*ast.Node, checker.ComputedNameNodeLinks]         // computedNameLinks
+	_             core.LinkStore[*ast.Symbol, checker.SymbolReferenceLinks]        // symbolReferenceLinks
+	_             arenaPagedLinkStore[checker.ValueSymbolLinks]                    // valueSymbolLinks
+	_             core.LinkStore[*ast.Symbol, checker.MappedSymbolLinks]           // mappedSymbolLinks
+	_             core.LinkStore[*ast.Symbol, checker.DeferredSymbolLinks]         // deferredSymbolLinks
+	_             core.LinkStore[*ast.Symbol, checker.AliasSymbolLinks]            // aliasSymbolLinks
+	_             core.LinkStore[*ast.Symbol, checker.ModuleSymbolLinks]           // moduleSymbolLinks
+	_             core.LinkStore[*ast.Symbol, checker.LateBoundLinks]              // lateBoundLinks
+	_             core.LinkStore[*ast.Symbol, checker.ExportTypeLinks]             // exportTypeLinks
+	_             core.LinkStore[*ast.Symbol, checker.MembersAndExportsLinks]      // membersAndExportsLinks
+	_             core.LinkStore[*ast.Symbol, checker.TypeAliasLinks]              // typeAliasLinks
+	_             core.LinkStore[*ast.Symbol, checker.DeclaredTypeLinks]           // declaredTypeLinks
+	_             core.LinkStore[*ast.Symbol, checker.SpreadLinks]                 // spreadLinks
+	_             core.LinkStore[*ast.Symbol, checker.VarianceLinks]               // varianceLinks
+	_             core.LinkStore[*ast.Symbol, checker.ReverseMappedSymbolLinks]    // ReverseMappedSymbolLinks
+	_             core.LinkStore[*ast.Symbol, checker.MarkedAssignmentSymbolLinks] // markedAssignmentSymbolLinks
+	_             core.LinkStore[*ast.Symbol, checker.ContainingSymbolLinks]       // symbolContainerLinks
+	_             core.LinkStore[*ast.SourceFile, checker.SourceFileLinks]         // sourceFileLinks
+	_             *scanner.Scanner                                                 // regExpScanner
+	_             map[*checker.Type]*ast.Node                                      // patternForType
+	_             map[*ast.Node]*checker.Type                                      // contextFreeTypes
+	_             *checker.Type                                                    // anyType
+	_             *checker.Type                                                    // autoType
+	_             *checker.Type                                                    // wildcardType
+	_             *checker.Type                                                    // blockedStringType
+	_             *checker.Type                                                    // errorType
+	_             *checker.Type                                                    // unresolvedType
+	_             *checker.Type                                                    // nonInferrableAnyType
+	_             *checker.Type                                                    // intrinsicMarkerType
+	_             *checker.Type                                                    // unknownType
+	undefinedType *checker.Type
+	_             *checker.Type // undefinedWideningType
+	_             *checker.Type // missingType
+	_             *checker.Type // undefinedOrMissingType
+	_             *checker.Type // optionalType
+	_             *checker.Type // nullType
+	_             *checker.Type // nullWideningType
+	stringType    *checker.Type
+	numberType    *checker.Type
+	_             *checker.Type // bigintType
+	_             *checker.Type // regularFalseType
+	_             *checker.Type // falseType
+	_             *checker.Type // regularTrueType
+	_             *checker.Type // trueType
+	booleanType   *checker.Type
+	_             *checker.Type                    // esSymbolType
+	_             *checker.Type                    // voidType
+	_             *checker.Type                    // neverType
+	_             *checker.Type                    // silentNeverType
+	_             *checker.Type                    // implicitNeverType
+	_             *checker.Type                    // unreachableNeverType
+	_             *checker.Type                    // nonPrimitiveType
+	_             *checker.Type                    // stringOrNumberType
+	_             *checker.Type                    // stringNumberSymbolType
+	_             *checker.Type                    // numberOrBigIntType
+	_             *checker.Type                    // templateConstraintType
+	_             *checker.Type                    // numericStringType
+	_             *checker.Type                    // uniqueLiteralType
+	_             *checker.TypeMapper              // uniqueLiteralMapper
+	_             checker.RelationComparisonResult // reliabilityFlags
+	_             *checker.TypeMapper              // reportUnreliableMapper
+	_             *checker.TypeMapper              // reportUnmeasurableMapper
+	_             *checker.TypeMapper              // restrictiveMapper
+	_             *checker.TypeMapper              // permissiveMapper
+	_             *checker.Type                    // emptyObjectType
+	_             *checker.Type                    // emptyJsxObjectType
+	_             *checker.Type                    // emptyFreshJsxObjectType
+	_             *checker.Type                    // emptyTypeLiteralType
+	_             *checker.Type                    // unknownEmptyObjectType
+	_             *checker.Type                    // unknownUnionType
+	_             *checker.Type                    // emptyGenericType
+	_             *checker.Type                    // anyFunctionType
+	_             *checker.Type                    // noConstraintType
+	_             *checker.Type                    // circularConstraintType
+	_             *checker.Type                    // resolvingDefaultType
+	_             *checker.Type                    // markerSuperType
+	_             *checker.Type                    // markerSubType
+	_             *checker.Type                    // markerOtherType
+	_             *checker.Type                    // markerSuperTypeForCheck
+	_             *checker.Type                    // markerSubTypeForCheck
+	_             *checker.TypePredicate           // noTypePredicate
+	_             *checker.Signature               // anySignature
+	_             *checker.Signature               // unknownSignature
+	_             *checker.Signature               // resolvingSignature
+	_             *checker.Signature               // silentNeverSignature
+	_             map[*ast.Node]bool               // cachedArgumentsReferenced
+	_             *checker.IndexInfo               // enumNumberIndexInfo
+	_             *checker.IndexInfo               // anyBaseTypeIndexInfo
+	_             []*ast.PatternAmbientModule      // patternAmbientModules
+	_             ast.SymbolTable                  // patternAmbientModuleAugmentations
+
+	_                ast.SymbolTable               // patternAmbientModuleAugmentationTargets
+	_                map[*ast.Symbol]*checker.Type // moduleImportAttributesTypes
+	_                *checker.Type                 // globalObjectType
+	_                *checker.Type                 // globalFunctionType
+	_                *checker.Type                 // globalCallableFunctionType
+	_                *checker.Type                 // globalNewableFunctionType
+	_                *checker.Type                 // globalArrayType
+	_                *checker.Type                 // globalReadonlyArrayType
+	_                *checker.Type                 // globalStringType
+	_                *checker.Type                 // globalNumberType
+	_                *checker.Type                 // globalBooleanType
+	globalRegExpType *checker.Type
+	_                *checker.Type                         // globalThisType
+	_                *checker.Type                         // anyArrayType
+	_                *checker.Type                         // autoArrayType
+	_                *checker.Type                         // anyReadonlyArrayType
+	_                *checker.Type                         // deferredGlobalImportMetaExpressionType
+	_                []*ast.Node                           // contextualBindingPatterns
+	_                *checker.Type                         // emptyStringType
+	_                *checker.Type                         // zeroType
+	_                *checker.Type                         // zeroBigIntType
+	_                *checker.Type                         // typeofType
+	_                []checker.TypeResolution              // typeResolutions
+	_                int                                   // resolutionStart
+	_                []checker.VarianceStackEntry          // varianceStack
+	_                uint64                                // varianceSerial
+	_                []checker.VarianceStackEntry          // varianceProvisional
+	_                []checker.VarianceRelationEntry       // varianceRelationLog
+	_                []*ast.Symbol                         // varianceRestarts
+	_                []*ast.Node                           // callResolutionStack
+	_                *int                                  // apparentArgumentCount
+	_                *ast.Node                             // lastGetCombinedNodeFlagsNode
+	_                ast.NodeFlags                         // lastGetCombinedNodeFlagsResult
+	_                *ast.Node                             // lastGetCombinedModifierFlagsNode
+	_                ast.ModifierFlags                     // lastGetCombinedModifierFlagsResult
+	_                *checker.InferenceState               // freeinferenceState
+	_                *checker.FlowState                    // freeFlowState
+	_                map[checker.FlowLoopKey]*checker.Type // flowLoopCache
+	_                []checker.FlowLoopInfo                // flowLoopStack
+	_                []checker.SharedFlow                  // sharedFlows
+	_                []*checker.Type                       // antecedentTypes
+	_                bool                                  // flowAnalysisDisabled
+	_                int                                   // flowInvocationCount
+	_                map[*ast.Node]*checker.Type           // flowTypeCache
+	_                *ast.FlowNode                         // lastFlowNode
+	_                bool                                  // lastFlowNodeReachable
+	_                map[*ast.FlowNode]bool                // flowNodeReachable
+	_                map[*ast.FlowNode]bool                // flowNodePostSuper
+	_                []*ast.Node                           // renamedBindingElementsInTypes
+	_                []checker.ContextualInfo              // contextualInfos
+	_                []checker.InferenceContextInfo        // inferenceContextInfos
+	_                []*checker.Type                       // awaitedTypeStack
+	_                []*checker.Type                       // reverseMappedSourceStack
+	_                []*checker.Type                       // reverseMappedTargetStack
+	_                checker.ExpandingFlags                // reverseExpandingFlags
+	_                *checker.Relater                      // freeRelater
+	_                *checker.Relation                     // subtypeRelation
+	_                *checker.Relation                     // strictSubtypeRelation
+	_                *checker.Relation                     // assignableRelation
+	_                *checker.Relation                     // comparableRelation
+	_                *checker.Relation                     // identityRelation
+
+	_ map[checker.EnumRelationKey]checker.RelationComparisonResult // enumRelation
+	_ func() *checker.Type                                         // getGlobalESSymbolType
+	_ func() *checker.Type                                         // getGlobalBigIntType
+	_ func() *checker.Type                                         // getGlobalImportMetaType
+	_ func() *checker.Type                                         // getGlobalImportAttributesType
+	_ func() *checker.Type                                         // getGlobalImportAttributesTypeChecked
+	_ func() *ast.Symbol                                           // getGlobalNonNullableTypeAliasOrNil
+	_ func() *ast.Symbol                                           // getGlobalExtractSymbol
+	_ func() *checker.Type                                         // getGlobalDisposableType
+	_ func() *checker.Type                                         // getGlobalAsyncDisposableType
+	_ func() *ast.Symbol                                           // getGlobalAwaitedSymbol
+	_ func() *ast.Symbol                                           // getGlobalAwaitedSymbolOrNil
+	_ func() *ast.Symbol                                           // getGlobalNaNSymbolOrNil
+	_ func() *ast.Symbol                                           // getGlobalRecordSymbol
+	_ func() *checker.Type                                         // getGlobalTemplateStringsArrayType
+	_ func() *ast.Symbol                                           // getGlobalESSymbolConstructorSymbolOrNil
+	_ func() *ast.Symbol                                           // getGlobalESSymbolConstructorTypeSymbolOrNil
+	_ func() *checker.Type                                         // getGlobalImportCallOptionsType
+	_ func() *checker.Type                                         // getGlobalImportCallOptionsTypeChecked
+	_ func() *checker.Type                                         // getGlobalPromiseType
+	_ func() *checker.Type                                         // getGlobalPromiseTypeChecked
+	_ func() *checker.Type                                         // getGlobalPromiseLikeType
+	_ func() *checker.Type                                         // getGlobalAbstractModuleSourceType
+	_ func() *ast.Symbol                                           // getGlobalPromiseConstructorSymbol
+	_ func() *ast.Symbol                                           // getGlobalPromiseConstructorSymbolOrNil
+	_ func() *ast.Symbol                                           // getGlobalOmitSymbol
+	_ func() *ast.Symbol                                           // getGlobalNoInferSymbolOrNil
+	_ func() *checker.Type                                         // getGlobalIteratorType
+	_ func() *checker.Type                                         // getGlobalIterableType
+	_ func() *checker.Type                                         // getGlobalIterableTypeChecked
+	_ func() *checker.Type                                         // getGlobalIterableIteratorType
+	_ func() *checker.Type                                         // getGlobalIterableIteratorTypeChecked
+	_ func() *checker.Type                                         // getGlobalIteratorObjectType
+	_ func() *checker.Type                                         // getGlobalGeneratorType
+	_ func() *checker.Type                                         // getGlobalAsyncIteratorType
+	_ func() *checker.Type                                         // getGlobalAsyncIterableType
+	_ func() *checker.Type                                         // getGlobalAsyncIterableTypeChecked
+	_ func() *checker.Type                                         // getGlobalAsyncIterableIteratorType
+	_ func() *checker.Type                                         // getGlobalAsyncIterableIteratorTypeChecked
+	_ func() *checker.Type                                         // getGlobalAsyncIteratorObjectType
+	_ func() *checker.Type                                         // getGlobalAsyncGeneratorType
+	_ func() *checker.Type                                         // getGlobalIteratorYieldResultType
+	_ func() *checker.Type                                         // getGlobalIteratorReturnResultType
+	_ func() *checker.Type                                         // getGlobalTypedPropertyDescriptorType
+	_ func() *checker.Type                                         // getGlobalClassDecoratorContextType
+	_ func() *checker.Type                                         // getGlobalClassMethodDecoratorContextType
+	_ func() *checker.Type                                         // getGlobalClassGetterDecoratorContextType
+	_ func() *checker.Type                                         // getGlobalClassSetterDecoratorContextType
+	_ func() *checker.Type                                         // getGlobalClassAccessorDecoratorContxtType
+	_ func() *checker.Type                                         // getGlobalClassAccessorDecoratorContextType
+	_ func() *checker.Type                                         // getGlobalClassAccessorDecoratorTargetType
+	_ func() *checker.Type                                         // getGlobalClassAccessorDecoratorResultType
+	_ func() *checker.Type                                         // getGlobalClassFieldDecoratorContextType
+	_ *checker.IterationTypesResolver                              // syncIterationTypesResolver
+	_ *checker.IterationTypesResolver                              // asyncIterationTypesResolver
+	_ func(*checker.Type) bool                                     // isPrimitiveOrObjectOrEmptyType
+	_ func(*checker.Type) bool                                     // containsMissingType
+	_ func(*checker.Type) bool                                     // couldContainTypeVariables
+	_ func(*checker.Type) bool                                     // isStringIndexSignatureOnlyType
+	_ func(*ast.Node) bool                                         // markNodeAssignments
+	_ checker.TypeComparer                                         // compareTypesAssignable
+	_ *checker.EmitResolver                                        // emitResolver
+	_ sync.Once                                                    // emitResolverOnce
+	_ string                                                       // _jsxNamespace
+	_ *ast.Node                                                    // _jsxFactoryEntity
+	_ collections.Set[*ast.Node]                                   // skipDirectInferenceNodes
+	_ context.Context                                              // ctx
+	_ map[string]bool                                              // packagesMap
+	_ []*checker.TypeMapper                                        // activeMappers
+	_ []map[checker.CacheHashKey]*checker.Type                     // activeTypeMappersCaches
+	_ sync.Once                                                    // ambientModulesOnce
+	_ []*ast.Symbol                                                // ambientModules
+	_ bool                                                         // withinUnreachableCode
+	_ collections.Set[*ast.Node]                                   // reportedUnreachableNodes
+	_ collections.Set[checker.NonExistentPropertyKey]              // nonExistentProperties
+	_ []func()                                                     // deferredDiagnosticCallbacks
+	_ *checker.NodeBuilder                                         // typeToStringNodebuilder
+	_ sync.Mutex                                                   // mu
+	_ *checker.Tracer                                              // tracer
 }
 
-// Unsafe: reads Checker.numberType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// Unsafe: reads Checker.numberType through mirrorChecker, mirrored from upstream's struct whose stand-ins
 // verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
-func Checker_numberType(v *checker.Checker) *checker.Type {
-	return ((*extra_Checker)(unsafe.Pointer(v))).numberType
+func Checker_numberType(receiver *checker.Checker) *checker.Type {
+	return ((*mirrorChecker)(unsafe.Pointer(receiver))).numberType
 }
 
-// Unsafe: reads Checker.stringType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// Unsafe: reads Checker.stringType through mirrorChecker, mirrored from upstream's struct whose stand-ins
 // verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
-func Checker_stringType(v *checker.Checker) *checker.Type {
-	return ((*extra_Checker)(unsafe.Pointer(v))).stringType
+func Checker_stringType(receiver *checker.Checker) *checker.Type {
+	return ((*mirrorChecker)(unsafe.Pointer(receiver))).stringType
 }
 
-// Unsafe: reads Checker.booleanType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// Unsafe: reads Checker.booleanType through mirrorChecker, mirrored from upstream's struct whose stand-ins
 // verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
-func Checker_booleanType(v *checker.Checker) *checker.Type {
-	return ((*extra_Checker)(unsafe.Pointer(v))).booleanType
+func Checker_booleanType(receiver *checker.Checker) *checker.Type {
+	return ((*mirrorChecker)(unsafe.Pointer(receiver))).booleanType
 }
 
-// Unsafe: reads Checker.globalRegExpType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// Unsafe: reads Checker.globalRegExpType through mirrorChecker, mirrored from upstream's struct whose stand-ins
 // verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
-func Checker_globalRegExpType(v *checker.Checker) *checker.Type {
-	return ((*extra_Checker)(unsafe.Pointer(v))).globalRegExpType
+func Checker_globalRegExpType(receiver *checker.Checker) *checker.Type {
+	return ((*mirrorChecker)(unsafe.Pointer(receiver))).globalRegExpType
 }
 
-// Unsafe: reads Checker.undefinedType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// Unsafe: reads Checker.undefinedType through mirrorChecker, mirrored from upstream's struct whose stand-ins
 // verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
-func Checker_undefinedType(v *checker.Checker) *checker.Type {
-	return ((*extra_Checker)(unsafe.Pointer(v))).undefinedType
+func Checker_undefinedType(receiver *checker.Checker) *checker.Type {
+	return ((*mirrorChecker)(unsafe.Pointer(receiver))).undefinedType
 }
 
 var CompareTypes = checker.CompareTypes
@@ -820,7 +895,8 @@ type ExportCollisionTable = checker.ExportCollisionTable
 type ExportTypeLinks = checker.ExportTypeLinks
 type ExternalEmitHelpers = checker.ExternalEmitHelpers
 
-const ExternalEmitHelpersAddDisposableResourceAndDisposeResources = checker.ExternalEmitHelpersAddDisposableResourceAndDisposeResources
+const ExternalEmitHelpersAddDisposableResourceAndDisposeResources = checker.
+	ExternalEmitHelpersAddDisposableResourceAndDisposeResources
 const ExternalEmitHelpersAsyncDelegator = checker.ExternalEmitHelpersAsyncDelegator
 const ExternalEmitHelpersAsyncDelegatorIncludes = checker.ExternalEmitHelpersAsyncDelegatorIncludes
 const ExternalEmitHelpersAsyncGenerator = checker.ExternalEmitHelpersAsyncGenerator
@@ -915,25 +991,25 @@ type InheritanceInfo = checker.InheritanceInfo
 type InstantiationExpressionKey = checker.InstantiationExpressionKey
 type InstantiationExpressionType = checker.InstantiationExpressionType
 type InterfaceType = checker.InterfaceType
-type extra_InterfaceType struct {
-	checker.TypeReference
-	allTypeParameters           []*checker.Type
-	outerTypeParameterCount     int
-	thisType                    *checker.Type
-	baseTypesResolved           bool
-	declaredMembersResolved     bool
-	resolvedBaseConstructorType *checker.Type
-	resolvedBaseTypes           []*checker.Type
-	declaredMembers             ast.SymbolTable
-	declaredCallSignatures      []*checker.Signature
-	declaredConstructSignatures []*checker.Signature
-	declaredIndexInfos          []*checker.IndexInfo
+type mirrorInterfaceType struct {
+	_        checker.TypeReference // TypeReference, embedded
+	_        []*checker.Type       // allTypeParameters
+	_        int                   // outerTypeParameterCount
+	thisType *checker.Type
+	_        bool                 // baseTypesResolved
+	_        bool                 // declaredMembersResolved
+	_        *checker.Type        // resolvedBaseConstructorType
+	_        []*checker.Type      // resolvedBaseTypes
+	_        ast.SymbolTable      // declaredMembers
+	_        []*checker.Signature // declaredCallSignatures
+	_        []*checker.Signature // declaredConstructSignatures
+	_        []*checker.IndexInfo // declaredIndexInfos
 }
 
-// Unsafe: reads InterfaceType.thisType through extra_InterfaceType, mirrored from upstream's struct with no stand-ins.
+// Unsafe: reads InterfaceType.thisType through mirrorInterfaceType, mirrored from upstream's struct with no stand-ins.
 // internal/types/program/shim_layout_test.go holds the field.
-func InterfaceType_thisType(v *checker.InterfaceType) *checker.Type {
-	return ((*extra_InterfaceType)(unsafe.Pointer(v))).thisType
+func InterfaceType_thisType(receiver *checker.InterfaceType) *checker.Type {
+	return ((*mirrorInterfaceType)(unsafe.Pointer(receiver))).thisType
 }
 
 type IntersectionFlags = checker.IntersectionFlags
@@ -1081,7 +1157,8 @@ type NodeCheckFlags = checker.NodeCheckFlags
 
 const NodeCheckFlagsAssignmentsMarked = checker.NodeCheckFlagsAssignmentsMarked
 const NodeCheckFlagsContainsClassWithPrivateIdentifiers = checker.NodeCheckFlagsContainsClassWithPrivateIdentifiers
-const NodeCheckFlagsContainsSuperPropertyInStaticInitializer = checker.NodeCheckFlagsContainsSuperPropertyInStaticInitializer
+const NodeCheckFlagsContainsSuperPropertyInStaticInitializer = checker.
+	NodeCheckFlagsContainsSuperPropertyInStaticInitializer
 const NodeCheckFlagsContextChecked = checker.NodeCheckFlagsContextChecked
 const NodeCheckFlagsEnumValuesComputed = checker.NodeCheckFlagsEnumValuesComputed
 const NodeCheckFlagsInCheckIdentifier = checker.NodeCheckFlagsInCheckIdentifier
@@ -1132,7 +1209,8 @@ const ObjectFlagsMembersResolved = checker.ObjectFlagsMembersResolved
 const ObjectFlagsNonInferrableType = checker.ObjectFlagsNonInferrableType
 const ObjectFlagsNone = checker.ObjectFlagsNone
 const ObjectFlagsObjectLiteral = checker.ObjectFlagsObjectLiteral
-const ObjectFlagsObjectLiteralPatternWithComputedProperties = checker.ObjectFlagsObjectLiteralPatternWithComputedProperties
+const ObjectFlagsObjectLiteralPatternWithComputedProperties = checker.
+	ObjectFlagsObjectLiteralPatternWithComputedProperties
 const ObjectFlagsObjectRestType = checker.ObjectFlagsObjectRestType
 const ObjectFlagsObjectTypeKindMask = checker.ObjectFlagsObjectTypeKindMask
 const ObjectFlagsPrimitiveUnion = checker.ObjectFlagsPrimitiveUnion
@@ -1204,33 +1282,33 @@ type ReverseMappedTypeKey = checker.ReverseMappedTypeKey
 type SerializedTypeEntry = checker.SerializedTypeEntry
 type SharedFlow = checker.SharedFlow
 type Signature = checker.Signature
-type extra_Signature struct {
-	id                       checker.SignatureId
-	flags                    checker.SignatureFlags
-	minArgumentCount         int32
-	resolvedMinArgumentCount int32
-	declaration              *ast.Node
-	typeParameters           []*checker.Type
-	parameters               []*ast.Symbol
-	thisParameter            *ast.Symbol
-	resolvedReturnType       *checker.Type
-	resolvedTypePredicate    *checker.TypePredicate
-	target                   *checker.Signature
-	mapper                   *checker.TypeMapper
-	isolatedSignatureType    *checker.Type
-	composite                *checker.CompositeSignature
+type mirrorSignature struct {
+	_           checker.SignatureId    // id
+	_           checker.SignatureFlags // flags
+	_           int32                  // minArgumentCount
+	_           int32                  // resolvedMinArgumentCount
+	declaration *ast.Node
+	_           []*checker.Type // typeParameters
+	parameters  []*ast.Symbol
+	_           *ast.Symbol                 // thisParameter
+	_           *checker.Type               // resolvedReturnType
+	_           *checker.TypePredicate      // resolvedTypePredicate
+	_           *checker.Signature          // target
+	_           *checker.TypeMapper         // mapper
+	_           *checker.Type               // isolatedSignatureType
+	_           *checker.CompositeSignature // composite
 }
 
-// Unsafe: reads Signature.parameters through extra_Signature, mirrored from upstream's struct with no stand-ins.
+// Unsafe: reads Signature.parameters through mirrorSignature, mirrored from upstream's struct with no stand-ins.
 // internal/types/program/shim_layout_test.go holds the field.
-func Signature_parameters(v *checker.Signature) []*ast.Symbol {
-	return ((*extra_Signature)(unsafe.Pointer(v))).parameters
+func Signature_parameters(receiver *checker.Signature) []*ast.Symbol {
+	return ((*mirrorSignature)(unsafe.Pointer(receiver))).parameters
 }
 
-// Unsafe: reads Signature.declaration through extra_Signature, mirrored from upstream's struct with no stand-ins.
+// Unsafe: reads Signature.declaration through mirrorSignature, mirrored from upstream's struct with no stand-ins.
 // internal/types/program/shim_layout_test.go holds the field.
-func Signature_declaration(v *checker.Signature) *ast.Node {
-	return ((*extra_Signature)(unsafe.Pointer(v))).declaration
+func Signature_declaration(receiver *checker.Signature) *ast.Node {
+	return ((*mirrorSignature)(unsafe.Pointer(receiver))).declaration
 }
 
 type SignatureCheckMode = checker.SignatureCheckMode
@@ -1253,7 +1331,8 @@ const SignatureFlagsHasRestParameter = checker.SignatureFlagsHasRestParameter
 const SignatureFlagsIsInnerCallChain = checker.SignatureFlagsIsInnerCallChain
 const SignatureFlagsIsNonInferrable = checker.SignatureFlagsIsNonInferrable
 const SignatureFlagsIsOuterCallChain = checker.SignatureFlagsIsOuterCallChain
-const SignatureFlagsIsSignatureCandidateForOverloadFailure = checker.SignatureFlagsIsSignatureCandidateForOverloadFailure
+const SignatureFlagsIsSignatureCandidateForOverloadFailure = checker.
+	SignatureFlagsIsSignatureCandidateForOverloadFailure
 const SignatureFlagsIsUntypedSignatureInJSFile = checker.SignatureFlagsIsUntypedSignatureInJSFile
 const SignatureFlagsNone = checker.SignatureFlagsNone
 const SignatureFlagsPropagatingFlags = checker.SignatureFlagsPropagatingFlags
@@ -1315,54 +1394,54 @@ var TryGetModuleSpecifierFromDeclaration = checker.TryGetModuleSpecifierFromDecl
 type TupleElementInfo = checker.TupleElementInfo
 type TupleNormalizer = checker.TupleNormalizer
 type TupleType = checker.TupleType
-type extra_TupleType struct {
-	checker.InterfaceType
-	elementInfos  []checker.TupleElementInfo
-	minLength     int
-	fixedLength   int
+type mirrorTupleType struct {
+	_             checker.InterfaceType      // InterfaceType, embedded
+	_             []checker.TupleElementInfo // elementInfos
+	_             int                        // minLength
+	_             int                        // fixedLength
 	combinedFlags checker.ElementFlags
-	readonly      bool
+	_             bool // readonly
 }
 
-// Unsafe: reads TupleType.combinedFlags through extra_TupleType, mirrored from upstream's struct with no stand-ins.
+// Unsafe: reads TupleType.combinedFlags through mirrorTupleType, mirrored from upstream's struct with no stand-ins.
 // internal/types/program/shim_layout_test.go holds the field.
-func TupleType_combinedFlags(v *checker.TupleType) checker.ElementFlags {
-	return ((*extra_TupleType)(unsafe.Pointer(v))).combinedFlags
+func TupleType_combinedFlags(receiver *checker.TupleType) checker.ElementFlags {
+	return ((*mirrorTupleType)(unsafe.Pointer(receiver))).combinedFlags
 }
 
 type Type = checker.Type
-type extra_Type struct {
+type mirrorType struct {
 	flags       checker.TypeFlags
 	objectFlags checker.ObjectFlags
-	id          checker.TypeId
+	_           checker.TypeId // id
 	symbol      *ast.Symbol
 	alias       *checker.TypeAlias
-	checker     *checker.Checker
-	data        checker.TypeData
+	_           *checker.Checker // checker
+	_           checker.TypeData // data
 }
 
-// Unsafe: reads Type.alias through extra_Type, mirrored from upstream's struct with no stand-ins.
+// Unsafe: reads Type.alias through mirrorType, mirrored from upstream's struct with no stand-ins.
 // internal/types/program/shim_layout_test.go holds the field.
-func Type_alias(v *checker.Type) *checker.TypeAlias {
-	return ((*extra_Type)(unsafe.Pointer(v))).alias
+func Type_alias(receiver *checker.Type) *checker.TypeAlias {
+	return ((*mirrorType)(unsafe.Pointer(receiver))).alias
 }
 
-// Unsafe: reads Type.flags through extra_Type, mirrored from upstream's struct with no stand-ins.
+// Unsafe: reads Type.flags through mirrorType, mirrored from upstream's struct with no stand-ins.
 // internal/types/program/shim_layout_test.go holds the field.
-func Type_flags(v *checker.Type) checker.TypeFlags {
-	return ((*extra_Type)(unsafe.Pointer(v))).flags
+func Type_flags(receiver *checker.Type) checker.TypeFlags {
+	return ((*mirrorType)(unsafe.Pointer(receiver))).flags
 }
 
-// Unsafe: reads Type.symbol through extra_Type, mirrored from upstream's struct with no stand-ins.
+// Unsafe: reads Type.symbol through mirrorType, mirrored from upstream's struct with no stand-ins.
 // internal/types/program/shim_layout_test.go holds the field.
-func Type_symbol(v *checker.Type) *ast.Symbol {
-	return ((*extra_Type)(unsafe.Pointer(v))).symbol
+func Type_symbol(receiver *checker.Type) *ast.Symbol {
+	return ((*mirrorType)(unsafe.Pointer(receiver))).symbol
 }
 
-// Unsafe: reads Type.objectFlags through extra_Type, mirrored from upstream's struct with no stand-ins.
+// Unsafe: reads Type.objectFlags through mirrorType, mirrored from upstream's struct with no stand-ins.
 // internal/types/program/shim_layout_test.go holds the field.
-func Type_objectFlags(v *checker.Type) checker.ObjectFlags {
-	return ((*extra_Type)(unsafe.Pointer(v))).objectFlags
+func Type_objectFlags(receiver *checker.Type) checker.ObjectFlags {
+	return ((*mirrorType)(unsafe.Pointer(receiver))).objectFlags
 }
 
 type TypeAlias = checker.TypeAlias
@@ -1636,13 +1715,15 @@ const WideningKindGeneratorYield = checker.WideningKindGeneratorYield
 const WideningKindNormal = checker.WideningKindNormal
 
 // Unsafe: binds upstream's unexported checker.isNonDeferredTypeReference, which extra-shim.json lists under
-// ExtraFunctions. The signature below is upstream's at the pin this shim was generated from.
+// ExtraFunctions. The signature below is upstream's at the pin this shim was generated from. Its parameters are
+// unnamed, since a declaration with no body reads none. Upstream names them: t.
 //
 //go:linkname IsNonDeferredTypeReference github.com/microsoft/TypeScript/tsc/internal/checker.isNonDeferredTypeReference
-func IsNonDeferredTypeReference(t *checker.Type) bool
+func IsNonDeferredTypeReference(*checker.Type) bool
 
 // Unsafe: binds upstream's unexported checker.newTypeMapper, which extra-shim.json lists under ExtraFunctions. The
-// signature below is upstream's at the pin this shim was generated from.
+// signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them: sources, targets.
 //
 //go:linkname NewTypeMapper github.com/microsoft/TypeScript/tsc/internal/checker.newTypeMapper
-func NewTypeMapper(sources []*checker.Type, targets []*checker.Type) *checker.TypeMapper
+func NewTypeMapper([]*checker.Type, []*checker.Type) *checker.TypeMapper
