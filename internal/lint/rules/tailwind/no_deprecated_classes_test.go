@@ -210,6 +210,62 @@ func TestNoDeprecatedClassesStaysSilent(test *testing.T) {
 	}
 }
 
+// TestNoDeprecatedClassesReportsAtTheClass pins where a plain literal's finding sits, as upstream 4.11.0
+// places it (classFindingCase says how it was measured). Before this the finding covered the literal, so
+// an editor underlined `px-2` beside the class it meant and two findings in one literal sat on the same
+// columns.
+func TestNoDeprecatedClassesReportsAtTheClass(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "each renamed class at its own range",
+			source:  `const element = <div className="px-2 flex-shrink-0 rounded" />;`,
+			covered: []string{"flex-shrink-0", "rounded"},
+		},
+		{
+			name:    "a removed class",
+			source:  `const element = <div className="bg-opacity-50 px-2" />;`,
+			covered: []string{"bg-opacity-50"},
+		},
+		{
+			// Upstream reports every occurrence, and so does this, each at its own.
+			name:    "a repeat",
+			source:  `const element = <div className="rounded rounded" />;`,
+			covered: []string{"rounded", "rounded"},
+		},
+		{
+			name:    "a single-quoted callee argument",
+			source:  `const merged = cn('px-2 flex-shrink-0');`,
+			covered: []string{"flex-shrink-0"},
+		},
+		{
+			// Upstream reports at 2:5, on the class on the second line.
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`px-2\n    flex-shrink-0 notaclass`} />;",
+			covered: []string{"flex-shrink-0"},
+		},
+		{
+			// The fallback: upstream reports `flex-shrink-0` here, at its raw columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"flex-shrink-0 \u0020px-2"} />;`,
+			covered: []string{`flex-shrink-0 \u0020px-2`},
+		},
+		{
+			// A line continuation is an escape too, decoding to nothing.
+			name:    "a literal with a line continuation",
+			source:  "const element = <div className={\"px-2 \\\nflex-shrink-0\"} />;",
+			covered: []string{"px-2 \\\nflex-shrink-0"},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, NoDeprecatedClasses, "Component.tsx", testCase.source)
+			expectFindingsCover(test, result, testCase.covered)
+		})
+	}
+}
+
 // TestNoDeprecatedClassesFixMatchesUpstream checks the rewrite, which is the half that lands
 // unattended.
 //
