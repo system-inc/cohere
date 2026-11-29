@@ -1,7 +1,7 @@
 // Package re_export tells a name a package declares only to hand on another package's object under that object's own
-// name: `type JsDeclarationKind = ast.JsDeclarationKind`, `const MaximumSize = upstream.MaximumSize`, `var Default =
-// upstream.Default`. A re-export spelled any other way re-exports nothing, so its name was chosen where the object is
-// declared, never here.
+// name: `type JsDeclarationKind = ast.JsDeclarationKind`, `type Arena[T any] = core.Arena[T]`, `const MaximumSize =
+// upstream.MaximumSize`, `var Default = upstream.Default`, `var Parse = upstream.Parse`. A re-export spelled any other
+// way re-exports nothing, so its name was chosen where the object is declared, never here.
 //
 // The naming rules leave such a name unreported where it is re-exported and judge it at the object's own
 // declaration, in that package's run, so the finding moves there and is reported once. When that package is
@@ -21,12 +21,14 @@ import (
 
 // Declares is whether identifier declares a package-level re-export: a type alias, a constant or a variable whose
 // whole right side is a qualified identifier, `pkg.Name`, naming an object of another package spelled exactly as the
-// declared name, a type for an alias, a constant for a constant and a variable for a variable.
+// declared name, a type for an alias, a constant for a constant, and a variable or a function for a variable, since
+// `var Parse = upstream.Parse` hands the function on as a value. A generic alias re-exports when it hands its own type
+// parameters straight through, `type Arena[T any] = core.Arena[T]` (passedThrough).
 //
-// The right side is read as written, so parentheses, a conversion, a call, an index or a longer selector chain make no
-// re-export: each computes a value of its own, which the package names. A constant or variable with a type written
-// beside it converts the value to that type, a conversion by another spelling, so it is no re-export either. A name
-// declared inside a function is local to it and re-exports nothing.
+// The right side is read as written, so parentheses, a conversion, a call, any other index or a longer selector chain
+// make no re-export: each computes a value or a type of its own, which the package names. A constant or variable with
+// a type written beside it converts the value to that type, a conversion by another spelling, so it is no re-export
+// either. A name declared inside a function is local to it and re-exports nothing.
 func Declares(context *rule.Context, identifier *ast.Ident) bool {
 	declared := context.TypesInfo.Defs[identifier]
 	// Only a package-level name re-exports, and the scope says so before any syntax is read, so a local, a field, a
@@ -56,10 +58,11 @@ func Declares(context *rule.Context, identifier *ast.Ident) bool {
 	return selected.Name() == identifier.Name && wanted(selected)
 }
 
-// rightSideOf is the right side of the package-level declaration identifier names, the alias's type or the value at
-// the name's own index, and what the object it selects must be, or nil when identifier declares no alias, constant
-// or variable of the shape a re-export takes: a type definition, a generic alias, a value spec with a type or with
-// fewer values than names, a const repeating the group's last values among them.
+// rightSideOf is the right side of the package-level declaration identifier names, the alias's type, the generic type
+// a generic alias passes its parameters through to, or the value at the name's own index, and what the object it
+// selects must be, or nil when identifier declares no alias, constant or variable of the shape a re-export takes: a
+// type definition, a generic alias whose instance is not its own parameters passed through, a value spec with a type
+// or with fewer values than names, a const repeating the group's last values among them.
 func rightSideOf(context *rule.Context, identifier *ast.Ident) (ast.Expr, func(types.Object) bool) {
 	declaration := packageDeclarationAt(context, identifier.Pos())
 	if declaration == nil {
@@ -71,8 +74,11 @@ func rightSideOf(context *rule.Context, identifier *ast.Ident) (ast.Expr, func(t
 			if typed.Name != identifier {
 				continue
 			}
-			if !typed.Assign.IsValid() || typed.TypeParams != nil {
+			if !typed.Assign.IsValid() {
 				return nil, nil
+			}
+			if typed.TypeParams != nil {
+				return passedThrough(context, typed), isTypeName
 			}
 			return typed.Type, isTypeName
 		case *ast.ValueSpec:
@@ -86,11 +92,43 @@ func rightSideOf(context *rule.Context, identifier *ast.Ident) (ast.Expr, func(t
 				if declaration.Tok == token.CONST {
 					return typed.Values[index], isConstant
 				}
-				return typed.Values[index], isVariable
+				return typed.Values[index], isVariableOrFunction
 			}
 		}
 	}
 	return nil, nil
+}
+
+// passedThrough is the generic type a generic alias names an instance of, when the instance's type arguments are
+// exactly the alias's own type parameters, each a bare name resolving to that parameter, in the order declared and as
+// many: `type Pair[K comparable, V any] = core.Pair[K, V]`. Any other instance, `core.Pair[int, V]`, `core.Pair[V, K]`,
+// or one with an argument too few or too many, is a type the alias makes of its own, and is nil here.
+func passedThrough(context *rule.Context, alias *ast.TypeSpec) ast.Expr {
+	var generic ast.Expr
+	var arguments []ast.Expr
+	switch instance := alias.Type.(type) {
+	case *ast.IndexExpr:
+		generic, arguments = instance.X, []ast.Expr{instance.Index}
+	case *ast.IndexListExpr:
+		generic, arguments = instance.X, instance.Indices
+	default:
+		return nil
+	}
+	var parameters []*ast.Ident
+	for _, field := range alias.TypeParams.List {
+		parameters = append(parameters, field.Names...)
+	}
+	if len(arguments) != len(parameters) {
+		return nil
+	}
+	for index, parameter := range parameters {
+		argument, isIdentifier := arguments[index].(*ast.Ident)
+		if !isIdentifier || context.TypesInfo.Uses[argument] == nil ||
+			context.TypesInfo.Uses[argument] != context.TypesInfo.Defs[parameter] {
+			return nil
+		}
+	}
+	return generic
 }
 
 // packageDeclarationAt is the general declaration among the package's files' own declarations that holds position,
@@ -124,7 +162,10 @@ func isConstant(object types.Object) bool {
 	return isConstant
 }
 
-func isVariable(object types.Object) bool {
-	_, isVariable := object.(*types.Var)
-	return isVariable
+func isVariableOrFunction(object types.Object) bool {
+	switch object.(type) {
+	case *types.Var, *types.Func:
+		return true
+	}
+	return false
 }

@@ -24,3 +24,30 @@ var CfgPath = "path" // want `Identifier "CfgPath" abbreviates "Cfg"\. Use "Conf
 
 // Identity hands back what it is given, a call that computes a value of its own.
 func Identity(value string) string { return value }
+
+// A function, which reexports hands on as a variable, and one spelled in full words, which it hands on under another
+// spelling.
+func ParseCfg() {} // want `Identifier "ParseCfg" abbreviates "Cfg"`
+
+func LoadConfiguration() {}
+
+// Generic types, which reexports hands on through an alias passing its parameters straight through, and through
+// aliases that swap, fix or drop an argument.
+type BoxSrc[Item any] struct{ item Item } // want `Identifier "BoxSrc" abbreviates "Src"`
+
+type PairBuf[Key comparable, Value comparable] struct { // want `Identifier "PairBuf" abbreviates "Buf"`
+	key   Key
+	value Value
+}
+
+type SwappedBuf[Key comparable, Value comparable] struct { // want `Identifier "SwappedBuf" abbreviates "Buf"`
+	key   Key
+	value Value
+}
+
+type FixedSrc[Item any] struct{ item Item } // want `Identifier "FixedSrc" abbreviates "Src"`
+
+type PartialBuf[Key comparable, Value comparable] struct { // want `Identifier "PartialBuf" abbreviates "Buf"`
+	key   Key
+	value Value
+}

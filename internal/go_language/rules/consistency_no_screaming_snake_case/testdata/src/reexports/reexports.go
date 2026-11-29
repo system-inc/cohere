@@ -46,3 +46,20 @@ func local() int {
 	const MAX_RETRIES = reexported.MAX_RETRIES // want "`MAX_RETRIES` is in screaming snake case; spell it `maxRetries`"
 	return MAX_RETRIES
 }
+
+// A variable hands on a function as a value, re-exporting it under its own name, and under another spelling is ours.
+var Parse_line = reexported.Parse_line
+
+var Load_line = reexported.LoadLine // want "`Load_line` has an underscore in it; spell it `LoadLine`"
+
+// A generic alias that passes its own parameters straight through re-exports the generic type.
+type Box_list[Item any] = reexported.Box_list[Item]
+
+type Pair_map[Key comparable, Value comparable] = reexported.Pair_map[Key, Value]
+
+// Swapped, fixed or partly fixed arguments make a type of the alias's own.
+type Swapped_map[Key comparable, Value comparable] = reexported.Swapped_map[Value, Key] // want "`Swapped_map` has an underscore in it"
+
+type Fixed_list[Item any] = reexported.Fixed_list[int] // want "`Fixed_list` has an underscore in it; spell it `FixedList`"
+
+type Partial_map[Key comparable] = reexported.Partial_map[Key, int] // want "`Partial_map` has an underscore in it"

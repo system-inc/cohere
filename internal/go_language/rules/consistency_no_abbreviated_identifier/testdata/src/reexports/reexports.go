@@ -43,3 +43,20 @@ func local() int {
 	const MaxLen = reexported.MaxLen // want `Identifier "MaxLen" abbreviates "Len"`
 	return MaxLen
 }
+
+// A variable hands on a function as a value, re-exporting it under its own name, and under another spelling is ours.
+var ParseCfg = reexported.ParseCfg
+
+var LoadCfg = reexported.LoadConfiguration // want `Identifier "LoadCfg" abbreviates "Cfg"`
+
+// A generic alias that passes its own parameters straight through re-exports the generic type.
+type BoxSrc[Item any] = reexported.BoxSrc[Item]
+
+type PairBuf[Key comparable, Value comparable] = reexported.PairBuf[Key, Value]
+
+// Swapped, fixed or partly fixed arguments make a type of the alias's own.
+type SwappedBuf[Key comparable, Value comparable] = reexported.SwappedBuf[Value, Key] // want `Identifier "SwappedBuf" abbreviates "Buf"`
+
+type FixedSrc[Item any] = reexported.FixedSrc[int] // want `Identifier "FixedSrc" abbreviates "Src"`
+
+type PartialBuf[Key comparable] = reexported.PartialBuf[Key, int] // want `Identifier "PartialBuf" abbreviates "Buf"`
