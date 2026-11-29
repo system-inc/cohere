@@ -46,8 +46,10 @@ import (
 // 14 has none of (#k7k3wwc). At 16, an entry holds its analyses as a list in order of slot (storedSlotAnalysis), each
 // one's facts in order too, where an entry of 15 held a map by slot, which gob wrote in another order every time
 // (#g9kaytv). At 17 the stamp is spelled go-language where 16 and every earlier one said go-engine (#9gjmwgs): the
-// entry's shape is 16's, and the new number with the new name makes every entry written before it a clean miss.
-const CacheFormatVersion = "go-language-cache-17"
+// entry's shape is 16's, and the new number with the new name makes every entry written before it a clean miss. At 18,
+// each file holds the words its generated header says wrote it (storedFile.Generator), which an entry of 17 has none
+// of, so a restored file of our own generator's would read as a third party's (#fbvjw2m).
+const CacheFormatVersion = "go-language-cache-18"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
 // data cannot carry, so it gets no entry, and is counted.
@@ -153,11 +155,13 @@ type storedRead struct {
 }
 
 // storedFile is one file of a package Analyze was given: its name as the syntax names it, the nodes of one
-// ast.Inspect over it, and whether it is generated or a copy of upstream source.
+// ast.Inspect over it, whether it is generated or a copy of upstream source, and, of a generated file, what its header
+// says wrote it (generatorWords), which the run judges ours or another party's (ownGenerators).
 type storedFile struct {
 	Name      string
 	Nodes     int
 	Generated bool
+	Generator string
 	Copied    bool
 }
 
@@ -562,6 +566,7 @@ func storedFiles(saved *packages.Package) []storedFile {
 			Name:      saved.Fset.PositionFor(file.FileStart, false).Filename,
 			Nodes:     nodes,
 			Generated: ast.IsGenerated(file),
+			Generator: generatorWords(file),
 			Copied:    copied.IsCopied(file),
 		})
 	}
