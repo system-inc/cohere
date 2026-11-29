@@ -64,10 +64,12 @@ type EnforceCanonicalClassesOptions struct {
 // enumerates every other root, reprints under each, intersects, then enumerates subsets. Porting
 // that search was rejected twice, at eight to ten thousand lines that change every Tailwind minor.
 //
-// Porting its answers is a different proposition. 327 functional roots produce 53,301 pairs, of
-// which 44 collapse, and each family is a fact about roots rather than a computation per class:
-// `px + py => p` holds for every value the two roots share. So this rule reads a generated table and
-// needs no JavaScript runtime at lint time.
+// Porting its answers is a different proposition. The framework's 315 functional roots pair 49,455
+// ways, of which 243 collapse, and each family is a fact about roots rather than a computation per
+// class: `px + py => p` holds for every value the two roots share. So this rule reads a generated table
+// and needs no JavaScript runtime at lint time. 199 of the families are absorptions, `px + pl => px`,
+// and whether one is a finding is the theme's: only where the survivor is spelled apart from both
+// inputs, which the rule asks of the run's signatures.
 //
 // # What it can and cannot see
 //
@@ -496,7 +498,16 @@ func mergeOnce(
 				}
 			}
 
-			output := left.Prefix + canonicalizer.CollapseSpelling(inputs, swapped)
+			// A collapse spelled as one of its own inputs is no finding. Upstream reports a collapse only when
+			// Tailwind's result holds a class the list does not, so `px-4 pl-4`, which Tailwind absorbs into
+			// `px-4`, is silent, while on the planted theme `rounded-b-md rounded-bl-md` is spelled
+			// `rounded-b-chip` and reported (#w6pn9wv).
+			spelled := canonicalizer.CollapseSpelling(inputs, swapped)
+			if spelled == inputs[0] || spelled == inputs[1] {
+				continue
+			}
+
+			output := left.Prefix + spelled
 			if left.Important {
 				output += "!"
 			}
@@ -515,20 +526,31 @@ func bareClass(parts candidateParts, root string) string {
 	return rebuildClass(parts, root)
 }
 
+// collapseFamilyPair is two roots in the order a class list met them.
+type collapseFamilyPair struct {
+	left  string
+	right string
+}
+
+// collapseFamilyIndex is the generated table keyed by its two roots, in both orders, built once. Every
+// pair of classes sharing variants and importance asks it, and since the table holds absorptions it is
+// 243 families rather than 45, so a scan per pair would grow with it.
+var collapseFamilyIndex = func() map[collapseFamilyPair]tailwindcollapse.CollapseFamily {
+	index := make(map[collapseFamilyPair]tailwindcollapse.CollapseFamily, 2*len(tailwindcollapse.CollapseFamilies))
+	for _, family := range tailwindcollapse.CollapseFamilies {
+		index[collapseFamilyPair{left: family.First, right: family.Second}] = family
+		index[collapseFamilyPair{left: family.Second, right: family.First}] = family
+	}
+	return index
+}()
+
 // collapseOutputFor looks up two roots in the generated table, in either order.
 func collapseOutputFor(left string, right string, collapse canonicalCollapseOptions) (string, bool) {
-	for _, family := range tailwindcollapse.CollapseFamilies {
-		if family.RequiresLogicalToPhysical && !collapse.logical {
-			continue
-		}
-		if family.First == left && family.Second == right {
-			return family.Output, true
-		}
-		if family.First == right && family.Second == left {
-			return family.Output, true
-		}
+	family, found := collapseFamilyIndex[collapseFamilyPair{left: left, right: right}]
+	if !found || (family.RequiresLogicalToPhysical && !collapse.logical) {
+		return "", false
 	}
-	return "", false
+	return family.Output, true
 }
 
 // rebuildClass reassembles a class around a new root, keeping everything the merge required to
