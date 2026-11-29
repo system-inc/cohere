@@ -94,141 +94,279 @@ const CheckModeTypeOnly = checker.CheckModeTypeOnly
 
 type Checker = checker.Checker
 
+// Unsafe: binds upstream's unexported method Checker.getImmediateAliasedSymbol, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getImmediateAliasedSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getImmediateAliasedSymbol
 func Checker_getImmediateAliasedSymbol(recv *checker.Checker, symbol *ast.Symbol) *ast.Symbol
 
+// Unsafe: binds upstream's unexported method Checker.isUnwrappedReturnTypeUndefinedVoidOrAny, which extra-shim.json
+// lists under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_isUnwrappedReturnTypeUndefinedVoidOrAny github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isUnwrappedReturnTypeUndefinedVoidOrAny
 func Checker_isUnwrappedReturnTypeUndefinedVoidOrAny(recv *checker.Checker, fn *ast.Node, returnType *checker.Type) bool
 
+// Unsafe: binds upstream's unexported method Checker.getResolvedSignature, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getResolvedSignature github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getResolvedSignature
 func Checker_getResolvedSignature(recv *checker.Checker, node *ast.Node, candidatesOutArray *[]*checker.Signature, checkMode checker.CheckMode) *checker.Signature
 
+// Unsafe: binds upstream's unexported method Checker.isReadonlySymbol, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_isReadonlySymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isReadonlySymbol
 func Checker_isReadonlySymbol(recv *checker.Checker, symbol *ast.Symbol) bool
 
+// Unsafe: binds upstream's unexported method Checker.resolveAlias, which extra-shim.json lists under ExtraMethods. The
+// signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_resolveAlias github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).resolveAlias
 func Checker_resolveAlias(recv *checker.Checker, symbol *ast.Symbol) *ast.Symbol
 
+// Unsafe: binds upstream's unexported method Checker.getWriteTypeOfSymbol, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getWriteTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getWriteTypeOfSymbol
 func Checker_getWriteTypeOfSymbol(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getTypeOfSymbol, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeOfSymbol
 func Checker_getTypeOfSymbol(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getNonMissingTypeOfSymbol, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getNonMissingTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getNonMissingTypeOfSymbol
 func Checker_getNonMissingTypeOfSymbol(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getRestType, which extra-shim.json lists under ExtraMethods. The
+// signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getRestType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getRestType
 func Checker_getRestType(recv *checker.Checker, source *checker.Type, properties []*ast.Node, symbol *ast.Symbol) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getWidenedType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getWidenedType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getWidenedType
 func Checker_getWidenedType(recv *checker.Checker, t *checker.Type) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getTypeOfAccessors, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getTypeOfAccessors github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeOfAccessors
 func Checker_getTypeOfAccessors(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getPropertiesOfType, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getPropertiesOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getPropertiesOfType
 func Checker_getPropertiesOfType(recv *checker.Checker, t *checker.Type) []*ast.Symbol
 
+// Unsafe: binds upstream's unexported method Checker.getPropertyOfType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getPropertyOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getPropertyOfType
 func Checker_getPropertyOfType(recv *checker.Checker, t *checker.Type, name string) *ast.Symbol
 
+// Unsafe: binds upstream's unexported method Checker.getSignaturesOfType, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getSignaturesOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getSignaturesOfType
 func Checker_getSignaturesOfType(recv *checker.Checker, t *checker.Type, kind checker.SignatureKind) []*checker.Signature
 
+// Unsafe: binds upstream's unexported method Checker.getIndexTypeOfType, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getIndexTypeOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getIndexTypeOfType
 func Checker_getIndexTypeOfType(recv *checker.Checker, t *checker.Type, keyType *checker.Type) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getApplicableIndexInfo, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getApplicableIndexInfo github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getApplicableIndexInfo
 func Checker_getApplicableIndexInfo(recv *checker.Checker, t *checker.Type, keyType *checker.Type) *checker.IndexInfo
 
+// Unsafe: binds upstream's unexported method Checker.getBaseTypes, which extra-shim.json lists under ExtraMethods. The
+// signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getBaseTypes github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getBaseTypes
 func Checker_getBaseTypes(recv *checker.Checker, t *checker.Type) []*checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getCanonicalSignature, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getCanonicalSignature github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getCanonicalSignature
 func Checker_getCanonicalSignature(recv *checker.Checker, signature *checker.Signature) *checker.Signature
 
+// Unsafe: binds upstream's unexported method Checker.instantiateSignatureInContextOf, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_instantiateSignatureInContextOf github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).instantiateSignatureInContextOf
 func Checker_instantiateSignatureInContextOf(recv *checker.Checker, signature *checker.Signature, contextualSignature *checker.Signature, inferenceContext *checker.InferenceContext, compareTypes checker.TypeComparer) *checker.Signature
 
+// Unsafe: binds upstream's unexported method Checker.getSignatureFromDeclaration, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getSignatureFromDeclaration github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getSignatureFromDeclaration
 func Checker_getSignatureFromDeclaration(recv *checker.Checker, declaration *ast.Node) *checker.Signature
 
+// Unsafe: binds upstream's unexported method Checker.getReturnTypeOfSignature, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getReturnTypeOfSignature github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getReturnTypeOfSignature
 func Checker_getReturnTypeOfSignature(recv *checker.Checker, sig *checker.Signature) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getReturnTypeFromAnnotation, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getReturnTypeFromAnnotation github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getReturnTypeFromAnnotation
 func Checker_getReturnTypeFromAnnotation(recv *checker.Checker, declaration *ast.Node) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.functionHasImplicitReturn, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_functionHasImplicitReturn github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).functionHasImplicitReturn
 func Checker_functionHasImplicitReturn(recv *checker.Checker, fn *ast.Node) bool
 
+// Unsafe: binds upstream's unexported method Checker.unwrapReturnType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_unwrapReturnType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).unwrapReturnType
 func Checker_unwrapReturnType(recv *checker.Checker, returnType *checker.Type, functionFlags ast.FunctionFlags) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getApparentType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getApparentType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getApparentType
 func Checker_getApparentType(recv *checker.Checker, t *checker.Type) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getTypeArguments, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getTypeArguments github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeArguments
 func Checker_getTypeArguments(recv *checker.Checker, t *checker.Type) []*checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.instantiateType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_instantiateType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).instantiateType
 func Checker_instantiateType(recv *checker.Checker, t *checker.Type, m *checker.TypeMapper) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getTypeFromTypeNode, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getTypeFromTypeNode github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeFromTypeNode
 func Checker_getTypeFromTypeNode(recv *checker.Checker, node *ast.Node) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.isArrayType, which extra-shim.json lists under ExtraMethods. The
+// signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_isArrayType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isArrayType
 func Checker_isArrayType(recv *checker.Checker, t *checker.Type) bool
 
+// Unsafe: binds upstream's unexported method Checker.isArrayOrTupleType, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_isArrayOrTupleType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isArrayOrTupleType
 func Checker_isArrayOrTupleType(recv *checker.Checker, t *checker.Type) bool
 
+// Unsafe: binds upstream's unexported method Checker.getDeclaredTypeOfSymbol, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getDeclaredTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getDeclaredTypeOfSymbol
 func Checker_getDeclaredTypeOfSymbol(recv *checker.Checker, symbol *ast.Symbol) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getBaseTypeOfLiteralType, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getBaseTypeOfLiteralType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getBaseTypeOfLiteralType
 func Checker_getBaseTypeOfLiteralType(recv *checker.Checker, t *checker.Type) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getBaseConstraintOfType, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getBaseConstraintOfType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getBaseConstraintOfType
 func Checker_getBaseConstraintOfType(recv *checker.Checker, t *checker.Type) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.maybeTypeOfKind, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_maybeTypeOfKind github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).maybeTypeOfKind
 func Checker_maybeTypeOfKind(recv *checker.Checker, t *checker.Type, kind checker.TypeFlags) bool
 
+// Unsafe: binds upstream's unexported method Checker.getContextualType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getContextualType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getContextualType
 func Checker_getContextualType(recv *checker.Checker, node *ast.Node, contextFlags checker.ContextFlags) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getContextualTypeForArgumentAtIndex, which extra-shim.json lists
+// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getContextualTypeForArgumentAtIndex github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getContextualTypeForArgumentAtIndex
 func Checker_getContextualTypeForArgumentAtIndex(recv *checker.Checker, callTarget *ast.Node, argIndex int) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getAwaitedType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getAwaitedType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getAwaitedType
 func Checker_getAwaitedType(recv *checker.Checker, t *checker.Type) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getAccessedPropertyName, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getAccessedPropertyName github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getAccessedPropertyName
 func Checker_getAccessedPropertyName(recv *checker.Checker, access *ast.Node) (string, bool)
 
+// Unsafe: binds upstream's unexported method Checker.getPropertyNameForKnownSymbolName, which extra-shim.json lists
+// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getPropertyNameForKnownSymbolName github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getPropertyNameForKnownSymbolName
 func Checker_getPropertyNameForKnownSymbolName(recv *checker.Checker, symbolName string) string
 
+// Unsafe: binds upstream's unexported method Checker.getAssignedType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getAssignedType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getAssignedType
 func Checker_getAssignedType(recv *checker.Checker, node *ast.Node) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getTypeOfDestructuredSpreadExpression, which extra-shim.json lists
+// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getTypeOfDestructuredSpreadExpression github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeOfDestructuredSpreadExpression
 func Checker_getTypeOfDestructuredSpreadExpression(recv *checker.Checker, t *checker.Type) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getTypeWithDefault, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_getTypeWithDefault github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getTypeWithDefault
 func Checker_getTypeWithDefault(recv *checker.Checker, t *checker.Type, defaultExpression *ast.Node) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.isTypeIdenticalTo, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_isTypeIdenticalTo github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isTypeIdenticalTo
 func Checker_isTypeIdenticalTo(recv *checker.Checker, source *checker.Type, target *checker.Type) bool
 
+// Unsafe: binds upstream's unexported method Checker.isTypeAssignableTo, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_isTypeAssignableTo github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isTypeAssignableTo
 func Checker_isTypeAssignableTo(recv *checker.Checker, source *checker.Type, target *checker.Type) bool
 
+// Unsafe: binds upstream's unexported method Checker.isTypeStrictSubtypeOf, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_isTypeStrictSubtypeOf github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isTypeStrictSubtypeOf
 func Checker_isTypeStrictSubtypeOf(recv *checker.Checker, source *checker.Type, target *checker.Type) bool
 
+// Unsafe: binds upstream's unexported method Checker.sliceTupleType, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Checker_sliceTupleType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).sliceTupleType
 func Checker_sliceTupleType(recv *checker.Checker, t *checker.Type, index int, endSkipCount int) *checker.Type
 
@@ -563,18 +701,32 @@ type extra_Checker struct {
 	tracer                                      *checker.Tracer
 }
 
+// Unsafe: reads Checker.numberType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
 func Checker_numberType(v *checker.Checker) *checker.Type {
 	return ((*extra_Checker)(unsafe.Pointer(v))).numberType
 }
+
+// Unsafe: reads Checker.stringType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
 func Checker_stringType(v *checker.Checker) *checker.Type {
 	return ((*extra_Checker)(unsafe.Pointer(v))).stringType
 }
+
+// Unsafe: reads Checker.booleanType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
 func Checker_booleanType(v *checker.Checker) *checker.Type {
 	return ((*extra_Checker)(unsafe.Pointer(v))).booleanType
 }
+
+// Unsafe: reads Checker.globalRegExpType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
 func Checker_globalRegExpType(v *checker.Checker) *checker.Type {
 	return ((*extra_Checker)(unsafe.Pointer(v))).globalRegExpType
 }
+
+// Unsafe: reads Checker.undefinedType through extra_Checker, mirrored from upstream's struct whose stand-ins
+// verifyTypeSubstitutions checked for size and alignment. internal/types/program/shim_layout_test.go holds the field.
 func Checker_undefinedType(v *checker.Checker) *checker.Type {
 	return ((*extra_Checker)(unsafe.Pointer(v))).undefinedType
 }
@@ -778,6 +930,8 @@ type extra_InterfaceType struct {
 	declaredIndexInfos          []*checker.IndexInfo
 }
 
+// Unsafe: reads InterfaceType.thisType through extra_InterfaceType, mirrored from upstream's struct with no stand-ins.
+// internal/types/program/shim_layout_test.go holds the field.
 func InterfaceType_thisType(v *checker.InterfaceType) *checker.Type {
 	return ((*extra_InterfaceType)(unsafe.Pointer(v))).thisType
 }
@@ -1067,9 +1221,14 @@ type extra_Signature struct {
 	composite                *checker.CompositeSignature
 }
 
+// Unsafe: reads Signature.parameters through extra_Signature, mirrored from upstream's struct with no stand-ins.
+// internal/types/program/shim_layout_test.go holds the field.
 func Signature_parameters(v *checker.Signature) []*ast.Symbol {
 	return ((*extra_Signature)(unsafe.Pointer(v))).parameters
 }
+
+// Unsafe: reads Signature.declaration through extra_Signature, mirrored from upstream's struct with no stand-ins.
+// internal/types/program/shim_layout_test.go holds the field.
 func Signature_declaration(v *checker.Signature) *ast.Node {
 	return ((*extra_Signature)(unsafe.Pointer(v))).declaration
 }
@@ -1165,6 +1324,8 @@ type extra_TupleType struct {
 	readonly      bool
 }
 
+// Unsafe: reads TupleType.combinedFlags through extra_TupleType, mirrored from upstream's struct with no stand-ins.
+// internal/types/program/shim_layout_test.go holds the field.
 func TupleType_combinedFlags(v *checker.TupleType) checker.ElementFlags {
 	return ((*extra_TupleType)(unsafe.Pointer(v))).combinedFlags
 }
@@ -1180,15 +1341,26 @@ type extra_Type struct {
 	data        checker.TypeData
 }
 
+// Unsafe: reads Type.alias through extra_Type, mirrored from upstream's struct with no stand-ins.
+// internal/types/program/shim_layout_test.go holds the field.
 func Type_alias(v *checker.Type) *checker.TypeAlias {
 	return ((*extra_Type)(unsafe.Pointer(v))).alias
 }
+
+// Unsafe: reads Type.flags through extra_Type, mirrored from upstream's struct with no stand-ins.
+// internal/types/program/shim_layout_test.go holds the field.
 func Type_flags(v *checker.Type) checker.TypeFlags {
 	return ((*extra_Type)(unsafe.Pointer(v))).flags
 }
+
+// Unsafe: reads Type.symbol through extra_Type, mirrored from upstream's struct with no stand-ins.
+// internal/types/program/shim_layout_test.go holds the field.
 func Type_symbol(v *checker.Type) *ast.Symbol {
 	return ((*extra_Type)(unsafe.Pointer(v))).symbol
 }
+
+// Unsafe: reads Type.objectFlags through extra_Type, mirrored from upstream's struct with no stand-ins.
+// internal/types/program/shim_layout_test.go holds the field.
 func Type_objectFlags(v *checker.Type) checker.ObjectFlags {
 	return ((*extra_Type)(unsafe.Pointer(v))).objectFlags
 }
@@ -1463,8 +1635,14 @@ const WideningKindGeneratorNext = checker.WideningKindGeneratorNext
 const WideningKindGeneratorYield = checker.WideningKindGeneratorYield
 const WideningKindNormal = checker.WideningKindNormal
 
+// Unsafe: binds upstream's unexported checker.isNonDeferredTypeReference, which extra-shim.json lists under
+// ExtraFunctions. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname IsNonDeferredTypeReference github.com/microsoft/TypeScript/tsc/internal/checker.isNonDeferredTypeReference
 func IsNonDeferredTypeReference(t *checker.Type) bool
 
+// Unsafe: binds upstream's unexported checker.newTypeMapper, which extra-shim.json lists under ExtraFunctions. The
+// signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname NewTypeMapper github.com/microsoft/TypeScript/tsc/internal/checker.newTypeMapper
 func NewTypeMapper(sources []*checker.Type, targets []*checker.Type) *checker.TypeMapper
