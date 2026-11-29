@@ -40,6 +40,20 @@ func TestAnalyzer(test *testing.T) {
 	)
 }
 
+// A package-level alias, constant or variable that re-exports another package's object under that object's own name
+// spells a name chosen where the object is declared (re_export), so it is left here and judged there. reexports
+// hands on reexported's HTTP_CLIENT, MAX_RETRIES and DEFAULT_HOST, two of the standard library's from os and unicode,
+// which are no system packages, and the unix stand-in's Stat_t, and stays quiet on each; reexported, which is ours,
+// carries the want for each of its names at its own declaration, so the finding moves there and is reported once. A
+// re-export under another spelling, through a conversion or a call, or inside a function names something of its own
+// and stays a finding, and so does a name whose value is another name of a spec. The system constants' own case,
+// which reads a conversion and a comparison, is TestAnalyzer's allowed/system.go, unchanged beside it.
+func TestAReExportIsJudgedWhereItsObjectIsDeclared(test *testing.T) {
+	test.Parallel()
+	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_screaming_snake_case.Analyzer,
+		"reexports", "reexported")
+}
+
 // errorsOnly hands analysistest.Run a reporter that isn't a testing.TB. Given a testing.TB, Run first proves the go
 // command works by building a throwaway program, and a runner of prebuilt test binaries refuses a test that builds.
 // Loading the fixtures needs only go list.

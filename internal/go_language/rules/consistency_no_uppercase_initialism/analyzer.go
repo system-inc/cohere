@@ -9,8 +9,10 @@
 //
 // What is someone else's keeps its spelling: a name the code only uses, a package name, a method whose name an
 // interface of another package fixes, a name a //go:linkname or cgo //export directive fixes, an Example function,
-// whose name is go doc's reference to what it documents, and a screaming snake case name, which
-// consistency-no-screaming-snake-case judges. An interface is seen when its package is in this package's import
+// whose name is go doc's reference to what it documents, a screaming snake case name, which
+// consistency-no-screaming-snake-case judges, and a package-level alias, constant or variable that re-exports another
+// package's object under its own name (internal/go_language/rules/re_export), which is judged where that object is
+// declared. An interface is seen when its package is in this package's import
 // graph, so a method fixed by an interface of a package nothing here imports, such as a MarshalJSON in a package that
 // never imports encoding/json, is judged as ours.
 package consistency_no_uppercase_initialism
@@ -26,6 +28,8 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
+	"github.com/system-inc/cohere/internal/go_language/rules/link_names"
+	"github.com/system-inc/cohere/internal/go_language/rules/re_export"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -46,7 +50,9 @@ const (
 	doc          = "Flags a declared name holding an initialism of two or more capitals, userID, ParseURL, " +
 		"JSONEncoder or ID, and suggests it spelled as a word, userId, ParseUrl, JsonEncoder, Id, since the house " +
 		"capitalizes only an initialism's first letter. Uses, package names, methods an interface of another " +
-		"package fixes, //go:linkname and cgo //export names, Example functions and screaming snake case are left. " +
+		"package fixes, //go:linkname and cgo //export names, Example functions, screaming snake case, and a " +
+		"package-level alias, constant or variable re-exporting another package's object of the same name, " +
+		"judged where that object is declared, are left. " +
 		"The finding offers the suggested name as a rename, which cohere-go applies at every reference. The " +
 		"renameExports option lets that rename reach an exported name of an importable package, and never changes " +
 		"a finding."
@@ -122,6 +128,10 @@ func judgeNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 		if state.directed[object] {
 			return
 		}
+		// A re-export spells another package's name, and that name is judged where it is declared.
+		if re_export.Declares(context, declaring) {
+			return
+		}
 		if isOurs(object, state.isTestFile, state.interfaces) {
 			judge(context, declaring)
 		}
@@ -176,23 +186,15 @@ func isExampleName(name string) bool {
 // hands to C under its Go name.
 func directedObjects(context *rule.Context) map[types.Object]bool {
 	directed := map[types.Object]bool{}
-	for _, file := range context.Files {
-		// A //go:linkname may sit anywhere in any file of the package, and names its local declaration by name.
-		for _, group := range file.Comments {
-			for _, comment := range group.List {
-				// A comment's text starts with its `//`, so its first field is `//go:linkname` only when the text
-				// starts with it: asked first, the rest are never split (#k8e189q).
-				if !strings.HasPrefix(comment.Text, "//go:linkname") {
-					continue
-				}
-				fields := strings.Fields(comment.Text)
-				if len(fields) >= 2 && fields[0] == "//go:linkname" {
-					if object := context.Package.Scope().Lookup(fields[1]); object != nil {
-						directed[object] = true
-					}
-				}
-			}
+	// A //go:linkname may sit anywhere in any file of the package, and names its local declaration by name, which
+	// link_names reads for this rule and consistency-no-abbreviated-identifier alike. The scope is asked here, the
+	// rule's own question.
+	for _, name := range link_names.LocalNames(context) {
+		if object := context.Package.Scope().Lookup(name); object != nil {
+			directed[object] = true
 		}
+	}
+	for _, file := range context.Files {
 		// cgo reads //export from the function's own doc comment, and only when it names that function.
 		for _, declaration := range file.Decls {
 			function, isFunction := declaration.(*ast.FuncDecl)

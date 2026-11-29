@@ -26,11 +26,11 @@ import (
 // rulesPackagePath is this package's import path, under which every rule's own package lies.
 const rulesPackagePath = "github.com/system-inc/cohere/internal/go_language/rules"
 
-// The scope questions the rules' code asks today, by form: 18 calls of LookupParent and 8 of Lookup on what a call of
+// The scope questions the rules' code asks today, by form: 18 calls of LookupParent and 9 of Lookup on what a call of
 // Scope returns. Each count is held exactly, so a branch of asksScope that stops seeing its form fails the guard.
 const (
 	lookupParentQuestions = 18
-	scopeLookupQuestions  = 8
+	scopeLookupQuestions  = 9
 )
 
 // scopeQuestion is one place the rules' code asks a scope about a name: its file and line under the rules' directory,
