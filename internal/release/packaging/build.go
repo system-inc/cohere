@@ -265,23 +265,39 @@ func requireAncestor(contains containsCommit, moduleDirectory string, minimum st
 	return nil
 }
 
-// gitContainsCommit asks git whether `HEAD` contains commit.
-//
-// git answers with three exit codes, and only one of them is a pass. 0 means commit is in the history.
-// 1 means it is not. Anything else means git could not decide, and the usual cause is a shallow clone
-// where commit was never fetched; that is an error, carrying what git printed.
+// gitContainsCommit asks git whether `HEAD` contains commit, and judges what it answered with
+// judgeContainsCommit. A git that could not be run at all is an error too, since it told nothing.
 func gitContainsCommit(moduleDirectory string, commit string) (bool, error) {
 	command := exec.Command("git", "-C", moduleDirectory, "merge-base", "--is-ancestor", commit, "HEAD")
 	output, outputError := command.CombinedOutput()
-	if outputError == nil {
-		return true, nil
+	exitCode := 0
+	if outputError != nil {
+		var exitError *exec.ExitError
+		if !errors.As(outputError, &exitError) {
+			return false, fmt.Errorf("running git merge-base: %w", outputError)
+		}
+		exitCode = exitError.ExitCode()
 	}
+	return judgeContainsCommit(exitCode, output)
+}
 
-	var exitError *exec.ExitError
-	if errors.As(outputError, &exitError) && exitError.ExitCode() == 1 {
+// judgeContainsCommit reads `git merge-base --is-ancestor`'s answer, its exit code and what it printed.
+//
+// git answers with three exit codes, and only one of them is a pass. 0 means the commit is in the history.
+// 1 means it is not. Anything else means git could not decide, and the usual cause is a shallow clone where
+// the commit was never fetched; that is an error, carrying what git printed.
+func judgeContainsCommit(exitCode int, output []byte) (bool, error) {
+	switch exitCode {
+	case 0:
+		return true, nil
+	case 1:
 		return false, nil
 	}
-	return false, fmt.Errorf("%w\n%s", outputError, strings.TrimSpace(string(output)))
+	return false, fmt.Errorf(
+		"git merge-base --is-ancestor exited %d\n%s",
+		exitCode,
+		strings.TrimSpace(string(output)),
+	)
 }
 
 // buildPlatformPackage cross-compiles one target and writes its package around the binary.
