@@ -9,6 +9,25 @@ import (
 	"testing"
 )
 
+// unusedDisableFixture is a small TypeScript project for a run in process, the run cache scenarios' project
+// (newRunCacheFixture) without its repository, since what a directive silences reads no git. Each test writes
+// its own CohereSettings.json.
+func unusedDisableFixture(test *testing.T) string {
+	test.Helper()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
+			`"moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo"},` +
+			`"include":["source"]}`,
+		"package.json":          `{"name":"fixture","private":true,"type":"module"}`,
+		".gitignore":            ".cache/\nnode_modules/\n",
+		"source/a.ts":           "export const a: number = 1;\n",
+		"source/nested/b.ts":    "import { a } from \"../a\";\nexport const b = a + 1;\n",
+		"documentation/keep.md": "keep\n",
+	})
+	return root
+}
+
 func unusedDisableRecords(test *testing.T, output string) ([]findingJson, summaryJson) {
 	test.Helper()
 	var findings []findingJson
@@ -44,7 +63,6 @@ func unusedDisableRecords(test *testing.T, output string) ([]findingJson, summar
 // warn, error and off, and per-file overrides, are controls in both directions.
 func TestUnusedDisableSeverity(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	for _, fixture := range []struct {
 		name, level, override, wantSeverity string
 		wantExit                            int
@@ -58,7 +76,7 @@ func TestUnusedDisableSeverity(test *testing.T) {
 	} {
 		test.Run(fixture.name, func(test *testing.T) {
 			test.Parallel()
-			project := newRunCacheFixture(test, binary)
+			root := unusedDisableFixture(test)
 			rules := map[string]string{
 				"nexus/consistency-no-ambiguous-identifier": "off", "@typescript-eslint/no-inferrable-types": "off",
 				"no-debugger": "error",
@@ -75,15 +93,15 @@ func TestUnusedDisableSeverity(test *testing.T) {
 			}
 			// Ignored: maps and lists of strings, which always encode.
 			encoded, _ := json.Marshal(settings)
-			project.write("CohereSettings.json", string(encoded))
+			writeTree(test, root, map[string]string{"CohereSettings.json": string(encoded)})
 			source := "// cohere-disable-next-line no-debugger -- stale\nexport const a: number = 1;\n"
-			project.write("source/a.ts", source)
-			output, exit := runCohere(test, binary, project.root, "--format-only", "--no-cache")
+			writeTree(test, root, map[string]string{"source/a.ts": source})
+			output, exit := runCohereInProcess(test, root, "--format-only", "--no-cache")
 			if exit != 0 {
 				test.Fatalf("format fixture exit %d:\n%s", exit, output)
 			}
 			for _, mode := range []string{"--lint", "--no-fix"} {
-				output, exit := runCohere(test, binary, project.root, mode, "--no-cache", "--json")
+				output, exit := runCohereInProcess(test, root, mode, "--no-cache", "--json")
 				findings, summary := unusedDisableRecords(test, output)
 				if exit != fixture.wantExit || (summary.Verdict == "fail") != (fixture.wantExit != 0) {
 					test.Fatalf(
@@ -125,7 +143,7 @@ func TestUnusedDisableSeverity(test *testing.T) {
 						test.Fatalf("--no-fix withheld the repair at error:\n%s", output)
 					}
 				}
-				bytes, readError := os.ReadFile(filepath.Join(project.root, "source/a.ts"))
+				bytes, readError := os.ReadFile(filepath.Join(root, "source/a.ts"))
 				if readError != nil {
 					test.Fatal(readError)
 				}
@@ -134,7 +152,7 @@ func TestUnusedDisableSeverity(test *testing.T) {
 				}
 			}
 			for pass := 0; pass < 2; pass++ {
-				output, exit := runCohere(test, binary, project.root, "--no-fix", "--json")
+				output, exit := runCohereInProcess(test, root, "--no-fix", "--json")
 				_, summary := unusedDisableRecords(test, output)
 				if exit != fixture.wantExit || (summary.Verdict == "fail") != (fixture.wantExit != 0) {
 					test.Fatalf(
@@ -149,18 +167,18 @@ func TestUnusedDisableSeverity(test *testing.T) {
 					test.Fatalf("second check did not replay:\n%s", output)
 				}
 			}
-			verbose, _ := runCohere(test, binary, project.root, "--lint", "--coverage", "--verbose", "--no-cache")
+			verbose, _ := runCohereInProcess(test, root, "--lint", "--coverage", "--verbose", "--no-cache")
 			if !strings.Contains(verbose, "1 disable comments silenced nothing while their rule ran") {
 				test.Fatalf("coverage lost the dead count:\n%s", verbose)
 			}
 			if strings.Contains(verbose, "parity:") {
 				test.Fatalf("linter setting was treated as unported:\n%s", verbose)
 			}
-			output, exit = runCohere(test, binary, project.root, "--fix", "--no-format", "--no-cache", "--json")
+			output, exit = runCohereInProcess(test, root, "--fix", "--no-format", "--no-cache", "--json")
 			if exit != 0 {
 				test.Fatalf("--fix exit %d:\n%s", exit, output)
 			}
-			bytes, readError := os.ReadFile(filepath.Join(project.root, "source/a.ts"))
+			bytes, readError := os.ReadFile(filepath.Join(root, "source/a.ts"))
 			if readError != nil {
 				test.Fatal(readError)
 			}
@@ -172,9 +190,9 @@ func TestUnusedDisableSeverity(test *testing.T) {
 				test.Fatalf("--fix wrote %q, want %q", bytes, want)
 			}
 			if fixture.wantSeverity == "" {
-				project.write("source/a.ts", source+"debugger;\n")
-				_, exit = runCohere(test, binary, project.root, "--fix", "--no-format", "--no-cache", "--json")
-				bytes, readError = os.ReadFile(filepath.Join(project.root, "source/a.ts"))
+				writeTree(test, root, map[string]string{"source/a.ts": source + "debugger;\n"})
+				_, exit = runCohereInProcess(test, root, "--fix", "--no-format", "--no-cache", "--json")
+				bytes, readError = os.ReadFile(filepath.Join(root, "source/a.ts"))
 				if readError != nil {
 					test.Fatal(readError)
 				}
@@ -191,17 +209,16 @@ func TestUnusedDisableSeverity(test *testing.T) {
 // SeverityWarn's report-without-failing contract applies to ordinary lint diagnostics too.
 func TestLintWarningVerdict(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	for _, level := range []string{"warn", "error"} {
 		test.Run(level, func(test *testing.T) {
 			test.Parallel()
-			project := newRunCacheFixture(test, binary)
-			project.write("CohereSettings.json", fmt.Sprintf(
+			root := unusedDisableFixture(test)
+			writeTree(test, root, map[string]string{"CohereSettings.json": fmt.Sprintf(
 				`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":%q}}`,
 				level,
-			))
-			project.write("source/a.ts", "export const a: number = 1;\ndebugger;\n")
-			output, exit := runCohere(test, binary, project.root, "--lint", "--no-cache", "--json")
+			)})
+			writeTree(test, root, map[string]string{"source/a.ts": "export const a: number = 1;\ndebugger;\n"})
+			output, exit := runCohereInProcess(test, root, "--lint", "--no-cache", "--json")
 			findings, summary := unusedDisableRecords(test, output)
 			wantExit := 0
 			if level == "error" {

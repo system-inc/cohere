@@ -77,7 +77,7 @@ func runSwiftProject(
 	// is one the run cache admits anyway.
 	binaryChoice := swiftBinaryChoice(
 		invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable),
-		release.Current(),
+		invocation.provenance,
 	)
 	if mode == contractModeCheck {
 		if replay := beginSwiftRunCache(invocation, location); replay.replayed {

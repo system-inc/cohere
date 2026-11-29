@@ -203,7 +203,7 @@ func (session *runCacheSession) write(recorded *program.RunCache) {
 	if writeCacheTableError := program.WriteCacheTable(
 		session.directory,
 		table,
-		cacheTableIdentity(),
+		cacheTableIdentity(session.invocation),
 		sections,
 		session.anchor,
 	); writeCacheTableError != nil {

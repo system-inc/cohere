@@ -13,7 +13,6 @@ import (
 	"github.com/system-inc/cohere/internal/duplicate_functions"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/go_language/contract"
-	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // contractVersion is the version of documentation/contract/Contract.md this front door speaks.
@@ -23,8 +22,8 @@ const contractVersion = 4
 // contract it speaks, on every platform and every build, since it is true of each. The release reads
 // that line from the cohere it stages and refuses a cohere-swift that will not speak the same version,
 // so the number comes from the binary that ships rather than from a copy that could drift.
-func versionReport() string {
-	return fmt.Sprintf("%s\n  swift contract: %d", release.Current(), contractVersion)
+func versionReport(invocation *cohereInvocation) string {
+	return fmt.Sprintf("%s\n  swift contract: %d", invocation.provenance, contractVersion)
 }
 
 // contractMode is which question a child run answers, and so which records it may carry.
@@ -1581,7 +1580,7 @@ func (run *contractRun) finish(childExit int, ended string) (int, error) {
 		if childExit != 0 || run.provenance == nil {
 			return 1, fmt.Errorf("%s %s without stating its version", run.language.programName(), ended)
 		}
-		fmt.Fprintln(run.out, versionReport())
+		fmt.Fprintln(run.out, versionReport(run.invocation))
 		for _, line := range run.language.VersionLines(run.provenance, run.swiftSourceCommit) {
 			fmt.Fprintln(run.out, line)
 		}
