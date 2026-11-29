@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/lint/rule"
 	"github.com/system-inc/cohere/internal/lint/rules/typescript"
@@ -147,14 +148,20 @@ func TestAFileStillInTheFixPhaseIsNamedWhileItRuns(test *testing.T) {
 			test.Parallel()
 			out := &lockedBuffer{}
 			seenWhileRunning := false
-			result, watchedFileError := watchedFile(out, testCase.after, "/bundle/main.js", func() (
-				edit.FileResult,
-				error,
-			) {
-				time.Sleep(testCase.takes)
-				seenWhileRunning = strings.Contains(out.String(), "/bundle/main.js")
-				return edit.FileResult{FileName: "/bundle/main.js"}, nil
-			})
+			result, watchedFileError := watchedFile(
+				out,
+				&streams.Delivery{},
+				testCase.after,
+				"/bundle/main.js",
+				func() (
+					edit.FileResult,
+					error,
+				) {
+					time.Sleep(testCase.takes)
+					seenWhileRunning = strings.Contains(out.String(), "/bundle/main.js")
+					return edit.FileResult{FileName: "/bundle/main.js"}, nil
+				},
+			)
 			if watchedFileError != nil || result.FileName != "/bundle/main.js" {
 				test.Fatalf("the file's own result did not come back: %+v, %v", result, watchedFileError)
 			}

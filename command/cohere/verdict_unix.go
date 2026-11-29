@@ -8,13 +8,13 @@ import (
 	"syscall"
 )
 
-func takeVerdictFile() *os.File {
-	value := os.Getenv(VerdictVariable)
+// takeVerdictFile is the dispatcher's verdict descriptor that value, VerdictVariable's, names, marked close-on-exec so
+// no child holds it, or nil when value names none or one that is not the dispatcher's. The caller takes the variable
+// out of the environment it read it from: main from the process's, a run from its own (takeRunVerdictFile).
+func takeVerdictFile(value string) *os.File {
 	if value == "" {
 		return nil
 	}
-	// Ignored: Unsetenv fails only for a name holding "=" or a NUL, and VerdictVariable holds neither.
-	_ = os.Unsetenv(VerdictVariable)
 	descriptor, parseError := strconv.Atoi(value)
 	if parseError != nil || descriptor < 3 {
 		return nil

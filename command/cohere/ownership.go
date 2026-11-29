@@ -370,10 +370,10 @@ func writeProjectYield(yield projectYield, directory string) (string, error) {
 	return file.Name(), nil
 }
 
-// activeProjectYield is what this run yields, read once from the file its parent named, and empty for any
-// run that is not one project of several.
-var activeProjectYield = sync.OnceValues(func() (projectYield, error) {
-	yieldFile := os.Getenv(projectYieldVariable)
+// readProjectYield is what the run yields, read from the file its parent named in the run's environment, and empty
+// for any run that is not one project of several. The run reads it once, through invocation.yield.
+func readProjectYield(invocation *cohereInvocation) (projectYield, error) {
+	yieldFile := invocation.environmentValue(projectYieldVariable)
 	if yieldFile == "" {
 		return projectYield{}, nil
 	}
@@ -390,7 +390,7 @@ var activeProjectYield = sync.OnceValues(func() (projectYield, error) {
 		)
 	}
 	return yield, nil
-})
+}
 
 // nestedProjectsLayer is the format walk's count of files it left to the projects below it.
 const nestedProjectsLayer = "nearer projects"
@@ -405,8 +405,8 @@ func withoutYieldedDirectories(
 	invocation *cohereInvocation,
 	enumeration format_files.Enumeration,
 ) format_files.Enumeration {
-	yield, activeProjectYieldError := activeProjectYield()
-	if activeProjectYieldError != nil {
+	yield, yieldError := invocation.yield()
+	if yieldError != nil {
 		return enumeration
 	}
 	leftOut := yield.LeftOutExtensions
@@ -449,11 +449,11 @@ func yieldsFile(directories []string, fileName string) bool {
 	return false
 }
 
-// activeProjectYieldFingerprint names what this run yields, for the run cache's key: empty when it yields
+// projectYieldFingerprint names what this run yields, for the run cache's key: empty when it yields
 // nothing, so a run that is not one of several keeps the key it had.
-func activeProjectYieldFingerprint() string {
-	yield, activeProjectYieldError := activeProjectYield()
-	if activeProjectYieldError != nil ||
+func projectYieldFingerprint(invocation *cohereInvocation) string {
+	yield, yieldError := invocation.yield()
+	if yieldError != nil ||
 		(len(yield.Files) == 0 && len(yield.Directories) == 0 && len(yield.LeftOutExtensions) == 0) {
 		return ""
 	}
