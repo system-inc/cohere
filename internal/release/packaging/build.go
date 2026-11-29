@@ -125,6 +125,12 @@ const minimumReleaseReason = "older binaries ignore CohereSettings.json's format
 // version that resolves to nothing on that platform, and the dispatcher's loud failure would be
 // reported as a bug against a version that looked fine everywhere else.
 func Build(options Options) (Result, error) {
+	return build(options, gitContainsCommit)
+}
+
+// build is Build with whether the release contains MinimumReleaseCommit asked through contains, which a
+// release answers with git and a test answers itself.
+func build(options Options, contains containsCommit) (Result, error) {
 	if options.Version == "" {
 		// A release with no version stamps "dev" into the binary, and a binary that says "dev"
 		// cannot be traced back to what shipped. That is precisely the thing --version exists for.
@@ -141,21 +147,21 @@ func Build(options Options) (Result, error) {
 	}
 	options.SwiftScratchDirectory = scratch
 
-	// Read before the minimum is checked, though neither depends on the other, because a fixture can
-	// pin a compiler and cannot contain MinimumReleaseCommit. In the other order no test could reach
-	// this refusal through Build, and a test that drives readCompilerPin directly passes with the call
-	// deleted from here.
-	pin, readCompilerPinError := readCompilerPin(options.ModuleDirectory)
-	if readCompilerPinError != nil {
-		return Result{}, readCompilerPinError
-	}
-
+	// Asked before the compiler pin is read, though neither depends on the other, so a test reaches this
+	// refusal through build with an answer of its own and no repository at all. A test that drives
+	// requireAncestor directly passes with the call deleted from here.
 	if requireAncestorError := requireAncestor(
+		contains,
 		options.ModuleDirectory,
 		MinimumReleaseCommit,
 		minimumReleaseReason,
 	); requireAncestorError != nil {
 		return Result{}, requireAncestorError
+	}
+
+	pin, readCompilerPinError := readCompilerPin(options.ModuleDirectory)
+	if readCompilerPinError != nil {
+		return Result{}, readCompilerPinError
 	}
 
 	targets := options.Targets
@@ -236,30 +242,46 @@ func requireReleaseVersion(version string) error {
 	return nil
 }
 
-// requireAncestor refuses a release built from a commit that does not contain minimum.
-//
-// git answers with three exit codes, and only one of them is a pass. 0 means minimum is in the
-// history. 1 means it is not. Anything else means git could not decide, and the usual cause is a
-// shallow clone where minimum was never fetched; that is refused too, because a check that cannot
-// tell is not a check that passed.
-func requireAncestor(moduleDirectory string, minimum string, reason string) error {
-	command := exec.Command("git", "-C", moduleDirectory, "merge-base", "--is-ancestor", minimum, "HEAD")
-	output, outputError := command.CombinedOutput()
-	if outputError == nil {
-		return nil
-	}
+// containsCommit answers whether the history at moduleDirectory's `HEAD` contains commit: true or false
+// when it can tell, and an error saying why when it cannot.
+type containsCommit func(moduleDirectory string, commit string) (bool, error)
 
-	var exitError *exec.ExitError
-	if errors.As(outputError, &exitError) && exitError.ExitCode() == 1 {
+// requireAncestor refuses a release built from a commit that does not contain minimum, and one where
+// contains cannot tell whether it does: a check that cannot tell is not a check that passed.
+func requireAncestor(contains containsCommit, moduleDirectory string, minimum string, reason string) error {
+	isContained, containsError := contains(moduleDirectory, minimum)
+	if containsError != nil {
+		return fmt.Errorf(
+			"git cannot tell whether this release contains %s, so it is refused rather than assumed: %w\nA shallow clone is the usual cause; fetch full history and release again",
+			ShortCommit(minimum), containsError,
+		)
+	}
+	if !isContained {
 		return fmt.Errorf(
 			"this release would be built from a commit that does not contain %s, and %s. Release from a checkout that includes it",
 			ShortCommit(minimum), reason,
 		)
 	}
-	return fmt.Errorf(
-		"git cannot tell whether this release contains %s, so it is refused rather than assumed: %w\n%s\nA shallow clone is the usual cause; fetch full history and release again",
-		ShortCommit(minimum), outputError, strings.TrimSpace(string(output)),
-	)
+	return nil
+}
+
+// gitContainsCommit asks git whether `HEAD` contains commit.
+//
+// git answers with three exit codes, and only one of them is a pass. 0 means commit is in the history.
+// 1 means it is not. Anything else means git could not decide, and the usual cause is a shallow clone
+// where commit was never fetched; that is an error, carrying what git printed.
+func gitContainsCommit(moduleDirectory string, commit string) (bool, error) {
+	command := exec.Command("git", "-C", moduleDirectory, "merge-base", "--is-ancestor", commit, "HEAD")
+	output, outputError := command.CombinedOutput()
+	if outputError == nil {
+		return true, nil
+	}
+
+	var exitError *exec.ExitError
+	if errors.As(outputError, &exitError) && exitError.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, fmt.Errorf("%w\n%s", outputError, strings.TrimSpace(string(output)))
 }
 
 // buildPlatformPackage cross-compiles one target and writes its package around the binary.

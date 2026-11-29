@@ -1,12 +1,44 @@
 package release
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 )
+
+// gitIn runs git in a test repository and returns its trimmed output.
+func gitIn(test *testing.T, directory string, arguments ...string) string {
+	test.Helper()
+
+	output, gitRunError := gitRun(directory, arguments...)
+	if gitRunError != nil {
+		test.Fatal(gitRunError)
+	}
+	return output
+}
+
+// gitRun is gitIn for a fixture built outside any one test, which has no *testing.T to fail.
+func gitRun(directory string, arguments ...string) (string, error) {
+	command := exec.Command("git", append([]string{
+		"-C",
+		directory,
+		"-c",
+		"user.name=test",
+		"-c",
+		"user.email=test@example.com",
+		"-c",
+		"commit.gpgsign=false",
+	}, arguments...)...)
+	output, outputError := command.CombinedOutput()
+	if outputError != nil {
+		return "", fmt.Errorf("git %s: %w\n%s", strings.Join(arguments, " "), outputError, output)
+	}
+	return strings.TrimSpace(string(output)), nil
+}
 
 // compilerFixture is a module whose `HEAD` pins a compiler at TypeScript, with the compiler checked out at
 // that pin.
@@ -308,14 +340,18 @@ func TestCompilerUpstreamFromGitmodules(test *testing.T) {
 }
 
 // TestBuildRefusesAMovedCompiler proves Build calls the check, which the tests above cannot: they drive
-// readCompilerPin directly and would pass with the call deleted from Build.
+// readCompilerPin directly and would pass with the call deleted from Build. The fixture cannot contain
+// MinimumReleaseCommit, which build asks first, so it is told the fixture does.
 func TestBuildRefusesAMovedCompiler(test *testing.T) {
 	test.Parallel()
 
 	fixture := moduleWithCompiler(test)
 	gitIn(test, filepath.Join(fixture.Module, "TypeScript"), "checkout", "--quiet", fixture.Later)
 
-	_, buildError := Build(Options{Version: "1.0.0", ModuleDirectory: fixture.Module, OutputDirectory: test.TempDir()})
+	_, buildError := build(
+		Options{Version: "1.0.0", ModuleDirectory: fixture.Module, OutputDirectory: test.TempDir()},
+		(&givenAnswer{isContained: true}).contains,
+	)
 	if buildError == nil {
 		test.Fatal("Build released a compiler moved without a commit")
 	}
