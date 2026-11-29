@@ -19,19 +19,10 @@ import Foundation
  A set named but not there, or holding no Package.resolved, fails every call that asks, naming the path: a run told to
  work offline that quietly went online would fail later and further from the cause, or pass where the job cannot.
 
- The variable is read once for the process (`process`); a test hands its own environment to `init(environment:)`, and
- its own `cloning` when it needs a clone refused.
+ The variable is read once for the process (`process`); a test hands its own environment to `init(environment:)`.
  */
 struct LaidResolvedSet: Sendable {
     static let variable = "COHERE_SWIFT_RESOLVED"
-
-    /* Clones `source` to `target`, answering 0 when it did, or the `errno` that refused it. */
-    typealias Cloning = @Sendable (_ source: URL, _ target: URL) -> Int32
-
-    /* The real one: `clonefile`, the clone owned by this process's user (`CLONE_NOOWNERCOPY`). */
-    static let cloneFile: Cloning = { source, target in
-        unsafe clonefile(source.path, target.path, UInt32(CLONE_NOOWNERCOPY)) == 0 ? 0 : errno
-    }
 
     /* Why the set named cannot be used, or could not be cloned in, with the path that says where. */
     struct Failure: Error, CustomStringConvertible, Equatable {
@@ -47,14 +38,11 @@ struct LaidResolvedSet: Sendable {
     /* Nil when the variable is unset or empty. */
     private let reading: Swift.Result<Laid?, Failure>
 
-    private let cloning: Cloning
-
     /* This process's set, read from its environment the first time any SwiftPM call asks. */
     static let process = LaidResolvedSet(environment: ProcessInfo.processInfo.environment)
 
-    init(environment: [String: String], cloning: @escaping Cloning = LaidResolvedSet.cloneFile) {
+    init(environment: [String: String]) {
         reading = Swift.Result { () throws(Failure) -> Laid? in try Self.read(environment) }
-        self.cloning = cloning
     }
 
     private static func read(_ environment: [String: String]) throws(Failure) -> Laid? {
@@ -90,7 +78,7 @@ struct LaidResolvedSet: Sendable {
             atPath: packageRoot.appendingPathComponent("Package.resolved").path
         )
         guard rootResolved == laid.packageResolved else { return ["--disable-sandbox"] }
-        try seed(scratchPath, from: laid.directory.appendingPathComponent("scratch", isDirectory: true))
+        try Self.seed(scratchPath, from: laid.directory.appendingPathComponent("scratch", isDirectory: true))
         return ["--disable-sandbox", "--skip-update"]
     }
 
@@ -102,15 +90,15 @@ struct LaidResolvedSet: Sendable {
 
      Cloned, never moved: the set is read-only, and its checkouts' `.git/objects/info/alternates` name its
      `repositories/` by absolute path, which a clone keeps pointing at the set. `clonefile` clones a whole tree on APFS
-     in one call, sharing every block; where it cannot or may not, `clone(_:to:)` copies instead. Either keeps each
-     file's mode, so a set laid without write permission would clone into a scratch SwiftPM cannot write. Measured
+     in one call, sharing every block; across volumes, where it cannot, `FileManager.copyItem` copies. Either keeps
+     each file's mode, so a set laid without write permission would clone into a scratch SwiftPM cannot write. Measured
      2026-11-26 with the set's modes made read-only: the build server's SwiftPM failed with "invalid access to
      <scratch>/workspace-state.json" and listed no target. So the clone is owned by this process's user
      (`CLONE_NOOWNERCOPY`) and made writable by it, file by file. An entry the scratch already holds from a run before
      the set (a `workspace-state.json` that pins nothing) is replaced, so SwiftPM reads the set's state beside the set's
      checkouts.
      */
-    private func seed(_ scratchPath: URL, from laidScratch: URL) throws(Failure) {
+    private static func seed(_ scratchPath: URL, from laidScratch: URL) throws(Failure) {
         let checkouts = scratchPath.appendingPathComponent("checkouts", isDirectory: true)
         let laidCheckouts = laidScratch.appendingPathComponent("checkouts", isDirectory: true)
         guard FileManager.default.fileExists(atPath: laidCheckouts.path) else {
@@ -143,12 +131,12 @@ struct LaidResolvedSet: Sendable {
                     try FileManager.default.removeItem(at: target)
                 }
                 try clone(laidScratch.appendingPathComponent(name), to: target)
-                try Self.makeWritable(target)
+                try makeWritable(target)
             }
             /* Under a name of its own and renamed in whole, so a run killed mid-clone leaves no half `checkouts/` that reads as seeded. */
             let staged = scratchPath.appendingPathComponent(".checkouts-\(UUID().uuidString)", isDirectory: true)
             try clone(laidCheckouts, to: staged)
-            try Self.makeWritable(staged)
+            try makeWritable(staged)
             guard unsafe rename(staged.path, checkouts.path) == 0 else {
                 throw Failure(
                     description:
@@ -169,71 +157,14 @@ struct LaidResolvedSet: Sendable {
 
     /* What the system call that just failed said, by its `errno`. */
     private static func lastSystemError() -> String {
-        systemError(errno)
+        let code = errno
+        return POSIXErrorCode(rawValue: code).map { POSIXError($0).localizedDescription } ?? "errno \(code)"
     }
 
-    /* What an `errno` of `code` says. */
-    private static func systemError(_ code: Int32) -> String {
-        POSIXErrorCode(rawValue: code).map { POSIXError($0).localizedDescription } ?? "errno \(code)"
-    }
-
-    /*
-     Clones `source` to `target` with `cloning`, or copies it where the clone is refused: across volumes, and inside a
-     sandbox that denies cloning, as Shackler's job sandbox does ("clonefile failed: Operation not permitted", J-pjh3d4h).
-     A refused clone may leave part of a tree at `target` (`cp -cR` left a partial file there on J-pjh3d4h), which a
-     copy would then run into, so whatever is at that exact path is made writable and removed first.
-
-     The copy (`copyPlainly`) never asks to clone. `FileManager.copyItem` would clone first itself: measured 2026-11-27
-     on APFS, its copy of a 64 MiB file held no blocks of its own, and under a sandbox profile denying `file-clone` it
-     fell back to writing every block. Copying plainly leaves nothing resting on how a sandbox's refusal reads to that
-     fallback.
-     */
-    private func clone(_ source: URL, to target: URL) throws {
-        let refusal = cloning(source, target)
-        guard refusal != 0 else { return }
-        if (try? FileManager.default.attributesOfItem(atPath: target.path)) != nil {
-            try Self.makeWritable(target)
-            try FileManager.default.removeItem(at: target)
-        }
-        do {
-            try Self.copyPlainly(source, to: target)
-        }
-        catch {
-            throw Failure(
-                description:
-                    "\(source.path) could not be cloned to \(target.path) (\(Self.systemError(refusal))), nor copied there: \(error)"
-            )
-        }
-    }
-
-    /*
-     Copies `source` to `target` entry by entry, never cloning: a folder is made writable by its owner as it is made, a
-     symbolic link is made again pointing where it did, and a file is copied by `copyfile` without `COPYFILE_CLONE`,
-     keeping its mode. Not one recursive `copyfile`, which gives a folder its read-only mode before filling it: measured
-     2026-11-27, it failed with "Permission denied" making a link inside a folder laid without write permission.
-     */
-    private static func copyPlainly(_ source: URL, to target: URL) throws {
-        let attributes = try FileManager.default.attributesOfItem(atPath: source.path)
-        switch attributes[.type] as? FileAttributeType {
-            case .typeDirectory?:
-                let mode = (attributes[.posixPermissions] as? NSNumber)?.intValue ?? 0o755
-                try FileManager.default.createDirectory(
-                    at: target,
-                    withIntermediateDirectories: false,
-                    attributes: [.posixPermissions: mode | 0o200],
-                )
-                for name in try FileManager.default.contentsOfDirectory(atPath: source.path) {
-                    try copyPlainly(source.appendingPathComponent(name), to: target.appendingPathComponent(name))
-                }
-            case .typeSymbolicLink?:
-                try FileManager.default.createSymbolicLink(
-                    atPath: target.path,
-                    withDestinationPath: FileManager.default.destinationOfSymbolicLink(atPath: source.path),
-                )
-            default:
-                guard unsafe copyfile(source.path, target.path, nil, copyfile_flags_t(COPYFILE_ALL)) == 0 else {
-                    throw Failure(description: "\(source.path) could not be copied: \(lastSystemError())")
-                }
+    private static func clone(_ source: URL, to target: URL) throws {
+        guard unsafe clonefile(source.path, target.path, UInt32(CLONE_NOOWNERCOPY)) == 0 else {
+            try FileManager.default.copyItem(at: source, to: target)
+            return
         }
     }
 

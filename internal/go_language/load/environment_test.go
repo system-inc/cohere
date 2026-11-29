@@ -6,11 +6,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/go_language/project"
 )
 
 // The load from source's `GOFLAGS` is the one go reads, the environment's or the go env file's, every flag kept
 // in order, -trimpath among them, with -pgo=off last, a flag a runner of prebuilt tests lets through: without it
-// go list prints a second variant of each package a command with a default.pgo profile builds.
+// go list prints a second variant of each package a command with a default.pgo profile builds. Flags whose last -pgo,
+// one dash or two, is off already are kept as they are (#x8z9myf).
 func TestTheWholeEnvironmentKeepsGoFlagsAndTurnsProfilesOff(test *testing.T) {
 	test.Parallel()
 
@@ -20,6 +23,9 @@ func TestTheWholeEnvironmentKeepsGoFlagsAndTurnsProfilesOff(test *testing.T) {
 		"GOFLAGS=-buildvcs=false -trimpath -p=4": "GOFLAGS=-buildvcs=false -trimpath -p=4 -pgo=off",
 		"GOFLAGS=-tags=special":                  "GOFLAGS=-tags=special -pgo=off",
 		"GOFLAGS=-pgo=auto":                      "GOFLAGS=-pgo=auto -pgo=off",
+		"GOFLAGS=-pgo=off -pgo=auto":             "GOFLAGS=-pgo=off -pgo=auto -pgo=off",
+		"GOFLAGS=-pgo=off -tags=race":            "GOFLAGS=-pgo=off -tags=race",
+		"GOFLAGS=--pgo=off -trimpath":            "GOFLAGS=--pgo=off -trimpath",
 	} {
 		test.Run(given, func(test *testing.T) {
 			test.Parallel()
@@ -29,6 +35,46 @@ func TestTheWholeEnvironmentKeepsGoFlagsAndTurnsProfilesOff(test *testing.T) {
 				test.Fatalf("want only %q, got %q", want, goFlags)
 			}
 		})
+	}
+}
+
+// Every load's go commands name each flag of `GOFLAGS` once, the host's and each extra build's, race's among them
+// (#x8z9myf): an extra build's `GOFLAGS` is the host's flags, the host load's -pgo=off among them, with its own
+// `-tags` (project.Build), so a load that added -pgo=off whatever its flags held ran every extra build's go commands,
+// and hashed every key reading `GOFLAGS`, with it twice. Each still runs with profiles off.
+func TestEveryLoadsGoFlagsNameEachFlagOnce(test *testing.T) {
+	test.Parallel()
+
+	directory := test.TempDir()
+	given := []string{"GOFLAGS=-buildvcs=false -trimpath"}
+	host := goEnvironmentOf(test, directory, given)
+	buildContext, goFlags := host.Target()
+	hostBuild := project.HostBuild(buildContext, goFlags)
+	other := hostBuild
+	other.OperatingSystem, other.Architecture = "windows", "arm64"
+	race := hostBuild
+	race.Tags = []string{"race"}
+	loads := map[string]*GoEnvironment{"host": host}
+	for name, extra := range map[string]project.Build{"windows/arm64": other, "race": race} {
+		loads[name] = goEnvironmentOf(test, directory, append(slices.Clone(given), extra.Environment()...))
+	}
+	for name, goEnvironment := range loads {
+		entries := goFlagsOf(goEnvironment.fullEnvironment)
+		if len(entries) != 1 {
+			test.Fatalf("the %s load's go commands carry %q, want one `GOFLAGS`", name, entries)
+		}
+		flags := strings.Fields(strings.TrimPrefix(entries[0], "GOFLAGS="))
+		seen := map[string]bool{}
+		for _, flag := range flags {
+			if seen[flag] {
+				test.Errorf("the %s load's go commands carry %s more than once in %q, want once", name, flag,
+					entries[0])
+			}
+			seen[flag] = true
+		}
+		if !profilesOff(flags) {
+			test.Errorf("the %s load's go commands carry %q, want profiles off", name, entries[0])
+		}
 	}
 }
 
