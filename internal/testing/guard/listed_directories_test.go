@@ -20,13 +20,14 @@ const listedDirectoriesChildVariable = "COHERE_LISTED_DIRECTORIES_CHILD"
 // Before, go list read them in its own process and nothing was keyed: a rule's planted fixture file, which fails the
 // rule's test when run uncached, read `ok (cached)` after it was added.
 //
-// What Go keys a result on is what the test binary logs under -test.testlogfile, so this reads that log. It runs
-// itself again as a child with the flag set, the child loads a fixture through one loader, and the log must read each
-// fixture package's directory, and open each directory below a wildcard, the one that holds no package among them,
-// where a new package would appear. A package a pattern names outright may be only stated, which keys a file added
-// or removed there (#pp8rm6e), as `GOPATH` mode's alpha is. Three ways in: go_types, which always asks go list; load
-// on a module, which its in-process lister answers and which keys itself; and load in `GOPATH` mode, as the rule
-// fixtures' analysistest loads, where go list answers.
+// What Go keys a result on is what the test binary logs under -test.testlogfile, so this reads that log. It runs itself
+// again as a child with the flag set, the child loads a fixture through one loader, and the log must read each fixture
+// package's directory, and open each directory below a wildcard, the one that holds no package among them, where a new
+// package would appear. A package a pattern names outright may be only stated, which keys a file added or removed there
+// (#pp8rm6e), as `GOPATH` mode's alpha is. The file alpha's constraint leaves out must be opened, since an edit in
+// place that flips it in moves no directory's stat. Three ways in: go_types, which always asks go list; load on a
+// module, which its in-process lister answers and which keys itself; and load in `GOPATH` mode, as the rule fixtures'
+// analysistest loads, where go list answers.
 func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 	test.Parallel()
 	for _, loader := range []string{"load", "go_types", "load-gopath"} {
@@ -40,6 +41,8 @@ func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 				packages, importPrefix, files = "src/", "", map[string]string{}
 			}
 			files[packages+"alpha/alpha.go"] = "package alpha\n"
+			files[packages+"alpha/excluded.go"] = "//go:build ignore\n\npackage alpha\n"
+			files[packages+"alpha/excluded_test.go"] = "//go:build ignore\n\npackage alpha\n"
 			files[packages+"beta/gamma/gamma.go"] = "package gamma\n\nimport _ \"" + importPrefix + "alpha\"\n"
 			files[packages+"beta/notes.txt"] = "a directory with no Go file, where a new package would appear\n"
 			for name, contents := range files {
@@ -74,6 +77,15 @@ func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 			if !opened[alpha] && !stated[alpha] {
 				test.Errorf("%s's go list read alpha, and the test process never read it, so Go's cache cannot key on "+
 					"it", loader)
+			}
+			if !opened[resolvedPath(filepath.Join(alpha, "excluded.go"))] {
+				test.Errorf("%s's go list left out alpha/excluded.go by its constraint, and the test process never "+
+					"opened it, so Go's cache cannot key on its constraint flipped in place", loader)
+			}
+			// go_types loads here without tests, so a test file left out decides nothing it judges (#pp8rm6e).
+			if loader == "go_types" && opened[resolvedPath(filepath.Join(alpha, "excluded_test.go"))] {
+				test.Error("go_types loaded alpha without its tests and opened its excluded_test.go, so an edit to " +
+					"a test file it never judges reruns the test")
 			}
 			for _, wanted := range []string{"beta", "beta/gamma"} {
 				if !opened[resolvedPath(filepath.Join(module, packages+wanted))] {

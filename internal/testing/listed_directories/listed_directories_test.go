@@ -18,18 +18,38 @@ const openChildVariable = "COHERE_LISTED_DIRECTORIES_OPEN_CHILD"
 func TestAListedDirectoryIsStatedNotOpened(test *testing.T) {
 	test.Parallel()
 	workspace := fixtureModule(test)
-	before := KeyedReads(childReads(test, "./alpha", workspace), workspace)
+	// One run's log, keyed before each change and after it, as cmd/go looks a cached result up: by the reads the run
+	// that cached it logged, read again against the tree as it stands.
+	log := childReads(test, "./alpha", workspace)
+	before := KeyedReads(log, workspace)
 	writeFile(test, filepath.Join(workspace, "alpha", "alpha.go"), "package alpha\n\n// An edit.\n")
-	edited := KeyedReads(childReads(test, "./alpha", workspace), workspace)
+	edited := KeyedReads(log, workspace)
 	if edited != before {
 		test.Errorf("an edit to a file in a listed directory moved what Open read, so its test reruns on an edit it "+
 			"never judges:\nbefore:\n%s\nafter:\n%s", before, edited)
 	}
 	writeFile(test, filepath.Join(workspace, "alpha", "added.go"), "package alpha\n")
-	added := KeyedReads(childReads(test, "./alpha", workspace), workspace)
+	added := KeyedReads(log, workspace)
 	if added == edited {
 		test.Errorf("a file added to a listed directory moved nothing Open read, so its test replays a pass:\n%s",
 			added)
+	}
+}
+
+// A file the build constraints leave out is opened, so its constraint flipped in place, which makes it one of the
+// package's files with none added or removed, moves what Open read (#pp8rm6e). The directory's stat alone would
+// not move, and a loader that type-checks the package replayed the pass it gave without the file.
+func TestAConstraintFlippedInPlaceMovesWhatOpenRead(test *testing.T) {
+	test.Parallel()
+	workspace := fixtureModule(test)
+	// The run before the flip is the one whose cached result the flip must not replay.
+	log := childReads(test, "./alpha", workspace)
+	before := KeyedReads(log, workspace)
+	writeFile(test, filepath.Join(workspace, "alpha", "excluded.go"), "//go:build !ignore\n\npackage alpha\n")
+	after := KeyedReads(log, workspace)
+	if after == before {
+		test.Errorf("alpha/excluded.go's constraint flipped in place, so it is built now, and nothing Open read "+
+			"moved:\n%s", after)
 	}
 }
 
@@ -68,10 +88,11 @@ func TestOpenChild(test *testing.T) {
 	if pattern != "./alpha" && pattern != "./..." {
 		test.Fatalf("the child has no listing of %q", pattern)
 	}
-	// What go list would say of the fixture, so Open reads as a loader's listing hands it.
+	// What go list would say of the fixture, so Open reads as a loader's listing hands it: alpha's excluded.go is
+	// the file its constraint leaves out. Once flipped in, a loader would read it itself, an open just the same.
 	packages := []Package{
 		{ImportPath: "example.com/fixture/alpha", Directory: filepath.Join(workspace, "alpha"), Root: true,
-			MainModule: true, MainGoMod: filepath.Join(workspace, "go.mod")},
+			MainModule: true, MainGoMod: filepath.Join(workspace, "go.mod"), IgnoredFiles: []string{"excluded.go"}},
 	}
 	if pattern == "./..." {
 		packages = append(packages, Package{ImportPath: "example.com/fixture/beta/gamma",
@@ -97,8 +118,8 @@ func childReads(test *testing.T, pattern string, workspace string) string {
 	return string(contents)
 }
 
-// fixtureModule is a module of two packages, alpha and beta/gamma, with beta a directory of no package between them,
-// at its path with symbolic links followed, as Open's log names it.
+// fixtureModule is a module of two packages, alpha, with a file its constraint leaves out, and beta/gamma, with beta
+// a directory of no package between them, at its path with symbolic links followed, as Open's log names it.
 func fixtureModule(test *testing.T) string {
 	test.Helper()
 	workspace, resolveError := filepath.EvalSymlinks(test.TempDir())
@@ -108,6 +129,7 @@ func fixtureModule(test *testing.T) string {
 	for name, contents := range map[string]string{
 		"go.mod":              "module example.com/fixture\n\ngo 1.27\n",
 		"alpha/alpha.go":      "package alpha\n",
+		"alpha/excluded.go":   "//go:build ignore\n\npackage alpha\n",
 		"beta/notes.txt":      "a directory with no Go file, where a new package would appear\n",
 		"beta/gamma/gamma.go": "package gamma\n",
 	} {

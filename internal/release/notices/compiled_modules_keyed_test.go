@@ -21,38 +21,47 @@ const (
 // this process opens but CompiledModules' Open, so a package of ours that starts importing a module go.mod already
 // requires moves what the test is keyed on (#pp8rm6e). With each package's directory only stated, an edit in place
 // adding the import moved nothing, and TestTheCommittedNoticesAreCurrent would replay its pass on stale notices.
-//
-// The required module lies beside the fixture, as one in the module cache lies outside the repository, so its
-// directory is nothing Open reads and only the edited file can move the key.
 func TestAnImportAddedInPlaceMovesWhatTheNoticesAreKeyedOn(test *testing.T) {
 	test.Parallel()
-	root, resolveError := filepath.EvalSymlinks(test.TempDir())
-	if resolveError != nil {
-		test.Fatal(resolveError)
-	}
-	fixture := filepath.Join(root, "fixture")
+	fixture := compiledModulesFixture(test, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
 	mainFile := filepath.Join(fixture, "command", "cohere", "main.go")
-	for path, contents := range map[string]string{
-		filepath.Join(fixture, "go.mod"): "module example.com/fixture\n\ngo 1.27\n\n" +
-			"require example.com/other v0.0.0\n\nreplace example.com/other => ../other\n",
-		mainFile:                                 "package main\n\nfunc main() {}\n",
-		filepath.Join(root, "other", "go.mod"):   "module example.com/other\n\ngo 1.27\n",
-		filepath.Join(root, "other", "other.go"): "package other\n",
-	} {
-		writeFixtureFile(test, path, contents)
-	}
-	before := listed_directories.KeyedReads(compiledModulesReads(test, fixture, ""), fixture)
+	// The run before the edit is the one whose cached result the edit must not replay: cmd/go looks it up by the
+	// reads that run logged, read again against the tree as it stands.
+	log := compiledModulesReads(test, fixture, "")
+	before := listed_directories.KeyedReads(log, fixture)
 	writeFixtureFile(test, mainFile, "package main\n\nimport _ \"example.com/other\"\n\nfunc main() {}\n")
-	// The fixture's own proof rides along: the child fails unless the edit did bring the module into the graph.
-	after := listed_directories.KeyedReads(compiledModulesReads(test, fixture, "example.com/other"), fixture)
+	after := listed_directories.KeyedReads(log, fixture)
+	// The fixture's own proof: the child fails unless the edit did bring the module into the graph.
+	compiledModulesReads(test, fixture, "example.com/other")
 	if after == before {
 		test.Errorf("an import of a required module added in place to %s moved nothing CompiledModules read:\n%s",
 			mainFile, after)
 	}
 }
 
-// TestCompiledModulesChild is TestAnImportAddedInPlaceMovesWhatTheNoticesAreKeyedOn's child, and does nothing in any
-// other run.
+// A file of ours that every target's constraints leave out imports nothing the notices credit, until its constraint
+// flipped in place builds it, with no file added or removed: so the files left out are opened, and the flip moves
+// what the test is keyed on (#pp8rm6e).
+func TestAConstraintFlippedInPlaceMovesWhatTheNoticesAreKeyedOn(test *testing.T) {
+	test.Parallel()
+	fixture := compiledModulesFixture(test, map[string]string{
+		"main.go":     "package main\n\nfunc main() {}\n",
+		"excluded.go": "//go:build ignore\n\npackage main\n\nimport _ \"example.com/other\"\n",
+	})
+	excludedFile := filepath.Join(fixture, "command", "cohere", "excluded.go")
+	log := compiledModulesReads(test, fixture, "")
+	before := listed_directories.KeyedReads(log, fixture)
+	writeFixtureFile(test, excludedFile, "package main\n\nimport _ \"example.com/other\"\n")
+	after := listed_directories.KeyedReads(log, fixture)
+	// The child fails unless the flip did bring the module into the graph.
+	compiledModulesReads(test, fixture, "example.com/other")
+	if after == before {
+		test.Errorf("%s's constraint flipped in place, so it is built and imports a module now, and nothing "+
+			"CompiledModules read moved:\n%s", excludedFile, after)
+	}
+}
+
+// TestCompiledModulesChild is the child the tests above read, and does nothing in any other run.
 // Not parallel: it is the whole of the child's run, which logs everything the process reads.
 func TestCompiledModulesChild(test *testing.T) {
 	fixture := os.Getenv(compiledModulesChildVariable)
@@ -87,6 +96,26 @@ func compiledModulesReads(test *testing.T, fixture string, wanted string) string
 		test.Fatal(readError)
 	}
 	return string(contents)
+}
+
+// compiledModulesFixture is a module whose command/cohere holds files, each name in it with its contents, and that
+// requires example.com/other, replaced by a module beside it, as one in the module cache lies outside the
+// repository: its directory is nothing Open reads, so only an edit in the fixture can move the key.
+func compiledModulesFixture(test *testing.T, files map[string]string) string {
+	test.Helper()
+	root, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	fixture := filepath.Join(root, "fixture")
+	writeFixtureFile(test, filepath.Join(fixture, "go.mod"), "module example.com/fixture\n\ngo 1.27\n\n"+
+		"require example.com/other v0.0.0\n\nreplace example.com/other => ../other\n")
+	writeFixtureFile(test, filepath.Join(root, "other", "go.mod"), "module example.com/other\n\ngo 1.27\n")
+	writeFixtureFile(test, filepath.Join(root, "other", "other.go"), "package other\n")
+	for name, contents := range files {
+		writeFixtureFile(test, filepath.Join(fixture, "command", "cohere", name), contents)
+	}
+	return fixture
 }
 
 // writeFixtureFile writes contents to path in place, its directory made first.

@@ -69,6 +69,7 @@ func FormatterInputs(moduleDirectory string, environment []string) ([]FormatterI
 	const template = `{{if not .Standard}}{{$package := .ImportPath}}{{$directory := .Dir}}` +
 		`{{range .GoFiles}}{{$package}}{{"\t"}}{{$directory}}{{"\t"}}{{.}}{{"\n"}}{{end}}` +
 		`{{range .EmbedFiles}}{{$package}}{{"\t"}}{{$directory}}{{"\t"}}{{.}}{{"\n"}}{{end}}` +
+		`{{range .IgnoredGoFiles}}{{$package}}{{"\t"}}{{$directory}}{{"\t"}}{{.}}{{"\tignored\n"}}{{end}}` +
 		`{{end}}`
 	command := exec.Command("go", "list", "-deps", "-f", template, formatterPackage)
 	command.Dir = moduleDirectory
@@ -83,16 +84,26 @@ func FormatterInputs(moduleDirectory string, environment []string) ([]FormatterI
 	}
 
 	inputs := []FormatterInput{}
-	listedDirectories := map[string]bool{}
+	// Each listed package's place in listed, by directory.
+	listedDirectories := map[string]int{}
 	var listed []listed_directories.Package
 	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
 		fields := strings.Split(line, "\t")
-		if len(fields) != 3 {
+		if len(fields) != 3 && (len(fields) != 4 || fields[3] != "ignored") {
 			continue
 		}
-		if !listedDirectories[fields[1]] {
-			listedDirectories[fields[1]] = true
+		index, isListed := listedDirectories[fields[1]]
+		if !isListed {
+			index = len(listed)
+			listedDirectories[fields[1]] = index
 			listed = append(listed, listed_directories.Package{ImportPath: fields[0], Directory: fields[1]})
+		}
+		if len(fields) == 4 {
+			// A file the constraints leave out is no input, but an edit in place that flips it in makes one, so the
+			// test of the inputs is keyed on it; a test file never is one, whichever way it reads (#pp8rm6e).
+			listed[index].IgnoredFiles = append(listed[index].IgnoredFiles,
+				listed_directories.WithoutTestFiles([]string{fields[2]})...)
+			continue
 		}
 		sum, fileSumError := fileSum(filepath.Join(fields[1], fields[2]))
 		if fileSumError != nil {
@@ -101,7 +112,7 @@ func FormatterInputs(moduleDirectory string, environment []string) ([]FormatterI
 		inputs = append(inputs, FormatterInput{Name: fields[0] + "/" + filepath.ToSlash(fields[2]), Sum: sum})
 	}
 	// What go list read, read again in this process, so a test of the inputs has its result keyed on a file added to
-	// a formatter package (#cmpsz8p).
+	// a formatter package, or flipped in by its constraints (#cmpsz8p).
 	listed_directories.Open(moduleDirectory, []string{formatterPackage}, listed)
 	// The printers alone are dozens of files, so a short list is a `go list` that answered about
 	// something else, and an identity hashed from it would match a formatter it does not describe.
