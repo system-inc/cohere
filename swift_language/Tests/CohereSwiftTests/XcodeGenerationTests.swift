@@ -103,10 +103,10 @@ struct XcodeGenerationTests {
         return entries
     }
 
-    /* Every `path = …;` in a pbxproj, resolved against the folder the project sits in. */
+    /* Every `path = …;` in a pbxproj, resolved against the project's source root. */
     static func referencedPaths(in project: URL) throws -> Set<String> {
         let text = try String(contentsOf: project.appendingPathComponent("project.pbxproj"), encoding: .utf8)
-        let sourceRoot = project.deletingLastPathComponent()
+        let sourceRoot = try XcodeProjectFile.read(project).sourceRoot
         var paths: Set<String> = []
         for line in text.split(separator: "\n") {
             guard let range = line.range(of: #"\bpath = ("[^"]*"|[^;]*);"#, options: .regularExpression) else {
@@ -149,6 +149,79 @@ struct XcodeGenerationTests {
         #expect(
             try Self.referencedPaths(in: project).contains(realSources),
             "the generated project does not name the real Sources folder",
+        )
+    }
+
+    /*
+     #g02pg25: the project generated into the scratch resolves against the spec's folder, as it would beside the spec.
+     Its source root is the root, so a setting relative to it (`INFOPLIST_FILE`, `CODE_SIGN_ENTITLEMENTS`) names the
+     file the repository commits, and every path xcodegen wrote counts from the root too, so the target's sources are
+     still the real files. Before, the source root was the scratch, where neither file is. Generated into the root's
+     own `.cache/cohere/swift/xcode`, where a cached run puts it: the fixture's scratch sits beside the root, at the
+     same depth, so a path counted from the wrong folder of the two would still resolve there.
+     */
+    @Test func theProjectResolvesAgainstTheSpecsFolder() throws {
+        try Self.requireXcodegen()
+        let fixture = try Fixture(
+            spec: """
+                name: Fixture
+                targets:
+                  App:
+                    type: application
+                    platform: iOS
+                    deploymentTarget: "17.0"
+                    sources:
+                      - path: Sources
+                        excludes: ["*.plist", "*.entitlements"]
+                    settings:
+                      base:
+                        INFOPLIST_FILE: Sources/Info.plist
+                        CODE_SIGN_ENTITLEMENTS: Sources/App.entitlements
+
+                """,
+            sources: Self.applicationSources.merging([
+                "Sources/Info.plist": "<plist version=\"1.0\"><dict/></plist>\n",
+                "Sources/App.entitlements": "<plist version=\"1.0\"><dict/></plist>\n",
+            ]) { first, _ in first },
+        )
+        defer {
+            do { try fixture.remove() }
+            catch { Issue.record("could not remove the fixture: \(error)") }
+        }
+        let before = try Self.snapshot(of: fixture.root)
+
+        let project = try XcodeGeneration.generate(
+            specFile: fixture.specFile,
+            root: fixture.root,
+            into: fixture.root.appendingPathComponent(".cache/cohere/swift/xcode", isDirectory: true),
+            runner: ProcessRunner(),
+        )
+
+        #expect(
+            try Self.snapshot(of: fixture.root).filter { !$0.key.hasPrefix("/.cache/") } == before,
+            "the generation changed the project's own tree",
+        )
+        let projectFile = try XcodeProjectFile.read(project)
+        #expect(projectFile.sourceRoot == fixture.root.resolvingSymlinksInPath())
+        let text = try String(contentsOf: project.appendingPathComponent("project.pbxproj"), encoding: .utf8)
+        for (setting, path) in [
+            ("INFOPLIST_FILE", "Sources/Info.plist"), ("CODE_SIGN_ENTITLEMENTS", "Sources/App.entitlements"),
+        ] {
+            #expect(text.contains("\(setting) = \(path);"), "\(setting) is not written as the spec spells it")
+            #expect(
+                FileManager.default.fileExists(atPath: projectFile.sourceRoot.appendingPathComponent(path).path),
+                "\(setting) does not name the file beside the spec",
+            )
+        }
+        #expect(
+            projectFile.targets.flatMap(\.sources).map(\.lastPathComponent) == ["First.swift", "Second.swift"],
+            "\(projectFile.targets)",
+        )
+        #expect(
+            projectFile.targets.flatMap(\.sources).allSatisfy {
+                $0.path.hasPrefix(fixture.root.resolvingSymlinksInPath().path + "/")
+            },
+            "\(projectFile.targets)",
         )
     }
 
