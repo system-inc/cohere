@@ -202,6 +202,52 @@ func TestEnforceCanonicalClassesReportsCollapses(test *testing.T) {
 	}
 }
 
+// TestCanonicalCollapsesReportAtTheFirstClass pins where a plain literal's collapse finding sits: on the
+// first written class the collapse stands for, where it used to cover the whole literal (classFindingCase
+// says how upstream 4.11.0 was measured). Upstream reports one finding per class taking part, `w-4 h-4`
+// at `w-4` and at `h-4`, the first carrying the fix; this reports one per collapse, where upstream's
+// first sits, and the count is #spttmkt's.
+func TestCanonicalCollapsesReportAtTheFirstClass(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "a pair after another class",
+			source:  `const element = <div className="px-2 w-4 h-4" />;`,
+			covered: []string{"w-4"},
+		},
+		{
+			// The first written, not the first the family names: upstream reports `h-4` first here.
+			name:    "a pair written in the other order",
+			source:  `const element = <div className="h-4 w-4" />;`,
+			covered: []string{"h-4"},
+		},
+		{
+			// Three steps, each at the first written class it stands for, so the last, `my-1` and `mx-1`
+			// into `m-1`, sits on `mt-1`. Upstream reports `mt-1`, `mb-1`, `ml-1` and `mr-1`.
+			name:    "a collapse through three steps",
+			source:  `const element = <div className="mt-1 mb-1 ml-1 mr-1" />;`,
+			covered: []string{"mt-1", "ml-1", "mt-1"},
+		},
+		{
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`px-2\n    w-4 h-4`} />;",
+			covered: []string{"w-4"},
+		},
+		{
+			// The fallback: upstream reports `w-4` and `h-4` here, each at its raw columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"w-4 h-4 \u0020px-2"} />;`,
+			covered: []string{`w-4 h-4 \u0020px-2`},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectFindingsCover(test, runCanonicalFixture(test, "Component.tsx", testCase.source), testCase.covered)
+		})
+	}
+}
+
 // The clean half. The near-misses are the load-bearing ones: each differs from a real collapse in
 // exactly one of the three preconditions, and relaxing any of them reports correct code.
 func TestEnforceCanonicalClassesStaysSilent(test *testing.T) {
