@@ -343,3 +343,54 @@ func TestAGateBoxRunsItsTestJobsOneAfterAnotherUnlessAsked(test *testing.T) {
 		})
 	}
 }
+
+// workGo stands in for a box's go whose tests keep their work directories: a test run records its environment in
+// WORK_ENVIRONMENT, and asked for -work leaves a work directory under `TMPDIR` holding a test log, as go test does.
+const workGo = `#!/bin/bash
+case "$1" in
+env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
+mod) [ "$2" = verify ] && echo "all modules verified"; exit 0 ;;
+test)
+  env > "$WORK_ENVIRONMENT.$$"
+  case " $* " in
+  *" -work "*) mkdir -p "$TMPDIR/go-build$$/b001"; echo "# test log" > "$TMPDIR/go-build$$/b001/testlog.txt" ;;
+  esac
+  echo '{"Action":"pass","Package":"example.com/module","Elapsed":1}' ;;
+esac
+`
+
+// An integrate job's tests keep their work directories without Go's temporary directory moving (#d49qcjg, after #132
+// sent main's judge red on J-ntn32ae): no test binary sees `GOTMPDIR`, so testing.T.TempDir makes its directory under
+// `TMPDIR`, which a test may move to steer it, and each work directory the tests made under `TMPDIR` is moved into
+// testWork, the one there before them left where it was.
+func TestAnIntegrateJobsTestsKeepTheirWorkWithoutGoTemporaryDirectory(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	temporary, work := test.TempDir(), test.TempDir()
+	recorded := filepath.Join(test.TempDir(), "environment")
+	writeFixtureFile(test, filepath.Join(temporary, "go-build-before", "b001", "testlog.txt"), "# test log\n")
+	_, output, gateError := gateRunWithGo(test, workGo, "", nil, "TMPDIR="+temporary, "testWork="+work,
+		"WORK_ENVIRONMENT="+recorded, "GOTMPDIR="+test.TempDir())
+	if gateError != nil {
+		test.Fatalf("the gate failed (%v):\n%s", gateError, output)
+	}
+	environments, globError := filepath.Glob(recorded + ".*")
+	if globError != nil || len(environments) == 0 {
+		test.Fatalf("no go test recorded its environment (%v):\n%s", globError, output)
+	}
+	for _, environment := range environments {
+		for line := range strings.SplitSeq(string(readMaybeMissing(test, environment)), "\n") {
+			if strings.HasPrefix(line, "GOTMPDIR=") {
+				test.Errorf("a test saw %s", line)
+			}
+		}
+	}
+	moved, movedError := filepath.Glob(filepath.Join(work, "go-build*", "b001", "testlog.txt"))
+	if movedError != nil || len(moved) == 0 {
+		test.Errorf("no work directory was moved into testWork:\n%s", output)
+	}
+	if _, statError := os.Stat(filepath.Join(work, "go-build-before")); !os.IsNotExist(statError) {
+		test.Errorf("a work directory there before the tests was moved: %v", statError)
+	}
+}
