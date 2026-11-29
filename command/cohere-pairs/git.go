@@ -49,9 +49,19 @@ func commitExists(repository string, commit string) error {
 	if catFileError == nil {
 		return nil
 	}
-	// When git cannot say whether the repository is shallow, the plain refusal below is still true, so it is said.
 	shallow, shallowError := gitOutput(repository, "rev-parse", "--is-shallow-repository")
-	if shallowError == nil && shallow == "true" {
+	if shallowError != nil {
+		// When git cannot say whether the repository is shallow, the plain refusal is still true, so it is said.
+		shallow = ""
+	}
+	return missingCommitRefusal(repository, commit, shallow, catFileError)
+}
+
+// missingCommitRefusal is the refusal of a repository that does not hold commit, as `git cat-file -e` refused it with
+// catFileError, given what `git rev-parse --is-shallow-repository` printed there, trimmed, or nothing when git could
+// not say. A shallow repository's refusal says so and how to deepen its source.
+func missingCommitRefusal(repository string, commit string, shallow string, catFileError error) error {
+	if shallow == "true" {
 		return fmt.Errorf("%s does not hold commit %s, and it is shallow: the source it came from holds only part of "+
 			"its history. Give a source with its whole history, or one fetched deep enough to reach %s (`git fetch "+
 			"--unshallow` in it): %w", repository, commit, shortCommit(commit), catFileError)
@@ -59,20 +69,46 @@ func commitExists(repository string, commit string) error {
 	return fmt.Errorf("%s does not hold commit %s: %w", repository, commit, catFileError)
 }
 
-// gitlinkOf is the commit a tree pins the submodule at path to, read with `git ls-tree`, which prints
-// "160000 commit <sha>\t<path>" for a submodule. Anything else is refused: a corpus missing a pin it names checks a
-// workspace that does not build.
+// treeEntry is a line `git ls-tree` prints, "<mode> <type> <object>\t<path>", as far as the command reads it.
+type treeEntry struct {
+	mode   string
+	kind   string
+	object string
+}
+
+// parsedTreeEntry is the entry an ls-tree line names, and false for a line that names none, as the empty one ls-tree
+// prints for a path the tree does not hold.
+func parsedTreeEntry(listing string) (treeEntry, bool) {
+	fields := strings.Fields(listing)
+	if len(fields) < 3 {
+		return treeEntry{}, false
+	}
+	return treeEntry{mode: fields[0], kind: fields[1], object: fields[2]}, true
+}
+
+// gitlinkOf is the commit a tree pins the submodule at path to, read with `git ls-tree`. Anything but a submodule is
+// refused: a corpus missing a pin it names checks a workspace that does not build.
 func gitlinkOf(repository string, commit string, path string) (string, error) {
 	listing, listTreeError := gitOutput(repository, "ls-tree", commit, path)
 	if listTreeError != nil {
 		return "", listTreeError
 	}
-	fields := strings.Fields(listing)
-	if len(fields) < 3 || fields[0] != "160000" || fields[1] != "commit" {
+	pinned, isGitlink := gitlinkPin(listing)
+	if !isGitlink {
 		return "", fmt.Errorf("%s at %s pins no submodule at %s (ls-tree printed %q)", repository, commit, path,
 			listing)
 	}
-	return fields[2], nil
+	return pinned, nil
+}
+
+// gitlinkPin is the commit an ls-tree line pins a submodule to, from the "160000 commit <sha>\t<path>" it prints for
+// one, and false for any other line: a file's, a tree's, or the empty one for a path the tree does not hold.
+func gitlinkPin(listing string) (string, bool) {
+	entry, isEntry := parsedTreeEntry(listing)
+	if !isEntry || entry.mode != "160000" || entry.kind != "commit" {
+		return "", false
+	}
+	return entry.object, true
 }
 
 // shortCommit is the first twelve characters of a commit, as the table and the release version name it.
