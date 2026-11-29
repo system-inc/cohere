@@ -107,19 +107,21 @@ libraries/structure/source/components/files/FileCarousel.tsx:36:8: error structu
 // like, and it looks like working output.
 func TestTheTwoGatesAgreeOnOneFindingAfterParsing(test *testing.T) {
 	test.Parallel()
-	// Not a machine path: cohere's output copied verbatim, whose tree root the parser trims, but for its
-	// tag. The build it was copied from printed rule names bare; cohere prints the registered name, plugin
-	// included, in the tag now (testdata/cohere_verbose_findings.txt), so the tag is respelled to it.
+	// Not a machine path: the root this test's lines are written under, trimmed from them as text.
+	const sharedTreeRoot = "/srv/weather-station"
+	// cohere's output copied verbatim but for its root, respelled to sharedTreeRoot, and its tag. The build it
+	// was copied from printed rule names bare; cohere prints the registered name, plugin included, in the tag
+	// now (testdata/cohere_verbose_findings.txt), so the tag is respelled to it.
 	cohereResult, parseCohereError := ParseCohere(
-		`/Users/kirkouimet/Projects/ahra/app/Component.tsx:198:1 - File contains a component with 96 lines. [structure/react-component-no-multiple-primary/tooMany]`,
-		ahraTreeRoot,
+		`/srv/weather-station/app/Component.tsx:198:1 - File contains a component with 96 lines. [structure/react-component-no-multiple-primary/tooMany]`,
+		sharedTreeRoot,
 	)
 	if parseCohereError != nil {
 		test.Fatalf("parsing cohere side: %v", parseCohereError)
 	}
 	gateResult, parseGateError := ParseGate(
 		`app/Component.tsx:198:1: error structure(react-component-no-multiple-primary): File contains a component with 96 lines.`,
-		ahraTreeRoot,
+		sharedTreeRoot,
 	)
 	if parseGateError != nil {
 		test.Fatalf("parsing gate side: %v", parseGateError)
