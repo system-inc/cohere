@@ -1203,6 +1203,9 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	job.sayPackages(output)
 	reads, readsError := testReads(testWork)
+	if size, sizeError := sizeKilobytes(testWork); sizeError == nil {
+		job.say("disk tests' work directories %d KiB at %s, removed now", size, testWork)
+	}
 	if removeError := os.RemoveAll(testWork); removeError != nil {
 		job.say("why tests the tests' work directories at %s weren't removed: %v", testWork, removeError)
 	}
