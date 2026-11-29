@@ -77,20 +77,8 @@ func buildSwiftBinary(
 	}
 
 	packageDirectory := filepath.Join(moduleDirectory, "swift_language")
-	// The manifest evaluated now, never a cached evaluation. The manifest reads
-	// `Context.gitInformation.hasUncommittedChanges` into cohere-swift's provenance, and SwiftPM's shared
-	// manifest cache answers from an earlier evaluation of the same commit. Measured: a tracked file
-	// edited after a clean build still built a binary that said its tree was clean, and with the
-	// cache off the same build said modified.
 	scratchDirectory := filepath.Join(scratchRoot, architecture)
-	location := []string{
-		"--package-path",
-		packageDirectory,
-		"--scratch-path",
-		scratchDirectory,
-		"--manifest-cache",
-		"none",
-	}
+	location := swiftLocation(packageDirectory, scratchDirectory)
 	// A laid resolved set, when one is named, rides on the location, so the resolve, the build and its
 	// `--show-bin-path` all build offline from it alike.
 	offline, swiftResolvedArgumentsError := SwiftResolvedArguments(scratchDirectory)
@@ -117,8 +105,7 @@ func buildSwiftBinary(
 		return fmt.Errorf("resolving cohere-swift's dependencies: %w", runError)
 	}
 
-	arguments := append([]string{"build", "-c", "release", "--arch", architecture, "--product", SwiftBinaryFileName,
-		"--disable-automatic-resolution", "-Xswiftc", "-DCOHERE_RELEASE_STAMP"}, location...)
+	arguments := append(swiftBuildArguments(architecture), location...)
 	build := exec.Command("swift", arguments...)
 	// The manifest reads git for a release. A stated answer inherited from whoever ran the release would be
 	// compiled into cohere-swift instead.
@@ -158,6 +145,34 @@ func buildSwiftBinary(
 		return requireArchitectureError
 	}
 	return requireMinimumMacOs(destination, MinimumSwiftBinaryMacOs)
+}
+
+// swiftLocation is where and how each SwiftPM call of a release build reads cohere-swift's package, its resolve, its
+// build and its `--show-bin-path` alike, all but a laid resolved set's flags, which buildSwiftBinary adds after it. A
+// test holds the exact list, since no test builds cohere-swift.
+//
+// `--manifest-cache none`: the manifest evaluated now, never a cached evaluation. The manifest reads
+// `Context.gitInformation.hasUncommittedChanges` into cohere-swift's provenance, and SwiftPM's shared
+// manifest cache answers from an earlier evaluation of the same commit. Measured: a tracked file
+// edited after a clean build still built a binary that said its tree was clean, and with the
+// cache off the same build said modified.
+func swiftLocation(packageDirectory string, scratchDirectory string) []string {
+	return []string{
+		"--package-path",
+		packageDirectory,
+		"--scratch-path",
+		scratchDirectory,
+		"--manifest-cache",
+		"none",
+	}
+}
+
+// swiftBuildArguments are what `swift build` is given to build cohere-swift for architecture, Swift's name for it,
+// before the location (swiftLocation): a release build of the one product, from exactly the versions the resolve
+// fetched, with the commit stamp compiled in.
+func swiftBuildArguments(architecture string) []string {
+	return []string{"build", "-c", "release", "--arch", architecture, "--product", SwiftBinaryFileName,
+		"--disable-automatic-resolution", "-Xswiftc", "-DCOHERE_RELEASE_STAMP"}
 }
 
 // requireSwiftContract refuses a package whose cohere and cohere-swift would refuse each other.
