@@ -56,3 +56,30 @@ func TestTheGateRefusesATreeCohereDoesNotReadZeroOn(test *testing.T) {
 		})
 	}
 }
+
+// The self-check says each project's own account of its run (#gert6s0): a project replayed whole says so and how many
+// files, one that checked says how many it checked and took from the cache, with its seconds, and why its cache didn't
+// answer, a reason's lines joined and a long one cut, or that the cache was off. A finding is no project's account.
+func TestTheSelfCheckSaysWhatEachProjectReplayed(test *testing.T) {
+	test.Parallel()
+	long := strings.Repeat("an input changed ", 30)
+	output := strings.Join([]string{
+		`{"kind":"summary","label":"go","seconds":0.31,"checked":0,"cached":812,` +
+			`"cache":{"replayed":true,"filesReplayed":812}}`,
+		`{"kind":"finding","path":"/repo/a.go","line":1,"column":1,"rule":"r","message":"m"}`,
+		`{"kind":"summary","label":"swift","seconds":38.04,"checked":120,"cached":3,"cache":{"replayed":false,` +
+			`"missReason":"the run on record was taken under another key:\nthe binary","findingsMissReason":"` + long +
+			`"}}`,
+		`{"kind":"summary","seconds":2,"checked":9,"cached":0,"cache":{"off":true}}`,
+	}, "\n")
+	cut := strings.Join(strings.Fields(long), " ")[:cohereMissMost-3] + "..."
+	want := []string{
+		"go replayed whole, 812 files, 0.3s",
+		"swift 120 checked, 3 cached, 38.0s; not replayed whole: the run on record was taken under another key: the " +
+			"binary; findings: " + cut,
+		". 9 checked, 0 cached, 2.0s; the cache was off",
+	}
+	if got := cohereAccount([]byte(output)); !slices.Equal(got, want) {
+		test.Errorf("the self-check says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
