@@ -6,29 +6,17 @@ import "context"
 import "github.com/microsoft/TypeScript/tsc/internal/ast"
 import "github.com/microsoft/TypeScript/tsc/internal/checker"
 import "github.com/microsoft/TypeScript/tsc/internal/compiler"
-import "github.com/microsoft/TypeScript/tsc/internal/contentmapper"
-import "github.com/microsoft/TypeScript/tsc/internal/core"
-import "github.com/microsoft/TypeScript/tsc/internal/diagnostics"
-import "github.com/microsoft/TypeScript/tsc/internal/tsoptions"
-import "github.com/microsoft/TypeScript/tsc/internal/tspath"
-import "github.com/microsoft/TypeScript/tsc/internal/vfs"
 import _ "unsafe"
 
 type CheckerPool = compiler.CheckerPool
 
-//go:linkname CombineEmitResults github.com/microsoft/TypeScript/tsc/internal/compiler.CombineEmitResults
-func CombineEmitResults(results []*compiler.EmitResult) *compiler.EmitResult
+var CombineEmitResults = compiler.CombineEmitResults
 
 type CompilerHost = compiler.CompilerHost
 
-//go:linkname ContentMapperInitializationDiagnostic github.com/microsoft/TypeScript/tsc/internal/compiler.ContentMapperInitializationDiagnostic
-func ContentMapperInitializationDiagnostic(label string, err error) *ast.Diagnostic
-
-//go:linkname ContentMapperProjectDiagnostic github.com/microsoft/TypeScript/tsc/internal/compiler.ContentMapperProjectDiagnostic
-func ContentMapperProjectDiagnostic(err error) *ast.Diagnostic
-
-//go:linkname ContentMapperProjectErrorDiagnostic github.com/microsoft/TypeScript/tsc/internal/compiler.ContentMapperProjectErrorDiagnostic
-func ContentMapperProjectErrorDiagnostic(err error) *diagnostics.Message
+var ContentMapperInitializationDiagnostic = compiler.ContentMapperInitializationDiagnostic
+var ContentMapperProjectDiagnostic = compiler.ContentMapperProjectDiagnostic
+var ContentMapperProjectErrorDiagnostic = compiler.ContentMapperProjectErrorDiagnostic
 
 type DuplicateSourceFile = compiler.DuplicateSourceFile
 
@@ -45,25 +33,15 @@ type EmitOptions = compiler.EmitOptions
 type EmitResult = compiler.EmitResult
 type FileIncludeReason = compiler.FileIncludeReason
 
-//go:linkname FilterNoEmitSemanticDiagnostics github.com/microsoft/TypeScript/tsc/internal/compiler.FilterNoEmitSemanticDiagnostics
-func FilterNoEmitSemanticDiagnostics(diagnostics []*ast.Diagnostic, options *core.CompilerOptions) []*ast.Diagnostic
-
-//go:linkname GetDiagnosticsOfAnyProgram github.com/microsoft/TypeScript/tsc/internal/compiler.GetDiagnosticsOfAnyProgram
-func GetDiagnosticsOfAnyProgram(ctx context.Context, program compiler.ProgramLike, files []*ast.SourceFile, skipNoEmitCheckForDtsDiagnostics bool, getBindDiagnostics func(context.Context, *ast.SourceFile) []*ast.Diagnostic, getSemanticDiagnostics func(context.Context, *ast.SourceFile) []*ast.Diagnostic) []*ast.Diagnostic
-
-//go:linkname HandleNoEmitOptions github.com/microsoft/TypeScript/tsc/internal/compiler.HandleNoEmitOptions
-func HandleNoEmitOptions(ctx context.Context, program compiler.ProgramLike, files []*ast.SourceFile, emitBuildInfo func() *compiler.EmitResult) *compiler.EmitResult
+var FilterNoEmitSemanticDiagnostics = compiler.FilterNoEmitSemanticDiagnostics
+var GetDiagnosticsOfAnyProgram = compiler.GetDiagnosticsOfAnyProgram
+var HandleNoEmitOptions = compiler.HandleNoEmitOptions
 
 type LibFile = compiler.LibFile
 
-//go:linkname NewCachedFSCompilerHost github.com/microsoft/TypeScript/tsc/internal/compiler.NewCachedFSCompilerHost
-func NewCachedFSCompilerHost(fs vfs.FS, defaultLibraryPath tspath.RootedDirectoryPath, extendedConfigCache tsoptions.ExtendedConfigCache, trace func(msg *diagnostics.Message, args ...any), contentMapperProject contentmapper.Project) compiler.CompilerHost
-
-//go:linkname NewCompilerHost github.com/microsoft/TypeScript/tsc/internal/compiler.NewCompilerHost
-func NewCompilerHost(fs vfs.FS, defaultLibraryPath tspath.RootedDirectoryPath, extendedConfigCache tsoptions.ExtendedConfigCache, trace func(msg *diagnostics.Message, args ...any), contentMapperProject contentmapper.Project) compiler.CompilerHost
-
-//go:linkname NewProgram github.com/microsoft/TypeScript/tsc/internal/compiler.NewProgram
-func NewProgram(opts compiler.ProgramOptions) *compiler.Program
+var NewCachedFSCompilerHost = compiler.NewCachedFSCompilerHost
+var NewCompilerHost = compiler.NewCompilerHost
+var NewProgram = compiler.NewProgram
 
 type Program = compiler.Program
 
@@ -76,8 +54,7 @@ type ProgramHosts = compiler.ProgramHosts
 type ProgramLike = compiler.ProgramLike
 type ProgramOptions = compiler.ProgramOptions
 
-//go:linkname SortAndDeduplicateDiagnostics github.com/microsoft/TypeScript/tsc/internal/compiler.SortAndDeduplicateDiagnostics
-func SortAndDeduplicateDiagnostics(diagnostics []*ast.Diagnostic) []*ast.Diagnostic
+var SortAndDeduplicateDiagnostics = compiler.SortAndDeduplicateDiagnostics
 
 type SourceFileMayBeEmittedHost = compiler.SourceFileMayBeEmittedHost
 type SourceMapEmitResult = compiler.SourceMapEmitResult
