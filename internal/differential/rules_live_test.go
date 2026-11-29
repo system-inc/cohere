@@ -14,7 +14,7 @@ import (
 // copy of what I believed the format was, and the failure this guards against is precisely the
 // format not matching that belief. Run with:
 //
-//	COHERE_BINARY=/tmp/cohere-head COHERE_TREE=~/Projects/ahra \
+//	COHERE_BINARY=/tmp/cohere-head COHERE_TREE=<a TypeScript tree> \
 //	  go test -run TestCompiledRulesAgainstARealBinary ./internal/differential/
 func TestCompiledRulesAgainstARealBinary(test *testing.T) {
 	test.Parallel()
