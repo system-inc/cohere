@@ -31,7 +31,7 @@ var processStreams = map[string][]string{
 var processReads = map[string][]string{
 	"os": {
 		"Getenv", "LookupEnv", "Environ", "ExpandEnv", "UserCacheDir", "UserHomeDir", "TempDir", "Args", "Getwd",
-		"Executable",
+		"Executable", "Getppid",
 	},
 	"path/filepath": {"Abs"},
 	"syscall":       {"Getenv", "Environ"},
@@ -74,17 +74,7 @@ const dispatchsFallback = "cohere-dispatch's fallback when it hands no environme
 // move back.
 var processReadsLeft = map[string]string{
 	// command/cohere's own run.
-	"command/cohere/go_run_cache.go: beginGoRunCache: exec.LookPath as a value": searchesThePath,
-
 	"command/cohere/memory.go: var activeMemoryPolicy: os.LookupEnv as a value": memoryPolicyIsTheProcesss,
-
-	"command/cohere/open.go: launchEditor: exec.LookPath(\"code\")": searchesThePath,
-
-	"command/cohere/swift_run_cache.go: beginSwiftRunCache: exec.LookPath as a value": searchesThePath,
-
-	"command/cohere/swift_run_cache.go: declareSwiftRunCacheInputs: exec.LookPath(\"swift\")": searchesThePath,
-
-	"command/cohere/swift_toolchain.go: readSwiftVersionOutput: exec.Command(\"xcrun\")'s PATH lookup": searchesThePath,
 
 	// The packages beneath it.
 	"internal/command_line/streams/streams.go: Finish: os.Args": finishIsTheProcesss,

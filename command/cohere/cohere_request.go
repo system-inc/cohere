@@ -24,6 +24,9 @@ type cohereRequest struct {
 	// executableError is why it may start none.
 	executable      string
 	executableError error
+	// parentProcess is the pid of the process that started the run, whose published Swift resolution the run trusts
+	// (trustInheritedSwiftResolution): main hands it os.Getppid().
+	parentProcess int
 	// input, output and errors are the run's standard input, output and error.
 	input  *os.File
 	output *os.File
@@ -53,6 +56,7 @@ func runRequest(request cohereRequest) int {
 	invocation.workingDirectory, invocation.workingDirectoryError =
 		request.workingDirectory, request.workingDirectoryError
 	invocation.executable, invocation.executableError = request.executable, request.executableError
+	invocation.parentProcess = request.parentProcess
 	invocation.provenance = request.provenance
 	if invocation.provenance == (release.Provenance{}) {
 		invocation.provenance = release.Current()

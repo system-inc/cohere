@@ -97,6 +97,9 @@ type cohereInvocation struct {
 	// starts no child of it.
 	executable      string
 	executableError error
+	// parentProcess is the pid of the process that started the run, as its request named it: the one process whose
+	// published Swift resolution the run trusts (trustInheritedSwiftResolution).
+	parentProcess int
 	// provenance is the build the run is, as its request named it (cohereRequest.provenance): what its version
 	// report says, and what its caches are keyed on.
 	provenance release.Provenance

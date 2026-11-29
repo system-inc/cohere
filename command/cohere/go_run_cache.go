@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os/exec"
 	"slices"
 	"strings"
 
@@ -32,7 +31,7 @@ func beginGoRunCache(invocation *cohereInvocation, location projectLocation) run
 		location.LintConfigFileName,
 		invocation.output.Style.color,
 		invocation.childEnvironment(),
-		exec.LookPath,
+		invocation.lookPath,
 	)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk,
 	// and cohere-go walks none of them.

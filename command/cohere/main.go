@@ -60,6 +60,7 @@ func main() {
 		workingDirectoryError: workingDirectoryError,
 		executable:            executable,
 		executableError:       executableError,
+		parentProcess:         os.Getppid(),
 		input:                 os.Stdin,
 		output:                os.Stdout,
 		errors:                os.Stderr,
