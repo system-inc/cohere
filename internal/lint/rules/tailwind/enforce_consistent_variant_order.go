@@ -127,18 +127,28 @@ var EnforceConsistentVariantOrder = rule.Rule[EnforceConsistentVariantOrderOptio
 }
 
 // reportVariantOrder checks each class in one literal against Tailwind's variant sort.
+//
+// Each finding sits on its class, where upstream 4.11.0 puts it: `"block hover:sm:flex"` reports
+// `hover:sm:flex` at its own columns. A literal whose source is not its decoded value has no class
+// ranges to give, and its findings sit on the literal (literalClassTokens).
 func reportVariantOrder(ruleContext rule.Context, literal ClassLiteral, designSystem DesignSystemResult) {
 	system := designSystem.System
 	if system == nil {
 		return
 	}
 
-	for _, className := range SplitClasses(literal.Text) {
+	classes := SplitClasses(literal.Text)
+	// The rule declines a file with no source before it listens, so the source is always here.
+	classTokens, _ := literalClassTokens(ruleContext.SourceFile.Text(), literal, classes)
+	for index, className := range classes {
 		sorted, needsReorder := sortedVariantSpelling(className, system)
 		if !needsReorder {
 			continue
 		}
-		ruleContext.ReportRange(literal.Range, messageVariantOrder(className, sorted))
+		ruleContext.ReportRange(
+			classFindingRange(literal, classTokens, index),
+			messageVariantOrder(className, sorted),
+		)
 	}
 }
 
