@@ -58,8 +58,8 @@ func swiftArchitecture(goArchitecture string) (string, error) {
 // one is, with no network (SwiftResolvedArguments). It asks SwiftPM where the product went rather than
 // assuming a path, because Swift 6.3 and 6.4 put it in different places.
 //
-// cohere-swift names commit as what it was built from. Swift has no `-ldflags -X`, so the commit goes
-// into ReleaseStamp.generated.swift beside ProgramVersion, which reads it only under
+// cohere-swift names version as what it is and commit as what it was built from. Swift has no `-ldflags -X`,
+// so both go into ReleaseStamp.generated.swift beside ProgramVersion, which reads them only under
 // COHERE_RELEASE_STAMP, and the file is removed after the build. It is gitignored, so writing it
 // leaves the manifest's `hasUncommittedChanges` as it was (measured by @system_cohere_swift and here).
 // The build runs in the checkout rather than an export because outside git the manifest reads no
@@ -69,6 +69,7 @@ func buildSwiftBinary(
 	scratchRoot string,
 	target Target,
 	destination string,
+	version string,
 	commit string,
 ) error {
 	architecture, swiftArchitectureError := swiftArchitecture(target.GoArchitecture)
@@ -88,11 +89,12 @@ func buildSwiftBinary(
 	location = append(location, offline...)
 
 	stamp := filepath.Join(packageDirectory, "Sources", "CohereSwift", "Command", SwiftReleaseStampFileName)
-	stampSource := "#if COHERE_RELEASE_STAMP\n    enum ReleaseStamp { static let commit = \"" +
-		commit +
-		"\" }\n#endif\n"
-	if writeError := os.WriteFile(stamp, []byte(stampSource), 0o644); writeError != nil {
-		return fmt.Errorf("writing cohere-swift's commit stamp: %w", writeError)
+	if writeSwiftReleaseStampError := writeSwiftReleaseStamp(
+		stamp,
+		version,
+		commit,
+	); writeSwiftReleaseStampError != nil {
+		return writeSwiftReleaseStampError
 	}
 	// Ignored: the stamp is gitignored and read only under COHERE_RELEASE_STAMP, which only a release build sets,
 	// and every release writes it again before building, so one left behind changes no release.
@@ -169,10 +171,28 @@ func swiftLocation(packageDirectory string, scratchDirectory string) []string {
 
 // swiftBuildArguments are what `swift build` is given to build cohere-swift for architecture, Swift's name for it,
 // before the location (swiftLocation): a release build of the one product, from exactly the versions the resolve
-// fetched, with the commit stamp compiled in.
+// fetched, with the release stamp compiled in.
 func swiftBuildArguments(architecture string) []string {
 	return []string{"build", "-c", "release", "--arch", architecture, "--product", SwiftBinaryFileName,
 		"--disable-automatic-resolution", "-Xswiftc", "-DCOHERE_RELEASE_STAMP"}
+}
+
+// writeSwiftReleaseStamp writes the release stamp cohere-swift's ProgramVersion reads under COHERE_RELEASE_STAMP:
+// the version being released and the commit it is built from.
+//
+// Both go in as Swift string literals unescaped, which holds because neither can carry a quote or a backslash:
+// the version passed requireReleaseVersion's semantic version pattern and the commit is 40 hex digits
+// (readReleaseCommit). ProgramVersion reads both names from the one file, so a stamp missing either does not
+// compile under the define, and a release cannot ship a cohere-swift that names a version it was not given.
+func writeSwiftReleaseStamp(path string, version string, commit string) error {
+	source := "#if COHERE_RELEASE_STAMP\n    enum ReleaseStamp {\n" +
+		"        static let version = \"" + version + "\"\n" +
+		"        static let commit = \"" + commit + "\"\n" +
+		"    }\n#endif\n"
+	if writeError := os.WriteFile(path, []byte(source), 0o644); writeError != nil {
+		return fmt.Errorf("writing cohere-swift's release stamp: %w", writeError)
+	}
+	return nil
 }
 
 // requireSwiftContract refuses a package whose cohere and cohere-swift would refuse each other.
@@ -187,9 +207,8 @@ func swiftBuildArguments(architecture string) []string {
 // Both binaries are run, so the darwin-amd64 package is checked under Rosetta on Apple silicon. A host
 // that cannot run one fails here by name rather than skipping the check.
 //
-// The record's commit must be the one cohere-swift was stamped with, so a binary built without the
-// stamp, which says `dev`, is never staged.
-func requireSwiftContract(coherePath string, swiftBinaryPath string, commit string) error {
+// The record is judged by judgeSwiftProvenance, which also holds its version and commit to the release's.
+func requireSwiftContract(coherePath string, swiftBinaryPath string, version string, commit string) error {
 	var cohereError bytes.Buffer
 	versionCommand := exec.Command(coherePath, "--version")
 	versionCommand.Stderr = &cohereError
@@ -227,11 +246,29 @@ func requireSwiftContract(coherePath string, swiftBinaryPath string, commit stri
 		return fmt.Errorf("the staged %s refused contract %d, which the cohere beside it speaks: %w: %s",
 			swiftBinaryPath, expected, outputError, strings.TrimSpace(binaryError.String()))
 	}
+	return judgeSwiftProvenance(swiftBinaryPath, binaryOutput, expected, version, commit)
+}
 
+// judgeSwiftProvenance refuses what the staged cohere-swift at swiftBinaryPath answered to `--version` unless
+// its first line is a provenance record naming contract, version and commit, the ones the cohere beside it speaks
+// and the release stamped.
+//
+// The version and the commit are the stamp's, so a binary built without it, which says `dev` for both, is never
+// staged, and neither is one naming a version other than the one being released, as 0.2.0 was once staged
+// with a cohere-swift that said 0.1.0 (#7d9tnyh). Both are read from the record the contract check already
+// asked for, so holding them starts no other process.
+func judgeSwiftProvenance(
+	swiftBinaryPath string,
+	binaryOutput []byte,
+	expected int,
+	version string,
+	commit string,
+) error {
 	firstLine, _, _ := strings.Cut(strings.TrimSpace(string(binaryOutput)), "\n")
 	var record struct {
 		Kind     string `json:"kind"`
 		Contract *int   `json:"contract"`
+		Version  string `json:"version"`
 		Commit   string `json:"commit"`
 	}
 	if decodeError := json.Unmarshal(
@@ -250,6 +287,14 @@ func requireSwiftContract(coherePath string, swiftBinaryPath string, commit stri
 			swiftBinaryPath,
 			*record.Contract,
 			expected,
+		)
+	}
+	if record.Version != version {
+		return fmt.Errorf(
+			"the staged %s says it is version %q, and this release is version %s",
+			swiftBinaryPath,
+			record.Version,
+			version,
 		)
 	}
 	if record.Commit != commit {

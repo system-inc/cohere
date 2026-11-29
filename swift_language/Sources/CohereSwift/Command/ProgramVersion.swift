@@ -8,21 +8,25 @@ import Synchronization
  reads `Package.resolved` and fails if they disagree, because a provenance line that names the wrong
  parser is worse than none: it sends a reader to the wrong source when a finding looks wrong.
 
- The commit is `dev` unless the release stamped it. Go stamps the cohere binary at link time, and
- Swift has no equivalent flag, and a manifest can pass only boolean defines, never a string. So the
- release writes `ReleaseStamp.generated.swift` beside this file, holding the 40-hex commit inside
- `#if COHERE_RELEASE_STAMP`, builds with `-Xswiftc -DCOHERE_RELEASE_STAMP`, and removes the file. The file
- is gitignored, so the stamp never marks the tree modified (measured: SwiftPM's `hasUncommittedChanges`
+ The version and the commit are `dev` unless the release stamped them, as a development build of the cohere
+ binary says `dev` for its version. Go stamps the cohere binary at link time, and Swift has no equivalent flag,
+ and a manifest can pass only boolean defines, never a string. So the release writes
+ `ReleaseStamp.generated.swift` beside this file, holding the version being released and the 40-hex commit
+ inside `#if COHERE_RELEASE_STAMP`, builds with `-Xswiftc -DCOHERE_RELEASE_STAMP`, and removes the file. The
+ file is gitignored, so the stamp never marks the tree modified (measured: SwiftPM's `hasUncommittedChanges`
  skips ignored files). Neither half can fail quietly: a build without the define says `dev` even with a
- stale file lying there, and a build with the define and no file does not compile.
+ stale file lying there, and a build with the define and no file, or a file missing either name, does not
+ compile. The release then refuses a cohere-swift whose record names another version or commit
+ (`requireSwiftContract`, internal/release/packaging).
  */
 public enum ProgramVersion {
     public static let contract = 4
     public static let program = "cohere-swift"
-    public static let version = "0.1.0"
     #if COHERE_RELEASE_STAMP
+        public static let version = ReleaseStamp.version
         public static let commit = ReleaseStamp.commit
     #else
+        public static let version = "dev"
         public static let commit = "dev"
     #endif
     public static let swiftSyntax = "604.0.0"

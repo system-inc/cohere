@@ -5,8 +5,9 @@ package release
 // this one spelling.
 const SwiftBinaryFileName = "cohere-swift"
 
-// SwiftReleaseStampFileName is the generated file that carries the release's commit into cohere-swift,
-// beside ProgramVersion.swift, which reads it under COHERE_RELEASE_STAMP. swift_language/.gitignore names it.
+// SwiftReleaseStampFileName is the generated file that carries the release's version and commit into
+// cohere-swift, beside ProgramVersion.swift, which reads it under COHERE_RELEASE_STAMP. swift_language/.gitignore
+// names it.
 const SwiftReleaseStampFileName = "ReleaseStamp.generated.swift"
 
 // ShipsSwiftBinary reports whether a platform's package carries cohere-swift.
