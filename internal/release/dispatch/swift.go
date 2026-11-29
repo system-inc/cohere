@@ -32,8 +32,9 @@ import (
 const SwiftBinaryOverrideVariable = "COHERE_SWIFT_BINARY"
 
 // buildSwiftProduct builds the Swift package at packageDirectory and copies the product to binaryPath,
-// with environment added to the build's own. A development build states the tree's state there; a
-// committed build states nothing, so its manifest reads git, and its proof checks what it read.
+// with environment added to the build's own, saying its step and SwiftPM's lines on progress. A development build
+// states the tree's state there; a committed build states nothing, so its manifest reads git, and its proof checks
+// what it read.
 //
 // A variable so a test can stand in for SwiftPM: a cold build compiles swift-syntax and swift-format,
 // measured at 225s, and the decisions worth testing are which tree is built and when, not SwiftPM.
@@ -88,15 +89,25 @@ func swiftBuildIdentity() string {
 // A binary missing from the cache is taken from a shared folder when one names it and vouches for its bytes, and one
 // built here is left in the job's layer for that folder: see SwiftEngineSharedVariable.
 //
+// progress is where what the resolution does while the caller waits is said: a build's step, SwiftPM's own lines
+// under --verbose, and a shared binary it could not use. cohere-dispatch hands it Report, the process's; a cohere run
+// hands it the run's own, so two runs in one process each say theirs on their own stderr.
+//
 // The returned boolean reports whether a build ran.
-func ResolveSwiftBinary(paths Paths, commit string, contract int, versionOutput string) (string, bool, error) {
+func ResolveSwiftBinary(
+	progress *Progress,
+	paths Paths,
+	commit string,
+	contract int,
+	versionOutput string,
+) (string, bool, error) {
 	toolchain, swiftToolchainError := swiftToolchain(versionOutput)
 	if swiftToolchainError != nil {
 		return "", false, swiftToolchainError
 	}
 
 	if commit != "" {
-		return resolveCommittedSwiftBinary(paths, commit, toolchain, contract)
+		return resolveCommittedSwiftBinary(progress, paths, commit, toolchain, contract)
 	}
 
 	modified := SwiftPackageTreeModified(paths.ModuleDirectory)
@@ -109,7 +120,7 @@ func ResolveSwiftBinary(paths Paths, commit string, contract int, versionOutput 
 	if _, statError := os.Stat(binaryPath); statError == nil {
 		return binaryPath, false, nil
 	}
-	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(binaryPath, binaryPath)
+	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(progress, binaryPath, binaryPath)
 	if takeSharedSwiftEngineError != nil {
 		return "", false, takeSharedSwiftEngineError
 	}
@@ -118,6 +129,7 @@ func ResolveSwiftBinary(paths Paths, commit string, contract int, versionOutput 
 	}
 
 	if buildSwiftProductError := buildSwiftProduct(
+		progress,
 		paths.SwiftPackageDirectory(),
 		paths.SwiftBuildDirectory(),
 		binaryPath,
@@ -291,6 +303,7 @@ func runBuildToolUntil(command *exec.Cmd, signals <-chan os.Signal) error {
 // With release.SwiftResolvedVariable naming a laid resolved set, as in an integrate job, it builds from that set with
 // no network (release.SwiftResolvedArguments).
 func buildSwiftProductWithSwiftPm(
+	progress *Progress,
 	packageDirectory string,
 	scratchDirectory string,
 	binaryPath string,
@@ -300,7 +313,7 @@ func buildSwiftProductWithSwiftPm(
 		return fmt.Errorf("creating the binary cache directory: %w", createDirectoryError)
 	}
 
-	Report.Step(
+	progress.Step(
 		"cohere: building cohere-swift from %s (its sources or the toolchain changed; a cold build takes minutes)",
 		packageDirectory,
 	)
@@ -332,7 +345,7 @@ func buildSwiftProductWithSwiftPm(
 	build.Env = buildEnvironment
 	var kept bytes.Buffer
 	build.Stdout, build.Stderr = &kept, &kept
-	if stream := Report.ToolOutput(); stream != nil {
+	if stream := progress.ToolOutput(); stream != nil {
 		build.Stdout, build.Stderr = stream, stream
 	}
 	if runBuildToolError := runBuildTool(build); runBuildToolError != nil {

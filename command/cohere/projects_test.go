@@ -913,7 +913,12 @@ func TestTheCoveredPackagesQueryKeepsANoCacheRunsPromise(test *testing.T) {
 			arguments := filepath.Join(test.TempDir(), "arguments")
 			swiftBinary := fakeSwiftBinary(test, "echo \"$@\" > '"+arguments+"'\n"+
 				`echo '{"kind":"coveredPackages","root":"/r","checked":["/r"],"vendored":[]}'`)
-			if _, queryError := queryCoveredPackages(swiftBinary, test.TempDir(), noCache); queryError != nil {
+			if _, queryError := queryCoveredPackages(
+				swiftBinary,
+				test.TempDir(),
+				noCache,
+				os.Environ(),
+			); queryError != nil {
 				test.Fatalf("the query failed: %v", queryError)
 			}
 			passed, readError := os.ReadFile(arguments)

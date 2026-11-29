@@ -87,9 +87,9 @@ func runSwiftProject(
 	// The progress writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(invocation.streams.output)
 	streams.Show(invocation.streams.errors)
-	dispatch.Report.SetVerbose(given["verbose"] && flagValue("verbose") == "true")
+	invocation.progress.SetVerbose(given["verbose"] && flagValue("verbose") == "true")
 	binaryPath, sourceCommit, resolveSwiftBinaryError := resolvedSwiftBinary(invocation, location)
-	dispatch.Report.Clear()
+	invocation.progress.Clear()
 	if resolveSwiftBinaryError != nil {
 		return runEnd{exitCode: 1}, resolveSwiftBinaryError
 	}
@@ -105,9 +105,9 @@ func runSwiftProject(
 	}
 	// What this run leaves to the Swift projects below it, when it is one project of several (see
 	// discovery.swiftYield). Resolved once here, as the child's paths are resolved against it.
-	yield, activeProjectYieldError := activeProjectYield()
-	if activeProjectYieldError != nil {
-		return runEnd{exitCode: 1}, activeProjectYieldError
+	yield, yieldError := invocation.yield()
+	if yieldError != nil {
+		return runEnd{exitCode: 1}, yieldError
 	}
 	for _, directory := range yield.Directories {
 		run.yieldedDirectories = append(run.yieldedDirectories, resolvedPath(directory))
@@ -197,7 +197,7 @@ func resolveSwiftBinary(
 		)
 		// Asked for the child's sake, as for a shipped one below.
 		// Ignored: a toolchain that does not answer is the child's to report.
-		_, _ = swiftVersionOutput()
+		_, _ = invocation.swiftVersionOutput()
 		return named, "", nil
 	}
 
@@ -213,7 +213,7 @@ func resolveSwiftBinary(
 	if !provenance.IsDevelopment() {
 		// Asked for the children' sake, which read it rather than each asking again (see swift_toolchain.go).
 		// Ignored: a toolchain that does not answer is the child's to report, as it was before this asked.
-		_, _ = swiftVersionOutput()
+		_, _ = invocation.swiftVersionOutput()
 		binaryPath, shippedSwiftBinaryError := shippedSwiftBinary(provenance)
 		return binaryPath, "", shippedSwiftBinaryError
 	}
@@ -227,12 +227,13 @@ func resolveSwiftBinary(
 		)
 	}
 	commit := committedSwiftSource(provenance)
-	versionOutput, swiftVersionOutputError := swiftVersionOutput()
+	versionOutput, swiftVersionOutputError := invocation.swiftVersionOutput()
 	if swiftVersionOutputError != nil {
 		return "", "", swiftVersionOutputError
 	}
 	started := time.Now()
 	binaryPath, built, resolveSwiftBinaryError := resolveDevelopmentSwiftBinary(
+		invocation.progress,
 		dispatch.DefaultPaths(moduleDirectory),
 		commit,
 		contractVersion,

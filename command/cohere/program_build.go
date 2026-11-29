@@ -51,7 +51,7 @@ func builtPrograms(invocation *cohereInvocation) []programBuild {
 // checkStart is when this invocation's check began: when the process did, plus whatever it spent building
 // children, so a project's time is the check's alone.
 func checkStart(invocation *cohereInvocation) time.Time {
-	start := processStart
+	start := invocation.started
 	for _, build := range builtPrograms(invocation) {
 		start = start.Add(build.Elapsed)
 	}
@@ -81,10 +81,10 @@ type programBuildJson struct {
 }
 
 // programBuildLines are the builds as lines of `--json`.
-func programBuildLines(builds []programBuild) string {
+func programBuildLines(invocation *cohereInvocation, builds []programBuild) string {
 	var lines strings.Builder
 	for _, build := range builds {
-		lines.WriteString(jsonLine(programBuildJson{
+		lines.WriteString(jsonLine(invocation, programBuildJson{
 			Kind:    "programBuild",
 			Program: build.Program,
 			Key:     build.Key,
