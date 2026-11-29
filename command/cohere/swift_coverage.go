@@ -159,8 +159,8 @@ func querySwiftCoverage(root string, projects []discoveredProject) map[string]co
 	// Resolved the way a Swift run resolves it, so the answer comes from the child that will check. A
 	// development cohere may build it here, a step its progress shows and clears before the report. The progress
 	// writes to the terminal itself, so what this run said first is delivered first.
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
+	streams.Show(activeStreams.output)
+	streams.Show(activeStreams.errors)
 	dispatch.Report.SetVerbose(activeOutput.Mode == outputVerbose)
 	binaryPath, _, resolveSwiftBinaryError := resolvedSwiftBinary(
 		projectLocation{Root: directories[0], Kind: projectKindSwiftPackage},

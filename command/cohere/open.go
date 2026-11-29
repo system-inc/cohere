@@ -21,11 +21,11 @@ func launchEditor(paths []string) error {
 		return fmt.Errorf("code is not on PATH")
 	}
 	command := exec.Command(editor, append([]string{"--"}, paths...)...)
-	command.Stdout = os.Stderr
-	command.Stderr = os.Stderr
+	command.Stdout = activeStreams.errorsFile
+	command.Stderr = activeStreams.errorsFile
 	// The editor's launcher writes to the terminal itself, so what this run said first is delivered first.
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
+	streams.Show(activeStreams.output)
+	streams.Show(activeStreams.errors)
 	return command.Run()
 }
 
@@ -43,14 +43,14 @@ func finishOpen() {
 		}
 		if reportError != nil {
 			fmt.Fprintf(
-				streams.Errors,
+				activeStreams.errors,
 				"cohere: %s\n",
 				sentence.FromError(fmt.Errorf("returning files to open: %w", reportError)),
 			)
 		}
 		return
 	}
-	report.open(streams.Errors, launchEditor)
+	report.open(activeStreams.errors, launchEditor)
 }
 
 func readOpenReport(path string) *openReport {

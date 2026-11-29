@@ -15,6 +15,7 @@ import (
 type packageState struct {
 	summary                   runSummary
 	output                    outputSettings
+	streams                   *runStreams
 	runCache                  *runCacheSession
 	runCacheClock             time.Time
 	runCacheClockUnstamped    string
@@ -53,6 +54,7 @@ func capturePackageState() packageState {
 	return packageState{
 		summary:                   activeSummary,
 		output:                    activeOutput,
+		streams:                   activeStreams,
 		runCache:                  activeRunCache,
 		runCacheClock:             runCacheClock,
 		runCacheClockUnstamped:    runCacheClockUnstamped,
@@ -77,7 +79,7 @@ func capturePackageState() packageState {
 
 // restore puts each variable back as the state read it.
 func (state packageState) restore() {
-	activeSummary, activeOutput = state.summary, state.output
+	activeSummary, activeOutput, activeStreams = state.summary, state.output, state.streams
 	activeRunCache = state.runCache
 	runCacheClock, runCacheClockUnstamped = state.runCacheClock, state.runCacheClockUnstamped
 	runCacheCheckStats, pendingTypes, cacheOff = state.runCacheCheckStats, state.pendingTypes, state.cacheOff
