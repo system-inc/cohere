@@ -121,6 +121,8 @@ var tablesExemptFromTheInventory = map[string]bool{
 //	signatureVariadicLogicalExpansions
 //	                                10   its VARIADIC_LOGICAL_EXPANSION_MAP
 //	signatureLogicalExpansions       8   its LOGICAL_EXPANSION_MAP
+//	radiusLiteralValues              2   the radius roots' `staticValues`, `none` and `full`, the
+//	                                     values a signature writes for `rounded-t-full`
 //
 // # Ours, each answering something a reading cannot
 //
@@ -221,6 +223,7 @@ func TestEveryTableIsTailwindsOrHasAStatedReason(test *testing.T) {
 		"signatureVariadicExpansions":        len(signatureVariadicExpansions),
 		"signatureVariadicLogicalExpansions": len(signatureVariadicLogicalExpansions),
 		"signatureLogicalExpansions":         len(signatureLogicalExpansions),
+		"radiusLiteralValues":                len(radiusLiteralValues),
 	}
 	ours := map[string]int{
 		"baseDescriptors":             len(baseDescriptors),

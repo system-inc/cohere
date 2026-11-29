@@ -178,7 +178,13 @@ func (compiler *SignatureCompiler) functionalReadingNodes(candidate *ParsedCandi
 	if utility, known := FrameworkMultiDeclarationUtilities[root]; known {
 		if candidate.Value != nil && candidate.Value.Kind == ParsedValueKindNamed {
 			if _, isLiteral := utility.LiteralReadings[candidate.Value.Value]; isLiteral {
-				return utility.Emit(root, candidate.Value.Value, ResolvedUtilityValue{}), SignatureExact
+				// At its `staticValues` value where one is carried; without one the empty value it is
+				// emitted with is refused by substituteThemeFunctions, and the signature is unknown.
+				return utility.Emit(
+					root,
+					candidate.Value.Value,
+					utility.literalResolved(candidate.Value.Value),
+				), SignatureExact
 			}
 		}
 		if candidate.Value == nil && utility.RefusesEmptyValue {
