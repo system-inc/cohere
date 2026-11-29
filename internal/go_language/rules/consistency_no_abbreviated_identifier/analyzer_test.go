@@ -224,6 +224,28 @@ func TestWhatThePackageReachesIsReadForItsFirstFinding(test *testing.T) {
 		"lazyreach")
 }
 
+// A package-level alias, constant or variable that re-exports another package's object under that object's own name
+// spells a name chosen where the object is declared (re_export), so it is left here and judged there. reexports
+// hands on reexported's SrcFile, MaxLen and DefaultCfg and three of the standard library's, and stays quiet on each;
+// reexported, which is ours, carries the want for each of its names at its own declaration, so the finding moves there
+// and is reported once. A re-export under another spelling, through a conversion or a call, or inside a function
+// names something of its own and stays a finding, and so does a name whose value is another name of a spec.
+func TestAReExportIsJudgedWhereItsObjectIsDeclared(test *testing.T) {
+	test.Parallel()
+	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_abbreviated_identifier.Analyzer,
+		"reexports", "reexported")
+}
+
+// The linker matches a //go:linkname's local name by its spelling, and the directive may sit in any file of the
+// package (link_names). linked declares clockSrc in one file and names it in a linkname in the other, and clockSrc is
+// quiet, while clockBuf beside it, which no directive names, stays a finding, so a rule that read only the
+// declaration's own file, or no directive at all, fails on clockSrc.
+func TestALinknameNameIsLeftWhereverItsDirectiveSits(test *testing.T) {
+	test.Parallel()
+	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_abbreviated_identifier.Analyzer,
+		"linked")
+}
+
 // errorsOnly hands analysistest.Run a reporter that isn't a testing.TB. Given a testing.TB, Run first proves the go
 // command works by building a throwaway program, and a runner of prebuilt test binaries refuses a test that builds.
 // Loading the fixtures needs only go list.
