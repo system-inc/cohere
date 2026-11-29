@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,7 +90,10 @@ func shacklerSays(coldWalls []int64) string {
 	say := func(format string, arguments ...any) {
 		fmt.Fprintf(&said, performanceMarker+format+"\n", arguments...)
 	}
+	// own and walls are the runs' CPU and wall, for the samples the stand-in says of her CPU across them.
+	own, walls := int64(0), int64(0)
 	run := func(mode string, tree string, round string, wall int64, exit int, findings int) {
+		own, walls = own+4*wall+wall/10, walls+wall
 		filesWalked := 120
 		if tree == performanceReferenceTree {
 			filesWalked = 95
@@ -135,8 +139,26 @@ func shacklerSays(coldWalls []int64) string {
 		`"wallMicroseconds":5100499,"userMicroseconds":0,"systemMicroseconds":0},{"label":"builds.end",` +
 		`"wallMicroseconds":6200500,"userMicroseconds":0,"systemMicroseconds":0},{"label":"run.end",` +
 		`"wallMicroseconds":9700000,"userMicroseconds":0,"systemMicroseconds":0}]}`)
+	say("%s", quietCpu(own, walls))
 	say("load after 1.10 0.95 1.27")
 	return said.String()
+}
+
+// quietCpu is the cpu line of a box of 12 cores nothing else ran on while the runs ran, whose CPU own and wall walls
+// in milliseconds, but half a core of others: samples of 2 seconds across the runs, each idle share the whole
+// percent iostat would say.
+func quietCpu(own int64, walls int64) string {
+	return cpuLine(12, own, walls, 0.5)
+}
+
+// cpuLine is the cpu line of a box of cores whose runs used own milliseconds of CPU over walls, while other processes
+// used others of her cores.
+func cpuLine(cores int, own int64, walls int64, others float64) string {
+	samples := int(walls/2000) + 1
+	window := float64(samples) * 2
+	busy := float64(own)/1000 + others*window
+	idle := math.Round(100 - 100*busy/(float64(cores)*window))
+	return "cpu every 2" + strings.Repeat(fmt.Sprintf(" %.0f", idle), samples)
 }
 
 // performanceSpreadOf is a spread from its median, least and most.
@@ -207,14 +229,20 @@ func uncountedPerformance(test *testing.T, record performanceFile) performanceFi
 }
 
 // checkMeasuredRecord checks that record is the stand-in Shackler's measurement of commit, whose first parent is
-// parent: its numbers as medians with their ranges, her load before and after, that she was held quiet, the build, the
-// timeline's areas and what each row checked.
+// parent: its numbers as medians with their ranges, her load before and after, what others used of her during it,
+// that she was held quiet, the build, the timeline's areas and what each row checked.
 func checkMeasuredRecord(test *testing.T, record performanceFile, commit string, parent string) {
 	test.Helper()
 	if record.Checks == nil {
 		test.Fatalf("the record holds no checks: %+v", record)
 	}
 	cold, warm := record.Checks.Cold, record.Checks.Warm
+	// The stand-in's samples say half a core of others, read to the whole percent iostat says, so within a fifth.
+	if others := record.Machine.OthersCores; others == nil || *others < 0.3 || *others > 0.7 {
+		test.Errorf("the record's others are %v, want about half a core", others)
+	}
+	machine := record.Machine
+	machine.OthersCores = nil
 	for _, check := range []struct {
 		what      string
 		got, want any
@@ -235,7 +263,7 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, commit string,
 			Deeafbf4: performanceReferenceRounds, Warm: performanceWarmRounds}},
 		{"timeline", record.Checks.Timeline.Root,
 			performanceTimeline{Listing: 812, Handover: 5100, Builds: 6201, Run: 9700}},
-		{"machine", fmt.Sprint(record.Machine), fmt.Sprint(performanceMachine{Name: "Shackler",
+		{"machine", fmt.Sprint(machine), fmt.Sprint(performanceMachine{Name: "Shackler",
 			Cpu: "Apple M2 Max", Cores: 12, LoadBefore: []float64{0.89, 0.91, 1.28},
 			LoadAfter: []float64{1.1, 0.95, 1.27}, HeldQuiet: true})},
 		{"tools", record.Tools, performanceTools{Cohere: shortCommit(commit) +
@@ -631,8 +659,8 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 			"record doesn't show as quiet (her one-minute load 12.57 before and 11.46 after on 16 cores, where a " +
 			"quiet box stays at or under 4.00), so nothing is compared"},
 		{"a record that says no load", unloaded, "", "main's record at 11111111 was measured on a box its record " +
-			"doesn't show as quiet (her record says no one-minute load before and after or no cores, so she can't be " +
-			"read as quiet), so nothing is compared"},
+			"doesn't show as quiet (her record says no one-minute load before, nothing of what ran during it, or no " +
+			"cores, so she can't be read as quiet), so nothing is compared"},
 		{"a baseline that measured nothing", skipped, "", "main's record at 11111111 measured nothing (Shackler " +
 			"wasn't quiet), so nothing is compared"},
 		{"a row that checked otherwise", otherChecked, "", "against 11111111: cold root wall level (9800 ms, was " +
@@ -773,8 +801,14 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	script := strings.Replace(performanceScript, macBoxMirrorLine, "mirrors="+mirrors+"; tries=2; pause=0", 1)
 	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"; digest="`+macBoxToolchainDigest+`"`,
 		`goroot="`+goroot+`"; digest="`+toolchainDigestOf(test, goroot)+`"`, 1)
-	if strings.Count(script, mirrors) != 1 || strings.Count(script, goroot) != 1 {
-		test.Fatal("the script's mirror line or toolchain was not found to replace")
+	// Her CPU as a stand-in says it, never the machine running the test: an idle share of 90, a sample every tenth of
+	// a second, so the samples are read whatever this box is doing.
+	script = strings.Replace(script, performanceCpuSampleLine, `cpuSample() { sleep 0.1; echo "3 7 90 1.0 1.0 1.0"; }`,
+		1)
+	if strings.Count(script, mirrors) != 1 ||
+		strings.Count(script, goroot) != 1 ||
+		strings.Contains(script, "iostat -n") {
+		test.Fatal("the script's mirror line, toolchain or cpu sample was not found to replace")
 	}
 	home := filepath.Join(directory, "home")
 	scratch := filepath.Join(home, "scratch", "system_cohere_tools", "performance")
@@ -806,6 +840,12 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		return measurement
 	}
 	measurement := measure()
+	if len(measurement.cpuIdle) == 0 || slices.ContainsFunc(measurement.cpuIdle, func(idle float64) bool {
+		return idle != 90
+	}) || measurement.cpuInterval != 2 {
+		test.Errorf("the script's samples read every %v seconds as %v, want 90 each", measurement.cpuInterval,
+			measurement.cpuIdle)
+	}
 	for tree, want := range map[string]string{"root": commit, "deeafbf4": reference} {
 		if at := git(filepath.Join(scratch, tree), "rev-parse", "HEAD"); at != want {
 			test.Errorf("%s is laid at %s, want %s", tree, at, want)
@@ -893,6 +933,10 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		if want := "Shackler refused to measure it: the cold run at root, round fill, printed " +
 			unrecorded.want; problem != want {
 			test.Errorf("a run with %s read as %q, want %q:\n%s", unrecorded.variable, problem, want, output)
+		}
+		// A refusal mid-runs stops the sampler too: its stop file is there once the script has ended.
+		if _, statError := os.Stat(filepath.Join(scratch, "cpu.stop")); statError != nil {
+			test.Errorf("a run with %s left the sampler without its stop: %v", unrecorded.variable, statError)
 		}
 	}
 
