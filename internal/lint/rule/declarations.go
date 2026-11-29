@@ -163,6 +163,33 @@ func IsDeclaredInANonDeclarationFile(symbol *ast.Symbol) bool {
 	return false
 }
 
+// IsDeclaredInANonDeclarationFileOutside is IsDeclaredInANonDeclarationFile with the declarations that
+// lie inside within left out, where within is a node in the caller's own file: a declaration a rule is
+// about to move is not a collision with itself. Positions are compared only for declarations in within's
+// file. An offset in another file says nothing about a range in this one, and it moves when that file's
+// bodies are edited, so a declaration elsewhere is judged by its file's kind alone. It hands back no node
+// and reads no other file's syntax, which the type-reach guard trusts.
+func IsDeclaredInANonDeclarationFileOutside(symbol *ast.Symbol, within *ast.Node) bool {
+	if symbol == nil {
+		return false
+	}
+	var withinFile *ast.SourceFile
+	if within != nil {
+		withinFile = ast.GetSourceFileOfNode(within)
+	}
+	for _, declaration := range symbol.Declarations {
+		file := ast.GetSourceFileOfNode(declaration)
+		if file == nil || file.IsDeclarationFile {
+			continue
+		}
+		if file == withinFile && declaration.Pos() >= within.Pos() && declaration.End() <= within.End() {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // IsResolvedSymbol reports whether a name resolves to a declaration. An absent symbol,
 // an unresolved import's unknown symbol, and synthetic symbols without declarations
 // establish no ownership: naming rules must neither report nor rename them. Follow

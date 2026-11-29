@@ -124,6 +124,7 @@ var NoElseReturn = rule.Rule[NoElseReturnSettings]{
 	// The collision check asks what names are already in scope at the `if`, which only resolution
 	// can answer. The rule reports without it, and declines to repair.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoElseReturnSettings]) rule.Listeners {
 		settings, ok := options.Read()
@@ -373,18 +374,12 @@ func isSafeFromNameCollisions(ruleContext rule.Context, ifStatement *ast.Node, a
 		if !names[symbol.Name] {
 			continue
 		}
-		for _, declaration := range symbol.Declarations {
-			// A declaration in the standard library is not a collision: shadowing a global is legal
-			// and is what most of this tree's code does. Only a name declared in source collides.
-			file := ast.GetSourceFileOfNode(declaration)
-			if file == nil || file.IsDeclarationFile {
-				continue
-			}
-			// A declaration inside the else block itself is the one being moved, not a collision
-			// with something already outside it.
-			if declaration.Pos() >= alternate.Pos() && declaration.End() <= alternate.End() {
-				continue
-			}
+		// A declaration in the standard library is not a collision: shadowing a global is legal and is
+		// what most of this tree's code does. Only a name declared in source collides. A declaration
+		// inside the else block itself is the one being moved, not a collision with something already
+		// outside it, and only this file's declarations can be inside it: one in another file is a
+		// collision wherever its offsets happen to fall.
+		if rule.IsDeclaredInANonDeclarationFileOutside(symbol, alternate) {
 			return false
 		}
 	}
