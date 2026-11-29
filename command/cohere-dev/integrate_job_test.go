@@ -130,10 +130,11 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	stand := test.TempDir()
 	fixture.goCalls = filepath.Join(stand, "go-calls")
 	// go records each call with the proxy and the checksum database it ran under, lists the module's packages, and runs
-	// the docs data check, failing it when asked.
+	// the docs data check and go vet, failing either when asked.
 	goStandIn := "#!/bin/sh\necho \"$* | proxy ${GOPROXY:-} | sum database ${GOSUMDB:-}\" >> '" + fixture.goCalls +
 		"'\n" +
 		"if [ \"$1\" = run ]; then [ -z \"$INTEGRATE_JOB_DOCS_FAILS\" ] || exit 1; exit 0; fi\n" +
+		"if [ \"$1\" = vet ]; then [ -z \"$INTEGRATE_JOB_VET_FAILS\" ] || exit 1; exit 0; fi\n" +
 		// A listing of the test binaries (testBinaries) answers from the replies' `binaries`, as go list -export would.
 		"case \" $* \" in *\" -export \"*) cat \"$INTEGRATE_JOB_REPLIES/binaries\" 2>/dev/null; exit 0 ;; esac\n" +
 		macBoxGoList
