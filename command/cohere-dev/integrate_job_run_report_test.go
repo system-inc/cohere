@@ -10,9 +10,9 @@ import (
 	"testing"
 )
 
-// schemaOneReport is the report as Zach's reader takes schema 1 (LandReportLine.ts in loom): exactly these keys, so a
+// schemaTwoReport is the report as Zach's reader takes schema 2 (LandReportLine.ts in loom): exactly these keys, so a
 // strict decode refuses any other.
-type schemaOneReport struct {
+type schemaTwoReport struct {
 	Schema   int `json:"schema"`
 	Packages *struct {
 		Run      int `json:"run"`
@@ -23,13 +23,19 @@ type schemaOneReport struct {
 		Passed int `json:"passed"`
 		Failed int `json:"failed"`
 	} `json:"tests"`
-	FirstFailure *reportFailure `json:"firstFailure"`
+	FirstFailure *reportFailure     `json:"firstFailure"`
+	Steps        map[string]float64 `json:"steps"`
+	Race         *struct {
+		Run      int `json:"run"`
+		Replayed int `json:"replayed"`
+	} `json:"race"`
+	Measured string `json:"measured"`
 }
 
 // readReportLine reads the one report line errors holds as Zach does: exactly one, base64 that encodes back to itself,
-// at most reportBytesMost bytes, and schema 1's keys alone. It returns the report and its keys as said, so a test can
+// at most reportBytesMost bytes, and schema 2's keys alone. It returns the report and its keys as said, so a test can
 // tell a null firstFailure from one left out.
-func readReportLine(test *testing.T, errors string) (schemaOneReport, map[string]json.RawMessage) {
+func readReportLine(test *testing.T, errors string) (schemaTwoReport, map[string]json.RawMessage) {
 	test.Helper()
 	values := []string{}
 	for _, line := range strings.Split(errors, "\n") {
@@ -47,18 +53,18 @@ func readReportLine(test *testing.T, errors string) (schemaOneReport, map[string
 	if len(contents) > reportBytesMost {
 		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost)
 	}
-	report := schemaOneReport{}
+	report := schemaTwoReport{}
 	decoder := json.NewDecoder(bytes.NewReader(contents))
 	decoder.DisallowUnknownFields()
 	if strictError := decoder.Decode(&report); strictError != nil {
-		test.Fatalf("the report isn't schema 1 alone: %v\n%s", strictError, contents)
+		test.Fatalf("the report isn't schema 2 alone: %v\n%s", strictError, contents)
 	}
 	keys := map[string]json.RawMessage{}
 	if unmarshalError := json.Unmarshal(contents, &keys); unmarshalError != nil {
 		test.Fatal(unmarshalError)
 	}
-	if report.Schema != 1 {
-		test.Errorf("the report says schema %d, want 1 until API's head 5 is live", report.Schema)
+	if report.Schema != 2 {
+		test.Errorf("the report says schema %d, want 2", report.Schema)
 	}
 	return report, keys
 }
@@ -112,6 +118,10 @@ func TestTheReportCountsBothRunsAsTheSchemaMeansThem(test *testing.T) {
 		test.Errorf("a schema 1 report says schema 2's keys: %+v", report)
 	}
 	second := job.report(1, 2)
+	if second.Packages == nil || *second.Packages != (reportPackages{Run: 2, Replayed: 1, Failed: 1}) {
+		test.Errorf("schema 2's packages are %+v, want the plain run's alone, 2 run, 1 replayed, 1 failed",
+			second.Packages)
+	}
 	if second.Race == nil || *second.Race != (reportRace{Run: 2}) {
 		test.Errorf("schema 2's race is %+v, want 2 run and none replayed", second.Race)
 	}
@@ -200,7 +210,13 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 	if ran.exit != 1 {
 		test.Fatalf("the early refusal exited %d:\n%s", ran.exit, ran.errors)
 	}
-	if _, keys = readReportLine(test, ran.errors); len(keys) != 1 {
-		test.Errorf("a job that refused before its tests says %v, want its schema alone", keys)
+	refused, keys := readReportLine(test, ran.errors)
+	for _, key := range []string{"packages", "tests", "firstFailure", "race"} {
+		if _, said := keys[key]; said {
+			test.Errorf("a job that refused before its tests says %s: %v", key, keys)
+		}
+	}
+	if _, preflight := refused.Steps["preflight"]; !preflight {
+		test.Errorf("a job that refused in its preflight says no preflight seconds: %v", keys)
 	}
 }
