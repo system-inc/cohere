@@ -11,7 +11,6 @@ import (
 // a file, whose early result described bytes that are gone (#zqsdzbq).
 func TestATypeErrorFoundAlongsideTheWalkIsReportedOnce(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	for _, arguments := range [][]string{{"--no-fix"}, {"--no-fix", "--no-cache"}, {}} {
 		name := strings.Join(arguments, " ")
 		if name == "" {
@@ -21,7 +20,7 @@ func TestATypeErrorFoundAlongsideTheWalkIsReportedOnce(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			fixScopeProject(test, root, map[string]string{"Broken.ts": "export const broken: number = \"text\";\n"})
-			output, code := runCohere(test, binary, root, arguments...)
+			output, code := runCohereInProcess(test, root, arguments...)
 			if count := strings.Count(output, "error TS2322"); count != 1 {
 				test.Errorf("the type error was reported %d times, want once:\n%s", count, output)
 			}

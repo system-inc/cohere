@@ -93,9 +93,8 @@ func readDuplicatesLines(test *testing.T, output string) duplicatesLines {
 // from the cache and hashes none, with the same report.
 func TestTheTypeScriptDuplicatesReport(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := duplicatesProject(test, nil)
-	output, exitCode := runCohere(test, binary, root, "--no-fix", "--no-format", "--json", "--duplicates")
+	output, exitCode := runCohereInProcess(test, root, "--no-fix", "--no-format", "--json", "--duplicates")
 	if exitCode != 0 {
 		test.Fatalf("exit %d on a clean project:\n%s", exitCode, output)
 	}
@@ -134,7 +133,7 @@ func TestTheTypeScriptDuplicatesReport(test *testing.T) {
 			coverage.Cache.Read, coverage.Cache.Hashed)
 	}
 
-	output, exitCode = runCohere(test, binary, root, "--no-fix", "--no-format", "--json", "--duplicates")
+	output, exitCode = runCohereInProcess(test, root, "--no-fix", "--no-format", "--json", "--duplicates")
 	second := readDuplicatesLines(test, output)
 	if exitCode != 0 || len(second.coverage) != 1 {
 		test.Fatalf("the second run exited %d:\n%s", exitCode, output)
@@ -160,7 +159,6 @@ func TestTheTypeScriptDuplicatesReport(test *testing.T) {
 // callee directly.
 func TestTheTypeScriptDuplicatesCacheMovesWithWhatADigestReads(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	callScore := func(name string, imported string, from string) string {
 		return "import { " + imported + " } from '" + from + "';\n\nexport function " + name +
 			"(values: number[]): number {\n    return " + imported + "(values, 2) + 1;\n}\n"
@@ -172,7 +170,7 @@ func TestTheTypeScriptDuplicatesCacheMovesWithWhatADigestReads(test *testing.T) 
 	})
 	report := func(step string) duplicatesLines {
 		test.Helper()
-		output, exitCode := runCohere(test, binary, root, "--no-fix", "--no-format", "--json", "--duplicates")
+		output, exitCode := runCohereInProcess(test, root, "--no-fix", "--no-format", "--json", "--duplicates")
 		lines := readDuplicatesLines(test, output)
 		if exitCode != 0 || len(lines.coverage) != 1 {
 			test.Fatalf("%s: exit %d:\n%s", step, exitCode, output)
