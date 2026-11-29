@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,23 +15,13 @@ import (
 // review of the listed format walk (#g3046x5).
 func TestAFileCreatedAfterDiscoveryIsNeverReplayedOver(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	fixture.establishHit()
 
 	late := filepath.Join(fixture.root, "source", "late.ts")
-	command := exec.Command(fixture.binary, verboseArguments([]string{"--no-format"})...)
-	command.Dir = fixture.root
-	command.Env = append(
-		[]string{"HOME=" + fixture.home, "COHERE_TEST_CREATE_AFTER_DISCOVERY=" + late},
-		withoutHome(os.Environ())...,
-	)
-	if output, outputError := command.CombinedOutput(); outputError != nil &&
-		!strings.Contains(string(output), "late.ts") {
-		// A run that saw the file fails on it, which is fine; one that failed for any other reason is not.
-		if _, isExit := outputError.(*exec.ExitError); !isExit {
-			test.Fatalf("the run that created the file failed: %v\n%s", outputError, output)
-		}
-	}
+	// A run that saw the file fails on it, which is fine: what it left behind is the question.
+	fixture.runAs(inProcessRun{}, fixture.root, []string{"COHERE_TEST_CREATE_AFTER_DISCOVERY=" + late},
+		verboseArguments([]string{"--no-format"})...)
 	if _, statError := os.Stat(late); statError != nil {
 		test.Fatalf("the instrument created no file, so nothing below is about it: %v", statError)
 	}
@@ -55,17 +44,11 @@ func TestAFileCreatedAfterDiscoveryIsNeverReplayedOver(test *testing.T) {
 // it, rather than replaying a verdict that never saw it.
 func TestAFileCreatedAfterDiscoveryIsFormattedNextRun(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	formatting := func(environment ...string) string {
 		test.Helper()
-		command := exec.Command(fixture.binary, verboseArguments(nil)...)
-		command.Dir = fixture.root
-		command.Env = append(append([]string{"HOME=" + fixture.home}, environment...), withoutHome(os.Environ())...)
-		output, outputError := command.CombinedOutput()
-		if _, isExit := outputError.(*exec.ExitError); outputError != nil && !isExit {
-			test.Fatalf("running cohere: %v\n%s", outputError, output)
-		}
-		return string(output)
+		output, _ := fixture.runAs(inProcessRun{}, fixture.root, environment, verboseArguments(nil)...)
+		return output
 	}
 	// The fixture's JSON is written unformatted, and a run that writes is never recorded: the first run formats
 	// it, the second records, the third replays.
@@ -98,15 +81,4 @@ func TestAFileCreatedAfterDiscoveryIsFormattedNextRun(test *testing.T) {
 	if string(contents) == unformatted {
 		test.Errorf("the file created after discovery's listing was never formatted:\n%s", contents)
 	}
-}
-
-// withoutHome is the environment without its `HOME`, which a fixture sets for itself.
-func withoutHome(environment []string) []string {
-	kept := make([]string, 0, len(environment))
-	for _, variable := range environment {
-		if !strings.HasPrefix(variable, "HOME=") {
-			kept = append(kept, variable)
-		}
-	}
-	return kept
 }

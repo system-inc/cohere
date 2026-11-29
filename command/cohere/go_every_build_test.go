@@ -20,10 +20,10 @@ const everyBuildWindowsFile = "greet_windows.go"
 // settings, with files of its own: one every build compiles, clean, and the windows file.
 func newEveryBuildFixture(test *testing.T) *goReplayFixture {
 	test.Helper()
-	parent := test.TempDir()
+	parent := resolvedTemporaryDirectory(test)
 	fixture := &goReplayFixture{
 		test:        test,
-		binary:      buildCohere(test),
+		children:    buildCohere(test),
 		parent:      parent,
 		root:        filepath.Join(parent, "module"),
 		environment: []string{"CGO_ENABLED=0", "GOENV=" + filepath.Join(parent, "go.env")},

@@ -1,12 +1,8 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -16,6 +12,8 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/testing/git_index_testing"
+	"github.com/system-inc/cohere/internal/testing/go_root"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
 )
 
@@ -124,7 +122,8 @@ func foldNodeCounts(output string) string {
 	})
 }
 
-// TestRunCacheEndToEnd is the run cache's proof against the real binary over a real git repository.
+// TestRunCacheEndToEnd is the run cache's proof through the whole command, in process, over a repository whose index
+// tracks the project (runCacheFixture).
 //
 // For each input category: establish a hit, make the change, and require that the next run does not
 // replay, reports exactly what a cold run reports, and that the run after it hits and replays the new
@@ -135,7 +134,6 @@ func foldNodeCounts(output string) string {
 // ignored, the input recorder off, the fix-run decline removed, the invocation lines never tagged.
 func TestRunCacheEndToEnd(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	// Gigabytes too: the memory line reads available memory live, so two runs a second apart differ there.
 	durations := regexp.MustCompile(`\d+(\.\d+)?(ms|s|µs| GB)\b`)
 	// The findings cache's clause says how much of the verdict was remembered; a cold run never has it,
@@ -342,7 +340,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 	for _, scenario := range scenarios {
 		test.Run(scenario.name, func(test *testing.T) {
 			test.Parallel()
-			fixture := newRunCacheFixture(test, binary)
+			fixture := newRunCacheFixture(test)
 			if scenario.prepare != nil {
 				scenario.prepare(fixture)
 			}
@@ -414,14 +412,14 @@ func TestRunCacheEndToEnd(test *testing.T) {
 		// A commit makes a changed file unchanged and moves no file's mtime.
 		{"an uncommitted change committed",
 			func(fixture *runCacheFixture) { fixture.write("source/a.ts", "export const a: number = 2;\n") },
-			func(fixture *runCacheFixture) { fixture.commit("commit the change") }},
+			func(fixture *runCacheFixture) { fixture.commit() }},
 		// documentation exists and is tracked, and the build reads nothing in it, so no watched directory moves.
 		{"an untracked file in a directory the build never reads", nil,
 			func(fixture *runCacheFixture) { fixture.write("documentation/notes.md", "notes\n") }},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			test.Parallel()
-			fixture := newRunCacheFixture(test, binary)
+			fixture := newRunCacheFixture(test)
 			if scenario.prepare != nil {
 				scenario.prepare(fixture)
 			}
@@ -447,7 +445,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 	// rewritten" over a tree it never touched.
 	test.Run("a fix run is not replayed", func(test *testing.T) {
 		test.Parallel()
-		fixture := newRunCacheFixture(test, binary)
+		fixture := newRunCacheFixture(test)
 		fixture.establishHit()
 		fixture.write("source/a.ts", "export const a: number = 1;\ndebugger;\n")
 
@@ -470,7 +468,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 	// writing run would rewrite, so either one replayed as the other would be a wrong report.
 	test.Run("--no-fix is cached apart from a bare run", func(test *testing.T) {
 		test.Parallel()
-		fixture := newRunCacheFixture(test, binary)
+		fixture := newRunCacheFixture(test)
 		fixture.establishHit()
 		if output, _ := fixture.run(true, "--no-fix"); isRunCacheReplay(output) {
 			test.Fatalf("the first --no-fix run replayed, so it was served the bare run's recording:\n%s", output)
@@ -499,7 +497,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 	// discard.
 	test.Run("a corrupt cache table is discarded, said so, and rewritten", func(test *testing.T) {
 		test.Parallel()
-		fixture := newRunCacheFixture(test, binary)
+		fixture := newRunCacheFixture(test)
 		fixture.establishHit()
 		// The table is the project's own, and the isolated fixture.home holds none.
 		tables := cacheTableFiles(test, fixture.root)
@@ -561,15 +559,15 @@ func TestRunCacheEndToEnd(test *testing.T) {
 }
 
 // TestFindingsCacheKeysNoHtmlLinkForPagesOnItsConfiguredPagesDirectory is the derived class's proof through the
-// real binary, on the rule whose option chooses what it reads (#s9k38p3). @next/next/no-html-link-for-pages is
-// configured with pagesDir `custom`, and `pages/team.tsx` stands where the default would read it, so a run that
-// ignored the option would report the anchor from the start. An edit to a file nothing imports replays the
-// anchor's file with its derived rule, and a page added under `custom` runs that rule again on every replayed
-// file and reports the anchor, whose own bytes never changed. Each run is held against a cold one.
+// whole command, in process, on the rule whose option chooses what it reads (#s9k38p3).
+// @next/next/no-html-link-for-pages is configured with pagesDir `custom`, and `pages/team.tsx` stands where the
+// default would read it, so a run that ignored the option would report the anchor from the start. An edit to a file
+// nothing imports replays the anchor's file with its derived rule, and a page added under `custom` runs that rule
+// again on every replayed file and reports the anchor, whose own bytes never changed. Each run is held against a cold
+// one.
 func TestFindingsCacheKeysNoHtmlLinkForPagesOnItsConfiguredPagesDirectory(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
-	fixture := newRunCacheFixture(test, binary)
+	fixture := newRunCacheFixture(test)
 	fixture.write(
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","jsx":"preserve","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo"},"include":["source"]}`,
@@ -588,7 +586,7 @@ func TestFindingsCacheKeysNoHtmlLinkForPagesOnItsConfiguredPagesDirectory(test *
 	fixture.write("source/link.tsx", "export const TeamLink = () => <a href=\"/team\">Team</a>;\n")
 	fixture.write("custom/about.tsx", "export {};\n")
 	fixture.write("pages/team.tsx", "export {};\n")
-	fixture.commit("a pages directory configured")
+	fixture.commit()
 
 	durations := regexp.MustCompile(`\d+(\.\d+)?(ms|s|µs| GB)\b`)
 	lintLine := regexp.MustCompile(`(?m)^lint: .*$`)
@@ -671,19 +669,18 @@ func TestFindingsCacheKeysNoHtmlLinkForPagesOnItsConfiguredPagesDirectory(test *
 	}
 }
 
-// runCacheFixture is a repository TestRunCacheEndToEnd's scenarios run cohere in: a small project committed
-// once, with a home of its own. Each scenario has its own, so they run in parallel; on one shared
-// repository they ran one after another, each undoing its change for the next (#nxgt2ca).
+// runCacheFixture is a repository TestRunCacheEndToEnd's scenarios run cohere in, in process: a small project whose
+// index tracks it, written without git (commit), with a home of its own. Each scenario has its own, so they run in
+// parallel; on one shared repository they ran one after another, each undoing its change for the next (#nxgt2ca).
 type runCacheFixture struct {
-	test   *testing.T
-	binary string
-	root   string
-	home   string
+	test *testing.T
+	root string
+	home string
 }
 
-func newRunCacheFixture(test *testing.T, binary string) *runCacheFixture {
+func newRunCacheFixture(test *testing.T) *runCacheFixture {
 	test.Helper()
-	fixture := &runCacheFixture{test: test, binary: binary, root: test.TempDir(), home: test.TempDir()}
+	fixture := &runCacheFixture{test: test, root: test.TempDir(), home: test.TempDir()}
 	fixture.write(
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo"},"include":["source"]}`,
@@ -697,21 +694,8 @@ func newRunCacheFixture(test *testing.T, binary string) *runCacheFixture {
 	fixture.write("source/a.ts", "export const a: number = 1;\n")
 	fixture.write("source/nested/b.ts", "import { a } from \"../a\";\nexport const b = a + 1;\n")
 	fixture.write("documentation/keep.md", "keep\n")
-	fixture.git("init", "--quiet")
-	fixture.git("config", "user.email", "fixture@example.com")
-	fixture.git("config", "user.name", "fixture")
-	fixture.commit("initial")
+	fixture.commit()
 	return fixture
-}
-
-func (fixture *runCacheFixture) git(arguments ...string) {
-	fixture.test.Helper()
-	command := exec.Command("git", arguments...)
-	command.Dir = fixture.root
-	command.Env = append(os.Environ(), "HOME="+fixture.home)
-	if output, outputError := command.CombinedOutput(); outputError != nil {
-		fixture.test.Fatalf("git %v: %v\n%s", arguments, outputError, output)
-	}
 }
 
 func (fixture *runCacheFixture) write(name, contents string) {
@@ -742,40 +726,61 @@ func (fixture *runCacheFixture) remove(name string) {
 	}
 }
 
-func (fixture *runCacheFixture) commit(message string) {
+// commit is `git add -A && git commit` as far as a run reads it: the repository's index, written without git
+// (git_index_testing), tracking every file in the tree but the ones the fixture's .gitignore leaves out, .cache/ and
+// node_modules/. A run reads no commit, history or object, so none is written.
+func (fixture *runCacheFixture) commit() {
 	fixture.test.Helper()
-	fixture.git("add", "-A")
-	fixture.git("commit", "--quiet", "--allow-empty", "-m", message)
+	tracked := []string{}
+	walkError := filepath.WalkDir(fixture.root, func(path string, entry os.DirEntry, walkError error) error {
+		if walkError != nil {
+			return walkError
+		}
+		if entry.IsDir() {
+			if name := entry.Name(); name == ".git" || name == ".cache" || name == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		relative, relativeError := filepath.Rel(fixture.root, path)
+		if relativeError != nil {
+			return relativeError
+		}
+		tracked = append(tracked, filepath.ToSlash(relative))
+		return nil
+	})
+	if walkError != nil {
+		fixture.test.Fatal(walkError)
+	}
+	if writeError := git_index_testing.Write(filepath.Join(fixture.root, ".git"), tracked...); writeError != nil {
+		fixture.test.Fatalf("writing the index: %v", writeError)
+	}
 }
 
-// run launches the binary bare unless arguments are given; bare and `--no-fix` are the shapes the
-// run cache serves. cached false is the cold truth every cached result is held against.
+// run runs cohere in process, bare unless arguments are given; bare and `--no-fix` are the shapes the run cache
+// serves. cached false is the cold truth every cached result is held against.
 func (fixture *runCacheFixture) run(cached bool, arguments ...string) (string, int) {
 	fixture.test.Helper()
-	command := exec.Command(fixture.binary, verboseArguments(arguments)...)
-	command.Dir = fixture.root
-	environment := []string{"HOME=" + fixture.home}
-	for _, variable := range os.Environ() {
-		if !strings.HasPrefix(variable, "HOME=") {
-			environment = append(environment, variable)
-		}
-	}
+	commandLine := verboseArguments(arguments)
 	if !cached {
-		command.Args = append(command.Args, "--no-cache")
+		commandLine = append(commandLine, "--no-cache")
 	}
 	// What the cache notices is the subject here, not formatting: the fixture's JSON is written unformatted
 	// on purpose, and a run that formats it is a run that writes, which is never recorded.
-	command.Args = append(command.Args, "--no-format")
-	command.Env = environment
-	output, outputError := command.CombinedOutput()
-	if outputError == nil {
-		return string(output), 0
-	}
-	exitError, isExit := outputError.(*exec.ExitError)
-	if !isExit {
-		fixture.test.Fatalf("running cohere: %v\n%s", outputError, output)
-	}
-	return string(output), childExitCode(fixture.test, exitError)
+	return fixture.runAs(inProcessRun{}, fixture.root, nil, append(commandLine, "--no-format")...)
+}
+
+// runAs runs cohere in process as run names, in directory, under the fixture's home with environment beside it,
+// with arguments exactly as given.
+func (fixture *runCacheFixture) runAs(
+	run inProcessRun,
+	directory string,
+	environment []string,
+	arguments ...string,
+) (string, int) {
+	fixture.test.Helper()
+	return runInProcessAs(fixture.test, run, directory, append([]string{"HOME=" + fixture.home}, environment...),
+		arguments...)
 }
 
 // establishHit runs twice with arguments and requires the second to replay the first.
@@ -797,20 +802,17 @@ func isRunCacheReplay(output string) bool { return strings.HasPrefix(output, "ca
 // TestMain moves `HOME`. The go command finds its build cache, its module cache and its settings file under
 // `HOME`, so every test that built this command under the fake home compiled the whole module cold and lost
 // the house's -trimpath: about a minute per package run, the most of command/cohere's wall (#nxgt2ca). A
-// variable the caller already set is left as it is.
+// variable the caller already set is left as it is. They are read in this process, as go env answers them
+// (go_root.Settings), so the test binary starts no go to learn them.
 func pinGoEnvironment() {
-	output, outputError := exec.Command("go", "env", "-json", "GOCACHE", "GOMODCACHE", "GOPATH", "GOFLAGS").Output()
-	if outputError != nil {
-		panic(fmt.Sprintf("reading the go environment: %v", outputError))
+	settings, settingsError := go_root.Settings()
+	if settingsError != nil {
+		panic(fmt.Sprintf("reading the go environment: %v", settingsError))
 	}
-	var settings map[string]string
-	if decodeError := json.Unmarshal(output, &settings); decodeError != nil {
-		panic(fmt.Sprintf("reading the go environment: %v", decodeError))
-	}
-	for name, value := range settings {
-		if _, set := os.LookupEnv(name); !set && value != "" {
-			// Ignored: Setenv fails only for a name holding "=" or a NUL, and go env names none that way.
-			_ = os.Setenv(name, value)
+	for _, name := range []string{"GOCACHE", "GOMODCACHE", "GOPATH", "GOFLAGS"} {
+		if _, set := os.LookupEnv(name); !set && settings[name] != "" {
+			// Ignored: Setenv fails only for a name holding "=" or a NUL, and none of these does.
+			_ = os.Setenv(name, settings[name])
 		}
 	}
 }
@@ -822,7 +824,6 @@ func pinGoEnvironment() {
 // that descriptor.
 func TestAReplayThatCannotBeWrittenFailsTheRun(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": fixScopeTsconfig,
@@ -830,31 +831,29 @@ func TestAReplayThatCannotBeWrittenFailsTheRun(test *testing.T) {
 		"Clean.ts":      "export const clean = 1;\n",
 	})
 	arguments := []string{"--no-fix", "--no-format", "--verbose"}
-	unwritable, openError := os.Open(filepath.Join(root, "Clean.ts"))
-	if openError != nil {
-		test.Fatal(openError)
-	}
-	// Ignored: opened only to be handed to the child as an output it cannot write, and never written here.
-	defer unwritable.Close()
 
 	// The first is the miss, which records the run; the other two replay it.
 	for _, run := range []string{"the miss", "the first replay", "the second replay"} {
-		var standardError bytes.Buffer
-		command := exec.Command(binary, arguments...)
-		command.Dir = root
-		command.Stdout, command.Stderr = unwritable, &standardError
-		runError := command.Run()
-		var exitError *exec.ExitError
-		if !errors.As(runError, &exitError) || childExitCode(test, exitError) == 0 {
-			test.Fatalf("%s, into output it could not write, ended with %v, want a nonzero exit:\n%s", run, runError,
-				standardError.String())
+		// Opened for reading only, so every write the run makes to its output fails. The run closes it.
+		unwritable, openError := os.Open(filepath.Join(root, "Clean.ts"))
+		if openError != nil {
+			test.Fatal(openError)
 		}
-		if !strings.Contains(standardError.String(), "Writing the output failed") {
-			test.Errorf("%s does not say its output did not arrive:\n%s", run, standardError.String())
+		errorsFile, createError := os.CreateTemp(test.TempDir(), "errors")
+		if createError != nil {
+			test.Fatal(createError)
+		}
+		exitCode := runRequestForTest(test, inProcessRun{}, root, nil, unwritable, errorsFile, arguments)
+		said := readForTest(test, errorsFile.Name())
+		if exitCode == 0 {
+			test.Fatalf("%s, into output it could not write, ended 0, want a nonzero exit:\n%s", run, said)
+		}
+		if !strings.Contains(said, "Writing the output failed") {
+			test.Errorf("%s does not say its output did not arrive:\n%s", run, said)
 		}
 	}
 	// And the runs above had a recorded run to replay: the tree, unchanged, replays now.
-	if output, _ := runCohere(test, binary, root, arguments...); !isRunCacheReplay(output) {
+	if output, _ := runInProcess(test, root, nil, arguments...); !isRunCacheReplay(output) {
 		test.Fatalf("an unchanged tree did not replay, so the runs above may not have been replays:\n%s", output)
 	}
 }

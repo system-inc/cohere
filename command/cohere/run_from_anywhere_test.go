@@ -165,6 +165,18 @@ func runCohereInProcess(test *testing.T, directory string, arguments ...string) 
 	return runInProcess(test, directory, nil, verboseArguments(arguments)...)
 }
 
+// runCohereInProcessWithEnvironment is runCohereWithEnvironment through the seam: runCohereInProcess with environment
+// over the test's own, each "NAME=value".
+func runCohereInProcessWithEnvironment(
+	test *testing.T,
+	directory string,
+	environment []string,
+	arguments ...string,
+) (string, int) {
+	test.Helper()
+	return runInProcess(test, directory, environment, verboseArguments(arguments)...)
+}
+
 // runInProcess runs cohere in this process through runRequest, with arguments exactly as given, in directory, with
 // environment over the test's own, each "NAME=value". Its output and errors go to one file, as a binary's do to the
 // one pipe CombinedOutput gives both, so the two read back interleaved as a person sees them. The run starts no
@@ -217,6 +229,18 @@ func runInProcessApart(
 	arguments ...string,
 ) (string, string, int) {
 	test.Helper()
+	return runInProcessApartAs(test, inProcessRun{}, directory, environment, arguments...)
+}
+
+// runInProcessApartAs is runInProcessApart as run names, its build, its binary and its children.
+func runInProcessApartAs(
+	test *testing.T,
+	run inProcessRun,
+	directory string,
+	environment []string,
+	arguments ...string,
+) (string, string, int) {
+	test.Helper()
 	files := test.TempDir()
 	output, createError := os.CreateTemp(files, "output")
 	if createError != nil {
@@ -226,7 +250,7 @@ func runInProcessApart(
 	if createError != nil {
 		test.Fatal(createError)
 	}
-	exitCode := runRequestForTest(test, inProcessRun{}, directory, environment, output, errorsFile, arguments)
+	exitCode := runRequestForTest(test, run, directory, environment, output, errorsFile, arguments)
 	return readForTest(test, output.Name()), readForTest(test, errorsFile.Name()), exitCode
 }
 
@@ -268,11 +292,14 @@ func runRequestForTest(
 	arguments []string,
 ) int {
 	test.Helper()
-	names := []string{"HOME", "XDG_CACHE_HOME"}
+	// The run reads the first of two variables of one name, and its children the last, so each name is given once:
+	// the test's own, else the default here, else the process's.
+	given := make([]string, 0, len(environment))
 	for _, variable := range environment {
 		name, _, _ := strings.Cut(variable, "=")
-		names = append(names, name)
+		given = append(given, name)
 	}
+	defaults := withoutVariables([]string{"HOME=" + inProcessHome(test), "XDG_CACHE_HOME="}, given...)
 	input, openError := os.Open(os.DevNull)
 	if openError != nil {
 		test.Fatal(openError)
@@ -282,8 +309,8 @@ func runRequestForTest(
 	request := cohereRequest{
 		arguments: append([]string{"cohere"}, arguments...),
 		environment: append(
-			withoutVariables(os.Environ(), names...),
-			append([]string{"HOME=" + inProcessHome(test), "XDG_CACHE_HOME="}, environment...)...,
+			withoutVariables(os.Environ(), append([]string{"HOME", "XDG_CACHE_HOME"}, given...)...),
+			append(defaults, environment...)...,
 		),
 		workingDirectory: directory,
 		// Keyed on the test binary it runs in unless run names another, and never started as a child.

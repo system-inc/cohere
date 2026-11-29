@@ -19,7 +19,6 @@ import (
 // under half the project, where the full check would take over.
 func TestTypeDiagnosticsReplayOnlyWhatAnEditCannotReach(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -49,7 +48,7 @@ func TestTypeDiagnosticsReplayOnlyWhatAnEditCannotReach(test *testing.T) {
 	replayed := regexp.MustCompile(`; (\d+) of 7 files' semantic diagnostics replayed from cache`)
 	run := func(arguments ...string) string {
 		test.Helper()
-		output, _ := runCohere(test, binary, root, append([]string{"--no-fix"}, arguments...)...)
+		output, _ := runCohereInProcess(test, root, append([]string{"--no-fix"}, arguments...)...)
 		return output
 	}
 	run()
@@ -97,7 +96,6 @@ func TestTypeDiagnosticsReplayOnlyWhatAnEditCannotReach(test *testing.T) {
 // such a run read and rewrote the incremental build info whatever its scope.
 func TestTypeDiagnosticsReplayOnAScopedRun(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -128,7 +126,7 @@ func TestTypeDiagnosticsReplayOnAScopedRun(test *testing.T) {
 	// once read "3955 of 1 files" (#rxqptqp).
 	replayed := regexp.MustCompile(`; (\d+) of (\d+) files' semantic diagnostics replayed from cache`)
 	scoped := []string{"--types", "source/b.ts"}
-	runCohere(test, binary, root, scoped...)
+	runCohereInProcess(test, root, scoped...)
 
 	for _, step := range []struct {
 		name       string
@@ -140,8 +138,8 @@ func TestTypeDiagnosticsReplayOnAScopedRun(test *testing.T) {
 		{"the export edit undone", original, 0},
 	} {
 		write("source/a.ts", step.aTs)
-		warm, _ := runCohere(test, binary, root, scoped...)
-		cold, _ := runCohere(test, binary, root, append([]string{"--no-cache"}, scoped...)...)
+		warm, _ := runCohereInProcess(test, root, scoped...)
+		cold, _ := runCohereInProcess(test, root, append([]string{"--no-cache"}, scoped...)...)
 		warmErrors, coldErrors := typeError.FindAllString(warm, -1), typeError.FindAllString(cold, -1)
 		if strings.Join(warmErrors, "\n") != strings.Join(coldErrors, "\n") || len(coldErrors) != step.wantErrors {
 			test.Fatalf("%s: warm reports %d type errors and cold %d, want %d\n--- warm\n%s\n--- cold\n%s",
@@ -184,7 +182,6 @@ func TestTypeDiagnosticsReplayOnAScopedRun(test *testing.T) {
 // diagnostics a lax run recorded: the implicit any it now reports would be replayed as clean (#hfv0ae3).
 func TestTypeDiagnosticsDoNotReplayAcrossCompilerOptions(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -212,13 +209,13 @@ func TestTypeDiagnosticsDoNotReplayAcrossCompilerOptions(test *testing.T) {
 	}
 
 	typeError := regexp.MustCompile(`(?m)^\S+:\d+:\d+ - error TS\d+: .*$`)
-	if lax, _ := runCohere(test, binary, root, "--no-fix"); len(typeError.FindAllString(lax, -1)) != 0 {
+	if lax, _ := runCohereInProcess(test, root, "--no-fix"); len(typeError.FindAllString(lax, -1)) != 0 {
 		test.Fatalf("the lax run reports a type error, so the fixture proves nothing:\n%s", lax)
 	}
 
 	write("tsconfig.json", tsconfig(true))
-	warm, _ := runCohere(test, binary, root, "--no-fix")
-	cold, _ := runCohere(test, binary, root, "--no-fix", "--no-cache")
+	warm, _ := runCohereInProcess(test, root, "--no-fix")
+	cold, _ := runCohereInProcess(test, root, "--no-fix", "--no-cache")
 	warmErrors, coldErrors := typeError.FindAllString(warm, -1), typeError.FindAllString(cold, -1)
 	if len(coldErrors) == 0 {
 		test.Fatalf("the strict cold run reports no type error, so the fixture proves nothing:\n%s", cold)
@@ -236,7 +233,6 @@ func TestTypeDiagnosticsDoNotReplayAcrossCompilerOptions(test *testing.T) {
 // replays the other files' types and findings, and reports exactly what a run with no cache reports.
 func TestARunWhoseFixRewritesAFileStillReplays(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -262,11 +258,11 @@ func TestARunWhoseFixRewritesAFileStillReplays(test *testing.T) {
 			fmt.Sprintf("import { value } from './a';\nexport const c%d: number = value() + %d;\n", index, index),
 		)
 	}
-	runCohere(test, binary, root)
-	runCohere(test, binary, root)
+	runCohereInProcess(test, root)
+	runCohereInProcess(test, root)
 
 	write("source/a.ts", "export function value(): number {\n    debugger;\n    return 1;\n}\n")
-	warm, _ := runCohere(test, binary, root)
+	warm, _ := runCohereInProcess(test, root)
 	if !strings.Contains(warm, "graph rebuilt") {
 		test.Fatalf("the fixer rewrote nothing, so the rebuild this test is about never ran:\n%s", warm)
 	}
@@ -275,7 +271,7 @@ func TestARunWhoseFixRewritesAFileStillReplays(test *testing.T) {
 			test.Errorf("after the rewrite the run replayed nothing (%q missing):\n%s", clause, warm)
 		}
 	}
-	cold, _ := runCohere(test, binary, root, "--no-cache")
+	cold, _ := runCohereInProcess(test, root, "--no-cache")
 	findings := func(output string) string {
 		kept := []string{}
 		for _, line := range strings.Split(output, "\n") {

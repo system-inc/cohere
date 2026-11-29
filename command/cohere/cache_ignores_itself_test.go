@@ -1,13 +1,17 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 )
 
 // gitInRepository runs git in repository with git's global and system configuration read from nowhere, so no
@@ -24,13 +28,72 @@ func gitInRepository(test *testing.T, repository string, arguments ...string) st
 	return string(output)
 }
 
+// untrackedPaths is what `git status --porcelain --untracked-files=all` lists at root for a tree of untracked and
+// ignored files, decided without git: every file below root its index does not track (gitignore.TrackedPaths) and git's
+// ignore rules do not exclude, a directory they exclude taking everything in it (gitignore.Matcher, which decides as
+// git does); a repository of its own below root as git shows one, a submodule the index tracks by its path when its
+// own status is not empty and an untracked one as its directory; slash separated, in walk order. It reads no file's
+// content, so a tracked file edited is not shown.
+func untrackedPaths(test *testing.T, root string) []string {
+	test.Helper()
+	tracked, trackedError := gitignore.TrackedPaths(root)
+	if trackedError != nil {
+		test.Fatalf("reading the index: %v", trackedError)
+	}
+	matcher, newError := gitignore.New(root)
+	if newError != nil {
+		test.Fatalf("reading the ignore rules: %v", newError)
+	}
+	untracked := []string{}
+	walkError := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkError error) error {
+		if walkError != nil || path == root {
+			return walkError
+		}
+		relative, relativeError := filepath.Rel(root, path)
+		if relativeError != nil {
+			return relativeError
+		}
+		relative = filepath.ToSlash(relative)
+		if entry.IsDir() && relative == ".git" {
+			return filepath.SkipDir
+		}
+		if _, statError := os.Stat(filepath.Join(path, ".git")); entry.IsDir() && statError == nil {
+			switch {
+			case !slices.Contains(tracked, relative):
+				untracked = append(untracked, relative+"/")
+			case len(untrackedPaths(test, path)) > 0:
+				untracked = append(untracked, relative)
+			}
+			return filepath.SkipDir
+		}
+		if slices.Contains(tracked, relative) {
+			return nil
+		}
+		ignored, _, ignoredError := matcher.IgnoredPath(relative, entry.IsDir())
+		switch {
+		case ignoredError != nil:
+			return ignoredError
+		case ignored && entry.IsDir():
+			return filepath.SkipDir
+		case !ignored && !entry.IsDir():
+			untracked = append(untracked, relative)
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	return untracked
+}
+
 // A cold cache-on run in a repository whose rules say nothing of `.cache/` leaves git status as it found it (#6vhp0vd):
 // the run that creates `.cache/cohere` writes an ignore file in it holding `*`, at a TypeScript root and at a Go root,
 // whose child writes its own store there too. Each run is shown to have kept a cache, so the clean status is not a
-// run that wrote nothing, and the control takes the ignore file away, where git shows the cache.
+// run that wrote nothing, and the control takes the ignore file away, where git shows the cache. The repository is an
+// index tracking the fixture, written without git, and its status is read as git reads it (untrackedPaths). The run
+// is in process; the Go root's cohere-go is a child, the built cohere.
 func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	for _, fixture := range []struct {
 		name  string
 		files map[string]string
@@ -59,14 +122,22 @@ func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			writeTree(test, root, fixture.files)
-			gitInRepository(test, root, "init", "--quiet")
-			gitInRepository(test, root, "add", "--all")
-			gitInRepository(test, root, "-c", "user.name=cohere", "-c", "user.email=cohere@example.com",
-				"commit", "--quiet", "-m", "fixture")
+			// `git add --all` of the fixture.
+			if writeError := git_index_testing.Write(
+				filepath.Join(root, ".git"),
+				slices.Collect(maps.Keys(fixture.files))...,
+			); writeError != nil {
+				test.Fatalf("writing the index: %v", writeError)
+			}
+			// A Go root's run starts cohere-go, which is the built cohere.
+			run := inProcessRun{}
+			if _, isGo := fixture.files[goModuleMarker]; isGo {
+				run.children = buildCohere(test)
+			}
 			// The child mark is emptied, since a front door that inherited it would refuse to start cohere-go. The
 			// fixtures' JSON is not in the house format, and formatting is not this test's subject.
-			output, exitCode := runCohereWithEnvironment(test, binary, root, []string{goChildVariable + "="},
-				"--no-fix", "--no-format")
+			output, exitCode := runInProcessAs(test, run, root, []string{goChildVariable + "="},
+				verboseArguments([]string{"--no-fix", "--no-format"})...)
 			if exitCode != 0 {
 				test.Fatalf("exit %d from a clean fixture:\n%s", exitCode, output)
 			}
@@ -74,8 +145,9 @@ func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 				test.Fatalf("the run kept no %s in its cache, so a clean status proves nothing (%v):\n%s",
 					fixture.kept, statError, output)
 			}
-			if status := gitInRepository(test, root, "status", "--porcelain", "--untracked-files=all"); status != "" {
-				test.Errorf("a cold run left git status dirty:\n%s\n--- the run\n%s", status, output)
+			if untracked := untrackedPaths(test, root); len(untracked) > 0 {
+				test.Errorf("a cold run left git status dirty:\n%s\n--- the run\n%s", strings.Join(untracked, "\n"),
+					output)
 			}
 			if strings.Contains(output, "does not ignore .cache/") {
 				test.Errorf("a cache that ignores itself was said to be tracked:\n%s", output)
@@ -84,10 +156,12 @@ func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 			if removeError := os.Remove(filepath.Join(cache_directory.Of(root), ".gitignore")); removeError != nil {
 				test.Fatal(removeError)
 			}
-			if status := gitInRepository(test, root, "status", "--porcelain"); !strings.Contains(status, ".cache/") {
+			if untracked := untrackedPaths(test, root); !slices.ContainsFunc(untracked, func(path string) bool {
+				return strings.HasPrefix(path, ".cache/")
+			}) {
 				test.Errorf(
 					"without the ignore file git does not show the cache, so the test proves nothing:\n%s",
-					status,
+					strings.Join(untracked, "\n"),
 				)
 			}
 		})

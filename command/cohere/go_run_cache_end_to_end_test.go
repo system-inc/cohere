@@ -9,10 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -20,14 +22,20 @@ import (
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/cohere/internal/testing/git_index_testing"
+	"github.com/system-inc/cohere/internal/testing/go_root"
 )
 
 // goReplayFixture is a tiny Go module, in a directory of its own so an ancestor go.work can be planted beside it,
-// that the real cohere binary checks: a front door, and itself as cohere-go. Each test has its own, so they run
-// in parallel and none sees another's cache table.
+// that cohere checks: a front door in process, and the built cohere as its cohere-go child. Each test has its own, so
+// they run in parallel and none sees another's cache table.
 type goReplayFixture struct {
-	test   *testing.T
-	binary string
+	test *testing.T
+	// children is the built cohere the front door starts as cohere-go.
+	children string
+	// frontDoorBinary runs the front door as the built cohere too, a process of its own, for a scenario a run in
+	// process cannot hold (the go on PATH changed).
+	frontDoorBinary bool
 
 	// parent holds root and nothing else, so a go.work created here is an ancestor's, root's own directory's parent.
 	parent string
@@ -51,10 +59,10 @@ const goReplayFinding = "\treturn fmt.Sprintf(\"%d\", \"text\")\n"
 
 func newGoReplayFixture(test *testing.T) *goReplayFixture {
 	test.Helper()
-	parent := test.TempDir()
+	parent := resolvedTemporaryDirectory(test)
 	fixture := &goReplayFixture{
 		test:        test,
-		binary:      buildCohere(test),
+		children:    buildCohere(test),
 		parent:      parent,
 		root:        filepath.Join(parent, "module"),
 		environment: []string{"CGO_ENABLED=0", "GOENV=" + filepath.Join(parent, "go.env")},
@@ -78,6 +86,18 @@ func newGoReplayFixture(test *testing.T) *goReplayFixture {
 	fixture.write("only_linux.go", goReplaySource("replay", "OnLinux"))
 	fixture.write("with_cgo.go", "//go:build cgo\n\n"+goReplaySource("replay", "WithCgo"))
 	return fixture
+}
+
+// resolvedTemporaryDirectory is a directory of test's own, its links resolved, as a process handed the directory
+// reads it back from the system (os.Getwd), and as the binary these runs were always read it: a run in process stands
+// where its request says, and cohere-go, its child, names files as the system spells them.
+func resolvedTemporaryDirectory(test *testing.T) string {
+	test.Helper()
+	directory, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatalf("resolving the temporary directory: %v", resolveError)
+	}
+	return directory
 }
 
 // goReplaySource is a Go file of package name declaring function, whose body the printf rule reports.
@@ -116,11 +136,7 @@ func (fixture *goReplayFixture) variable(name string) string {
 // are copies a scenario may rewrite without touching the toolchain every other test runs.
 func goStandInRoot(test *testing.T) string {
 	test.Helper()
-	output, outputError := exec.Command("go", "env", "GOROOT").Output()
-	if outputError != nil {
-		test.Fatalf("reading GOROOT: %v", outputError)
-	}
-	realRoot := strings.TrimSpace(string(output))
+	realRoot := go_root.GoRoot(test)
 	entries, readError := os.ReadDir(realRoot)
 	if readError != nil {
 		test.Fatal(readError)
@@ -155,17 +171,24 @@ type goReplayRun struct {
 	exitCode int
 }
 
-// run launches cohere at the root with arguments, with `--no-cache` added when cached is false: the cold truth every
-// cached run is held against.
+// run runs cohere in process at the root with arguments, with `--no-cache` added when cached is false: the cold truth
+// every cached run is held against. The child mark is emptied, since a front door that inherited it would refuse to
+// start cohere-go.
 func (fixture *goReplayFixture) run(cached bool, arguments ...string) goReplayRun {
 	fixture.test.Helper()
 	commandLine := slices.Clone(arguments)
 	if !cached {
 		commandLine = append(commandLine, "--no-cache")
 	}
-	command := exec.Command(fixture.binary, commandLine...)
+	environment := append([]string{goChildVariable + "="}, fixture.environment...)
+	if !fixture.frontDoorBinary {
+		stdout, stderr, exitCode := runInProcessApartAs(fixture.test, inProcessRun{children: fixture.children},
+			fixture.root, environment, commandLine...)
+		return goReplayRun{stdout: stdout, stderr: stderr, exitCode: exitCode}
+	}
+	command := exec.Command(fixture.children, commandLine...)
 	command.Dir = fixture.root
-	command.Env = append(withoutVariable(os.Environ(), goChildVariable), fixture.environment...)
+	command.Env = append(os.Environ(), environment...)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
@@ -593,8 +616,13 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 				fixture.test.Fatal(writeError)
 			}
 		}},
-		// A directory of its own holding a go that runs the real one, first on PATH, so the cold run still loads.
-		{"the go on PATH changed", nil, func(fixture *goReplayFixture) {
+		// A directory of its own holding a go that runs the real one, first on PATH, so the cold run still loads. The
+		// front door is the built cohere here, since the run cache keys the go its exec.LookPath finds, which searches
+		// the process's PATH and not the run's (processReadsLeft's searchesThePath), so a run in process handed this
+		// PATH keys the test process's go and replays.
+		{"the go on PATH changed", func(fixture *goReplayFixture) { fixture.frontDoorBinary = true }, func(
+			fixture *goReplayFixture,
+		) {
 			realGo, lookPathError := exec.LookPath("go")
 			if lookPathError != nil {
 				fixture.test.Fatal(lookPathError)
@@ -646,8 +674,8 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 
 // goHostIsLinux reports whether the tests run on Linux, so the `GOOS` scenario names a target other than the host.
 func goHostIsLinux() bool {
-	output, outputError := exec.Command("go", "env", "GOHOSTOS").Output()
-	return outputError == nil && strings.TrimSpace(string(output)) == "linux"
+	// The test binary is built for the host, so its operating system is go env's `GOHOSTOS`.
+	return runtime.GOOS == "linux"
 }
 
 // A replay never crosses the system cache (#syscache): a run under `--no-system-cache` never replays one without it,
@@ -896,10 +924,10 @@ func TestAGoRunThatWritesIsNeverRecorded(test *testing.T) {
 // TestEveryProjectOfAMixedRootReplays: at a root holding a Go module and a TypeScript project, each checked by a
 // child of the run (`cohere --directory <project> ...`, see runProject), the second run replays both children, the
 // Go one without starting the child. Before discovery's children were admitted every one of them ran cold, cohere's
-// own root among them, since `--directory` admits no run.
+// own root among them, since `--directory` admits no run. The run is in process, and its children the built cohere.
 func TestEveryProjectOfAMixedRootReplays(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	children := buildCohere(test)
 	root := newRepository(test, map[string]string{
 		".gitignore": ".cache/\nnode_modules/\n",
 		// Only the repository's root ignores .cache/, as a real repository does, so no project's section opens on a
@@ -918,15 +946,9 @@ func TestEveryProjectOfAMixedRootReplays(test *testing.T) {
 	})
 	run := func() string {
 		test.Helper()
-		command := exec.Command(binary, "--no-fix", "--no-format", "--verbose")
-		command.Dir = root
-		command.Env = append(withoutVariable(os.Environ(), goChildVariable), "COHERE_VERDICT_FD=")
-		output, runError := command.CombinedOutput()
-		var exitError *exec.ExitError
-		if runError != nil && !errors.As(runError, &exitError) {
-			test.Fatalf("running cohere: %v\n%s", runError, output)
-		}
-		return string(output)
+		output, _ := runInProcessAs(test, inProcessRun{children: children}, root, []string{goChildVariable + "="},
+			"--no-fix", "--no-format", "--verbose")
+		return output
 	}
 	// Each project's section, by the child its heading names, from the merged report.
 	sections := func(output string) map[string]string {
@@ -965,10 +987,11 @@ func TestEveryProjectOfAMixedRootReplays(test *testing.T) {
 // TestAGoModuleAndItsFormatProjectEachReplay: at a Go module's root holding Markdown, discovery runs the module and
 // the format project beside it, two children given the same arguments in one directory (#4wjhppw). Each records under
 // its own child's name in the root's cache table, so the second run replays both. Under one name each run would
-// replay neither, whichever recorded last having overwritten the other.
+// replay neither, whichever recorded last having overwritten the other. The run is in process, and its children the
+// built cohere.
 func TestAGoModuleAndItsFormatProjectEachReplay(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	children := buildCohere(test)
 	root := newRepository(test, map[string]string{
 		".gitignore":          ".cache/\n",
 		"go.mod":              "module example.com/formatted\n\ngo 1.27\n",
@@ -979,27 +1002,17 @@ func TestAGoModuleAndItsFormatProjectEachReplay(test *testing.T) {
 	})
 	run := func() map[string]string {
 		test.Helper()
-		command := exec.Command(binary, "--no-fix", "--verbose")
-		command.Dir = root
-		command.Env = append(
-			withoutVariable(os.Environ(), goChildVariable),
-			"COHERE_VERDICT_FD=",
-			"CGO_ENABLED=0",
-		)
-		output, runError := command.CombinedOutput()
-		var exitError *exec.ExitError
-		if runError != nil && !errors.As(runError, &exitError) {
-			test.Fatalf("running cohere: %v\n%s", runError, output)
-		}
+		output, _ := runInProcessAs(test, inProcessRun{children: children}, root,
+			[]string{goChildVariable + "=", "CGO_ENABLED=0"}, "--no-fix", "--verbose")
 		found := map[string]string{}
 		heading := regexp.MustCompile(`(?m)^== (\S+) \((Go|Formats)\) ==\n`)
-		bounds := heading.FindAllStringSubmatchIndex(string(output), -1)
+		bounds := heading.FindAllStringSubmatchIndex(output, -1)
 		for index, bound := range bounds {
 			end := len(output)
 			if index+1 < len(bounds) {
 				end = bounds[index+1][0]
 			}
-			found[string(output[bound[4]:bound[5]])] = string(output[bound[1]:end])
+			found[output[bound[4]:bound[5]]] = output[bound[1]:end]
 		}
 		return found
 	}
@@ -1020,37 +1033,49 @@ func TestAGoModuleAndItsFormatProjectEachReplay(test *testing.T) {
 // beside that index, as every git command in the worktree creates a lock file there, leaves the next run a replay,
 // since only the index decides the verdict and the directory holding it is outside the roots the run walked. The index
 // is keyed on what it decides (#m1daxxk): a mode staged for a source file replays, and a gitlink appearing misses.
+//
+// The worktree is the claim, and it is recorded as `git worktree add` lays one out, written without git: the main
+// repository's git directory, the worktree's git directory inside it naming the common directory and the checkout,
+// the checkout's `.git` file naming that git directory, and each index git would write there. cohere-go, the built
+// cohere as the run's child, lists the gitlinks with git, which reads this layout as it reads its own.
 func TestAGoWorkspaceInAWorktreeReplaysOverItsGitDirectory(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
-	base := test.TempDir()
+	base := resolvedTemporaryDirectory(test)
 	main, worktree := filepath.Join(base, "main"), filepath.Join(base, "worktree")
-	git := func(directory string, arguments ...string) {
-		test.Helper()
-		command := exec.Command("git", append([]string{"-c", "user.email=fixture@example.com", "-c",
-			"user.name=fixture"}, arguments...)...)
-		command.Dir = directory
-		if output, gitError := command.CombinedOutput(); gitError != nil {
-			test.Fatalf("git %v: %v\n%s", arguments, gitError, output)
-		}
-	}
-	writeTree(test, main, map[string]string{
+	files := map[string]string{
 		".gitignore":          ".cache/\n",
 		"go.work":             "go 1.27\n\nuse ./module\n",
 		"module/go.mod":       "module example.com/worked\n\ngo 1.27\n",
 		"module/go.sum":       "",
 		"module/a.go":         goReplaySource("worked", "Greet"),
 		"CohereSettings.json": goReplaySettings,
-	})
-	git(main, "init", "--quiet")
-	git(main, "add", "-A")
-	git(main, "commit", "--quiet", "-m", "fixture")
-	git(main, "worktree", "add", "--quiet", worktree)
-	gitDirectory := filepath.Join(main, ".git", "worktrees", "worktree")
-	if _, statError := os.Stat(filepath.Join(gitDirectory, "index")); statError != nil {
-		test.Fatalf("the worktree has no index in the main repository's git directory: %v", statError)
 	}
-	fixture := &goReplayFixture{test: test, binary: binary, parent: base, root: worktree,
+	writeTree(test, worktree, files)
+	gitDirectory := filepath.Join(main, ".git", "worktrees", "worktree")
+	writeTree(test, main, map[string]string{
+		".git/HEAD":                         "ref: refs/heads/main\n",
+		".git/worktrees/worktree/HEAD":      "ref: refs/heads/worktree\n",
+		".git/worktrees/worktree/commondir": "../..\n",
+		".git/worktrees/worktree/gitdir":    filepath.Join(worktree, ".git") + "\n",
+	})
+	for _, directory := range []string{"objects", "refs/heads"} {
+		if makeError := os.MkdirAll(filepath.Join(main, ".git", directory), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+	writeTree(test, worktree, map[string]string{".git": "gitdir: " + gitDirectory + "\n"})
+	committed := []git_index_testing.Entry{}
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		committed = append(committed, git_index_testing.Entry{Path: path})
+	}
+	stage := func(entries ...git_index_testing.Entry) {
+		test.Helper()
+		if writeError := git_index_testing.WriteEntries(gitDirectory, entries...); writeError != nil {
+			test.Fatalf("writing the worktree's index: %v", writeError)
+		}
+	}
+	stage(committed...)
+	fixture := &goReplayFixture{test: test, children: buildCohere(test), parent: base, root: worktree,
 		environment: []string{"CGO_ENABLED=0"}}
 	arguments := []string{"--no-fix", "--verbose"}
 	fixture.establishHit(arguments...)
@@ -1065,20 +1090,23 @@ func TestAGoWorkspaceInAWorktreeReplaysOverItsGitDirectory(test *testing.T) {
 	}
 
 	// The index's bytes alone: a mode staged for a file no ignore rule excludes decides nothing for the run, whose
-	// verdict reads that file's bytes, so the index keyed on what it decides still replays (#m1daxxk).
-	git(worktree, "update-index", "--chmod=+x", filepath.Join("module", "a.go"))
+	// verdict reads that file's bytes, so the index keyed on what it decides still replays (#m1daxxk). As
+	// `git update-index --chmod=+x module/a.go` stages it.
+	executable := slices.Clone(committed)
+	for index := range executable {
+		if executable[index].Path == "module/a.go" {
+			executable[index].Mode = git_index_testing.ExecutableMode
+		}
+	}
+	stage(executable...)
 	if replayed := fixture.run(true, arguments...); !isGoReplay(replayed) {
 		test.Fatalf("a mode staged in the worktree's index, which decides nothing, kept the run from replaying:\n%s%s",
 			replayed.stdout, replayed.stderr)
 	}
 
-	// What the index decides: a gitlink, which a go.work root reads its submodules from, misses.
-	head, headError := exec.Command("git", "-C", worktree, "rev-parse", "HEAD").Output()
-	if headError != nil {
-		test.Fatal(headError)
-	}
-	git(worktree, "update-index", "--add", "--cacheinfo",
-		"160000,"+strings.TrimSpace(string(head))+","+filepath.ToSlash(filepath.Join("module", "linked")))
+	// What the index decides: a gitlink, which a go.work root reads its submodules from, misses. As
+	// `git update-index --add --cacheinfo 160000,<commit>,module/linked` stages it.
+	stage(append(executable, git_index_testing.Entry{Path: "module/linked", Mode: git_index_testing.GitlinkMode})...)
 	if changed := fixture.run(true, arguments...); isGoReplay(changed) {
 		test.Fatalf("a gitlink appeared in the worktree's index and the run replayed:\n%s", changed.stdout)
 	}

@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,7 +17,6 @@ import (
 // since that cache ignores itself.
 func TestTheIgnoreNoteReadsTheRepositorysRules(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	for _, fixture := range []struct {
 		rootRules string
 		// existing is whether the project's cache directory is there before the run, as an older cohere made it.
@@ -42,16 +39,11 @@ func TestTheIgnoreNoteReadsTheRepositorysRules(test *testing.T) {
 				test.Fatal(createDirectoryError)
 			}
 		}
-		command := exec.Command(binary, "--no-fix", "--no-format", "--verbose")
-		command.Dir = project
-		command.Env = append(os.Environ(), "COHERE_VERDICT_FD=")
-		var stderr bytes.Buffer
-		command.Stdout, command.Stderr = &bytes.Buffer{}, &stderr
-		requireChildRan(test, command.Run())
-		if told := strings.Contains(stderr.String(), "does not ignore .cache/"); told != fixture.wantTold {
+		_, stderr, _ := runInProcessApart(test, project, nil, "--no-fix", "--no-format", "--verbose")
+		if told := strings.Contains(stderr, "does not ignore .cache/"); told != fixture.wantTold {
 			test.Errorf("under a root ignoring %q, the cache there already %t, the project was told its cache "+
 				"would be tracked: %t, want %t:\n%s",
-				strings.TrimSpace(fixture.rootRules), fixture.existing, told, fixture.wantTold, stderr.String())
+				strings.TrimSpace(fixture.rootRules), fixture.existing, told, fixture.wantTold, stderr)
 		}
 	}
 }

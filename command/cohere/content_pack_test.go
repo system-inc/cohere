@@ -22,7 +22,6 @@ func TestTheContentPackServesAReplacedDeclarationFresh(test *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		test.Skip("the content pack serves nothing on this platform")
 	}
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -53,7 +52,7 @@ func TestTheContentPackServesAReplacedDeclarationFresh(test *testing.T) {
 	findings := func(output string) []string { return finding.FindAllString(output, -1) }
 	run := func(arguments ...string) string {
 		test.Helper()
-		output, _ := runCohere(test, binary, root, append([]string{"--no-fix", "--lint"}, arguments...)...)
+		output, _ := runCohereInProcess(test, root, append([]string{"--no-fix", "--lint"}, arguments...)...)
 		return output
 	}
 
@@ -113,7 +112,6 @@ func TestARebuildAfterAFixReadsTheFixedBytes(test *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		test.Skip("the content pack serves nothing on this platform")
 	}
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -134,15 +132,15 @@ func TestARebuildAfterAFixReadsTheFixedBytes(test *testing.T) {
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write("source/Value.ts", "export const value: string | number = Math.random() > 0.5 ? 'text' : 1;\n")
 	write("source/Use.ts", "import { value } from './Value';\nexport const used = value as string;\n")
-	runCohere(test, binary, root)
-	runCohere(test, binary, root)
+	runCohereInProcess(test, root)
+	runCohereInProcess(test, root)
 	if _, statError := os.Stat(filepath.Join(root, ".cache", "cohere", "contents.index")); statError != nil {
 		test.Fatalf("the runs wrote no content pack, so the run below proves nothing: %v", statError)
 	}
 
 	time.Sleep(10 * time.Millisecond)
 	write("source/Value.ts", "export const value: string | undefined = Math.random() > 0.5 ? 'text' : undefined;\n")
-	warm, _ := runCohere(test, binary, root)
+	warm, _ := runCohereInProcess(test, root)
 	if !strings.Contains(warm, "graph rebuilt") {
 		test.Fatalf("the fixer rewrote nothing, so the rebuild this test is about never ran:\n%s", warm)
 	}
@@ -154,7 +152,7 @@ func TestARebuildAfterAFixReadsTheFixedBytes(test *testing.T) {
 		test.Fatalf("the fixer did not rewrite Use.ts as this test expects:\n%s", fixed)
 	}
 	finding := regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
-	cold, _ := runCohere(test, binary, root, "--no-fix", "--no-cache")
+	cold, _ := runCohereInProcess(test, root, "--no-fix", "--no-cache")
 	if got, want := finding.FindAllString(
 		warm,
 		-1,

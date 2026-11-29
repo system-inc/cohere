@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,17 +54,12 @@ func TestTheRunCacheClockIsAFilesystemStampOnATickOfItsOwn(test *testing.T) {
 // The run after it, with a stamp, is the one that records, so the one after that replays.
 func TestARunWhoseClockIsNoStampIsNeverRecorded(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	run := func(environment ...string) string {
 		test.Helper()
-		command := exec.Command(fixture.binary, verboseArguments([]string{"--no-format"})...)
-		command.Dir = fixture.root
-		command.Env = append(append([]string{"HOME=" + fixture.home}, environment...), withoutHome(os.Environ())...)
-		output, outputError := command.CombinedOutput()
-		if _, isExit := outputError.(*exec.ExitError); outputError != nil && !isExit {
-			test.Fatalf("running cohere: %v\n%s", outputError, output)
-		}
-		return string(output)
+		output, _ := fixture.runAs(inProcessRun{}, fixture.root, environment,
+			verboseArguments([]string{"--no-format"})...)
+		return output
 	}
 	unstamped := run("COHERE_TEST_NO_CLOCK_STAMP=1")
 	if isRunCacheReplay(unstamped) {
