@@ -15,7 +15,7 @@ func renderDuplicatesStream(test *testing.T, lines []string, requested bool) (st
 	test.Helper()
 	var out bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(stream, contractModeCheck, goLanguage("module"), "", time.Now())
+	run := newContractRun(testInvocation, stream, contractModeCheck, goLanguage("module"), "", time.Now())
 	run.duplicatesRequested = requested
 	for _, line := range lines {
 		if acceptError := run.accept([]byte(line)); acceptError != nil {
@@ -46,7 +46,7 @@ func streamWithDuplicates(test *testing.T) []string {
 
 // A Go run that asked for --duplicates prints the report its record carries, and the run's exit code and findings
 // stay the child's: the record is no finding.
-// Not parallel: contractRun's record acceptors set the package-level activeSummary
+// Not parallel: contractRun's record acceptors set testInvocation's summary
 func TestADuplicatesRecordPrintsTheReportAndMovesNoVerdict(test *testing.T) {
 	restorePackageStateAfter(test)
 	output, exitCode, renderError := renderDuplicatesStream(test, streamWithDuplicates(test), true)
@@ -61,7 +61,7 @@ func TestADuplicatesRecordPrintsTheReportAndMovesNoVerdict(test *testing.T) {
 
 // Every way a duplicates record can break the contract is refused: one nobody asked for, one before the phases end,
 // a second one, and a run that asked and ended without one.
-// Not parallel: contractRun's record acceptors set the package-level activeSummary
+// Not parallel: contractRun's record acceptors set testInvocation's summary
 func TestABrokenDuplicatesStreamIsRefused(test *testing.T) {
 	restorePackageStateAfter(test)
 	clean := contractFixture(test, "Clean.jsonl")
@@ -93,12 +93,12 @@ func TestABrokenDuplicatesStreamIsRefused(test *testing.T) {
 
 // A Swift run under --duplicates checks as it would and says the report did not run, since the child has none, so a
 // root holding Swift beside TypeScript or Go is never refused for asking.
-// Not parallel: contractRun's record acceptors set the package-level activeSummary
+// Not parallel: contractRun's record acceptors set testInvocation's summary
 func TestASwiftRunSaysItsDuplicatesReportDidNotRun(test *testing.T) {
 	restorePackageStateAfter(test)
 	var out bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(stream, contractModeCheck, swiftLanguage, "", time.Now())
+	run := newContractRun(testInvocation, stream, contractModeCheck, swiftLanguage, "", time.Now())
 	run.duplicatesUnanswered = "cohere-swift has no duplicates report"
 	for _, line := range contractFixture(test, "Clean.jsonl") {
 		if acceptError := run.accept([]byte(line)); acceptError != nil {

@@ -191,7 +191,7 @@ func TestSwiftBinaryChoiceFollowsTheResolvesOrder(test *testing.T) {
 // says. The child lists every directory whose listing it read, so only those are recorded, and its files outside
 // them are decided by their own signatures. And the declaration adds the child binary the run ran, which is what
 // makes a rebuilt cohere-swift a miss.
-// Not parallel: it sets the package-level activeRunCache for its length.
+// Not parallel: it sets testInvocation's run cache for its length.
 func TestASwiftRecordKeepsNoHoldingDirectoryItDidNotList(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := test.TempDir()
@@ -209,22 +209,31 @@ func TestASwiftRecordKeepsNoHoldingDirectoryItDidNotList(test *testing.T) {
 	swiftBinary := write("binary/cohere-swift")
 	complete, exitCode, findings := true, 0, 0
 	run := &contractRun{
-		language: swiftLanguage,
-		summary:  &contractSummaryRecord{Findings: &findings, Complete: &complete, ExitCode: &exitCode},
+		invocation: testInvocation,
+		language:   swiftLanguage,
+		summary:    &contractSummaryRecord{Findings: &findings, Complete: &complete, ExitCode: &exitCode},
 		inputs: &contractInputsRecord{
 			Files:       []string{source, configuration},
 			Directories: []string{root, filepath.Join(root, "Sources"), filepath.Join(root, "Sources", "App")},
 		},
 	}
-	activeRunCache = &runCacheSession{
+	testInvocation.runCache = &runCacheSession{
+		invocation:   testInvocation,
 		key:          "key",
 		anchor:       program.NewPathAnchor(root),
 		recorder:     program.NewInputRecorder(),
 		projectRoots: []string{root},
 		summary:      []byte("{}"),
 	}
-	declareSwiftRunCacheInputs(run, 0, filepath.Join(root, "CohereSettings.json"), swiftBinary, "named "+swiftBinary)
-	session := activeRunCache
+	declareSwiftRunCacheInputs(
+		testInvocation,
+		run,
+		0,
+		filepath.Join(root, "CohereSettings.json"),
+		swiftBinary,
+		"named "+swiftBinary,
+	)
+	session := testInvocation.runCache
 	if !session.declared || session.declined != "" {
 		test.Fatalf("a verdict with inputs was not declared (declined %q)", session.declined)
 	}

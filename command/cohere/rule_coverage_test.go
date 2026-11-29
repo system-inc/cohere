@@ -19,7 +19,7 @@ import (
 func renderLintReport(report lintReport) string {
 	var out strings.Builder
 	stream := bufio.NewWriter(&out)
-	writeLintReport(stream, report)
+	writeLintReport(testInvocation, stream, report)
 	// Ignored: a stream over a strings.Builder cannot fail to flush, since the builder's writes never do.
 	_ = stream.Flush()
 	return out.String()
@@ -62,7 +62,7 @@ func countedLineTerms(test *testing.T, output string) (int, map[string]int) {
 // the binary lacks, so a rule whose shape no case of the classifier names would fall out of the sum and
 // fail this rather than vanish from the line silently. The arithmetic is read back off the printed
 // line, because that line is what a reader checks.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestCoverageCountsAddUpToTheRuleTotal(test *testing.T) {
 	restorePackageStateAfter(test)
 	rules := []rule.Entry{}
@@ -178,7 +178,7 @@ func TestSwiftCoverageRefusesPartsLargerThanTheWhole(test *testing.T) {
 // read exactly like a dead one. They are opposite defects: one was handed files and declined them, the
 // other was never handed anything. The pair was once separable only because a second line about missing
 // config happened to print for one of them, which is why this asserts the categories themselves.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestCoverageSeparatesUnwiredFromOfferedAndSilent(test *testing.T) {
 	restorePackageStateAfter(test)
 	rules := rule_testing.EntriesOf(test, []rule.Rule[rule.NoOptions]{
@@ -207,7 +207,7 @@ func TestCoverageSeparatesUnwiredFromOfferedAndSilent(test *testing.T) {
 // Naming every rule that ran and found nothing is the wall this replaced: 370 of them on ahra, which
 // buried the lines a reader must act on. The count is the honest summary, and the names are one flag
 // away.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestARuleThatRanIsCountedAndNotNamedByDefault(test *testing.T) {
 	restorePackageStateAfter(test)
 	rules := rule_testing.EntriesOf(test, []rule.Rule[rule.NoOptions]{
@@ -237,7 +237,7 @@ func TestARuleThatRanIsCountedAndNotNamedByDefault(test *testing.T) {
 // and again as "not in the config", and a rule the config turned off printed as "offered no files" and
 // again as "scoped off". The shapes here are the ones that used to print twice, plus the partial ones
 // whose second fact now rides beside the name.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestCoverageDetailsNameEachRuleOnce(test *testing.T) {
 	restorePackageStateAfter(test)
 	rules := rule_testing.EntriesOf(test, []rule.Rule[rule.NoOptions]{
@@ -308,7 +308,7 @@ func TestCoverageDetailsNameEachRuleOnce(test *testing.T) {
 // for `**/*.ts`, and a `.cjs` file still linted. They ran on 12 of 3,242 files and coverage counted
 // them with the rules that ran on all of them. The control is a rule that ran on every file, which
 // stays where it was; a rule that found something keeps that category and says where it did not run.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestARuleOffByAnOverrideForMostFilesIsCountedApart(test *testing.T) {
 	restorePackageStateAfter(test)
 	rules := rule_testing.EntriesOf(test, []rule.Rule[rule.NoOptions]{
@@ -348,8 +348,8 @@ func TestARuleOffByAnOverrideForMostFilesIsCountedApart(test *testing.T) {
 // Every category that needs action prints in full on a default run, whatever else moved behind
 // --coverage. One subtest per category in the design, so dropping any of them from the default output
 // fails by name.
-// Not parallel: its subtests render through writeLintReport and the Swift record stream, which set the package-level
-// activeSummary
+// Not parallel: its subtests render through writeLintReport and the Swift record stream, which set testInvocation's
+// summary
 func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 	restorePackageStateAfter(test)
 	cleanCoverage := func() program.Coverage {
@@ -360,7 +360,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 	}
 	rules := rule_testing.EntriesOf(test, []rule.Rule[rule.NoOptions]{{Name: "quiet-rule"}}...)
 
-	// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 	test.Run("findings", func(test *testing.T) {
 		coverage := cleanCoverage()
 		coverage.RulesReporting = map[string]int{"quiet-rule": 1}
@@ -376,7 +376,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		requireLines(test, output, "error quiet-rule: this is wrong\n", "lint: 1 findings", "1 found something")
 	})
 
-	// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 	test.Run("crashed files", func(test *testing.T) {
 		coverage := cleanCoverage()
 		coverage.FilesCrashed = []program.FileCrash{
@@ -391,7 +391,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		)
 	})
 
-	// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 	test.Run("a rule that could not finish a file", func(test *testing.T) {
 		coverage := cleanCoverage()
 		coverage.RulesCrashed = []program.RuleCrash{{
@@ -408,8 +408,8 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		)
 	})
 
-	// Not parallel: it drives the Swift record stream through renderRecords, whose acceptors set the package-level
-	// activeSummary
+	// Not parallel: it drives the Swift record stream through renderRecords, whose acceptors set testInvocation's
+	// summary
 	test.Run("unreadable files", func(test *testing.T) {
 		output, _, renderError := renderRecords(test, contractModeCheck, contractFixture(test, "Unreadable.jsonl"), 1)
 		if renderError != nil {
@@ -418,7 +418,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		requireLines(test, output, "  not checked: /project/Sources/Example/Latin1.swift (could not be read:")
 	})
 
-	// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 	test.Run("a rule offered files that registered nothing when it should have", func(test *testing.T) {
 		// Three rules with the same numbers: offered 40 files, listened to none, reported nothing. Only
 		// the one declaring no reason is dead, and only it prints by default (#j69gvka). Before the
@@ -463,7 +463,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		)
 	})
 
-	// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 	test.Run("suppressions without a reason", func(test *testing.T) {
 		coverage := cleanCoverage()
 		coverage.Suppressed, coverage.SuppressedWithoutReason = 5, 2
@@ -473,7 +473,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		requireLines(test, output, "5 findings suppressed, 2 without a reason")
 	})
 
-	// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 	test.Run("disable comments that silenced nothing while their rule ran", func(test *testing.T) {
 		coverage := cleanCoverage()
 		coverage.UnusedSuppressions, coverage.UnusedSuppressionsForUnrunRules = 16, 13
@@ -485,7 +485,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		forbidLines(test, output, "13 unused disable comments")
 	})
 
-	// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 	test.Run("dead disable comments are named under --coverage", func(test *testing.T) {
 		coverage := cleanCoverage()
 		coverage.UnusedSuppressions = 3
@@ -513,7 +513,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		forbidLines(test, output, "Alpha.ts", "dead disable comments (")
 	})
 
-	// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 	test.Run("parity", func(test *testing.T) {
 		lintConfiguration := &configuration.Configuration{Rules: map[string]configuration.RuleSetting{
 			"quiet-rule":    {Severity: configuration.SeverityError},
@@ -536,7 +536,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		test.Parallel()
 		var out strings.Builder
 		stream := bufio.NewWriter(&out)
-		(&pipelineReport{}).writeProvenanceWarning(stream, true)
+		(&pipelineReport{invocation: testInvocation}).writeProvenanceWarning(stream, true)
 		flushStream(test, stream)
 		requireLines(test, out.String(), "this binary was built from a modified tree")
 	})
@@ -545,14 +545,14 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		test.Parallel()
 		for name, report := range map[string]*pipelineReport{
 			"a phase cut off": func() *pipelineReport {
-				report := &pipelineReport{}
+				report := &pipelineReport{invocation: testInvocation}
 				report.record(phaseFix, outcomeSkipped, 0, "--no-fix")
 				report.record(phaseTypes, outcomeRan, 0, "")
 				report.markRemainingNotReached(phaseTypes, "a type diagnostic")
 				return report
 			}(),
 			"a file a rule crashed on": func() *pipelineReport {
-				report := &pipelineReport{incompleteBeyondPhases: namedGapsSentence}
+				report := &pipelineReport{invocation: testInvocation, incompleteBeyondPhases: namedGapsSentence}
 				report.record(phaseFix, outcomeSkipped, 0, "--no-fix")
 				report.record(phaseTypes, outcomeRan, 0, "")
 				report.record(phaseLint, outcomeRan, 0, "")
@@ -573,7 +573,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 
 // A clean run prints the counts and nothing per rule: the shape of the default output, held so a
 // later printer that adds a per-rule line to every run has to change this test to do it.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestACleanRunPrintsTwoCoverageLines(test *testing.T) {
 	restorePackageStateAfter(test)
 	rules := rule_testing.EntriesOf(test, []rule.Rule[rule.NoOptions]{
@@ -602,7 +602,7 @@ func TestACleanRunPrintsTwoCoverageLines(test *testing.T) {
 // A departure from a house ruling prints on every run, with the file and the reason, so a reasoned one
 // can never become a quiet allowance (#rkm5a31). The control is a config with none, which prints no
 // departure line at all.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestADepartureFromAHouseRulingPrintsByDefault(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := "/repository"
@@ -632,7 +632,7 @@ func TestADepartureFromAHouseRulingPrintsByDefault(test *testing.T) {
 // sets, so an override standing in for unfinished work stays in front of every reader until it goes.
 // The control is an override with no reason beside it, which prints nothing: a scoped override needs
 // no reason, and printing every one would bury the few that carry one.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestAnOverrideWithAReasonPrintsByDefault(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := "/repository"
@@ -670,7 +670,7 @@ func TestAnOverrideWithAReasonPrintsByDefault(test *testing.T) {
 // An off says why beside the rule wherever coverage names it, so whoever reads `--coverage` judges the
 // decision with its reason in front of them (#2qq4yr7). An off no file explains loads only outside our
 // tiers, where it is the project's choice (#bfxz13m): a default run counts it, and `--coverage` names it.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestAnOffPrintsItsReasonAndAnUnreasonedOffIsCountedByDefault(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := "/repository"
@@ -721,7 +721,7 @@ func TestAnOffPrintsItsReasonAndAnUnreasonedOffIsCountedByDefault(test *testing.
 // What rules counted rather than reported is listed under `--coverage`, summed across files and sorted
 // by rule and key, so a `@processState` tag reads as its type and how many writes it exempted (#dz42gce).
 // A default run counts and names nothing of it: it is a fact to read, not an action.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestCoverageListsWhatRulesNoted(test *testing.T) {
 	restorePackageStateAfter(test)
 	coverage := program.Coverage{
@@ -759,7 +759,7 @@ func TestCoverageListsWhatRulesNoted(test *testing.T) {
 // A skip is listed apart from what rules noted, by rule and reason with its count of files, under
 // `--coverage`, and named by default too, since a rule that declined every file still counts as having
 // run and no other line would show it (#pa7k7zv). A rule's other notes stay under notes.
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestCoverageNamesWhatRulesSkipped(test *testing.T) {
 	restorePackageStateAfter(test)
 	ruleName := "@typescript-eslint/no-useless-default-assignment"
@@ -811,10 +811,10 @@ func TestCoverageNamesWhatRulesSkipped(test *testing.T) {
 // A pattern a rule noted as running out of time is the run's gap: named by file, rule and pattern in the account,
 // counted in the footer and carried in --json's gaps, never read as a clean answer. A rule's other notes on the same
 // file stay notes (#s4dy4e0).
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestAPatternThatTimedOutIsNamedAsAGap(test *testing.T) {
 	restorePackageStateAfter(test)
-	activeRunCache = &runCacheSession{}
+	testInvocation.runCache = &runCacheSession{invocation: testInvocation}
 	ruleName := "no-restricted-exports"
 	timedOut := rule.PatternTimedOutNotePrefix + "/(a|aa)+$/u"
 	result := program.Result{
@@ -840,24 +840,24 @@ func TestAPatternThatTimedOutIsNamedAsAGap(test *testing.T) {
 		{Rule: ruleName, Pattern: "/(a|aa)+$/u", Path: "/project/a.ts", Count: 1},
 		{Rule: ruleName, Pattern: "/(a|aa)+$/u", Path: "/project/b.ts", Count: 2},
 	}
-	if !slices.Equal(activeSummary.Gaps.PatternTimeouts, want) {
-		test.Errorf("the gap holds %v, want %v", activeSummary.Gaps.PatternTimeouts, want)
+	if !slices.Equal(testInvocation.summary.Gaps.PatternTimeouts, want) {
+		test.Errorf("the gap holds %v, want %v", testInvocation.summary.Gaps.PatternTimeouts, want)
 	}
-	if markers := uncheckedMarkers(runSummary{Gaps: activeSummary.Gaps}); !slices.Contains(
+	if markers := uncheckedMarkers(runSummary{Gaps: testInvocation.summary.Gaps}); !slices.Contains(
 		markers,
 		"⚠ 2 patterns timed out",
 	) {
 		test.Errorf("the footer's markers are %v", markers)
 	}
 	// Never replayed: the stand-in is one run's accident, not the tree's verdict.
-	if activeRunCache.declined != "a pattern ran out of time" {
-		test.Errorf("the run cache was declined for %q, want the pattern timeout", activeRunCache.declined)
+	if testInvocation.runCache.declined != "a pattern ran out of time" {
+		test.Errorf("the run cache was declined for %q, want the pattern timeout", testInvocation.runCache.declined)
 	}
 }
 
 // A rule that skipped some of the files it was offered and registered nothing on the rest gave no reason
 // for the rest, so it still prints as having checked nothing there
-// Not parallel: it renders through writeLintReport, which sets the package-level activeSummary
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestARuleThatSkippedSomeFilesStillNeedsActionForTheRest(test *testing.T) {
 	restorePackageStateAfter(test)
 	ruleName := "@typescript-eslint/no-useless-default-assignment"

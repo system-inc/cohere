@@ -73,7 +73,7 @@ func TestAPlainCohereAtALinkedRootChecksWhatItsRealPathDoes(test *testing.T) {
 // counting the files and the account naming the first, and one that calls itself complete beside them is refused,
 // since that is a green over files nothing checked.
 //
-// Not parallel: it drives check runs through contractRun, whose record acceptors set the package-level activeSummary.
+// Not parallel: it drives check runs through contractRun, whose record acceptors set testInvocation's summary.
 func TestACensusThatMissedTheLoadIsNeverComplete(test *testing.T) {
 	restorePackageStateAfter(test)
 	stream := func(test *testing.T, complete bool, exitCode int) string {
@@ -102,18 +102,18 @@ func TestACensusThatMissedTheLoadIsNeverComplete(test *testing.T) {
 	missed := "its load reached 2 files in the module that its census never counted, /project/a/a.go in " +
 		"example.com/project/a first"
 
-	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
+	// Not parallel: it drives a check run through contractRun, which sets testInvocation's summary.
 	test.Run("an incomplete run names the census", func(test *testing.T) {
-		activeSummary = runSummary{}
+		testInvocation.summary = runSummary{}
 		out, exitCode, runError := runFakeGoChild(test, stream(test, false, 1))
 		if runError != nil || exitCode != 1 {
 			test.Fatalf("exit %d, err %v, want 1 and no refusal\n%s", exitCode, runError, out)
 		}
-		if len(activeSummary.Gaps.CensusMissed) != 2 || !activeSummary.failed() {
+		if len(testInvocation.summary.Gaps.CensusMissed) != 2 || !testInvocation.summary.failed() {
 			test.Errorf("the summary's gap names %v and failed %t, want both files and a failure",
-				activeSummary.Gaps.CensusMissed, activeSummary.failed())
+				testInvocation.summary.Gaps.CensusMissed, testInvocation.summary.failed())
 		}
-		got := footer(activeSummary, plain, footerOptions{})
+		got := footer(testInvocation.summary, plain, footerOptions{})
 		failing := "2 files the load reached and the census never counted"
 		if !strings.Contains(got, failing) || strings.Contains(got, "✓") || strings.Contains(got, "no files to check") {
 			test.Errorf("the footer does not fail the run on the census: %q", got)
@@ -123,9 +123,9 @@ func TestACensusThatMissedTheLoadIsNeverComplete(test *testing.T) {
 		}
 	})
 
-	// Not parallel: it drives a check run through contractRun, which sets the package-level activeSummary.
+	// Not parallel: it drives a check run through contractRun, which sets testInvocation's summary.
 	test.Run("a run that calls itself complete is refused", func(test *testing.T) {
-		activeSummary = runSummary{}
+		testInvocation.summary = runSummary{}
 		out, exitCode, runError := runFakeGoChild(test, stream(test, true, 0))
 		if runError == nil || !strings.Contains(runError.Error(), "calls the run complete, and "+missed) {
 			test.Fatalf("exit %d, err %v, want the stream refused for calling itself complete\n%s", exitCode,

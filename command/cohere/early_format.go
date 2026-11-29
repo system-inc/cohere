@@ -25,6 +25,9 @@ import (
 // Only the scope is computed off the main goroutine. Declaring the walk's inputs to the run cache, or declining
 // it, stays on the main goroutine where the scope is taken (formatScopeOf), as it always was.
 type earlyFormat struct {
+	// invocation is the run this belongs to.
+	invocation *cohereInvocation
+
 	record      *formatRecord
 	formatting  *formatClock
 	lineEndings *crlfFiles
@@ -51,6 +54,7 @@ type earlyFormat struct {
 // run would have loaded, and transform is built from it the way the fix phase builds its own. write is whether the
 // run writes, which decides whether the speculation may keep a changed result (speculateFormat).
 func startEarlyFormat(
+	invocation *cohereInvocation,
 	formatter fileFormatter,
 	record *formatRecord,
 	root string,
@@ -58,6 +62,7 @@ func startEarlyFormat(
 	write bool,
 ) *earlyFormat {
 	early := &earlyFormat{
+		invocation:  invocation,
 		record:      record,
 		formatting:  newFormatClock(),
 		lineEndings: &crlfFiles{},
@@ -72,7 +77,7 @@ func startEarlyFormat(
 		); parseDurationError == nil {
 			time.Sleep(held)
 		}
-		early.universe, early.universeError = enumerateFormatUniverse(formatter, root)
+		early.universe, early.universeError = enumerateFormatUniverse(invocation, formatter, root)
 		if early.universeError != nil {
 			early.started(speculateFormatOn(nil, nil, maximumPasses, 0, write, nil))
 			return
@@ -130,15 +135,15 @@ func (early *earlyFormat) transform(formatter fileFormatter) edit.Transform {
 func (early *earlyFormat) formatScopeOf() (formatScope, []string) {
 	<-early.ready
 	if early.universeError != nil {
-		declineRunCache("the format walk failed")
+		declineRunCache(early.invocation, "the format walk failed")
 		return formatScope{
 			index:       map[string]struct{}{},
 			Description: fmt.Sprintf("nothing (could not enumerate the tree: %v)", early.universeError),
 			failure:     early.universeError,
 		}, nil
 	}
-	declareFormatWalk(early.universe.root)
-	noteFormatWalkGaps(early.universe.root)
+	declareFormatWalk(early.invocation, early.universe.root)
+	noteFormatWalkGaps(early.invocation, early.universe.root)
 	return early.scope, early.universe.files
 }
 

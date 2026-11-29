@@ -19,7 +19,7 @@ import (
 // names every file on its own line and nothing more, and `--json` lists every crash beside the counts.
 
 // crashLanguage renders a lint phase that lost the given crashes, through one child, in whatever view
-// activeOutput holds.
+// testInvocation's output holds.
 type crashLanguage struct {
 	name   string
 	render func(test *testing.T, crashes []runCrash) string
@@ -148,9 +148,9 @@ func renderCrashesIn(
 	crashes []runCrash,
 ) (string, runSummary) {
 	test.Helper()
-	activeOutput, activeSummary = outputSettings{Mode: mode}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: mode}, runSummary{}
 	output := language.render(test, crashes)
-	return output, activeSummary
+	return output, testInvocation.summary
 }
 
 // crashedFilesOf is count whole files lost to one panic, named F01, F02 and on, so they sort as numbered.
@@ -166,11 +166,11 @@ func crashedFilesOf(language crashLanguage, prefix string, count int, cause stri
 	return crashes
 }
 
-// Not parallel: its subtests swap the package-level activeOutput and activeSummary
+// Not parallel: its subtests swap testInvocation's output and summary
 func TestADefaultRunNamesEachCrashGroupedByCause(test *testing.T) {
 	restorePackageStateAfter(test)
 	for _, language := range crashLanguages {
-		// Not parallel: it swaps the package-level activeOutput and activeSummary
+		// Not parallel: it swaps testInvocation's output and summary
 		test.Run(language.name+": one crash names its file and its cause", func(test *testing.T) {
 			crash := runCrash{
 				Path:     language.directory + "/Broken" + language.extension,
@@ -185,7 +185,7 @@ func TestADefaultRunNamesEachCrashGroupedByCause(test *testing.T) {
 			forbidLines(test, output, "files, each:", "cohere --verbose names them all")
 		})
 
-		// Not parallel: it swaps the package-level activeOutput and activeSummary
+		// Not parallel: it swaps testInvocation's output and summary
 		test.Run(language.name+
 			": twelve of one cause name it once, five files, and count the rest", func(test *testing.T) {
 			shared := crashedFilesOf(language, "F", 12, "index out of range")
@@ -221,7 +221,7 @@ func TestADefaultRunNamesEachCrashGroupedByCause(test *testing.T) {
 		if !language.ruleCrashes {
 			continue
 		}
-		// Not parallel: it swaps the package-level activeOutput and activeSummary
+		// Not parallel: it swaps testInvocation's output and summary
 		test.Run(language.name+
 			": a rule's crash groups apart from the same panic losing a whole file", func(test *testing.T) {
 			whole := crashedFilesOf(language, "W", 2, "nil pointer")
@@ -260,14 +260,14 @@ func TestADefaultRunNamesEachCrashGroupedByCause(test *testing.T) {
 // and never as cohere's crash, which would claim nothing in the file was checked and call it a bug to report.
 // cohere-go's crash is a rule that failed on a package while the others ran, and reads the same way. A
 // TypeScript crash is a panic, and keeps cohere's words.
-// Not parallel: its subtests swap the package-level activeOutput and activeSummary
+// Not parallel: its subtests swap testInvocation's output and summary
 func TestASwiftCrashSaysCohereSwiftsWordsInEveryView(test *testing.T) {
 	restorePackageStateAfter(test)
 	cohereWords := []string{"bug in cohere", "nothing in this file was checked", reportBugsAt}
 	for _, language := range crashLanguages {
 		for _, mode := range []outputMode{outputHuman, outputVerbose} {
 			view := map[outputMode]string{outputHuman: "default", outputVerbose: "verbose"}[mode]
-			// Not parallel: it swaps the package-level activeOutput and activeSummary
+			// Not parallel: it swaps testInvocation's output and summary
 			test.Run(language.name+" "+view, func(test *testing.T) {
 				crash := runCrash{
 					Path:     language.directory + "/Broken" + language.extension,
@@ -286,11 +286,11 @@ func TestASwiftCrashSaysCohereSwiftsWordsInEveryView(test *testing.T) {
 	}
 }
 
-// Not parallel: its subtests swap the package-level activeOutput and activeSummary
+// Not parallel: its subtests swap testInvocation's output and summary
 func TestVerboseNamesEveryCrashOnceAndNoGroup(test *testing.T) {
 	restorePackageStateAfter(test)
 	for _, language := range crashLanguages {
-		// Not parallel: it swaps the package-level activeOutput and activeSummary
+		// Not parallel: it swaps testInvocation's output and summary
 		test.Run(language.name, func(test *testing.T) {
 			crashes := crashedFilesOf(language, "F", 12, "index out of range")
 			output, _ := renderCrashesIn(test, outputVerbose, language, crashes)
@@ -305,11 +305,11 @@ func TestVerboseNamesEveryCrashOnceAndNoGroup(test *testing.T) {
 	}
 }
 
-// Not parallel: its subtests swap the package-level activeOutput and activeSummary
+// Not parallel: its subtests swap testInvocation's output and summary
 func TestJsonListsEveryCrashBesideTheCounts(test *testing.T) {
 	restorePackageStateAfter(test)
 	for _, language := range crashLanguages {
-		// Not parallel: it swaps the package-level activeOutput and activeSummary
+		// Not parallel: it swaps testInvocation's output and summary
 		test.Run(language.name, func(test *testing.T) {
 			crashes := append(
 				crashedFilesOf(language, "F", 7, "index out of range"),

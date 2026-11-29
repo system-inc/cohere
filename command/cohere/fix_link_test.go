@@ -234,7 +234,7 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 				ConfigFileName:     filepath.Join(directory, "tsconfig.json"),
 				LintConfigFileName: filepath.Join(directory, "CohereSettings.json"),
 			}
-			if _, configureLintError := configureLint(graph, location, nil); configureLintError != nil {
+			if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
 				test.Fatal(configureLintError)
 			}
 			racing := filepath.Join(directory, "Racing.ts")
@@ -243,6 +243,7 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 			}
 
 			summary, _, _, fixError := applyProposedFixes(
+				testInvocation,
 				context.Background(),
 				graph,
 				graph.ProjectFiles(),

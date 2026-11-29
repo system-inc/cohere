@@ -21,7 +21,7 @@ func renderRequested(
 	test.Helper()
 	var out bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(stream, contractModeCheck, swiftLanguage, "", time.Now())
+	run := newContractRun(testInvocation, stream, contractModeCheck, swiftLanguage, "", time.Now())
 	run.requested = requested
 	for index, line := range lines {
 		if acceptError := run.accept([]byte(line)); acceptError != nil {
@@ -110,7 +110,7 @@ func TestSwiftRequestedPhasesReadTheFlagsAsTheTypeScriptRunDoes(test *testing.T)
 
 // `cohere --lint` on a Swift package: the child skips fix and types as not requested and calls the run
 // complete, which it is (documentation/contract/Contract.md, `complete`). LintOnly.jsonl is a real stream of that run.
-// Not parallel: it renders a check run through contractRun, whose record acceptors set the package-level activeSummary
+// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary
 func TestALintRunThatSkipsWhatItWasNotAskedForIsComplete(test *testing.T) {
 	restorePackageStateAfter(test)
 	lint := contractRequestedPhases(flagsOf("lint"))
@@ -144,7 +144,7 @@ func TestALintRunThatSkipsWhatItWasNotAskedForIsComplete(test *testing.T) {
 }
 
 // A phase the caller asked for that comes back skipped still fails, whatever the child calls it.
-// Not parallel: it renders a check run through contractRun, whose record acceptors set the package-level activeSummary
+// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary
 func TestARequestedPhaseThatComesBackSkippedStillFails(test *testing.T) {
 	restorePackageStateAfter(test)
 	// Skipped as not requested when it was requested: a bare run reported as though it were --lint. The
@@ -202,7 +202,7 @@ func TestARequestedPhaseThatComesBackSkippedStillFails(test *testing.T) {
 // not requested are no gap, and its format finding is the verdict (#nqb3mjv, c024df4b). Without it a phase
 // flag would be read as asking for everything, and the format gate would fail on phases it never asked for.
 //
-// Not parallel: it renders a check run through contractRun, whose record acceptors set the package-level activeSummary
+// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary
 func TestFormatOnlyAsksForTheFixPhaseAlone(test *testing.T) {
 	restorePackageStateAfter(test)
 	given, value := flagsOf("no-fix", "format-only")

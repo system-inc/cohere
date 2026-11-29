@@ -22,6 +22,11 @@ import (
 // home, empty when the machine has none.
 var usersCacheDirectory string
 
+// testInvocation is the run state the in-process tests share, as they shared the package-level state it replaced:
+// a test that reads or swaps a field of it is not parallel, as it was not before, and one that drives a run, or a
+// piece of one, restores it after (restorePackageStateAfter).
+var testInvocation *cohereInvocation
+
 // TestMain gives every binary this package's tests launch a user cache of its own, and cohere-go a system cache
 // of its own.
 //
@@ -36,8 +41,8 @@ func TestMain(suite *testing.M) {
 	}
 	// In-process, the tests read the verbose account, as the binary tests do through verboseArguments, and print
 	// through the test process's own streams, as main hands a run the process's.
-	activeOutput = outputSettings{Mode: outputVerbose}
-	activeStreams = newRunStreams(os.Stdin, os.Stdout, os.Stderr)
+	testInvocation = newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr))
+	testInvocation.output = outputSettings{Mode: outputVerbose}
 	pinGoEnvironment()
 	// Ignored: a machine with no user cache directory has none a test could reach, which the guard's test reads as
 	// nothing to compare with.

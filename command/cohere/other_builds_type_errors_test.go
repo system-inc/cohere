@@ -41,11 +41,11 @@ func goStreamWithOtherBuildTypeError(test *testing.T, typeErrors string) []strin
 // error, counted as one, fails on it, and names the builds it checked. Before, the record counted the rule findings
 // alone, and the front door refused every such run as a child that broke its contract. A record that leaves the
 // type error out of its counts is still refused, so a finding record no count holds never passes unnoticed.
-// Not parallel: it swaps the package-level activeOutput and activeSummary, which the record acceptors set
+// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestATypeErrorOnlyAnotherBuildFindsIsAFindingOfTheRun(test *testing.T) {
 	restorePackageStateAfter(test)
 
-	activeOutput, activeSummary = outputSettings{Mode: outputJson}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: outputJson}, runSummary{}
 	output, exitCode, renderError := renderRecordsStartedAt(test, goLanguage("module"), contractModeCheck,
 		goStreamWithOtherBuildTypeError(test, "1"), 1, nil, time.Now())
 	if renderError != nil {
@@ -70,7 +70,7 @@ func TestATypeErrorOnlyAnotherBuildFindsIsAFindingOfTheRun(test *testing.T) {
 			len(summary.Builds))
 	}
 
-	activeOutput, activeSummary = outputSettings{Mode: outputJson}, runSummary{}
+	testInvocation.output, testInvocation.summary = outputSettings{Mode: outputJson}, runSummary{}
 	output, _, renderError = renderRecordsStartedAt(test, goLanguage("module"), contractModeCheck,
 		goStreamWithOtherBuildTypeError(test, ""), 1, nil, time.Now())
 	if renderError == nil || !strings.Contains(renderError.Error(), "finding records came with it") {

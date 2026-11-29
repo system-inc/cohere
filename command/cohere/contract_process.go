@@ -26,11 +26,17 @@ const contractWaitDelay = 2 * time.Second
 // Records are rendered as they stream so a slow types phase shows its fix line first, as a TypeScript
 // run does. A record that breaks the contract stops the run there: the child is killed, the phase
 // line says what was not reached, and the error says the child is broken.
-func runContractBinary(binaryPath string, arguments []string, run *contractRun, standardError io.Writer) (int, error) {
+func runContractBinary(
+	invocation *cohereInvocation,
+	binaryPath string,
+	arguments []string,
+	run *contractRun,
+	standardError io.Writer,
+) (int, error) {
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupts)
-	return runContractBinaryUntil(binaryPath, arguments, run, standardError, interrupts)
+	return runContractBinaryUntil(invocation, binaryPath, arguments, run, standardError, interrupts)
 }
 
 // runContractBinaryUntil is runContractBinary with the signals to forward handed in, so a test can deliver
@@ -41,6 +47,7 @@ func runContractBinary(binaryPath string, arguments []string, run *contractRun, 
 // open. A group of its own is also out of the terminal's reach, so an interrupt the terminal sends to
 // cohere is passed on to the child's group here, every time it arrives, rather than left to orphan it.
 func runContractBinaryUntil(
+	invocation *cohereInvocation,
 	binaryPath string,
 	arguments []string,
 	run *contractRun,
@@ -60,8 +67,8 @@ func runContractBinaryUntil(
 	}
 	// The child's stderr is the terminal's, written by the child itself, so what this run said first is
 	// delivered first.
-	streams.Show(activeStreams.output)
-	streams.Show(activeStreams.errors)
+	streams.Show(invocation.streams.output)
+	streams.Show(invocation.streams.errors)
 	if startError := command.Start(); startError != nil {
 		return 1, fmt.Errorf("starting %s %s: %w", run.language.programName(), binaryPath, startError)
 	}
@@ -123,6 +130,7 @@ func forwardInterrupts(childGroup int, interrupts <-chan os.Signal) (stop func()
 // runs a child, in a process group of its own with the terminal's interrupts passed on, and environment is what its
 // process gets beyond this one's, each `NAME=value`.
 func runContractForText(
+	invocation *cohereInvocation,
 	binaryPath string,
 	arguments []string,
 	environment []string,
@@ -144,7 +152,7 @@ func runContractForText(
 	startInOwnProcessGroup(command)
 	command.WaitDelay = contractWaitDelay
 	// Anything this run said first reaches stderr before the child's own words.
-	streams.Show(activeStreams.errors)
+	streams.Show(invocation.streams.errors)
 	if startError := command.Start(); startError != nil {
 		return nil, 1, "", fmt.Errorf("starting the child %s: %w", binaryPath, startError)
 	}

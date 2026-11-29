@@ -76,7 +76,7 @@ func TestNarrowToClosureAddsConsumersAndCountsThem(test *testing.T) {
 		RequestDescription: "Producer.ts",
 	}
 
-	narrowed, files := narrowToClosure(graph, scope, graph.ProjectFiles())
+	narrowed, files := narrowToClosure(testInvocation, graph, scope, graph.ProjectFiles())
 
 	names := narrowedNames(files)
 	if !strings.Contains(names, "Consumer.ts") {
@@ -119,7 +119,7 @@ func TestNarrowToClosureFallsBackRatherThanTruncating(test *testing.T) {
 		RequestDescription: "Producer.ts",
 	}
 
-	narrowed, narrowedFiles := narrowToClosure(graph, scope, graph.ProjectFiles())
+	narrowed, narrowedFiles := narrowToClosure(testInvocation, graph, scope, graph.ProjectFiles())
 
 	if !narrowed.Everything {
 		test.Fatalf("a closure past the limit did not fall back to the whole tree: %d files", len(narrowedFiles))
@@ -137,7 +137,12 @@ func TestNarrowToClosureFallsBackRatherThanTruncating(test *testing.T) {
 		index:              map[string]struct{}{leaf: {}},
 		RequestDescription: "Consumer0.ts",
 	}
-	if narrowedLeaf, _ := narrowToClosure(graph, leafScope, graph.ProjectFiles()); narrowedLeaf.Everything {
+	if narrowedLeaf, _ := narrowToClosure(
+		testInvocation,
+		graph,
+		leafScope,
+		graph.ProjectFiles(),
+	); narrowedLeaf.Everything {
 		test.Error("a leaf file's closure fell back to the whole tree")
 	}
 }
@@ -151,7 +156,7 @@ func TestNarrowToClosureLeavesAWholeTreeScopeAlone(test *testing.T) {
 	})
 
 	projectFiles := graph.ProjectFiles()
-	narrowed, files := narrowToClosure(graph, formatScope{Everything: true}, projectFiles)
+	narrowed, files := narrowToClosure(testInvocation, graph, formatScope{Everything: true}, projectFiles)
 
 	if !narrowed.Everything || len(files) != len(projectFiles) {
 		test.Errorf("a whole-tree scope was narrowed: everything=%v, %d files of %d",

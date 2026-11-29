@@ -113,14 +113,14 @@ type nestedDriftCheck struct {
 // would move the repository's root after the run cache started its clock, which it rightly refuses to record
 // (see program.RecordRunCache's readSince), so the first check after it would never replay. A library whose cache
 // could not be made is formatted whole each check, as before the record.
-func nestedFormatRecord(repositoryRoot string) *formatRecord {
-	if cacheOff {
-		return formatRecordOff("the cache is off (--no-cache)")
+func nestedFormatRecord(invocation *cohereInvocation, repositoryRoot string) *formatRecord {
+	if invocation.cacheOff {
+		return formatRecordOff(invocation, "the cache is off (--no-cache)")
 	}
 	if information, statError := os.Stat(cache_directory.Of(repositoryRoot)); statError != nil || !information.IsDir() {
-		return formatRecordOff("no cohere cache is kept in " + repositoryRoot)
+		return formatRecordOff(invocation, "no cohere cache is kept in "+repositoryRoot)
 	}
-	return loadFormatRecord(repositoryRoot)
+	return loadFormatRecord(invocation, repositoryRoot)
 }
 
 // prepareNestedCacheDirectories creates the cohere cache of every repository root declares, and every one those
@@ -168,7 +168,12 @@ func prepareNestedCacheDirectories(root string) {
 // nobody running here. Each submodule is walked as a run rooted there would walk it, with its own ignore
 // layers. Only the formatter is asked: a fix in a library's code is a finding the project's lint already
 // reports, at its position, so repeating it here would count one problem twice.
-func checkNestedRepositories(formatter fileFormatter, root string, formatAll bool) (nestedDriftCheck, error) {
+func checkNestedRepositories(
+	invocation *cohereInvocation,
+	formatter fileFormatter,
+	root string,
+	formatAll bool,
+) (nestedDriftCheck, error) {
 	var check nestedDriftCheck
 
 	pending, declaredBelowError := declaredBelow(root, "")
@@ -219,7 +224,7 @@ func checkNestedRepositories(formatter fileFormatter, root string, formatAll boo
 		// The repository's own record, the one a run inside it reads and writes, so a file either run saw
 		// formatted at its current bytes is not formatted again here. An entry proves its bytes are a fixed
 		// point of this formatter under these options, so skipping it cannot hide drift.
-		record := nestedFormatRecord(repositoryRoot)
+		record := nestedFormatRecord(invocation, repositoryRoot)
 		transform := record.observe(formatTransform(formatter), formatter.OptionsFingerprint)
 		// `--format-all` is every file, nested ones included: the record says nothing about which files it
 		// reads, and only learns from what the formatter sees, as at the top level.
@@ -277,10 +282,15 @@ type nestedCheckResult struct {
 // answer will arrive. The check reads only the nested repositories and writes only their records, and a
 // run that checks writes nothing at all, so the two share no state; run one after the other, the check
 // was a second walk and format the whole run waited for.
-func startNestedCheck(formatter fileFormatter, root string, formatAll bool) <-chan nestedCheckResult {
+func startNestedCheck(
+	invocation *cohereInvocation,
+	formatter fileFormatter,
+	root string,
+	formatAll bool,
+) <-chan nestedCheckResult {
 	answer := make(chan nestedCheckResult, 1)
 	go func() {
-		check, checkNestedRepositoriesError := checkNestedRepositories(formatter, root, formatAll)
+		check, checkNestedRepositoriesError := checkNestedRepositories(invocation, formatter, root, formatAll)
 		answer <- nestedCheckResult{check: check, checkError: checkNestedRepositoriesError}
 	}()
 	return answer
@@ -392,13 +402,13 @@ func nestedSummary(check nestedDriftCheck) string {
 
 // printNestedDrift reports each drifted file as a finding, in the shape every other finding prints,
 // naming the repository whose own run fixes it.
-func printNestedDrift(out *bufio.Writer, check nestedDriftCheck) {
+func printNestedDrift(invocation *cohereInvocation, out *bufio.Writer, check nestedDriftCheck) {
 	for _, drift := range check.Drift {
 		message := fmt.Sprintf(
 			"the formatter would rewrite this file in nested repository %s, which a run here never writes: run cohere there",
 			drift.Repository,
 		)
-		printFinding(out,
+		printFinding(invocation, out,
 			runFinding{
 				Path:      drift.FileName,
 				Line:      1,
