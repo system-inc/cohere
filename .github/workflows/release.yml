@@ -289,6 +289,12 @@ jobs:
                       --notary-profile "$notary_profile" \
                       --notary-keychain "$HOME/Library/Keychains/build.keychain-db"
 
+            - name: Prove each cohere-swift names this commit, from a clean tree, with its stamp gone
+              # This workspace is the tree both cohere-swift binaries were just built in. The script prints `PASS`
+              # or `FAIL` per case, and says what a runner can hold without building cohere-swift again, and what
+              # it can't.
+              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-arm64 darwin-x64
+
             - name: Prove the binary this run produced actually runs
               # The build already checks that a file exists and is a plausible size. This checks
               # that the artifact for this machine executes and reports the version that was asked
