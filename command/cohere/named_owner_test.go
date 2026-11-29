@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -29,6 +30,7 @@ func solutionRepository(test *testing.T) string {
 		"node/src/environment.ts":  namedEnvironmentFile,
 		"plain/src/environment.ts": namedEnvironmentFile,
 		"loose.ts":                 "export const   loose = 1;\n",
+		"tidy.ts":                  "export const tidy = 1;\n",
 		"CohereSettings.json":      `{"rules":{}}`,
 		filepath.Join("node_modules", "@types", "node", "index.d.ts"): nodeTypesStandIn,
 	})
@@ -74,6 +76,59 @@ func TestASolutionRootChecksEachNamedFileInItsOwnProject(test *testing.T) {
 	if exitCode == 0 || strings.Contains(output, "matched no files") {
 		test.Errorf("a file outside every program exited %d, want a failure naming why, not the build's:\n%s",
 			exitCode, output)
+	}
+}
+
+// A formatted file no program holds, named alone at a solution root, is formatted and reads green there, and the run
+// that checked nothing else never prints a green verdict over it: the root's format project once handed back a green
+// the combined line printed, `✓ 💎 0.02s (1 checked)`, above the refusal. Named beside a file a project checks, it is
+// named on the verdict line as a gap, and the run exits as the project's did, as a run in this process says it.
+func TestANamedPathInNoProgramIsNeverAGreenOverNothing(test *testing.T) {
+	test.Parallel()
+	binary := buildCohere(test)
+	root := solutionRepository(test)
+
+	// The default view, which ends on the combined line; `--verbose` keeps each project's own footer, the format
+	// project's green among them, which is true of what it checked.
+	defaultView := func(arguments ...string) (string, int) {
+		command := exec.Command(binary, append([]string{"--no-fix"}, arguments...)...)
+		command.Dir = root
+		output, runError := command.CombinedOutput()
+		exitError, isExit := runError.(*exec.ExitError)
+		switch {
+		case runError == nil:
+			return string(output), 0
+		case !isExit:
+			test.Fatalf("running cohere: %v\n%s", runError, output)
+		}
+		return string(output), childExitCode(test, exitError)
+	}
+
+	output, exitCode := defaultView("tidy.ts")
+	if exitCode == 0 || strings.Contains(output, "✓") || !strings.Contains(output, "tidy.ts is in no program here") ||
+		!strings.Contains(output, "⚠ 1 named path in no program") {
+		test.Errorf("a formatted file in no program, named alone, read green or lacks its gap (exit %d):\n%s",
+			exitCode, output)
+	}
+
+	output, exitCode = defaultView(filepath.Join("node", "src", "environment.ts"), "tidy.ts")
+	if exitCode != 0 || !strings.Contains(output, "⚠ 1 named path in no program") {
+		test.Errorf("a file in no program beside a green project's lacks its gap on the line (exit %d):\n%s",
+			exitCode, output)
+	}
+}
+
+// A run given the terminator `--` before its paths routes them as one without it does: each project's run gets its
+// flags and the lint config before its own paths, where it once got `-- --lint-config <path>` and refused, finding no
+// file named `--lint-config`.
+func TestATerminatorBeforeTheNamedPathsRoutesThem(test *testing.T) {
+	test.Parallel()
+	binary := buildCohere(test)
+	root := solutionRepository(test)
+	output, exitCode := runCohere(test, binary, root, "--no-fix", "--lint-config", "CohereSettings.json", "--",
+		filepath.Join("node", "src", "environment.ts"))
+	if exitCode != 0 || strings.Contains(output, "--lint-config") {
+		test.Errorf("a run given `--` did not route its path (exit %d):\n%s", exitCode, output)
 	}
 }
 

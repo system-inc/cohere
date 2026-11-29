@@ -172,6 +172,12 @@ type discovery struct {
 	// NamedPaths are the paths a run that named them hands each project's run, absolute, by the project's label: the
 	// ones that project owns (named_owners.go). Nil for a run that discovers, whose projects' runs name none.
 	NamedPaths map[string][]string
+	// UncheckedNamedPaths is how many of those paths are in no program here, so no type check or lint reads them, and
+	// NoNamedPathChecked is whether that is every one, the run's only project being the root's format project. The
+	// verdict line names the first as a gap and fails on the second, so a run that checked only their format never
+	// reads green (named_owners.go).
+	UncheckedNamedPaths int
+	NoNamedPathChecked  bool
 }
 
 // unusedModule is a Go module that runs on its own though a workspace sits above it, which a reader who

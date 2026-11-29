@@ -163,6 +163,10 @@ func checkNamedPathOwners(
 	routed.Projects = nil
 	routed.Folders = nil
 	routed.NamedPaths = map[string][]string{}
+	// The format project's run formats a path no program holds and reads green over it, so the verdict line takes its
+	// gap from here: a run of a formatted file and nothing else once printed a green over no type check and no lint.
+	routed.UncheckedNamedPaths = len(outside)
+	routed.NoNamedPathChecked = everyPathOutside
 	for index, project := range found.Projects {
 		if paths, owns := owned[index]; owns {
 			routed.Projects = append(routed.Projects, project)
