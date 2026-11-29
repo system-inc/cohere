@@ -3,7 +3,9 @@ package build_inputs
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,9 +66,65 @@ func TestRecordOpensTheFilesABuildConstraintLeavesOut(test *testing.T) {
 	}
 	if opened := Record(test, OutsideModule(test, module), "."); opened != 5 {
 		test.Errorf(
-			"Record opened %d files, want 5: the directory, lib.go, other.go, asm_plan9.s and go.mod",
+			"Record read %d paths, want 5: the directory, lib.go, other.go, asm_plan9.s and go.mod",
 			opened,
 		)
+	}
+}
+
+// recordChildVariable, set, makes TestRecordStatsAPackagesDirectoryAndOpensItsFiles a child that records the module
+// the variable names and ends, so its test log says how Record read each path.
+const recordChildVariable = "COHERE_BUILD_INPUTS_RECORD_CHILD"
+
+// Record stats a package's directory and opens the files in it the build reads (#pp8rm6e): Go keys a stat on the
+// directory's own size, mode and time, which an added, removed or renamed file moves, and an open on every entry's
+// time, so an edit to a file the build never reads, a package's test file, reran every test that recorded the
+// package. The test reads the test log Go would key a child of this binary on: the directory is a stat line and no
+// open line, and lib.go an open.
+func TestRecordStatsAPackagesDirectoryAndOpensItsFiles(test *testing.T) {
+	test.Parallel()
+	if module := os.Getenv(recordChildVariable); module != "" {
+		Record(test, module, ".")
+		return
+	}
+	module, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	for name, content := range map[string]string{
+		"go.mod":         "module example.com/fixture\n\ngo 1.21\n",
+		"lib.go":         "package fixture\n",
+		"lib_test.go":    "package fixture\n",
+		"notes/notes.md": "not a package\n",
+	} {
+		path := filepath.Join(module, filepath.FromSlash(name))
+		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(path, []byte(content), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	logPath := filepath.Join(test.TempDir(), "testlog")
+	child := exec.Command(os.Args[0], "-test.run=^TestRecordStatsAPackagesDirectoryAndOpensItsFiles$",
+		"-test.testlogfile="+logPath)
+	child.Env = append(os.Environ(), recordChildVariable+"="+OutsideModule(test, module), "GOWORK=off", "GOFLAGS=",
+		"GOPROXY=off")
+	if output, childError := child.CombinedOutput(); childError != nil {
+		test.Fatalf("the recording child: %v\n%s", childError, output)
+	}
+	log, logError := os.ReadFile(logPath)
+	if logError != nil {
+		test.Fatal(logError)
+	}
+	lines := strings.Split(string(log), "\n")
+	for _, want := range []string{"stat " + module, "open " + filepath.Join(module, "lib.go")} {
+		if !slices.Contains(lines, want) {
+			test.Errorf("the child's test log lacks %q:\n%s", want, log)
+		}
+	}
+	if slices.Contains(lines, "open "+module) {
+		test.Errorf("Record opened the package's directory, so every entry's time keys it:\n%s", log)
 	}
 }
 
