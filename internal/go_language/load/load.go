@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/tools/go/packages"
@@ -124,9 +125,11 @@ type Loaded struct {
 	UnguardedWorkspaceSum string
 
 	// Inputs waits for what the load read to decide what it returned, for the inputs record (see inputs.go), and
-	// returns it, the same on every call. Under Caching.InputsBeside it is collected beside the load, which returns
-	// without waiting for it (#ybjbqm2), and a panic in the collection is raised on the goroutine that calls it;
-	// otherwise the load collected it before returning, and it returns that.
+	// returns it, the same on every call. Under Caching.InputsAtLoad, which the run's loads set, it is collected at the
+	// load: beside it under Caching.InputsBeside, the load returning without waiting for it (#ybjbqm2), and otherwise
+	// before the load returns. Unset, it is collected on its first call, from the disk as it is then, so a caller that
+	// never calls it walks nothing (#p8ngq83). A panic in a collection the load did not make itself is raised on the
+	// goroutine that calls it, on every call.
 	Inputs func() Inputs
 
 	// Reads are, by package, what each package Caching.RecordReads names read of other packages, for an extra build
@@ -310,14 +313,23 @@ type Caching struct {
 	// each root itself.
 	ModuleRootWalks *ModuleRootWalks
 
-	// InputsBeside has the load collect its inputs beside it and return without waiting for them (Loaded.Inputs);
-	// unset, it collects them on its own goroutine before it returns. The inputs are read only as the run's records
-	// are written, after the lint, so collected at the load's end they put 33 to 55 ms of the host's load, and about
-	// 67 ms of each extra build's, on the run's path (#ybjbqm2). Which placement wins was measured at cohere's root on
-	// Shackler, over every build: warm, with a findings store, beside beat inline by 0.05 s whatever slot the
-	// collection took; cold, under `--no-cache`, every core is busy to the run's end, and each build's lint paid more
-	// for the collection beside it than the host's load gained, inline winning by 0.02 to 0.05 s. So cohere-go sets it
-	// on a run with a findings store alone.
+	// InputsAtLoad has the load collect its inputs at the load, from the tree as the load read it (Loaded.Inputs),
+	// since a fixing run writes after its loads and its inputs record names what each load read, not what the tree
+	// holds once the run has written; the run's pipeline sets it on every load whose inputs its record may name.
+	// Unset, as on a test's load or any other caller that writes no inputs record, nothing is collected until
+	// Loaded.Inputs is first called (#p8ngq83): collected at the load, a test's load of a fixture inside cohere's
+	// module walked every directory of the module for a record nobody read, so a file added or resized anywhere in
+	// cohere reran the test.
+	InputsAtLoad bool
+
+	// InputsBeside has a load that collects at the load (InputsAtLoad) collect its inputs beside it and return without
+	// waiting for them (Loaded.Inputs); unset, it collects them on its own goroutine before it returns. The inputs are
+	// read only as the run's records are written, after the lint, so collected at the load's end they put 33 to 55 ms
+	// of the host's load, and about 67 ms of each extra build's, on the run's path (#ybjbqm2). Which placement wins
+	// was measured at cohere's root on Shackler, over every build: warm, with a findings store, beside beat inline by
+	// 0.05 s whatever slot the collection took; cold, under `--no-cache`, every core is busy to the run's end, and each
+	// build's lint paid more for the collection beside it than the host's load gained, inline winning by 0.02 to
+	// 0.05 s. So cohere-go sets it on a run with a findings store alone.
 	InputsBeside bool
 
 	// rootSyntaxOnly has every dependency type-checked with no type maps and left without its syntax (see
@@ -394,7 +406,8 @@ func loadWorkspace(
 }
 
 // loadUnder is loadWorkspace once goEnvironment is had: the listing, the cgo tool's translation when the project has
-// cgo files of its own, the load from source, its diagnostics, and its inputs, collected beside it.
+// cgo files of its own, the load from source, its diagnostics, and its inputs, collected at the load, beside it or
+// before it returns, or on their first ask (Caching.InputsAtLoad).
 func loadUnder(
 	goEnvironment *GoEnvironment,
 	patterns []string,
@@ -482,6 +495,12 @@ func loadUnder(
 			caching.beforeInputs()
 		}
 		return collectInputs(workspace, reported, roots, census, caching.ModuleRootWalks)
+	}
+	if !caching.InputsAtLoad {
+		// Collected on the first ask, if any, so a caller that writes no inputs record walks no module root for one
+		// (Caching.InputsAtLoad).
+		loaded.Inputs = sync.OnceValue(collect)
+		return loaded, nil
 	}
 	if !caching.InputsBeside {
 		// Collected here, on the load's goroutine, where a cold run spends least on it (Caching.InputsBeside).

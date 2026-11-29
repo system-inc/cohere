@@ -8,9 +8,9 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load"
 )
 
-// Every cached load of a run whose findings cache reads a store collects its inputs beside it, and every load of a run
-// without one, under `--no-cache` or with a session that opened no store, collects them inline (#ybjbqm2), since warm
-// beside wins and cold inline does (load.Caching.InputsBeside).
+// Every cached load of a run collects its inputs at the load (#p8ngq83): a run whose findings cache reads a store
+// beside it, and a run without one, under `--no-cache` or with a session that opened no store, inline (#ybjbqm2),
+// since warm beside wins and cold inline does (load.Caching.InputsBeside).
 func TestOnlyARunWithAFindingsStoreCollectsItsInputsBeside(test *testing.T) {
 	test.Parallel()
 	for _, each := range []struct {
@@ -23,8 +23,15 @@ func TestOnlyARunWithAFindingsStoreCollectsItsInputsBeside(test *testing.T) {
 		{"with no session", nil, false},
 	} {
 		pipeline := &pipeline{session: each.session, described: &describedProject{}}
-		if beside := pipeline.runCaching(load.Caching{}).InputsBeside; beside != each.beside {
-			test.Errorf("a run %s collects its inputs beside its loads: %t, want %t", each.name, beside, each.beside)
+		caching := pipeline.runCaching(load.Caching{})
+		if caching.InputsBeside != each.beside {
+			test.Errorf("a run %s collects its inputs beside its loads: %t, want %t", each.name, caching.InputsBeside,
+				each.beside)
+		}
+		// Beside or inline, at the load: the run writes after its loads, and its record names what they read
+		// (load.Caching.InputsAtLoad, #p8ngq83).
+		if !caching.InputsAtLoad {
+			test.Errorf("a run %s collects its loads' inputs on their first ask, want at each load", each.name)
 		}
 	}
 }
