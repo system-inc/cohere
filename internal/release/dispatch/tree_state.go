@@ -27,7 +27,7 @@ func SwiftPackageTreeModified(moduleDirectory string) bool {
 // module, as Go's `vcs.modified` was, so it asks with no pathspec. cohere-swift's are swiftPackageInputs,
 // so a member's edit elsewhere in the repository never marks cohere-swift modified (#50wtb2s).
 //
-// Submodules are left out, for the reason land.go gives: most of the house's worktrees have TypeScript as
+// Submodules are left out, as cohere-dev's worktree checks leave them: most of the house's worktrees have TypeScript as
 // a symlink to another checkout's, and git status refuses that tree outright. A caller whose binary holds
 // a submodule's code asks about it apart (see developmentTreeState).
 //

@@ -19,24 +19,18 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// What makes a land main's is everything it links, not only command/cohere-dev (#ehjasc6). #j3bfnyt changed
-// internal/go_language/project, which the gate calls to read the modules it gates, and left command/cohere-dev as it
-// was. So every branch from before it compared equal, ran its own land, and gated main's merged tree with code
-// that predated the change: an hour of landings refused on 2026-11-07 for a module main's land accepts.
+// What a binary is built from is everything it links, not only its own command's directory (#ehjasc6). #j3bfnyt
+// changed internal/go_language/project and left command/cohere-dev as it was, so a comparison of that directory alone
+// read the two as one binary when they were not. The integrate job reads it so of the measured cohere: a merge that
+// changes nothing it is built from builds main's binary, which is never timed again (integrate_job_run.go, #0g9pbgt).
 //
-// The inputs are read from git, at the worktree's `HEAD` and at main, without the go command: the imports of
-// every package reached from command/cohere-dev in our own modules, every file of each counted whatever its build
-// tags, and the module and workspace files that pin the rest. A land whose inputs differ in any of them is not
-// main's. One that can't be read is not main's either, since main's land is the one that decides.
+// The inputs are read from git, at two revisions, without the go command: the imports of every package reached from
+// the binary's command in our own modules, every file of each counted whatever its build tags, and the module and
+// workspace files that pin the rest. A binary whose inputs differ in any of them is not the same. One that can't be
+// read is not the same either, since only a binary shown the same is.
 
-// landModuleFiles pin what land links from outside our own modules, and how the workspace resolves.
-var landModuleFiles = []string{"go.mod", "go.sum", "go.work", "go.work.sum"}
-
-// landInputsDiffer names the first of land's inputs whose content differs between the worktree's `HEAD` and main,
-// or is empty when every one is the same.
-func landInputsDiffer(worktree string) string {
-	return buildInputsDiffer(worktree, "HEAD", "main", landSource, nil, "land", false)
-}
+// buildModuleFiles pin what a binary links from outside our own modules, and how the workspace resolves.
+var buildModuleFiles = []string{"go.mod", "go.sum", "go.work", "go.work.sum"}
 
 // buildInputsDiffer names the first input of the binary built from start whose content differs between two
 // revisions, from and to, or is empty when every one is the same: the module and workspace files, every directory of
@@ -58,7 +52,7 @@ func buildInputsDiffer(
 	if fromError != nil || toError != nil {
 		return "the tree " + what + " is built from, which could not be read"
 	}
-	for _, file := range slices.Concat(landModuleFiles, also) {
+	for _, file := range slices.Concat(buildModuleFiles, also) {
 		if froms.object(file) != tos.object(file) {
 			return file
 		}
@@ -264,7 +258,7 @@ func (listing *treeListing) modules(worktree string) (map[string]string, error) 
 
 // importClosure is every directory of our own modules a package's imports reach from start, start included,
 // reading each package's Go files that are not tests, whatever their build tags, so the set holds every file any
-// build of land could link. A file that does not parse imports nothing; its directory is still compared whole.
+// build of the binary could link. A file that does not parse imports nothing; its directory is still compared whole.
 func (listing *treeListing) importClosure(worktree string, start string) ([]string, error) {
 	return listing.importClosureOf(worktree, []string{start}, false)
 }

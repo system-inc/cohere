@@ -98,7 +98,7 @@ func plantedChange(test *testing.T, edits map[string]string) (string, string) {
 // change isolates gamma alone. A change to the inventory's table isolates each rule whose declaration it widens: a
 // port's line flipped to PerUnit or FileSyntax, found through the registry's ports table, a house rule's new line,
 // found by its name, and a rule only its own code spells; a flip to Composes isolates nothing.
-func TestALandIsolatesTheRuleDirectoriesItsDiffTouches(test *testing.T) {
+func TestALandingIsolatesTheRuleDirectoriesItsDiffTouches(test *testing.T) {
 	test.Parallel()
 	rules := "internal/go_language/rules/"
 	changed := func(file string) map[string]string {

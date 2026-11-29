@@ -4,7 +4,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,28 +11,18 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// The stand-in changes its verdict without changing the land command: failure
-// must stop before ordinary tests and fast-forward, and a later attempt must run
-// it again rather than use the previous result.
-func TestLandRefusesTheRuleCpuBudgetBeforeTests(test *testing.T) {
-	test.Parallel()
-	fixture := newLandFixture(test)
+// The rule CPU budget check runs uncached, bounded and by name, so a later run measures again rather than replay the
+// previous result: the stand-in changes its verdict between two runs of the same tree, and the second run reads it.
+// A tree without the check passes, having checked nothing.
+// Not parallel: the check writes the package-wide streams.
+func TestTheRuleCpuBudgetIsCheckedAnewEachRun(test *testing.T) {
+	fixture := newRepositoryFixture(test)
 	worktreeA := fixture.worktree("a")
-	path := filepath.Join(worktreeA, ruleCpuCheck)
-	if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
-		test.Fatal(createDirectoryError)
-	}
-	if writeError := os.WriteFile(path, []byte("stand-in budget check\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	fixture.git(worktreeA, "add", "internal")
-	fixture.git(worktreeA, "commit", "-q", "-m", "internal: a rule CPU check (#"+fixtureTask+")")
 	bin := test.TempDir()
 	marker := filepath.Join(bin, "under-budget")
 	log := filepath.Join(bin, "commands")
 	stand := `#!/bin/sh
 printf '%s\n' "$*" >> '` + log + `'
-if [ "$1" = vet ]; then exit 0; fi
 case "$*" in
  *` + ruleCpuTest + `*)
   echo "rule CPU coverage: rules run=1 registered=1 corpus nodes=1 files=1 wall=1ms"
@@ -49,43 +38,36 @@ exit 0
 	if writeError := executable_testing.WriteFile(filepath.Join(bin, "go"), []byte(stand), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	environment := append(fixture.environment, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	land := func() (string, error) {
-		command := exec.Command(fixture.wrapper, "land", "--message", "a rule CPU check")
-		command.Dir, command.Env = worktreeA, environment
-		output, outputError := command.CombinedOutput()
-		return string(output), outputError
+	// The check finds go on this process's own path, as exec.Command does, so the stand-in goes first on it.
+	test.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	environment := func() []string { return append(fixture.environment, "PATH="+os.Getenv("PATH")) }
+	if code, checked := checkRuleCpu(worktreeA, environment); code != 0 || checked {
+		test.Fatalf("a tree with no rule CPU check checked one, exit %d, checked %t", code, checked)
 	}
-	before := fixture.git(fixture.repository, "rev-parse", "main")
-	if output, landError := land(); landError == nil ||
-		!strings.Contains(output, "planted-rule 501ms > 500ms") ||
-		strings.Contains(output, "landed ") {
-		test.Fatalf("over-budget land was not refused (%v):\n%s", landError, output)
+	path := filepath.Join(worktreeA, ruleCpuCheck)
+	if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
+		test.Fatal(createDirectoryError)
+	}
+	if writeError := os.WriteFile(path, []byte("stand-in budget check\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if code, checked := checkRuleCpu(worktreeA, environment); code == 0 || !checked {
+		test.Fatalf("an over-budget rule was not refused, exit %d, checked %t", code, checked)
 	}
 	commands, readError := os.ReadFile(log)
 	if readError != nil {
 		test.Fatal(readError)
 	}
 	lines := strings.Split(strings.TrimSpace(string(commands)), "\n")
-	if len(lines) != 2 || !strings.HasPrefix(lines[0], "vet ") || !strings.Contains(
-		lines[1],
-		"-count=1 -timeout=30s -run=^"+ruleCpuTest+"$ -v ./internal/lint/registry",
-	) {
-		test.Fatalf(
-			"commands before refusal: %q; want vet then uncached bounded CPU check, without ordinary tests",
-			lines,
-		)
-	}
-	if got := fixture.git(fixture.repository, "rev-parse", "main"); got != before {
-		test.Fatalf("refused land moved main: %s -> %s", before, got)
+	if len(lines) != 1 || !strings.Contains(lines[0], "-count=1 -timeout=30s -run=^"+ruleCpuTest+"$ -v "+
+		"./internal/lint/registry") {
+		test.Fatalf("the check ran %q, want the uncached, bounded CPU check alone", lines)
 	}
 	if writeError := os.WriteFile(marker, nil, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	if output, landError := land(); landError != nil ||
-		!strings.Contains(output, "rule CPU budget passed") ||
-		!strings.Contains(output, "landed ") {
-		test.Fatalf("under-budget land did not land (%v):\n%s", landError, output)
+	if code, checked := checkRuleCpu(worktreeA, environment); code != 0 || !checked {
+		test.Fatalf("an under-budget rule was refused, exit %d, checked %t", code, checked)
 	}
 }
 

@@ -25,7 +25,7 @@ import (
 // the marker records when it ends, quietDefault from when it was opened unless --for says otherwise, and
 // never more than quietLongest. An expired marker is ignored, and the log and cohere-dev status say so.
 //
-// While a window is open no test, build, vet, exec or land starts, and no running job borrows an idle token
+// While a window is open no test, build, vet or exec starts, and no running job borrows an idle token
 // (borrowTokens), so a measurement runs on a machine as quiet as the window promised. A broadcast could not
 // hold that: a Circle's hands never hear one, and three times on 2026-11-11 a hand ran heavy work inside a
 // hold its Circle had agreed to, so a pair of timings was rerun each time. The one exception is the run the
@@ -259,7 +259,7 @@ func quietRefusal(directory string, now time.Time, heldToken string, through str
 	if window.through != "" {
 		lets = "it lets through only the run it is for, " + quietThroughFlag + " " + window.through
 	}
-	return fmt.Sprintf("%s, so no test, build, vet, exec or land starts until it closes, and %s. "+
+	return fmt.Sprintf("%s, so no test, build, vet or exec starts until it closes, and %s. "+
 		"Wait for it with go run ./command/cohere-dev quiet wait, then run again", line, lets)
 }
 

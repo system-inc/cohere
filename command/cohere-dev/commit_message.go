@@ -15,7 +15,8 @@ import (
 // it, which made the branch's whole history main's first-parent line: 114 of main's last 300 first-parent
 // commits were merges like "Merge main into the work being landed", main read backwards, and `--first-parent`
 // walked a branch's insides, two commits that never built among them (#ry0vkmq). Now the branch's history,
-// its merges of main included, stays one hop off main's line, and the line reads as one landing per unit.
+// its merges of main included, stays one hop off main's line, and the line reads as one landing per unit. The
+// integrate job writes the landing's whole message (landingLines), and Loom's finisher makes the commit from it.
 //
 // A landing's commits are held to the subject the house writes, `area: what changed (#task)`, up to
 // subjectLimit characters, the story in the body, since those subjects are what a reader of the branch sees.
@@ -23,50 +24,13 @@ import (
 // subjectLimit is the longest subject a landing or any commit it brings may have.
 const subjectLimit = 72
 
-// landingOptions are what land is told beyond the worktree it runs in.
+// landingOptions are what a landing's subject is made from beyond the commits it brings, as the integrate job is told
+// them.
 type landingOptions struct {
 	// Task is the task the landing finishes, without its #, when the branch's subjects don't name one alone.
 	Task string
 	// Message says what landed, when the branch holds more than one commit or its one subject won't fit.
 	Message string
-	// Train says the landing is a train (land_train.go), of the units Heads names, in order, each a branch or a
-	// commit.
-	Train bool
-	Heads []string
-}
-
-// parseLandingOptions reads `--task <id>` and `--message <what landed>`, each also as `--name=value`, and
-// `--train <head> <head>...`, whose heads run to the next argument that opens with `--`.
-func parseLandingOptions(arguments []string) (landingOptions, error) {
-	options := landingOptions{}
-	for index := 0; index < len(arguments); index++ {
-		if arguments[index] == "--train" {
-			options.Train = true
-			for index+1 < len(arguments) && !strings.HasPrefix(arguments[index+1], "--") {
-				index++
-				options.Heads = append(options.Heads, arguments[index])
-			}
-			continue
-		}
-		name, value, joined := strings.Cut(strings.TrimLeft(arguments[index], "-"), "=")
-		if !strings.HasPrefix(arguments[index], "--") || (name != "task" && name != "message") {
-			return landingOptions{}, fmt.Errorf("land takes --task <id>, --message <what landed> and --train <head> "+
-				"<head>..., and %q is none of them", arguments[index])
-		}
-		if !joined {
-			if index+1 == len(arguments) {
-				return landingOptions{}, fmt.Errorf("--%s needs a value", name)
-			}
-			index++
-			value = arguments[index]
-		}
-		if name == "task" {
-			options.Task = strings.TrimPrefix(value, "#")
-		} else {
-			options.Message = strings.TrimSpace(value)
-		}
-	}
-	return options, nil
 }
 
 // branchCommit is one commit a landing brings to main.
@@ -336,47 +300,4 @@ func countedMerges(count int) string {
 		return "1 merge"
 	}
 	return fmt.Sprintf("%d merges", count)
-}
-
-// mergeOntoMain is the tree a merge of head onto main makes, read without touching any working tree. A merge
-// that conflicts is a *mergeConflict, naming its files and the tree git wrote with its markers.
-func mergeOntoMain(worktree string, mainCommit string, head string) (string, error) {
-	// --name-only: the tree, then one line per conflicted file, then a blank line and git's messages.
-	output, gitCombinedError := gitCombined(worktree, "merge-tree", "--write-tree", "--name-only", mainCommit, head)
-	lines := strings.Split(output, "\n")
-	if gitCombinedError == nil && len(lines) > 0 && lines[0] != "" {
-		return strings.TrimSpace(lines[0]), nil
-	}
-	conflicts := []string{}
-	for _, line := range lines[min(1, len(lines)):] {
-		if line == "" {
-			break
-		}
-		if !slices.Contains(conflicts, line) {
-			conflicts = append(conflicts, line)
-		}
-	}
-	if len(conflicts) > 0 && len(lines) > 0 && lines[0] != "" {
-		return "", &mergeConflict{Main: mainCommit, Tree: strings.TrimSpace(lines[0]), Paths: conflicts}
-	}
-	return "", fmt.Errorf(
-		"merging this work onto main at %s: %w\n%s",
-		shortCommit(mainCommit),
-		gitCombinedError,
-		output,
-	)
-}
-
-// commitTree makes a commit of a tree with the parents given, first parent first, touching no ref and no
-// working tree.
-func commitTree(worktree string, tree string, message string, parents ...string) (string, error) {
-	arguments := []string{"commit-tree", tree, "-m", message}
-	for _, parent := range parents {
-		arguments = append(arguments, "-p", parent)
-	}
-	commit, gitOutputError := gitOutput(worktree, arguments...)
-	if gitOutputError != nil {
-		return "", fmt.Errorf("making the landing commit: %w", gitOutputError)
-	}
-	return commit, nil
 }

@@ -5,11 +5,10 @@ import (
 	"strings"
 )
 
-// A landing main already holds gates nothing new, so land refuses it before any gate runs (#mk56rcq). On Nov 20 a
-// head joined the line while main lacked it, the landing ahead of it in the line landed the same head, and the second
-// then merged it onto a main that already held it and gated an empty merge for 33 minutes on Sun2. Land asks twice:
-// before it takes its place in the line, and again after each merge onto main as main stands then, since what lands
-// while it waits is what makes a landing empty.
+// A landing main already holds gates nothing new, so the integrate job's preflight refuses it before any gate runs
+// (#mk56rcq, integrateJobPreflight). On Nov 20 a head joined the line while main lacked it, the landing ahead of it in
+// the line landed the same head, and the second then merged it onto a main that already held it and gated an empty
+// merge for 33 minutes on Sun2.
 
 // heldByMain says why main at mainCommit already holds the landing of head, whose merge onto it is tree, or "" when it
 // doesn't: head is main's ancestor, landed by the first commit on main that holds it, or the merge changes nothing,
