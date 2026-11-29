@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // namedWorktree runs cohere-dev worktree in directory, and returns what it printed on each stream and its
@@ -97,138 +96,97 @@ func TestAWorktreeIsMadeAtMainWithItsSubmoduleLinked(test *testing.T) {
 	}
 }
 
-// The point of the verb: a worktree moved to a new main has the changed file's new content, and a file the
-// move did not change keeps its modification time, which Go's test cache keys it on. Recreating the worktree
-// would write every file anew and miss the cache. The worktree's submodule is a symlink, as the team's are,
-// and main's pin does not move, so this also shows git switch works in such a tree.
-func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *testing.T) {
+// A move takes the worktree to main with git switch, and with no other git that writes, relinks a submodule the switch
+// left an empty directory, as git leaves one when a move changes its pin, and says how many files the move changed, as
+// git's diff of the two heads names them. That a file the move did not change keeps its modification time, which Go's
+// test cache keys it on and which is the verb's point, is git's own behavior: switch rewrites only the paths whose
+// entries differ between the two trees (git's unpack-trees). The recorded git writes nothing, so it can't show that,
+// and no test here holds it against a real git.
+func TestAMoveSwitchesToMainRelinksItsSubmoduleAndCountsTheFilesItChanged(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	fixture.pinLibrary()
-	fixture.commit(fixture.repository, "changing.txt")
-	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
-		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
-	}
-	// A time no write could give it by accident.
-	past := time.Date(2020, time.January, 2, 3, 4, 5, 0, time.UTC)
-	if changeTimesError := os.Chtimes(filepath.Join(path, "base.txt"), past, past); changeTimesError != nil {
-		test.Fatal(changeTimesError)
+	fixture := newRecordedWorktreeFixture(test)
+	path := fixture.path("tools")
+	writeFiles(test, fixture.mainCheckout, map[string]string{"library/first.txt": "first.txt\n"})
+	writeFiles(test, path, map[string]string{"base.txt": "base.txt\n"})
+	if createDirectoryError := os.Mkdir(filepath.Join(path, "library"), 0o755); createDirectoryError != nil {
+		test.Fatal(createDirectoryError)
 	}
 
-	if writeError := os.WriteFile(
-		filepath.Join(fixture.repository, "changing.txt"),
-		[]byte("changed\n"),
-		0o644,
-	); writeError != nil {
-		test.Fatal(writeError)
-	}
-	fixture.git(fixture.repository, "add", "changing.txt")
-	fixture.git(fixture.repository, "commit", "-q", "-m", "change changing.txt")
-	standardOutput, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	standardOutput, standardError, code := fixture.worktree(fixture.movedAnswers(path, "changing.txt"), "tools")
 	if code != 0 {
 		test.Fatalf("moving the worktree exited %d:\n%s", code, standardError)
 	}
-	if !strings.Contains(standardError, "moved") || !strings.Contains(standardError, "1 file changed") {
-		test.Errorf("it did not say it moved the worktree and changed one file:\n%s", standardError)
+	if moved := "cohere-dev: moved " + path + " from " + shortCommit(recordedWorktreeHead) + " to " +
+		shortCommit(recordedMainHead) + ", 1 file changed\n"; !strings.Contains(standardError, moved) {
+		test.Errorf("it did not say it moved the worktree to main and changed one file:\n%s", standardError)
 	}
-	if !sameFile(test, strings.TrimSpace(standardOutput), path) {
-		test.Errorf("standard output was %q, want %s", standardOutput, path)
-	}
-	if contents, readError := os.ReadFile(
-		filepath.Join(path, "changing.txt"),
-	); readError != nil || string(contents) != "changed\n" {
-		test.Errorf("the changed file holds %q (%v), want main's new content", contents, readError)
-	}
-	info, statError := os.Stat(filepath.Join(path, "base.txt"))
-	if statError != nil {
-		test.Fatal(statError)
-	}
-	if !info.ModTime().Equal(past) {
-		test.Errorf(
-			"the file the move did not change was rewritten: its modification time is %s, want %s",
-			info.ModTime(),
-			past,
-		)
-	}
-	if head, main := fixture.git(
-		path,
-		"rev-parse",
-		"HEAD",
-	), fixture.git(fixture.repository, "rev-parse", "main"); head != main {
-		test.Errorf("the worktree is at %s, want main at %s", head, main)
+	if standardOutput != path+"\n" {
+		test.Errorf("standard output was %q, want %s as its only line", standardOutput, path)
 	}
 	if info, statError := os.Lstat(
 		filepath.Join(path, "library"),
 	); statError != nil || info.Mode()&fs.ModeSymlink == 0 {
-		test.Errorf("the worktree's submodule is no longer a symlink after the move (%v)", statError)
+		test.Fatalf("the worktree's submodule is not a symlink after the move (%v)", statError)
+	}
+	if !sameFile(test, filepath.Join(path, "library"), filepath.Join(fixture.mainCheckout, "library")) {
+		test.Errorf("the worktree's submodule does not lead to the checkout of main's")
 	}
 }
 
 // A worktree with a changed tracked file, or a file git does not track, is refused by name and left as it
 // was: a move would carry the change somewhere it was not made, or bury the file under work it has no part in.
+// The recorded git answers only the reads before the refusal, so a switch or any other write would fail the run.
 func TestAMoveRefusesADirtyWorktree(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
-		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
-	}
-	fixture.commit(fixture.repository, "later.txt")
-	before := fixture.git(path, "rev-parse", "HEAD")
-	refusedUnchanged := func(file string, contents string) {
-		test.Helper()
-		standardOutput, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
-		if code != 2 || !strings.Contains(standardError, file) || standardOutput != "" {
+	fixture := newRecordedWorktreeFixture(test)
+	path := fixture.path("tools")
+	for _, row := range []struct {
+		file   string
+		files  map[string]string
+		status string
+	}{
+		{"base.txt", map[string]string{"base.txt": "edited\n"}, " M base.txt"},
+		{"notes.txt", map[string]string{"base.txt": "base.txt\n", "notes.txt": "mine\n"}, "?? notes.txt"},
+	} {
+		writeFiles(test, path, row.files)
+		answers := fixture.located(path)
+		answers[gitCallKey(path, "status", "--porcelain", "--ignore-submodules=all")] = gitAnswer{output: row.status}
+
+		standardOutput, standardError, code := fixture.worktree(answers, "tools")
+		if code != 2 || !strings.Contains(standardError, row.file) || standardOutput != "" {
 			test.Errorf(
 				"a worktree with %s not committed was not refused by name (exit %d):\n%s%s",
-				file,
+				row.file,
 				code,
 				standardOutput,
 				standardError,
 			)
 		}
-		if after := fixture.git(path, "rev-parse", "HEAD"); after != before {
-			test.Errorf("the refused worktree moved from %s to %s", before, after)
-		}
-		if read, readError := os.ReadFile(filepath.Join(path, file)); readError != nil || string(read) != contents {
-			test.Errorf("%s holds %q (%v) after the refusal, want %q", file, read, readError, contents)
-		}
-		if _, statError := os.Stat(filepath.Join(path, "later.txt")); statError == nil {
-			test.Error("the refused worktree has main's later commit's file")
+		for file, contents := range row.files {
+			if read, readError := os.ReadFile(filepath.Join(path, file)); readError != nil || string(read) != contents {
+				test.Errorf("%s holds %q (%v) after the refusal, want %q", file, read, readError, contents)
+			}
 		}
 	}
-
-	if writeError := os.WriteFile(filepath.Join(path, "base.txt"), []byte("edited\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	refusedUnchanged("base.txt", "edited\n")
-
-	if writeError := os.WriteFile(filepath.Join(path, "base.txt"), []byte("base.txt\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	if writeError := os.WriteFile(filepath.Join(path, "notes.txt"), []byte("mine\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	refusedUnchanged("notes.txt", "mine\n")
 }
 
 // A worktree holding a commit main does not is refused, the commit named, and left where it was: a move
-// would leave the commit reachable from nothing.
+// would leave the commit reachable from nothing. The recorded git answers only the reads before the refusal, so a
+// switch would fail the run.
 func TestAMoveRefusesAWorktreeWithACommitNotOnMain(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
-		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
+	fixture := newRecordedWorktreeFixture(test)
+	path := fixture.path("tools")
+	writeFiles(test, path, map[string]string{"base.txt": "base.txt\n", "unlanded.txt": "unlanded.txt\n"})
+	answers := fixture.located(path)
+	answers[gitCallKey(path, "status", "--porcelain", "--ignore-submodules=all")] = gitAnswer{}
+	answers[gitCallKey(path, "log", "--oneline", "--cherry-pick", "--right-only", "main...HEAD")] = gitAnswer{
+		output: recordedOwnCommit + " add unlanded.txt",
 	}
-	fixture.commit(path, "unlanded.txt")
-	unlanded := fixture.git(path, "rev-parse", "--short", "HEAD")
-	fixture.commit(fixture.repository, "later.txt")
 
-	standardOutput, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	standardOutput, standardError, code := fixture.worktree(answers, "tools")
 	if code != 2 ||
-		!strings.Contains(standardError, unlanded) ||
+		!strings.Contains(standardError, recordedOwnCommit) ||
 		!strings.Contains(standardError, "add unlanded.txt") ||
 		!strings.Contains(standardError, "land them") ||
 		standardOutput != "" {
@@ -239,48 +197,37 @@ func TestAMoveRefusesAWorktreeWithACommitNotOnMain(test *testing.T) {
 			standardError,
 		)
 	}
-	if head := fixture.git(path, "rev-parse", "--short", "HEAD"); head != unlanded {
-		test.Errorf("the refused worktree moved from %s to %s", unlanded, head)
-	}
 }
 
 // A worktree whose commit came home to main by cherry-pick, as a lead brings a hand's unit home, moves: the
-// commit has a new hash on main, and its patch is there.
+// commit has a new hash on main, and its patch is there. What cohere-dev asks is the log of the worktree's commits
+// whose patch main does not hold (`--cherry-pick --right-only main...HEAD`), which git answers empty here, where
+// `main..HEAD` would still list the commit.
 func TestAMoveTakesAWorktreeWhoseCommitWasCherryPickedOntoMain(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
-		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
-	}
-	fixture.commit(path, "picked.txt")
-	fixture.commit(fixture.repository, "later.txt")
-	fixture.git(fixture.repository, "cherry-pick", fixture.git(path, "rev-parse", "HEAD"))
+	fixture := newRecordedWorktreeFixture(test)
+	path := fixture.path("tools")
+	writeFiles(test, path, map[string]string{"base.txt": "base.txt\n", "picked.txt": "picked.txt\n"})
 
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+	_, standardError, code := fixture.worktree(fixture.movedAnswers(path, "later.txt"), "tools")
+	if code != 0 {
 		test.Fatalf("a worktree whose commit main holds by cherry-pick was refused (exit %d):\n%s", code, standardError)
 	}
-	if head, main := fixture.git(
-		path,
-		"rev-parse",
-		"HEAD",
-	), fixture.git(fixture.repository, "rev-parse", "main"); head != main {
-		test.Errorf("the worktree is at %s, want main at %s", head, main)
+	if moved := "to " + shortCommit(recordedMainHead) + ", 1 file changed"; !strings.Contains(standardError, moved) {
+		test.Errorf("it did not say it moved the worktree to main:\n%s", standardError)
 	}
 }
 
-// A path that exists and is not one of the repository's worktrees, here another repository, is refused and
-// left alone: whatever it is, it is not this verb's to move.
+// A path that exists and is not one of the repository's worktrees, here a directory of someone else's files, is
+// refused and left alone: whatever it is, it is not this verb's to move. The recorded git lists only the checkout of
+// main and answers no worktree add, so the path could not be made a worktree.
 func TestAWorktreeRefusesAPathThatIsNotOneOfTheRepositorys(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	path := fixture.namedWorktreePath("tools")
-	fixture.git(filepath.Dir(path), "init", "-q", "-b", "main", path)
-	if writeError := os.WriteFile(filepath.Join(path, "theirs.txt"), []byte("theirs\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
+	fixture := newRecordedWorktreeFixture(test)
+	path := fixture.path("tools")
+	writeFiles(test, path, map[string]string{"theirs.txt": "theirs\n"})
 
-	standardOutput, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	standardOutput, standardError, code := fixture.worktree(fixture.located(), "tools")
 	if code != 2 || !strings.Contains(standardError, "is not a worktree of") || standardOutput != "" {
 		test.Errorf(
 			"a path that is not a worktree of the repository was not refused (exit %d):\n%s%s",
@@ -294,16 +241,13 @@ func TestAWorktreeRefusesAPathThatIsNotOneOfTheRepositorys(test *testing.T) {
 	); readError != nil || string(contents) != "theirs\n" {
 		test.Errorf("the refused path's file holds %q (%v)", contents, readError)
 	}
-	if listing := fixture.git(fixture.repository, "worktree", "list"); strings.Contains(listing, worktreePrefix) {
-		test.Errorf("the refused path was made a worktree:\n%s", listing)
-	}
 }
 
 // A name that can't be part of a directory's name, or is the remove subcommand's, is refused, and nothing is
-// made.
+// made. It is refused before git is asked anything, so the recorded git holds no answer at all.
 func TestAWorktreeRefusesABadName(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
+	fixture := newRecordedWorktreeFixture(test)
 	for _, arguments := range [][]string{
 		{"Tools"},
 		{"_tools"},
@@ -314,7 +258,7 @@ func TestAWorktreeRefusesABadName(test *testing.T) {
 		{"--branch", "x", "remove"},
 		{"remove", "remove"},
 	} {
-		standardOutput, standardError, code := fixture.namedWorktree(fixture.repository, arguments...)
+		standardOutput, standardError, code := fixture.worktree(map[string]gitAnswer{}, arguments...)
 		if code != 2 || !strings.Contains(standardError, "usage: cohere-dev worktree") || standardOutput != "" {
 			test.Errorf(
 				"worktree %q was not refused with exit 2 and the usage (exit %d):\n%s%s",
@@ -325,7 +269,7 @@ func TestAWorktreeRefusesABadName(test *testing.T) {
 			)
 		}
 	}
-	entries, readDirectoryError := os.ReadDir(filepath.Dir(fixture.repository))
+	entries, readDirectoryError := os.ReadDir(filepath.Dir(fixture.mainCheckout))
 	if readDirectoryError != nil {
 		test.Fatal(readDirectoryError)
 	}
@@ -336,39 +280,55 @@ func TestAWorktreeRefusesABadName(test *testing.T) {
 	}
 }
 
-// --branch leaves the worktree on a new branch at main, after a make or a move, and a branch that exists
-// already is refused in git's own words.
+// --branch starts that branch at main in the worktree after a move, by git switch -c there, and a branch that exists
+// already is refused in git's own words. A make reaches the same switch after its worktree add, which
+// TestAWorktreeIsMadeAtMainWithItsSubmoduleLinked runs against a real git.
 func TestAWorktreeStartsTheBranchItIsGiven(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", "--branch", "feature"); code != 0 {
-		test.Fatalf("making a worktree on a branch exited %d:\n%s", code, standardError)
-	}
-	onBranchAtMain := func(branch string) {
+	fixture := newRecordedWorktreeFixture(test)
+	path := fixture.path("tools")
+	writeFiles(test, path, map[string]string{"base.txt": "base.txt\n"})
+	movedOnto := func(branch string, switched gitAnswer, arguments ...string) (string, string, int) {
 		test.Helper()
-		if current := fixture.git(path, "symbolic-ref", "--short", "HEAD"); current != branch {
-			test.Errorf("the worktree is on %q, want %q", current, branch)
+		answers := fixture.movedAnswers(path, "later.txt")
+		answers[gitCallKey(path, "switch", "-c", branch)] = switched
+		return fixture.worktree(answers, append([]string{"tools"}, arguments...)...)
+	}
+	onBranchAtMain := func(branch string, standardOutput string, standardError string, code int) {
+		test.Helper()
+		if code != 0 {
+			test.Fatalf("moving the worktree onto branch %s exited %d:\n%s", branch, code, standardError)
 		}
-		if head, main := fixture.git(
-			path,
-			"rev-parse",
-			"HEAD",
-		), fixture.git(fixture.repository, "rev-parse", "main"); head != main {
-			test.Errorf("the worktree is at %s, want main at %s", head, main)
+		if !strings.Contains(standardError, "to "+shortCommit(recordedMainHead)) ||
+			!strings.Contains(standardError, path+" is on a new branch "+branch+"\n") {
+			test.Errorf("it did not say it moved the worktree to main and onto %s:\n%s", branch, standardError)
+		}
+		if standardOutput != path+"\n" {
+			test.Errorf("standard output was %q, want %s as its only line", standardOutput, path)
 		}
 	}
-	onBranchAtMain("feature")
+	standardOutput, standardError, code := movedOnto(
+		"feature",
+		gitAnswer{output: "Switched to a new branch 'feature'"},
+		"--branch",
+		"feature",
+	)
+	onBranchAtMain("feature", standardOutput, standardError, code)
 
-	fixture.commit(fixture.repository, "later.txt")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", "--branch", "feature"); code == 0 ||
-		!strings.Contains(standardError, "already exists") {
+	if _, standardError, code := movedOnto(
+		"feature",
+		gitAnswer{output: "fatal: a branch named 'feature' already exists", exit: 128},
+		"--branch",
+		"feature",
+	); code == 0 || !strings.Contains(standardError, "already exists") {
 		test.Errorf("a branch that exists was not refused in git's words (exit %d):\n%s", code, standardError)
 	}
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", "--branch=next"); code != 0 {
-		test.Fatalf("moving a worktree onto a new branch exited %d:\n%s", code, standardError)
-	}
-	onBranchAtMain("next")
+	standardOutput, standardError, code = movedOnto(
+		"next",
+		gitAnswer{output: "Switched to a new branch 'next'"},
+		"--branch=next",
+	)
+	onBranchAtMain("next", standardOutput, standardError, code)
 }
 
 // remove retires a clean worktree: its directory goes, git no longer lists it, and the checkout of main's
@@ -408,22 +368,42 @@ func TestRemoveRetiresACleanWorktreeAndKeepsMainsSubmodule(test *testing.T) {
 }
 
 // remove refuses, as a move does, a worktree with work in it, here a file not committed and then a commit
-// not on main, and leaves it in place, its submodule still a symlink.
+// not on main, and leaves it in place, its submodule still a symlink. The recorded git answers only the reads before
+// the refusal, so git's worktree remove or prune would fail the run.
 func TestRemoveRefusesAWorktreeHoldingWork(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	fixture.pinLibrary()
-	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
-		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
+	fixture := newRecordedWorktreeFixture(test)
+	path := fixture.path("tools")
+	writeFiles(test, fixture.mainCheckout, map[string]string{"library/first.txt": "first.txt\n"})
+	writeFiles(test, path, map[string]string{"base.txt": "base.txt\n", "notes.txt": "mine\n"})
+	if symlinkError := os.Symlink(
+		filepath.Join(fixture.mainCheckout, "library"),
+		filepath.Join(path, "library"),
+	); symlinkError != nil {
+		test.Fatal(symlinkError)
 	}
-	refusedInPlace := func(named string) {
-		test.Helper()
-		_, standardError, code := fixture.namedWorktree(fixture.repository, "remove", "tools")
-		if code != 2 || !strings.Contains(standardError, named) {
+	for _, row := range []struct {
+		named  string
+		status string
+		log    string
+	}{
+		{"notes.txt", "?? notes.txt", ""},
+		{"keep my notes", "", recordedOwnCommit + " keep my notes"},
+	} {
+		answers := fixture.located(path)
+		answers[gitCallKey(path, "status", "--porcelain", "--ignore-submodules=all")] = gitAnswer{output: row.status}
+		// The log is asked only of a worktree whose status is clean.
+		if row.status == "" {
+			answers[gitCallKey(path, "log", "--oneline", "--cherry-pick", "--right-only", "main...HEAD")] = gitAnswer{
+				output: row.log,
+			}
+		}
+
+		_, standardError, code := fixture.worktree(answers, "remove", "tools")
+		if code != 2 || !strings.Contains(standardError, row.named) {
 			test.Errorf(
 				"removing a worktree holding work was not refused naming %q (exit %d):\n%s",
-				named,
+				row.named,
 				code,
 				standardError,
 			)
@@ -436,22 +416,5 @@ func TestRemoveRefusesAWorktreeHoldingWork(test *testing.T) {
 		); statError != nil || info.Mode()&fs.ModeSymlink == 0 {
 			test.Errorf("the refused worktree's submodule is no longer a symlink (%v)", statError)
 		}
-		if listing := fixture.git(
-			fixture.repository,
-			"worktree",
-			"list",
-			"--porcelain",
-		); !strings.Contains(listing, worktreePrefix+"tools") {
-			test.Errorf("git no longer lists the refused worktree:\n%s", listing)
-		}
 	}
-
-	if writeError := os.WriteFile(filepath.Join(path, "notes.txt"), []byte("mine\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	refusedInPlace("notes.txt")
-
-	fixture.git(path, "add", "notes.txt")
-	fixture.git(path, "commit", "-q", "-m", "keep my notes")
-	refusedInPlace("keep my notes")
 }

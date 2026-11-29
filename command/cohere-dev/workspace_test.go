@@ -6,11 +6,11 @@ import (
 	"bufio"
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/project"
 )
 
@@ -53,9 +53,11 @@ func TestAWorkspaceRunSaysWhichModulesItCovers(test *testing.T) {
 // gate's.
 func TestReadGatedWorkspaceRefusesAModuleGoWorkDoesNotUse(test *testing.T) {
 	test.Parallel()
-	repository := test.TempDir()
-	if output, initError := exec.Command("git", "init", "-q", repository).CombinedOutput(); initError != nil {
-		test.Fatalf("making the repository: %v\n%s", initError, output)
+	// In no repository, so reading the workspace asks git for no index and starts no git: the refusal is read from
+	// the files alone.
+	root := test.TempDir()
+	if holding := gitignore.RepositoryOf(root); holding != "" {
+		test.Fatalf("the temporary directory is inside the repository at %s, whose index git would be asked", holding)
 	}
 	files := map[string]string{
 		"go.work":         "go 1.21\n\nuse .\n",
@@ -63,7 +65,7 @@ func TestReadGatedWorkspaceRefusesAModuleGoWorkDoesNotUse(test *testing.T) {
 		"unlisted/go.mod": "module example.com/root/unlisted\n\ngo 1.21\n",
 	}
 	for name, contents := range files {
-		path := filepath.Join(repository, name)
+		path := filepath.Join(root, name)
 		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
 			test.Fatal(makeError)
 		}
@@ -72,16 +74,16 @@ func TestReadGatedWorkspaceRefusesAModuleGoWorkDoesNotUse(test *testing.T) {
 		}
 	}
 
-	_, refusal := readGatedWorkspace(repository)
+	_, refusal := readGatedWorkspace(root)
 	if refusal == nil || !strings.Contains(refusal.Error(), "unlisted/go.mod: add `./unlisted` to go.work's use") {
 		test.Fatalf("an unlisted module was not refused by path: %v", refusal)
 	}
 
 	listed := []byte("go 1.21\n\nuse (\n\t.\n\t./unlisted\n)\n")
-	if writeError := os.WriteFile(filepath.Join(repository, "go.work"), listed, 0o644); writeError != nil {
+	if writeError := os.WriteFile(filepath.Join(root, "go.work"), listed, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	if _, readError := readGatedWorkspace(repository); readError != nil {
+	if _, readError := readGatedWorkspace(root); readError != nil {
 		test.Errorf("with the module used, reading the workspace still failed: %v", readError)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
@@ -71,21 +72,53 @@ func newRepositoryFixture(test *testing.T) *repositoryFixture {
 	return fixture
 }
 
+// sharedWrapper is the cohere-dev builtWrapper builds, shared by every test holding it at once, so tests running in
+// parallel link one rather than each its own, which took most of a second a test. The last holder to end removes it,
+// so no test leaves it behind, and a test that starts after that builds it again.
+var sharedWrapper struct {
+	lock      sync.Mutex
+	holders   int
+	directory string
+}
+
 // builtWrapper is a cohere-dev built from this package, for a test that runs it as a child.
 func builtWrapper(test *testing.T) string {
 	test.Helper()
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
 	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command(
-		"go",
-		"build",
-		"-o",
-		wrapper,
-		".",
-	).CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
+	// Held across the build, so a test that comes while it runs waits for it rather than links a second.
+	sharedWrapper.lock.Lock()
+	defer sharedWrapper.lock.Unlock()
+	if sharedWrapper.holders == 0 {
+		directory, makeError := os.MkdirTemp("", "cohere-dev-wrapper-")
+		if makeError != nil {
+			test.Fatal(makeError)
+		}
+		if output, outputError := exec.Command(
+			"go",
+			"build",
+			"-o",
+			filepath.Join(directory, "cohere-dev"),
+			".",
+		).CombinedOutput(); outputError != nil {
+			if removeError := os.RemoveAll(directory); removeError != nil {
+				test.Error(removeError)
+			}
+			test.Fatalf("building: %v\n%s", outputError, output)
+		}
+		sharedWrapper.directory = directory
 	}
-	return wrapper
+	sharedWrapper.holders++
+	test.Cleanup(func() {
+		sharedWrapper.lock.Lock()
+		defer sharedWrapper.lock.Unlock()
+		sharedWrapper.holders--
+		if sharedWrapper.holders == 0 {
+			if removeError := os.RemoveAll(sharedWrapper.directory); removeError != nil {
+				test.Error(removeError)
+			}
+		}
+	})
+	return filepath.Join(sharedWrapper.directory, "cohere-dev")
 }
 
 func (fixture *repositoryFixture) worktree(name string) string {
