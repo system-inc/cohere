@@ -29,7 +29,7 @@ func TestAControlWhereItsRuleCannotFireIsRefused(test *testing.T) {
 	lintable := differential.Control{
 		Name:         "shared-enum",
 		RelativePath: filepath.Join("linted", "Planted.ts"),
-		Rule:         "consistency-no-enum",
+		Rule:         "nexus/consistency-no-enum",
 	}
 	if checkControlsAreLintableError := checkControlsAreLintable(
 		lintConfiguration,
@@ -62,7 +62,7 @@ func TestAControlWhereItsRuleCannotFireIsRefused(test *testing.T) {
 	}
 
 	unconfiguredRule := lintable
-	unconfiguredRule.Rule = "import-require-path-alias"
+	unconfiguredRule.Rule = "nexus/import-require-path-alias"
 	checkControlsAreLintableError = checkControlsAreLintable(
 		lintConfiguration,
 		[]differential.Control{unconfiguredRule},
@@ -94,7 +94,7 @@ func TestAnOverrideThatScopesTheRuleOffIsCaught(test *testing.T) {
 	control := differential.Control{
 		Name:         "shared-enum",
 		RelativePath: filepath.Join("generated", "Planted.ts"),
-		Rule:         "consistency-no-enum",
+		Rule:         "nexus/consistency-no-enum",
 	}
 	if checkControlsAreLintableError := checkControlsAreLintable(
 		lintConfiguration,
@@ -118,23 +118,28 @@ func TestAnOverrideThatScopesTheRuleOffIsCaught(test *testing.T) {
 	}
 }
 
-// The control declarations name bare rules and the config keys carry plugin prefixes.
+// A control names its rule in cohere's spelling and the gate's config may key it in its own.
 //
-// Without the lookup that reconciles them, every control would be refused as unconfigured and this
+// Without the lookup that reconciles them, such a control would be refused as unconfigured and this
 // guard would block every run, which is a failure that at least announces itself. Tested anyway
-// because the opposite fix, dropping the check, is the tempting one.
-func TestABareRuleNameFindsItsPluginPrefixedConfigKey(test *testing.T) {
+// because the opposite fix, dropping the check, is the tempting one. oxlint keys
+// eslint-plugin-react-hooks' rules under react, so its config's `react/exhaustive-deps` is the rule
+// cohere registers as `react-hooks/exhaustive-deps`.
+func TestAControlsRuleFindsTheConfigsOwnKey(test *testing.T) {
 	test.Parallel()
 	lintConfiguration := configurationFrom(test, lintConfigFile{
-		Rules: map[string]string{"nexus/consistency-no-enum": "error"},
+		Rules: map[string]string{"nexus/consistency-no-enum": "error", "react/exhaustive-deps": "error"},
 	})
 
-	if got := pluginQualified(lintConfiguration, "consistency-no-enum"); got != "nexus/consistency-no-enum" {
-		test.Fatalf("pluginQualified(%q) = %q, want the config's own key", "consistency-no-enum", got)
+	if got := configurationKeyFor(lintConfiguration, "nexus/consistency-no-enum"); got != "nexus/consistency-no-enum" {
+		test.Fatalf("configurationKeyFor(%q) = %q, want the config's own key", "nexus/consistency-no-enum", got)
 	}
-	// A rule the config never mentions returns the bare name, so Enabled reports unconfigured rather
+	if got := configurationKeyFor(lintConfiguration, "react-hooks/exhaustive-deps"); got != "react/exhaustive-deps" {
+		test.Fatalf("configurationKeyFor(%q) = %q, want the gate's spelling of it", "react-hooks/exhaustive-deps", got)
+	}
+	// A rule the config never mentions comes back unchanged, so Enabled reports unconfigured rather
 	// than this helper deciding the control is valid.
-	if got := pluginQualified(lintConfiguration, "never-configured"); got != "never-configured" {
+	if got := configurationKeyFor(lintConfiguration, "never-configured"); got != "never-configured" {
 		test.Fatalf("an unconfigured rule must come back unchanged, got %q", got)
 	}
 }
