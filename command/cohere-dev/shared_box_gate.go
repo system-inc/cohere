@@ -284,7 +284,14 @@ step toolchain
 downloaded=$(go mod download 2>&1) || refuse "go mod download failed: $(echo "$downloaded" | tail -n 1)"
 verified=$(go mod verify 2>&1) || refuse "go mod verify failed: $(echo "$verified" | tail -n 1)"
 step modules
-` + sharedBoxRunnerVariablesBlock + `# In an integrate job, the environment the tests start with, a line a variable
+` + sharedBoxRunnerVariablesBlock + `# In an integrate job each go test keeps its work directory in testWork
+# (macBoxTestWorkLine), its test logs among it, for the job to read what each test that ran opened. -work names no
+# input of a test's key, so it moves none.
+if [ -n "${testWork:-}" ]; then
+  export GOTMPDIR="$testWork"
+  countFlag="$countFlag -work"
+fi
+# In an integrate job, the environment the tests start with, a line a variable
 # (boxEnvironmentMarker).
 if [ -n "${integrateJob:-}" ]; then
   for name in $(compgen -e | LC_ALL=C sort); do
