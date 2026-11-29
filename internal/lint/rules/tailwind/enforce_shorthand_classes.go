@@ -234,21 +234,36 @@ var EnforceShorthandClasses = rule.Rule[EnforceShorthandClassesOptions]{
 		reader := surfaces.ReaderFor(ruleContext.FileCache)
 
 		report := func(node *ast.Node) {
+			sourceText := ruleContext.SourceFile.Text()
+			// A finding sits on the first written longhand of its group. Upstream 4.11.0 reports one
+			// finding per longhand, each at its own range, the first carrying the fix: `w-4 h-4` reports
+			// at `w-4` and at `h-4`. This reports one, where upstream's first sits, and the count is
+			// #spttmkt's. A literal whose source is not its decoded value has no class ranges to give,
+			// and its findings sit on the literal (literalClassTokens).
 			for _, literal := range reader.ClassLiteralsIn(node) {
-				for _, collapse := range shorthandCollapses(SplitClasses(literal.Text)) {
+				classes := SplitClasses(literal.Text)
+				collapses := shorthandCollapses(classes)
+				if len(collapses) == 0 {
+					continue
+				}
+				classTokens, _ := literalClassTokens(sourceText, literal, classes)
+				for _, collapse := range collapses {
 					if !shorthandsExistIn(collapse.shorthands, system) {
 						continue
 					}
-					ruleContext.ReportRange(literal.Range, messageShorthandClasses(
-						strings.Join(collapse.longhands, " "),
-						strings.Join(collapse.shorthands, " "),
-					))
+					ruleContext.ReportRange(
+						classFindingRange(literal, classTokens, firstClassIndexOf(classes, collapse.longhands)),
+						messageShorthandClasses(
+							strings.Join(collapse.longhands, " "),
+							strings.Join(collapse.shorthands, " "),
+						),
+					)
 				}
 			}
 			// The static runs of a template with holes, each run judged on its own as upstream judges
 			// each piece: `px-4 py-4 ${x}` reports and `px-4 ${x} py-4` does not. A finding sits on its
-			// run, as a literal's sits on the literal, and this rule offers no fix.
-			sourceText := ruleContext.SourceFile.Text()
+			// run, where a literal's now sits on its first longhand: upstream puts this one on the class
+			// too, and moving it is its own change. This rule offers no fix.
 			for _, segments := range reader.ClassTemplateSegmentsIn(node) {
 				for _, run := range TemplateRunsOf(sourceText, segments) {
 					for _, collapse := range shorthandCollapses(run.Texts()) {
