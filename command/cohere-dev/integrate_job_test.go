@@ -50,20 +50,23 @@ type integrateJobFixture struct {
 }
 
 // integrateJobShell stands in for bash in the integrate job's scripts. It keeps the script it was handed in
-// `<kind>.script` and its arguments, one a line, in `<kind>.arguments`, the kind `measure` for performanceScript and
-// `tests` for macBoxScript, writes each kind to `calls`, and keeps the laid Swift set release.SwiftResolvedVariable
-// named for it in `<kind>.swift`. It prints `<kind>.run`, `COMMIT` the commit it was handed, and exits `<kind>.exit`;
-// with no `tests.run` it prints where its modules came from, as an integrate job's gate says it, then a passing run of
-// every package it was handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed `(cached)`, and
-// then, unless one failed, a passing -race run of each race token's package. With `tests.grows` it writes an entry at
-// the path it names, as a run that compiles grows the cache. With `tests.wait`, the tests write `tests.started` and
-// wait for `tests.go`, so a test can stop the job while its tests run. With `tests.work` a directory, it copies it into
-// the script's testWork, as go test -work leaves its work directories there (testReads).
+// `<kind>.script` and its arguments, one a line, in `<kind>.arguments`, the kind `measure` for performanceScript,
+// `build` for macBoxScript in its build mode and `tests` for macBoxScript, writes each kind to `calls`, and keeps the
+// laid Swift set release.SwiftResolvedVariable named for it in `<kind>.swift`. It prints `<kind>.run`, `COMMIT` the
+// commit it was handed, and exits `<kind>.exit`; with no `build.run` the build says it compiled two packages and one
+// test main, and with no `tests.run` it prints where its modules came from, as an integrate job's gate says it, then a
+// passing run of every package it was handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed
+// `(cached)`, and then, unless one failed, a passing -race run of each race token's package. With `tests.grows` it
+// writes an entry at the path it names, as a run that compiles grows the cache. With `tests.wait`, the tests write
+// `tests.started` and wait for `tests.go`, so a test can stop the job while its tests run. With `tests.work` a
+// directory, it copies it into the script's testWork, as go test -work leaves its work directories there (testReads).
 const integrateJobShell = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 staged="$replies/stdin.$$"
 cat > "$staged"
-if grep -q '` + performanceMarker + `' "$staged"; then kind=measure; else kind=tests; fi
+if grep -q '` + performanceMarker + `' "$staged"; then kind=measure
+elif grep -qxF '` + macBoxBuildOnlySetting + `' "$staged"; then kind=build
+else kind=tests; fi
 mv "$staged" "$replies/$kind.script"
 shift 2
 printf '%s\n' "$@" > "$replies/$kind.arguments"
@@ -82,6 +85,7 @@ if [ -e "$replies/$kind.run" ]; then
   sed "s/COMMIT/$commit/g" "$replies/$kind.run"
   exit "$(cat "$replies/$kind.exit" 2>/dev/null || echo 0)"
 fi
+if [ "$kind" = build ]; then echo "` + boxBuiltMarker + integrateJobFixtureBuilt + `"; exit 0; fi
 [ "$kind" = tests ] || exit 1
 fails=$(cat "$replies/tests.fails" 2>/dev/null || true)
 echo "` + boxModulesMarker + `the box's laid set at /opt/loom-tools/gomod-cohere, offline"
@@ -371,8 +375,8 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}
 			if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls !=
-				"measure\ntests\n" {
-				test.Errorf("the scripts ran %q, want the measurement, then the tests", calls)
+				"build\nmeasure\ntests\n" {
+				test.Errorf("the scripts ran %q, want the build, the measurement, then the tests", calls)
 			}
 			if measured := fixture.arguments("measure"); len(measured) != 6 || measured[0] != merge ||
 				measured[1] != performanceReference {
@@ -474,7 +478,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 					test.Errorf("the landing's message lacks %q:\n%s", want, said.message)
 				}
 			}
-			for _, step := range []string{"preflight", "lay", "measure", "tests", "checks"} {
+			for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "checks"} {
 				if !strings.Contains(said.message, ", "+step+" ") &&
 					!strings.Contains(said.message, "Steps: "+step+" ") {
 					test.Errorf("the landing's message doesn't say the %s step's seconds:\n%s", step, said.message)
@@ -826,10 +830,10 @@ func (fixture *integrateJobFixture) withSwiftPackage(laid bool) string {
 }
 
 // An integrate job whose tree holds a Swift package names the set laid for its Package.resolved, by that file's
-// sha256, to every child it starts (#je1r32a): the measurement, the tests' script and cohere on the tree each run with
-// release.SwiftResolvedVariable naming it, so each SwiftPM build of theirs builds offline from it. A fill names it as
-// an integration does, since its tests build cohere-swift too. The fixture's own file is hashed here, so the sha it is
-// laid under is the one the bytes hash to.
+// sha256, to every child it starts (#je1r32a): the build, the measurement, the tests' script and cohere on the tree
+// each run with release.SwiftResolvedVariable naming it, so each SwiftPM build of theirs builds offline from it. A fill
+// names it as an integration does, since its tests build cohere-swift too. The fixture's own file is hashed here, so
+// the sha it is laid under is the one the bytes hash to.
 func TestAnIntegrateJobNamesTheLaidSwiftSetToItsChildren(test *testing.T) {
 	test.Parallel()
 	digest := sha256.Sum256([]byte(swiftResolvedFixture))
@@ -844,6 +848,7 @@ func TestAnIntegrateJobNamesTheLaidSwiftSetToItsChildren(test *testing.T) {
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			set := filepath.Join(fixture.withSwiftPackage(true), swiftResolvedFixtureSha)
 			children := map[string]string{"the tests' script": filepath.Join(fixture.replies, "tests.swift"),
+				"the build":          filepath.Join(fixture.replies, "build.swift"),
 				"cohere on the tree": fixture.cohereSwiftResolved}
 			var ran integrateJobRan
 			if fill {
@@ -1635,8 +1640,8 @@ func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 		}
 	}
 	seconds := regexp.MustCompile(`^step [a-z-]+ [0-9]+\.[0-9]s$`)
-	for _, step := range []string{"preflight", "lay", "measure", "tests", "checks", "vet", "rule-cpu", "isolation",
-		"docs-data", "self-check", "total"} {
+	for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "checks", "vet", "rule-cpu",
+		"isolation", "docs-data", "self-check", "total"} {
 		if !seconds.MatchString(said["step "+step]) {
 			test.Errorf("the account's %s step reads %q", step, said["step "+step])
 		}

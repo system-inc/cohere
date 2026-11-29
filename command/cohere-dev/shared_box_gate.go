@@ -219,6 +219,16 @@ const boxModulesMarker = "cohere-dev-gate: modules "
 // show without moving every test's key, since go test keys every test on `GODEBUG` too.
 const boxEnvironmentMarker = "cohere-dev-gate: environment "
 
+// boxBuiltMarker opens the line the integrate job's build (macBoxBuildOnlyLine) prints once it has compiled what the
+// tests will run: how many packages its listing compiled, how many were up to date in the Go cache and how many test
+// mains it compiled, for the plain packages, then the same of the -race build or `-race none`. Or, on a Go cache the
+// run removes when it ends, that it compiled nothing, since the tests' run would compile it all again.
+const boxBuiltMarker = "cohere-dev-gate: built "
+
+// boxBuiltCached is the reason go list gives a command it found compiled in the Go cache, which it calls stale since
+// no binary of it is installed: the build counts such a package up to date, as it is.
+const boxBuiltCached = "not installed but available in build cache"
+
 // boxEnvironmentPaths are the variables boxEnvironmentMarker's lines say the value of: paths, which hold no secret
 // and are what moves when a job is laid somewhere else.
 const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCACHE"
@@ -231,7 +241,8 @@ const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCA
 // boxShardTable are among its arguments, the plain go test runs the rest, and each of them runs in shards of its own
 // (sharedBoxShards), the run failing once all have when any failed. The -race run is one go test of the plain
 // tokens, then one of each token's package with its run, every one through the same filter so the run after the marker
-// reads as one stream, and a failure of any is the run's, after the rest have run.
+// reads as one stream, and a failure of any is the run's, after the rest have run. With buildOnly set
+// (macBoxBuildOnlyLine) it compiles what those runs would test, prints boxBuiltMarker, and ends before any test.
 const sharedBoxGate = sharedBoxSystemPathAfter + `
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
 # step says how many seconds the step it names took, from the end of the one before it (#bc8nf0r).
@@ -312,6 +323,52 @@ if [ -n "${integrateJob:-}" ]; then
     esac
     echo "` + boxEnvironmentMarker + `$name $said"
   done
+fi
+# The integrate job's build (macBoxBuildOnlyLine), here, with the environment every go test below starts in set whole,
+# compiles what the tests will run into their Go cache and tests nothing (#kyrtfvq): go list -export -deps -test of
+# the packages the plain run and its shards are handed, then under -race of each race token's package, its run cut
+# off. Never go test -c: go caches no test binary's link, so the tests would link everything a second time. Each
+# package go lists is counted compiled, up to date, or a test main, which go compiles anew every run. On a Go cache
+# this run removes when it ends, nothing is compiled, since the tests' own run would compile it all again.
+if [ -n "${buildOnly:-}" ]; then
+  if [ -z "$keepCache" ]; then
+    echo "` + boxBuiltMarker + `nothing, since this run's Go cache goes when it ends and the tests would compile it" \
+      "all again"
+    exit 0
+  fi
+  listed='{{.Stale}} {{if eq .StaleReason "` + boxBuiltCached + `"}}cached{{else}}built{{end}} {{.ImportPath}}'
+  # counted reads go list's lines, each the package's staleness, whether go found it in the cache, and its import path,
+  # and says how many it compiled, how many were up to date and how many test mains it compiled. A test variant's path
+  # holds a space, and a test main's, which has none, ends in .test.
+  counted() {
+    compiled=0; current=0; mains=0
+    while read -r stale how importPath; do
+      [ -n "$stale" ] || continue
+      if [ "$stale" = false ] || [ "$how" = cached ]; then current=$((current + 1)); continue; fi
+      case "$importPath" in
+      *" "*) compiled=$((compiled + 1)) ;;
+      *.test) mains=$((mains + 1)) ;;
+      *) compiled=$((compiled + 1)) ;;
+      esac
+    done < <(printf '%s\n' "$1")
+    echo "$compiled compiled, $current up to date, $mains test mains"
+  }
+  # Go's own words of a package that doesn't compile reach the output on their own, before the refusal.
+  plainBuilt=$(go list -export -deps -test -f "$listed" "$@") ||
+    refuse "the build's go list -export -deps -test failed, in go's words before this"
+  builtSaid=$(counted "$plainBuilt")
+  raceSaid="-race none"
+  if [ -n "$races" ]; then
+    IFS=, read -r -a raceTokens < <(printf '%s\n' "$races")
+    racePackages=()
+    for race in "${raceTokens[@]}"; do racePackages+=("${race%%` + raceRunSeparator + `*}"); done
+    raceBuilt=$(go list -race -export -deps -test -f "$listed" "${racePackages[@]}") ||
+      refuse "the build's go list -race -export -deps -test failed, in go's words before this"
+    raceSaid="-race $(counted "$raceBuilt")"
+  fi
+  step build
+  echo "` + boxBuiltMarker + `$builtSaid; $raceSaid"
+  exit 0
 fi
 # The packages of the shard table among the arguments run apart from the rest, each in shards (sharedBoxShards).
 ` + boxShardTableLine + `

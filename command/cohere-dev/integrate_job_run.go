@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/go_language/project"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
@@ -33,15 +34,17 @@ import (
 //     seconds (integrateJobPreflight), and the laid resolved set of cohere-swift's packages named for every child
 //     after, so Swift is built and checked here offline (nameSwiftResolved).
 //  2. Lay: the merge's tree and its TypeScript pin under the scratch.
-//  3. Measure: performanceScript run here with bash, before any test, handed the baseline's binary's sha256, so a
+//  3. Build: macBoxScript in its build mode, compiling every package and test variant the tests will run into their
+//     Go cache, in their environment, so a run shows its compiling apart from its testing (#kyrtfvq).
+//  4. Measure: performanceScript run here with bash, before any test, handed the baseline's binary's sha256, so a
 //     merge that builds main's binary times nothing. Its record is printed on the job's last lines once the checks
 //     pass, where Loom reads it and keeps it by main's commit, and its baseline is main's last landed record, which
 //     Loom hands it in performanceBaselineVariable (#6v8r4nn).
-//  4. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
+//  5. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
 //     are the gate box's, on the Go cache integrateJobCacheVariable keeps, or an empty one.
-//  5. Checks: go vet, the rule CPU budget, the unit isolation, the docs data and cohere on the tree, through the gate's
+//  6. Checks: go vet, the rule CPU budget, the unit isolation, the docs data and cohere on the tree, through the gate's
 //     own functions, a step whose inputs a passed run keyed replaying it (integrateJobReplay).
-//  6. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
+//  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
 //     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
 //
@@ -49,9 +52,9 @@ import (
 // runner lets fill the shared Go cache does the same work at main an integration does, so its verdict compares with an
 // integration's at the same tree step by step. Its preflight lays the mirrors, waits for the commit to reach them, and
 // runs only what reads the tree, the gitlinks and the laid set; what judges a candidate has nothing new to judge
-// (fillPreflight). It lays that commit's tree as a merge's is laid, measures nothing, its account saying so once, and
-// writes no record, runs the tests and the checks as an integration does, and its last line is `filled <tree>`, with no
-// finisher's lines, nothing committed or pushed.
+// (fillPreflight). It lays that commit's tree as a merge's is laid and builds it, measures nothing, its account saying
+// so once, and writes no record, runs the tests and the checks as an integration does, and its last line is `filled
+// <tree>`, with no finisher's lines, nothing committed or pushed.
 
 // integrateJobCacheVariable is the integrate job's kept directory: its Go build and test cache, `gocache`, kept across
 // jobs, and its replay store, `steps`. Unset, the integrate job's tests run on the Go cache its runner declared, with
@@ -446,10 +449,11 @@ func (job *integrateJobRun) integrate() int {
 	}{
 		{"preflight", job.preflight},
 		{"lay", job.lay},
+		{"build", job.build},
 		{"measure", job.measure},
 	}
 	if job.options.Fill {
-		steps = steps[:2]
+		steps = steps[:3]
 		steps[0].work = job.fillPreflight
 	}
 	for _, step := range steps {
@@ -1131,41 +1135,55 @@ func (job *integrateJobRun) measure() (string, int) {
 	return measured, 0
 }
 
-// tests runs the module's tests here as a gate box runs them: macBoxScript, handed the packages the laid tree lists,
-// through the integrate job's own bash, its mirrors the integrate job's and its Go cache the one
-// integrateJobCacheVariable keeps, and reads the run as a gate box's (readBoxRun, verdictLine). share is the pool
-// token's environment for a step.
-func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
+// gatedPackages are what the integrate job's build and tests each run on the laid tree: the modules it gates, the race
+// tokens, and the packages go lists of the modules, by import path, with each race token's.
+type gatedPackages struct {
+	covered project.Workspace
+	races   []string
+	listing gateListing
+}
+
+// gatePackages reads gatedPackages of the laid tree, go listing them in environment. The build and the tests each read
+// them from the one tree the lay laid, so the build compiles the packages the tests run. When it can't, it says why,
+// ending on nothing, what its refusal leaves undone, and returns a refusal's exit code.
+func (job *integrateJobRun) gatePackages(environment []string, nothing string) (gatedPackages, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: reading the modules to gate: %v\n", readGatedWorkspaceError)
-		return "", 1
+		return gatedPackages{}, 1
 	}
-	reportWorkspace(covered, streams.Errors)
 	races := racePatterns(job.tree)
-	listing, listError := listGatePackages(job.tree, covered.Patterns(), races,
-		gateEnvironment(share("the test listing")))
+	listing, listError := listGatePackages(job.tree, covered.Patterns(), races, environment)
 	if listError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: the gate's packages couldn't be listed, so no test ran: %v\n",
+		fmt.Fprintf(streams.Errors, "cohere-dev: the gate's packages couldn't be listed, %s: %v\n", nothing,
 			listError)
-		return "", 1
+		return gatedPackages{}, 1
 	}
 	if len(listing.packages) == 0 {
-		fmt.Fprintln(streams.Errors, "cohere-dev: the gate's patterns list no package, so no test ran")
-		return "", 1
+		fmt.Fprintf(streams.Errors, "cohere-dev: the gate's patterns list no package, %s\n", nothing)
+		return gatedPackages{}, 1
 	}
+	return gatedPackages{covered: covered, races: races, listing: listing}, 0
+}
+
+// testWork is the folder each go test of the tests' script keeps its work directory in, its test log among it, emptied
+// before and after the tests (testReads).
+func (job *integrateJobRun) testWork() string {
+	return filepath.Join(job.scratch, "test-work")
+}
+
+// gateScript is macBoxScript as the integrate job runs it, its build and its tests alike, so the build's compiles are
+// keyed in the tests' own environment and the tests find them (#kyrtfvq): its mirrors the integrate job's, the tree
+// the lay stamped, each go test's work directory kept in testWork, the integrate job's own setting, the cache
+// integrateJobCacheVariable keeps when it is set, and the integrate job's git first on its path.
+func (job *integrateJobRun) gateScript() (string, error) {
 	script, scriptError := withIntegrateJobMirrors(macBoxScript, job.mirrors)
 	if scriptError == nil {
 		// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 		script, scriptError = replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
 	}
-	// Each go test's work directory, its test log among it, kept in one folder emptied before and after (testReads).
-	testWork := filepath.Join(job.scratch, "test-work")
 	if scriptError == nil {
-		scriptError = errors.Join(os.RemoveAll(testWork), os.MkdirAll(testWork, 0o755))
-	}
-	if scriptError == nil {
-		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(testWork))
+		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(job.testWork()))
 	}
 	if scriptError == nil {
 		// The integrate job's own setting, so the gate reads the module set Loom laid for the job offline, whether or
@@ -1178,15 +1196,109 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	if scriptError == nil {
 		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, job.git)
 	}
+	return script, scriptError
+}
+
+// buildScript is the tests' own script (gateScript) in its build mode, which compiles what they will run and tests
+// nothing (macBoxBuildOnlySetting).
+func (job *integrateJobRun) buildScript() (string, error) {
+	script, scriptError := job.gateScript()
+	if scriptError != nil {
+		return "", scriptError
+	}
+	return replacedOnce(script, macBoxBuildOnlyLine, macBoxBuildOnlySetting)
+}
+
+// typeScriptPin is the TypeScript pin the merge records, empty for a tree with no TypeScript gitlink.
+func (job *integrateJobRun) typeScriptPin() string {
+	// Ignored: a tree with no TypeScript gitlink needs no pin, and the script skips an empty one.
+	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":TypeScript")
+	return pin
+}
+
+// gateArguments are what the integrate job hands macBoxScript, its build and its tests alike: the merge, its
+// TypeScript pin, pin, the race tokens comma-separated, and the packages, by import path.
+func (job *integrateJobRun) gateArguments(gated gatedPackages, pin string) []string {
+	return append([]string{job.merge, pin, strings.Join(gated.races, ",")}, gated.listing.packages...)
+}
+
+// build compiles everything the tests will run before any test does (#kyrtfvq, Kirk's ask), so a run's account shows
+// its compiling apart from its testing: macBoxScript in its build mode (macBoxBuildOnlySetting), handed what the tests
+// are handed, in their environment, with their flags and on their Go cache, runs `go list -export -deps -test` of the
+// packages and `go list -race -export -deps -test` of the race tokens' packages, and tests nothing. The tests then
+// find every package and test variant compiled, and compile only each test main, which go compiles anew every run,
+// before they link and run. It runs outside the pool token, as the measurement after it does: its listing is the
+// tests' own of the same tree, and the script reads none of the token's environment. A package that doesn't compile
+// refuses the step in go's own words.
+func (job *integrateJobRun) build() (string, int) {
+	gated, code := job.gatePackages(gateEnvironment(os.Environ()), "so nothing was built")
+	if code != 0 {
+		return "", code
+	}
+	script, scriptError := job.buildScript()
 	if scriptError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", scriptError)
 		return "", 1
 	}
-	// Ignored: a tree with no TypeScript gitlink needs no pin, and the script skips an empty one.
-	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":TypeScript")
-	arguments := append([]string{job.merge, pin, strings.Join(races, ",")}, listing.packages...)
+	fmt.Fprintf(streams.Errors, "cohere-dev: building %s here, %d packages, %s\n", shortCommit(job.merge),
+		len(gated.listing.packages), job.cacheSaid())
+	streams.Show(streams.Errors)
+	output, runError := runIntegrateJobScript(job.scratch, script, job.gateArguments(gated, job.typeScriptPin()))
+	built, refused := "", ""
+	goSaid := []string{}
+	for _, line := range strings.Split(strings.TrimRight(string(output), "\n"), "\n") {
+		if words, found := strings.CutPrefix(line, boxBuiltMarker); found {
+			built = words
+			continue
+		}
+		if words, found := strings.CutPrefix(line, sharedBoxRefusedMarker); found {
+			refused = words
+			continue
+		}
+		// The script's own lines open with its marker's word, and every other line is go's.
+		if !strings.HasPrefix(line, "cohere-dev-gate: ") && strings.TrimSpace(line) != "" {
+			goSaid = append(goSaid, line)
+		}
+	}
+	if runError != nil || built == "" {
+		if refused == "" {
+			refused = "it ended (" + describeEnd(runError) + ") and never said what it built"
+		}
+		fmt.Fprintf(streams.Errors, "cohere-dev: the build of %s refused, so no test ran: %s\n",
+			shortCommit(job.merge), refused)
+		if len(goSaid) > 0 {
+			fmt.Fprintf(streams.Errors, "%s\n", strings.Join(goSaid, "\n"))
+		}
+		return "", 1
+	}
+	job.say("build %s", built)
+	return built, 0
+}
+
+// tests runs the module's tests here as a gate box runs them: macBoxScript, handed the packages the laid tree lists,
+// through the integrate job's own bash, its mirrors the integrate job's and its Go cache the one
+// integrateJobCacheVariable keeps, and reads the run as a gate box's (readBoxRun, verdictLine). share is the pool
+// token's environment for a step.
+func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
+	gated, code := job.gatePackages(gateEnvironment(share("the test listing")), "so no test ran")
+	if code != 0 {
+		return "", code
+	}
+	reportWorkspace(gated.covered, streams.Errors)
+	// Each go test's work directory, its test log among it, kept in one folder emptied before and after (testReads).
+	testWork := job.testWork()
+	script, scriptError := job.gateScript()
+	if scriptError == nil {
+		scriptError = errors.Join(os.RemoveAll(testWork), os.MkdirAll(testWork, 0o755))
+	}
+	if scriptError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", scriptError)
+		return "", 1
+	}
+	pin := job.typeScriptPin()
+	arguments := job.gateArguments(gated, pin)
 	fmt.Fprintf(streams.Errors, "cohere-dev: testing %s here, %d packages, %s\n", shortCommit(job.merge),
-		len(listing.packages), job.cacheSaid())
+		len(gated.listing.packages), job.cacheSaid())
 	streams.Show(streams.Errors)
 	trees := []string{job.tree}
 	if pin != "" {
@@ -1234,9 +1346,9 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	if readsError != nil {
 		job.say("why tests the test logs at %s are unread: %v", testWork, readsError)
 	}
-	job.sayWhy(output, listing.packages, moved, testEnvironment(output), gateEnvironment(share("the test binaries")),
-		reads)
-	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, races)
+	job.sayWhy(output, gated.listing.packages, moved, testEnvironment(output),
+		gateEnvironment(share("the test binaries")), reads)
+	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, gated.races)
 	for _, step := range verdict.steps {
 		job.say("step box %s", step)
 	}
@@ -1257,7 +1369,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		)
 		return "", 1
 	}
-	code, where := verdictLine(job.tree, covered, verdict, "shared uid, "+job.cacheSaid())
+	code, where := verdictLine(job.tree, gated.covered, verdict, "shared uid, "+job.cacheSaid())
 	if code != 0 {
 		return "", code
 	}
@@ -1268,7 +1380,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			"nothing integrates: %s\n", len(moved), strings.Join(moved, ", "))
 		return "", 1
 	}
-	tested := testedNamed(covered) + " " + where
+	tested := testedNamed(gated.covered) + " " + where
 	job.ran = append(job.ran, tested)
 	return tested, 0
 }
