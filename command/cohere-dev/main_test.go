@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/process_reading"
@@ -75,11 +74,7 @@ func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("slots are a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	// A go that takes two seconds to test anything, on the front of the path. It leaves a mark as it starts,
 	// which only a run holding the slot reaches, so the second run starts once the first holds it. A fixed
 	// stagger instead lost the race under the house's load, where the second run's process could start
@@ -168,11 +163,7 @@ func TestWaitersTakeTheSlotInArrivalOrder(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("slots are a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	bin := test.TempDir()
 	order := filepath.Join(bin, "order")
 	home := privatePool(test)
@@ -298,11 +289,7 @@ func TestARunIsNiceUnlessItAsksForFullPriority(test *testing.T) {
 	if executableError != nil {
 		test.Fatal(executableError)
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	// A go that says how nice it is and what it was asked.
 	bin := test.TempDir()
 	if writeError := executable_testing.WriteFile(
@@ -449,11 +436,7 @@ func TestThePoolRunsAsManyAsItHasTokens(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("tokens are a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	// A go, and a tool, that log when they start and end, with their share, and take a second.
 	bin := test.TempDir()
 	log := filepath.Join(bin, "log")
@@ -557,11 +540,7 @@ func TestTheCacheTrimRunsBesideABusyPoolAndKeepsTheFloor(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("the trim holds tokens, a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	home := test.TempDir()
 	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
 	if createDirectoryError := os.MkdirAll(slots, 0o755); createDirectoryError != nil {
@@ -661,11 +640,7 @@ func TestTheCacheTrimLeavesACacheAProgramServes(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("the trim holds tokens, a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	home := test.TempDir()
 	if createDirectoryError := os.MkdirAll(
 		filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots"),
@@ -788,11 +763,7 @@ func TestTheCacheTrimWaitsItsTurnWhenEveryTokenIsHeld(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("the trim holds tokens, a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	home := test.TempDir()
 	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
 	if createDirectoryError := os.MkdirAll(slots, 0o755); createDirectoryError != nil {
