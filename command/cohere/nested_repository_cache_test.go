@@ -32,8 +32,13 @@ func TestANestedRepositoryEditReachesItsImportersWarm(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	// Each repository is the `.git` directory that makes it one, written without git. No index: what either tracks
-	// decides nothing here, where no tracked file is ignored, and a root index without the nested gitlink was green.
+	// Each repository is the `.git` directory that makes it one, written without git, and no index, which is the case
+	// this holds. An index decides a walk only for a tracked path the ignore rules exclude, and for a go.work root's
+	// gitlinks (gitignore.Matcher.TrackedIgnoredDigest), and this fixture has neither, so the files under the nested
+	// repository reach both caches only as the walk lists them by the rules alone, as they would under the indexes
+	// `git add -A` leaves. With no index the run reads the rules alone (gitignore.Matcher.IndexFallback), so nothing
+	// but that listing could bring back an input the caches dropped there, and the edit reaches the importer through
+	// it or not at all. A root index without the nested gitlink was green too.
 	repository := func(directory string) {
 		test.Helper()
 		if makeError := os.MkdirAll(filepath.Join(directory, ".git"), 0o755); makeError != nil {

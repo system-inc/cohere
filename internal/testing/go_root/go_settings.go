@@ -11,9 +11,12 @@ import (
 // cache and its path.
 var SettingNames = []string{"GOCACHE", "GOENV", "GOFLAGS", "GOMODCACHE", "GOPATH"}
 
-// Settings is what `go env` answers for each of SettingNames, in this process, by cmd/go's rules: a variable set
-// non-empty in the environment, or else its line in the go env file (`GOENV`), or else in the toolchain's go.env, or
-// else go's default, which for the caches, the file and the path sits under the user's directories.
+// Settings is what `go env` answers for each of SettingNames, in this process, by cmd/go's rules (cmd/go/internal/cfg):
+// a variable set non-empty in the environment, or else its line in the go env file (`GOENV`, none when it is `off`),
+// or else its line in the go.env of the root that file names as `GOROOT`, or else of the toolchain's root, or else
+// go's default, which for the caches, the file and the path sits under the user's directories. A `GOCACHE` that is
+// neither absolute nor `off` is off, as cmd/go refuses it, and a `GOPATH` whose first entry is empty gives no module
+// cache.
 //
 // Unlike CCompiler and CgoEnabled, it reads the go env file, the machine's go configuration, because these settings
 // are there to be pinned as the go commands a test starts read them: TestMain pins them before it moves `HOME`, under
@@ -24,27 +27,37 @@ func Settings() (map[string]string, error) {
 	if findError != nil {
 		return nil, findError
 	}
-	// Lowest first: the toolchain's go.env, then the go env file over it.
-	files := map[string]string{}
-	// Ignored: a toolchain without a go.env sets nothing there, as cmd/go reads a missing one.
-	toolchainSettings, _ := readSettingsFile(filepath.Join(root, "go.env"))
-	for name, value := range toolchainSettings {
-		files[name] = value
-	}
+	// cfg.EnvFile: `GOENV`, `off` for none, or else the file in the user's configuration directory.
 	settingsFile := os.Getenv("GOENV")
-	if settingsFile == "" {
+	if settingsFile == "off" {
+		settingsFile = ""
+	} else if settingsFile == "" {
 		// Ignored: with no user configuration directory go has no settings file, and says `GOENV` is empty.
 		configuration, _ := os.UserConfigDir()
 		if configuration != "" {
 			settingsFile = filepath.Join(configuration, "go", "env")
 		}
 	}
-	if settingsFile != "" && settingsFile != "off" {
+	// cfg.initEnvCache: the go env file first, then the go.env of the root it names, or else the toolchain's, which
+	// sets only what the file did not.
+	files := map[string]string{}
+	if settingsFile != "" {
 		userSettings, readError := readSettingsFile(settingsFile)
 		if readError != nil && !os.IsNotExist(readError) {
 			return nil, fmt.Errorf("reading go's settings file %s: %w", settingsFile, readError)
 		}
 		for name, value := range userSettings {
+			files[name] = value
+		}
+	}
+	settingsRoot := root
+	if named := files["GOROOT"]; named != "" {
+		settingsRoot = filepath.Clean(named)
+	}
+	// Ignored: a root without a go.env sets nothing there, as cmd/go reads a missing one.
+	rootSettings, _ := readSettingsFile(filepath.Join(settingsRoot, "go.env"))
+	for name, value := range rootSettings {
+		if _, isSet := files[name]; !isSet {
 			files[name] = value
 		}
 	}
@@ -64,16 +77,22 @@ func Settings() (map[string]string, error) {
 		}
 	}
 	settings["GOMODCACHE"] = setting("GOMODCACHE")
-	if paths := filepath.SplitList(settings["GOPATH"]); settings["GOMODCACHE"] == "" && len(paths) > 0 {
+	// cfg.gopathDir: under the path's first entry, and none when that entry is empty.
+	if paths := filepath.SplitList(settings["GOPATH"]); settings["GOMODCACHE"] == "" && len(paths) > 0 &&
+		paths[0] != "" {
 		settings["GOMODCACHE"] = filepath.Join(paths[0], "pkg", "mod")
 	}
+	// cache.DefaultDir: a cache that is neither absolute nor `off` is refused, and go says it is off.
 	settings["GOCACHE"] = setting("GOCACHE")
-	if settings["GOCACHE"] == "" {
+	switch {
+	case settings["GOCACHE"] == "":
 		// With no user cache directory go has no build cache, and says so as off.
 		settings["GOCACHE"] = "off"
 		if cache, cacheError := os.UserCacheDir(); cacheError == nil {
 			settings["GOCACHE"] = filepath.Join(cache, "go-build")
 		}
+	case settings["GOCACHE"] != "off" && !filepath.IsAbs(settings["GOCACHE"]):
+		settings["GOCACHE"] = "off"
 	}
 	return settings, nil
 }
