@@ -237,9 +237,10 @@ func checkDiscoveredProjects(
 // childArguments are the arguments every project's run gets: this run's, with a named lint config made
 // absolute, and without the named directory when the run is at one (namedDirectoryHoldsSeveral), since each
 // project's run names its own. Never `--languages` or `--formats`: this run chose the projects, and each one's run
-// is that project's plain run, so it replays as one (#s7gt4bj). Discovery runs only when no path was named, so every
-// argument is a flag, and a flag's value is either joined to it with `=` or the next argument, since no boolean flag
-// takes a separate one.
+// is that project's plain run, so it replays as one (#s7gt4bj). Every argument is a flag, since discovery runs only
+// when no path was named and a run that routes its named paths passes its flags alone, each project's own paths
+// added after them (NamedPaths), and a flag's value is either joined to it with `=` or the next argument, since no
+// boolean flag takes a separate one.
 func childArguments(arguments []string, lintConfigFileName string, atNamedDirectory bool) []string {
 	dropped := []string{languagesFlagName, formatsFlagName}
 	if lintConfigFileName != "" {
@@ -568,6 +569,10 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 		// never reads or writes, so a Swift run in the same directory keeps its own cache.
 		if found.Ownership.SharedDirectory[label] && project.Kind == projectKindTypeScriptProgram {
 			projectArguments = append(slices.Clone(projectArguments), "--no-cache")
+		}
+		// Last, since parsing stops at the first path, so every flag must come before them.
+		if paths := found.NamedPaths[label]; len(paths) > 0 {
+			projectArguments = append(slices.Clone(projectArguments), paths...)
 		}
 		openPath := ""
 		if invocation.open != nil {

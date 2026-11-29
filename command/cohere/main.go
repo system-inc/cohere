@@ -333,14 +333,37 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		flagValue("stdin-filepath")); chooseError != nil {
 		return runEnd{}, chooseError
 	}
-	if discovers {
-		namedLintConfiguration := ""
-		if given["lint-config"] {
-			namedLintConfiguration = absoluteFrom(workingDirectory, *lintConfigFileName)
+	// A lint config the command line named, absolute, which every project's run started here gets, since a path typed
+	// here would resolve against each project's directory there.
+	namedLintConfiguration := ""
+	if given["lint-config"] {
+		namedLintConfiguration = absoluteFrom(workingDirectory, *lintConfigFileName)
+	}
+	// A run formats unless it names only the type check or the lint rules, or leaves formatting out.
+	formats := !given["no-format"] && (given["format"] || given["format-all"] || given["format-only"] ||
+		given["fix"] || !(given["types"] || given["lint"]))
+	// Parsing stops at the first path, so the paths are the arguments' tail.
+	flags := os.Args[1 : len(os.Args)-len(commandLine.Args())]
+	// A named path goes to the project that owns it, as the run naming none gives it (#sx0kc64). When that is the
+	// located project for every one, the run goes on in this process below, as it always did.
+	if !discovers && routesNamedPaths(given, commandLine.Args(), location, locateError, choice) {
+		exitCode, routed, checkNamedPathOwnersError := checkNamedPathOwners(
+			invocation,
+			location,
+			workingDirectory,
+			namedLintConfiguration,
+			formats,
+			flags,
+			commandLine.Args(),
+		)
+		if checkNamedPathOwnersError != nil {
+			return runEnd{}, checkNamedPathOwnersError
 		}
-		// A run formats unless it names only the type check or the lint rules, or leaves formatting out.
-		formats := !given["no-format"] && (given["format"] || given["format-all"] || given["format-only"] ||
-			given["fix"] || !(given["types"] || given["lint"]))
+		if routed {
+			return runEnd{exitCode: exitCode, skipsRunCache: true}, nil
+		}
+	}
+	if discovers {
 		exitCode, checked, checkDiscoveredProjectsError := checkDiscoveredProjects(
 			invocation,
 			location,
@@ -374,12 +397,6 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	} else if lintsWholeLocatedProject(given, commandLine.Args(), locateError, location) {
 		// A narrowed run of a whole project judges its folders as discovery would (#zyq63kk), and so does one given
 		// its root as its path, which is the bare run (#xd2q11d).
-		namedLintConfiguration := ""
-		if given["lint-config"] {
-			namedLintConfiguration = absoluteFrom(workingDirectory, *lintConfigFileName)
-		}
-		// Parsing stops at the first path, so the paths are the arguments' tail.
-		flags := os.Args[1 : len(os.Args)-len(commandLine.Args())]
 		exitCode, reported, checkNarrowedProjectFoldersError := checkNarrowedProjectFolders(
 			invocation,
 			location,
