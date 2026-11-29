@@ -58,10 +58,8 @@ const contextTemplate = "{{context.GOOS}}\n{{context.GOARCH}}\n{{context.Compile
 // names in a doubt (#4rpt1jh).
 func readGoState(goEnvironment *GoEnvironment, collector *timing.Collector) (goState, string) {
 	outputs, failures := goEnvironment.listerState.fetch(goEnvironment, collector)
-	for index, failure := range failures {
-		if failure != nil {
-			return goState{}, fmt.Sprintf("go %s: %v", strings.Join(listerCommands[index], " "), failure)
-		}
+	if doubt := listerStateDoubt(failures); doubt != "" {
+		return goState{}, doubt
 	}
 
 	if goVersion := goEnvironment.value("GOVERSION"); goVersion != runtime.Version() {
