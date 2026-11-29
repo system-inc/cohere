@@ -46,13 +46,13 @@ var swiftPackageInputs = []string{
 
 // resolveCommittedSwiftBinary returns cohere-swift for commit, building it when the cache has none.
 func resolveCommittedSwiftBinary(
-	progress *Progress,
+	run Run,
 	paths Paths,
 	commit string,
 	toolchain string,
 	contract int,
 ) (string, bool, error) {
-	hash, committedSwiftPackageHashError := committedSwiftPackageHash(paths, commit, toolchain)
+	hash, committedSwiftPackageHashError := committedSwiftPackageHash(run.Environment, paths, commit, toolchain)
 	if committedSwiftPackageHashError != nil {
 		return "", false, committedSwiftPackageHashError
 	}
@@ -86,13 +86,14 @@ func resolveCommittedSwiftBinary(
 	// A shared binary is taken to the temporary name a build would write, so it is proven the same way: its sum
 	// says its bytes are the ones a fill put there, and the proof that they report the clean tree a committed
 	// build must have. Taken, it needs no worktree.
-	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(progress, binaryPath, temporary)
+	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(run.Progress, binaryPath, temporary)
 	if takeSharedSwiftEngineError != nil {
 		return "", false, takeSharedSwiftEngineError
 	}
 	if !taken {
 		worktree := paths.SwiftSourceWorktree()
 		if checkOutWorktreeError := checkOutWorktree(
+			run.Environment,
 			paths.ModuleDirectory,
 			worktree,
 			commit,
@@ -103,7 +104,7 @@ func resolveCommittedSwiftBinary(
 		// Nothing stated about the tree: the manifest reads git in a worktree nobody edits, and the proof below
 		// checks what it read.
 		if buildSwiftProductError := buildSwiftProduct(
-			progress,
+			run,
 			filepath.Join(worktree, "swift_language"),
 			paths.SwiftCommittedBuildDirectory(),
 			temporary,
@@ -113,6 +114,7 @@ func resolveCommittedSwiftBinary(
 		}
 	}
 	if proveCommittedSwiftBinaryError := proveCommittedSwiftBinary(
+		run.Environment,
 		temporary,
 		commit,
 		contract,
@@ -136,8 +138,8 @@ func resolveCommittedSwiftBinary(
 // Git object ids are content addresses, so `commit:swift_language/Sources` names exactly the sources at that
 // commit. A cache hit therefore never touches the worktree, and after the first run at a commit it
 // starts no git either: see swiftPackageInputObjects.
-func committedSwiftPackageHash(paths Paths, commit string, toolchain string) (string, error) {
-	objects, swiftPackageInputObjectsError := swiftPackageInputObjects(paths, commit)
+func committedSwiftPackageHash(environment []string, paths Paths, commit string, toolchain string) (string, error) {
+	objects, swiftPackageInputObjectsError := swiftPackageInputObjects(environment, paths, commit)
 	if swiftPackageInputObjectsError != nil {
 		return "", swiftPackageInputObjectsError
 	}
@@ -159,7 +161,7 @@ func committedSwiftPackageHash(paths Paths, commit string, toolchain string) (st
 // A commit's tree never changes, so the answer is asked of git once and kept, named for the commit and
 // for the list of inputs asked about: a cohere whose list differs reads its own file. A kept answer that
 // is not the right number of object names is asked again rather than trusted.
-func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
+func swiftPackageInputObjects(environment []string, paths Paths, commit string) ([]string, error) {
 	list := sha256.Sum256([]byte(strings.Join(swiftPackageInputs, "\x00")))
 	kept := filepath.Join(paths.CacheDirectory, "swift-inputs", commit+"-"+hex.EncodeToString(list[:])[:hashLength])
 	if contents, readError := os.ReadFile(kept); readError == nil {
@@ -178,7 +180,11 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 		specifications = append(specifications, commit+":"+input)
 	}
 	// No --verify: it accepts exactly one argument. Each specification here is `<hex commit>:<path>`.
-	output, gitOutputError := gitOutput(paths.ModuleDirectory, append([]string{"rev-parse"}, specifications...)...)
+	output, gitOutputError := gitOutput(
+		environment,
+		paths.ModuleDirectory,
+		append([]string{"rev-parse"}, specifications...)...,
+	)
 	if gitOutputError != nil {
 		// rev-parse with several arguments stops at the first it cannot resolve, so the message names
 		// what was asked rather than guessing which one was missing.
@@ -216,9 +222,10 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 }
 
 // checkOutWorktree puts the worktree at commit, creating it the first time.
-func checkOutWorktree(moduleDirectory string, worktree string, commit string) error {
+func checkOutWorktree(environment []string, moduleDirectory string, worktree string, commit string) error {
 	if _, statError := os.Stat(worktree); errors.Is(statError, os.ErrNotExist) {
 		if _, gitOutputError := gitOutput(
+			environment,
 			moduleDirectory,
 			"worktree",
 			"add",
@@ -228,23 +235,30 @@ func checkOutWorktree(moduleDirectory string, worktree string, commit string) er
 		); gitOutputError != nil {
 			return fmt.Errorf("creating cohere-swift's worktree at %s: %w", worktree, gitOutputError)
 		}
-		return requireWorktreeAt(worktree, commit)
+		return requireWorktreeAt(environment, worktree, commit)
 	}
 
 	// The worktree exists, so it must be ours and clean before it moves. A plain checkout refuses to
 	// overwrite local changes on its own; this says why before git does, and names the path.
-	if requireCleanWorktreeError := requireCleanWorktree(worktree); requireCleanWorktreeError != nil {
+	if requireCleanWorktreeError := requireCleanWorktree(environment, worktree); requireCleanWorktreeError != nil {
 		return requireCleanWorktreeError
 	}
-	if _, gitOutputError := gitOutput(worktree, "checkout", "--quiet", "--detach", commit); gitOutputError != nil {
+	if _, gitOutputError := gitOutput(
+		environment,
+		worktree,
+		"checkout",
+		"--quiet",
+		"--detach",
+		commit,
+	); gitOutputError != nil {
 		return fmt.Errorf("moving cohere-swift's worktree to %s: %w", release.ShortCommit(commit), gitOutputError)
 	}
-	return requireWorktreeAt(worktree, commit)
+	return requireWorktreeAt(environment, worktree, commit)
 }
 
 // requireCleanWorktree refuses a worktree with anything uncommitted in it, untracked files included.
-func requireCleanWorktree(worktree string) error {
-	status, gitOutputError := gitOutput(worktree, "status", "--porcelain")
+func requireCleanWorktree(environment []string, worktree string) error {
+	status, gitOutputError := gitOutput(environment, worktree, "status", "--porcelain")
 	if gitOutputError != nil {
 		return fmt.Errorf(
 			"%s is not a usable git worktree, so cohere-swift was not built (remove it by name and it will be recreated): %w",
@@ -264,8 +278,8 @@ func requireCleanWorktree(worktree string) error {
 
 // requireWorktreeAt confirms the worktree is clean and at commit, which is what the build is about to
 // claim.
-func requireWorktreeAt(worktree string, commit string) error {
-	head, gitOutputError := gitOutput(worktree, "rev-parse", "HEAD")
+func requireWorktreeAt(environment []string, worktree string, commit string) error {
+	head, gitOutputError := gitOutput(environment, worktree, "rev-parse", "HEAD")
 	if gitOutputError != nil {
 		return fmt.Errorf("reading cohere-swift's worktree: %w", gitOutputError)
 	}
@@ -276,7 +290,7 @@ func requireWorktreeAt(worktree string, commit string) error {
 			release.ShortCommit(commit),
 		)
 	}
-	return requireCleanWorktree(worktree)
+	return requireCleanWorktree(environment, worktree)
 }
 
 // proveCommittedSwiftBinary asks the built binary what it is and refuses it unless it reports a clean
@@ -285,8 +299,9 @@ func requireWorktreeAt(worktree string, commit string) error {
 // cohere-swift's commit field reads "dev" until the release build stamps it (ProgramVersion.swift), so it
 // cannot be checked here yet. What can be checked is the bit its manifest computed from the tree it was
 // built in, which is exactly the property this build exists to have.
-func proveCommittedSwiftBinary(binaryPath string, commit string, contract int) error {
+func proveCommittedSwiftBinary(environment []string, binaryPath string, commit string, contract int) error {
 	command := exec.Command(binaryPath, "--contract", fmt.Sprint(contract), "--version")
+	command.Env = environment
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, outputError := command.Output()

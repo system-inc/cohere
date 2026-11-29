@@ -16,8 +16,10 @@ import (
 // the checkout at moduleDirectory: the state a binary built from that working tree is built and stamped with, and
 // reports as `sourceTreeModified`. The one call site of that meaning, so the resolver that builds cohere-swift and the
 // run cache that keys a replay on it ask the same question (#s5z3n30).
-func SwiftPackageTreeModified(moduleDirectory string) bool {
-	return workingTreeModified(moduleDirectory, swiftPackageInputs...)
+//
+// environment is what its git is given (Run.Environment), nil for the process's own.
+func SwiftPackageTreeModified(environment []string, moduleDirectory string) bool {
+	return workingTreeModified(environment, moduleDirectory, swiftPackageInputs...)
 }
 
 // workingTreeModified reports whether repository has uncommitted changes, tracked or untracked, ignored
@@ -37,8 +39,9 @@ func SwiftPackageTreeModified(moduleDirectory string) bool {
 // Measured on 2026-11-12, median of five on a warm index: the whole repository took 116 ms on cohere's
 // checkout and 72 ms on ahra's, and cohere-swift's inputs 14 ms on cohere's.
 //
-// No optional locks, so a run never takes the index lock from a member staging a commit beside it.
-func workingTreeModified(repository string, pathspecs ...string) bool {
+// No optional locks, so a run never takes the index lock from a member staging a commit beside it. environment is what
+// git is given, nil for the process's own.
+func workingTreeModified(environment []string, repository string, pathspecs ...string) bool {
 	arguments := []string{
 		"--no-optional-locks",
 		"status",
@@ -49,7 +52,7 @@ func workingTreeModified(repository string, pathspecs ...string) bool {
 	if len(pathspecs) > 0 {
 		arguments = append(append(arguments, "--"), pathspecs...)
 	}
-	status, gitOutputError := gitOutput(repository, arguments...)
+	status, gitOutputError := gitOutput(environment, repository, arguments...)
 	return gitOutputError != nil || strings.TrimSpace(status) != ""
 }
 
@@ -68,10 +71,10 @@ func developmentTreeState(moduleDirectory string, compilerCommit string) (string
 	}
 
 	treeModified := make(chan bool, 1)
-	go func() { treeModified <- workingTreeModified(moduleDirectory) }()
+	go func() { treeModified <- workingTreeModified(nil, moduleDirectory) }()
 	compilerChanged := make(chan bool, 1)
-	go func() { compilerChanged <- workingTreeModified(filepath.Join(moduleDirectory, "TypeScript")) }()
-	pinned, gitOutputError := gitOutput(moduleDirectory, "rev-parse", "HEAD:TypeScript")
+	go func() { compilerChanged <- workingTreeModified(nil, filepath.Join(moduleDirectory, "TypeScript")) }()
+	pinned, gitOutputError := gitOutput(nil, moduleDirectory, "rev-parse", "HEAD:TypeScript")
 	compilerMoved := gitOutputError != nil || strings.TrimSpace(pinned) != compilerCommit
 
 	treeIsModified, compilerIsModified := <-treeModified, <-compilerChanged

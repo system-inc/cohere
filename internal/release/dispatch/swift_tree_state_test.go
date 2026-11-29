@@ -142,7 +142,7 @@ func TestTheSwiftBuildIsHandedOnlyTheStatedTreeState(test *testing.T) {
 	stated := func(environment []string) string {
 		test.Helper()
 		if buildError := buildSwiftProductWithSwiftPm(
-			Report,
+			Run{Progress: Report},
 			test.TempDir(),
 			test.TempDir(),
 			filepath.Join(test.TempDir(), "bin", "cohere-swift"),
@@ -202,7 +202,13 @@ func TestTheSwiftManifestPrefersTheStatedTreeState(test *testing.T) {
 	says := func(environment []string) string {
 		test.Helper()
 		binaryPath := filepath.Join(test.TempDir(), "cohere-swift")
-		buildError := buildSwiftProductWithSwiftPm(Report, packageDirectory, scratch, binaryPath, environment)
+		buildError := buildSwiftProductWithSwiftPm(
+			Run{Progress: Report},
+			packageDirectory,
+			scratch,
+			binaryPath,
+			environment,
+		)
 		if buildError != nil {
 			test.Fatal(buildError)
 		}
@@ -242,16 +248,16 @@ func TestTheTreeStateReadsInAWorktreeWhoseSubmoduleIsASymlink(test *testing.T) {
 		test.Fatal(symlinkError)
 	}
 
-	if workingTreeModified(fixture.superproject) {
+	if workingTreeModified(nil, fixture.superproject) {
 		test.Fatal("a clean worktree whose submodule is a symlink reads as modified")
 	}
 	writeFile(test, filepath.Join(fixture.superproject, "ignored.log"), "ignored\n")
 	writeFile(test, filepath.Join(fixture.superproject, ".git", "info", "exclude"), "ignored.log\n")
-	if workingTreeModified(fixture.superproject) {
+	if workingTreeModified(nil, fixture.superproject) {
 		test.Fatal("an ignored file made the tree read as modified")
 	}
 	writeFile(test, filepath.Join(fixture.superproject, "notes.txt"), "uncommitted\n")
-	if !workingTreeModified(fixture.superproject) {
+	if !workingTreeModified(nil, fixture.superproject) {
 		test.Fatal("an untracked file left the tree reading clean")
 	}
 }
@@ -260,7 +266,7 @@ func TestTheTreeStateReadsInAWorktreeWhoseSubmoduleIsASymlink(test *testing.T) {
 func (fixture *swiftFixture) resolveDevelopment(test *testing.T) (string, bool) {
 	test.Helper()
 	binaryPath, built, resolveSwiftBinaryError := ResolveSwiftBinary(
-		Report,
+		Run{Progress: Report},
 		fixture.paths,
 		"",
 		2,

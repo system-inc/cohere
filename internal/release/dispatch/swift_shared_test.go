@@ -218,7 +218,13 @@ func TestASwiftFolderNamedByARelativePathIsRefused(test *testing.T) {
 		test.Run(variable, func(test *testing.T) {
 			fixture := newSwiftFixture(test)
 			test.Setenv(variable, "relative/folder")
-			_, _, resolveSwiftBinaryError := ResolveSwiftBinary(Report, fixture.paths, "", 2, testSwiftVersionOutput)
+			_, _, resolveSwiftBinaryError := ResolveSwiftBinary(
+				Run{Progress: Report},
+				fixture.paths,
+				"",
+				2,
+				testSwiftVersionOutput,
+			)
 			if resolveSwiftBinaryError == nil || !strings.Contains(resolveSwiftBinaryError.Error(), variable) {
 				test.Fatalf("a relative %s was not refused by name: %v", variable, resolveSwiftBinaryError)
 			}
@@ -249,7 +255,12 @@ func TestTheSwiftBinaryKeyChangesWithEachInputAlone(test *testing.T) {
 	}
 	committed := func(toolchain string) string {
 		test.Helper()
-		hash, committedSwiftPackageHashError := committedSwiftPackageHash(fixture.paths, fixture.head(test), toolchain)
+		hash, committedSwiftPackageHashError := committedSwiftPackageHash(
+			nil,
+			fixture.paths,
+			fixture.head(test),
+			toolchain,
+		)
 		if committedSwiftPackageHashError != nil {
 			test.Fatal(committedSwiftPackageHashError)
 		}
@@ -308,7 +319,7 @@ func TestTheSwiftBuildIsHandedTheConfigurationItsKeyNames(test *testing.T) {
 	test.Setenv(release.SwiftResolvedVariable, "")
 
 	if buildError := buildSwiftProductWithSwiftPm(
-		Report,
+		Run{Progress: Report},
 		test.TempDir(),
 		test.TempDir(),
 		filepath.Join(test.TempDir(), "bin", "cohere-swift"),
@@ -331,6 +342,7 @@ func (fixture *swiftFixture) swiftBinaryPath(test *testing.T, committed bool) st
 	}
 	if committed {
 		hash, committedSwiftPackageHashError := committedSwiftPackageHash(
+			nil,
 			fixture.paths,
 			fixture.head(test),
 			testToolchain,
@@ -343,7 +355,7 @@ func (fixture *swiftFixture) swiftBinaryPath(test *testing.T, committed bool) st
 	hash, swiftPackageHashError := swiftPackageHash(
 		fixture.paths.SwiftPackageDirectory(),
 		toolchain,
-		SwiftPackageTreeModified(fixture.paths.ModuleDirectory),
+		SwiftPackageTreeModified(nil, fixture.paths.ModuleDirectory),
 	)
 	if swiftPackageHashError != nil {
 		test.Fatal(swiftPackageHashError)
@@ -359,7 +371,7 @@ func (fixture *swiftFixture) resolve(test *testing.T, committed bool) (string, b
 		return fixture.resolveDevelopment(test)
 	}
 	swiftBinary, built, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
-		Report,
+		Run{Progress: Report},
 		fixture.paths,
 		fixture.head(test),
 		testToolchain,

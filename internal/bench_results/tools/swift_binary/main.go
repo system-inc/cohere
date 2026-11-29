@@ -40,7 +40,7 @@ func main() {
 		os.Exit(1)
 	}
 	binaryPath, _, resolveSwiftBinaryError := dispatch.ResolveSwiftBinary(
-		dispatch.Report,
+		dispatch.Run{Progress: dispatch.Report},
 		dispatch.DefaultPaths(os.Args[1]),
 		os.Args[2],
 		contract,
