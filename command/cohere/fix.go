@@ -143,6 +143,7 @@ func applyProposedFixes(
 		// Before anything the walk prints, so the scope's own notes come where they always came.
 		takePlan()
 		reportForeignCheckers(invocation, graph, walked, len(projectFiles))
+		reportTestCheckers(invocation, graph)
 		result = walked
 	}
 	takePlan()

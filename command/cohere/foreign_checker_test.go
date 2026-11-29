@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -85,6 +86,7 @@ func TestEveryFileWalkedOnAForeignCheckerFindsTheSame(test *testing.T) {
 
 	reported := regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
 	moved := regexp.MustCompile(`foreign checkers: (\d+) of (\d+) files walked`)
+	said := regexp.MustCompile(`checkers: (\d+), under COHERE_TEST_CHECKERS`)
 	// checkers is the run's checker count (testCheckerCount).
 	run := func(test *testing.T, root string, foreign bool, checkers string) []string {
 		test.Helper()
@@ -93,6 +95,18 @@ func TestEveryFileWalkedOnAForeignCheckerFindsTheSame(test *testing.T) {
 			environment[0] = "COHERE_TEST_FOREIGN_CHECKERS=1"
 		}
 		output, _ := runInProcess(test, root, environment, "--verbose", "--no-fix", "--no-cache")
+		// The graph is built with the count asked: every root here holds at least four files, so a count up to four is
+		// built as asked, and a larger one is clamped to the files and no lower. A count stuck at the build's default
+		// says one number for 1, 4 and 12 alike, so it fails one of them.
+		match := said.FindStringSubmatch(output)
+		if match == nil {
+			test.Fatalf("the run asked for %s checkers and never said how many it built:\n%s", checkers, output)
+		}
+		built, builtError := strconv.Atoi(match[1])
+		asked, askedError := strconv.Atoi(checkers)
+		if builtError != nil || askedError != nil || built > asked || built < min(asked, 4) {
+			test.Fatalf("the run asked for %s checkers and built %s", checkers, match[1])
+		}
 		if foreign {
 			// The instrument has to have moved the files, or an identical run proves nothing.
 			if match := moved.FindStringSubmatch(output); match == nil || match[1] == "0" || match[1] != match[2] {
