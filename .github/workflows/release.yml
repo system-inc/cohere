@@ -140,7 +140,8 @@ jobs:
                   go-version-file: go.mod
                   cache: true
 
-            # The module's tests run the launcher with Node, and the provenance proof calls the npm that
+            # The launcher is proven with Node in "Prove the launcher runs an intact install and refuses every
+            # tamper", below, against the packages this job stages, and the provenance proof calls the npm that
             # ships with it, so both are the Node and npm the publish job uses rather than the image's. 24,
             # the version the repository is developed on: the regexp tests' oracle compiles RegExp
             # modifiers like `(?i:...)`, which Node 22 rejects as an invalid group, so on 22 they fail on
@@ -338,8 +339,8 @@ jobs:
             - name: Prove SHA256SUMS checks what ships, and refuses a flipped byte
               # The copy beside the packages is the one the GitHub release carries, and the dispatcher's is
               # the one the launcher checks before it runs a binary. The release writes one rendering to
-              # both, and this holds them equal. The launcher's own refusal runs on every clean machine and
-              # on Windows (check-platform-package.sh) and in the module's tests.
+              # both, and this holds them equal. The launcher's own refusal runs in the step after this one,
+              # and on every clean machine and on Windows (check-platform-package.sh).
               run: |
                   cmp dist/SHA256SUMS dist/cohere/SHA256SUMS
                   (cd dist && shasum -a 256 -c SHA256SUMS)
@@ -353,6 +354,251 @@ jobs:
                       exit 1
                   fi
                   echo "a flipped byte correctly failed its checksum"
+
+            - name: Prove the launcher runs an intact install and refuses every tamper
+              # The launcher, run by Node the way npm's shim runs it, against this run's dispatcher and this
+              # runner's own platform package, laid out as node_modules/@system-inc lays them out: the staging
+              # directories are already named for the packages without their scope. Here rather than in the
+              # module's tests, which start no process but their own and need no Node (Kirk's ruling of
+              # 2026-11-25), and on this job because it is the one runner holding the staged packages for its
+              # own platform, darwin-arm64, with cohere-swift beside cohere, and the Node the publish job uses.
+              # Each case installs a fresh copy, with a home of its own for the remembered verdicts, so no case
+              # touches what publishes or passes on what an earlier one wrote. Every refusal must exit
+              # non-zero, name the file and the reason, and run nothing: the binary's --version prints
+              # "platform:", so a launcher that ran it after all would say so.
+              run: |
+                  platform=$(node -p 'process.platform + "-" + process.arch')
+                  package=cohere-$platform
+                  proofs="$(cd "$RUNNER_TEMP" && pwd -P)/launcher-proofs"
+                  mkdir -p "$proofs"
+
+                  passes=0
+                  failures=0
+                  pass() {
+                      echo "PASS $1"
+                      passes=$((passes + 1))
+                  }
+                  fail() {
+                      echo "FAIL $1"
+                      failures=$((failures + 1))
+                  }
+
+                  # install <case> copies the staged dispatcher and platform package into a project of the case's
+                  # own. Every path is through every link, as Node resolves the launcher and the package, so the
+                  # paths a refusal names are the paths held here.
+                  install() {
+                      root="$proofs/$1"
+                      mkdir -p "$root/node_modules/@system-inc" "$root/home"
+                      cp -R dist/cohere "dist/$package" "$root/node_modules/@system-inc/"
+                      home="$root/home"
+                      launcher="$root/node_modules/@system-inc/cohere/bin/cohere"
+                      checksums="$root/node_modules/@system-inc/cohere/SHA256SUMS"
+                      package_directory="$root/node_modules/@system-inc/$package"
+                      binary="$package_directory/bin/cohere"
+                      swift_binary="$package_directory/bin/cohere-swift"
+                  }
+
+                  # launch <log> [<variable=value>...] runs `cohere --version` through the launcher with the case's
+                  # home as the user's, so its remembered verdicts are the case's own, and with no override unless
+                  # one is given. It leaves the exit code in status and the output beside the log's name.
+                  launch() {
+                      log="$root/$1"
+                      shift
+                      status=0
+                      (cd "$root" && env -u XDG_CACHE_HOME -u COHERE_BINARY HOME="$home" "$@" node "$launcher" --version) \
+                          > "$log.out" 2> "$log.err" || status=$?
+                  }
+
+                  # ran <case> <text>: the last launch exited zero having run a binary that printed the text.
+                  ran() {
+                      if [ "$status" -eq 0 ] && grep -Fq -- "$2" "$log.out"; then
+                          return 0
+                      fi
+                      fail "$1: the launcher did not run the binary, exit $status"
+                      cat "$log.out" "$log.err"
+                      return 1
+                  }
+
+                  # refused <case> <file> <reason>: the last launch exited non-zero naming the file and the reason,
+                  # and ran nothing.
+                  refused() {
+                      if [ "$status" -eq 0 ]; then
+                          fail "$1: the launcher exited zero"
+                      elif grep -Fq "platform:" "$log.out"; then
+                          fail "$1: the launcher refused, but only after running the binary"
+                      elif ! grep -Fq -- "$2" "$log.err" || ! grep -Fq -- "$3" "$log.err"; then
+                          fail "$1: the refusal does not name $2 and say \"$3\""
+                      else
+                          return 0
+                      fi
+                      cat "$log.out" "$log.err"
+                      return 1
+                  }
+
+                  # verdict_path is where the launcher remembers a passing check for this case's package: the user
+                  # cache under the case's home, keyed by the package directory's sha256.
+                  verdict_path() {
+                      local cache="$home/.cache"
+                      case "$platform" in
+                          darwin-*) cache="$home/Library/Caches" ;;
+                      esac
+                      echo "$cache/cohere/verified-binaries/$(printf '%s' "$package_directory" | shasum -a 256 | cut -c1-64)"
+                  }
+
+                  # identity prints what a careful edit can keep: the modification time to the nanosecond, and the
+                  # size, read as the launcher reads them.
+                  identity() {
+                      node -e 'const information = require("node:fs").statSync(process.argv[1], { bigint: true }); console.log(information.mtimeNs + " " + information.size)' "$1"
+                  }
+
+                  # replace <file> <old> <new> rewrites every occurrence, the same with BSD and GNU sed.
+                  replace() {
+                      sed "s/$2/$3/g" "$1" > "$1.replaced"
+                      mv "$1.replaced" "$1"
+                  }
+
+                  name="an intact install runs and remembers its verdict"
+                  install intact
+                  launch run
+                  if ran "$name" "platform:"; then
+                      if [ -f "$(verdict_path)" ]; then
+                          pass "$name"
+                      else
+                          fail "$name: a passing check left no verdict at $(verdict_path), so every run would hash again"
+                      fi
+                  fi
+
+                  name="a flipped byte in cohere is refused"
+                  install flipped
+                  node .github/scripts/flip-byte.js "$binary"
+                  launch run
+                  if refused "$name" "$binary" "does not match the checksum"; then
+                      pass "$name"
+                  fi
+
+                  # The remembered verdict is the shortcut a tamper would hide behind: the binary passed once, then
+                  # changed. The change keeps the size and puts the modification time back, so only the change time
+                  # and the bytes differ, which is everything a careful edit can leave behind.
+                  name="a tamper after a remembered verdict is refused"
+                  install remembered
+                  launch first
+                  if ran "$name, its first run" "platform:"; then
+                      before=$(identity "$binary")
+                      touch -r "$binary" "$root/stamp"
+                      node .github/scripts/flip-byte.js "$binary"
+                      touch -r "$root/stamp" "$binary"
+                      if [ "$(identity "$binary")" != "$before" ]; then
+                          fail "$name: the tamper moved the modification time or the size, so this would not test the change time"
+                      else
+                          launch second
+                          if refused "$name" "$binary" "does not match the checksum"; then
+                              pass "$name"
+                          fi
+                      fi
+                  fi
+
+                  # Two halves, so neither passes by accident. A new release names a new hash for a file whose bytes
+                  # have not moved, and the old verdict must not vouch for it. And a verdict that does match is
+                  # honored without hashing: shown by pointing both the sums and the verdict at a hash the file does
+                  # not have, which only a skipped hash would let run. That second half is what keeps the check off
+                  # every run's clock.
+                  name="a remembered verdict holds only for the checksum it was reached on"
+                  install checksum
+                  launch first
+                  if ran "$name, its first run" "platform:"; then
+                      actual=$(shasum -a 256 "$binary" | cut -c1-64)
+                      other=$(printf '%s' "another release's binary" | shasum -a 256 | cut -c1-64)
+                      if ! grep -Fq "$actual" "$checksums"; then
+                          fail "$name: the staged sums do not hold the binary's hash $actual"
+                      elif ! grep -Fq "$actual" "$(verdict_path)"; then
+                          fail "$name: the remembered verdict does not name the hash it was reached on"
+                      else
+                          replace "$checksums" "$actual" "$other"
+                          launch moved
+                          if refused "$name, under a new release's hash" "$binary" "does not match the checksum"; then
+                              replace "$(verdict_path)" "$actual" "$other"
+                              launch matched
+                              if ran "$name, a matching verdict" "platform:"; then
+                                  pass "$name"
+                              fi
+                          fi
+                      fi
+                  fi
+
+                  name="a dispatcher without its SHA256SUMS is refused"
+                  install unlisted
+                  rm "$checksums"
+                  launch run
+                  if refused "$name" "$checksums" "is missing"; then
+                      pass "$name"
+                  fi
+
+                  # Every platform the dispatcher depends on but this one, read from its own manifest, so the sums
+                  # are a release's in all but this platform.
+                  name="SHA256SUMS that list no binary for this platform are refused"
+                  install elsewhere
+                  node -e '
+                      const manifest = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+                      for (const dependency of Object.keys(manifest.optionalDependencies)) {
+                          const directory = dependency.slice("@system-inc/".length);
+                          if (directory !== process.argv[2]) {
+                              console.log("0".repeat(64) + "  " + directory + "/bin/cohere");
+                          }
+                      }
+                  ' dist/cohere/package.json "$package" > "$checksums"
+                  if [ ! -s "$checksums" ] || grep -Fq "$package/" "$checksums"; then
+                      fail "$name: the planted sums list $package or nothing at all, so this would test no platform they leave out"
+                  else
+                      launch run
+                      if refused "$name" "$checksums" "lists no binary for"; then
+                          pass "$name"
+                      fi
+                  fi
+
+                  # cohere-swift, which cohere runs on a Mac without the launcher in between, so it is checked here
+                  # or nowhere.
+                  name="a missing cohere-swift is refused"
+                  install missing
+                  if [ ! -f "$swift_binary" ]; then
+                      fail "$name: $package ships no cohere-swift to remove"
+                  else
+                      rm "$swift_binary"
+                      launch run
+                      if refused "$name" "$swift_binary" "is missing"; then
+                          pass "$name"
+                      fi
+                  fi
+
+                  name="a flipped byte in cohere-swift is refused"
+                  install swift
+                  if [ ! -f "$swift_binary" ]; then
+                      fail "$name: $package ships no cohere-swift to tamper with"
+                  else
+                      node .github/scripts/flip-byte.js "$swift_binary"
+                      launch run
+                      if refused "$name" "$swift_binary" "does not match the checksum"; then
+                          pass "$name"
+                      fi
+                  fi
+
+                  # Someone who names a binary has said what to run, usually their own build, which no release sum
+                  # describes. The installed binary is tampered with too, so a launcher that checked it anyway
+                  # refuses.
+                  name="the COHERE_BINARY override runs unchecked"
+                  install override
+                  node .github/scripts/flip-byte.js "$binary"
+                  printf '#!/bin/sh\necho "override ran: $*"\n' > "$root/cohere-local"
+                  chmod 755 "$root/cohere-local"
+                  launch run COHERE_BINARY="$root/cohere-local"
+                  if ran "$name" "override ran: --version"; then
+                      pass "$name"
+                  fi
+
+                  # A case that printed neither line would otherwise pass by saying nothing.
+                  echo "$passes passed, $failures failed, of 9 cases"
+                  if [ "$failures" -gt 0 ] || [ "$passes" -ne 9 ]; then
+                      exit 1
+                  fi
 
             - uses: actions/upload-artifact@v4
               with:
