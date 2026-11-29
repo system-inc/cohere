@@ -28,12 +28,72 @@ import (
 // beside the pull request whose count on GitHub it should equal (sayHistoryCount); every step the replay store
 // skipped; the cohere cache the self-check ran on (linkCohereCache); and the volume's free space and the integrate
 // path's size before and after. A line that reads the disk says its own seconds beside it, since `du` of a big cache
-// is what may cost.
+// is what may cost. The first line and the last are the job's clock (sayClockStart, sayClockEnd), so the wall the
+// job's row says splits into what ran before cohere-dev's own timer started, its steps, and what ran after its verdict.
 
 // say prints one account line, integrateJobMarker and what follows, to the job's log as it happens.
 func (job *integrateJobRun) say(format string, arguments ...any) {
 	fmt.Fprintf(streams.Errors, integrateJobMarker+format+"\n", arguments...)
 	streams.Show(streams.Errors)
+}
+
+// processStart is one process the integrate job runs under, as processAncestry reads it: its pid, its name and when it
+// began.
+type processStart struct {
+	pid     int
+	name    string
+	started time.Time
+}
+
+// processAncestryDepth is how many processes processAncestry reads at most, the job's own first: cohere-dev, the go
+// that ran it, and the runner's own above them. On #145 (J-qy8mqym) the job's row said a wall of 193 seconds against a
+// step total of 146.5, and its record's time against the row's put about 19 of the rest before cohere-dev's timer
+// started and about 27 after its verdict, none of it said on the log.
+const processAncestryDepth = 6
+
+// clockLayout is how the clock lines say a moment: UTC, to the millisecond, as the job's row and Loom's own lines are
+// compared with it.
+const clockLayout = "2006-01-02T15:04:05.000Z07:00"
+
+// sayClockStart says the moment the job's own timer started, from which `step total` counts, and how long before it
+// each process the job runs under began, so the time before the first step reads by process: the runner's own work
+// before it started go, go building cohere-dev, and cohere-dev before its timer. It reads the kernel's process table
+// and nothing on disk, so it costs no seconds of its own worth saying.
+func (job *integrateJobRun) sayClockStart() {
+	ancestry, ancestryError := processAncestry()
+	job.say("%s", clockStartLine(job.started, ancestry, ancestryError))
+}
+
+// clockStartLine is sayClockStart's line: the moment started, then each of ancestry, itself first, as how long before
+// started it began, and unread, when the walk stopped at a process it couldn't read, after them.
+func clockStartLine(started time.Time, ancestry []processStart, unread error) string {
+	line := "clock start " + started.UTC().Format(clockLayout)
+	for _, process := range ancestry {
+		line += fmt.Sprintf(", %s after %s began (pid %d)", integrateJobSeconds(started.Sub(process.started)),
+			process.name, process.pid)
+	}
+	if unread != nil {
+		line += fmt.Sprintf(", the processes above unread: %v", unread)
+	}
+	return line
+}
+
+// sayClockEnd says the moment of the job's last line, how long after its verdict line it came, and how long after the
+// clock start, so what the job did after its verdict reads in seconds, and the job's row's end read beside it is what
+// ran after cohere-dev ended. A job that refused said no verdict line, and the line says so.
+func (job *integrateJobRun) sayClockEnd() {
+	job.say("%s", clockEndLine(job.started, job.verdictSaid, time.Now()))
+}
+
+// clockEndLine is sayClockEnd's line, ended the moment it is said, verdictSaid when the verdict line was, zero when
+// none was, and started the clock start.
+func clockEndLine(started time.Time, verdictSaid time.Time, ended time.Time) string {
+	after := "no verdict line"
+	if !verdictSaid.IsZero() {
+		after = integrateJobSeconds(ended.Sub(verdictSaid)) + " after the verdict line"
+	}
+	return fmt.Sprintf("clock end %s, %s and %s after the clock start", ended.UTC().Format(clockLayout), after,
+		integrateJobSeconds(ended.Sub(started)))
 }
 
 // integratePaths are what the integrate job's account measures the size of: its scratch, every tree, mirror and corpus

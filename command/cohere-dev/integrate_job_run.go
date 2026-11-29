@@ -216,6 +216,9 @@ type integrateJobRun struct {
 	// when there was nothing to measure.
 	testOutput []byte
 	measuredAs string
+	// verdictSaid is when the verdict line was said, `integrated <tree>` or a fill's `filled <tree>`, zero when the job
+	// refused, for the clock's last line (sayClockEnd).
+	verdictSaid time.Time
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -322,11 +325,13 @@ func integrateJob(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "cohere-dev: making the integrate job's scratch: %v\n", makeError)
 		return 1
 	}
+	job.sayClockStart()
 	job.sayDisk("before")
 	code := job.integrate()
 	job.say("step total %s", integrateJobSeconds(time.Since(job.started)))
 	job.sayReport(code)
 	job.sayDisk("after")
+	job.sayClockEnd()
 	if code != 0 {
 		fmt.Fprintf(
 			streams.Errors,
@@ -478,6 +483,7 @@ func (job *integrateJobRun) integrate() int {
 	if job.options.Fill {
 		streams.Show(streams.Errors)
 		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
+		job.verdictSaid = time.Now()
 		return 0
 	}
 	// The record travels on the landing's lines, made only now, once every check has passed, so a job that refuses
@@ -490,6 +496,7 @@ func (job *integrateJobRun) integrate() int {
 	// What was said first is delivered first, so the landing's lines are the last of everything printed.
 	streams.Show(streams.Errors)
 	fmt.Fprint(streams.Output, lines)
+	job.verdictSaid = time.Now()
 	return 0
 }
 
