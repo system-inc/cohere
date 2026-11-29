@@ -207,9 +207,10 @@ func (session *CacheSession) writePacks() {
 	packs.written = true
 	for _, pack := range packs.byStore {
 		// The project's pack is marked run whether it changed or not, so a store whose packs this executable wrote
-		// before markers were kept is marked by its next run, and a marker another executable's sweep never removes
-		// says the build has run here (cache.Store.MarkRan, #s8e6z0n). A failed mark is a problem of the store, never
-		// a finding: the next run under another executable's sweep reads cold once more.
+		// before markers were kept is marked by its next run, and a marker, which another executable's sweep removes
+		// only with this executable's packs (#mqv5fbd), says the build has run here (cache.Store.MarkRan, #s8e6z0n). A
+		// failed mark is a problem of the store, never a finding: the next run under another executable's sweep reads
+		// cold once more.
 		if !pack.system {
 			if markError := pack.store.MarkRan(pack.place); markError != nil {
 				session.problem(fmt.Sprintf("marking the build's run: %v", markError))
