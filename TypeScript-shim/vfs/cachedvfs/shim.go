@@ -2,11 +2,8 @@
 
 package cachedvfs
 
-import "github.com/microsoft/TypeScript/tsc/internal/vfs"
 import "github.com/microsoft/TypeScript/tsc/internal/vfs/cachedvfs"
-import _ "unsafe"
 
 type FS = cachedvfs.FS
 
-//go:linkname From github.com/microsoft/TypeScript/tsc/internal/vfs/cachedvfs.From
-func From(fs vfs.FS) *cachedvfs.FS
+var From = cachedvfs.From

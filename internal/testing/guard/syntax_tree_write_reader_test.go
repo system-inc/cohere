@@ -306,6 +306,13 @@ func (reader *syntaxTreeWriteReader) call(call *ast.CallExpr) {
 		if signature.Recv() != nil {
 			reader.pointerMethodCall(call)
 		}
+	case *types.Var:
+		// A package-level variable bound to a function, as the shim re-exports upstream's, writes what the function
+		// it holds writes.
+		signature, isFunction := calledFunction(typed)
+		if isFunction && syntaxTreePackages[typed.Pkg().Path()] && syntaxTreeWriters[typed.Name()] {
+			reader.writerCall(call, typed, signature)
+		}
 	}
 }
 
@@ -352,7 +359,7 @@ func (reader *syntaxTreeWriteReader) sliceWrite(slice ast.Expr, verb string, ele
 // writerCall reports a call to one of the ast package's writers, unless what it writes is the function's own: a
 // method's receiver, or a function's first pointer argument. A writer handed no pointer writes the package's own
 // state, which every checker reads.
-func (reader *syntaxTreeWriteReader) writerCall(call *ast.CallExpr, function *types.Func, signature *types.Signature) {
+func (reader *syntaxTreeWriteReader) writerCall(call *ast.CallExpr, function types.Object, signature *types.Signature) {
 	name := function.Name()
 	var written ast.Expr
 	var writtenType types.Type

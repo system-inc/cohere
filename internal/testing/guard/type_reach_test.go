@@ -219,11 +219,7 @@ func isImportedDeclarationField(selection *types.Selection) bool {
 // like ast.GetDeclarationOfKind, that read a symbol's declarations where this scan does not follow.
 // Matched by shape rather than by a list of names, so a helper nobody listed still counts.
 func isImportedDeclarationAccessor(object types.Object) bool {
-	function, ok := object.(*types.Func)
-	if !ok {
-		return false
-	}
-	signature, ok := function.Type().(*types.Signature)
+	signature, ok := calledFunction(object)
 	if !ok {
 		return false
 	}
