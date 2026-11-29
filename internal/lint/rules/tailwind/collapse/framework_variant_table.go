@@ -26,8 +26,7 @@
 //
 // Re-measured on this run against:
 //	internal/lint/rules/tailwind/tools/generate_descriptor_base/testdata/independent_theme.css
-//	~/Projects/connected/www-connected-app/app/_theme/styles/theme.css
-//	~/Projects/phi/www-phi-health/app/_theme/styles/theme.css
+//	internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css
 //
 // Keyed on registration roots rather than on composed prefixes. The other variant table in this
 // package, VariantOrder in property_order_table.go, is keyed on shapes like `group-hover:`, which
