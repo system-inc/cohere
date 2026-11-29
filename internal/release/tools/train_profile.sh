@@ -45,7 +45,7 @@ fail() {
 # it, since it changes every profile made after it.
 adamicCommit=217863c10426a4a9e03f74cefb9d789721d45d3f
 loomCommit=9510c6baddda7b04f1ac4fa5f927d627f9a01cb3
-# deeafbf4, the tree every landing's performance record times (command/cohere-dev/land_performance.go), refused as the
+# deeafbf4, the tree every landing's performance record times (command/cohere-dev/performance.go), refused as the
 # commit trained, since cohere at that commit would be the root the record times.
 deeafbf4Commit=deeafbf43e5dfb39c7bacdcdc3f165b571b97276
 

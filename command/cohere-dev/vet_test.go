@@ -38,38 +38,26 @@ func writeFiles(test *testing.T, directory string, files map[string]string) {
 	}
 }
 
-// The landing gate runs every check plain go vet runs: an unkeyed literal of another package's struct
-// refuses the landing, and the same landing lands once its fields are keyed. This runs the real go through
-// the land fixture.
+// The gate runs every check plain go vet runs: an unkeyed literal of another package's struct refuses the landing,
+// named as go vet names it, and the same tree passes once its fields are keyed. This runs the real go.
+// Not parallel: the vet writes the package-wide streams, and the test swaps os.Stdout and os.Stderr to read them.
 func TestTheGateRefusesWhatPlainGoVetReports(test *testing.T) {
-	test.Parallel()
-	fixture := newLandFixture(test)
+	fixture := newRepositoryFixture(test)
 	// The real go: the stand-in's directory comes off the front of PATH.
-	fixture.environment = append(fixture.environment, "PATH="+os.Getenv("PATH"))
+	environment := gateEnvironment(append(fixture.environment, "PATH="+os.Getenv("PATH"), "GOWORK=off"))
 	worktreeA := fixture.worktree("a")
 	writeFiles(test, worktreeA, unkeyedLiteral)
-	fixture.git(worktreeA, "add", "go.mod", "other", "user")
-	fixture.git(worktreeA, "commit", "-q", "-m", "user: an unkeyed literal of another package's struct (#"+
-		fixtureTask+")")
-	land := func() (string, error) {
-		landing := exec.Command(fixture.wrapper, "land", "--message", "a struct literal")
-		landing.Dir, landing.Env = worktreeA, fixture.environment
-		output, outputError := landing.CombinedOutput()
-		return string(output), outputError
+	code := 0
+	said := capturedTerminal(test, func() { code = goVet(worktreeA, []string{"./..."}, environment) })
+	if code == 0 {
+		test.Fatalf("an unkeyed literal of another package's struct passed the gate's go vet:\n%s", said)
 	}
-	if output, landError := land(); landError == nil ||
-		!strings.Contains(output, "struct literal uses unkeyed fields") {
-		test.Fatalf(
-			"an unkeyed literal of another package's struct did not refuse the landing (%v):\n%s",
-			landError,
-			output,
-		)
+	if !strings.Contains(said, "struct literal uses unkeyed fields") {
+		test.Errorf("the gate's go vet refused the unkeyed literal without naming it:\n%s", said)
 	}
 	writeFiles(test, worktreeA, map[string]string{"user/user.go": keyed})
-	fixture.git(worktreeA, "add", "user/user.go")
-	fixture.git(worktreeA, "commit", "-q", "-m", "user: its fields keyed (#"+fixtureTask+")")
-	if output, landError := land(); landError != nil || !strings.Contains(output, "landed") {
-		test.Errorf("the landing did not land once the fields were keyed (%v):\n%s", landError, output)
+	if code := goVet(worktreeA, []string{"./..."}, environment); code != 0 {
+		test.Errorf("the gate's go vet exited %d once the fields were keyed", code)
 	}
 }
 

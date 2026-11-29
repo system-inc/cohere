@@ -282,7 +282,7 @@ func tokenNumbers(held []*heldSlot) string {
 }
 
 // waitInLine takes one of a directory's slots in arrival order, waiting its turn, and returns it held. The
-// slots are the pool's tokens, or land's one lock (land.go). noun names a slot in what a waiting run prints,
+// slots are the pool's tokens. noun names a slot in what a waiting run prints,
 // and explain opens what it prints when it first finds every slot held, before the holders' lines.
 func waitInLine(directory string, slots int, what string, noun string, explain func()) (*heldSlot, error) {
 	// In line, in arrival order, where a lock holds; see queueTicket.
@@ -369,7 +369,7 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 // beneath it runs in this share rather than taking another.
 //
 // -trimpath because without it Go keys every compile on the source's directory, so each member's worktree,
-// and each land gate's, compiled cohere from nothing: a fresh worktree's first fast tier took 211s and 1,630s
+// and each gate's, compiled cohere from nothing: a fresh worktree's first fast tier took 211s and 1,630s
 // of CPU at a commit the gate had just tested, and 52 to 63s with -trimpath, every package from the shared
 // cache (2026-11-05). The machine's go env sets it, but setting `GOFLAGS` here overrides that file, so this
 // run dropped it until it was written in (#system_cohere_tools).
@@ -441,22 +441,6 @@ func status() int {
 	waiting := waiters(directory)
 	fmt.Fprintf(streams.Output, "line: %d waiting\n", len(waiting))
 	for place, waiter := range waiting {
-		fmt.Fprintf(streams.Output, "  %s: %s\n", ordinal(place+1), waiter)
-	}
-	// Land's one lock and its own line (land.go), so a stalled landing shows here beside the tokens.
-	land, landDirectoryError := landDirectory()
-	if landDirectoryError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", landDirectoryError)
-		return 1
-	}
-	holder := "free"
-	if held := heldBy(land, 1); held != "" {
-		holder = held
-	}
-	fmt.Fprintf(streams.Output, "land lock: %s\n", holder)
-	landing := waiters(land)
-	fmt.Fprintf(streams.Output, "land line: %d waiting\n", len(landing))
-	for place, waiter := range landing {
 		fmt.Fprintf(streams.Output, "  %s: %s\n", ordinal(place+1), waiter)
 	}
 	return 0

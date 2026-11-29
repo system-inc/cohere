@@ -85,8 +85,7 @@ var landingGateOnly = []landingGateEntry{
 }
 
 // fastTest runs the fast tier of the module at root, the working directory's when it is empty, in the environment
-// given, under the bound when there is one, and returns go test's exit code. A train's pre-check runs it in the
-// worktree being landed (land_train.go).
+// given, under the bound when there is one, and returns go test's exit code.
 func fastTest(root string, base []string, arguments []string, limit *bound) int {
 	fmt.Fprintf(streams.Errors, "cohere-dev: fast tier, at load %s\n", machineLoad())
 	// Listing the module's packages takes a moment, and a person watches for the run to begin.

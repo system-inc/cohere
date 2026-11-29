@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -12,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
@@ -208,23 +210,18 @@ func TestTheTestsLinuxNeverCompilesAreFoundFromTheSyntax(test *testing.T) {
 	}
 }
 
-// Through a real landing with the road stood in for by a command, as the land-gate kind's Linux box answers: what the
-// box skipped and what Linux never compiles are named on the land line as run nowhere, never run on Kirk's Mac; a
-// box's opt-in skips are named as opt-in; a race on the box refuses the landing with its reports; and a box with no
-// verdict, unreachable, answering about another tree or silent on its -race run, refuses the landing and never sends a
-// test to Kirk's Mac. With the gate off, Kirk's Mac runs the module and its -race run, which finds a real race.
-func TestALandingReadsItsBoxsVerdictAndNeverRunsItsTestsOnKirksMac(test *testing.T) {
-	test.Parallel()
+// A box's run is read whole and said as the job's account says it (readBoxRun, verdictLine): what the box skipped and
+// what Linux never compiles are named as run nowhere; a box's opt-in skips are named as opt-in; a race on the box
+// refuses the landing with its reports; and a box with no verdict, unreachable, answering about another tree, silent on
+// its -race run or short of its shards' listing, refuses the landing.
+// Not parallel: verdictLine writes the package-wide streams, which the test reads.
+func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 	needs.Platform(test, "darwin", "its fixture's darwin-only test is one the box's Linux never compiles only when "+
-		"the lander is darwin")
+		"the reader is darwin")
 	for _, testCase := range []struct {
-		name string
-		box  func(commit string) string
-		// off lands with the gate off, on Kirk's Mac alone, with the real go.
-		off   bool
-		raced bool
-		// racy makes the -race package's test a real race, for a -race run on Kirk's Mac to find.
-		racy    bool
+		name    string
+		box     func(commit string) string
+		raced   bool
 		lands   bool
 		inBody  []string
 		refusal []string
@@ -246,7 +243,7 @@ func TestALandingReadsItsBoxsVerdictAndNeverRunsItsTestsOnKirksMac(test *testing
 					`{"Action":"skip","Package":"example.com/fixture/alpha","Test":"TestPlantedLinuxSkip"}` + "\n"
 			},
 			lands: true,
-			inBody: []string{"go test of the module on the stand-in (linux/amd64, 1 packages, scratch box, shared " +
+			inBody: []string{"on the stand-in (linux/amd64, 1 packages, scratch box, shared " +
 				"uid), 1 never compiled on linux/amd64 and run nowhere: TestPlantedDarwinOnly " +
 				"(example.com/fixture/alpha), 1 skipped on the stand-in and run nowhere: TestPlantedLinuxSkip " +
 				"(example.com/fixture/alpha); opt-in, which no gate runs: TestPlantedCensus " +
@@ -264,7 +261,7 @@ func TestALandingReadsItsBoxsVerdictAndNeverRunsItsTestsOnKirksMac(test *testing
 			},
 			raced: true,
 			lands: true,
-			inBody: []string{"go test of the module on the stand-in (linux/amd64, 2 packages, scratch box, shared " +
+			inBody: []string{"on the stand-in (linux/amd64, 2 packages, scratch box, shared " +
 				"uid), 1 of them again under -race"},
 		},
 		{
@@ -294,7 +291,7 @@ func TestALandingReadsItsBoxsVerdictAndNeverRunsItsTestsOnKirksMac(test *testing
 					`{"Action":"pass","Package":"example.com/fixture/alpha"}` + "\n"
 			},
 			raced:   true,
-			refusal: []string{"never fall back to Kirk's Mac", "the stand-in's run said nothing of its -race run"},
+			refusal: []string{"the stand-in's run said nothing of its -race run"},
 		},
 		{
 			// A package run in shards reads as one, so a red shard refuses naming its failing test, said before the
@@ -314,111 +311,91 @@ func TestALandingReadsItsBoxsVerdictAndNeverRunsItsTestsOnKirksMac(test *testing
 				return boxMarker + commit + " on linux/amd64\n" + plantedShards(
 					`{"Action":"pass","Package":"example.com/fixture/alpha","Elapsed":3}`)
 			},
-			refusal: []string{"no verdict from a gate box, so nothing landed, and its tests never fall back to " +
-				"Kirk's Mac: the stand-in's shards didn't run each listed test exactly once, so its verdict is none: " +
-				"TestPlantedShardFailure (example.com/fixture/alpha) ended 0 times across its shards"},
+			refusal: []string{
+				"the stand-in's shards didn't run each listed test exactly once, so its verdict is none: " +
+					"TestPlantedShardFailure (example.com/fixture/alpha) ended 0 times across its shards",
+			},
 		},
 		{
 			name: "the box is unreachable",
 			box:  func(string) string { return "ssh: connect to host sun2: Connection refused\n" },
-			refusal: []string{"never fall back to Kirk's Mac", "the stand-in's run never said what it tested (ssh: " +
-				"connect to host sun2: Connection refused, exit status 255)"},
+			refusal: []string{"the stand-in's run never said what it tested (ssh: connect to host sun2: Connection " +
+				"refused, exit status 255)"},
 		},
 		{
 			name:    "the box answers about another tree",
 			box:     func(string) string { return boxMarker + strings.Repeat("f", 40) + " on linux/amd64\n" },
-			refusal: []string{"never fall back to Kirk's Mac", "the stand-in tested ffffffff"},
-		},
-		{
-			name:  "the gate off, and Kirk's Mac's -race run finds a race",
-			off:   true,
-			raced: true,
-			racy:  true,
-			refusal: []string{"COHERE_DEV_GATE=off, so the tests run here on Kirk's Mac",
-				"its 1 -race packages run here too", "WARNING: DATA RACE",
-				"the -race run here failed, so nothing landed"},
+			refusal: []string{"the stand-in tested ffffffff"},
 		},
 	} {
+		// Not parallel: verdictLine writes the package-wide streams, which the case reads.
 		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			fixture := newLandFixture(test)
-			asked := filepath.Join(test.TempDir(), "asked")
-			if testCase.racy {
-				// The real go, since the race is the race detector's to find: the stand-in's directory comes off the
-				// front of PATH.
-				fixture.environment = append(fixture.environment, "PATH="+os.Getenv("PATH"))
-			} else {
-				recorder := "#!/bin/sh\necho \"$*\" >> '" + asked + "'\n"
-				if writeError := executable_testing.WriteFile(filepath.Join(filepath.Dir(fixture.log), "go"),
-					[]byte(recorder), 0o755); writeError != nil {
-					test.Fatal(writeError)
-				}
-			}
+			fixture := newRepositoryFixture(test)
 			worktreeA := fixture.worktree("a")
-			// A module whose one package has a test only a darwin lander compiles.
+			// A module whose one package has a test only a darwin reader compiles.
 			writeFixtureFile(test, filepath.Join(worktreeA, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
 			writeFixtureFile(test, filepath.Join(worktreeA, "alpha", "alpha_darwin_test.go"),
 				"package alpha\n\nimport \"testing\"\n\nfunc TestPlantedDarwinOnly(test *testing.T) {}\n")
 			if testCase.raced {
-				// A package at one of raceGated's directories, so the gate asks the box for its -race run.
-				body := "package edit\n\nimport \"testing\"\n\nfunc TestPlantedRace(test *testing.T) {}\n"
-				if testCase.racy {
-					// Two goroutines write one variable with nothing ordering them, which -race reports.
-					body = "package edit\n\nimport (\n\t\"sync\"\n\t\"testing\"\n)\n\n" +
-						"func TestPlantedRace(test *testing.T) {\n\tshared := 0\n\tvar group sync.WaitGroup\n" +
-						"\tfor range 2 {\n\t\tgroup.Go(func() { shared++ })\n\t}\n\tgroup.Wait()\n" +
-						"\ttest.Log(shared)\n}\n"
-				}
-				writeFixtureFile(test, filepath.Join(worktreeA, "internal", "edit", "edit_test.go"), body)
+				// A package at one of raceGated's directories, so the box is asked for its -race run.
+				writeFixtureFile(test, filepath.Join(worktreeA, "internal", "edit", "edit_test.go"),
+					"package edit\n\nimport \"testing\"\n\nfunc TestPlantedRace(test *testing.T) {}\n")
 			}
 			fixture.git(worktreeA, "add", ".")
 			fixture.git(worktreeA, "commit", "-q", "-m", fixtureSubject("a module"))
-			fixture.git(worktreeA, "merge", "-q", "--no-edit", "-m", "Merge main", "main")
-			setting := gateOffSetting
-			if !testCase.off {
-				// The stand-in answers about the commit the gate runs at, the branch merged with main, which it reads
-				// from its first argument as the box's run would.
-				setting = filepath.Join(test.TempDir(), "box")
-				script := "#!/bin/sh\ncommit=\"$1\"\n"
-				script += "cat <<'REPLY' | sed \"s/COMMIT/$commit/\"\n" + testCase.box("COMMIT") + "REPLY\n"
-				if strings.Contains(testCase.name, "unreachable") {
-					script += "exit 255\n"
-				}
-				if writeError := executable_testing.WriteFile(setting, []byte(script), 0o755); writeError != nil {
-					test.Fatal(writeError)
-				}
+			commit := fixture.git(worktreeA, "rev-parse", "HEAD")
+			covered, coveredError := readGatedWorkspace(worktreeA)
+			if coveredError != nil {
+				test.Fatal(coveredError)
 			}
-			before := fixture.git(fixture.repository, "rev-parse", "main")
-			landing := exec.Command(fixture.wrapper, "land", "--message", "a module tested on a box")
-			landing.Dir, landing.Env = worktreeA, append(fixture.environment, gateVariable+"="+setting)
-			output, landError := landing.CombinedOutput()
-			after := fixture.git(fixture.repository, "rev-parse", "main")
-			if !testCase.racy {
-				for _, line := range strings.Split(string(readMaybeMissing(test, asked)), "\n") {
-					if strings.HasPrefix(line, "test") {
-						test.Errorf("Kirk's Mac ran a go test for a landing a box tested: go %s", line)
-					}
-				}
+			var runError error
+			if strings.Contains(testCase.name, "unreachable") {
+				runError = errors.New("exit status 255")
 			}
-			if landed := after != before; landed != testCase.lands {
-				test.Fatalf("landed: %t, want %t (%v):\n%s", landed, testCase.lands, landError, output)
+			output := []byte(strings.ReplaceAll(testCase.box("COMMIT"), "COMMIT", commit))
+			code, where := 1, ""
+			said := capturedErrors(func() {
+				verdict, unavailable := readBoxRun(output, runError, "the stand-in", commit, racePatterns(worktreeA))
+				if unavailable == "" {
+					unavailable = verdict.shardRefusal()
+				}
+				if unavailable != "" {
+					fmt.Fprintln(streams.Errors, unavailable)
+					return
+				}
+				code, where = verdictLine(worktreeA, covered, verdict, "scratch box, shared uid")
+			})
+			if lands := code == 0; lands != testCase.lands {
+				test.Fatalf("passed: %t, want %t:\n%s", lands, testCase.lands, said)
 			}
 			if !testCase.lands {
 				for _, want := range testCase.refusal {
-					if !strings.Contains(string(output), want) {
-						test.Errorf("the refusal does not say %q:\n%s", want, output)
+					if !strings.Contains(said, want) {
+						test.Errorf("the refusal does not say %q:\n%s", want, said)
 					}
 				}
 				return
 			}
-			body := fixture.git(fixture.repository, "log", "-1", "--format=%b", "main")
 			for _, want := range testCase.inBody {
-				if !strings.Contains(body, want) {
-					test.Errorf("the landing's body lacks %q:\n%s", want, body)
+				if !strings.Contains(where, want) {
+					test.Errorf("the account lacks %q:\n%s", want, where)
 				}
 			}
 		})
 	}
+}
+
+// capturedErrors runs say with streams.Errors writing to a buffer of its own, and returns what it wrote there. Never
+// from a parallel test: streams.Errors is the package's.
+func capturedErrors(say func()) string {
+	var written bytes.Buffer
+	kept := streams.Errors
+	streams.Errors = bufio.NewWriter(&written)
+	defer func() { streams.Errors = kept }()
+	say()
+	// Ignored: a buffer's write never fails, so neither does the flush into it.
+	_ = streams.Errors.Flush()
+	return written.String()
 }
 
 // plantedShards is a box's run of example.com/fixture/alpha in two shards, its listing TestPlantedShardPass and

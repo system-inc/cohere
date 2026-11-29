@@ -106,7 +106,7 @@ func recordRunSummary(invocation *cohereInvocation, summary runSummary) {
 // `--host-build-only` checks a Go project's host build alone, where a run without it checks every build its files
 // name (#qqyq61s), so it is its own record as well, and neither replays the other. A run without it is replayed only
 // while every build's inputs are unchanged, since cohere-go's inputs record names what every build's load read
-// (#e4b08k7), and the land gate runs without it (#72n9mq0).
+// (#e4b08k7), and the integrate job's check of cohere on the tree runs without it (#72n9mq0).
 //
 // `--timing` is never admitted, on any language, so such a run neither replays nor is recorded. A timing run is a
 // measurement, and a replay would print the last run's CPU as this run's, a table of costs this run never spent.

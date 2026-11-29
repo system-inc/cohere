@@ -31,34 +31,21 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// The landing gate's tests run on a house Mac reached by Loom's gap, never on Kirk's Mac (#rr818c8). The module's go
-// test is the heaviest thing the org puts on Kirk's Mac, minutes of every core, and that load spoils every quiet
-// measurement taken there. It first moved to Home (#acdf5mc), and when Loom retired her, every landing fell back to
-// Kirk's Mac, so @system_cohere ruled that the gate's box is a setting of house Macs (mac_box_gate.go), and that no
-// verdict from them refuses the landing rather than falling back.
-//
-// Everything that touches main stays on Kirk's Mac: the land lock, the merge, go vet, the rule CPU budget, the docs
-// data, cohere on the tree and the fast-forward. Only `go test` moves, on the exact commit being landed, the -race run
-// of the raceGated packages with it. A gate box is darwin, as Kirk's Mac is, so nothing it skipped runs again here: a
-// test it skipped is named on the land line as run nowhere.
+// A box's verdict on a landing's tests, read from what its run printed: the integrate job runs macBoxScript on
+// Shackler and reads the run here (readBoxRun, verdictLine, integrate_job_run.go), as Kirk's Mac read a gate box's
+// when a landing's tests ran on a house Mac (#rr818c8). The module's `go test` runs on the exact commit being landed,
+// the -race run of the raceGated packages with it, and a test the run skipped is named on the job's account as run
+// nowhere.
 //
 // A box failing a test refuses the landing. A box that refuses, gives no verdict, or says it tested another tree
-// refuses it too, in its own words, and every box held for as long as the land waits refuses it, naming them.
-
-// gateVariable is gateOffSetting to test a landing on Kirk's Mac alone, the escape, landGateKindSetting to test it as a
-// Loom job of the land-gate kind (land_gate_job.go), or names a command run in place of the whole road, the push and
-// the gap, for a test. Unset or "on", the landing's tests run on the house Macs gateBoxesVariable names.
-const gateVariable = "COHERE_DEV_GATE"
-
-// gateOffSetting is the gateVariable setting that tests a landing on Kirk's Mac alone, named on its land line.
-const gateOffSetting = "off"
+// refuses it too, in its own words.
 
 // boxMarker opens the line a gate box's run prints before its tests: the commit it checked out and the platform it
-// tests on, which Kirk's Mac reads to know whose verdict it holds.
+// tests on, which the integrate job reads to know whose verdict it holds.
 const boxMarker = "cohere-dev-gate: tested "
 
-// boxRaceMarker is the line a gate box's run prints before its -race run of the raceGated packages, which Kirk's Mac
-// reads apart from the module's run before it (#bnabymg).
+// boxRaceMarker is the line a gate box's run prints before its -race run of the raceGated packages, which the integrate
+// job reads apart from the module's run before it (#bnabymg).
 const boxRaceMarker = "cohere-dev-gate: race"
 
 // boxStepMarker opens each line a gate box's run prints when a step of it ends, `<step> <seconds>`, so a landing says
@@ -70,15 +57,8 @@ const boxStepMarker = "cohere-dev-gate: step "
 // stage's own wall, counts once.
 const boxStepBeside = "beside"
 
-// slowestPackagesShown is how many of a run's slowest test binaries the land line names, each with its time.
+// slowestPackagesShown is how many of a run's slowest test binaries the job's account names, each with its time.
 const slowestPackagesShown = 8
-
-// boxRaceVariable carries racePatterns' tokens, comma-separated, each `./<directory>` or `./<directory>@<run>`, to a
-// stand-in for the road, as the box's script gets them as its third argument.
-const boxRaceVariable = "COHERE_DEV_GATE_RACE"
-
-// standInBox names the box of a verdict a stand-in for the road gave, which is no box at all.
-const standInBox = "the stand-in"
 
 // boxVerdict is what a gate box's run said: the commit and platform it tested, each package's result, the tests it
 // failed with their output, and the tests it skipped, each by import path and test name.
@@ -94,7 +74,7 @@ type boxVerdict struct {
 	// refused is why the box refused to run the tests at all (sharedBoxRefusedMarker), empty when it ran them.
 	refused string
 	// optIn is every test or subtest, by import path, whose skip said it is opt-in (needs.OptInPhrase): no gate's
-	// test, so the land line names it as opt-in rather than as run nowhere.
+	// test, so the job's account names it as opt-in rather than as run nowhere.
 	optIn map[string][]string
 	// raceReports is each race the run reported, whole, in the order it printed them. test2json gives a report to
 	// whichever test it was framing when the report was printed, often one that passed, so a report is read from the
@@ -112,25 +92,12 @@ type boxVerdict struct {
 	packageSeconds map[string]float64
 	// budget is the core budget the box's run said it kept to (boxBudgetMarker), empty when it kept to none.
 	budget string
-	// box names who ran the tests, as the gate's lines say it: the Mac the gap ran on, the land-gate job Loom placed,
-	// or the stand-in. It is the road's to set, since the box's own output never names it.
+	// box names who ran the tests, as the gate's lines say it: the integrate job's box. It is the reader's to set,
+	// since the box's own output never names it.
 	box string
-	// job is the land-gate job whose box ran the tests, empty when a gate box or a stand-in did.
-	job string
 	// packagesReported is every package the run ended, by import path, in order: each pass, each fail and each
-	// package-level skip, a package with no test files. A split gate holds each half's to exactly the packages it was
-	// given (gate_split.go).
+	// package-level skip, a package with no test files.
 	packagesReported []string
-	// parts is a split gate's two halves' verdicts, each under its box's name, which the merged verdict sums; empty for
-	// a gate one box ran whole. halves says on the land line which box ran which half, empty when parts is.
-	parts  []boxVerdict
-	halves string
-	// split is how a split gate's halves were placed and what each took, as the land line says it (splitBalance),
-	// empty for a gate one box ran whole.
-	split string
-	// wholeBecause is why a gate that would have split ran whole on one box, as the land line says it, empty when it
-	// split or was never to.
-	wholeBecause string
 	// shardedRuns is what the run said of each package it ran in shards (sharded_run.go), by import path, and
 	// shardedPackages those packages in the order their listings were said. shardCounts is each one's shards, for the
 	// timing report, and shardGaps every way their shards failed to run each listed test exactly once.
@@ -288,15 +255,6 @@ func (verdict boxVerdict) failed() bool {
 	return len(verdict.packagesFailed) > 0 || len(verdict.failedTests) > 0
 }
 
-// halfWall is how long the run took by its steps, its -race run's included, zero when it said none: a split gate's
-// half's wall (gate_split.go).
-func (verdict boxVerdict) halfWall() time.Duration {
-	if verdict.race == nil {
-		return verdict.stepsWall
-	}
-	return verdict.stepsWall + verdict.race.stepsWall
-}
-
 // readShardListing reads the line after boxShardListingMarker, a sharded package's listing (sharded_run.go), into
 // verdict. A run lists a package once, so a second listing of it is a gap, and the first is the one its shards are held
 // to.
@@ -388,10 +346,10 @@ func (verdict boxVerdict) shardRefusal() string {
 }
 
 // testsNeverCompiledOn is every top-level test, by import path, in a file of modules that the lander's platform
-// (landerSystem/landerArchitecture, Kirk's Mac's) compiles and the platform operatingSystem/architecture never does,
-// by its name or its build constraint: a box on another platform cannot report a test that does not exist there, so
-// the land line names it as run nowhere. The lander's platform is named rather than read from the build context, so a
-// test of this runs the same on any machine (#acdf5mc).
+// (landerSystem/landerArchitecture, the integrate job's) compiles and the platform operatingSystem/architecture never
+// does, by its name or its build constraint: a box on another platform cannot report a test that does not exist there,
+// so the job's account names it as run nowhere. The lander's platform is named rather than read from the build context,
+// so a test of this runs the same on any machine (#acdf5mc).
 func testsNeverCompiledOn(
 	root string,
 	modules []project.Module,
@@ -489,100 +447,6 @@ func testsNamed(tests map[string][]string) []string {
 	return named
 }
 
-// runBoxGate runs the module's tests on a gate box, on the road setting names, and returns what the box said, or why
-// there is no verdict from it, which refuses the landing. A verdict about another tree than commit is no verdict.
-// setting is what gateVariable says, never gateOffSetting, which runModuleTests keeps on Kirk's Mac. testing is the
-// gate's environment, in which a gate on the house Macs lists its packages here, so a whole gate hands its box import
-// paths as a split one hands each half (gate_split.go), and the box shards boxShardTable's packages either way
-// (sharded_run.go). A run whose shards didn't run each listed test exactly once is no verdict.
-func runBoxGate(
-	worktree string,
-	commit string,
-	task string,
-	patterns []string,
-	races []string,
-	setting string,
-	testing []string,
-) (boxVerdict, string) {
-	var output []byte
-	var runError error
-	box := ""
-	job := ""
-	// wholeBecause is why a gate that would have split runs whole, empty when it splits or was never to.
-	wholeBecause := ""
-	switch setting {
-	case "", "on":
-		boxes, boxesError := gateBoxes(os.Getenv(gateBoxesVariable))
-		if boxesError != nil {
-			return boxVerdict{}, boxesError.Error()
-		}
-		wait, waitError := waitSetting(gateWaitVariable, os.Getenv(gateWaitVariable), gateWaitDefault)
-		if waitError != nil {
-			return boxVerdict{}, waitError.Error()
-		}
-		splitting, splitError := gateSplitSetting(os.Getenv(gateSplitVariable))
-		if splitError != nil {
-			return boxVerdict{}, splitError.Error()
-		}
-		pin, unavailable := feedGateCommit(worktree, commit)
-		if unavailable != "" {
-			return boxVerdict{}, unavailable
-		}
-		listing, listError := listGatePackages(worktree, patterns, races, testing)
-		if listError != nil {
-			return boxVerdict{}, fmt.Sprintf("the gate's packages couldn't be listed, so no box was sent them: %v",
-				listError)
-		}
-		if len(listing.packages) == 0 {
-			return boxVerdict{}, "the gate's patterns list no package, so no box was sent one"
-		}
-		if splitting && len(boxes) >= 2 {
-			split := runSplitGate(worktree, commit, pin, listing, races, boxes)
-			if split.whole == nil {
-				return split.verdict, split.unavailable
-			}
-			boxes, wholeBecause = split.whole, split.because
-		}
-		output, box, unavailable, runError = runOnGateBoxes(worktree, commit, pin, listing.packages, races, boxes,
-			wait)
-		if unavailable != "" {
-			return boxVerdict{}, unavailable
-		}
-		if runError != nil && len(output) == 0 {
-			return boxVerdict{}, "the gap on " + box + " could not run: " + runError.Error()
-		}
-	case landGateKindSetting:
-		var code int
-		var unavailable string
-		output, code, job, unavailable = runLandGateJob(worktree, commit, task, patterns, races)
-		if unavailable != "" {
-			return boxVerdict{}, unavailable
-		}
-		box = "land-gate job " + job
-		if code != 0 {
-			runError = fmt.Errorf("exit status %d", code)
-		}
-	default:
-		command := exec.Command(setting, append([]string{commit}, patterns...)...)
-		command.Dir = worktree
-		command.Env = append(os.Environ(), boxRaceVariable+"="+strings.Join(races, ","))
-		output, runError = command.CombinedOutput()
-		box = standInBox
-	}
-	verdict, unavailable := readBoxRun(output, runError, box, commit, races)
-	if unavailable != "" {
-		return boxVerdict{}, unavailable
-	}
-	if refusal := verdict.shardRefusal(); refusal != "" {
-		return boxVerdict{}, refusal
-	}
-	verdict.job = job
-	if wholeBecause != "" {
-		verdict.wholeBecause = wholeBecause + ", so the whole gate ran on " + box
-	}
-	return verdict, ""
-}
-
 // readBoxRun reads what box's run of commit printed, output, ended as runError says, its module's run and then its
 // -race run, asked for races, and returns its verdict, or why it is no verdict, which refuses the landing.
 func readBoxRun(output []byte, runError error, box string, commit string, races []string) (boxVerdict, string) {
@@ -653,17 +517,8 @@ func lastWords(output []byte, fallback string) string {
 
 // timingReport is where a run's time went, in one line: each step it said, then its slowest test binaries, each by
 // import path and seconds, then each sharded package's shards' walls, so the bar on a test binary is read off every
-// shard. It is empty when the run said none of them. A split gate's is each half's, under its box's name.
+// shard. It is empty when the run said none of them.
 func (verdict boxVerdict) timingReport() string {
-	if len(verdict.parts) > 0 {
-		halves := []string{}
-		for _, part := range verdict.parts {
-			if timing := part.timingReport(); timing != "" {
-				halves = append(halves, part.box+" "+timing)
-			}
-		}
-		return strings.Join(halves, "; ")
-	}
 	parts := []string{}
 	if verdict.budget != "" {
 		parts = append(parts, "within "+verdict.budget)
@@ -695,7 +550,7 @@ func (verdict boxVerdict) timingReport() string {
 	return strings.Join(parts, "; ")
 }
 
-// skippedOnLanding reads a landing body's count of tests skipped on its gate boxes, its land line's ", N skipped on".
+// skippedOnLanding reads a landing body's count of tests skipped on its gate boxes, its account's ", N skipped on".
 var skippedOnLanding = regexp.MustCompile(`, ([0-9]+) skipped on `)
 
 // previousSkipped is how many tests main's last landing skipped on its gate boxes, read from its body, and -1 when its
@@ -750,20 +605,6 @@ func (verdict boxVerdict) failureReport() string {
 	return report.String()
 }
 
-// failedOn names who ran the verdict's failures: its box, or of a split gate each half's box that failed.
-func (verdict boxVerdict) failedOn() string {
-	if len(verdict.parts) == 0 {
-		return verdict.box
-	}
-	failing := []string{}
-	for _, part := range verdict.parts {
-		if part.failed() {
-			failing = append(failing, part.box)
-		}
-	}
-	return strings.Join(failing, " and ")
-}
-
 func describeEnd(runError error) string {
 	if runError == nil {
 		return "with exit 0"
@@ -771,36 +612,10 @@ func describeEnd(runError error) string {
 	return runError.Error()
 }
 
-// runModuleTests runs the module's tests for the gate: on a gate box, or as a land-gate job, whose no verdict refuses
-// the landing and never falls back to Kirk's Mac, or on Kirk's Mac alone when gateVariable says gateOffSetting, the
-// -race run included. It returns the exit code and where they ran, as the land line says it after what was tested:
-// "on Sun2 (...)", "on a scratch box (...)" or "on Kirk's Mac, since ...".
-func runModuleTests(
-	worktree string,
-	commit string,
-	task string,
-	covered project.Workspace,
-	testing []string,
-) (int, string) {
-	patterns := covered.Patterns()
-	races := racePatterns(worktree)
-	setting := os.Getenv(gateVariable)
-	if setting == gateOffSetting {
-		return runModuleTestsHere(worktree, testing, patterns, races)
-	}
-	verdict, unavailable := runBoxGate(worktree, commit, task, patterns, races, setting, testing)
-	if unavailable != "" {
-		fmt.Fprintf(streams.Errors, "cohere-dev: no verdict from a gate box, so nothing landed, and its tests never "+
-			"fall back to Kirk's Mac: %s\n", unavailable)
-		return 1, ""
-	}
-	return verdictLine(worktree, covered, verdict, sharedBoxTrust)
-}
-
 // verdictLine says a box's verdict on a landing's tests, read whole (readBoxRun), and returns the exit code and where
-// they ran, as the land line says it after what was tested, trust saying what the verdict holds against: a refusal, a
-// failing test or a failing -race run refuses the landing, saying why, and a pass is said with its packages, the tests
-// it skipped or never compiled and where its time went. The integrate job says its own verdict through it too
+// they ran, as the job's account says it after what was tested, trust saying what the verdict holds against: a
+// refusal, a failing test or a failing -race run refuses the landing, saying why, and a pass is said with its packages,
+// the tests it skipped or never compiled and where its time went. The integrate job says its verdict through it
 // (integrate_job_run.go).
 func verdictLine(worktree string, covered project.Workspace, verdict boxVerdict, trust string) (int, string) {
 	if verdict.refused != "" {
@@ -818,19 +633,15 @@ func verdictLine(worktree string, covered project.Workspace, verdict boxVerdict,
 			fmt.Fprintf(streams.Errors, "cohere-dev: %s's -race run, %s\n", verdict.box, timing)
 		}
 	}
-	// How a split gate's halves were placed beside what each took, so the balance is read from the record (#q1mvjgg).
-	if verdict.split != "" {
-		fmt.Fprintf(streams.Errors, "cohere-dev: %s's gate, %s\n", verdict.box, verdict.split)
-	}
 	if verdict.failed() {
-		fmt.Fprintf(streams.Errors, "cohere-dev: %s's tests on %s failed, so nothing landed:\n", verdict.failedOn(),
+		fmt.Fprintf(streams.Errors, "cohere-dev: %s's tests on %s failed, so nothing landed:\n", verdict.box,
 			platform)
 		fmt.Fprint(streams.Errors, verdict.failureReport())
 		return 1, ""
 	}
 	if verdict.race != nil && verdict.race.failed() {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s's -race run on %s failed, so nothing landed:\n",
-			verdict.race.failedOn(), platform)
+			verdict.race.box, platform)
 		fmt.Fprint(streams.Errors, verdict.race.failureReport())
 		printRaceReports(verdict.race.raceReports)
 		return 1, ""
@@ -838,22 +649,13 @@ func verdictLine(worktree string, covered project.Workspace, verdict boxVerdict,
 	fmt.Fprintf(streams.Errors, "cohere-dev: %s's tests on %s passed, %d packages\n", verdict.box, platform,
 		verdict.packagesPassed)
 	where := fmt.Sprintf("on %s (%s, %d packages, %s)", verdict.box, platform, verdict.packagesPassed, trust)
-	// A split gate names which box ran which half (gate_split.go).
-	if verdict.halves != "" {
-		where = fmt.Sprintf("on %s (%s, %d packages: %s, %s)", verdict.box, platform, verdict.packagesPassed,
-			verdict.halves, trust)
-	}
-	if verdict.job != "" {
-		where = fmt.Sprintf("on a scratch box (%s, %d packages, %s; land-gate job %s)", platform,
-			verdict.packagesPassed, trust, verdict.job)
-	}
 	if verdict.race != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s's -race run passed, %d packages\n", verdict.box,
 			verdict.race.packagesPassed)
 		where += fmt.Sprintf(", %d of them again under -race", verdict.race.packagesPassed)
 	}
-	// A box on Kirk's Mac's own platform compiles every test it does. One on another, a land-gate job's Linux box,
-	// never compiles some, which nothing runs since no test falls back to Kirk's Mac, so they are named.
+	// A box on this machine's own platform compiles every test it does. One on another never compiles some, which
+	// nothing runs, so they are named.
 	if verdict.operatingSystem != runtime.GOOS || verdict.architecture != runtime.GOARCH {
 		neverCompiled, neverCompiledError := testsNeverCompiledOn(worktree, covered.Modules, runtime.GOOS,
 			runtime.GOARCH, verdict.operatingSystem, verdict.architecture)
@@ -885,13 +687,6 @@ func verdictLine(worktree string, covered project.Workspace, verdict boxVerdict,
 		fmt.Fprintf(streams.Errors, "cohere-dev: opt-in, so run by no gate: %s\n", strings.Join(optIn, ", "))
 		where += "; opt-in, which no gate runs: " + strings.Join(optIn, ", ")
 	}
-	if verdict.wholeBecause != "" {
-		fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", verdict.wholeBecause)
-		where += "; " + verdict.wholeBecause
-	}
-	if verdict.split != "" {
-		where += "; " + verdict.split
-	}
 	// Where the gate's time went joins the landing's body too, so main's history holds it beside the gate's total.
 	if timing := verdict.timingReport(); timing != "" {
 		where += "; its gate " + timing
@@ -902,45 +697,6 @@ func verdictLine(worktree string, covered project.Workspace, verdict boxVerdict,
 		}
 	}
 	return 0, where
-}
-
-// runModuleTestsHere runs the module's tests on Kirk's Mac, the escape gateOffSetting names, then the -race run once
-// the module passes, through the gate's token, and returns the exit code and where they ran. The -race run is
-// sharedBoxGate's: one go test of the plain race tokens, then one of each token's package with its run, every one run
-// and the first failure's code the run's.
-func runModuleTestsHere(worktree string, testing []string, patterns []string, races []string) (int, string) {
-	fmt.Fprintf(streams.Errors, "cohere-dev: %s=%s, so the tests run here on Kirk's Mac\n", gateVariable,
-		gateOffSetting)
-	where := "on Kirk's Mac, since " + gateVariable + "=" + gateOffSetting
-	code := runTestsHere(worktree, testing, append([]string{"test"}, patterns...))
-	if code != 0 || len(races) == 0 {
-		return code, where
-	}
-	fmt.Fprintf(streams.Errors, "cohere-dev: the module passed, so its %d -race packages run here too\n", len(races))
-	plainPackages := []string{}
-	runs := [][]string{}
-	for _, race := range races {
-		if directory, run, hasRun := strings.Cut(race, raceRunSeparator); hasRun {
-			runs = append(runs, []string{"test", "-race", "-run", run, directory})
-			continue
-		}
-		plainPackages = append(plainPackages, race)
-	}
-	// Only when a plain token is there: go test with no package tests the worktree's root, which no token named.
-	if len(plainPackages) > 0 {
-		runs = slices.Insert(runs, 0, append([]string{"test", "-race"}, plainPackages...))
-	}
-	raceCode := 0
-	for _, arguments := range runs {
-		if runCode := runTestsHere(worktree, testing, arguments); runCode != 0 && raceCode == 0 {
-			raceCode = runCode
-		}
-	}
-	if raceCode != 0 {
-		fmt.Fprintf(streams.Errors, "cohere-dev: the -race run here failed, so nothing landed\n")
-		return raceCode, ""
-	}
-	return 0, where + fmt.Sprintf(", then %d packages again under -race", len(races))
 }
 
 // printRaceReports prints the first raceReportsShown of a run's race reports whole, and counts the rest, so a refused
@@ -959,19 +715,4 @@ func printRaceReports(reports []string) {
 	if len(reports) > raceReportsShown {
 		fmt.Fprintf(streams.Errors, "cohere-dev: and %d more races, not shown\n", len(reports)-raceReportsShown)
 	}
-}
-
-// runTestsHere runs a go test on Kirk's Mac, in the gate's environment, writing to the terminal, and returns its exit
-// code.
-func runTestsHere(worktree string, testing []string, arguments []string) int {
-	test := exec.Command("go", arguments...)
-	test.Dir, test.Env = worktree, testing
-	test.Stdout, test.Stderr = os.Stdout, os.Stderr
-	// The command writes to the terminal itself, so what this run said first is delivered first.
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
-	if runError := test.Run(); runError != nil {
-		return exitCodeOf(runError)
-	}
-	return 0
 }

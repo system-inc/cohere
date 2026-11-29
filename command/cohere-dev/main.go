@@ -6,8 +6,6 @@
 //	go run ./command/cohere-dev build|vet [packages]  go build or go vet
 //	go run ./command/cohere-dev exec -- <command>     any other heavy command: a bench, a cohere run, clang
 //	go run ./command/cohere-dev test --bounded <pkg>  under a process limit and a deadline, for a mutant (bound.go)
-//	go run ./command/cohere-dev land                  one merge commit onto main, gated, one landing at a time
-//	go run ./command/cohere-dev land --train <heads>  two to four accepted units landed under one gate
 //	go run ./command/cohere-dev integrate-job --merge <sha>  Loom's job on Shackler: a merge measured and gated
 //	go run ./command/cohere-dev integrate-job --fill  Loom's cold fill: main's tip gated as laid, measuring nothing
 //	go run ./command/cohere-dev status                the pool: its tokens, their holders, the line, the cache
@@ -77,7 +75,7 @@ func runCommandLine() int {
 	case "integrate-job":
 		// At the priority it was started with, never niced: its measurement is Shackler's numbers of record.
 		return integrateJob(os.Args[2:])
-	case "test", "build", "vet", "exec", "land":
+	case "test", "build", "vet", "exec":
 		return run(os.Args[1], os.Args[2:])
 	}
 	return usage()
@@ -90,8 +88,6 @@ func usage() int {
 		"       cohere-dev build|vet [--full-priority] [bounded] [go flags] [packages]\n"+
 		"       cohere-dev exec [--full-priority] [bounded] -- <command> [arguments]\n"+
 		"         bounded: --bounded, --bounded-margin <processes> (512), --bounded-deadline <duration> (15m)\n"+
-		"       cohere-dev land [--task <id>] [--message <what landed>]\n"+
-		"       cohere-dev land --train <head> <head> [<head> [<head>]] --task <id> [--message <what landed>]\n"+
 		"       cohere-dev measure [<commit>]   the landing's measurement on Shackler alone, landing nothing\n"+
 		"       cohere-dev integrate-job --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       cohere-dev integrate-job --fill --task <id>   main's tip judged as laid, filling the cache, measuring "+
@@ -173,9 +169,6 @@ func run(verb string, arguments []string) int {
 		}
 	}
 
-	if verb == "land" {
-		return land(commandArguments)
-	}
 	commandArguments, limit, boundedError := withoutBoundedFlags(commandArguments, verb == "exec")
 	if boundedError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", boundedError)
@@ -363,7 +356,7 @@ func withWorkspaceModules(arguments []string) ([]string, error) {
 	return expanded, nil
 }
 
-// checkRootGitlinks runs the land gate's gitlink check (checkGitlinks) on the head of a whole-module run from a
+// checkRootGitlinks runs the integrate job's gitlink check (checkGitlinks) on the head of a whole-module run from a
 // repository's root, which is the gate the Square runs on every merge: a merge that records TypeScript as a
 // symlink passes its tests on a disk where the symlink resolves. A ./... anywhere else is that directory's tree,
 // and a root with no .git has no commit to read, so both run as they did.
