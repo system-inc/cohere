@@ -2,9 +2,20 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/system-inc/cohere/internal/types/program"
 )
+
+// testCheckerCount is how many checkers the run's graphs are built with under the COHERE_TEST_CHECKERS instrument,
+// read from the run's own environment, and zero, the build's default of one per core, without it or for a value that
+// is no count. The foreign checker test compares one checker against several, which a process's `GOMAXPROCS` decided
+// for a run as a binary and cannot for several runs in one process at once.
+func testCheckerCount(invocation *cohereInvocation) int {
+	// Ignored: a value that is no number is no count, which the build reads as its default.
+	count, _ := strconv.Atoi(invocation.environmentValue("COHERE_TEST_CHECKERS"))
+	return max(count, 0)
+}
 
 // reportForeignCheckers says, under the COHERE_TEST_FOREIGN_CHECKERS instrument, how many files a walk put on
 // a checker other than their own, so a test comparing the two runs can tell the instrument took effect.
