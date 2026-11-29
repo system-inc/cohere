@@ -267,9 +267,15 @@ func requireAncestor(contains containsCommit, moduleDirectory string, minimum st
 
 // gitContainsCommit asks git whether `HEAD` contains commit, and judges what it answered with judgeAncestry.
 func gitContainsCommit(moduleDirectory string, commit string) (bool, error) {
-	command := exec.Command("git", "-C", moduleDirectory, "merge-base", "--is-ancestor", commit, "HEAD")
+	command := exec.Command("git", ancestryArguments(moduleDirectory, commit)...)
 	output, outputError := command.CombinedOutput()
 	return judgeAncestry(outputError, output)
+}
+
+// ancestryArguments are git's arguments for asking whether the checkout at moduleDirectory has commit in the
+// history of its `HEAD`, which gitContainsCommit runs. A test holds the exact list, since no test starts git.
+func ancestryArguments(moduleDirectory string, commit string) []string {
+	return []string{"-C", moduleDirectory, "merge-base", "--is-ancestor", commit, "HEAD"}
 }
 
 // judgeAncestry reads `git merge-base --is-ancestor`'s answer: the error its run returned and what it printed.
