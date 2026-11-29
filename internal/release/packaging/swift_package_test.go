@@ -2,6 +2,7 @@ package release
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -146,6 +147,26 @@ func TestSwiftArchitectureNamesEveryMacTarget(test *testing.T) {
 		if _, swiftArchitectureError := swiftArchitecture(target.GoArchitecture); swiftArchitectureError != nil {
 			test.Errorf("%s ships cohere-swift and has no Swift architecture: %v", target, swiftArchitectureError)
 		}
+	}
+}
+
+// TestTheReleasesSwiftPmCallsAreGivenExactlyTheirArguments holds the arguments buildSwiftBinary gives SwiftPM, all
+// but a laid set's (TestAReleasesSwiftPmCallsCarryTheLaidSetsFlags), since no test builds cohere-swift. The one that
+// earns it is `--manifest-cache none`: without it SwiftPM's shared manifest cache answers a build from an earlier
+// evaluation of the same commit, so a binary built after a tracked file was edited says its tree was clean, and
+// nothing a release runs can tell (check-swift-provenance.sh says so).
+func TestTheReleasesSwiftPmCallsAreGivenExactlyTheirArguments(test *testing.T) {
+	test.Parallel()
+
+	want := []string{"--package-path", "the package", "--scratch-path", "the scratch", "--manifest-cache", "none"}
+	if location := swiftLocation("the package", "the scratch"); !slices.Equal(location, want) {
+		test.Errorf("each SwiftPM call reads the package at %q, want %q", location, want)
+	}
+
+	want = []string{"build", "-c", "release", "--arch", "arm64", "--product", SwiftBinaryFileName,
+		"--disable-automatic-resolution", "-Xswiftc", "-DCOHERE_RELEASE_STAMP"}
+	if arguments := swiftBuildArguments("arm64"); !slices.Equal(arguments, want) {
+		test.Errorf("swift is asked to build cohere-swift with %q, want %q", arguments, want)
 	}
 }
 
