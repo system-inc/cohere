@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -96,6 +97,18 @@ func TestGitsAncestryAnswersAreJudged(test *testing.T) {
 	if _, judgeError := judgeAncestry(exitedWith(test, 128), []byte(gitUnknownCommitOutput)); judgeError == nil ||
 		judgeError.Error() != errorGitCannotTell.Error() {
 		test.Errorf("git's exit 128 was judged %v, and the refusal tests hand in %v", judgeError, errorGitCannotTell)
+	}
+}
+
+// TestTheAncestryQuestionIsAskedOfHead holds the arguments gitContainsCommit gives git, since no test starts git: the
+// question is whether the module's `HEAD` has the commit in its history. What it can't hold is a gitContainsCommit
+// that runs something else, or skips git and answers itself.
+func TestTheAncestryQuestionIsAskedOfHead(test *testing.T) {
+	test.Parallel()
+
+	want := []string{"-C", "the module", "merge-base", "--is-ancestor", MinimumReleaseCommit, "HEAD"}
+	if arguments := ancestryArguments("the module", MinimumReleaseCommit); !slices.Equal(arguments, want) {
+		test.Errorf("git is asked %q, want %q", arguments, want)
 	}
 }
 
