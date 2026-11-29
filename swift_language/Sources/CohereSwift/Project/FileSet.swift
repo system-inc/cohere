@@ -87,7 +87,7 @@ public struct FileSet: Equatable, Sendable {
         for member in package.allPackages {
             let vendored = member.root != package.root && package.isVendored(member)
             for target in member.targets {
-                let kind = try Self.isApplication(target) ? "application" : target.kind
+                let kind = Self.isApplication(target) ? "application" : target.kind
                 for source in target.sources where seen.insert(source.path).inserted {
                     filesInPackage.append(source)
                     if vendored {
@@ -356,20 +356,12 @@ public struct FileSet: Equatable, Sendable {
     /*
      Whether an executable target is an app rather than a command-line tool. SwiftPM spells both
      `executableTarget`, and the rules that care (print, where stdout means something) need to know which.
-     An app is a target where any file imports SwiftUI, AppKit or UIKit. Decided per target, not per file:
-     an app's model files import only Foundation and are still app code, and a per-file test would call
-     their prints tool output.
+     An app is a target whose entry runs one (`ApplicationEntry`), not one that imports a UI framework. Decided per
+     target, not per file: an app's model files import only Foundation and are still app code, and a per-file test
+     would call their prints tool output.
      */
-    static func isApplication(_ target: PackageModel.Target) throws -> Bool {
+    static func isApplication(_ target: PackageModel.Target) -> Bool {
         guard target.kind == "executable" else { return false }
-        for source in target.sources {
-            let text = try String(contentsOf: source, encoding: .utf8)
-            if text.range(of: #"(?m)^\s*(@\w+\s+)*import\s+(SwiftUI|AppKit|UIKit)\b"#, options: .regularExpression)
-                != nil
-            {
-                return true
-            }
-        }
-        return false
+        return ApplicationEntry.runsApplication(target.sources)
     }
 }

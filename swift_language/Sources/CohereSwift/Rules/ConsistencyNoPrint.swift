@@ -10,8 +10,8 @@ import SwiftSyntax
 
  - Library targets: every print is a finding.
  - Application targets: every print is a finding. SwiftPM spells an app and a command-line tool the same
-   way (`executableTarget`), so the file set relabels an executable whose files import SwiftUI, AppKit or
-   UIKit as `application` (see FileSet.isApplication).
+   way (`executableTarget`), so the file set relabels an executable whose entry runs an app as `application`
+   (see FileSet.isApplication and ApplicationEntry). Importing SwiftUI, AppKit or UIKit makes nothing an app.
  - Executable targets that are not applications are command-line tools, and may print.
  - Test targets may print. Test output is read by the person running the tests, and our TypeScript
    configuration has no console rule at all, so forbidding it here would be stricter than the house.
