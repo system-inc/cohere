@@ -586,7 +586,12 @@ A release is a tag, and only a tag. Main moves many times a day and an npm versi
 merge never publishes anything. Kirk set it this way on 2026-11-03:
 
 1. **Prepare.** When main holds enough to ship, the changelog tool, run against the last tag, says the
-   smallest version the change allows, and the release's section goes into `CHANGELOG.md`.
+   smallest version the change allows, and the release's section goes into `CHANGELOG.md`. Under its
+   heading goes `Built with go1.N.P.`, the newest patch go.dev/dl lists for the minor `go.mod` names
+   (#v68jygt). The release installs exactly that Go, and its plan job refuses a section that names none,
+   names two, or names an older patch, so a dry run just before the tag catches a patch released since.
+   A released cohere lists Go packages in process only for a user whose `go` is that exact patch, so the
+   newest is the one most users match.
 2. **Decide.** Kirk reads the section and says go.
 3. **Tag.** `v<version>` goes up on a commit main contains. `release.yml` runs on it: the module
    check, the six platform packages, every proof, then npm, then the GitHub release, then
