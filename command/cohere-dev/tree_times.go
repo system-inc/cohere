@@ -190,6 +190,12 @@ func stampTreeTimes(tree string) ([]string, error) {
 			when = stamp
 		}
 		place := filepath.Join(tree, filepath.FromSlash(entry.path))
+		// A path already at its stamp is left as it is, so a kept tree moved to the next merge restamps only what the
+		// move changed: stamped again, a file keeps its time but its change time moves, and git's index then reads
+		// it as a file to hash again, and its checkout as one to write again (moveKeptTree).
+		if information, statError := os.Lstat(place); statError == nil && information.ModTime().Equal(when) {
+			continue
+		}
 		if changeError := os.Chtimes(place, when, when); changeError != nil {
 			if entry.kind != "blob" && errors.Is(changeError, os.ErrNotExist) {
 				// A directory git tracks only through files that aren't checked out has nothing on disk to stamp, and a
