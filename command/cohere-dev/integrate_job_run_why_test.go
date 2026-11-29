@@ -13,11 +13,13 @@ import (
 
 // fixtureBinaries is what the stand-in go answers a listing of the test binaries with (testBinaries), alpha's own
 // package built as alphaBuild and the command's test main as commandBuild: a line a package, its import path, its
-// build ID and the packages it is built from.
-func fixtureBinaries(alphaBuild string, commandBuild string) string {
-	return "example.com/fixture/alpha.test\talpha-main\texample.com/fixture/alpha [example.com/fixture/alpha.test]\n" +
-		"example.com/fixture/alpha [example.com/fixture/alpha.test]\t" + alphaBuild + "\t\n" +
-		"example.com/fixture/command/cohere.test\t" + commandBuild + "\t\n"
+// build ID, its directory and the packages it is built from. The command's directory is commandDirectory.
+func fixtureBinaries(alphaBuild string, commandBuild string, commandDirectory string) string {
+	alphaVariant := "example.com/fixture/alpha [example.com/fixture/alpha.test]"
+	return "example.com/fixture/alpha.test\talpha-main\t\t" + alphaVariant + "\n" +
+		alphaVariant + "\t" + alphaBuild + "\t\t\n" +
+		"example.com/fixture/command/cohere.test\t" + commandBuild + "\t\t\n" +
+		"example.com/fixture/command/cohere\tcommand-own\t" + commandDirectory + "\t\n"
 }
 
 // whySaid is the cause the account gives for ranPackage, one of the fixture's, after `why tests <package>: `.
@@ -41,7 +43,7 @@ func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 	cache := filepath.Join(test.TempDir(), "kept")
 	kept := integrateJobCacheVariable + "=" + cache
 	merge := fixture.merged()
-	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1"))
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
 	first := fixture.integrateJob(merge, kept)
 	if first.exit != 0 {
 		test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
@@ -56,7 +58,7 @@ func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 	if _, statError := os.Lstat(filepath.Join(tree, rerunRecordName)); !errors.Is(statError, os.ErrNotExist) {
 		test.Errorf("the record is in the laid tree: %v", statError)
 	}
-	fixture.reply("binaries", fixtureBinaries("alpha-2", "command-1"))
+	fixture.reply("binaries", fixtureBinaries("alpha-2", "command-1", ""))
 	second := fixture.integrateJob(merge, kept)
 	if second.exit != 0 {
 		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
@@ -81,7 +83,7 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
 	merge := fixture.merged()
-	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1"))
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	fixture.reply("tests.grows", filepath.Join(tree, "command", "cohere", "main.go"))
 	// Refused, since its tests moved the tree, and its record kept all the same.
