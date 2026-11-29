@@ -32,7 +32,9 @@ const deprecatedReexportSuppression = "//cohere:ignore SA1019 the shim re-export
 
 type ExtraShim struct {
 	// ExtraFunctions and ExtraMethods name upstream's unexported functions and methods to re-export by
-	// `//go:linkname`, with no mirror, so the risk is the signature rather than a layout.
+	// `//go:linkname`, with no mirror, so the risk is the signature rather than a layout. Upstream's exported,
+	// non-generic functions need no name here and no linkname: each is re-exported as a `var` bound to upstream's
+	// own, which the compiler checks like any other reference.
 	//
 	// # An upstream sync re-checks every name here
 	//
@@ -293,16 +295,22 @@ func main() {
 				shimBuilder.WriteString("\n")
 			}
 
-			// A linked function names upstream only inside its directive's text, which SA1019 does not read, so only
-			// a type, constant or variable re-export takes the deprecation and its suppression.
+			// A function is re-exported as a variable bound to upstream's, which a generic one cannot be until it is
+			// instantiated, so a generic function is skipped like an ignored one. Both are passed over here, before
+			// the deprecation below, so a skipped function's Deprecated paragraph never lands on the next declaration.
+			if function, isFunction := object.(*types.Func); isFunction &&
+				(function.Signature().TypeParams() != nil || slices.Contains(extraShim.IgnoreFunctions, name)) {
+				continue
+			}
+
+			// Every re-export names upstream in its own code, a type, constant, variable or function alike, and that
+			// reference is a use SA1019 reports, so each deprecated one takes upstream's paragraph and the suppression.
 			if deprecation, deprecated := deprecations[name]; deprecated {
-				if _, isFunction := object.(*types.Func); !isFunction {
-					shimBuilder.WriteString("// ")
-					shimBuilder.WriteString(deprecation)
-					shimBuilder.WriteString("\n")
-					shimBuilder.WriteString(deprecatedReexportSuppression)
-					shimBuilder.WriteString("\n")
-				}
+				shimBuilder.WriteString("// ")
+				shimBuilder.WriteString(deprecation)
+				shimBuilder.WriteString("\n")
+				shimBuilder.WriteString(deprecatedReexportSuppression)
+				shimBuilder.WriteString("\n")
 			}
 
 			switch typedObject := object.(type) {
@@ -473,9 +481,9 @@ func main() {
 			case *types.Var:
 				printReexport("var")
 			case *types.Func:
-				if !slices.Contains(extraShim.IgnoreFunctions, name) {
-					emitLinkedFunction(typedObject)
-				}
+				// A variable rather than a linked declaration: the shim imports upstream's package for its other
+				// re-exports already, so upstream's exported function is reachable by name and needs no linkname.
+				printReexport("var")
 			}
 		}
 

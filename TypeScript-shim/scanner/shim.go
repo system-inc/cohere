@@ -2,23 +2,12 @@
 
 package scanner
 
-import "github.com/microsoft/TypeScript/tsc/internal/ast"
-import "github.com/microsoft/TypeScript/tsc/internal/core"
 import "github.com/microsoft/TypeScript/tsc/internal/scanner"
-import "iter"
-import _ "unsafe"
 
-//go:linkname ComputeLineOfPosition github.com/microsoft/TypeScript/tsc/internal/scanner.ComputeLineOfPosition
-func ComputeLineOfPosition(lineStarts []core.TextPos, pos int) int
-
-//go:linkname ComputePositionOfLineAndByteOffset github.com/microsoft/TypeScript/tsc/internal/scanner.ComputePositionOfLineAndByteOffset
-func ComputePositionOfLineAndByteOffset(lineStarts []core.TextPos, line int, byteOffset int) int
-
-//go:linkname ComputePositionOfLineAndUTF16Character github.com/microsoft/TypeScript/tsc/internal/scanner.ComputePositionOfLineAndUTF16Character
-func ComputePositionOfLineAndUTF16Character(lineStarts []core.TextPos, line int, character core.UTF16Offset, text string, allowEdits bool) int
-
-//go:linkname DeclarationNameToString github.com/microsoft/TypeScript/tsc/internal/scanner.DeclarationNameToString
-func DeclarationNameToString(name *ast.Node) string
+var ComputeLineOfPosition = scanner.ComputeLineOfPosition
+var ComputePositionOfLineAndByteOffset = scanner.ComputePositionOfLineAndByteOffset
+var ComputePositionOfLineAndUTF16Character = scanner.ComputePositionOfLineAndUTF16Character
+var DeclarationNameToString = scanner.DeclarationNameToString
 
 type ErrorCallback = scanner.ErrorCallback
 type EscapeSequenceScanningFlags = scanner.EscapeSequenceScanningFlags
@@ -32,106 +21,43 @@ const EscapeSequenceScanningFlagsReportErrors = scanner.EscapeSequenceScanningFl
 const EscapeSequenceScanningFlagsReportInvalidEscapeErrors = scanner.EscapeSequenceScanningFlagsReportInvalidEscapeErrors
 const EscapeSequenceScanningFlagsString = scanner.EscapeSequenceScanningFlagsString
 
-//go:linkname GetECMAEndLinePosition github.com/microsoft/TypeScript/tsc/internal/scanner.GetECMAEndLinePosition
-func GetECMAEndLinePosition(sourceFile *ast.SourceFile, line int) int
-
-//go:linkname GetECMALineAndByteOffsetOfPosition github.com/microsoft/TypeScript/tsc/internal/scanner.GetECMALineAndByteOffsetOfPosition
-func GetECMALineAndByteOffsetOfPosition(sourceFile ast.SourceFileLike, pos int) (line int, byteOffset int)
-
-//go:linkname GetECMALineAndUTF16CharacterOfPosition github.com/microsoft/TypeScript/tsc/internal/scanner.GetECMALineAndUTF16CharacterOfPosition
-func GetECMALineAndUTF16CharacterOfPosition(sourceFile ast.SourceFileLike, pos int) (line int, character core.UTF16Offset)
-
-//go:linkname GetECMALineOfPosition github.com/microsoft/TypeScript/tsc/internal/scanner.GetECMALineOfPosition
-func GetECMALineOfPosition(sourceFile ast.SourceFileLike, pos int) int
-
-//go:linkname GetECMALineStarts github.com/microsoft/TypeScript/tsc/internal/scanner.GetECMALineStarts
-func GetECMALineStarts(sourceFile ast.SourceFileLike) []core.TextPos
-
-//go:linkname GetECMAPositionOfLineAndByteOffset github.com/microsoft/TypeScript/tsc/internal/scanner.GetECMAPositionOfLineAndByteOffset
-func GetECMAPositionOfLineAndByteOffset(sourceFile ast.SourceFileLike, line int, byteOffset int) int
-
-//go:linkname GetECMAPositionOfLineAndUTF16Character github.com/microsoft/TypeScript/tsc/internal/scanner.GetECMAPositionOfLineAndUTF16Character
-func GetECMAPositionOfLineAndUTF16Character(sourceFile ast.SourceFileLike, line int, character core.UTF16Offset) int
-
-//go:linkname GetErrorRangeForNode github.com/microsoft/TypeScript/tsc/internal/scanner.GetErrorRangeForNode
-func GetErrorRangeForNode(sourceFile *ast.SourceFile, node *ast.Node) core.TextRange
-
-//go:linkname GetIdentifierToken github.com/microsoft/TypeScript/tsc/internal/scanner.GetIdentifierToken
-func GetIdentifierToken(str string) ast.Kind
-
-//go:linkname GetLeadingCommentRanges github.com/microsoft/TypeScript/tsc/internal/scanner.GetLeadingCommentRanges
-func GetLeadingCommentRanges(f *ast.NodeFactory, text string, pos int) iter.Seq[ast.CommentRange]
-
-//go:linkname GetRangeOfTokenAtPosition github.com/microsoft/TypeScript/tsc/internal/scanner.GetRangeOfTokenAtPosition
-func GetRangeOfTokenAtPosition(sourceFile *ast.SourceFile, pos int) core.TextRange
-
-//go:linkname GetScannerForSourceFile github.com/microsoft/TypeScript/tsc/internal/scanner.GetScannerForSourceFile
-func GetScannerForSourceFile(sourceFile *ast.SourceFile, pos int) *scanner.Scanner
-
-//go:linkname GetShebang github.com/microsoft/TypeScript/tsc/internal/scanner.GetShebang
-func GetShebang(text string) string
-
-//go:linkname GetSourceTextOfNodeFromSourceFile github.com/microsoft/TypeScript/tsc/internal/scanner.GetSourceTextOfNodeFromSourceFile
-func GetSourceTextOfNodeFromSourceFile(sourceFile *ast.SourceFile, node *ast.Node, includeTrivia bool) string
-
-//go:linkname GetTextOfJSDocComment github.com/microsoft/TypeScript/tsc/internal/scanner.GetTextOfJSDocComment
-func GetTextOfJSDocComment(comment *ast.NodeList) string
-
-//go:linkname GetTextOfNode github.com/microsoft/TypeScript/tsc/internal/scanner.GetTextOfNode
-func GetTextOfNode(node *ast.Node) string
-
-//go:linkname GetTextOfNodeFromSourceText github.com/microsoft/TypeScript/tsc/internal/scanner.GetTextOfNodeFromSourceText
-func GetTextOfNodeFromSourceText(sourceText string, node *ast.Node, includeTrivia bool) string
-
-//go:linkname GetTokenPosOfNode github.com/microsoft/TypeScript/tsc/internal/scanner.GetTokenPosOfNode
-func GetTokenPosOfNode(node *ast.Node, sourceFile *ast.SourceFile, includeJSDoc bool) int
-
-//go:linkname GetTrailingCommentRanges github.com/microsoft/TypeScript/tsc/internal/scanner.GetTrailingCommentRanges
-func GetTrailingCommentRanges(f *ast.NodeFactory, text string, pos int) iter.Seq[ast.CommentRange]
-
-//go:linkname GetViableKeywordSuggestions github.com/microsoft/TypeScript/tsc/internal/scanner.GetViableKeywordSuggestions
-func GetViableKeywordSuggestions() []string
-
-//go:linkname IdentifierToKeywordKind github.com/microsoft/TypeScript/tsc/internal/scanner.IdentifierToKeywordKind
-func IdentifierToKeywordKind(node *ast.Identifier) ast.Kind
-
-//go:linkname IsIdentifierPart github.com/microsoft/TypeScript/tsc/internal/scanner.IsIdentifierPart
-func IsIdentifierPart(ch rune) bool
-
-//go:linkname IsIdentifierPartEx github.com/microsoft/TypeScript/tsc/internal/scanner.IsIdentifierPartEx
-func IsIdentifierPartEx(ch rune, languageVariant core.LanguageVariant) bool
-
-//go:linkname IsIdentifierStart github.com/microsoft/TypeScript/tsc/internal/scanner.IsIdentifierStart
-func IsIdentifierStart(ch rune) bool
-
-//go:linkname IsIdentifierText github.com/microsoft/TypeScript/tsc/internal/scanner.IsIdentifierText
-func IsIdentifierText(name string, languageVariant core.LanguageVariant) bool
-
-//go:linkname IsIntrinsicJsxName github.com/microsoft/TypeScript/tsc/internal/scanner.IsIntrinsicJsxName
-func IsIntrinsicJsxName(name string) bool
-
-//go:linkname IsValidIdentifier github.com/microsoft/TypeScript/tsc/internal/scanner.IsValidIdentifier
-func IsValidIdentifier(s string) bool
-
-//go:linkname NewScanner github.com/microsoft/TypeScript/tsc/internal/scanner.NewScanner
-func NewScanner() *scanner.Scanner
-
-//go:linkname ScanTokenAtPosition github.com/microsoft/TypeScript/tsc/internal/scanner.ScanTokenAtPosition
-func ScanTokenAtPosition(sourceFile *ast.SourceFile, pos int) ast.Kind
+var GetECMAEndLinePosition = scanner.GetECMAEndLinePosition
+var GetECMALineAndByteOffsetOfPosition = scanner.GetECMALineAndByteOffsetOfPosition
+var GetECMALineAndUTF16CharacterOfPosition = scanner.GetECMALineAndUTF16CharacterOfPosition
+var GetECMALineOfPosition = scanner.GetECMALineOfPosition
+var GetECMALineStarts = scanner.GetECMALineStarts
+var GetECMAPositionOfLineAndByteOffset = scanner.GetECMAPositionOfLineAndByteOffset
+var GetECMAPositionOfLineAndUTF16Character = scanner.GetECMAPositionOfLineAndUTF16Character
+var GetErrorRangeForNode = scanner.GetErrorRangeForNode
+var GetIdentifierToken = scanner.GetIdentifierToken
+var GetLeadingCommentRanges = scanner.GetLeadingCommentRanges
+var GetRangeOfTokenAtPosition = scanner.GetRangeOfTokenAtPosition
+var GetScannerForSourceFile = scanner.GetScannerForSourceFile
+var GetShebang = scanner.GetShebang
+var GetSourceTextOfNodeFromSourceFile = scanner.GetSourceTextOfNodeFromSourceFile
+var GetTextOfJSDocComment = scanner.GetTextOfJSDocComment
+var GetTextOfNode = scanner.GetTextOfNode
+var GetTextOfNodeFromSourceText = scanner.GetTextOfNodeFromSourceText
+var GetTokenPosOfNode = scanner.GetTokenPosOfNode
+var GetTrailingCommentRanges = scanner.GetTrailingCommentRanges
+var GetViableKeywordSuggestions = scanner.GetViableKeywordSuggestions
+var IdentifierToKeywordKind = scanner.IdentifierToKeywordKind
+var IsIdentifierPart = scanner.IsIdentifierPart
+var IsIdentifierPartEx = scanner.IsIdentifierPartEx
+var IsIdentifierStart = scanner.IsIdentifierStart
+var IsIdentifierText = scanner.IsIdentifierText
+var IsIntrinsicJsxName = scanner.IsIntrinsicJsxName
+var IsValidIdentifier = scanner.IsValidIdentifier
+var NewScanner = scanner.NewScanner
+var ScanTokenAtPosition = scanner.ScanTokenAtPosition
 
 type Scanner = scanner.Scanner
 type ScannerState = scanner.ScannerState
 
-//go:linkname SkipTrivia github.com/microsoft/TypeScript/tsc/internal/scanner.SkipTrivia
-func SkipTrivia(text string, pos int) int
-
-//go:linkname SkipTriviaEx github.com/microsoft/TypeScript/tsc/internal/scanner.SkipTriviaEx
-func SkipTriviaEx(text string, pos int, options *scanner.SkipTriviaOptions) int
+var SkipTrivia = scanner.SkipTrivia
+var SkipTriviaEx = scanner.SkipTriviaEx
 
 type SkipTriviaOptions = scanner.SkipTriviaOptions
 
-//go:linkname StringToToken github.com/microsoft/TypeScript/tsc/internal/scanner.StringToToken
-func StringToToken(s string) ast.Kind
-
-//go:linkname TokenToString github.com/microsoft/TypeScript/tsc/internal/scanner.TokenToString
-func TokenToString(token ast.Kind) string
+var StringToToken = scanner.StringToToken
+var TokenToString = scanner.TokenToString

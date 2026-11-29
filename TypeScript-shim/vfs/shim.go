@@ -2,9 +2,7 @@
 
 package vfs
 
-import "github.com/microsoft/TypeScript/tsc/internal/tspath"
 import "github.com/microsoft/TypeScript/tsc/internal/vfs"
-import _ "unsafe"
 
 type DirEntry = vfs.DirEntry
 type Entries = vfs.Entries
@@ -20,8 +18,6 @@ type FileInfo = vfs.FileInfo
 
 var SkipAll = vfs.SkipAll
 var SkipDir = vfs.SkipDir
-
-//go:linkname WalkDir github.com/microsoft/TypeScript/tsc/internal/vfs.WalkDir
-func WalkDir(fileSystem vfs.FS, root tspath.RootedPath, walkFn vfs.WalkDirFunc) error
+var WalkDir = vfs.WalkDir
 
 type WalkDirFunc = vfs.WalkDirFunc
