@@ -28,8 +28,8 @@ import (
 )
 
 // listedFields are the go_listing.Package fields the loader reads, asked of go list so it computes nothing else.
-var listedFields = "ImportPath,Name,Dir,Standard,DepOnly,GoFiles,CgoFiles,Imports,ImportMap,Deps,Module,Error," +
-	"DepsErrors,TestGoFiles,XTestGoFiles,TestImports,XTestImports"
+var listedFields = "ImportPath,Name,Dir,Standard,DepOnly,GoFiles,CgoFiles,IgnoredGoFiles,Imports,ImportMap,Deps," +
+	"Module,Error,DepsErrors,TestGoFiles,XTestGoFiles,TestImports,XTestImports"
 
 // listing is one `go list -deps -json` run: every package the patterns name and everything they import, in
 // the order go prints them, dependencies first.
@@ -99,20 +99,47 @@ func runList(directory string, environment []string, patterns []string) (*listin
 	if absolutePathError != nil {
 		return nil, absolutePathError
 	}
-	reads := make([]listed_directories.Package, 0, len(result.packages))
-	for _, listed := range result.packages {
+	// The ignored files less the tests': a listing serves a load of the packages alone, and Load opens the roots'
+	// ignored test files itself when it reads their tests (openIgnoredTestFiles).
+	listed_directories.Open(workspace, patterns, listedReads(result.packages, listed_directories.WithoutTestFiles))
+	return result, nil
+}
+
+// listedReads is what listed_directories.Open needs of each of packages, with ignored the files of each package's
+// IgnoredGoFiles it opens.
+func listedReads(packages []*go_listing.Package, ignored func([]string) []string) []listed_directories.Package {
+	reads := make([]listed_directories.Package, 0, len(packages))
+	for _, listed := range packages {
 		each := listed_directories.Package{
-			ImportPath: listed.ImportPath,
-			Directory:  listed.Directory,
-			Root:       !listed.DepOnly,
+			ImportPath:   listed.ImportPath,
+			Directory:    listed.Directory,
+			Root:         !listed.DepOnly,
+			IgnoredFiles: ignored(listed.IgnoredGoFiles),
 		}
 		if listed.Module != nil && listed.Module.Main {
 			each.MainModule, each.MainGoMod = true, listed.Module.GoMod
 		}
 		reads = append(reads, each)
 	}
-	listed_directories.Open(workspace, patterns, reads)
-	return result, nil
+	return reads
+}
+
+// openIgnoredTestFiles opens each root's test files the build constraints leave out, for a load that reads the roots'
+// tests: an edit in place that flips one in changes the tests it type-checks (#pp8rm6e).
+func openIgnoredTestFiles(directory string, listed *listing, roots map[string]bool) error {
+	workspace, absolutePathError := filepath.Abs(directory)
+	if absolutePathError != nil {
+		return absolutePathError
+	}
+	var rootPackages []*go_listing.Package
+	for _, listedPackage := range listed.packages {
+		if roots[listedPackage.ImportPath] {
+			rootPackages = append(rootPackages, listedPackage)
+		}
+	}
+	// No patterns: the listing's walks were read when it was listed, and these reads add the test files alone.
+	listed_directories.Open(workspace, nil, listedReads(rootPackages, listed_directories.TestFiles))
+	return nil
 }
 
 // goEnvironment is the environment every go command here runs in: this process's, with environment added

@@ -109,6 +109,11 @@ func Load(configuration Configuration, patterns ...string) (*Loaded, error) {
 			}
 		}
 	}
+	if configuration.Tests {
+		if openError := openIgnoredTestFiles(configuration.Directory, listed, roots); openError != nil {
+			return nil, openError
+		}
+	}
 	environment, goEnvironmentValuesError := goEnvironmentValues(configuration.Directory, configuration.Environment)
 	if goEnvironmentValuesError != nil {
 		return nil, goEnvironmentValuesError
