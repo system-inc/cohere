@@ -3,10 +3,12 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The account names each cohere-swift the tests built, a binary in the job's layer that wasn't there before them, and
@@ -19,6 +21,7 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 		name, built, want string
 	}{
 		{"a key the shared folder lacks", "cohere-swift-darwin-arm64-new", "the shared folder doesn't hold it"},
+		{"a key the layer held, built again", "cohere-swift-darwin-arm64-before", "the shared folder doesn't hold it"},
 		{"a key the shared folder holds", "cohere-swift-darwin-arm64-held", "the shared folder holds it, so this " +
 			"build never looked or never matched"},
 	} {
@@ -30,6 +33,12 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 			writeFixtureFile(test, filepath.Join(shared, "cohere-swift-darwin-arm64-held"), "held\n")
 			writeFixtureFile(test, filepath.Join(shared, "cohere-swift-darwin-arm64-held.sha256"), "sum\n")
 			writeFixtureFile(test, filepath.Join(layer, "cohere-swift-darwin-arm64-before"), "before\n")
+			// Older than the tests, so a build that writes it again during them is newer.
+			old := time.Now().Add(-time.Hour)
+			if timesError := os.Chtimes(filepath.Join(layer, "cohere-swift-darwin-arm64-before"), old,
+				old); timesError != nil {
+				test.Fatal(timesError)
+			}
 			fixture.reply("tests.grows", filepath.Join(layer, row.built))
 			ran := fixture.integrateJob(fixture.merged(), "LOOM_CACHE_SWIFT_SHARED="+shared,
 				"LOOM_CACHE_SWIFT_LAYER="+layer)
