@@ -4,10 +4,12 @@
 // Rerun it from the root of the cohere checkout whenever go.mod's go or toolchain line moves to a new minor version
 // (TestTheCommittedTableIsTheToolchainsTable beside this file goes red until it is):
 //
-//	go run ./internal/go_language/rules/vet/std_version/generate_symbols
+//	go run ./internal/go_language/rules/vet/std_version/tools/generate_symbols
 //
-// (an agent runs that line through `go run ./command/cohere-dev exec -- `). It writes
-// internal/go_language/rules/vet/std_version/symbols_generated.go whole.
+// (an agent runs that line through `go run ./command/cohere-dev exec -- `). It writes the table whole into
+// internal/go_language/rules/vet/std_version: its packages in parts, symbols_part_<n>_generated.go, each under the
+// house's 2,000-line limit for a file, and symbols_generated.go, which joins them into standardSymbols. A part an
+// earlier run wrote and this one does not is removed.
 //
 // It is translated from golang.org/x/tools@v0.50.0 internal/stdlib/generate.go, whose manifest vet's stdversion pass
 // reads and cohere cannot import, and reads the API files as that generator does: a symbol's version is the first
@@ -42,8 +44,27 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// tablePath is where the table is written, relative to the module's root.
-const tablePath = "internal/go_language/rules/vet/std_version/symbols_generated.go"
+// tableDirectory is where the table is written, relative to the module's root.
+const tableDirectory = "internal/go_language/rules/vet/std_version"
+
+// generatorPath is this command's directory, relative to the module's root, as the table's header names it.
+const generatorPath = "internal/go_language/rules/vet/std_version/tools/generate_symbols"
+
+// joinedName is the file that joins the parts into standardSymbols, the one map the pass reads.
+const joinedName = "symbols_generated.go"
+
+// partPattern is every part's file name, as filepath.Match reads it, so a part an earlier run wrote is found.
+const partPattern = "symbols_part_*_generated.go"
+
+// partLineLimit is the most lines a part may hold: the house's limit for a file, cohere-go's
+// consistency-no-long-file, which judges the table as it judges any file.
+const partLineLimit = 2000
+
+// tableFile is one file of the table: its name in tableDirectory and its Go source.
+type tableFile struct {
+	name    string
+	content []byte
+}
 
 func main() {
 	if generateError := generate(); generateError != nil {
@@ -53,17 +74,57 @@ func main() {
 	}
 }
 
-// generate writes the table for the module the working directory is in.
+// generate writes the table for the module the working directory is in, and removes a part an earlier run wrote that
+// this one does not, so the package never holds a part twice over.
 func generate() error {
 	root, rootError := moduleRoot()
 	if rootError != nil {
 		return rootError
 	}
-	table, tableError := tableFor(root)
+	files, tableError := tableFor(root)
 	if tableError != nil {
 		return tableError
 	}
-	return os.WriteFile(filepath.Join(root, tablePath), table, 0o644)
+	written := map[string]bool{}
+	for _, file := range files {
+		if writeError := os.WriteFile(filepath.Join(root, tableDirectory, file.name), file.content,
+			0o644); writeError != nil {
+			return writeError
+		}
+		written[file.name] = true
+	}
+	committedParts, partsError := committedPartNames(filepath.Join(root, tableDirectory))
+	if partsError != nil {
+		return partsError
+	}
+	for _, name := range committedParts {
+		if written[name] {
+			continue
+		}
+		if removeError := os.Remove(filepath.Join(root, tableDirectory, name)); removeError != nil {
+			return removeError
+		}
+	}
+	return nil
+}
+
+// committedPartNames is the name of every part in directory, the table's directory, sorted.
+func committedPartNames(directory string) ([]string, error) {
+	entries, readError := os.ReadDir(directory)
+	if readError != nil {
+		return nil, readError
+	}
+	var names []string
+	for _, entry := range entries {
+		isPart, matchError := filepath.Match(partPattern, entry.Name())
+		if matchError != nil {
+			return nil, matchError
+		}
+		if isPart && !entry.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	return names, nil
 }
 
 // moduleRoot is the directory of the go.mod of the module the working directory is in.
@@ -78,9 +139,9 @@ func moduleRoot() (string, error) {
 	return filepath.Dir(goModulePath), nil
 }
 
-// tableFor is the table for the module at moduleRoot: the API of the toolchain go env names, read through the minor
-// version the module's go.mod pins.
-func tableFor(moduleRoot string) ([]byte, error) {
+// tableFor is the table's files for the module at moduleRoot: the API of the toolchain go env names, read through the
+// minor version the module's go.mod pins.
+func tableFor(moduleRoot string) ([]tableFile, error) {
 	goModulePath := filepath.Join(moduleRoot, "go.mod")
 	goModule, readError := os.ReadFile(goModulePath)
 	if readError != nil {
@@ -132,8 +193,8 @@ func pinnedMinor(path string, content []byte) (int, error) {
 // with its receiver), the name it declares, and the rest of the line. x/tools' generate.go's symRE.
 var symbolLine = regexp.MustCompile(`^pkg (\S+).*?, (var|func|type|const|method \([^)]*\)) ([\pL\p{Nd}_]+)(.*)`)
 
-// generatedTable is the table's Go source for the API files in apiDirectory, go1.txt through go1.<pinned>.txt.
-func generatedTable(apiDirectory string, pinned int) ([]byte, error) {
+// generatedTable is the table's files for the API files in apiDirectory, go1.txt through go1.<pinned>.txt.
+func generatedTable(apiDirectory string, pinned int) ([]tableFile, error) {
 	introduced := introducedSymbols{}
 	for minor := 0; minor <= pinned; minor++ {
 		base := "go1.txt"
@@ -158,27 +219,137 @@ func generatedTable(apiDirectory string, pinned int) ([]byte, error) {
 	delete(introduced, "syscall/js")
 	delete(introduced, "unsafe")
 
-	var source bytes.Buffer
-	source.WriteString("// Code generated by generate_symbols from GOROOT/api, go1.txt through " +
-		fmt.Sprintf("go1.%d.txt. DO NOT EDIT.\n\n", pinned) +
-		"package std_version\n\n" +
-		"// standardSymbols is each standard-library package's exported symbols introduced after go1.0, sorted\n" +
-		"// by the name x/tools' internal/stdlib manifest gives each, with the minor version that introduced it.\n" +
-		"var standardSymbols = map[string][]symbol{\n")
+	// The symbols of go1.0 are left out, and a package with no later symbol has no entry.
+	var packages []tablePackage
 	for _, path := range slices.Sorted(maps.Keys(introduced)) {
 		names := slices.Sorted(maps.Keys(introduced[path]))
-		// The symbols of go1.0 are left out, and a package with no later symbol has no entry.
 		kept := slices.DeleteFunc(names, func(name string) bool { return introduced[path][name] == 0 })
-		if len(kept) == 0 {
-			continue
+		if len(kept) > 0 {
+			packages = append(packages, tablePackage{path: path, symbols: introduced[path], names: kept})
 		}
-		fmt.Fprintf(&source, "%q: {\n", path)
-		for _, name := range kept {
-			fmt.Fprintf(&source, "{%q, %d},\n", name, introduced[path][name])
+	}
+	if len(packages) == 0 {
+		return nil, fmt.Errorf("%s names no symbol after go1.0", apiDirectory)
+	}
+
+	// A part's lines are its header and its map's opening and closing, measured once on the first package, and each
+	// package's entry, which gofmt writes a line to a symbol between its opening and closing lines.
+	firstPart, firstError := partSource(1, packages[:1], pinned)
+	if firstError != nil {
+		return nil, firstError
+	}
+	partOverhead := lineCount(firstPart) - entryLineCount(packages[0])
+	var parts [][]tablePackage
+	lines := 0
+	for _, entry := range packages {
+		if len(parts) == 0 || lines+entryLineCount(entry) > partLineLimit {
+			parts = append(parts, nil)
+			lines = partOverhead
+		}
+		parts[len(parts)-1] = append(parts[len(parts)-1], entry)
+		lines += entryLineCount(entry)
+	}
+
+	files := make([]tableFile, 0, len(parts)+1)
+	for index, part := range parts {
+		content, sourceError := partSource(index+1, part, pinned)
+		if sourceError != nil {
+			return nil, sourceError
+		}
+		// A package too big for a part of its own would take its part past the limit, and the table would be judged
+		// long however the parts were packed, so the generator says so rather than writing it.
+		if lineCount(content) > partLineLimit {
+			return nil, fmt.Errorf("%s would hold %d lines, past the %d a file may hold: its package %s needs a part "+
+				"of its own split across files", partName(index+1), lineCount(content), partLineLimit, part[0].path)
+		}
+		files = append(files, tableFile{name: partName(index + 1), content: content})
+	}
+	joined, joinedError := joinedSource(len(parts), pinned)
+	if joinedError != nil {
+		return nil, joinedError
+	}
+	return append(files, tableFile{name: joinedName, content: joined}), nil
+}
+
+// tablePackage is one package's entry in the table: its path, its symbols with the minor version of each, and the
+// names of those after go1.0, sorted, which are the ones written.
+type tablePackage struct {
+	path    string
+	symbols map[string]int
+	names   []string
+}
+
+// entryLineCount is how many lines gofmt writes for a package's entry: its opening line, a line for each symbol, and
+// its closing line.
+func entryLineCount(entry tablePackage) int {
+	return len(entry.names) + 2
+}
+
+// lineCount is how many lines a file of content holds, as consistency-no-long-file counts them: a newline ends each,
+// the last one included.
+func lineCount(content []byte) int {
+	return bytes.Count(content, []byte("\n"))
+}
+
+// partName is the file the part numbered number is written to, which partPattern matches.
+func partName(number int) string {
+	return fmt.Sprintf("symbols_part_%d_generated.go", number)
+}
+
+// partVariable is the map the part numbered number declares, which the joined file names.
+func partVariable(number int) string {
+	return fmt.Sprintf("standardSymbolsPart%d", number)
+}
+
+// generatedHeader is the comment every file of the table opens with: the line go/ast.IsGenerated reads, naming this
+// command by its path, and what the table was read from.
+func generatedHeader(pinned int) string {
+	return fmt.Sprintf("// Code generated by %s. DO NOT EDIT.\n//\n"+
+		"// From `$GOROOT/api`, go1.txt through go1.%d.txt.\n\n", generatorPath, pinned)
+}
+
+// partSource is the Go source of the part numbered number, which holds packages.
+func partSource(number int, packages []tablePackage, pinned int) ([]byte, error) {
+	var source bytes.Buffer
+	source.WriteString(generatedHeader(pinned))
+	source.WriteString("package std_version\n\n")
+	fmt.Fprintf(&source, "// %s is part %d of standardSymbols, which %s joins.\n"+
+		"// It holds the packages from %s through %s.\n",
+		partVariable(number), number, joinedName, packages[0].path, packages[len(packages)-1].path)
+	fmt.Fprintf(&source, "var %s = map[string][]symbol{\n", partVariable(number))
+	for _, entry := range packages {
+		fmt.Fprintf(&source, "%q: {\n", entry.path)
+		for _, name := range entry.names {
+			fmt.Fprintf(&source, "{%q, %d},\n", name, entry.symbols[name])
 		}
 		source.WriteString("},\n")
 	}
 	source.WriteString("}\n")
+	return format.Source(source.Bytes())
+}
+
+// joinedSource is the Go source of the file that joins the parts, partCount of them, into standardSymbols.
+func joinedSource(partCount int, pinned int) ([]byte, error) {
+	var source bytes.Buffer
+	source.WriteString(generatedHeader(pinned))
+	source.WriteString("package std_version\n\n" +
+		"import \"maps\"\n\n" +
+		"// standardSymbols is each standard-library package's exported symbols introduced after go1.0, sorted\n" +
+		"// by the name x/tools' internal/stdlib manifest gives each, with the minor version that introduced it.\n" +
+		"// Its packages are written in parts, each a file the house's limit on lines can hold, and joined here.\n" +
+		"var standardSymbols = joinedSymbols(\n")
+	for number := 1; number <= partCount; number++ {
+		fmt.Fprintf(&source, "%s,\n", partVariable(number))
+	}
+	source.WriteString(")\n\n" +
+		"// joinedSymbols is every part's packages in one map. No package is in two parts.\n" +
+		"func joinedSymbols(parts ...map[string][]symbol) map[string][]symbol {\n" +
+		"joined := map[string][]symbol{}\n" +
+		"for _, part := range parts {\n" +
+		"maps.Copy(joined, part)\n" +
+		"}\n" +
+		"return joined\n" +
+		"}\n")
 	return format.Source(source.Bytes())
 }
 

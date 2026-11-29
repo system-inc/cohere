@@ -11,40 +11,74 @@ import (
 )
 
 // The committed table is what the generator writes now, from the API files of the toolchain go env names, read
-// through the minor version go.mod pins. It goes red when go.mod moves to a new minor version, or when the table is
-// edited by hand, and says how to write it again.
+// through the minor version go.mod pins: every file it writes, and no part it does not. It goes red when go.mod moves
+// to a new minor version, or when the table is edited by hand, and says how to write it again.
 func TestTheCommittedTableIsTheToolchainsTable(test *testing.T) {
 	test.Parallel()
 	root, rootError := moduleRoot()
 	if rootError != nil {
 		test.Fatal(rootError)
 	}
-	generated, generateError := tableFor(root)
+	files, generateError := tableFor(root)
 	if generateError != nil {
 		test.Fatal(generateError)
 	}
-	committed, readError := os.ReadFile(filepath.Join(root, tablePath))
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	if bytes.Equal(committed, generated) {
-		return
-	}
-	committedLines := strings.Split(string(committed), "\n")
-	generatedLines := strings.Split(string(generated), "\n")
-	for index := range max(len(committedLines), len(generatedLines)) {
-		committedLine, generatedLine := "(the end of the file)", "(the end of the file)"
-		if index < len(committedLines) {
-			committedLine = committedLines[index]
+	const rewrite = "Write it again from the checkout's root with go run ./" + generatorPath
+	generated := map[string]bool{}
+	for _, file := range files {
+		generated[file.name] = true
+		path := filepath.Join(tableDirectory, file.name)
+		committed, readError := os.ReadFile(filepath.Join(root, path))
+		if readError != nil {
+			test.Fatalf("%v. %s", readError, rewrite)
 		}
-		if index < len(generatedLines) {
-			generatedLine = generatedLines[index]
+		if bytes.Equal(committed, file.content) {
+			continue
 		}
-		if committedLine != generatedLine {
-			test.Fatalf("%s is stale against the toolchain's API: line %d reads %q, and the generator writes %q. "+
-				"Write it again from the checkout's root with go run "+
-				"./internal/go_language/rules/vet/std_version/generate_symbols", tablePath, index+1, committedLine,
-				generatedLine)
+		committedLines := strings.Split(string(committed), "\n")
+		generatedLines := strings.Split(string(file.content), "\n")
+		for index := range max(len(committedLines), len(generatedLines)) {
+			committedLine, generatedLine := "(the end of the file)", "(the end of the file)"
+			if index < len(committedLines) {
+				committedLine = committedLines[index]
+			}
+			if index < len(generatedLines) {
+				generatedLine = generatedLines[index]
+			}
+			if committedLine != generatedLine {
+				test.Fatalf("%s is stale against the toolchain's API: line %d reads %q, and the generator writes "+
+					"%q. %s", path, index+1, committedLine, generatedLine, rewrite)
+			}
+		}
+	}
+	committedParts, partsError := committedPartNames(filepath.Join(root, tableDirectory))
+	if partsError != nil {
+		test.Fatal(partsError)
+	}
+	for _, name := range committedParts {
+		if !generated[name] {
+			test.Errorf("%s is a part the generator no longer writes. %s", filepath.Join(tableDirectory, name), rewrite)
+		}
+	}
+}
+
+// Every file the generator writes is within the house's limit on lines, the parts first and the file joining them last.
+func TestEachPartIsWithinTheLineLimit(test *testing.T) {
+	test.Parallel()
+	root, rootError := moduleRoot()
+	if rootError != nil {
+		test.Fatal(rootError)
+	}
+	files, generateError := tableFor(root)
+	if generateError != nil {
+		test.Fatal(generateError)
+	}
+	if len(files) < 2 || files[len(files)-1].name != joinedName {
+		test.Fatalf("the generator wrote %d files, want the parts and then %s", len(files), joinedName)
+	}
+	for _, file := range files {
+		if lines := lineCount(file.content); lines > partLineLimit {
+			test.Errorf("%s holds %d lines, past the %d a file may hold", file.name, lines, partLineLimit)
 		}
 	}
 }
