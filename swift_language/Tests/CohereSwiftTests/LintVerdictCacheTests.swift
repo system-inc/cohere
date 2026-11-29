@@ -193,11 +193,17 @@ struct LintVerdictCacheTests {
         #expect(LintVerdictCache.fileKey(of: inside) != LintVerdictCache.fileKey(of: atUtils))
     }
 
-    /* 4. The target's kind. A library that prints becomes an executable, so `consistency-no-print` no longer applies. Red under: the file key without the target kind. */
+    /*
+     4. The target's kind. A library that prints becomes an executable whose `@main` type runs no app, a command-line tool,
+     so `consistency-no-print` no longer applies. Red under: the file key without the target kind.
+     */
     @Test func anotherTargetKindIsJudgedAgain() async throws {
         let package = try Package(
             manifest: Self.manifest(kind: "target"),
-            files: ["Sources/Control/Ready.swift": "func ready() {\n    print(\"ready\")\n}\n"],
+            files: [
+                "Sources/Control/Ready.swift":
+                    "@main\nenum Ready {\n    static func main() {\n        print(\"ready\")\n    }\n}\n"
+            ],
         )
         let library = try await package.run(Self.lintOnly)
         #expect(library.findings(of: Self.noPrint).count == 1, "the control: a library's print: \(library.findings)")
