@@ -265,39 +265,28 @@ func requireAncestor(contains containsCommit, moduleDirectory string, minimum st
 	return nil
 }
 
-// gitContainsCommit asks git whether `HEAD` contains commit, and judges what it answered with
-// judgeContainsCommit. A git that could not be run at all is an error too, since it told nothing.
+// gitContainsCommit asks git whether `HEAD` contains commit, and judges what it answered with judgeAncestry.
 func gitContainsCommit(moduleDirectory string, commit string) (bool, error) {
 	command := exec.Command("git", "-C", moduleDirectory, "merge-base", "--is-ancestor", commit, "HEAD")
 	output, outputError := command.CombinedOutput()
-	exitCode := 0
-	if outputError != nil {
-		var exitError *exec.ExitError
-		if !errors.As(outputError, &exitError) {
-			return false, fmt.Errorf("running git merge-base: %w", outputError)
-		}
-		exitCode = exitError.ExitCode()
-	}
-	return judgeContainsCommit(exitCode, output)
+	return judgeAncestry(outputError, output)
 }
 
-// judgeContainsCommit reads `git merge-base --is-ancestor`'s answer, its exit code and what it printed.
+// judgeAncestry reads `git merge-base --is-ancestor`'s answer: the error its run returned and what it printed.
 //
 // git answers with three exit codes, and only one of them is a pass. 0 means the commit is in the history.
 // 1 means it is not. Anything else means git could not decide, and the usual cause is a shallow clone where
-// the commit was never fetched; that is an error, carrying what git printed.
-func judgeContainsCommit(exitCode int, output []byte) (bool, error) {
-	switch exitCode {
-	case 0:
+// the commit was never fetched; that is an error, carrying what git printed. A git that could not be run at
+// all told nothing, so it is the same error.
+func judgeAncestry(outputError error, output []byte) (bool, error) {
+	if outputError == nil {
 		return true, nil
-	case 1:
+	}
+	var exitError *exec.ExitError
+	if errors.As(outputError, &exitError) && exitError.ExitCode() == 1 {
 		return false, nil
 	}
-	return false, fmt.Errorf(
-		"git merge-base --is-ancestor exited %d\n%s",
-		exitCode,
-		strings.TrimSpace(string(output)),
-	)
+	return false, fmt.Errorf("%w\n%s", outputError, strings.TrimSpace(string(output)))
 }
 
 // buildPlatformPackage cross-compiles one target and writes its package around the binary.
