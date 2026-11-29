@@ -22,7 +22,6 @@ import (
 	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/lint/registry"
 	"github.com/system-inc/cohere/internal/lint/rule"
-	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -233,7 +232,13 @@ func beginRunCacheSession(
 ) (*runCacheSession, runCacheReplay) {
 	// The label a project of several is run under, which its summary carries and so a replay prints: the same project
 	// run from another root is another label, and must not replay this one's. Empty for a run that is no child.
-	labeled := append(slices.Clone(facts), "label="+invocation.environmentValue(projectLabelVariable))
+	//
+	// And the build the run is, as its request names it (cohereRequest.provenance). The key covers the running binary
+	// already, its path, size and mtime, which for a run main started is that build, so the fact adds no cold run; a
+	// run in process runs as the build its request names, the stamps another binary would carry, so a run as one
+	// formatter never replays a run as another.
+	labeled := append(slices.Clone(facts), "label="+invocation.environmentValue(projectLabelVariable),
+		fmt.Sprintf("build=%#v", invocation.provenance))
 	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOf(
 		invocation.executable,
 		invocation.commandArguments(),
@@ -252,7 +257,7 @@ func beginRunCacheSession(
 	// before its renames would miss what it recorded, or see its run beside the findings before them. So the
 	// lock is held shared across every file read here. See table_lock.go.
 	release, _ := holdTableReadLock(directory, tableWriterWait)
-	identity := cacheTableIdentity()
+	identity := cacheTableIdentity(invocation)
 	// This invocation's run first and alone: a replay needs nothing else, and the run is a sixth of the
 	// table's bytes where the whole table was all of them (#45ekc65).
 	//
@@ -526,7 +531,7 @@ func readFormatSection(invocation *cohereInvocation, root string) *program.Forma
 	// run a format of files already formatted, never a skip; beginRunCache is where a discarded table is said.
 	table, _ := program.ReadCacheTable(
 		cache_directory.Of(root),
-		cacheTableIdentity(),
+		cacheTableIdentity(invocation),
 		program.CacheTableSections{Formatted: true},
 		program.NewPathAnchor(root),
 	)
@@ -546,7 +551,7 @@ func writeFormatSection(invocation *cohereInvocation, root string, section *prog
 	directory := cache_directory.Of(root)
 	release := holdTableLock(directory)
 	defer release()
-	return program.WriteCacheTable(directory, &program.CacheTable{Formatted: section}, cacheTableIdentity(),
+	return program.WriteCacheTable(directory, &program.CacheTable{Formatted: section}, cacheTableIdentity(invocation),
 		program.CacheTableSections{Formatted: true}, program.NewPathAnchor(root))
 }
 
@@ -557,7 +562,7 @@ func dumpCacheTable(invocation *cohereInvocation, location projectLocation) erro
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	table, readCacheTableError := program.ReadCacheTable(
 		directory,
-		cacheTableIdentity(),
+		cacheTableIdentity(invocation),
 		program.EveryCacheTableSection,
 		program.NewPathAnchor(location.Root),
 	)
@@ -572,14 +577,14 @@ func dumpCacheTable(invocation *cohereInvocation, location projectLocation) erro
 			return nil
 		}
 	}
-	program.DumpCacheTable(invocation.streams.output, directory, table, cacheTableIdentity())
+	program.DumpCacheTable(invocation.streams.output, directory, table, cacheTableIdentity(invocation))
 	return nil
 }
 
 // cacheTableIdentity is the build a table must have been written by to be read. Anything about the binary
 // that can change what a cached answer means is in it, and the keys inside the table cover the rest.
-func cacheTableIdentity() program.CacheTableIdentity {
-	provenance := release.Current()
+func cacheTableIdentity(invocation *cohereInvocation) program.CacheTableIdentity {
+	provenance := invocation.provenance
 	return program.CacheTableIdentity{
 		SelfCommit:     provenance.SelfCommit,
 		CompilerCommit: provenance.CompilerCommit,
@@ -1200,7 +1205,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 	// written whole; beginRunCache is where a discarded table is said.
 	table, _ := program.ReadCacheTable(
 		directory,
-		cacheTableIdentity(),
+		cacheTableIdentity(invocation),
 		program.CacheTableSections{Signatures: true, Types: true},
 		anchor,
 	)

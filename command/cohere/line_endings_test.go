@@ -68,11 +68,10 @@ func TestCrlfFilesAreNamedOnceWithTheFix(test *testing.T) {
 
 // A CRLF file's would-change finding carries the cause and the .gitattributes line, since the note above
 // prints only under --verbose; a file `--fix` would change for any other reason says nothing about line
-// endings (#dr78rt8). Both through the binary, so the name the formatter saw and the name the finding
+// endings (#dr78rt8). Both through a whole run, in process, so the name the formatter saw and the name the finding
 // prints are proven to be the same file.
 func TestACrlfFilesWouldChangeFindingSaysWhy(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
@@ -84,7 +83,7 @@ func TestACrlfFilesWouldChangeFindingSaysWhy(test *testing.T) {
 		"Ugly.ts": "export const ugly   =   1\n",
 	})
 
-	output, _ := runCohere(test, binary, root, "--no-fix", "--format-all", "--no-cache")
+	output, _ := runCohereInProcess(test, root, "--no-fix", "--format-all", "--no-cache")
 	lines := map[string]string{}
 	for _, line := range strings.Split(output, "\n") {
 		for _, name := range []string{"Windows.ts", "Ugly.ts"} {

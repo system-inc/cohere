@@ -27,7 +27,6 @@ func optionsProject(test *testing.T, compilerOptions string, source string) stri
 // finding alone, so the lint line below is the gate at work and not a rule that always reports.
 func TestAnOptionsDiagnosticFailsTheRunWithoutStoppingLint(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 
 	for _, shape := range []struct {
 		name            string
@@ -41,9 +40,8 @@ func TestAnOptionsDiagnosticFailsTheRunWithoutStoppingLint(test *testing.T) {
 	} {
 		test.Run(shape.name, func(test *testing.T) {
 			test.Parallel()
-			output, code := runCohere(
+			output, code := runCohereInProcess(
 				test,
-				binary,
 				optionsProject(test, shape.compilerOptions, ""),
 				"--no-fix",
 				"--no-format",
@@ -63,7 +61,7 @@ func TestAnOptionsDiagnosticFailsTheRunWithoutStoppingLint(test *testing.T) {
 	test.Run("a source type error still stops lint", func(test *testing.T) {
 		test.Parallel()
 		root := optionsProject(test, `,"baseUrl":"."`, "export const wrong: number = 'text';\n")
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format")
 		if code == 0 || !strings.Contains(output, "TS2322") || !strings.Contains(output, "TS5102") {
 			test.Fatalf("the run did not report both diagnostics and fail (exit %d):\n%s", code, output)
 		}
@@ -78,7 +76,7 @@ func TestAnOptionsDiagnosticFailsTheRunWithoutStoppingLint(test *testing.T) {
 
 	test.Run("control: no options diagnostic, and lint reports", func(test *testing.T) {
 		test.Parallel()
-		output, code := runCohere(test, binary, optionsProject(test, "", ""), "--no-fix", "--no-format")
+		output, code := runCohereInProcess(test, optionsProject(test, "", ""), "--no-fix", "--no-format")
 		if code == 0 || !strings.Contains(output, "[no-debugger/") || strings.Contains(output, "error TS") {
 			test.Fatalf("the clean-options project did not fail on its lint finding alone (exit %d):\n%s", code, output)
 		}
@@ -89,7 +87,6 @@ func TestAnOptionsDiagnosticFailsTheRunWithoutStoppingLint(test *testing.T) {
 // cohere would check against are not the ones written, which is not something to report beside a run.
 func TestAConfigThatDoesNotParseStillRefusesTheBuild(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	for _, shape := range []struct {
 		name     string
 		tsconfig string
@@ -105,7 +102,7 @@ func TestAConfigThatDoesNotParseStillRefusesTheBuild(test *testing.T) {
 				"CohereSettings.json": `{"rules":{"no-debugger":"error"}}`,
 				"index.ts":            "export const value = 1;\n",
 			})
-			output, code := runCohere(test, binary, root, "--no-fix", "--no-format")
+			output, code := runCohereInProcess(test, root, "--no-fix", "--no-format")
 			if code == 0 || !strings.Contains(output, "Building the type graph") {
 				test.Fatalf("a tsconfig that does not parse built a graph (exit %d):\n%s", code, output)
 			}

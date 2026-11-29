@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
 )
 
@@ -78,6 +79,7 @@ func TestMain(suite *testing.M) {
 	testInvocation.streams.program = os.Args[0]
 	testInvocation.workingDirectory, testInvocation.workingDirectoryError = os.Getwd()
 	testInvocation.executable, testInvocation.executableError = os.Executable()
+	testInvocation.provenance = release.Current()
 	code := suite.Run()
 	stopWatching()
 	removeSystemCache()

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
+	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -89,10 +90,15 @@ type cohereInvocation struct {
 	// a path.
 	workingDirectory      string
 	workingDirectoryError error
-	// executable is the cohere the run starts as cohere-go and as each project's run, and beside which a released
-	// cohere's cohere-swift ships. executableError is why there is none, reported only by a run that needs one.
+	// executable is the binary the run is, which its caches are keyed on, and the cohere it starts as cohere-go and as
+	// each project's run, beside which a released cohere's cohere-swift ships. executableError is why the run may
+	// start none, reported only by a run that needs one: a test's run in process is keyed on the test binary and
+	// starts no child of it.
 	executable      string
 	executableError error
+	// provenance is the build the run is, as its request named it (cohereRequest.provenance): what its version
+	// report says, and what its caches are keyed on.
+	provenance release.Provenance
 	// started is when the run began, as close to it as the caller can say: main hands it processStart, so a run's
 	// phase line says how much of the process its own numbers explain.
 	started time.Time

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -73,11 +72,10 @@ func compacted(test *testing.T, raw json.RawMessage) string {
 	return buffer.String()
 }
 
-// The fixture goes through the command, including settings validation and the TypeScript program.
+// The fixture goes through the command, in process, including settings validation and the TypeScript program.
 // A module local and a nonmatching override are controls against over-reporting the file's context.
 func TestPrintConfigExplainsAFile(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	settings := `{"extends":"./Base.json","settings":{"better-tailwindcss":{"entryPoint":"./theme.css","attributes":["className"],"callees":["cn"]}},"rules":{"no-var":"warn","better-tailwindcss/no-unknown-classes":"error","nexus/require-await":"error","nexus/no-use-before-define":"warn","nexus/logical-assignment-operators":"error","nexus/no-implicit-coercion":"error","nexus/max-classes-per-file":["error",2]},"departures":{"no-var":"migration"},"overrides":[{"files":["Thing.ts"],"rules":{"no-var":"off"},"reason":"generated fixture"},{"files":["Other.ts"],"rules":{"no-var":"error","better-tailwindcss/no-unknown-classes":"off"},"reason":"other files"}]}`
 	writeTree(test, root, map[string]string{
@@ -89,15 +87,15 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 		"Base.json":           `{"extends":"cohere:adamic","rules":{"no-var":"error"}}`,
 		"CohereSettings.json": settings,
 	})
-	run := func(file string) ([]byte, error) {
+	run := func(file string) ([]byte, int) {
 		test.Helper()
-		command := exec.Command(binary, "--print-config", file)
-		command.Dir = root
-		return command.CombinedOutput()
+		// The view as asked, so not runCohereInProcess, which adds --verbose.
+		output, code := runInProcess(test, root, nil, "--print-config", file)
+		return []byte(output), code
 	}
-	output, runError := run("Thing.ts")
-	if runError != nil {
-		test.Fatalf("print-config: %v\n%s", runError, output)
+	output, code := run("Thing.ts")
+	if code != 0 {
+		test.Fatalf("print-config: exit %d\n%s", code, output)
 	}
 	var doc map[string]json.RawMessage
 	if decodeError := json.Unmarshal(output, &doc); decodeError != nil {
@@ -208,12 +206,12 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	if got := rules["no-var"]; len(got) != 1 || string(got[0]) != "0" {
 		test.Errorf("resolved no-var = %s", got)
 	}
-	if again, runError := run("Thing.ts"); runError != nil || !bytes.Equal(output, again) {
-		test.Errorf("unstable repeat: %v", runError)
+	if again, code := run("Thing.ts"); code != 0 || !bytes.Equal(output, again) {
+		test.Errorf("unstable repeat: exit %d", code)
 	}
-	other, runError := run("Other.ts")
-	if runError != nil {
-		test.Fatalf("other file: %v\n%s", runError, other)
+	other, code := run("Other.ts")
+	if code != 0 {
+		test.Fatalf("other file: exit %d\n%s", code, other)
 	}
 	var otherDoc struct {
 		Settings        map[string]json.RawMessage
@@ -225,11 +223,9 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	if len(otherDoc.Settings) != 0 || otherDoc.LanguageOptions.SourceType != "script" {
 		test.Errorf("other file's settings/sourceType = %+v", otherDoc)
 	}
-	help := exec.Command(binary, "--help")
-	helpText, helpError := help.CombinedOutput()
-	requireChildRan(test, helpError)
+	helpText, _ := runInProcess(test, test.TempDir(), nil, "--help")
 	for _, phrase := range []string{"plugin package versions", "parser names", "settings.react"} {
-		if !strings.Contains(string(helpText), phrase) {
+		if !strings.Contains(helpText, phrase) {
 			test.Errorf("help does not explain %s", phrase)
 		}
 	}
@@ -238,8 +234,8 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	if writeError := os.WriteFile(filepath.Join(root, "CohereSettings.json"), []byte(bad), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	if output, runError := run("Thing.ts"); runError == nil || !bytes.Contains(output, []byte(`"react"`)) {
-		test.Errorf("unread React settings were not refused: %v\n%s", runError, output)
+	if output, code := run("Thing.ts"); code == 0 || !bytes.Contains(output, []byte(`"react"`)) {
+		test.Errorf("unread React settings were not refused: exit %d\n%s", code, output)
 	}
 }
 
@@ -286,7 +282,6 @@ func TestPrintConfigSettingsReaders(test *testing.T) {
 // exercise per-file resolution; replacing the inherited twin with its core name removes the alias.
 func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	base := `{"extends":"cohere:adamic","rules":{"@typescript-eslint/no-invalid-this":"error"}}`
 	settings := `{"extends":"./Base.json","rules":{"unused-disable":"error"},"overrides":[{"files":["Other.ts"],"rules":{"unused-disable":"off","nexus/no-debugger":"error"},"reason":"fixture exception"}]}`
@@ -299,18 +294,17 @@ func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 	})
 	read := func(file string) (map[string]string, printedUnusedDisable) {
 		test.Helper()
-		command := exec.Command(binary, "--print-config", file)
-		command.Dir = root
-		output, outputError := command.CombinedOutput()
-		if outputError != nil {
-			test.Fatalf("print-config: %v\n%s", outputError, output)
+		// The view as asked, so not runCohereInProcess, which adds --verbose.
+		output, code := runInProcess(test, root, nil, "--print-config", file)
+		if code != 0 {
+			test.Fatalf("print-config: exit %d\n%s", code, output)
 		}
 		var doc struct {
 			RuleAliases   map[string]string
 			UnusedDisable *int `json:"unusedDisable"`
 			Rules         map[string][]json.RawMessage
 		}
-		if decodeError := json.Unmarshal(output, &doc); decodeError != nil {
+		if decodeError := json.Unmarshal([]byte(output), &doc); decodeError != nil {
 			test.Fatal(decodeError)
 		}
 		return doc.RuleAliases, printedUnusedDisable{severity: doc.UnusedDisable, rules: doc.Rules}

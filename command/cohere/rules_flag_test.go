@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,18 +14,14 @@ import (
 func TestRulesFlagListsEveryRegisteredRule(test *testing.T) {
 	test.Parallel()
 
-	binary := buildCohere(test)
-
 	// Run outside every project: this package's directory is inside cohere's own Go workspace, and `-rules`
 	// there lists cohere-go's rules, as it lists Swift's in a Swift package. This test is about the
 	// TypeScript registry, which a run in no project lists.
-	command := exec.Command(binary, "-rules")
-	command.Dir = test.TempDir()
-	output, outputError := command.Output()
-	if outputError != nil {
-		test.Fatalf("running -rules: %v", outputError)
+	output, _, code := runInProcessApart(test, test.TempDir(), nil, "-rules")
+	if code != 0 {
+		test.Fatalf("running -rules: exit %d", code)
 	}
-	printed := strings.Fields(string(output))
+	printed := strings.Fields(output)
 
 	expected := make([]string, 0, len(registry.All()))
 	for _, registered := range registry.All() {
@@ -60,22 +55,15 @@ func TestRulesFlagListsEveryRegisteredRule(test *testing.T) {
 func TestRulesFlagDisclosesADevelopmentBuildBesideTheList(test *testing.T) {
 	test.Parallel()
 
-	binary := buildCohere(test)
-
-	command := exec.Command(binary, "-rules")
 	// Outside every project, for the reason TestRulesFlagListsEveryRegisteredRule gives.
-	command.Dir = test.TempDir()
-	var standardError strings.Builder
-	command.Stderr = &standardError
-	standardOutput, outputError := command.Output()
-	if outputError != nil {
-		test.Fatalf("running -rules: %v", outputError)
+	standardOutput, note, code := runInProcessApart(test, test.TempDir(), nil, "-rules")
+	if code != 0 {
+		test.Fatalf("running -rules: exit %d", code)
 	}
 
 	// A test binary is built from the working tree, so it is always a development build. If this
 	// ever stops holding, the assertion below is measuring nothing and should fail rather than pass
 	// quietly.
-	note := standardError.String()
 	if note == "" {
 		test.Fatal(
 			"a locally built binary printed no provenance note, so the disclosure is not reaching the surface people quote",
@@ -95,12 +83,12 @@ func TestRulesFlagDisclosesADevelopmentBuildBesideTheList(test *testing.T) {
 
 	// The count has to appear in the note itself. A note that qualifies "the rules" in the abstract
 	// is the same disclosure-to-the-side this exists to remove; the reader carries away a number.
-	if !strings.Contains(note, strconv.Itoa(len(strings.Fields(string(standardOutput))))) {
+	if !strings.Contains(note, strconv.Itoa(len(strings.Fields(standardOutput)))) {
 		test.Fatalf("the note does not carry the rule count it qualifies: %q", note)
 	}
 
 	// stdout must remain exactly the list, or the diff-two-binaries use stops working.
-	for _, line := range strings.Split(strings.TrimSpace(string(standardOutput)), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(standardOutput), "\n") {
 		if strings.Contains(line, "note:") || strings.Contains(line, "local build") {
 			test.Fatalf("provenance leaked onto stdout and would corrupt a diff: %q", line)
 		}

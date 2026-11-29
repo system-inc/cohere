@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,7 +19,6 @@ import (
 // default run read the table and rewrote it, so the note had something to say, and --verbose says it.
 func TestADefaultRunPrintsNoNotes(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
@@ -29,42 +27,15 @@ func TestADefaultRunPrintsNoNotes(test *testing.T) {
 		// Left without `.cache/` on purpose: that note is one of the two a default run must not print.
 		".gitignore": "node_modules/\n",
 	})
-	for _, arguments := range [][]string{
-		{"init", "--quiet"},
-		{
-			"-c",
-			"user.email=fixture@example.com",
-			"-c",
-			"user.name=fixture",
-			"commit",
-			"--quiet",
-			"--allow-empty",
-			"-m",
-			"initial",
-		},
-	} {
-		command := exec.Command("git", arguments...)
-		command.Dir = root
-		if output, outputError := command.CombinedOutput(); outputError != nil {
-			test.Fatalf("git %v: %v\n%s", arguments, outputError, output)
-		}
-	}
+	// A repository's root, as the run that found this was, written without git: the notes ask only where the
+	// repository's root is (ignoreRulesRoot), and nothing here is about its index or history.
+	plantClone(test, root)
 
 	// The fixture's JSON is not in the house format, and a run that rewrites it lists the files it cohered
 	// above the footer. Formatting is not this test's subject.
 	run := func(arguments ...string) (string, int) {
 		test.Helper()
-		command := exec.Command(binary, append([]string{"--no-format"}, arguments...)...)
-		command.Dir = root
-		output, outputError := command.CombinedOutput()
-		if outputError == nil {
-			return string(output), 0
-		}
-		exitError, isExit := outputError.(*exec.ExitError)
-		if !isExit {
-			test.Fatalf("running cohere: %v\n%s", outputError, output)
-		}
-		return string(output), childExitCode(test, exitError)
+		return runInProcess(test, root, nil, append([]string{"--no-format"}, arguments...)...)
 	}
 	discardTable := func() {
 		test.Helper()
