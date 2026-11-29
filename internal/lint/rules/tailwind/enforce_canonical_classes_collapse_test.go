@@ -205,6 +205,53 @@ func TestCanonicalCornerCollapseIsSpelledAsTailwindSpellsIt(test *testing.T) {
 	})
 }
 
+// TestCanonicalAbsorptionIsReportedOnlyWhereTheSurvivorIsRespelled is a pair one class of which already
+// sets everything the other does at the same value: Tailwind keeps the one and drops the other, `px-4
+// pl-4` into `px-4`, on every theme (#w6pn9wv). Upstream reports a collapse only when its result holds a
+// class the list does not, so on the public theme every such pair is silent. On the planted theme
+// `--radius-chip` is `--radius-md`'s 0.375rem and `--spacing-rail` is `14`'s 3.5rem, each signing alike
+// with a class that sorts first, so there the survivor is respelled and the pair is a finding: `rounded-b-md
+// rounded-bl-md` is `rounded-b-chip` and `px-rail pl-rail` is `px-14`. A pair whose survivor is already
+// spelled that way, `rounded-b-chip rounded-bl-chip` or `px-14 pl-rail`, is silent there too. The table
+// held only collapses into a third root, so the rule saw none of these.
+func TestCanonicalAbsorptionIsReportedOnlyWhereTheSurvivorIsRespelled(test *testing.T) {
+	test.Parallel()
+	planted := plantedCanonicalTheme(test)
+	expectCanonicalCollapses(test, planted, []canonicalCollapseCase{
+		{source: "rounded-b-md rounded-bl-md", outputs: []string{"rounded-b-chip"}},
+		{source: "rounded-bl-md rounded-b-md", outputs: []string{"rounded-b-chip"}},
+		{source: "rounded-t-md rounded-tl-chip", outputs: []string{"rounded-t-chip"}},
+		{source: "rounded-tl-chip rounded-t-md", outputs: []string{"rounded-t-chip"}},
+		{source: "rounded-e-md rounded-se-md", outputs: []string{"rounded-e-chip"}},
+		{source: "px-rail pl-rail", outputs: []string{"px-14"}},
+		{source: "pl-rail px-rail", outputs: []string{"px-14"}},
+		{source: "size-rail w-rail", outputs: []string{"size-14"}},
+		{source: "w-rail size-rail", outputs: []string{"size-14"}},
+		{source: "inset-x-rail left-rail", outputs: []string{"inset-x-14"}},
+		{source: "gap-gutter gap-x-gutter", outputs: []string{"gap-5"}},
+	})
+	absorbedEverywhere := []string{
+		"rounded-b-lg rounded-bl-lg",
+		"rounded-t-lg rounded-tl-lg",
+		"px-4 pl-4",
+		"pl-4 px-4",
+		"size-4 w-4",
+		"inset-x-4 left-4",
+	}
+	expectNoCanonicalFinding(test, planted, append([]string{
+		"rounded-b-chip rounded-bl-chip",
+		"rounded-bl-chip rounded-b-chip",
+		"rounded-b-chip rounded-bl-md",
+		"px-14 pl-rail",
+		"size-14 w-rail",
+	}, absorbedEverywhere...))
+	expectNoCanonicalFinding(test, publicCanonicalTheme(test), append([]string{
+		"rounded-b-md rounded-bl-md",
+		"rounded-bl-md rounded-b-md",
+		"rounded-e-md rounded-se-md",
+	}, absorbedEverywhere...))
+}
+
 // TestCanonicalCollapseOfClassesThatRewriteAlone is pairs whose classes Tailwind also rewrites on their
 // own. Upstream rewrites each before it collapses any, so `w-[1rem] h-[1rem]` collapses as `w-4 h-4`, to
 // `size-4` and not `size-[1rem]`, and `-ml-0 -mr-0` as `ml-0 mr-0`, to `mx-0`. The rule reaches the same

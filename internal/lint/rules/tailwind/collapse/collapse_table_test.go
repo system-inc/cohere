@@ -67,18 +67,19 @@ func TestTableContainsTheKnownFamilies(test *testing.T) {
 // and `-bg-conic-4` was an unrelated neighbour.
 //
 // The signature of that defect is a table far larger than the real one, full of entries whose two
-// roots share no axis. This asserts the size, because 1,326 and 38 are not close enough to be
+// roots share no axis. This asserts the size, because 1,326 and 243 are not close enough to be
 // confused by anyone reading the number, and a future generator change that reintroduces the bug
-// will fail here rather than ship.
+// will fail here rather than ship. The real table grew from 45 to 243 when absorptions became families
+// (#w6pn9wv), `px + pl => px` among them, each still a pair whose drop needs both classes.
 func TestTableHasNoSoloRewrites(test *testing.T) {
 	test.Parallel()
 	if len(CollapseFamilies) == 0 {
 		test.Fatal("the table is empty, so every test in this file passes for the wrong reason")
 	}
 
-	// The real table is a few dozen entries. An order of magnitude more means the pair test has
-	// stopped requiring both inputs to matter.
-	if len(CollapseFamilies) > 200 {
+	// The real table is 243 entries: 44 into a third root and 199 absorptions. Well past that means the
+	// pair test has stopped requiring both inputs to matter, which produced 1,326.
+	if len(CollapseFamilies) > 260 {
 		test.Fatalf("the table holds %d families, which is far more than the real count. That is the "+
 			"signature of counting invented class names instead of testing that both inputs are "+
 			"load-bearing, which produced 1,326 entries including `-bg-conic + -end`.",
@@ -529,7 +530,7 @@ func TestValueDependentReadingsAreRecorded(test *testing.T) {
 
 // TestCollapseFamiliesAreCssShorthandRelationships records why this table stays generated.
 //
-// M9 asked whether the ported registration tables could compute the 45 families now that they exist,
+// M9 asked whether the ported registration tables could compute the families now that they exist,
 // which was not possible before M6 and M7. The answer is no, and the reason is more useful than the
 // answer: a collapse is not a fact the readings carry.
 //
@@ -538,8 +539,9 @@ func TestValueDependentReadingsAreRecorded(test *testing.T) {
 // Tailwind's property order and the order is alphabetical-ish by property name rather than structural.
 // The same holds for every family: `-mb [36] + -mt [34] => -my [29]`.
 //
-// What does relate them is the CSS itself. All 45 families are shorthand relationships between the
-// properties the roots declare: `bottom + top` is `inset-block`, `margin-inline + margin-block` is
+// What does relate them is the CSS itself. The families are relationships between the properties the
+// roots declare, a shorthand and its longhands or, for an absorption, one root's properties holding the
+// other's: `bottom + top` is `inset-block`, `margin-inline + margin-block` is
 // `margin`, `border-bottom-* + border-top-*` is `border-block-*`. That is a fact about CSS, not about
 // Tailwind, so computing it would mean carrying a shorthand table instead of a family table. The same
 // size, one layer further from the thing being asked.
@@ -571,9 +573,9 @@ func TestCollapseFamiliesAreCssShorthandRelationships(test *testing.T) {
 		test.Errorf("%d of %d families are property-shorthand relationships; the rest need their own account",
 			withProperties, len(CollapseFamilies))
 	}
-	if len(CollapseFamilies) < 40 {
+	if len(CollapseFamilies) < 240 {
 		test.Fatalf(
-			"the table holds %d families; expected around 45, so this assertion measured far less than it appears to",
+			"the table holds %d families; expected 243, so this assertion measured far less than it appears to",
 			len(CollapseFamilies),
 		)
 	}
