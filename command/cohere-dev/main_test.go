@@ -375,25 +375,17 @@ func TestARunIsNiceUnlessItAsksForFullPriority(test *testing.T) {
 func outsideThePool(environment []string) []string {
 	kept := make([]string, 0, len(environment))
 	for _, variable := range environment {
-		// Land's own variables too: a test run inside a land gate would otherwise hand its fixture's landing the
-		// real worktree being landed, or a stand-in meant for another test. The performance baseline among them: the
-		// integrate job that runs these tests is handed main's real record, which a fixture's landing would read.
+		// cohere-dev's own settings too: a test run inside an integrate job would otherwise hand its fixture a stand-in
+		// meant for another test. The performance baseline among them: the integrate job that runs these tests is
+		// handed main's real record, which a fixture's measurement would read.
 		if !strings.HasPrefix(variable, heldTokenVariable+"=") &&
 			!strings.HasPrefix(variable, "GOMAXPROCS=") &&
 			!strings.HasPrefix(variable, "GOFLAGS=") &&
 			!strings.HasPrefix(variable, homeVariable+"=") &&
-			!strings.HasPrefix(variable, landWorktreeVariable+"=") &&
-			!strings.HasPrefix(variable, mainLandVariable+"=") &&
 			!strings.HasPrefix(variable, gateCohereVariable+"=") &&
-			!strings.HasPrefix(variable, gateVariable+"=") &&
-			!strings.HasPrefix(variable, gateBoxesVariable+"=") &&
-			!strings.HasPrefix(variable, gateWaitVariable+"=") &&
-			!strings.HasPrefix(variable, gateSplitVariable+"=") &&
-			!strings.HasPrefix(variable, gateSplitWaitVariable+"=") &&
 			!strings.HasPrefix(variable, performanceWaitVariable+"=") &&
 			!strings.HasPrefix(variable, performanceBaselineVariable+"=") &&
-			!strings.HasPrefix(variable, loomStandInVariable+"=") &&
-			!strings.HasPrefix(variable, trainPreCheckVariable+"=") {
+			!strings.HasPrefix(variable, loomStandInVariable+"=") {
 			kept = append(kept, variable)
 		}
 	}

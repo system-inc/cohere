@@ -24,7 +24,7 @@ import (
 // cohere-dev integrate-job: the one command a Loom integrate job runs on Shackler to judge a merge Loom made for main
 // (#etpnnw1, Kirk's design; its units #s50bcnr, a warm cache, #6ex523f, measurement first, and the seam with Loom,
 // #hnbb5vr). It runs in the job's own tree, main's tip laid with no history, so its code is main's, and Loom runs one
-// at a time, so it takes no land lock. It runs one git throughout, the developer tools' own (integrateJobGit), never
+// at a time. It runs one git throughout, the developer tools' own (integrateJobGit), never
 // macOS's shim. It reads the merge from the history Loom's runner lays for the job, which integrateJobHistoryVariable
 // names, refuses one whose first parent isn't the commit it runs at, and lays the merge's tree under its scratch. Each
 // step says one line with its seconds, and the first refusal stops it:
@@ -724,10 +724,8 @@ func (job *integrateJobRun) historyGit(arguments ...string) (string, error) {
 // head brings to main at mainCommit, merged as merge, and the landing's subject as options make it, or the refusal in
 // words a submitter can act on, or the error of a git it couldn't read with.
 //
-// The preflight's call site (#mf8t6se): land --preflight's preflight is being built beside this, and once it is on main
-// this body is `preflight(repository, mainCommit, head, options)`, its reading's Commits and Subject returned. Until
-// then it runs today's checks as land runs them before its line: main already holding head; the subjects of the commits
-// it brings; its task and the landing's subject; and the merge recording each submodule as a gitlink.
+// Its checks: main already holding head (heldByMain, held.go); the subjects of the commits it brings, its task and the
+// landing's subject (commit_message.go); and the merge recording each submodule as a gitlink (check_gitlinks.go).
 func integrateJobPreflight(
 	repository string,
 	mainCommit string,

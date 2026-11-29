@@ -34,7 +34,7 @@ import (
 // scripts, by integrateJobShell, answering from replies; and the integrate job's git by gitStandIn, in a directory
 // whose name a shell has to quote, which records each call in gitCalls and runs the test's own git.
 type integrateJobFixture struct {
-	*landFixture
+	*repositoryFixture
 	replies    string
 	goCalls    string
 	gitStandIn string
@@ -113,8 +113,14 @@ done
 
 func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	test.Helper()
-	fixture := &integrateJobFixture{landFixture: newLandFixture(test), replies: test.TempDir(), home: test.TempDir(),
-		history: filepath.Join(test.TempDir(), "history"), house: test.TempDir(), job: test.TempDir()}
+	fixture := &integrateJobFixture{
+		repositoryFixture: newRepositoryFixture(test),
+		replies:           test.TempDir(),
+		home:              test.TempDir(),
+		history:           filepath.Join(test.TempDir(), "history"),
+		house:             test.TempDir(),
+		job:               test.TempDir(),
+	}
 	// The runner's cache bindings the test itself runs under, on Shackler inside an integrate job, are never the
 	// fixture's: each test names its own. Read, Shackler's `LOOM_CACHE_GO_BYTES_BEFORE` gave a test the real cache's
 	// size where it planted none (J-t6q02y9).
@@ -359,7 +365,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-			planted := plantRecordFile(fixture.landFixture)
+			planted := plantRecordFile(fixture.repositoryFixture)
 			merge := fixture.merged()
 			environment := []string{}
 			cache := filepath.Join(test.TempDir(), "integrate cache")

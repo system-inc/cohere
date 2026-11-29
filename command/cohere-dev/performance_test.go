@@ -23,52 +23,63 @@ import (
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
-// performanceFixture is a landing of a tree with a command/cohere, so there is a cohere to measure: the land fixture's
-// worktree a with a command/cohere of its own, cohere on the tree stood in for by a clean run, and ahra by macBoxAhra,
-// Shackler answering from replies as a gate box does.
+// performanceFixture is `cohere-dev measure` run in the repository fixture's worktree a, with ahra stood in for by
+// measureAhra, Shackler answering from replies.
 type performanceFixture struct {
-	*landFixture
+	*repositoryFixture
 	replies string
 }
 
-// performanceCleanSummary is what the stand-in for cohere on the tree prints: a clean run, so the gate passes.
-const performanceCleanSummary = `{"kind":"summary","schemaVersion":1,"label":".","verdict":"pass","findings":0,` +
-	`"typeErrors":0,"gaps":{"programFiles":0,"crashedFiles":0,"formattingNotChecked":false,"crashes":[]}}`
+// measureAhra stands in for ahra, answering from the replies directory it names: `<box>.held` makes the box's claim
+// read held, in its words, `<box>.run` is what her gap prints, with `COMMIT` the commit the remote names, and
+// `<box>.exit` its exit. It writes each call it took to `calls`, one line each, and the box's remote command whole to
+// `<box>.remote`. A gap's arguments are `loom gap --box <box> --within <bound> -- ssh <box> <remote>`, so its remote is
+// the tenth, and a claim's read is `loom gap --box <box>` alone.
+const measureAhra = `#!/bin/sh
+replies="$MEASURE_REPLIES"
+printf '%s\n' "$*" >> "$replies/calls"
+case "$2" in
+push)
+  echo "Zach's feed cohere.git holds it"; exit 0 ;;
+gap)
+  box="$4"
+  if [ "$#" -eq 4 ]; then
+    if [ -s "$replies/$box.held" ]; then cat "$replies/$box.held"; exit 1; fi
+    echo "gap $box open"; exit 0
+  fi
+  printf '%s' "${10}" > "$replies/$box.remote"
+  commit=$(printf '%s' "${10}" | sed 's/.* bash -s -- \([0-9a-f]*\) .*/\1/')
+  sed "s/COMMIT/$commit/g" "$replies/$box.run"
+  exit "$(cat "$replies/$box.exit" 2>/dev/null || echo 0)" ;;
+esac
+echo "the stand-in has no answer for: $*"; exit 2
+`
 
 func newPerformanceFixture(test *testing.T) *performanceFixture {
 	test.Helper()
-	fixture := &performanceFixture{landFixture: newLandFixture(test), replies: test.TempDir()}
-	stand := test.TempDir()
-	ahra := filepath.Join(stand, "ahra")
-	if writeError := executable_testing.WriteFile(ahra, []byte(macBoxAhra), 0o755); writeError != nil {
+	fixture := &performanceFixture{repositoryFixture: newRepositoryFixture(test), replies: test.TempDir()}
+	ahra := filepath.Join(test.TempDir(), "ahra")
+	if writeError := executable_testing.WriteFile(ahra, []byte(measureAhra), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	cohere := filepath.Join(stand, "cohere")
-	if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\necho '"+performanceCleanSummary+"'\n"),
-		0o755); writeError != nil {
-		test.Fatal(writeError)
-	}
-	fixture.environment = append(fixture.environment, loomStandInVariable+"="+ahra, "GATE_REPLIES="+fixture.replies,
-		gateCohereVariable+"="+cohere)
-	worktree := fixture.worktree("a")
-	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "main.go"), "package main\n\nfunc main() {}\n")
-	fixture.git(worktree, "add", "command")
-	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a cohere to measure"))
+	fixture.environment = append(fixture.environment, loomStandInVariable+"="+ahra, "MEASURE_REPLIES="+fixture.replies)
 	return fixture
 }
 
-// landing lands the fixture's worktree a with environment added, and returns whether main moved, everything the landing
-// said and every call the stand-in ahra took.
-func (fixture *performanceFixture) landing(environment ...string) (bool, string, string) {
+// measuring runs `cohere-dev measure` in the fixture's worktree a with environment added, and returns the commit it
+// measures, everything it said, every call the stand-in ahra took and how it ended.
+func (fixture *performanceFixture) measuring(environment ...string) (string, string, string, error) {
 	fixture.test.Helper()
-	before := fixture.git(fixture.repository, "rev-parse", "main")
-	landing := exec.Command(fixture.wrapper, "land", "--message", "a cohere measured")
-	landing.Dir, landing.Env = fixture.worktree("a"), append(fixture.environment, environment...)
-	// Ignored: whether it landed is read from main, and what it said is the output.
-	output, _ := landing.CombinedOutput()
-	landed := fixture.git(fixture.repository, "rev-parse", "main") != before
-	return landed, string(output), string(readMaybeMissing(fixture.test, filepath.Join(fixture.replies, "calls")))
+	measure := exec.Command(fixture.wrapper, "measure")
+	measure.Dir, measure.Env = fixture.worktree("a"), append(fixture.environment, environment...)
+	output, measureError := measure.CombinedOutput()
+	return fixture.git(fixture.worktree("a"), "rev-parse", "HEAD"), string(output),
+		string(readMaybeMissing(fixture.test, filepath.Join(fixture.replies, "calls"))), measureError
 }
+
+// performanceCleanSummary is what a stand-in for cohere on the tree prints: a clean run, so the gate passes.
+const performanceCleanSummary = `{"kind":"summary","schemaVersion":1,"label":".","verdict":"pass","findings":0,` +
+	`"typeErrors":0,"gaps":{"programFiles":0,"crashedFiles":0,"formattingNotChecked":false,"crashes":[]}}`
 
 // performanceMainBinary is the digest of the binary main's record before the landing measured, another program's.
 const performanceMainBinary = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
@@ -283,7 +294,7 @@ const performancePreviousCommit = "1111111111111111111111111111111111111111"
 // plantRecordFile commits a Performance.jsonc to the fixture's main before a landing, as main held one until
 // #6v8r4nn, and returns its blob: nothing a landing does writes or removes it any more, so the tree that lands carries
 // it unchanged.
-func plantRecordFile(fixture *landFixture) string {
+func plantRecordFile(fixture *repositoryFixture) string {
 	fixture.test.Helper()
 	writeFixtureFile(fixture.test, filepath.Join(fixture.repository, "Performance.jsonc"), "{\"schema\": 3}\n")
 	fixture.git(fixture.repository, "add", "Performance.jsonc")
@@ -291,13 +302,11 @@ func plantRecordFile(fixture *landFixture) string {
 	return fixture.git(fixture.repository, "rev-parse", "main:Performance.jsonc")
 }
 
-// A landing measured (#6wnsnq2): the push puts the gated commit in Loom's feed, Shackler's gap runs the script on it,
-// and the landing commit's tree is the gated tree itself, nothing written into it (#6v8r4nn), main's old
-// Performance.jsonc carried through untouched. Its note reads against the baseline performanceBaselineVariable holds:
-// none says none was handed, overlapping ranges read level, disjoint ones moved, another machine is a line of its own,
-// never compared, and a record with no checked counts says so and compares its times. The land line and the landing's
-// body say the note, with what each phase cost.
-func TestALandingIsMeasuredOnShacklerAndSaysItsNote(test *testing.T) {
+// A measurement (#6wnsnq2): the push puts the commit in Loom's feed, Shackler's gap runs the script on it, and its note
+// reads against the baseline performanceBaselineVariable holds: none says none was handed, overlapping ranges read
+// level, disjoint ones moved, another machine is a line of its own, never compared, and a record with no checked counts
+// says so and compares its times. The record says the note, and what each phase cost is said beside it.
+func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 	test.Parallel()
 	level := previousPerformance(test, performancePreviousCommit, performanceBox,
 		performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
@@ -349,23 +358,15 @@ func TestALandingIsMeasuredOnShacklerAndSaysItsNote(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newPerformanceFixture(test)
-			planted := plantRecordFile(fixture.landFixture)
 			environment := []string{}
 			if testCase.previous != nil {
 				environment = append(environment, baselineSetting(test, *testCase.previous))
 			}
 			writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"),
 				shacklerSays([]int64{9900, 9700, 9800}))
-			landed, output, calls := fixture.landing(environment...)
-			if !landed {
-				test.Fatalf("the landing did not land:\n%s", output)
-			}
-			gatedTree := fixture.treeGated("a")
-			if tree := fixture.git(fixture.repository, "rev-parse", "main^{tree}"); tree != gatedTree {
-				test.Errorf("main's tree is %s, not the gated %s", tree, gatedTree)
-			}
-			if kept := fixture.git(fixture.repository, "rev-parse", "main:Performance.jsonc"); kept != planted {
-				test.Errorf("main's Performance.jsonc is %s after the landing, not the %s it held", kept, planted)
+			commit, output, calls, measureError := fixture.measuring(environment...)
+			if measureError != nil {
+				test.Fatalf("the measurement failed (%v):\n%s", measureError, output)
 			}
 			remote, readError := os.ReadFile(filepath.Join(fixture.replies, performanceBox+".remote"))
 			if readError != nil {
@@ -376,23 +377,16 @@ func TestALandingIsMeasuredOnShacklerAndSaysItsNote(test *testing.T) {
 			if found == nil {
 				test.Fatalf("the gap's remote is not the encoded script and its arguments:\n%s", remote)
 			}
-			gating := strings.Fields(string(found[2]))[0]
-			if gated := fixture.git(fixture.repository, "rev-parse", gating+"^{tree}"); gated != gatedTree {
-				test.Errorf("the gap measured %s, whose tree is %s, not the gated %s", gating, gated, gatedTree)
+			if !strings.Contains(output, testCase.note) {
+				test.Errorf("the record does not say the note %q:\n%s", testCase.note, output)
 			}
-			body := fixture.git(fixture.repository, "log", "-1", "--format=%b", "main")
-			for _, said := range []string{output, body} {
-				if !strings.Contains(said, "Measured on Shackler: "+testCase.note) {
-					test.Errorf("the landing does not say the note %q:\n%s", testCase.note, said)
-				}
-			}
-			if !strings.Contains(output, "Shackler measured "+shortCommit(gating)+" in ") ||
+			if !strings.Contains(output, "Shackler measured "+shortCommit(commit)+" in ") ||
 				!strings.Contains(output, ": mirror 0.3s, lay 4.1s, toolchain 3.0s, modules 0.6s, build 11.9s, "+
 					"cold-root 54.8s, cold-deeafbf4 17.1s, warm-root 9.8s, timeline-root 9.9s") {
-				test.Errorf("the landing does not say what each phase cost:\n%s", output)
+				test.Errorf("the measurement does not say what each phase cost:\n%s", output)
 			}
 			for _, want := range []string{
-				"loom push --feed " + gating + " --repository cohere",
+				"loom push --feed " + commit + " --repository cohere",
 				"loom gap --box Shackler",
 				"loom gap --box Shackler --within 30m -- ssh Shackler " + string(remote),
 			} {
@@ -405,7 +399,7 @@ func TestALandingIsMeasuredOnShacklerAndSaysItsNote(test *testing.T) {
 				test.Fatal(decodeError)
 			}
 			if string(script) != performanceScript || string(found[2]) != fmt.Sprintf("%s %s %d %d %d %d",
-				gating, performanceReference, performanceFills, performanceColdRounds,
+				commit, performanceReference, performanceFills, performanceColdRounds,
 				performanceReferenceRounds, performanceWarmRounds) {
 				test.Errorf("the gap ran another script, or handed it %q", found[2])
 			}
@@ -413,50 +407,48 @@ func TestALandingIsMeasuredOnShacklerAndSaysItsNote(test *testing.T) {
 	}
 }
 
-// A landing's fixture never reads the baseline of the process that runs the tests (#6v8r4nn): the integrate job that
-// runs them is handed main's real record in performanceBaselineVariable, and outsideThePool strips it, so a landing
-// handed none says none was handed.
+// A measurement's fixture never reads the baseline of the process that runs the tests (#6v8r4nn): the integrate job
+// that runs them is handed main's real record in performanceBaselineVariable, and outsideThePool strips it, so a
+// measurement handed none says none was handed.
 // Not parallel: it sets the variable in this process with test.Setenv, which the fixture's environment starts from.
-func TestALandingNeverReadsTheTestsOwnBaseline(test *testing.T) {
+func TestAMeasurementNeverReadsTheTestsOwnBaseline(test *testing.T) {
 	test.Setenv(performanceBaselineVariable, strings.TrimPrefix(baselineSetting(test, previousPerformance(test,
 		performancePreviousCommit, performanceBox, performanceSpreadOf(9850, 9600, 10000),
 		performanceSpreadOf(39000, 38000, 40000))), performanceBaselineVariable+"="))
 	fixture := newPerformanceFixture(test)
 	writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"),
 		shacklerSays([]int64{9900, 9700, 9800}))
-	landed, output, _ := fixture.landing()
-	if !landed {
-		test.Fatalf("the landing did not land:\n%s", output)
+	_, output, _, measureError := fixture.measuring()
+	if measureError != nil {
+		test.Fatalf("the measurement failed (%v):\n%s", measureError, output)
 	}
-	if !strings.Contains(output, "Measured on Shackler: "+noBaselineNote+".") {
-		test.Errorf("the landing read a baseline it was never handed:\n%s", output)
+	if !strings.Contains(output, noBaselineNote) {
+		test.Errorf("the measurement read a baseline it was never handed:\n%s", output)
 	}
 }
 
-// Shackler held: the land waits in line holding the lock, saying on every wait whose claim it waits behind and since
-// when, in her claim's own words, reads her claim again, never runs a gap of its own beside the holder's, and once
-// COHERE_DEV_PERFORMANCE_WAIT has passed refuses, naming the holder. Main doesn't move, and the worktree is back.
-func TestALandingWaitsForShacklerAndRefusesOnceTheWaitPasses(test *testing.T) {
+// Shackler held: the measurement waits in line, saying on every wait whose claim it waits behind and since when, in
+// her claim's own words, reads her claim again, never runs a gap of its own beside the holder's, and once
+// COHERE_DEV_PERFORMANCE_WAIT has passed refuses, naming the holder.
+func TestAMeasurementWaitsForShacklerAndRefusesOnceTheWaitPasses(test *testing.T) {
 	test.Parallel()
 	fixture := newPerformanceFixture(test)
 	claim := "Shackler's hand gap is claimed by system_cohere_go_codebase pair 7, since 01:09Z (14 minutes ago), " +
 		"until 01:24Z"
 	writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".held"), "no gap:\n  "+claim+"\n")
-	before := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
 	// A wait shorter than one read, so the case reads the same at any load: her claim is still read twice.
-	landed, output, calls := fixture.landing(performanceWaitVariable + "=1ms")
-	if landed {
-		test.Fatalf("a landing Shackler never measured landed:\n%s", output)
+	_, output, calls, measureError := fixture.measuring(performanceWaitVariable + "=1ms")
+	if measureError == nil {
+		test.Fatalf("a measurement Shackler never ran ended cleanly:\n%s", output)
 	}
 	for _, want := range []string{
-		"cohere-dev: Shackler is held: " + claim + ", exit status 1; the land waits in line holding the lock to " +
-			"measure this landing, reading her claim again in ",
-		"no measurement from Shackler, and nothing lands unmeasured: Shackler stayed held through ",
+		"cohere-dev: Shackler is held: " + claim + ", exit status 1; the measurement waits in line, reading her " +
+			"claim again in ",
+		"no measurement from Shackler: Shackler stayed held through ",
 		" of waiting: " + claim,
-		"the landing was not measured, so nothing landed",
 	} {
 		if !strings.Contains(output, want) {
-			test.Errorf("the landing does not say %q:\n%s", want, output)
+			test.Errorf("the measurement does not say %q:\n%s", want, output)
 		}
 	}
 	reads := 0
@@ -471,16 +463,13 @@ func TestALandingWaitsForShacklerAndRefusesOnceTheWaitPasses(test *testing.T) {
 	if reads < 2 {
 		test.Errorf("her claim was read %d times, want at least 2, a wait between:\n%s", reads, calls)
 	}
-	if after := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD"); after != before {
-		test.Errorf("the worktree is at %s, not back at %s", after, before)
-	}
 }
 
-// A measurement that fails refuses the landing in the box's words, and main doesn't move: the script's own refusal, a
-// run at the root that found something the gate never did, a run at deeafbf4 that crashed, a gap that ended badly
-// with no refusal said, a row whose rounds checked different files or findings, a run whose summary counts other
-// findings than it printed, and a run line that doesn't say what it checked.
-func TestAMeasurementThatFailsRefusesTheLanding(test *testing.T) {
+// A measurement that fails is refused in the box's words: the script's own refusal, a run at the root that found
+// something the gate never did, a run at deeafbf4 that crashed, a gap that ended badly with no refusal said, a row
+// whose rounds checked different files or findings, a run whose summary counts other findings than it printed, and a
+// run line that doesn't say what it checked.
+func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 	test.Parallel()
 	passing := shacklerSays([]int64{9900, 9700, 9800})
 	for _, testCase := range []struct {
@@ -552,49 +541,47 @@ func TestAMeasurementThatFailsRefusesTheLanding(test *testing.T) {
 			if testCase.exit != "" {
 				writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".exit"), testCase.exit)
 			}
-			landed, output, _ := fixture.landing()
-			if landed {
-				test.Fatalf("a landing whose measurement failed landed:\n%s", output)
+			_, output, _, measureError := fixture.measuring()
+			if measureError == nil {
+				test.Fatalf("a measurement that failed ended cleanly:\n%s", output)
 			}
-			if !strings.Contains(output, "measurement refused the landing, and nothing lands unmeasured: "+
-				testCase.said) {
-				test.Errorf("the landing does not refuse saying %q:\n%s", testCase.said, output)
+			if !strings.Contains(output, "Shackler's measurement refused: "+testCase.said) {
+				test.Errorf("the measurement does not refuse saying %q:\n%s", testCase.said, output)
 			}
 		})
 	}
 }
 
-// A tree with no command/cohere, every other land test's fixture, has no cohere to measure: it lands its gated tree
-// as it was, saying so on the land line and in its body, and never asks ahra anything.
-func TestALandingWithNoCohereLandsSayingThereIsNothingToMeasure(test *testing.T) {
+// A tree with no command/cohere has no cohere to measure, and says so in the sentence its landing carries; a tree
+// with one has one to measure.
+// Not parallel: it writes the package-wide streams.
+func TestATreeWithNoCohereHasNothingToMeasure(test *testing.T) {
+	fixture := newRepositoryFixture(test)
+	worktree := fixture.worktree("a")
+	bare := fixture.git(worktree, "rev-parse", "HEAD")
+	said, measurable, code := cohereToMeasure(worktree, bare)
+	if measurable || code != 0 || said != "Nothing measured: "+shortCommit(bare)+" has no command/cohere, so there "+
+		"is no cohere to time." {
+		test.Errorf("a tree with no cohere read %q, measurable %t, exit %d", said, measurable, code)
+	}
+	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "main.go"), "package main\n\nfunc main() {}\n")
+	fixture.git(worktree, "add", "command")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a cohere to measure"))
+	if said, measurable, code := cohereToMeasure(worktree, "HEAD"); !measurable || code != 0 || said != "" {
+		test.Errorf("a tree with a cohere read %q, measurable %t, exit %d", said, measurable, code)
+	}
+}
+
+// A measurement's wait in line is a setting, as Go writes a duration: 2 hours unless it says, and refused when it is
+// no wait.
+func TestAMeasurementsWaitIsASetting(test *testing.T) {
 	test.Parallel()
-	fixture := newLandFixture(test)
-	replies := test.TempDir()
-	ahra := filepath.Join(test.TempDir(), "ahra")
-	if writeError := executable_testing.WriteFile(ahra, []byte(macBoxAhra), 0o755); writeError != nil {
-		test.Fatal(writeError)
-	}
-	landing := exec.Command(fixture.wrapper, "land")
-	landing.Dir = fixture.worktree("a")
-	landing.Env = append(fixture.environment, loomStandInVariable+"="+ahra, "GATE_REPLIES="+replies)
-	output, landError := landing.CombinedOutput()
-	if landError != nil {
-		test.Fatalf("the landing failed (%v):\n%s", landError, output)
-	}
-	gatedTree := fixture.treeGated("a")
-	if tree := fixture.git(fixture.repository, "rev-parse", "main^{tree}"); tree != gatedTree {
-		test.Errorf("main's tree is %s, not the gated %s", tree, gatedTree)
-	}
-	commit := regexp.MustCompile(`Nothing measured: ([0-9a-f]{8}) has no command/cohere, so there is no cohere ` +
-		`to time\.`).FindStringSubmatch(string(output))
-	if commit == nil {
-		test.Fatalf("the land line does not say there is nothing to measure:\n%s", output)
-	}
-	if body := fixture.git(fixture.repository, "log", "-1", "--format=%b", "main"); !strings.Contains(body, commit[0]) {
-		test.Errorf("the landing's body does not say there is nothing to measure:\n%s", body)
-	}
-	if calls := readMaybeMissing(test, filepath.Join(replies, "calls")); len(calls) > 0 {
-		test.Errorf("ahra was asked, for a tree with nothing to measure:\n%s", calls)
+	for setting, want := range map[string]time.Duration{"": 2 * time.Hour, "90m": 90 * time.Minute, "2s": 2 *
+		time.Second, "never": 0, "0s": 0, "-1m": 0} {
+		wait, waitError := waitSetting(performanceWaitVariable, setting, performanceWaitDefault)
+		if wait != want || (want == 0) != (waitError != nil) {
+			test.Errorf("%s=%q read as %s, %v; want %s", performanceWaitVariable, setting, wait, waitError, want)
+		}
 	}
 }
 

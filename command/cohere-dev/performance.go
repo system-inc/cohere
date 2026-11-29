@@ -28,11 +28,11 @@ import (
 //
 // Rulings that keep it honest (@system_cohere, on #6wnsnq2):
 //
-//   - A landing never lands without its numbers. Shackler is claimed through the gap claim every org uses, so a
-//     landing's window and a pair's never overlap. While she is held, the land waits holding the lock, reading her
-//     claim every performanceAgain and saying whose claim it waits behind and since when, and refuses once
-//     performanceWaitVariable's wait has passed, naming the holder. A measurement that runs and fails refuses the
-//     landing in the box's words.
+//   - A landing never lands without its numbers. The integrate job measures on Shackler herself, where Loom runs one
+//     job at a time; `cohere-dev measure` claims her through the gap claim every org uses, so its window and a pair's
+//     never overlap. While she is held, it waits, reading her claim every performanceAgain and saying whose claim it
+//     waits behind and since when, and refuses once performanceWaitVariable's wait has passed, naming the holder. A
+//     measurement that runs and fails refuses the landing in the box's words.
 //   - What was gated is what lands, byte for byte: the tree that lands is the gated tree, the record outside it.
 //   - The comparison is honest: a number is "moved" only when its new minimum to maximum range doesn't overlap the
 //     old one, and "level" otherwise; another machine, another build or another shape of measurement is a line of its
@@ -42,22 +42,21 @@ import (
 //     record saying why it skipped them, and the landing says her load and that a later landing measures (#6ex523f).
 //   - A test-only landing measures too, and Go is the only language measured.
 //
-// A tree with no command/cohere, every land test's fixture, has no cohere to time, and lands saying so. cohere's own
-// tree always has it.
+// A tree with no command/cohere, every integrate job test's fixture, has no cohere to time, and lands saying so.
+// cohere's own tree always has it.
 
 // performanceBaselineVariable holds the baseline a measurement is read against, main's last landed record, as its JSON
 // bytes in base64's standard encoding, which Loom hands the integrate job. Unset or empty, there is no baseline, and
 // the note says none was handed: Loom's series is seeded, so for the integrate job that means the hand-off broke, and
-// land, which nothing hands one, compares with nothing. A value that doesn't read is said in the note and never
-// refuses.
+// `cohere-dev measure`, which nothing hands one, compares with nothing. A value that doesn't read is said in the note
+// and never refuses.
 const performanceBaselineVariable = "COHERE_PERFORMANCE_BASELINE"
 
 // performanceRecordName is the name a record is printed under, which the house format reads its language from.
 const performanceRecordName = "performance.json"
 
-// performanceBox is the Mac the measurement runs on: Shackler, who holds numbers of record, which is why no land gate
-// runs on her (gateBoxRefused).
-const performanceBox = gateBoxRefused
+// performanceBox is the Mac the measurement runs on: Shackler, who holds numbers of record (#rr818c8).
+const performanceBox = "Shackler"
 
 // performanceWaitVariable is how long a landing waits in line for Shackler while another holds her, as Go writes a
 // duration. Unset, it is performanceWaitDefault, as long as a Mac's claim may stand: codebase's pairs claim her in
@@ -84,7 +83,7 @@ const (
 	performanceReferenceTree = "deeafbf4"
 )
 
-// performanceMarker opens every line the measurement's script prints for Kirk's Mac to read,
+// performanceMarker opens every line the measurement's script prints for cohere-dev to read,
 // performanceRefusedMarker the line it prints when it refuses to measure, its reason after it, and
 // performanceSameBinaryMarker the line it prints, and stops at, when the binary it built is main's.
 const (
@@ -146,8 +145,8 @@ const performanceCpuSampleLine = `cpuSample() {
   LC_ALL=C iostat -n 0 -c 2 -w "${cpuInterval:-2}" 2>/dev/null </dev/null | tail -n 1
 }`
 
-// performanceScript is what Shackler runs, from the land that runs it rather than from the tree it measures, so no
-// branch can change how it is measured. Its arguments are the commit, deeafbf4's commit, the counts of fills, cold
+// performanceScript is what Shackler runs, from the cohere-dev that runs it rather than from the tree it measures, so
+// no branch can change how it is measured. Its arguments are the commit, deeafbf4's commit, the counts of fills, cold
 // rounds, deeafbf4's rounds and warm rounds, and, from the integrate job alone, main's binary's sha256
 // (performanceArguments). It works only under performanceScratch:
 //
@@ -493,7 +492,7 @@ type performanceMeasurement struct {
 	cpuInterval float64
 	cpuIdle     []float64
 	cpuSaid     bool
-	// phases are the script's phases, each as the land line says it, "build 12.3s", the build's with the cache it
+	// phases are the script's phases, each as the job's account says it, "build 12.3s", the build's with the cache it
 	// built on, buildCache, as "build 12.3s on the measurement's kept Go cache".
 	phases     []string
 	buildCache string
@@ -511,30 +510,9 @@ var performanceRows = []struct {
 	{"warm root", func(checks *performanceChecks) performanceRow { return checks.Warm.Root }},
 }
 
-// measurePerformance measures gating, the commit the gate ran on, on Shackler, against the baseline
-// performanceBaselineVariable holds, and returns the sentence the land line and the landing's body say of the
-// measurement, and an exit code, 0 unless it refused the landing, which it has said why. The tree that lands is the
-// gated tree whatever it measured, so it takes none, and the record it makes is said, never written: the integrate job
-// alone writes one, for Loom to collect. mainCommit is gating's first parent, as land merges it.
-func measurePerformance(worktree string, gating string, mainCommit string) (string, int) {
-	said, measurable, code := cohereToMeasure(worktree, gating)
-	if !measurable {
-		return said, code
-	}
-	wait, waitError := waitSetting(performanceWaitVariable, os.Getenv(performanceWaitVariable), performanceWaitDefault)
-	if waitError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", waitError)
-		return "", 2
-	}
-	started := time.Now()
-	output, unavailable, runError := measureOnShackler(worktree, gating, wait)
-	_, measured, measureCode := landMeasurement(gating, mainCommit, readPerformanceBaseline(), performanceTaken{
-		output: output, unavailable: unavailable, runError: runError, started: started})
-	return measured, measureCode
-}
-
 // cohereToMeasure says whether gating's tree has a cohere to measure, a command/cohere. A tree without one comes with
-// the sentence the land line and the landing's body say of it, and a tree that can't be read with exit code 1, said.
+// the sentence the job's account and the landing's body say of it, and a tree that can't be read with exit code 1,
+// said.
 func cohereToMeasure(worktree string, gating string) (string, bool, int) {
 	cohereDirectory := strings.TrimPrefix(cohereSource, "./")
 	mode, treeModeError := treeMode(worktree, gating, cohereDirectory)
@@ -562,8 +540,8 @@ type performanceTaken struct {
 	mainBinary  string
 }
 
-// landMeasurement is the rest of measurePerformance once a road has measured gating, whose first parent is parent:
-// the record of what the script said, its note read against baseline, the sentence said of it, and an exit code, 0
+// landMeasurement is the landing's measurement once a road has measured gating, whose first parent is parent: the
+// record of what the script said, its note read against baseline, the sentence said of it, and an exit code, 0
 // unless it refused the landing, said. A measurement that records no numbers, since the script said the binary it
 // built is the baseline's, mainBinary, or since its box wasn't quiet, is a skipped record, its sentence saying why.
 func landMeasurement(
@@ -762,7 +740,7 @@ func performanceOthersCores(measurement performanceMeasurement) *float64 {
 // measurement costs, and for proving a change to it on the real box before it gates a landing. It waits for Shackler
 // as a landing does, and reads its note against the baseline performanceBaselineVariable holds, as a landing does.
 func measure(arguments []string) int {
-	worktree, worktreeError := landWorktree()
+	worktree, worktreeError := gitOutput("", "rev-parse", "--show-toplevel")
 	if worktreeError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: measure runs inside a cohere worktree: %v\n", worktreeError)
 		return 2
@@ -813,6 +791,19 @@ func measure(arguments []string) int {
 	return 0
 }
 
+// waitSetting reads the setting of a wait in line, variable's, as Go writes a duration: fallback when it is empty, and
+// refused, naming variable, when it is no wait. A measurement waits so for Shackler (performanceWaitVariable).
+func waitSetting(variable string, setting string, fallback time.Duration) (time.Duration, error) {
+	if strings.TrimSpace(setting) == "" {
+		return fallback, nil
+	}
+	wait, parseError := time.ParseDuration(strings.TrimSpace(setting))
+	if parseError != nil || wait <= 0 {
+		return 0, fmt.Errorf("%s=%q is no wait, which Go writes as 2h or 90m", variable, setting)
+	}
+	return wait, nil
+}
+
 // measureOnShackler puts commit in Loom's feed and runs performanceScript on Shackler in her gap, waiting in line while
 // another holds her, and returns everything the gap printed and how it ended. It returns why she never measured it
 // instead, which refuses the landing: the feed didn't take it, or she stayed held through wait.
@@ -830,15 +821,15 @@ func measureOnShackler(worktree string, commit string, wait time.Duration) ([]by
 	remote := "echo " + base64.StdEncoding.EncodeToString([]byte(performanceScript)) + " | base64 -d | bash -s -- " +
 		strings.Join(performanceArguments(commit, ""), " ")
 	started := time.Now()
-	// asked is how many times her claim has been read. A land always reads it twice before it refuses, so a wait
-	// shorter than one read still reads it again, as the gate's wait does.
+	// asked is how many times her claim has been read. A measurement always reads it twice before it refuses, so a
+	// wait shorter than one read still reads it again.
 	asked := 0
 	for {
 		asked++
 		read, readError := loomCombined(worktree, "loom", "gap", "--box", performanceBox)
 		if readError == nil {
-			fmt.Fprintf(streams.Errors, "cohere-dev: measuring %s on %s in her gap; the land lock stays held while it "+
-				"runs\n", shortCommit(commit), performanceBox)
+			fmt.Fprintf(streams.Errors, "cohere-dev: measuring %s on %s in her gap\n", shortCommit(commit),
+				performanceBox)
 			streams.Show(streams.Errors)
 			output, runError := loomCombined(worktree, "loom", "gap", "--box", performanceBox, "--within",
 				performanceGapBound, "--", "ssh", performanceBox, remote)
@@ -854,8 +845,8 @@ func measureOnShackler(worktree string, commit string, wait time.Duration) ([]by
 				waited.Round(time.Second), holder), nil
 		}
 		again := max(min(performanceAgain, wait-waited), 0)
-		fmt.Fprintf(streams.Errors, "cohere-dev: %s is held: %s; the land waits in line holding the lock to measure "+
-			"this landing, reading her claim again in %s, %s of %s waited\n", performanceBox, holder,
+		fmt.Fprintf(streams.Errors, "cohere-dev: %s is held: %s; the measurement waits in line, reading her claim "+
+			"again in %s, %s of %s waited\n", performanceBox, holder,
 			again.Round(time.Second), waited.Round(time.Second), wait)
 		streams.Show(streams.Errors)
 		time.Sleep(again)
@@ -864,7 +855,7 @@ func measureOnShackler(worktree string, commit string, wait time.Duration) ([]by
 
 // performanceArguments are performanceScript's arguments for a measurement of commit: deeafbf4's commit, the counts of
 // fills and of each row's rounds, and mainBinary, main's binary's sha256, when it is one: the integrate job hands it,
-// so a binary that is main's is never timed again, and today's land never does.
+// so a binary that is main's is never timed again, and `cohere-dev measure` never does.
 func performanceArguments(commit string, mainBinary string) []string {
 	arguments := []string{commit, performanceReference, strconv.Itoa(performanceFills),
 		strconv.Itoa(performanceColdRounds), strconv.Itoa(performanceReferenceRounds),

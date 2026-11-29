@@ -1,10 +1,10 @@
 package main
 
-// A shared box is one where every job runs as one account and writes one Go cache: the house Macs the land gate runs
-// on, every org there running as loom, and Loom's scratch boxes, where a land-gate job runs. There a candidate's tests
-// could leave a test result, a module or a toolchain file that a later landing's gate trusts, and Go's test cache would
-// answer "ok" for a test that landing never ran. So a gate there trusts nothing the box kept (#adbkt5t, on Loom
-// Security's terms on #1v2shq7):
+// A shared box is one where every job runs as one account and writes one Go cache: the house Macs, every org there
+// running as loom, Shackler among them, where the integrate job runs. There a candidate's tests could leave a test
+// result, a module or a toolchain file that a later landing's gate trusts, and Go's test cache would answer "ok" for a
+// test that landing never ran. So a gate there trusts nothing the box kept (#adbkt5t, on Loom Security's terms on
+// #1v2shq7):
 //
 //   - The Go toolchain is the one pinned here, by a digest of its whole tree, read before anything of it runs. A
 //     swapped `go`, `compile` or standard-library source differs from the Go project's own archive.
@@ -74,34 +74,10 @@ else
 fi
 `
 
-// sharedBoxTrust is what the land line says of a verdict from a shared box beside it: it holds against our own
-// mistakes, not against a candidate written to forge one, since every job there runs as one account (#1v2shq7).
-const sharedBoxTrust = "scratch box, shared uid"
-
 // sharedBoxRefusedMarker opens the line a shared box's gate prints when it refuses to run the tests at all, for a
-// toolchain that isn't the pinned one or a module cache that doesn't match go.sum. Kirk's Mac reads it as a refusal of
-// the landing in the box's own words, never as a box that gave no verdict.
+// toolchain that isn't the pinned one or a module cache that doesn't match go.sum. The integrate job reads it as a
+// refusal of the landing in the box's own words, never as a box that gave no verdict.
 const sharedBoxRefusedMarker = "cohere-dev-gate: refused "
-
-// sharedBoxGoroot is where the scratch boxes keep the Go toolchain, ~/adamic-tools/go (#p3rd3vn).
-const sharedBoxGoroot = "$HOME/adamic-tools/go"
-
-// sharedBoxToolchainDigest is the digest of go1.27.1's linux/amd64 tree as the Go project ships it: every regular file,
-// by its path from the root in byte order, through sha256sum, and that list through sha256sum again. It was read from
-// go1.27.1.linux-amd64.tar.gz, whose sha256 63d339f0da5ab53635a56f2490a7984dfe12dfcff22ad749f63edaf590168445 matches
-// go.dev's published one, holding 15,639 files and no links (Nov 13). A box on another Go refuses until this moves.
-const sharedBoxToolchainDigest = "aa737bb2de5f152e1bdaad9902816611d1cdbe3298238a2207c71e875df8ceeb"
-
-// sharedBoxNode is where Machines lays node on the scratch boxes, root-owned, outside any job's home: under
-// /srv/loom-*, since on a scratch box nothing but a release lays anything under /opt, which is in the house stamp
-// (#myvcam7). And sharedBoxNodeDigest is the sha256 of its bin/node: node v24.19.0 linux-x64 as nodejs.org ships it
-// (node-v24.19.0-linux-x64.tar.xz, sha256 14b342e7..., matching its SHASUMS256.txt, Nov 13). A box holding it puts
-// it on the gate's path, so the tests whose oracle is node run on Linux. A box without it skips them by name, which
-// the land line names as run nowhere (#myvcam7).
-const (
-	sharedBoxNode       = "/srv/loom-tools/node-v24.19.0"
-	sharedBoxNodeDigest = "bc17c508ffeed0ec622934f9b7fa72f8e78da65350e63c3eceb56fa688aa5e12"
-)
 
 // macBoxGoroot is where Machines lays the Go toolchain on the house Macs, root-owned, outside loom's home, and
 // macBoxToolchainDigest is sharedBoxGate's digest of it: go1.27.1 darwin/arm64 as go.dev ships it
@@ -154,7 +130,7 @@ const sharedBoxSystemPathAfter = `export PATH="$PATH:` + sharedBoxSystemPath + `
 
 // sharedBoxToolchainCheck refuses, through the refuse its script defines first, a Go toolchain at goroot that isn't the
 // one digest pins: none there, one holding a link, or one whose files digest to another. It runs before anything of the
-// toolchain does, in the gate (sharedBoxGate) and in the landing's measurement on Shackler (land_performance.go), which
+// toolchain does, in the gate (sharedBoxGate) and in the landing's measurement on Shackler (performance.go), which
 // builds the binary it times with it.
 const sharedBoxToolchainCheck = `[ -x "$goroot/bin/go" ] || refuse "there is no go at $goroot"
 link=$(find -P "$goroot" -type l | head -n 1)
@@ -208,7 +184,7 @@ const boxSeriesMarker = "cohere-dev-gate: series "
 // with numbers.
 const boxBesideVariable = "COHERE_DEV_GATE_BESIDE"
 
-// boxCoreBudgetVariable carries a gate box's core budget (macBoxCoreBudgets) to her script, unset for a box with none.
+// boxCoreBudgetVariable carries a box's core budget to her script, unset for a box with none.
 const boxCoreBudgetVariable = "COHERE_DEV_GATE_CORES"
 
 // boxBudgetMarker opens the line a gate box's run prints when it kept to a core budget, the budget after it.
@@ -276,7 +252,7 @@ if [ -n "$laidModules" ]; then
 else
   echo "` + boxModulesMarker + `Go's default cache, from the proxy"
 fi
-# A box that shares herself with other work gives the gate a budget of cores (macBoxCoreBudgets): two threads a test
+# A box that shares herself with other work gives the gate a budget of cores (boxCoreBudgetVariable): two threads a test
 # binary, and half the budget's binaries at once, so the gate's Go work holds that many threads. macOS caps no job's
 # cores, so it is a budget, kept by Go's own settings, and the run says it held one.
 if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then

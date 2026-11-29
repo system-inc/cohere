@@ -98,75 +98,43 @@ is the wrong recipe: the kernel counts every process the account owns, about 900
 of 512 refuses every fork.
 
 A measurement holds the machine quiet with `cohere-dev quiet on --for <duration> --through <name> <why>`, and
-releases it with `cohere-dev quiet off` (#1rh8dav). While the window is open no test, build, vet, exec or land
+releases it with `cohere-dev quiet off` (#1rh8dav). While the window is open no test, build, vet or exec
 starts, exiting 75 with the window's close time, and no running job borrows an idle token. The one exception
 is the run the window is for, started with `--through <name>`, and everything it starts. A job already
 running finishes at its width, and `cohere-dev status` names it as running inside the window. To wait for a
 window, run `cohere-dev quiet wait`. Broadcasts could not hold the machine: a Circle's hands never hear one, and
 three times on 2026-11-11 a hand ran heavy work inside a hold, so its pairs were rerun.
 
-Work lands on main through `go run ./command/cohere-dev land`, run in the worktree being landed, with
-its work committed (#fz6xejy). It takes the machine's one land lock in arrival order and holds it from
-merge to fast-forward. It makes one merge commit of the worktree's head onto current main, first parent
-main and second the head, checks the worktree out at it, gates that tree through a pool token, and moves
-main to it, checkout and all (#4v9pmef). The gate runs `go vet`, the rule CPU budget, the whole module's
-tests, the docs data check, and last cohere itself on the tree (#06g3f7x): it builds cohere at that tree and
-refuses the landing unless a bare `cohere --no-fix` there reads 0 findings, 0 type errors and no gap, every
-language, printing what it found. Main's
-first-parent line gains that one commit per landing, and the branch's own history, its merges of main
-included, stays one hop off it. The branch itself doesn't move, and the worktree is left at the landing,
-detached. Nothing landed this way moves main during another's gate. A commit to main by hand does, and
-when one happens mid-gate, land merges onto it and gates again. A merge that conflicts is refused with its
-files named, and the worktree is left as it was, unless every conflicted file is under `documentation/data`, which the
-docs data generator writes whole: then land takes main's side of them, reruns the generator from the merged
-sources in a scratch worktree, requires a second run to change nothing, and gates that (#y84h1te).
-Every landing runs main's own land: when the worktree's `command/cohere-dev` differs from main's, land
-says so and runs main's from the main checkout, against the worktree (#8wpk5tp), so a worktree on older
-code can't land the old way. On a loaded morning a branch gated green eight times without landing, and
-every one of those gates compiled a merge that never existed again.
+Work reaches main through a pull request in GitHub's merge queue, judged by `cohere-dev integrate-job` on Shackler
+(#etpnnw1). For each merge the queue makes, Loom runs an integrate job, `go run ./command/cohere-dev integrate-job
+--merge <sha> --task <id>`, in a tree of main's tip, so the code that judges a merge is main's own, and one job runs at
+a time. Before any gate, in seconds, the job refuses a merge whose first parent isn't the commit it runs at, a
+candidate main already holds, commits whose subjects break the house's (below), and a merge that records a submodule
+as anything but a gitlink. Then it lays the merge's tree with its TypeScript pin, measures it (below), runs the whole
+module's tests and, once they pass, the packages `race_gated.go` names again under `-race` (#bnabymg), and runs
+`go vet`, the rule CPU budget, the unit isolation of the rules the merge touches, the docs data check, and last cohere
+itself on the tree (#06g3f7x): it builds cohere at that tree and refuses the merge unless a bare `cohere --no-fix`
+there reads 0 findings, 0 type errors and no gap, every language, printing what it found. A test the run skipped is
+named on the job's account as run nowhere. The job commits and pushes nothing: its last lines say what Loom's
+finisher needs to make the landing, the measurement's record, the tested tree's hash, the merge's own and the
+landing's whole message (`landingLines`). Main's first-parent line gains one commit per landing, and the branch's own
+history, its merges of main included, stays one hop off it (#4v9pmef). With `--fill` the job judges main's tip
+itself, measures nothing and makes no landing, filling the Go cache the runner shares (#fnrchck).
 
-Two to four accepted units land under one gate as a train:
-`go run ./command/cohere-dev land --train <head> <head> --task <id>`, each head a branch or a commit, from a
-clean worktree, with `--message` for the subject, `a train of N units` unless it says. The Go org's accepted units came faster than one 40-minute gate on Sun2 could land
-them, nine deep on 2026-11-20, and each queued head merged and gated again as main moved; 0d6e96146, a train built by
-hand, saved two gates. Before the line it refuses fewer than two heads or more than four, no `--task` of the train's
-own, a head given twice or one main holds, a unit whose subjects break the house's or that names no one task of its
-own, and a merge subject over 72 characters. It composes the train without touching a worktree, a chain of merges
-from main, `Merge <sha> (#<task>) into the train`, and a unit that clashes with the units before it is refused,
-naming them and the paths. Then, before the lock, it checks the worktree out at the train, runs `go build ./...`
-and the fast tier, and refuses a red. Then it lands exactly as one head lands, the train's last merge the head, and
-its body names each unit with its task. Once it lands, each unit's task is closed through `ahra tasks done` with
-the landing's sha; a close that fails is said, with the command to run by hand. A red gate lands nothing and names
-the directories each unit's diff touches, since land doesn't read which packages the gate failed.
+Shackler is a shared box: every org there runs as loom, so the tests' run trusts nothing the box kept
+(`shared_box_gate.go`, #adbkt5t). Its Go toolchain must digest to the one pinned there before any of it runs. Its
+account's Go settings are left unread, but for the module set Loom lays for the job. `go mod verify` passes before any
+test. The job keeps a Go cache no candidate shares, its own or its runner's, so its tests run without `-count=1` and a
+package nothing changed replays (#s50bcnr); with neither, every test runs with `-count=1` on a Go cache made empty for
+the job. A toolchain or module cache the run can't vouch for refuses the merge, in the box's words.
 
-The gate's `go test` runs on a house Mac through Loom's gap, on the exact commit being landed, and never on
-Kirk's Mac (#rr818c8). Land puts the commit in Loom's feed with `ahra loom push --feed`, Operations' bridge
-carries it to each Mac's `/opt/loom-mirrors`, and the first free Mac of `COHERE_DEV_GATE_BOXES`, `Sun2,Marin`
-unless it says, runs the tests as loom under `~/scratch/system_cohere_tools`. Shackler holds numbers of record,
-so the setting naming her is refused. A Mac another org holds is passed over for the next; with every one held,
-the land waits in line holding the lock, asking again each minute, and after `COHERE_DEV_GATE_WAIT` (2h unless
-it says) refuses, naming each box. A red on the box refuses the landing, and so does a box that refuses, gives no
-verdict or reports another tree, in its own words. Once the module passes, the packages `race_gated.go` names
-run again under `-race` on the same box (#bnabymg). A gate box is darwin, so nothing it skipped runs again:
-the land line names its skips as run nowhere. Kirk's Mac keeps go vet, the rule CPU budget, the docs data and
-cohere on the tree. `COHERE_DEV_GATE=off` is the escape: the tests run on Kirk's Mac alone, named on the land
-line.
-
-A gate box is a shared box: every org there runs as loom and writes one Go cache, so its run trusts nothing it
-kept (`shared_box_gate.go`, #adbkt5t). Its Go toolchain must digest to the one pinned there before any of it
-runs. Its account's Go settings are left unread. `go mod verify` passes before any test. Every test runs with
-`-count=1` on a Go cache made empty for the job, and each package may run 30 minutes, since on an empty cache
-`internal/go_language` alone took 8 on an idle Sun2 and crossed go test's default 10 in the whole run (#er5mbvc). A mirror that doesn't hold the commit after 3 minutes, or a
-toolchain or module cache it can't vouch for, refuses the landing, and its verdict's land line says "scratch box,
-shared uid".
-
-No test reads a checkout of another repository (#5wj23dd): a gate box lays the commit being landed and its
+No test reads a checkout of another repository (#5wj23dd): the integrate job lays the merge being judged and its
 TypeScript pin, and nothing beside them. A property such a checkout once proved lives on a fixture committed here,
 or its test is gone.
 
-Every landing measures itself, and nothing lands unmeasured (`land_performance.go`, #6wnsnq2). Once the gate passes,
-land pushes the gated commit to Loom's feed and, in Shackler's gap, under `~/scratch/system_cohere_tools/performance`,
-lays the root at that commit and deeafbf4 once, checks the pinned Go toolchain, and builds cohere as a release's Go
+Every landing measures itself, and nothing lands unmeasured (`performance.go`, #6wnsnq2). Before any test, the
+integrate job runs the measurement's script on Shackler, which under `~/scratch/system_cohere_tools/performance` lays
+the root at the merge and deeafbf4 once, checks the pinned Go toolchain, and builds cohere as a release's Go
 build, `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'`, on a Go cache she keeps. Over an empty system store for
 that binary it runs cohere-go with a clean environment under `/usr/bin/time -l`: the cold row at the root, 2 fills
 and 3 rounds, deeafbf4's, 2 and 2, a warm run after one that fills the project store, and one `--timeline` run. What
@@ -179,29 +147,30 @@ row reads "slower by" or "faster by" so much only when its range clears the old 
 machine or build, or a row that checked other files or findings than main's, is a line of its own, never compared: a
 run that checks less reads faster. A measurement whose box wasn't quiet takes no numbers, and its record says
 `measured: false` and why it `skipped`; in the integrate job alone, since only it hands the script the baseline's
-binary, so does one that builds that binary again, the gap's road always measuring. A baseline that measured nothing,
-was taken on a box that wasn't quiet, or on another box is never compared against, nor its binary trusted. The record
-is awareness, never a gate on speed: a landing that makes cohere slower lands with its note saying so (Kirk, Nov 21).
+binary, so does one that builds that binary again, `cohere-dev measure` always measuring. A baseline that measured
+nothing, was taken on a box that wasn't quiet, or on another box is never compared against, nor its binary trusted.
+The record is awareness, never a gate on speed: a landing that makes cohere slower lands with its note saying so
+(Kirk, Nov 21).
 The record lives beside main, never in its tree, so the tree that lands is the gated tree (#6v8r4nn; until then it was
 spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in `COHERE_PERFORMANCE_BASELINE`, the
 record's JSON in base64, and the job prints its own record the same way on its last lines once its checks pass,
 `land-job: performance <base64>`, which Loom reads from the job's log and keeps by main's commit. There is no kept
-file, and a job that refuses, or a fill, prints no record. `land` on a Mac is handed no baseline, so its note says none was handed and compares with nothing, and its
-record is said in the landing's body and kept nowhere. `cohere-dev measure [<commit>]` runs the measurement alone and
-prints its record, landing nothing. While another holds Shackler, land waits holding the lock, saying whose claim and
-since when, and after `COHERE_DEV_PERFORMANCE_WAIT` (2h unless it says) refuses, naming the holder; a measurement that
-fails refuses the landing in her words. A tree with no `command/cohere` has nothing to measure and lands saying so.
-Each phase's seconds are on the land line.
+file, and a job that refuses, or a fill, prints no record. A tree with no `command/cohere` has nothing to measure,
+and the job says so. Each phase's seconds are on the job's account. `cohere-dev measure [<commit>]` runs the
+measurement alone, from any worktree: it pushes the commit to Loom's feed, runs the script in Shackler's gap, and
+prints its record, landing nothing. With no baseline in `COHERE_PERFORMANCE_BASELINE` its note says none was handed
+and compares with nothing. While another holds Shackler, it waits, saying whose claim and since when, and after
+`COHERE_DEV_PERFORMANCE_WAIT` (2h unless it says) refuses, naming the holder; a measurement that fails is refused in
+her words.
 
 A commit's subject reads `area: what changed (#task)`, up to 72 characters, and the story goes in the
 body. The area is a folder in the tree, by its name or its path (`go_language`, `release/dispatch`), or a
-top-level file's name lowercased (`contributing`). Land refuses a landing whose commits break that, naming
-each commit, before it waits for the lock: a merge needs no area, but is held to the length. The landing
-commit's subject is `Land #<task>: <what landed>`: the task is the one the commits' subjects name, or
-`--task <id>`, and what landed is the one commit's subject, or `--message` for a branch of several. Its
-body lists the commits and says what the gate ran. Before this, 114 of main's last 300 first-parent
-commits were merges like "Merge main into the work being landed", subjects averaged 105 characters, and
-one area went by five prefixes.
+top-level file's name lowercased (`contributing`). The integrate job refuses a merge whose commits break that,
+naming each commit, before any gate: a merge needs no area, but is held to the length. The landing commit's subject
+is `Land #<task>: <what landed>`: the task is the one `--task <id>` names, and what landed is `--message`, or the
+pull request's title, or the branch's one commit's subject. Its body lists the commits and says what the gate ran.
+Before this, 114 of main's last 300 first-parent commits were merges like "Merge main into the work being landed",
+subjects averaged 105 characters, and one area went by five prefixes.
 
 Bisect main with `git bisect start --first-parent`. Main's first-parent chain is where a regression is
 traced to the unit that brought it. Commits off it are the inside of a unit's branch, and some never

@@ -64,7 +64,7 @@ func docsDataKey(root string) (string, []string, error) {
 	}
 	inputs := []string{}
 	// A path the tree doesn't hold is an input as it is, with no object: one that appears later moves the key.
-	for _, input := range slices.Concat(landModuleFiles, docsDataFiles, tested) {
+	for _, input := range slices.Concat(buildModuleFiles, docsDataFiles, tested) {
 		inputs = append(inputs, input+" "+listing.object(input))
 	}
 	for _, directory := range built {

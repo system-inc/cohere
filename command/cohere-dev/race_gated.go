@@ -6,17 +6,14 @@ import (
 	"strings"
 )
 
-// raceGated are the packages whose tests the land gate runs a second time under -race (#bnabymg). A concurrency test
-// catches its race only under the race detector, and the gate's go test runs without it, so a change that put back
+// raceGated are the packages whose tests the integrate job runs a second time under -race (#bnabymg). A concurrency
+// test catches its race only under the race detector, and the gate's go test runs without it, so a change that put back
 // the race the test was written for landed green: TestDependenceSetsComputedAtOnceOverOneHostAgree was red with 26
 // races with its lock removed, but only by hand.
 //
-// The run is the gate box's, after the module's plain run passes there (box_verdict.go): measured on Kirk's Mac on
-// 2026-11-12, the five heaviest of these took 591s of wall and about 1,050 CPU-seconds under -race one after another
-// with their race build cached, against a gate of about seven minutes, so not on every landing there. A landing with
-// the gate off runs them on Kirk's Mac after its module passes, through the gate's token, since one with no -race run
-// at all let a race land whenever Home, the gate's box then, was busy: the whole list there, with nothing replayed,
-// took 428s of wall and 1,055 CPU-seconds at a load of 8 to 42 (Nov 12).
+// The run is the tests' script's, after the module's plain run passes there (box_verdict.go): measured on Kirk's Mac
+// on 2026-11-12, the five heaviest of these took 591s of wall and about 1,050 CPU-seconds under -race one after
+// another with their race build cached, against a gate of about seven minutes, so not on every landing there.
 //
 // Every package holding a test whose name or file says it runs code at once is here, which internal/testing/guard's
 // TestEveryConcurrencyTestIsRaceGated holds, and a package may be here for a reason its test names don't show. An
