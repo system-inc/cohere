@@ -229,10 +229,26 @@ func TestTheSwiftManifestPrefersTheStatedTreeState(test *testing.T) {
 // A worktree whose TypeScript is a symlink to another checkout's, as most of the house's are, is one git
 // status refuses unless submodules are left out. Its state still reads: clean when clean, modified when a
 // file nobody committed is in it, and never for an ignored one.
+//
+// git's own answer is what is read here, so this builds a real superproject with git.
 func TestTheTreeStateReadsInAWorktreeWhoseSubmoduleIsASymlink(test *testing.T) {
 	test.Parallel()
-	fixture := newCommittedFixture(test)
-	submodule := filepath.Join(fixture.superproject, "TypeScript")
+	root := test.TempDir()
+	compilerSource := filepath.Join(root, "compiler")
+	superproject := filepath.Join(root, "cohere")
+	writeFile(test, filepath.Join(compilerSource, "tsc", "go.mod"), "module example.com/tsc\n\ngo 1.27\n")
+	gitCommand(test, compilerSource, "init", "-q")
+	gitCommand(test, compilerSource, "add", "tsc")
+	gitCommand(test, compilerSource, "commit", "-q", "-m", "pinned compiler")
+	writeFile(test, filepath.Join(superproject, "go.mod"), "module github.com/system-inc/cohere\n\ngo 1.27\n")
+	gitCommand(test, superproject, "init", "-q")
+	gitCommand(test, root, "clone", "-q", compilerSource, filepath.Join(superproject, "TypeScript"))
+	pin := strings.TrimSpace(gitCommand(test, compilerSource, "rev-parse", "HEAD"))
+	gitCommand(test, superproject, "update-index", "--add", "--cacheinfo", "160000,"+pin+",TypeScript")
+	gitCommand(test, superproject, "add", "go.mod")
+	gitCommand(test, superproject, "commit", "-q", "-m", "first")
+
+	submodule := filepath.Join(superproject, "TypeScript")
 	elsewhere := filepath.Join(test.TempDir(), "TypeScript")
 	if renameError := os.Rename(submodule, elsewhere); renameError != nil {
 		test.Fatal(renameError)
@@ -241,16 +257,16 @@ func TestTheTreeStateReadsInAWorktreeWhoseSubmoduleIsASymlink(test *testing.T) {
 		test.Fatal(symlinkError)
 	}
 
-	if workingTreeModified(fixture.superproject) {
+	if workingTreeModified(superproject) {
 		test.Fatal("a clean worktree whose submodule is a symlink reads as modified")
 	}
-	writeFile(test, filepath.Join(fixture.superproject, "ignored.log"), "ignored\n")
-	writeFile(test, filepath.Join(fixture.superproject, ".git", "info", "exclude"), "ignored.log\n")
-	if workingTreeModified(fixture.superproject) {
+	writeFile(test, filepath.Join(superproject, "ignored.log"), "ignored\n")
+	writeFile(test, filepath.Join(superproject, ".git", "info", "exclude"), "ignored.log\n")
+	if workingTreeModified(superproject) {
 		test.Fatal("an ignored file made the tree read as modified")
 	}
-	writeFile(test, filepath.Join(fixture.superproject, "notes.txt"), "uncommitted\n")
-	if !workingTreeModified(fixture.superproject) {
+	writeFile(test, filepath.Join(superproject, "notes.txt"), "uncommitted\n")
+	if !workingTreeModified(superproject) {
 		test.Fatal("an untracked file left the tree reading clean")
 	}
 }

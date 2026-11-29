@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,14 +13,32 @@ import (
 )
 
 // The defect these tests exist for: the global cohere was built from the shared working tree, so a
-// rule one member had not committed was live in every project's gate. Each test builds a miniature of
-// the real layout (a superproject pinning a compiler submodule and holding a rule) and asserts
-// something about which tree the binary came from, measured by running it.
+// rule one member had not committed was live in every project's gate. Each test lays out a miniature of
+// the real layout (a superproject pinning a compiler submodule and holding a rule), with git's answers
+// about it recorded, and asserts something about which tree the binary came from, measured by running it.
 
+// The committed fixture's commits, as git named them. Recorded on 2026-11-25 with git 2.54.0 (Apple Git-157) on this
+// Mac, isolated from any configuration and with fixed author and committer dates, by making the fixture once with git
+// as newCommittedFixture once did: a compiler repository committing tsc/ as "pinned compiler", and a superproject
+// cloning it to TypeScript, pinning it there with a gitlink (`update-index --cacheinfo 160000,<pin>,TypeScript`) and
+// committing the rest as "first". Each later commit was made from "first" with the one change its name says, and
+// `git ls-tree`, `git archive` and `git status --porcelain=v1` were read at each, which is the shape the recorded git
+// answers in (recorded_git_test.go).
+const (
+	committedFixturePin   = "a369fa98bf2190724e27af1122896849158bfff6"
+	committedFixtureFirst = "0440a34ba13dd99fb9a7b93c26ed7ef97163b37d"
+	// committedFixtureRulesTwo is "first" with rules/rules.go saying "two".
+	committedFixtureRulesTwo = "a6a46bf1734f1c0ab6236ba2a32efcca1d2df71a"
+	// committedFixtureReadme is "first" with a README.md holding "a commit outside the Go sources".
+	committedFixtureReadme = "dd66441d2008e468f7db06f21df300af4ebf6614"
+	// committedFixtureCompilerMoved is the compiler committed on from the pin, its checker saying "uncommitted".
+	committedFixtureCompilerMoved = "87c2a257835e77b151ff456dc3b531397de3e7c1"
+)
+
+// Not parallel: it puts the recorded git first on PATH with test.Setenv.
 func TestAnUncommittedEditDoesNotReachTheBuiltBinaryAndCommittingItDoes(test *testing.T) {
-	test.Parallel()
-
 	fixture := newCommittedFixture(test)
+	useRecordedGit(test)
 
 	first, firstCommit, built, resolveCommittedError := ResolveCommitted(fixture.paths, "./command/cohere")
 	if resolveCommittedError != nil {
@@ -71,7 +90,7 @@ func TestAnUncommittedEditDoesNotReachTheBuiltBinaryAndCommittingItDoes(test *te
 		filepath.Join(fixture.superproject, "rules", "rules.go"),
 		"package rules\n\nconst Value = \"two\"\n",
 	)
-	fixture.commit(test, "rules/rules.go")
+	fixture.commit(test, committedFixtureRulesTwo, "rules/rules.go")
 	writeFile(
 		test,
 		filepath.Join(fixture.superproject, "rules", "rules.go"),
@@ -182,37 +201,31 @@ type committedFixture struct {
 	paths        Paths
 }
 
-// newCommittedFixture builds the superproject and its compiler and commits both.
+// newCommittedFixture lays out the superproject and its compiler as git left them: the working trees, the `.git`
+// files readHead reads, and a recording of what git answers about each (recorded_git_test.go). A test that resolves
+// through it asks git through the recorded git, never git itself.
 //
-// It needs git and a Go toolchain, and it compiles a real binary, so it is skipped under -short.
+// It compiles a real binary in most of its tests, so it is skipped under -short.
 func newCommittedFixture(test *testing.T) committedFixture {
 	test.Helper()
 	if testing.Short() {
-		test.Skip("builds a binary from a git snapshot")
+		test.Skip("builds a binary from a committed snapshot")
 	}
 
-	root := test.TempDir()
-	compilerSource := filepath.Join(root, "compiler")
-	superproject := filepath.Join(root, "cohere")
-
-	writeFile(test, filepath.Join(compilerSource, "tsc", "go.mod"), "module example.com/tsc\n\ngo 1.27\n")
-	writeFile(
-		test,
-		filepath.Join(compilerSource, "tsc", "checker", "checker.go"),
-		"package checker\n\nfunc Value() string { return \"pinned\" }\n",
-	)
-	gitCommand(test, compilerSource, "init", "-q")
-	gitCommand(test, compilerSource, "add", "tsc")
-	gitCommand(test, compilerSource, "commit", "-q", "-m", "pinned compiler")
-
-	writeFile(test, filepath.Join(superproject, "go.mod"), "module github.com/system-inc/cohere\n\ngo 1.27\n")
-	writeFile(test, filepath.Join(superproject, "go.work"), "go 1.27\n\nuse (\n\t.\n\t./TypeScript/tsc\n)\n")
-	writeFile(test, filepath.Join(superproject, "rules", "rules.go"), "package rules\n\nconst Value = \"one\"\n")
-	writeFile(test, filepath.Join(superproject, "internal", "release", "packaging", "stamp.go"),
-		"package packaging\n\nvar (\n\tselfCommit         string\n\tcompilerCommit     string\n"+
-			"\tsourceTreeModified string\n)\n\n"+
-			"func SelfCommit() string { return selfCommit }\n\nfunc SourceTreeModified() bool { return sourceTreeModified == \"true\" }\n")
-	writeFile(test, filepath.Join(superproject, "command", "cohere", "main.go"), `package main
+	superproject := filepath.Join(test.TempDir(), "cohere")
+	compilerFiles := map[string]string{
+		"tsc/go.mod":             "module example.com/tsc\n\ngo 1.27\n",
+		"tsc/checker/checker.go": "package checker\n\nfunc Value() string { return \"pinned\" }\n",
+	}
+	superprojectFiles := map[string]string{
+		"go.mod":         "module github.com/system-inc/cohere\n\ngo 1.27\n",
+		"go.work":        "go 1.27\n\nuse (\n\t.\n\t./TypeScript/tsc\n)\n",
+		"rules/rules.go": "package rules\n\nconst Value = \"one\"\n",
+		"internal/release/packaging/stamp.go": "package packaging\n\n" +
+			"var (\n\tselfCommit         string\n\tcompilerCommit     string\n\tsourceTreeModified string\n)\n\n" +
+			"func SelfCommit() string { return selfCommit }\n\n" +
+			"func SourceTreeModified() bool { return sourceTreeModified == \"true\" }\n",
+		"command/cohere/main.go": `package main
 
 import (
 	"fmt"
@@ -236,18 +249,39 @@ func main() {
 	}
 	fmt.Printf("rule=%s compiler=%s\n", rules.Value, checker.Value())
 }
-`)
+`,
+	}
+	for path, contents := range superprojectFiles {
+		writeFile(test, filepath.Join(superproject, filepath.FromSlash(path)), contents)
+	}
+	for path, contents := range compilerFiles {
+		writeFile(test, filepath.Join(superproject, "TypeScript", filepath.FromSlash(path)), contents)
+	}
 
-	gitCommand(test, superproject, "init", "-q")
-	gitCommand(test, root, "clone", "-q", compilerSource, filepath.Join(superproject, "TypeScript"))
-	pin := strings.TrimSpace(gitCommand(test, compilerSource, "rev-parse", "HEAD"))
-	gitCommand(test, superproject, "update-index", "--add", "--cacheinfo", "160000,"+pin+",TypeScript")
-	gitCommand(test, superproject, "add", "go.mod", "go.work", "rules", "internal", "command")
-	gitCommand(test, superproject, "commit", "-q", "-m", "first")
+	writeFile(test, filepath.Join(superproject, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n"+
+		"\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n\tignorecase = true\n\tprecomposeunicode = true\n")
+	writeFile(test, filepath.Join(superproject, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(test, filepath.Join(superproject, ".git", "refs", "heads", "main"), committedFixtureFirst+"\n")
+	writeRecordedRepository(test, superproject, recordedRepository{Commits: map[string]recordedCommit{
+		committedFixtureFirst: {
+			Files:    superprojectFiles,
+			Gitlinks: map[string]string{"TypeScript": committedFixturePin},
+		},
+	}})
+
+	// The compiler is a clone, so its branch is a loose ref beside the packed one the clone wrote for its origin.
+	compiler := filepath.Join(superproject, "TypeScript")
+	writeFile(test, filepath.Join(compiler, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(test, filepath.Join(compiler, ".git", "refs", "heads", "main"), committedFixturePin+"\n")
+	writeFile(test, filepath.Join(compiler, ".git", "packed-refs"),
+		"# pack-refs with: peeled fully-peeled sorted \n"+committedFixturePin+" refs/remotes/origin/main\n")
+	writeRecordedRepository(test, compiler, recordedRepository{Commits: map[string]recordedCommit{
+		committedFixturePin: {Files: compilerFiles},
+	}})
 
 	// The builds use the toolchain's own Go cache, as the launcher's do, so the fixture does not compile
 	// the standard library cold for every test.
-	cache := filepath.Join(root, "cache")
+	cache := filepath.Join(filepath.Dir(superproject), "cache")
 	if createDirectoryError := os.MkdirAll(cache, 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
@@ -258,15 +292,30 @@ func main() {
 	}
 }
 
+// head is the commit the superproject's branch names.
 func (fixture committedFixture) head(test *testing.T) string {
 	test.Helper()
-	return strings.TrimSpace(gitCommand(test, fixture.superproject, "rev-parse", "HEAD"))
+	return strings.TrimSpace(readFile(test, filepath.Join(fixture.superproject, ".git", "refs", "heads", "main")))
 }
 
-func (fixture committedFixture) commit(test *testing.T, paths ...string) {
+// commit records path, as the working tree holds it, committed from the fixture's head as commit, the name git gave
+// that change when the fixture was recorded, and moves the branch to it.
+func (fixture committedFixture) commit(test *testing.T, commit string, path string) {
 	test.Helper()
-	gitCommand(test, fixture.superproject, append([]string{"add"}, paths...)...)
-	gitCommand(test, fixture.superproject, "commit", "-q", "-m", "next")
+	contents := readFile(test, filepath.Join(fixture.superproject, filepath.FromSlash(path)))
+	parent := fixture.head(test)
+	updateRecordedRepository(test, fixture.superproject, func(recorded *recordedRepository) {
+		files := maps.Clone(recorded.Commits[parent].Files)
+		files[path] = contents
+		recorded.Commits[commit] = recordedCommit{Files: files, Gitlinks: recorded.Commits[parent].Gitlinks}
+	})
+	writeFile(test, filepath.Join(fixture.superproject, ".git", "refs", "heads", "main"), commit+"\n")
+}
+
+// state records what `git status` says of the repository at directory, the superproject or its compiler.
+func (fixture committedFixture) state(test *testing.T, directory string, status string) {
+	test.Helper()
+	updateRecordedRepository(test, directory, func(recorded *recordedRepository) { recorded.Status = status })
 }
 
 // gitCommand runs git isolated from the machine's configuration, so a signing key or a hook in
@@ -297,9 +346,11 @@ func run(test *testing.T, binary string, arguments ...string) string {
 // machine, and keeps none of its own (#3kr3x59). The caller's cache here is the test's, empty before the
 // build, so its filling is the build's.
 //
-// Not parallel: it points `GOCACHE` at its own directory with test.Setenv, which a parallel test may not call.
+// Not parallel: it points `GOCACHE` at its own directory, and puts the recorded git first on PATH, with test.Setenv,
+// which a parallel test may not call.
 func TestALaunchedBuildUsesTheCallersGoCache(test *testing.T) {
 	fixture := newCommittedFixture(test)
+	useRecordedGit(test)
 	shared := test.TempDir()
 	own_go_cache.Set(test, shared)
 	if _, _, built, resolveCommittedError := ResolveCommitted(

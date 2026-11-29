@@ -18,13 +18,31 @@ const testChildVariable = "COHERE_DISPATCH_TEST_CHILD"
 // test signals no process it did not start itself, and it is far longer than a test waits for one to end.
 const compilerLifetime = 45 * time.Second
 
-// TestMain runs the tests, or, started with testChildVariable set, the child that role names.
+// TestMain runs the tests, or, run by the name git, the recorded git (recorded_git_test.go), or, started with
+// testChildVariable set, the child that role names.
 func TestMain(suite *testing.M) {
+	if playsRecordedGit() {
+		os.Exit(playGit(os.Args[1:]))
+	}
 	role := os.Getenv(testChildVariable)
 	if role == "" {
 		os.Exit(suite.Run())
 	}
 	os.Exit(runTestChild(role, os.Args[1:]))
+}
+
+// playGit is the recorded git's whole life, printing its answer and returning the code git would exit with.
+func playGit(arguments []string) int {
+	answer, refusal := playRecordedGit(arguments)
+	if refusal != nil {
+		// Ignored: standard error is the last place left to say it, and the exit code says it again.
+		fmt.Fprintln(os.Stderr, "recorded git:", refusal)
+		return 128
+	}
+	if _, writeError := os.Stdout.WriteString(answer); writeError != nil {
+		return 1
+	}
+	return 0
 }
 
 // runTestChild is a child's whole life, returning the code it exits with.
@@ -40,6 +58,7 @@ func runTestChild(role string, arguments []string) int {
 		held := os.NewFile(3, "lifeline")
 		executable, executableError := os.Executable()
 		if executableError != nil {
+			// Ignored: standard error is the last place left to say it, and the exit code says it again.
 			fmt.Fprintln(os.Stderr, executableError)
 			return 1
 		}
@@ -47,6 +66,7 @@ func runTestChild(role string, arguments []string) int {
 		compiler.Env = append(os.Environ(), testChildVariable+"=compiler")
 		compiler.ExtraFiles = []*os.File{held}
 		if startError := compiler.Start(); startError != nil {
+			// Ignored: standard error is the last place left to say it, and the exit code says it again.
 			fmt.Fprintln(os.Stderr, startError)
 			return 1
 		}
@@ -71,6 +91,7 @@ func runTestChild(role string, arguments []string) int {
 		}
 		return code
 	}
+	// Ignored: standard error is the last place left to say it, and the exit code says it again.
 	fmt.Fprintf(os.Stderr, "%s names no child this test binary plays: %q\n", testChildVariable, role)
 	return 2
 }
