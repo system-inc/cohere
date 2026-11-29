@@ -1,39 +1,68 @@
 package release
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// smallMacBinary builds a tiny Go program for macOS on goArchitecture and returns its path. The guards
-// below read real Mach-O load commands, so they are tested against a real Mach-O rather than a byte
-// pattern written to look like one.
-func smallMacBinary(test *testing.T, goArchitecture string) string {
+// smallMacBinaryTemplate is the one small macOS binary the package builds, the first time a test asks for
+// one. Both tests that read it read it unchanged (vtool writes its rewrite to a path of its own), so one
+// `go build` serves them. TestMain removes it.
+var smallMacBinaryTemplate struct {
+	once       sync.Once
+	root       string
+	binary     string
+	buildError error
+}
+
+// smallMacBinary is a tiny Go program built for arm64 macOS, built once and shared. The guards below read
+// real Mach-O load commands, so they are tested against a real Mach-O rather than a byte pattern written to
+// look like one.
+func smallMacBinary(test *testing.T) string {
 	test.Helper()
 
 	if runtime.GOOS != "darwin" {
 		test.Skip("NOT MEASURED: lipo and vtool are macOS tools, and cohere-swift is only packaged on macOS")
 	}
 
-	directory := test.TempDir()
-	writeFile(test, filepath.Join(directory, "go.mod"), "module small\n\ngo 1.21\n")
-	writeFile(test, filepath.Join(directory, "main.go"), "package main\n\nfunc main() {}\n")
+	smallMacBinaryTemplate.once.Do(func() {
+		// Said first and cleared when the build is done, so a build the first test's Fatal stopped reads as
+		// failed to every test after it, rather than as a binary at an empty path.
+		smallMacBinaryTemplate.buildError = errors.New("the test that built it stopped before the build finished")
 
-	binary := filepath.Join(directory, "small")
-	command := exec.Command("go", "build", "-o", binary, ".")
-	command.Dir = build_inputs.OutsideModule(test, directory)
-	command.Env = append(command.Environ(), "GOOS=darwin", "GOARCH="+goArchitecture, "CGO_ENABLED=0")
-	if output, outputError := command.CombinedOutput(); outputError != nil {
-		test.Fatalf("building the sample binary: %v\n%s", outputError, output)
+		directory, temporaryDirectoryError := os.MkdirTemp("", "cohere-small-mac-binary-")
+		if temporaryDirectoryError != nil {
+			smallMacBinaryTemplate.buildError = temporaryDirectoryError
+			return
+		}
+		smallMacBinaryTemplate.root = directory
+		writeFile(test, filepath.Join(directory, "go.mod"), "module small\n\ngo 1.21\n")
+		writeFile(test, filepath.Join(directory, "main.go"), "package main\n\nfunc main() {}\n")
+
+		binary := filepath.Join(directory, "small")
+		command := exec.Command("go", "build", "-o", binary, ".")
+		command.Dir = build_inputs.OutsideModule(test, directory)
+		command.Env = append(command.Environ(), "GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=0")
+		if output, outputError := command.CombinedOutput(); outputError != nil {
+			smallMacBinaryTemplate.buildError = fmt.Errorf("building the sample binary: %w\n%s", outputError, output)
+			return
+		}
+		smallMacBinaryTemplate.binary, smallMacBinaryTemplate.buildError = binary, nil
+	})
+	if smallMacBinaryTemplate.buildError != nil {
+		test.Fatal(smallMacBinaryTemplate.buildError)
 	}
-	return binary
+	return smallMacBinaryTemplate.binary
 }
 
 // TestArchitectureIsReadFromTheBinary holds both directions: a binary for the package's architecture
@@ -41,7 +70,7 @@ func smallMacBinary(test *testing.T, goArchitecture string) string {
 func TestArchitectureIsReadFromTheBinary(test *testing.T) {
 	test.Parallel()
 
-	arm := smallMacBinary(test, "arm64")
+	arm := smallMacBinary(test)
 	if requireArchitectureError := requireArchitecture(arm, "arm64"); requireArchitectureError != nil {
 		test.Fatalf("an arm64 binary was refused as arm64: %v", requireArchitectureError)
 	}
@@ -61,7 +90,7 @@ func TestArchitectureIsReadFromTheBinary(test *testing.T) {
 func TestMinimumMacOsIsReadFromTheBinary(test *testing.T) {
 	test.Parallel()
 
-	binary := smallMacBinary(test, "arm64")
+	binary := smallMacBinary(test)
 	if requireMinimumMacOsError := requireMinimumMacOs(
 		binary,
 		MinimumSwiftBinaryMacOs,

@@ -63,12 +63,14 @@ var compilerTemplate struct {
 	buildError error
 }
 
-// TestMain removes the compiler template once every test is done with it.
+// TestMain removes the compiler template and the small macOS binary once every test is done with them.
 func TestMain(suite *testing.M) {
 	code := suite.Run()
-	if compilerTemplate.root != "" {
-		// Ignored: the template is under the system's temporary directory, and one left there decides no test.
-		os.RemoveAll(compilerTemplate.root)
+	for _, root := range []string{compilerTemplate.root, smallMacBinaryTemplate.root} {
+		if root != "" {
+			// Ignored: each is under the system's temporary directory, and one left there decides no test.
+			os.RemoveAll(root)
+		}
 	}
 	os.Exit(code)
 }
