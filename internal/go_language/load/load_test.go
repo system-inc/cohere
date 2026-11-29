@@ -15,6 +15,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // fixtureFiles are the modules the tests load. clean has a package with in-package and external tests, whose
@@ -79,7 +80,8 @@ var fixtures struct {
 
 // TestMain removes the fixtures once every test is done with them.
 func TestMain(tests *testing.M) {
-	code := tests.Run()
+	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
+	code := test_log.Trim(tests.Run(), os.Stderr)
 	for _, root := range []string{fixtures.root, cgoFixtures.root, inputsFixture.root} {
 		if root != "" {
 			// Ignored: a temporary directory left behind fails nothing.

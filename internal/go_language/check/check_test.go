@@ -20,6 +20,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // targetLine is the line of base.go that declares Target. The comment before it holds an é, two bytes in UTF-8,
@@ -65,7 +66,8 @@ func TestMain(tests *testing.M) {
 		}
 		os.Exit(0)
 	}
-	code := tests.Run()
+	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
+	code := test_log.Trim(tests.Run(), os.Stderr)
 	if fixtures.root != "" {
 		// Ignored: a temporary directory left behind fails nothing.
 		_ = os.RemoveAll(fixtures.root)
