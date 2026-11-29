@@ -846,6 +846,11 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		test.Errorf("the script's samples read every %v seconds as %v, want 90 each", measurement.cpuInterval,
 			measurement.cpuIdle)
 	}
+	if record := performanceFileOf(measurement, commit, reference, time.Now()); record.Machine.Unsampled ||
+		record.Machine.OthersCores == nil {
+		test.Errorf("a sampled measurement's machine reads unsampled %v, others %v", record.Machine.Unsampled,
+			record.Machine.OthersCores)
+	}
 	for tree, want := range map[string]string{"root": commit, "deeafbf4": reference} {
 		if at := git(filepath.Join(scratch, tree), "rev-parse", "HEAD"); at != want {
 			test.Errorf("%s is laid at %s, want %s", tree, at, want)
@@ -925,6 +930,17 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		test.Errorf("deeafbf4 was laid again rather than kept: %v", statError)
 	}
 
+	// A sampler whose iostat gives no report: the script still says its cpu line, empty, and the record says so.
+	_, unsampled, unsampledProblem := readScript(strings.Replace(script,
+		`cpuSample() { sleep 0.1; echo "3 7 90 1.0 1.0 1.0"; }`, `cpuSample() { sleep 0.1; return 1; }`, 1))
+	if unsampledProblem != "" {
+		test.Fatalf("a measurement with no samples didn't read: %s", unsampledProblem)
+	}
+	if record := performanceFileOf(unsampled, commit, reference, time.Now()); !record.Machine.Unsampled ||
+		record.Machine.OthersCores != nil {
+		test.Errorf("a measurement whose iostat gave no report reads unsampled %v, others %v",
+			record.Machine.Unsampled, record.Machine.OthersCores)
+	}
 	for _, unrecorded := range []struct{ variable, want string }{
 		{"PERFORMANCE_COHERE_UNLINTED", "no lint record: the lint phase never ran"},
 		{"PERFORMANCE_COHERE_UNSUMMARIZED", "no summary record: cohere was killed"},

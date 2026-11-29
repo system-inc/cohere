@@ -437,7 +437,10 @@ type performanceMachine struct {
 	// OthersCores is how many of her cores processes beside the measurement used, on average, while its runs ran
 	// (performanceOthersCores), nil in a record whose script sampled none, as every record from before it did.
 	OthersCores *float64 `json:"othersCores,omitempty"`
-	HeldQuiet   bool     `json:"heldQuiet,omitempty"`
+	// Unsampled says her script sampled her and iostat gave no report, so nothing is known of what ran during the
+	// measurement: a record from before the samples says neither, and is read as it was measured.
+	Unsampled bool `json:"unsampled,omitempty"`
+	HeldQuiet bool `json:"heldQuiet,omitempty"`
 }
 
 // performanceTools is what ran: the binary, by the commit it was built at and how, the Go that built it, and the
@@ -489,6 +492,7 @@ type performanceMeasurement struct {
 	// cores, in percent, as iostat says it, across the runs.
 	cpuInterval float64
 	cpuIdle     []float64
+	cpuSaid     bool
 	// phases are the script's phases, each as the land line says it, "build 12.3s", the build's with the cache it
 	// built on, buildCache, as "build 12.3s on the measurement's kept Go cache".
 	phases     []string
@@ -670,11 +674,12 @@ const performanceQuietShare = 0.25
 // while the runs ran (OthersCores), over the same share: the one-minute load read after reads mostly the measurement
 // itself, five cold runs across her cores, so it refused nearly every measurement on a box nothing else ran on
 // (#114's J-003q17n: 3.84 before and 8.82 after on 16 cores, #s7esk3t). A record whose script sampled nothing, as
-// every record from before the samples, is read by its load after instead, as it was measured. It reads a
-// measurement's machine before its record keeps any numbers, and a baseline's as its record says it, so a baseline
-// taken on a loaded box, as the seed a7867bf3 was at 12.57 on 16 cores, is never compared against nor its binary
-// trusted. A machine whose record says no load before, or no cores, or neither samples nor a load after, can't be read
-// as quiet, so that is why.
+// every record from before the samples, is read by its load after instead, as it was measured, and one whose sampler
+// gave no report is too, saying so, so a sampler that can't run never reads as a loaded box (the Go Square's must).
+// It reads a measurement's machine before its record keeps any numbers, and a baseline's as its record says it, so a
+// baseline taken on a loaded box, as the seed a7867bf3 was at 12.57 on 16 cores, is never compared against nor its
+// binary trusted. A machine whose record says no load before, or no cores, or neither samples nor a load after, can't
+// be read as quiet, so that is why.
 func performanceBusy(machine performanceMachine) string {
 	if machine.Cores <= 0 ||
 		len(machine.LoadBefore) == 0 ||
@@ -689,8 +694,13 @@ func performanceBusy(machine performanceMachine) string {
 		if before <= bound && after <= bound {
 			return ""
 		}
-		return fmt.Sprintf("her one-minute load %.2f before and %.2f after on %d cores, where a quiet box stays at or "+
-			"under %.2f", before, after, machine.Cores, bound)
+		unsampled := ""
+		if machine.Unsampled {
+			unsampled = "nothing was sampled of what ran during it (iostat gave no report), so her load after judges " +
+				"her: "
+		}
+		return fmt.Sprintf("%sher one-minute load %.2f before and %.2f after on %d cores, where a quiet box stays at "+
+			"or under %.2f", unsampled, before, after, machine.Cores, bound)
 	}
 	switch {
 	case before > bound:
@@ -909,6 +919,7 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 				measurement.loadAfter = load
 			}
 		case "cpu":
+			measurement.cpuSaid = true
 			measurement.cpuInterval, measurement.cpuIdle = cpuSamplesOf(rest)
 		case "build-cache":
 			measurement.buildCache = strings.TrimSpace(rest)
@@ -1122,6 +1133,7 @@ func performanceFileOf(
 			LoadBefore:  measurement.loadBefore,
 			LoadAfter:   measurement.loadAfter,
 			OthersCores: performanceOthersCores(measurement),
+			Unsampled:   measurement.cpuSaid && len(measurement.cpuIdle) == 0,
 			HeldQuiet:   true,
 		},
 		Tools: performanceTools{
