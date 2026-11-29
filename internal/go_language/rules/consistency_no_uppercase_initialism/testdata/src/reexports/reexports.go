@@ -43,3 +43,20 @@ func local() int {
 	const MaxID = reexported.MaxID // want `"MaxID" .* Use "MaxId"`
 	return MaxID
 }
+
+// A variable hands on a function as a value, re-exporting it under its own name, and under another spelling is ours.
+var ParseURL = reexported.ParseURL
+
+var LoadURL = reexported.LoadUrl // want `"LoadURL" .* Use "LoadUrl"`
+
+// A generic alias that passes its own parameters straight through re-exports the generic type.
+type BoxURL[Item any] = reexported.BoxURL[Item]
+
+type PairID[Key comparable, Value comparable] = reexported.PairID[Key, Value]
+
+// Swapped, fixed or partly fixed arguments make a type of the alias's own.
+type SwappedID[Key comparable, Value comparable] = reexported.SwappedID[Value, Key] // want `"SwappedID" .* Use "SwappedId"`
+
+type FixedURL[Item any] = reexported.FixedURL[int] // want `"FixedURL" .* Use "FixedUrl"`
+
+type PartialID[Key comparable] = reexported.PartialID[Key, int] // want `"PartialID" .* Use "PartialId"`

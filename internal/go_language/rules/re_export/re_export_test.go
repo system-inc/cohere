@@ -23,6 +23,11 @@ type JsonValue struct{}
 
 type Box[Item any] struct{ item Item }
 
+type Entry[Key comparable, Value comparable] struct {
+	key   Key
+	value Value
+}
+
 const MaxID = 3
 
 const MaxId = 4
@@ -41,6 +46,8 @@ func Identity(value string) string { return value }
 
 func Parse() {}
 
+func Load() {}
+
 func Pair() (int, int) { return 1, 2 }
 `
 
@@ -55,7 +62,20 @@ var declarationCases = []struct {
 	{"an alias of the same name", "type JSONValue = upstream.JSONValue", "JSONValue", true},
 	{"an alias of another name", "type JSONValue = upstream.JsonValue", "JSONValue", false},
 	{"an alias in parentheses", "type JSONValue = (upstream.JSONValue)", "JSONValue", false},
-	{"an alias of an instance", "type Box[Item any] = upstream.Box[Item]", "Box", false},
+	{"a generic alias passing its parameter through", "type Box[Item any] = upstream.Box[Item]", "Box", true},
+	{"a generic alias passing its parameters through",
+		"type Entry[Key comparable, Value comparable] = upstream.Entry[Key, Value]", "Entry", true},
+	{"a generic alias of another name", "type Container[Item any] = upstream.Box[Item]", "Container", false},
+	{"a generic alias of a fixed instance", "type Box[Item any] = upstream.Box[int]", "Box", false},
+	{"a generic alias swapping its parameters",
+		"type Entry[Key comparable, Value comparable] = upstream.Entry[Value, Key]", "Entry", false},
+	{"a generic alias passing one parameter twice",
+		"type Entry[Key comparable, Value comparable] = upstream.Entry[Key, Key]", "Entry", false},
+	{"a generic alias fixing one argument", "type Entry[Key comparable] = upstream.Entry[Key, int]", "Entry", false},
+	{"a generic alias with a parameter it passes no instance",
+		"type Box[Item any, Extra any] = upstream.Box[Item]", "Box", false},
+	{"a generic alias in parentheses", "type Box[Item any] = (upstream.Box[Item])", "Box", false},
+	{"an alias of an instance", "type Box = upstream.Box[int]", "Box", false},
 	{"a type definition", "type JSONValue upstream.JSONValue", "JSONValue", false},
 	{"a constant of the same name", "const MaxID = upstream.MaxID", "MaxID", true},
 	{"a constant of another name", "const MaxID = upstream.MaxId", "MaxID", false},
@@ -67,7 +87,9 @@ var declarationCases = []struct {
 	{"a variable through a call", "var HomeURL = upstream.Identity(upstream.HomeURL)", "HomeURL", false},
 	{"a variable with its type written", "var HomeURL string = upstream.HomeURL", "HomeURL", false},
 	{"a variable holding a constant", "var MaxID = upstream.MaxID", "MaxID", false},
-	{"a variable holding a function", "var Parse = upstream.Parse", "Parse", false},
+	{"a variable holding a function of the same name", "var Parse = upstream.Parse", "Parse", true},
+	{"a variable holding a function of another name", "var Parse = upstream.Load", "Parse", false},
+	{"a variable holding a function's result", "var Parse = upstream.Identity(\"\")", "Parse", false},
 	{"a variable through a longer chain", "var Field = upstream.Default.Field", "Field", false},
 	{"a variable among a call's results", "var MaxID, MinID = upstream.Pair()", "MinID", false},
 	{"the second of two names, each its own", "const MinID, MaxID = upstream.MinID, upstream.MaxID", "MaxID", true},

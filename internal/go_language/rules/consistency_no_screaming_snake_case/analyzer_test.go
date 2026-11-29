@@ -46,8 +46,10 @@ func TestAnalyzer(test *testing.T) {
 // which are no system packages, and the unix stand-in's Stat_t, and stays quiet on each; reexported, which is ours,
 // carries the want for each of its names at its own declaration, so the finding moves there and is reported once. A
 // re-export under another spelling, through a conversion or a call, or inside a function names something of its own
-// and stays a finding, and so does a name whose value is another name of a spec. The system constants' own case,
-// which reads a conversion and a comparison, is TestAnalyzer's allowed/system.go, unchanged beside it.
+// and stays a finding, and so does a name whose value is another name of a spec. A variable handing on a function
+// under its own name and a generic alias passing its own parameters straight through are re-exports too, and a
+// generic alias that swaps, fixes or drops an argument stays a finding. The system constants' own case, which reads a
+// conversion and a comparison, is TestAnalyzer's allowed/system.go, unchanged beside it.
 func TestAReExportIsJudgedWhereItsObjectIsDeclared(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_screaming_snake_case.Analyzer,
