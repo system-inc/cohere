@@ -1131,8 +1131,8 @@ func (job *integrateJobRun) measure() (string, int) {
 
 // tests runs the module's tests here as a gate box runs them: macBoxScript, handed the packages the laid tree lists,
 // through the integrate job's own bash, its mirrors the integrate job's and its Go cache the one
-// integrateJobCacheVariable keeps, and reads the run as a gate box's (readBoxRun, verdictLine). share is the pool
-// token's environment for a step.
+// integrateJobCacheVariable keeps, its parts beside each other or one after another as forecastTests says, and reads
+// the run as a gate box's (readBoxRun, verdictLine). share is the pool token's environment for a step.
 func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
@@ -1152,7 +1152,15 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		fmt.Fprintln(streams.Errors, "cohere-dev: the gate's patterns list no package, so no test ran")
 		return "", 1
 	}
+	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
+	// the whole box for each part (testsForecast, #ca09g8n).
+	forecastStarted := time.Now()
+	forecast := job.forecastTests(listing.packages, races)
+	job.say("test parts %s: %s (%s)", forecast.said(), forecast.why, integrateJobSeconds(time.Since(forecastStarted)))
 	script, scriptError := withIntegrateJobMirrors(macBoxScript, job.mirrors)
+	if scriptError == nil {
+		script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
+	}
 	if scriptError == nil {
 		// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 		script, scriptError = replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
@@ -1224,6 +1232,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		}
 	}
 	job.sayPackages(output)
+	job.sayPlainTimeline(output, testsStarted)
 	reads, readsError := testReads(testWork)
 	if size, sizeError := sizeKilobytes(testWork); sizeError == nil {
 		job.say("disk tests' work directories %d KiB at %s, removed now", size, testWork)
