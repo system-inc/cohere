@@ -4,9 +4,11 @@
 #     check-launcher.sh
 #
 # Run from the directory holding ./dist, as release.yml leaves it, on a runner whose own platform package
-# is staged there. The launcher is run by Node the way npm's shim runs it, against the staged dispatcher
-# and this runner's platform package, laid out as node_modules/@system-inc lays them out: the staging
-# directories are already named for the packages without their scope.
+# is staged there: the release job, and every clean machine, macOS and Linux. The launcher is run by Node
+# the way npm's shim runs it, against the staged dispatcher and this runner's platform package, laid out as
+# node_modules/@system-inc lays them out: the staging directories are already named for the packages
+# without their scope. Only the macOS packages ship cohere-swift, so its two cases run on macOS alone, and
+# elsewhere the script holds seven cases rather than nine.
 #
 # Here rather than in the module's tests, by Kirk's ruling of 2026-11-25: cohere's tests start no process
 # but their own, and Node is no prerequisite for running them. The cases are the ones those tests held.
@@ -20,6 +22,16 @@ set -euo pipefail
 
 platform=$(node -p 'process.platform + "-" + process.arch')
 package=cohere-$platform
+# The release stages cohere-swift only where Xcode is (ShipsSwiftBinary, internal/release/packaging), so a
+# Mac package missing it fails its cases rather than skipping them.
+cases=7
+ships_swift=false
+case "$platform" in
+    darwin-*)
+        cases=9
+        ships_swift=true
+        ;;
+esac
 flip_byte="$(cd "$(dirname "$0")" && pwd -P)/flip-byte.js"
 # Through every link, as Node resolves the launcher and the package, so the paths a refusal names are the
 # paths held here (macOS's temporary directory is under a link).
@@ -93,7 +105,16 @@ verdict_path() {
     case "$platform" in
         darwin-*) cache="$home/Library/Caches" ;;
     esac
-    echo "$cache/cohere/verified-binaries/$(printf '%s' "$package_directory" | shasum -a 256 | cut -c1-64)"
+    echo "$cache/cohere/verified-binaries/$(sha256_of_text "$package_directory")"
+}
+
+# sha256_of_text and sha256_of_file print a SHA-256 in lowercase hex, from Node, which the launcher already
+# needs, rather than shasum, which a clean Linux image need not carry.
+sha256_of_text() {
+    node -e 'console.log(require("node:crypto").createHash("sha256").update(process.argv[1]).digest("hex"))' "$1"
+}
+sha256_of_file() {
+    node -e 'console.log(require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(process.argv[1])).digest("hex"))' "$1"
 }
 
 # identity prints what a careful edit can keep: the modification time to the nanosecond, and the
@@ -157,8 +178,8 @@ name="a remembered verdict holds only for the checksum it was reached on"
 install checksum
 launch first
 if ran "$name, its first run" "platform:"; then
-    actual=$(shasum -a 256 "$binary" | cut -c1-64)
-    other=$(printf '%s' "another release's binary" | shasum -a 256 | cut -c1-64)
+    actual=$(sha256_of_file "$binary")
+    other=$(sha256_of_text "another release's binary")
     if ! grep -Fq "$actual" "$checksums"; then
         fail "$name: the staged sums do not hold the binary's hash $actual"
     elif ! grep -Fq "$actual" "$(verdict_path)"; then
@@ -208,28 +229,32 @@ fi
 
 # cohere-swift, which cohere runs on a Mac without the launcher in between, so it is checked here
 # or nowhere.
-name="a missing cohere-swift is refused"
-install missing
-if [ ! -f "$swift_binary" ]; then
-    fail "$name: $package ships no cohere-swift to remove"
-else
-    rm "$swift_binary"
-    launch run
-    if refused "$name" "$swift_binary" "is missing"; then
-        pass "$name"
+if [ "$ships_swift" = true ]; then
+    name="a missing cohere-swift is refused"
+    install missing
+    if [ ! -f "$swift_binary" ]; then
+        fail "$name: $package ships no cohere-swift to remove"
+    else
+        rm "$swift_binary"
+        launch run
+        if refused "$name" "$swift_binary" "is missing"; then
+            pass "$name"
+        fi
     fi
-fi
 
-name="a flipped byte in cohere-swift is refused"
-install swift
-if [ ! -f "$swift_binary" ]; then
-    fail "$name: $package ships no cohere-swift to tamper with"
-else
-    node "$flip_byte" "$swift_binary"
-    launch run
-    if refused "$name" "$swift_binary" "does not match the checksum"; then
-        pass "$name"
+    name="a flipped byte in cohere-swift is refused"
+    install swift
+    if [ ! -f "$swift_binary" ]; then
+        fail "$name: $package ships no cohere-swift to tamper with"
+    else
+        node "$flip_byte" "$swift_binary"
+        launch run
+        if refused "$name" "$swift_binary" "does not match the checksum"; then
+            pass "$name"
+        fi
     fi
+else
+    echo "left out: the two cohere-swift cases, since $package ships no cohere-swift"
 fi
 
 # Someone who names a binary has said what to run, usually their own build, which no release sum
@@ -246,8 +271,8 @@ if ran "$name" "override ran: --version"; then
 fi
 
 # A case that printed neither line would otherwise pass by saying nothing.
-echo "$passes passed, $failures failed, of 9 cases"
-if [ "$failures" -gt 0 ] || [ "$passes" -ne 9 ]; then
+echo "$passes passed, $failures failed, of $cases cases"
+if [ "$failures" -gt 0 ] || [ "$passes" -ne "$cases" ]; then
     exit 1
 fi
 

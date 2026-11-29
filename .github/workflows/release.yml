@@ -430,9 +430,10 @@ jobs:
                   echo "a flipped byte correctly failed its checksum"
 
             - name: Prove the launcher runs an intact install and refuses every tamper
-              # On this job because it is the one runner holding the staged packages for its own platform,
-              # darwin-arm64, with cohere-swift beside cohere, and the Node the publish job uses. The script
-              # says what each case proves, and why this runs here and not in the module's tests.
+              # On this job, before anything publishes, against its own platform's staged package, darwin-arm64,
+              # with cohere-swift beside cohere, and the Node the publish job uses. Every clean machine runs it
+              # again on its own platform. The script says what each case proves, and why this runs here and
+              # not in the module's tests.
               run: bash .github/scripts/check-launcher.sh
 
             - uses: actions/upload-artifact@v4
@@ -642,6 +643,13 @@ jobs:
 
                   bash .github/scripts/check-platform-package.sh "${{ matrix.platform }}"
 
+            - name: Prove the launcher runs an intact install and refuses every tamper
+              # The release job's cases again, on this runner's own platform and the oldest Node a consumer is
+              # likely to run the launcher with, so Linux, whose verdicts live under ~/.cache rather than
+              # ~/Library/Caches, is proven too. The script works out the platform and leaves out the
+              # cohere-swift cases where the package ships none. It needs no Go, so it runs before Go is set up.
+              run: bash .github/scripts/check-launcher.sh
+
             # After the check with no Go, so that step's PATH is as it was. The Go engine reads the standard
             # library from the Go installation it finds, and the sparse checkout holds go.mod, since cone mode
             # always keeps the root's files.
@@ -652,7 +660,7 @@ jobs:
 
             - name: Prove the package's Go engine natively, and its system store
               # On Linux, the only run of a released binary's Go engine, and on darwin-arm64 the staged one's on
-              # a fresh machine: the check above runs a TypeScript project (#8xwq8px). The script says what
+              # a fresh machine: the install check above runs a TypeScript project (#8xwq8px). The script says what
               # each run must show.
               run: bash .github/scripts/check-go-engine.sh "${{ matrix.platform }}"
 
