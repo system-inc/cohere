@@ -20,7 +20,7 @@ import (
 
 // staticcheckGeneratedRun is generated.Analyzer's Run as this test binary initializes it, which is staticcheck's own:
 // only check replaces it, and this package never imports check. A test binary that linked check would find check's
-// Run here and compare the scanner with itself, which staticcheckJudgments refuses.
+// Run here when check initializes first, and compare the scanner with itself, which staticcheckJudgments refuses.
 var staticcheckGeneratedRun = generated.Analyzer.Run
 
 // staticcheckPackage is the package staticcheck's own Run is declared in, which begins the name the runtime gives it.
