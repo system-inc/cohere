@@ -1186,6 +1186,11 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	for _, line := range testEnvironment(output) {
 		job.say("test environment %s", line)
 	}
+	for _, line := range strings.Split(string(output), "\n") {
+		if dropped, isDropped := strings.CutPrefix(line, boxDroppedMarker); isDropped {
+			job.say("test environment dropped %s, the runner's, which move every job and no test reads", dropped)
+		}
+	}
 	job.sayPackages(output)
 	job.sayWhy(output, listing.packages, moved, testEnvironment(output), gateEnvironment(share("the test binaries")))
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, races)
