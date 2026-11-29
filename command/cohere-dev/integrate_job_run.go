@@ -207,8 +207,15 @@ type integrateJobRun struct {
 	cache string
 	// git is the git every git the job starts runs (integrateJobGit), first on its own path and on its scripts'.
 	git string
-	// steps is each step that ended, `<step> <seconds>`, for the landing's body.
-	steps []string
+	// steps is each step that ended, `<step> <seconds>`, for the landing's body, and stepSeconds every step's seconds,
+	// one that refused among them, for the report (sayReport).
+	steps       []string
+	stepSeconds map[string]float64
+	// testOutput is what the tests' script printed, its `go test -json` streams among it, nil when it never ran, and
+	// measuredAs how the measure step ended, as schema 2's report says it: Measured, MainsBinary or NotQuiet, empty
+	// when there was nothing to measure.
+	testOutput []byte
+	measuredAs string
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -318,6 +325,7 @@ func integrateJob(arguments []string) int {
 	job.sayDisk("before")
 	code := job.integrate()
 	job.say("step total %s", integrateJobSeconds(time.Since(job.started)))
+	job.sayReport(code)
 	job.sayDisk("after")
 	if code != 0 {
 		fmt.Fprintf(
@@ -491,7 +499,12 @@ func (job *integrateJobRun) integrate() int {
 func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	started := time.Now()
 	said, code := work()
-	spent := integrateJobSeconds(time.Since(started))
+	elapsed := time.Since(started)
+	spent := integrateJobSeconds(elapsed)
+	if job.stepSeconds == nil {
+		job.stepSeconds = map[string]float64{}
+	}
+	job.stepSeconds[name] = elapsed.Round(100 * time.Millisecond).Seconds()
 	job.say("step %s %s", name, spent)
 	if code != 0 {
 		fmt.Fprintf(streams.Errors, "cohere-dev: integrate-job step %s refused in %s\n", name, spent)
@@ -1050,7 +1063,7 @@ func (job *integrateJobRun) measure() (string, int) {
 			Against: baselineAgainst(baseline),
 		}
 		said := "Not measured: " + record.Skipped + ", so it is main's binary."
-		job.record, job.measured = &record, said
+		job.record, job.measured, job.measuredAs = &record, said, "MainsBinary"
 		job.say("measure skipped: %s", said)
 		return said, 0
 	}
@@ -1077,6 +1090,14 @@ func (job *integrateJobRun) measure() (string, int) {
 		return "", measureCode
 	}
 	job.record, job.measured = &record, measured
+	switch {
+	case record.Measured:
+		job.measuredAs = "Measured"
+	case strings.HasPrefix(record.Skipped, performanceBox+" wasn't quiet"):
+		job.measuredAs = "NotQuiet"
+	default:
+		job.measuredAs = "MainsBinary"
+	}
 	if !record.Measured {
 		job.say("measure skipped: %s", measured)
 	}
@@ -1156,6 +1177,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			"integrates\n", releaseError)
 		return "", 1
 	}
+	job.testOutput = output
 	job.sayCache(before, job.readCache())
 	moved := job.sayTree("after tests", trees)
 	for _, line := range testEnvironment(output) {
