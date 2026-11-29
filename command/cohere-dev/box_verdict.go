@@ -550,40 +550,76 @@ func (verdict boxVerdict) timingReport() string {
 	return strings.Join(parts, "; ")
 }
 
-// skippedOnLanding reads a landing body's count of tests skipped on its gate boxes, its account's ", N skipped on".
-var skippedOnLanding = regexp.MustCompile(`, ([0-9]+) skipped on `)
+// gateSkipsName is the file in the integrate job's record directory (rerunRecordDirectory) holding what the last job
+// whose gate passed skipped, which the next job's skipJump reads against. Main's merge bodies once said the count, when
+// cohere-dev land wrote them; under the merge queue a merge's body is its pull request's title, which says none, so
+// the jobs keep it themselves (#fqq150p).
+const gateSkipsName = "cohere-dev-gate-skips.json"
 
-// previousSkipped is how many tests main's last landing skipped on its gate boxes, read from its body, and -1 when its
-// body says no count, a landing from before the gate said one.
-func previousSkipped(git gitReader, worktree string) int {
-	// Ignored: a main with no landing body to read has no count to compare, which skipJump reads as -1.
-	body, _ := git(worktree, "log", "-1", "--first-parent", "--format=%b", "main")
-	if strings.Contains(body, ", nothing it skipped") {
-		return 0
+// gateSkips is that record: how many tests the passed gate skipped, and the merge it tested.
+type gateSkips struct {
+	Skipped int    `json:"skipped"`
+	Merge   string `json:"merge"`
+}
+
+// previousSkips is what verdictLine compares a gate's skips against: the last passed gate's count, or, when there is
+// none to read, why, which is said and never read as a count.
+type previousSkips struct {
+	count   int
+	merge   string
+	unknown string
+}
+
+// readGateSkips reads the last passed gate's record in directory, unknown, saying why, when there is no directory to
+// keep it in, no record there yet, or one that doesn't read.
+func readGateSkips(directory string) previousSkips {
+	if directory == "" {
+		return previousSkips{unknown: "no kept cache and no runner's shared Go cache to keep the last gate's count in"}
 	}
-	found := skippedOnLanding.FindStringSubmatch(body)
-	if found == nil {
-		return -1
+	place := filepath.Join(directory, gateSkipsName)
+	contents, readError := os.ReadFile(place)
+	if errors.Is(readError, fs.ErrNotExist) {
+		return previousSkips{unknown: "no job before this one kept its gate's count at " + place}
 	}
-	// Ignored: the pattern holds only digits.
-	count, _ := strconv.Atoi(found[1])
-	return count
+	if readError != nil {
+		return previousSkips{unknown: fmt.Sprintf("the last gate's count at %s is unread: %v", place, readError)}
+	}
+	var kept gateSkips
+	if json.Unmarshal(contents, &kept) != nil || kept.Skipped < 0 || kept.Merge == "" {
+		return previousSkips{unknown: "the last gate's count at " + place + " doesn't read"}
+	}
+	return previousSkips{count: kept.Skipped, merge: kept.Merge}
+}
+
+// keepGateSkips leaves a passed gate's count in directory for the next job, nothing when there is no directory.
+func keepGateSkips(directory string, kept gateSkips) error {
+	if directory == "" {
+		return nil
+	}
+	encoded, encodeError := json.Marshal(kept)
+	if encodeError != nil {
+		return encodeError
+	}
+	if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
+		return makeError
+	}
+	return writeFileByRename(filepath.Join(directory, gateSkipsName), encoded)
 }
 
 // skipJumpFloor is the least growth in skipped tests skipJump calls a jump, so a handful more on a small count never
 // reads as one.
 const skipJumpFloor = 20
 
-// skipJump says, loudly, when a gate skipped far more tests than main's last landing did: more than twice as many and
-// at least skipJumpFloor more. 196 against 10 printed and changed nothing twice (#3kpxrdt); a jump that large is a
-// gate that stopped running something, not a box that lacked a tool. It is empty when there is no jump or no count to
-// compare.
-func skipJump(now int, before int) string {
-	if before < 0 || now <= 2*before || now-before < skipJumpFloor {
+// skipJump says, loudly, when a gate skipped far more tests than the last passed gate did, at before's merge: more
+// than twice as many and at least skipJumpFloor more. 196 against 10 printed and changed nothing twice (#3kpxrdt); a
+// jump that large is a gate that stopped running something, not a box that lacked a tool. It is empty when there is
+// no jump.
+func skipJump(now int, before previousSkips) string {
+	if now <= 2*before.count || now-before.count < skipJumpFloor {
 		return ""
 	}
-	return fmt.Sprintf("look before trusting this green: %d tests skipped, against %d at main's last landing, so "+
-		"something this gate used to run ran nowhere", now, before)
+	return fmt.Sprintf("look before trusting this green: %d tests skipped, against %d at the last passed gate (%s), "+
+		"so something this gate used to run ran nowhere", now, before.count, shortCommit(before.merge))
 }
 
 // failureReport is each failed test and package with its output, and each package's timeout whole, every goroutine's
@@ -615,14 +651,14 @@ func describeEnd(runError error) string {
 // verdictLine says a box's verdict on a landing's tests, read whole (readBoxRun), and returns the exit code and where
 // they ran, as the job's account says it after what was tested, trust saying what the verdict holds against: a
 // refusal, a failing test or a failing -race run refuses the landing, saying why, and a pass is said with its packages,
-// the tests it skipped or never compiled and where its time went. The integrate job says its verdict through it
-// (integrate_job_run.go).
+// the tests it skipped or never compiled and where its time went, and a jump in its skips against previous, or that
+// previous holds no count to read one against. The integrate job says its verdict through it (verdictKept).
 func verdictLine(
-	git gitReader,
 	worktree string,
 	covered project.Workspace,
 	verdict boxVerdict,
 	trust string,
+	previous previousSkips,
 ) (int, string) {
 	if verdict.refused != "" {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s refused to test this landing, so nothing landed: %s\n",
@@ -685,7 +721,10 @@ func verdictLine(
 		where += fmt.Sprintf(", %d skipped on %s and run nowhere: %s", len(skipped), verdict.box,
 			strings.Join(skipped, ", "))
 	}
-	if jump := skipJump(len(skipped), previousSkipped(git, worktree)); jump != "" {
+	if previous.unknown != "" {
+		fmt.Fprintf(streams.Errors, "cohere-dev: no skip count to read a jump against: %s\n", previous.unknown)
+		where += "; no skip count to read a jump against"
+	} else if jump := skipJump(len(skipped), previous); jump != "" {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", jump)
 		where += "; " + jump
 	}
@@ -703,6 +742,28 @@ func verdictLine(
 		}
 	}
 	return 0, where
+}
+
+// verdictKept is verdictLine read against the skip count the last passed gate left in directory, and, when this
+// gate passes, this one's count left there in its place for the next job, which a count that can't be kept says.
+func verdictKept(
+	directory string,
+	merge string,
+	worktree string,
+	covered project.Workspace,
+	verdict boxVerdict,
+	trust string,
+) (int, string) {
+	code, where := verdictLine(worktree, covered, verdict, trust, readGateSkips(directory))
+	if code != 0 {
+		return code, where
+	}
+	if keepError := keepGateSkips(directory, gateSkips{Skipped: len(testsNamed(verdict.skipped)),
+		Merge: merge}); keepError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: this gate's skip count wasn't kept for the next job: %v\n",
+			keepError)
+	}
+	return code, where
 }
 
 // printRaceReports prints the first raceReportsShown of a run's race reports whole, and counts the rest, so a refused
