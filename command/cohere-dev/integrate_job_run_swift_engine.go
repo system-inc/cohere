@@ -17,14 +17,12 @@ import (
 // finished, and whether the shared folder holds that name, so a landing says which key missed, read beside the steps'
 // times for the run it fell in. A build of a key the shared folder holds is one that never looked or never matched.
 
-// swiftEngineFolders are the runner's shared folder and the job's layer, by their variables, the Swift engine's two
-// of the runner's variables the tests keep (sharedBoxTestsRunnerVariables), shared first. Either is empty when unset.
+// swiftEngineFolders are the runner's shared folder and the job's layer, by their variables, shared first. Either is
+// empty when unset.
 func swiftEngineFolders() (string, string) {
-	names := strings.Fields(sharedBoxTestsRunnerVariables)
-	if len(names) != 2 {
-		return "", ""
-	}
-	return strings.TrimSpace(os.Getenv(names[0])), strings.TrimSpace(os.Getenv(names[1]))
+	return strings.TrimSpace(
+		os.Getenv(swiftEngineSharedVariable),
+	), strings.TrimSpace(os.Getenv(swiftEngineLayerVariable))
 }
 
 // swiftEngineEntries is each cohere-swift binary in folder, by name, with its modification time: every regular file
@@ -71,7 +69,8 @@ func (job *integrateJobRun) swiftEngineLayerBefore() map[string]time.Time {
 
 // saySwiftEngines says each cohere-swift the tests built: a binary in the layer that wasn't there before them, or one
 // written again since, with the seconds after testsStarted it was finished and whether the shared folder holds its
-// name. A job whose runner names no layer says so once, and one whose tests built none says that.
+// name. A name built twice during the tests, once by each run, is said once, at its last write: the layer keeps one
+// file a name. A job whose runner names no layer says so once, and one whose tests built none says that.
 func (job *integrateJobRun) saySwiftEngines(before map[string]time.Time, testsStarted time.Time) {
 	shared, layer := swiftEngineFolders()
 	if layer == "" {
@@ -102,7 +101,10 @@ func (job *integrateJobRun) saySwiftEngines(before map[string]time.Time, testsSt
 		built++
 		_, inShared := held[name]
 		holds := "the shared folder doesn't hold it"
-		if inShared {
+		switch {
+		case heldError != nil:
+			holds = "the shared folder unread"
+		case inShared:
 			holds = "the shared folder holds it, so this build never looked or never matched"
 		}
 		job.say("swift engine built %s, finished %s into the tests, %s", name,
