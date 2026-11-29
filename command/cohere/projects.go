@@ -19,7 +19,6 @@ import (
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/types/program"
 )
@@ -188,7 +187,7 @@ func checkDiscoveredProjects(
 	}
 	// On standard error, where a run says what it was refused, so every view says it.
 	if len(found.NotFound) > 0 {
-		fmt.Fprintf(streams.Errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
+		fmt.Fprintf(activeStreams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
 			"this run names %s, and nothing here is any of them, so it checked nothing of them",
 			sayList(found.NotFound))))
 	}
@@ -210,24 +209,25 @@ func checkDiscoveredProjects(
 		// The project runs here, and its build lists the directories discovery just did.
 		discoveredListings = found.Listings
 		for _, note := range found.notes() {
-			fmt.Fprintf(accountOutput(streams.Errors), "cohere: %s\n", note)
+			fmt.Fprintf(accountOutput(activeStreams.errors), "cohere: %s\n", note)
 		}
 		showWarning()
 		return 0, false, nil
 	}
 	// The one project's summary carries the list under `--json`. With several, each project's summary is its own,
 	// so the list is a record of this run's, once.
-	writeDiscoveredIgnores(streams.Output)
+	writeDiscoveredIgnores(activeStreams.output)
 	if activeOutput.Mode == outputJson && len(discoveredIgnores) > 0 {
-		writeJsonLine(streams.Output, ignorePatternsJson{Kind: "ignorePatterns", IgnorePatterns: discoveredIgnores})
+		writeJsonLine(activeStreams.output,
+			ignorePatternsJson{Kind: "ignorePatterns", IgnorePatterns: discoveredIgnores})
 	}
 	if activeOutput.Mode == outputJson && choice != nil {
 		for _, record := range choiceJsonsOf(choice, found) {
-			writeJsonLine(streams.Output, record)
+			writeJsonLine(activeStreams.output, record)
 		}
 	}
 	showWarning()
-	return runProjects(found, childArguments(os.Args[1:], lintConfigFileName, atNamedDirectory), streams.Output),
+	return runProjects(found, childArguments(os.Args[1:], lintConfigFileName, atNamedDirectory), activeStreams.output),
 		true, nil
 }
 
@@ -354,7 +354,7 @@ func checkNarrowedProjectFolders(
 		arguments = append(arguments, "--profile",
 			contractProfilePath(location.WorkingDirectory, flagValue("profile"), "project"))
 	}
-	return runProjects(found, arguments, streams.Output), true, nil
+	return runProjects(found, arguments, activeStreams.output), true, nil
 }
 
 // goOnlySwitches are the switches only a Go run takes (goFlags), each with what it asks of a Go run, which its refusal
@@ -514,7 +514,7 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 	oneLine := activeOutput.Mode == outputHuman && !activeOutput.Phases
 	// On standard error, where a run says what it was refused, so every view, `--json` included, says it.
 	if note := timingSkipsSwiftNote(found, labels, arguments); note != "" {
-		fmt.Fprintf(streams.Errors, "cohere: %s\n", note)
+		fmt.Fprintf(activeStreams.errors, "cohere: %s\n", note)
 	}
 	var launches []projectLaunch
 	for index, project := range found.Projects {
@@ -613,7 +613,7 @@ func runProjects(found discovery, arguments []string, out *bufio.Writer) int {
 		}
 		// Under `--json` stdout is records only, so what a child wrote to stderr, a child's note or a
 		// file it could not format, goes to stderr, where a single project's run puts it too.
-		streams.Errors.Write(checked.standardError)
+		activeStreams.errors.Write(checked.standardError)
 		if checked.runError != nil {
 			unfinished := fmt.Errorf("the %s run did not finish: %w", checked.project.Kind.label(), checked.runError)
 			failureLine(out, unfinished)
@@ -728,7 +728,7 @@ func failRunProjects(out *bufio.Writer, runError error) {
 func failureLine(out *bufio.Writer, runError error) {
 	failures := out
 	if activeOutput.Mode == outputJson {
-		failures = streams.Errors
+		failures = activeStreams.errors
 	}
 	fmt.Fprintf(failures, "cohere: %s\n", sentence.FromError(runError))
 }

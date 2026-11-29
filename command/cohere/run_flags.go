@@ -9,9 +9,11 @@ import (
 // newRunFlags is a run's own flag set, so a second run in one process defines its flags afresh rather than
 // panicking on the first's (#5e6zvke), with the flags defined beside the code that reads them already on it:
 // `--duplicates` and the language choice's two. It is named for the process, as flag.CommandLine is, so its usage
-// opens with the same "Usage of" line.
+// opens with the same "Usage of" line, and it says a refusal and its usage on the run's own stderr, unbuffered, as
+// flag.CommandLine said them on the process's.
 func newRunFlags() *flag.FlagSet {
 	commandLine := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	commandLine.SetOutput(activeStreams.errorsFile)
 	defineDuplicatesFlag(commandLine)
 	defineLanguageChoiceFlags(commandLine)
 	return commandLine

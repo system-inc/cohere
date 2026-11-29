@@ -44,7 +44,7 @@ func runGoStdin(
 		return 1, fmt.Errorf("reading the buffer from stdin: %w", readError)
 	}
 	text, exitCode, ended, runError := runContractForText(executable, append([]string{goLanguageVerb}, arguments...),
-		[]string{goChildVariable + "=1"}, buffer, os.Stderr)
+		[]string{goChildVariable + "=1"}, buffer, activeStreams.errorsFile)
 	if runError != nil {
 		return 1, runError
 	}

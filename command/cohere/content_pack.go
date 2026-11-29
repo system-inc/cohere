@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -36,7 +35,7 @@ func openContentPack(root string) *program.ContentPack {
 	pack, openContentPackError := program.OpenContentPack(cache_directory.Of(root))
 	if openContentPackError != nil {
 		// A fact about this invocation, never about the tree, so a replay never says it again.
-		printInvocation(accountOutput(streams.Errors), "note: %v\n", openContentPackError)
+		printInvocation(accountOutput(activeStreams.errors), "note: %v\n", openContentPackError)
 		showWarning()
 	}
 	pack.TrustStats(runCacheCheckStats)

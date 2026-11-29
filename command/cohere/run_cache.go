@@ -295,7 +295,7 @@ func beginRunCacheSession(
 			// Said once, before the recording starts, so it reaches the terminal and never a replay. A table
 			// thrown away on every run would otherwise look like a cache that is merely cold.
 			fmt.Fprintf(
-				accountOutput(streams.Errors),
+				accountOutput(activeStreams.errors),
 				"note: %v; this run starts cold and writes what it drops anew\n",
 				readError,
 			)
@@ -316,11 +316,11 @@ func beginRunCacheSession(
 		readSince:      runCacheClock,
 		clockUnstamped: runCacheClockUnstamped,
 	}
-	if startError := session.stdout.start(&os.Stdout, streams.Output); startError != nil {
+	if startError := session.stdout.start(&activeStreams.outputFile, activeStreams.output); startError != nil {
 		return nil, runCacheReplay{}
 	}
-	if startError := session.stderr.start(&os.Stderr, streams.Errors); startError != nil {
-		session.stdout.stop(&os.Stdout, streams.Output)
+	if startError := session.stderr.start(&activeStreams.errorsFile, activeStreams.errors); startError != nil {
+		session.stdout.stop(&activeStreams.outputFile, activeStreams.output)
 		return nil, runCacheReplay{}
 	}
 	activeRunCache = session
@@ -453,7 +453,7 @@ func prepareCacheDirectory(root string) {
 	prepareCacheDirectoryOnce.Do(func() {
 		if createDirectoryError := cache_directory.Make(cache_directory.Of(root)); createDirectoryError != nil {
 			fmt.Fprintf(
-				accountOutput(streams.Errors),
+				accountOutput(activeStreams.errors),
 				"note: the cache directory %s could not be created: %v\n",
 				cache_directory.Of(root),
 				firstLine(createDirectoryError.Error()),
@@ -480,7 +480,7 @@ func prepareCacheDirectory(root string) {
 			false,
 		); ignoredPathError == nil && !ignored {
 			fmt.Fprintf(
-				accountOutput(streams.Errors),
+				accountOutput(activeStreams.errors),
 				"note: %s does not ignore .cache/, so cohere's cache in %s would be tracked: add the line `.cache/` to it\n",
 				ignoreFile,
 				cache_directory.Of(root),
@@ -553,15 +553,15 @@ func dumpCacheTable(location projectLocation) error {
 	release()
 	if readCacheTableError != nil {
 		if errors.Is(readCacheTableError, os.ErrNotExist) {
-			fmt.Fprintf(streams.Output, "no cache table for %s (looked in %s)\n", location.Root, directory)
+			fmt.Fprintf(activeStreams.output, "no cache table for %s (looked in %s)\n", location.Root, directory)
 			return nil
 		}
-		fmt.Fprintf(streams.Output, "%v\n", readCacheTableError)
+		fmt.Fprintf(activeStreams.output, "%v\n", readCacheTableError)
 		if !errors.Is(readCacheTableError, program.ErrCacheTablePartlyKept) {
 			return nil
 		}
 	}
-	program.DumpCacheTable(streams.Output, directory, table, cacheTableIdentity())
+	program.DumpCacheTable(activeStreams.output, directory, table, cacheTableIdentity())
 	return nil
 }
 
@@ -602,17 +602,17 @@ func runCacheMiss(stored *program.RunCache, checked error, parts program.RunCach
 // recordedOutput).
 func replayRunCache(stored *program.RunCache, anchor program.PathAnchor) int {
 	recorded := time.Unix(0, stored.RecordedUnixNanoseconds).Format("15:04:05")
-	account := accountOutput(streams.Output)
+	account := accountOutput(activeStreams.output)
 	fmt.Fprintf(account,
 		"cached: no input has changed since the run at %s, so graph, types and lint did not run; its verdict follows\n",
 		recorded)
-	streams.Output.Write(replayLines(spelledOutput(stored.Output, anchor), recorded))
+	activeStreams.output.Write(replayLines(spelledOutput(stored.Output, anchor), recorded))
 	// The recording's stdout before its stderr, the order a replay always printed them in.
-	streams.Show(streams.Output)
-	streams.Errors.Write(spelledOutput(stored.Errors, anchor))
-	streams.Show(streams.Errors)
+	streams.Show(activeStreams.output)
+	activeStreams.errors.Write(spelledOutput(stored.Errors, anchor))
+	streams.Show(activeStreams.errors)
 	// This invocation's, never the recording's (see ignore_account.go).
-	writeDiscoveredIgnores(streams.Output)
+	writeDiscoveredIgnores(activeStreams.output)
 	fmt.Fprintf(account, "phases: replayed the run at %s · fix, types and lint did not run\n", recorded)
 	fmt.Fprintf(
 		account,
@@ -634,15 +634,15 @@ func replayRunCache(stored *program.RunCache, anchor program.PathAnchor) int {
 		switch activeOutput.Mode {
 		case outputVerbose:
 			fmt.Fprintln(
-				streams.Output,
+				activeStreams.output,
 				footer(summary, activeOutput.Style, footerOptions{Phases: activeOutput.Phases, Verbose: true}),
 			)
 		case outputJson:
-			writeSummaryLine(streams.Output, summaryAsJson(summary))
+			writeSummaryLine(activeStreams.output, summaryAsJson(summary))
 		default:
 			if !handSummaryToRoot(summary) {
 				fmt.Fprintln(
-					streams.Output,
+					activeStreams.output,
 					footer(summary, activeOutput.Style, footerOptions{Phases: activeOutput.Phases}),
 				)
 			}
@@ -800,8 +800,8 @@ func abandonRunCache() {
 		return
 	}
 	activeRunCache = nil
-	session.stdout.stop(&os.Stdout, streams.Output)
-	session.stderr.stop(&os.Stderr, streams.Errors)
+	session.stdout.stop(&activeStreams.outputFile, activeStreams.output)
+	session.stderr.stop(&activeStreams.errorsFile, activeStreams.errors)
 }
 
 // finishRunCache ends a run whose exit is a verdict about the tree: it records the run if it may, and the
@@ -814,15 +814,15 @@ func finishRunCache(exitCode int) {
 	session := activeRunCache
 	if session != nil {
 		activeRunCache = nil
-		session.stdout.stop(&os.Stdout, streams.Output)
-		session.stderr.stop(&os.Stderr, streams.Errors)
+		session.stdout.stop(&activeStreams.outputFile, activeStreams.output)
+		session.stderr.stop(&activeStreams.errorsFile, activeStreams.errors)
 		// The report is out, so the caller can have its answer while the run is recorded. See sendVerdict.
 		// The answer is the code the process will exit with, which is 1 when the report never reached the
 		// terminal, while the record keeps the tree's own code: a replay that prints it whole exits as the tree
 		// does. The table's lock is taken first and held until the table is in place, so a run the caller
 		// starts next waits for this write rather than reading around it. See table_lock.go.
 		release := holdTableLock(session.directory)
-		answered := sendVerdict(streams.Finish(ignoreVerdict(exitCode)))
+		answered := sendVerdict(activeStreams.finish(ignoreVerdict(exitCode)))
 		var recorded *program.RunCache
 		if session.declared && session.declined == "" {
 			recorded = session.record(exitCode)
@@ -836,7 +836,7 @@ func finishRunCache(exitCode int) {
 		// A run nothing records still leaves the types section for the next, after its caller has the answer.
 		pendingTypes = nil
 		release := holdTableLock(record.directory)
-		if sendVerdict(streams.Finish(ignoreVerdict(exitCode))) {
+		if sendVerdict(activeStreams.finish(ignoreVerdict(exitCode))) {
 			record.computedShapes += graduateSignatures(record.directory, record.shapesGraph, record.shapes)
 		}
 		record.write()
@@ -879,7 +879,7 @@ func graduateSignatures(directory string, graph *program.Graph, shapes map[strin
 // the next run once it has its verdict.
 func cacheNote(directory string, text string) {
 	if !verdictSent {
-		fmt.Fprintf(accountOutput(streams.Errors), "note: %s\n", text)
+		fmt.Fprintf(accountOutput(activeStreams.errors), "note: %s\n", text)
 		showWarning()
 		return
 	}
@@ -911,7 +911,7 @@ func printPreviousNotes(directory string) {
 	_ = os.Remove(path)
 	for line := range strings.SplitSeq(strings.TrimSpace(string(contents)), "\n") {
 		if line != "" {
-			fmt.Fprintf(accountOutput(streams.Errors), "note: after the last run returned, %s\n", line)
+			fmt.Fprintf(accountOutput(activeStreams.errors), "note: after the last run returned, %s\n", line)
 		}
 	}
 	showWarning()

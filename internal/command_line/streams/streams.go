@@ -22,16 +22,16 @@ import (
 )
 
 // Output is stdout, and Errors is stderr, each as a person reads it. Each writes to whatever file os.Stdout or
-// os.Stderr names when it flushes, so a command that points those at a pipe, as the run cache does, keeps
-// these; see following.
+// os.Stderr names when it flushes; see following. A command whose runs keep streams of their own, as cohere's do,
+// makes them with Over and finishes them with FinishOver instead.
 //
 // A bufio.Writer is not safe for use from two goroutines, so these are written only from the main one. A
 // goroutine with something to say hands it back to the main goroutine, or writes it unbuffered to the real
 // stream itself and handles that write's error there.
 var Output, Errors = Over(&os.Stdout), Over(&os.Stderr)
 
-// Over is a buffered stream that writes to whatever file *file names when it flushes. Output and Errors are two;
-// a test of code that swaps a file makes its own over a file of its own.
+// Over is a buffered stream that writes to whatever file *file names when it flushes. Output and Errors are two; a
+// cohere run makes its own pair, and a test of code that swaps a file makes one over a file of its own.
 func Over(file **os.File) *bufio.Writer {
 	return bufio.NewWriter(following{file: file})
 }
@@ -60,7 +60,15 @@ func Report(failure error) {
 // reached the reader is a run that did not finish. The failure is said once on stderr, as far as stderr still
 // works, however many times Finish runs, and every later Finish returns the same code for the same exitCode.
 func Finish(exitCode int) int {
-	return finish(exitCode, Output, Errors, following{file: &os.Stderr}, &sent)
+	return FinishOver(exitCode, Output, Errors, &os.Stderr)
+}
+
+// FinishOver is Finish for a pair of streams of the caller's own rather than Output and Errors, made with Over, as a
+// cohere run makes its own: it flushes output and errorStream and returns the exit code by the same contract, saying
+// a failure unbuffered on whichever file *errorsFile names at that moment. A failure reported through Report counts
+// here as in Finish, since the record of it is the package's.
+func FinishOver(exitCode int, output *bufio.Writer, errorStream *bufio.Writer, errorsFile **os.File) int {
+	return finish(exitCode, output, errorStream, following{file: errorsFile}, &sent)
 }
 
 // finish is Finish with its streams and its record handed in, so a test can make one fail. lastResort is where
