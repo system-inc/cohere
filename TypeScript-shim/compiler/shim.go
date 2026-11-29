@@ -45,6 +45,9 @@ var NewProgram = compiler.NewProgram
 
 type Program = compiler.Program
 
+// Unsafe: binds upstream's unexported method Program.getSemanticDiagnosticsWithChecker, which extra-shim.json lists
+// under ExtraMethods. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname Program_getSemanticDiagnosticsWithChecker github.com/microsoft/TypeScript/tsc/internal/compiler.(*Program).getSemanticDiagnosticsWithChecker
 func Program_getSemanticDiagnosticsWithChecker(recv *compiler.Program, ctx context.Context, c *checker.Checker, sourceFile *ast.SourceFile) []*ast.Diagnostic
 
@@ -61,5 +64,8 @@ type SourceMapEmitResult = compiler.SourceMapEmitResult
 type WriteFile = compiler.WriteFile
 type WriteFileData = compiler.WriteFileData
 
+// Unsafe: binds upstream's unexported compiler.filterAndSortDiagnostics, which extra-shim.json lists under
+// ExtraFunctions. The signature below is upstream's at the pin this shim was generated from.
+//
 //go:linkname FilterAndSortDiagnostics github.com/microsoft/TypeScript/tsc/internal/compiler.filterAndSortDiagnostics
 func FilterAndSortDiagnostics(diags []*ast.Diagnostic) []*ast.Diagnostic
