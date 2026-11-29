@@ -478,15 +478,16 @@ func withoutCache(stream string) string {
 }
 
 // hostRestoreCounts are a build record's counts of what the host's run kept for the extra builds, what each restored
-// from it, what its walk left untouched and visited, what each wrote through to its own store, and the hits whose
-// body it took from the run's decodes, which a warm run counts and a cold one does not (#qqyq61s)
+// from it, what its walk left untouched and visited, and what each wrote through to its own store
 // (contract.BuildRecord), each written only when not 0, with the packages an extra build checked from source, which
 // are what it did not restore, that count load by load, and at the share gate (#ghb3rcn), and the files and findings
 // an extra build inherited from the host for its syntax-only rules, which only a package it checks from source
-// inherits (#y6q1x2j), and the standing declarations and findings it took from the host (#e4rd5dw).
+// inherits (#y6q1x2j), and the standing declarations and findings it took from the host (#e4rd5dw). The hits whose
+// body a build took from the run's decodes (#qqyq61s) normalize leaves out already, as it leaves the system cache's
+// counts (systemCacheCountsPattern).
 var hostRestoreCounts = regexp.MustCompile(
 	`,"(entriesKept|restoredFromHost|untouched|visited|declinedAtLoad|declinedAtCheck|reloadRounds|writtenThrough|` +
-		`sharedBodyHits|checkedFromSource|checkedFromSourceAtGate|inheritedFiles|inheritedFindings|` +
+		`checkedFromSource|checkedFromSourceAtGate|inheritedFiles|inheritedFindings|` +
 		`standingDeclarations|standingFindings)":[0-9]+|` +
 		`,"(declinedBy|reloadRoundsBy)":\{[^}]*\}|,"checkedFromSourceRounds":\[[0-9,]*\]`)
 

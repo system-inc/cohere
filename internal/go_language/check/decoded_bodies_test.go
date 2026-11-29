@@ -70,7 +70,7 @@ func (fixture warmBodies) hostRecordOfUser(test *testing.T) entryRecord {
 
 // A warm build whose records name the bodies the host's session read from its store takes each from the run's memo of
 // decoded bodies (#qqyq61s), and finds what its cold run found. A cold run's build, whose host read nothing from a
-// store, and a run under `--no-cache`, which reads no store at all, take none.
+// store, and a run under `--no-cache` with no system cache, which reads no store at all, take none.
 func TestAWarmBuildTakesTheBodiesItsRecordsNameFromTheRunsDecodes(test *testing.T) {
 	test.Parallel()
 

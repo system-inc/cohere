@@ -829,7 +829,7 @@
                             },
                             "sharedBodyHits": {
                                 "type": "integer",
-                                "description": "The packages this build hit in its own findings cache whose body it took from the run's memo of decoded bodies, the bodies the host's run read from its store and those an earlier build read, rather than read and decode it again. Absent when 0: a cold run, whose host read nothing from its store, and a run under --no-cache write none."
+                                "description": "The packages this build hit in its own findings cache or the system cache whose body it took from the run's memo of decoded bodies, the bodies the host's run read from either store and those an earlier build read, rather than read and decode it again. Under --no-cache the host's hits in the system cache fill the memo still, so a build counts the standard library's bodies the host read. A body the host never read counts in every build that took it after another read it, and which build read it first turns on the schedule when builds run side by side, so two runs of one tree can count otherwise. Absent when 0, as when the host read no body from either store and no build read one another had."
                             },
                             "packs": {
                                 "$ref": "#/$defs/buildPacks",
