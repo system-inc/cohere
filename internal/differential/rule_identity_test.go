@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -15,6 +16,10 @@ import (
 // `@typescript-eslint/dot-notation` both report Probe.ts line 7, two single-word react-hooks rules
 // report Clock.tsx, and `@typescript-eslint/consistent-type-assertions` set to angle brackets reports
 // its hyphenated message id, `angle-bracket`.
+//
+// testdata/rules_collisions.txt is 32 lines of `cohere -rules` from the same build and the same
+// day, in its order: every registered rule whose last segment another shares, the single-word
+// react-hooks rules, and a few plugins whose names hold a slash or a hyphen.
 //
 // The gate's lines are composed, since no oxlint runs here: each is oxlint's finding shape as
 // parse_test.go records it, with the plugin named as oxlint's `plugin_display_name` names it.
@@ -184,6 +189,33 @@ func TestASingleWordReactHooksRuleKeepsItsName(test *testing.T) {
 	} {
 		if got := NormalizeRuleName(gateSpelling); got != cohereName {
 			test.Errorf("%s normalizes to %q, want cohere's %q", gateSpelling, got, cohereName)
+		}
+	}
+}
+
+// Every rule a recorded `-rules` list names keeps a name of its own, and that name is the line.
+//
+// The old key parsed these 32 lines to 18 names: the eight typescript-eslint rules onto core's, the two
+// no-deprecated rules onto one, and the six react-hooks rules onto `react-hooks`. A rule missing from
+// the parsed list is one the harness believes cohere lacks, so a real disagreement on it is excused as
+// not-ported.
+func TestARecordedRuleListKeepsEveryRule(test *testing.T) {
+	test.Parallel()
+	recording, readError := os.ReadFile(filepath.Join("testdata", "rules_collisions.txt"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	names, namesFromRuleLinesError := namesFromRuleLines(string(recording))
+	if namesFromRuleLinesError != nil {
+		test.Fatalf("a rule list a real build printed does not parse: %v", namesFromRuleLinesError)
+	}
+	if len(names) != 32 {
+		test.Errorf("the recorded rule list parses to %d names, want its 32", len(names))
+	}
+	for line := range strings.Lines(string(recording)) {
+		registered := strings.TrimSpace(line)
+		if got := NormalizeRuleName(registered); got != registered {
+			test.Errorf("the registered rule %s normalizes to %q, want itself", registered, got)
 		}
 	}
 }
