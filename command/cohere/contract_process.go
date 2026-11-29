@@ -55,8 +55,7 @@ func runContractBinaryUntil(
 	interrupts <-chan os.Signal,
 ) (int, error) {
 	command := exec.Command(binaryPath, arguments...)
-	command.Env = append(invocation.childEnvironment(), run.childEnvironment...)
-	command.Dir = invocation.workingDirectory
+	placeChild(command, append(invocation.childEnvironment(), run.childEnvironment...), invocation.workingDirectory)
 	command.Stderr = standardError
 	startInOwnProcessGroup(command)
 	command.WaitDelay = contractWaitDelay
@@ -141,8 +140,7 @@ func runContractForText(
 	defer signal.Stop(interrupts)
 
 	command := exec.Command(binaryPath, arguments...)
-	command.Env = append(invocation.childEnvironment(), environment...)
-	command.Dir = invocation.workingDirectory
+	placeChild(command, append(invocation.childEnvironment(), environment...), invocation.workingDirectory)
 	command.Stdin = bytes.NewReader(input)
 	var output bytes.Buffer
 	command.Stdout = &output

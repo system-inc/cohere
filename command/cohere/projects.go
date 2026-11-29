@@ -878,8 +878,11 @@ func runProject(
 	child := exec.Command(executable, append(prefix, arguments...)...)
 	// Started in the project, so its report does not add that it checked somewhere other than where it
 	// started: the section's heading already says which project it is.
-	child.Dir = directory
-	child.Env = projectChildEnvironment(environment, project, label, yieldFile, openPath, summaryPath, memoryShare)
+	placeChild(
+		child,
+		projectChildEnvironment(environment, project, label, yieldFile, openPath, summaryPath, memoryShare),
+		directory,
+	)
 	var output bytes.Buffer
 	var standardError bytes.Buffer
 	child.Stdout = &output

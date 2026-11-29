@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -15,57 +16,163 @@ import (
 
 // processStreams are what every run in the process shares, by the import path that declares them: the process's own
 // standard streams, the files os holds and the buffered pair package streams writes through over them; the writes of
-// the process's environment; and the ways to start a child outside exec.Cmd, which takes no Env or Dir a guard can
-// see.
+// the process's environment and working directory; and the ways to start a child outside exec.Cmd, which takes no Env
+// or Dir a guard can see.
 var processStreams = map[string][]string{
-	"os": {"Stdin", "Stdout", "Stderr", "Setenv", "Unsetenv", "Clearenv", "StartProcess"},
+	"os": {"Stdin", "Stdout", "Stderr", "Setenv", "Unsetenv", "Clearenv", "Chdir", "StartProcess"},
 	"github.com/system-inc/cohere/internal/command_line/streams": {"Output", "Errors"},
 	"syscall": {"Setenv", "Unsetenv", "Clearenv", "Exec", "ForkExec", "StartProcess"},
 }
 
-// processEnvironmentReads are the reads of the process's own environment, by the import path that declares them, and
-// the answers taken from it: the user's cache and home directories and the temporary directory.
-var processEnvironmentReads = map[string][]string{
-	"os":      {"Getenv", "LookupEnv", "Environ", "ExpandEnv", "UserCacheDir", "UserHomeDir", "TempDir"},
+// processReads are the reads of the process a run shares with every other run in it, by the import path that
+// declares them: the environment and the answers taken from it, the user's cache and home directories and the
+// temporary directory; the working directory; and exec.LookPath, which searches the process's PATH.
+var processReads = map[string][]string{
+	"os":      {"Getenv", "LookupEnv", "Environ", "ExpandEnv", "UserCacheDir", "UserHomeDir", "TempDir", "Getwd"},
 	"syscall": {"Getenv", "Environ"},
+	"os/exec": {"LookPath"},
 }
 
-// landingFive is why most of processEnvironmentReadsLeft still reads the process's environment: landing 5 of #5e6zvke
-// moves them onto the run's environment (cohereInvocation.environment), the COHERE_TEST_* instruments, the project's
-// kind and label and the Swift binary the caller names among them.
-const landingFive = "landing 5 of #5e6zvke moves it onto the run's environment"
-
-// processEnvironmentReadsLeft is each read of the process's environment command/cohere still makes beneath main, as
-// `path: function: what`, once each however many times the function makes it, and why. The guard fails on a read
-// not named and on a name no read stands at.
-var processEnvironmentReadsLeft = map[string]string{
-	"command/cohere/combined_footer.go: handSummaryToRoot: os.Getenv": landingFive,
-	"command/cohere/early_format.go: startEarlyFormat: os.Getenv":     landingFive,
-	"command/cohere/go_language.go: runGoProject: os.Getenv":          landingFive,
-	"command/cohere/human_output.go: styleFor: os.LookupEnv":          landingFive,
-	"command/cohere/json_output.go: writeFailedRunSummary: os.Getenv": landingFive,
-	"command/cohere/main.go: run: os.Getenv":                          landingFive,
-	"command/cohere/main.go: run: os.LookupEnv":                       landingFive,
-	"command/cohere/memory.go: package level: os.LookupEnv": "the memory policy is the process's, decided once at " +
-		"initialization from the machine, so every run shares it",
-	"command/cohere/open.go: finishOpen: os.Getenv":                     landingFive,
-	"command/cohere/output_mode.go: writeRunEnd: os.Getenv":             landingFive,
-	"command/cohere/projects.go: lintsLocatedProject: os.Getenv":        landingFive,
-	"command/cohere/projects.go: namedDirectoryHoldsSeveral: os.Getenv": landingFive,
-	"command/cohere/projects.go: runProjects: os.Getenv":                landingFive,
-	"command/cohere/run_cache.go: beginRunCacheSession: os.Getenv":      landingFive,
-	"command/cohere/run_cache.go: runCacheEligible: os.Getenv":          landingFive,
-	"command/cohere/run_cache.go: startRunCacheClock: os.Getenv":        landingFive,
-	"command/cohere/swift_binary.go: resolveSwiftBinary: os.Getenv":     landingFive,
-	"command/cohere/swift_binary.go: runSwiftProject: os.Getenv":        landingFive,
-	"command/cohere/swift_run_cache.go: beginSwiftRunCache: os.Getenv":  landingFive,
-	"command/cohere/swift_toolchain.go: resolvedSwiftBinary: os.Getenv": landingFive,
-	"command/cohere/type_check.go: startTypeCheck: os.Getenv":           landingFive,
-}
-
-// childStarters are the functions of os/exec that make a child, which a run must hand its own environment and
-// directory.
+// childStarters are the functions of os/exec that make a child, which a run must place (placeChild).
 var childStarters = []string{"Command", "CommandContext"}
+
+// fiveA is why each of command/cohere's own reads in processReadsLeft is still the process's: every one is in
+// cohere's own run, and landing 5a of #5e6zvke moves them onto the run's copy and its request's working directory.
+const fiveA = "command/cohere's own run; landing 5a of #5e6zvke moves it onto the run's request"
+
+// beneath is why a read in a package of ours beneath cohere's run is still the process's.
+const beneath = "another team's package beneath the run, which a later unit of #5e6zvke hands the run's own"
+
+// searchesThePath is why a lookup of a child by name still searches the process's PATH, not the run's.
+const searchesThePath = "searches the process's PATH; a later unit of #5e6zvke searches the run's"
+
+// memoryPolicyIsTheProcesss is why memory.go still reads the process's environment.
+const memoryPolicyIsTheProcesss = "the memory policy is the process's, decided once at initialization from the " +
+	"machine, so every run shares it"
+
+// portsAreTheChilds is why go_language/project's ListPorts still gives its child the process's environment.
+const portsAreTheChilds = "cohere-go's alone: the front door imports the package for its records, and only the " +
+	"child's early start lists ports"
+
+// dispatchsFallback is why dispatch's Swift build still reads the process's environment.
+const dispatchsFallback = "cohere-dispatch's fallback when it hands no environment; a cohere run hands its own " +
+	"(Run.Environment)"
+
+// moduleFromTheRequest is why dispatch's FindModuleDirectory still reads the process's working directory.
+const moduleFromTheRequest = "landing 5a hands cohere's run FindModuleDirectoryFrom, with its request's executable " +
+	"and directory; FindModuleDirectory stays cohere-dispatch's"
+
+// processReadsLeft is each read of the process a cohere run still makes, in command/cohere outside func main or in a
+// package of ours it imports, keyed per read: `path: function: what(argument)`, with ` #2` and on for a function's
+// second read of the same argument, and why it stays. The guard fails on a read not named and on a name no read stands
+// at, so a read moved to the run's own cannot quietly move back.
+var processReadsLeft = map[string]string{
+	// command/cohere's own run.
+	"command/cohere/combined_footer.go: handSummaryToRoot: os.Getenv(projectSummaryVariable)": fiveA,
+
+	"command/cohere/early_format.go: startEarlyFormat: os.Getenv(\"COHERE_TEST_LATE_EARLY_FORMAT\")": fiveA,
+
+	"command/cohere/format.go: configuredFormatter: os.Getwd()": fiveA,
+
+	"command/cohere/go_language.go: runGoProject: os.Getenv(\"COHERE_TEST_WRITE_AFTER_GO_CHILD\")": fiveA,
+
+	"command/cohere/go_language.go: runGoProject: os.Getenv(\"COHERE_TEST_WRITE_AFTER_GO_CHILD_TEXT\")": fiveA,
+
+	"command/cohere/go_language.go: runGoProject: os.Getenv(goChildVariable)": fiveA,
+
+	"command/cohere/go_run_cache.go: beginGoRunCache: exec.LookPath as a value": searchesThePath,
+
+	"command/cohere/human_output.go: styleFor: os.LookupEnv(\"NO_COLOR\")": fiveA,
+
+	"command/cohere/json_output.go: writeFailedRunSummary: os.Getenv(projectLabelVariable)": fiveA,
+
+	"command/cohere/main.go: run: os.Getenv(\"COHERE_TEST_CREATE_AFTER_DISCOVERY\")": fiveA,
+
+	"command/cohere/main.go: run: os.Getenv(\"COHERE_TEST_FOREIGN_CHECKERS\")": fiveA,
+
+	"command/cohere/main.go: run: os.Getenv(projectKindVariable)": fiveA,
+
+	"command/cohere/main.go: run: os.Getwd()": fiveA,
+
+	"command/cohere/main.go: run: os.LookupEnv(\"COHERE_TEST_CREATE_AFTER_DISCOVERY_TEXT\")": fiveA,
+
+	"command/cohere/memory.go: package level: os.LookupEnv as a value": memoryPolicyIsTheProcesss,
+
+	"command/cohere/open.go: finishOpen: os.Getenv(openReportVariable)": fiveA,
+
+	"command/cohere/open.go: launchEditor: exec.LookPath(\"code\")": searchesThePath,
+
+	"command/cohere/output_mode.go: writeRunEnd: os.Getenv(projectLabelVariable)": fiveA,
+
+	"command/cohere/projects.go: lintsLocatedProject: os.Getenv(projectKindVariable)": fiveA,
+
+	"command/cohere/projects.go: namedDirectoryHoldsSeveral: os.Getenv(projectKindVariable)": fiveA,
+
+	"command/cohere/projects.go: runProjects: os.Getenv(runDepthVariable)": fiveA,
+
+	"command/cohere/rename.go: absolutePath: os.Getwd()": fiveA,
+
+	"command/cohere/run_cache.go: beginRunCacheSession: os.Getenv(projectKindVariable)": fiveA,
+
+	"command/cohere/run_cache.go: beginRunCacheSession: os.Getenv(projectLabelVariable)": fiveA,
+
+	"command/cohere/run_cache.go: runCacheEligible: os.Getenv(projectKindVariable)": fiveA,
+
+	"command/cohere/run_cache.go: startRunCacheClock: os.Getenv(\"COHERE_TEST_NO_CLOCK_STAMP\")": fiveA,
+
+	"command/cohere/scope.go: namedPathsScope: os.Getwd()": fiveA,
+
+	"command/cohere/swift_binary.go: resolveSwiftBinary: os.Getenv(dispatch.SwiftBinaryOverrideVariable)": fiveA,
+
+	"command/cohere/swift_binary.go: runSwiftProject: os.Getenv(\"COHERE_TEST_WRITE_AFTER_SWIFT_CHILD\")": fiveA,
+
+	"command/cohere/swift_binary.go: runSwiftProject: os.Getenv(\"COHERE_TEST_WRITE_AFTER_SWIFT_CHILD_TEXT\")": fiveA,
+
+	"command/cohere/swift_binary.go: runSwiftProject: os.Getenv(dispatch.SwiftBinaryOverrideVariable)": fiveA,
+
+	"command/cohere/swift_run_cache.go: beginSwiftRunCache: exec.LookPath as a value": searchesThePath,
+
+	"command/cohere/swift_run_cache.go: beginSwiftRunCache: os.Getenv(dispatch.SwiftBinaryOverrideVariable)": fiveA,
+
+	"command/cohere/swift_run_cache.go: declareSwiftRunCacheInputs: exec.LookPath(\"swift\")": searchesThePath,
+
+	"command/cohere/swift_toolchain.go: readSwiftVersionOutput: exec.Command(\"xcrun\")'s PATH lookup": searchesThePath,
+
+	"command/cohere/swift_toolchain.go: resolvedSwiftBinary: os.Getenv(dispatch.SwiftBinaryOverrideVariable)": fiveA,
+
+	"command/cohere/type_check.go: startTypeCheck: os.Getenv(\"COHERE_TEST_HOLD_EARLY_CHECK\")": fiveA,
+
+	// The packages beneath it.
+	"internal/go_language/project/port.go: ListPorts: os.Environ()": portsAreTheChilds,
+
+	"internal/release/dispatch/committed.go: goBuildSnapshot: os.Environ()": beneath,
+
+	"internal/release/dispatch/formatter.go: FormatterInputs: os.Environ()": beneath,
+
+	"internal/release/dispatch/module.go: FindModuleDirectory: os.Getwd()": moduleFromTheRequest,
+
+	"internal/release/dispatch/prebuilt.go: HasToolchain: exec.LookPath(\"go\")": searchesThePath,
+
+	"internal/release/dispatch/progress.go: NewProgress: os.LookupEnv(\"NO_COLOR\")": beneath,
+
+	"internal/release/dispatch/resolve.go: build: os.Environ()": beneath,
+
+	"internal/release/dispatch/swift.go: buildSwiftProductWithSwiftPm: os.Environ()": dispatchsFallback,
+
+	"internal/release/dispatch/swift_shared.go: swiftEngineFolder: os.Getenv(variable)": beneath,
+
+	"internal/release/packaging/build.go: GoBuildCommand: os.Environ()": beneath,
+
+	"internal/release/packaging/build.go: swiftScratchDirectory: os.UserCacheDir()": beneath,
+
+	"internal/release/packaging/resolve.go: Resolve: os.Getenv(BinaryOverrideVariable)": beneath,
+
+	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ()": beneath,
+
+	"internal/release/packaging/swift_resolved.go: SwiftResolvedArguments: os.Getenv(SwiftResolvedVariable)": beneath,
+
+	"internal/types/program/program.go: buildOnce: os.Getwd()": beneath,
+}
 
 // A run's streams are its own (#5e6zvke): command/cohere prints through the run's streams (runStreams), and the run
 // cache's tee records a run by pointing the run's own file variables at its pipes, so two runs in one process never
@@ -79,11 +186,10 @@ var childStarters = []string{"Command", "CommandContext"}
 // main of what processStreams names, under whatever name the file imports the package by, a reference as much as a
 // call. main hands the process's streams and environment to the run it starts, and the process's streams to the
 // cohere-go child mode, and nothing else may name them. A dot import of one of those packages is named too. So is
-// each child exec.Command or exec.CommandContext makes that the function making it does not hold in a variable and
-// give an Env and a Dir.
-//
-// A read of the process's environment (processEnvironmentReads) is named apart, and each must be one
-// processEnvironmentReadsLeft names, until landing 5 of #5e6zvke moves them onto the run's.
+// each child exec.Command or exec.CommandContext makes that its function does not hold in a variable and hand to
+// placeChild, the type checker telling which variable a call is handed, one placed in a literal empty directory, and
+// an exec.Cmd built as a literal, which no call places. The process's reads are
+// TestTheRunReadsTheProcessOnlyWhereNamed's.
 func TestCoheresRunUsesNoProcessStream(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
@@ -103,30 +209,53 @@ func TestCoheresRunUsesNoProcessStream(test *testing.T) {
 	}
 	if len(reading.uses) > 0 {
 		test.Errorf(
-			"%d uses of the process's own streams or environment beneath cohere's func main, which write around the "+
-				"run's recording or reach every run's: print through the run's streams (invocation.streams), write "+
-				"the run's environment (invocation.setEnvironment), and start a child through exec.Cmd with the run's "+
-				"environment and directory (invocation.childEnvironment, invocation.workingDirectory):\n  %s",
+			"%d uses of the process's own streams, environment or working directory beneath cohere's func main, "+
+				"which write around the run's recording or reach every run's: print through the run's streams "+
+				"(invocation.streams), write the run's environment (invocation.setEnvironment), and start a child "+
+				"through exec.Cmd placed with the run's environment and directory (placeChild):\n  %s",
 			len(reading.uses),
 			strings.Join(reading.uses, "\n  "),
 		)
 	}
-	for _, read := range reading.environmentReads {
-		if _, isLeft := processEnvironmentReadsLeft[read]; !isLeft {
-			test.Errorf("%s reads the process's environment, which a run in process must not: read the run's "+
-				"(invocation.environmentValue), or name it in processEnvironmentReadsLeft for landing 5", read)
+}
+
+// A run reads the process only where named (#5e6zvke). This reads command/cohere and every package of ours it imports,
+// as TestOnlyCoheresMainExitsTheProcess does, stopping at the child's root, and names each read processReads lists
+// outside command/cohere's func main, keyed per read, and each child command/cohere starts by a bare name, which
+// exec.Command looks up in the process's PATH. Each must be one processReadsLeft names with why it stays, and each name
+// must still stand.
+func TestTheRunReadsTheProcessOnlyWhereNamed(test *testing.T) {
+	test.Parallel()
+	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
+	if absolutePathError != nil {
+		test.Fatal(absolutePathError)
+	}
+	reads, packages, readError := readProcessReads(root, "command/cohere", childRoot)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	// As the exit guard's floor: a walk that lost its imports reads a handful of packages.
+	if packages < 90 {
+		test.Fatalf("the walk from command/cohere reached %d packages of ours, too few to be what cohere imports",
+			packages)
+	}
+	for _, read := range reads {
+		if _, isLeft := processReadsLeft[read]; !isLeft {
+			test.Errorf("%s reads the process beneath cohere's func main, which every run in the process shares: "+
+				"read the run's own, or name it in processReadsLeft with why it stays", read)
 		}
 	}
-	for read := range processEnvironmentReadsLeft {
-		if !slices.Contains(reading.environmentReads, read) {
-			test.Errorf("processEnvironmentReadsLeft names %s, which no longer reads the process's environment", read)
+	for read := range processReadsLeft {
+		if !slices.Contains(reads, read) {
+			test.Errorf("processReadsLeft names %s, which no longer reads the process", read)
 		}
 	}
 }
 
-// The guard names each use of the process's streams and each write of its environment outside main, under any name
-// its package is imported by, and each child not given an Env and a Dir, and counts each read of the environment
-// apart, and leaves main's own, a method named main, the run's own streams and test files alone.
+// The guard names each use of the process's streams and each write of its environment or directory outside main,
+// under any name its package is imported by, and each child not placed, and leaves main's own, a method named main,
+// the run's own streams, a placed child and test files alone. A child is told from another by the variable the type
+// checker resolves, never by its name.
 func TestTheStreamGuardTellsTheProcessStreamsFromARunsOwn(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -154,6 +283,8 @@ func (runStreams) main() {
 	fmt.Fprintln(os.Stdout, "a method named main") // want
 }
 
+func placeChild(command *exec.Cmd, environment []string, directory string) {}
+
 func run(input *os.File, standardOutput *os.File) int {
 	fmt.Fprintln(active.errors, "the run's own")
 	fmt.Fprintln(output.Errors, "the process's") // want
@@ -162,17 +293,21 @@ func run(input *os.File, standardOutput *os.File) int {
 	_ = writer
 	os.Setenv("NAME", "the process's") // want
 	_ = syscall.Setenv("NAME", "the process's") // want
-	_ = os.Getenv("NAME")
-	_, _ = syscall.Getenv("NAME")
-	held := exec.Command("held")
-	held.Env, held.Dir = []string{}, "/"
-	noDirectory := exec.Command("no directory") // want
-	noDirectory.Env = []string{}
-	_ = exec.Command("not held").Run() // want
+	_ = os.Chdir("/") // want
+	placed := exec.Command("/bin/placed")
+	placeChild(placed, nil, "/")
+	command := exec.Command("/bin/unplaced") // want
+	if true {
+		command := exec.Command("/bin/shadowed")
+		placeChild(command, nil, "/")
+	}
+	_ = command
+	nowhere := exec.Command("/bin/nowhere")
+	placeChild(nowhere, nil, "") // want
+	_ = exec.Command("/bin/not-held").Run() // want
+	_ = &exec.Cmd{Path: "/bin/literal"} // want
 	return 0
 }
-
-var home, _ = os.UserHomeDir()
 `)
 	writeFixture(test, root, "command/tool/other.go", `package main
 
@@ -192,41 +327,108 @@ var _ = os.Stdout
 	}
 	want := []string{
 		"command/tool/main.go:22: os.Stdout",
-		"command/tool/main.go:27: streams.Errors",
-		"command/tool/main.go:28: streams.Output",
-		"command/tool/main.go:31: os.Setenv",
-		"command/tool/main.go:32: syscall.Setenv",
-		"command/tool/main.go:37: a child given no Dir",
-		"command/tool/main.go:39: a child not held, so given no Env or Dir",
+		"command/tool/main.go:29: streams.Errors",
+		"command/tool/main.go:30: streams.Output",
+		"command/tool/main.go:33: os.Setenv",
+		"command/tool/main.go:34: syscall.Setenv",
+		"command/tool/main.go:35: os.Chdir",
+		"command/tool/main.go:38: a child not placed (placeChild)",
+		"command/tool/main.go:45: a child placed in no directory",
+		"command/tool/main.go:46: a child not held, so never placed",
+		"command/tool/main.go:47: an exec.Cmd literal, which no call places",
 		"command/tool/other.go:3: a dot import of os",
 	}
 	if strings.Join(reading.uses, "\n") != strings.Join(want, "\n") || reading.read != 2 || reading.inMain != 3 {
 		test.Errorf("read %d files, %d uses in main, and found\n  %s\nwant 2 files, 3 in main and\n  %s", reading.read,
 			reading.inMain, strings.Join(reading.uses, "\n  "), strings.Join(want, "\n  "))
 	}
-	wantReads := []string{
-		"command/tool/main.go: package level: os.UserHomeDir",
-		"command/tool/main.go: run: os.Getenv",
-		"command/tool/main.go: run: syscall.Getenv",
+}
+
+// The read guard keys each read by what it reads, follows the run into the packages it imports, and leaves main's own
+// and what only the child's root reaches.
+func TestTheReadGuardKeysEachReadAndFollowsTheRun(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFixture(test, root, "command/tool/main.go", `package main
+
+import (
+	"os"
+	"os/exec"
+
+	"github.com/system-inc/cohere/internal/child"
+	"github.com/system-inc/cohere/internal/helper"
+)
+
+const nameVariable = "NAME"
+
+func main() {
+	helper.Run(os.Getenv("MAIN"))
+	child.Main()
+}
+
+func run() {
+	_ = os.Getenv(nameVariable) // want
+	_ = os.Getenv("OTHER") // want
+	_ = os.Getenv(nameVariable) // want, as the second
+	_ = os.LookupEnv
+	_ = exec.Command("xcrun", "--find", "swift") // want, a PATH lookup
+	_ = exec.Command("/usr/bin/true")
+}
+`)
+	writeFixture(test, root, "internal/helper/helper.go", `package helper
+
+import (
+	environment "os"
+	"os/exec"
+)
+
+func Run(string) { _, _ = environment.Getwd(); _, _ = exec.LookPath("code") } // want, twice
+`)
+	writeFixture(test, root, "internal/child/child.go", `package child
+
+import "os"
+
+func Main() { _ = os.Getenv("THE_CHILD'S") }
+`)
+	reads, packages, readError := readProcessReads(root, "command/tool", "internal/child")
+	if readError != nil {
+		test.Fatal(readError)
 	}
-	if strings.Join(reading.environmentReads, "\n") != strings.Join(wantReads, "\n") {
-		test.Errorf("found the environment reads\n  %s\nwant\n  %s", strings.Join(reading.environmentReads, "\n  "),
-			strings.Join(wantReads, "\n  "))
+	want := []string{
+		"command/tool/main.go: run: exec.Command(\"xcrun\")'s PATH lookup",
+		"command/tool/main.go: run: os.Getenv(\"OTHER\")",
+		"command/tool/main.go: run: os.Getenv(nameVariable)",
+		"command/tool/main.go: run: os.Getenv(nameVariable) #2",
+		"command/tool/main.go: run: os.LookupEnv as a value",
+		"internal/helper/helper.go: Run: exec.LookPath(\"code\")",
+		"internal/helper/helper.go: Run: os.Getwd()",
+	}
+	if strings.Join(reads, "\n") != strings.Join(want, "\n") || packages != 2 {
+		test.Errorf("read %d packages and found\n  %s\nwant 2 packages and\n  %s", packages,
+			strings.Join(reads, "\n  "), strings.Join(want, "\n  "))
 	}
 }
 
 // processStreamReading is what readProcessStreamUses found: each use outside main as `path:line: what`, sorted, how
-// many stand in main, how many files it read, and each read of the process's environment outside main as
-// `path: function: what`, sorted, once each.
+// many stand in main, and how many files it read.
 type processStreamReading struct {
-	uses             []string
-	inMain           int
-	read             int
-	environmentReads []string
+	uses   []string
+	inMain int
+	read   int
+}
+
+// refusedImporter refuses every import, so the guard type-checks one package's own files and reads no other: which
+// variable a call is handed resolves by scope, which needs no other package.
+type refusedImporter struct{}
+
+// Import refuses path.
+func (refusedImporter) Import(path string) (*types.Package, error) {
+	return nil, fmt.Errorf("the guard reads no package but the one it checks: %s", path)
 }
 
 // readProcessStreamUses reads every Go file in directory, relative to root, that is not a test, for the process
-// streams processStreams names.
+// streams processStreams names and the children placeChild never places, type-checking the files together so a child
+// is told by its variable.
 func readProcessStreamUses(root string, directory string) (processStreamReading, error) {
 	reading := processStreamReading{}
 	paths, globError := filepath.Glob(filepath.Join(root, filepath.FromSlash(directory), "*.go"))
@@ -234,6 +436,7 @@ func readProcessStreamUses(root string, directory string) (processStreamReading,
 		return reading, globError
 	}
 	files := token.NewFileSet()
+	var parsedFiles []*ast.File
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
@@ -242,145 +445,253 @@ func readProcessStreamUses(root string, directory string) (processStreamReading,
 		if parseError != nil {
 			return reading, parseError
 		}
+		parsedFiles = append(parsedFiles, parsed)
+	}
+	information := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}}
+	configuration := types.Config{Importer: refusedImporter{}, Error: func(error) {
+		// Dropped: every import is refused, and each platform's second declaration of a name is an error too; the
+		// information holds the scopes, which is all the child check reads.
+	}}
+	// Ignored: the errors are the expected ones the comment above names.
+	_, _ = configuration.Check("main", files, parsedFiles, information)
+	for _, parsed := range parsedFiles {
 		reading.read++
-		relative := directory + "/" + filepath.Base(path)
-		// The local name each package of processStreams goes by in this file.
-		streamPackages := map[string]string{}
-		for _, spec := range parsed.Imports {
-			importPath, unquoteError := strconv.Unquote(spec.Path.Value)
-			if unquoteError != nil {
-				return reading, fmt.Errorf("reading an import path in %s: %w", relative, unquoteError)
-			}
-			_, isStreamPackage := processStreams[importPath]
-			_, isReadPackage := processEnvironmentReads[importPath]
-			if !isStreamPackage && !isReadPackage && importPath != "os/exec" {
-				continue
-			}
-			name := filepath.Base(importPath)
-			if spec.Name != nil {
-				name = spec.Name.Name
-			}
-			if name == "." {
-				reading.uses = append(reading.uses, fmt.Sprintf("%s:%d: a dot import of %s", relative,
-					files.Position(spec.Pos()).Line, importPath))
-				continue
-			}
-			streamPackages[name] = importPath
+		found, readError := processUsesOf(ourFile{
+			directory: directory,
+			relative:  directory + "/" + filepath.Base(files.Position(parsed.Package).Filename),
+			file:      parsed,
+			files:     files,
+		}, true, information)
+		if readError != nil {
+			return reading, readError
 		}
-		for _, declaration := range parsed.Decls {
-			function, isFunction := declaration.(*ast.FuncDecl)
-			inMain := isFunction && function.Recv == nil && function.Name.Name == "main"
-			where := "package level"
-			if isFunction {
-				where = function.Name.Name
-			}
-			ast.Inspect(declaration, func(node ast.Node) bool {
-				selector, isSelector := node.(*ast.SelectorExpr)
-				if !isSelector {
-					return true
-				}
-				owner, isIdentifier := selector.X.(*ast.Ident)
-				if !isIdentifier {
-					return true
-				}
-				importPath, isNamedPackage := streamPackages[owner.Name]
-				if !isNamedPackage {
-					return true
-				}
-				what := filepath.Base(importPath) + "." + selector.Sel.Name
-				switch {
-				case slices.Contains(processEnvironmentReads[importPath], selector.Sel.Name) && !inMain:
-					read := fmt.Sprintf("%s: %s: %s", relative, where, what)
-					if !slices.Contains(reading.environmentReads, read) {
-						reading.environmentReads = append(reading.environmentReads, read)
-					}
-				case !slices.Contains(processStreams[importPath], selector.Sel.Name):
-				case inMain:
-					reading.inMain++
-				default:
-					reading.uses = append(reading.uses, fmt.Sprintf("%s:%d: %s", relative,
-						files.Position(selector.Pos()).Line, what))
-				}
-				return true
-			})
-			if isFunction && function.Body != nil {
-				reading.uses = append(reading.uses, childrenWithoutTheRunsPlace(files, function.Body, streamPackages,
-					relative)...)
-			}
-		}
+		reading.uses = append(reading.uses, found.uses...)
+		reading.inMain += found.inMain
 	}
 	sort.Strings(reading.uses)
 	sort.SliceStable(reading.uses, func(first int, second int) bool {
 		return processExitLess(reading.uses[first], reading.uses[second])
 	})
-	sort.Strings(reading.environmentReads)
 	return reading, nil
 }
 
-// childrenWithoutTheRunsPlace is each child body makes with one of childStarters that it does not hold in a variable
-// whose Env and Dir it sets, as `relative:line: what`. A child given no Env starts with the process's environment, and
-// one given no Dir starts where the process stands, neither of them the run's.
-func childrenWithoutTheRunsPlace(
-	files *token.FileSet,
+// readProcessReads reads the package in mainDirectory, relative to root, and every package of ours it imports, never
+// descending into child, and returns each read processReads lists outside mainDirectory's func main, keyed per read,
+// sorted, and how many packages it read.
+func readProcessReads(root string, mainDirectory string, child string) ([]string, int, error) {
+	var reads []string
+	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) ([]string, error) {
+		fileUses, readError := processUsesOf(found, found.directory == mainDirectory, nil)
+		reads = append(reads, fileUses.reads...)
+		return fileUses.imported, readError
+	})
+	sort.Strings(reads)
+	return reads, packages, walkError
+}
+
+// fileUses is what one file holds of the process: its imports, each use of processStreams and each child not placed
+// outside main as `path:line: what`, how many uses stand in main, and each read of processReads outside main, keyed
+// per read.
+type fileUses struct {
+	imported []string
+	uses     []string
+	inMain   int
+	reads    []string
+}
+
+// processUsesOf is found's uses of the process. holdsGuardedMain is whether found is in the command whose func main
+// may name the process. information, the command's type-checked scopes, is handed for command/cohere's own files,
+// whose children are judged, and nil for the packages beneath it.
+func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info) (fileUses, error) {
+	uses := fileUses{}
+	// The local name each package of processStreams and processReads goes by in this file.
+	processPackages := map[string]string{}
+	for _, spec := range found.file.Imports {
+		importPath, unquoteError := strconv.Unquote(spec.Path.Value)
+		if unquoteError != nil {
+			return uses, fmt.Errorf("reading an import path in %s: %w", found.relative, unquoteError)
+		}
+		uses.imported = append(uses.imported, importPath)
+		_, isStreamPackage := processStreams[importPath]
+		_, isReadPackage := processReads[importPath]
+		if !isStreamPackage && !isReadPackage {
+			continue
+		}
+		name := filepath.Base(importPath)
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		if name == "." {
+			uses.uses = append(uses.uses, fmt.Sprintf("%s:%d: a dot import of %s", found.relative,
+				found.files.Position(spec.Pos()).Line, importPath))
+			continue
+		}
+		processPackages[name] = importPath
+	}
+	// selected is the import path and name a selector on one of processPackages names, or false.
+	selected := func(expression ast.Expr) (string, string, bool) {
+		selector, isSelector := ast.Unparen(expression).(*ast.SelectorExpr)
+		if !isSelector {
+			return "", "", false
+		}
+		owner, isIdentifier := selector.X.(*ast.Ident)
+		if !isIdentifier {
+			return "", "", false
+		}
+		importPath, isNamed := processPackages[owner.Name]
+		return importPath, selector.Sel.Name, isNamed
+	}
+	for _, declaration := range found.file.Decls {
+		function, isFunction := declaration.(*ast.FuncDecl)
+		inMain := holdsGuardedMain && isFunction && function.Recv == nil && function.Name.Name == "main"
+		where := "package level"
+		if isFunction {
+			where = function.Name.Name
+		}
+		// The selectors a call is made through, so a read handed on as a value is told from one called.
+		called := map[*ast.SelectorExpr]*ast.CallExpr{}
+		ast.Inspect(declaration, func(node ast.Node) bool {
+			if call, isCall := node.(*ast.CallExpr); isCall {
+				if selector, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr); isSelector {
+					called[selector] = call
+				}
+			}
+			return true
+		})
+		seen := map[string]int{}
+		read := func(what string) {
+			seen[what]++
+			key := fmt.Sprintf("%s: %s: %s", found.relative, where, what)
+			if seen[what] > 1 {
+				key += fmt.Sprintf(" #%d", seen[what])
+			}
+			uses.reads = append(uses.reads, key)
+		}
+		ast.Inspect(declaration, func(node ast.Node) bool {
+			selector, isSelector := node.(*ast.SelectorExpr)
+			if !isSelector {
+				return true
+			}
+			importPath, name, isNamed := selected(selector)
+			if !isNamed {
+				return true
+			}
+			what := filepath.Base(importPath) + "." + name
+			switch {
+			case slices.Contains(processReads[importPath], name) && !inMain:
+				if call, isCall := called[selector]; isCall {
+					argument := ""
+					if len(call.Args) > 0 {
+						argument = types.ExprString(call.Args[0])
+					}
+					read(what + "(" + argument + ")")
+				} else {
+					read(what + " as a value")
+				}
+			case !slices.Contains(processStreams[importPath], name):
+				// exec.Command by a bare name looks the child up in the process's PATH, a read like LookPath's.
+				if call, isCall := called[selector]; isCall && importPath == "os/exec" && holdsGuardedMain &&
+					!inMain && slices.Contains(childStarters, name) && len(call.Args) > 0 {
+					first := call.Args[0]
+					if name == "CommandContext" && len(call.Args) > 1 {
+						first = call.Args[1]
+					}
+					if literal, isLiteral := first.(*ast.BasicLit); isLiteral &&
+						!strings.HasPrefix(strings.Trim(literal.Value, "\"`"), "/") {
+						read(what + "(" + literal.Value + ")'s PATH lookup")
+					}
+				}
+			case inMain:
+				uses.inMain++
+			default:
+				uses.uses = append(uses.uses, fmt.Sprintf("%s:%d: %s", found.relative,
+					found.files.Position(selector.Pos()).Line, what))
+			}
+			return true
+		})
+		if isFunction && function.Body != nil && information != nil && !inMain {
+			uses.uses = append(uses.uses, childrenNotPlaced(found, function.Body, selected, information)...)
+		}
+	}
+	return uses, nil
+}
+
+// childrenNotPlaced is each child body makes with one of childStarters that it does not hold in a variable it hands
+// to placeChild, each placed in a literal empty directory, and each exec.Cmd built as a literal, as
+// `relative:line: what`. A child is told by the variable the type checker resolves, so two children of one name in
+// two scopes are two children. A child not placed starts with the process's environment and where the process stands,
+// neither of them the run's.
+func childrenNotPlaced(
+	found ourFile,
 	body *ast.BlockStmt,
-	packages map[string]string,
-	relative string,
+	selected func(ast.Expr) (string, string, bool),
+	information *types.Info,
 ) []string {
+	objectOf := func(expression ast.Expr) types.Object {
+		identifier, isIdentifier := ast.Unparen(expression).(*ast.Ident)
+		if !isIdentifier {
+			return nil
+		}
+		if defined := information.Defs[identifier]; defined != nil {
+			return defined
+		}
+		return information.Uses[identifier]
+	}
 	isStarter := func(expression ast.Expr) bool {
 		call, isCall := expression.(*ast.CallExpr)
 		if !isCall {
 			return false
 		}
-		selector, isSelector := call.Fun.(*ast.SelectorExpr)
-		if !isSelector {
-			return false
-		}
-		owner, isIdentifier := selector.X.(*ast.Ident)
-		return isIdentifier && packages[owner.Name] == "os/exec" && slices.Contains(childStarters, selector.Sel.Name)
+		importPath, name, isNamed := selected(call.Fun)
+		return isNamed && importPath == "os/exec" && slices.Contains(childStarters, name)
 	}
-	held := map[ast.Expr]string{}
-	given := map[string]map[string]bool{}
+	held := map[ast.Expr]types.Object{}
+	placed := map[types.Object]bool{}
+	var missing []string
+	line := func(node ast.Node) int { return found.files.Position(node.Pos()).Line }
 	ast.Inspect(body, func(node ast.Node) bool {
-		assignment, isAssignment := node.(*ast.AssignStmt)
-		if !isAssignment {
-			return true
-		}
-		for index, written := range assignment.Lhs {
-			if len(assignment.Rhs) == len(assignment.Lhs) && isStarter(assignment.Rhs[index]) {
-				if name, isName := written.(*ast.Ident); isName {
-					held[assignment.Rhs[index]] = name.Name
+		switch typed := node.(type) {
+		case *ast.AssignStmt:
+			for index, written := range typed.Lhs {
+				if len(typed.Rhs) == len(typed.Lhs) && isStarter(typed.Rhs[index]) {
+					if object := objectOf(written); object != nil {
+						held[typed.Rhs[index]] = object
+					}
 				}
 			}
-			selector, isSelector := written.(*ast.SelectorExpr)
-			if !isSelector {
-				continue
+		case *ast.CallExpr:
+			callee, isIdentifier := ast.Unparen(typed.Fun).(*ast.Ident)
+			if !isIdentifier || callee.Name != "placeChild" || len(typed.Args) != 3 {
+				return true
 			}
-			if owner, isName := selector.X.(*ast.Ident); isName {
-				if given[owner.Name] == nil {
-					given[owner.Name] = map[string]bool{}
-				}
-				given[owner.Name][selector.Sel.Name] = true
+			if object := objectOf(typed.Args[0]); object != nil {
+				placed[object] = true
+			}
+			if literal, isLiteral := typed.Args[2].(*ast.BasicLit); isLiteral && literal.Value == `""` {
+				missing = append(missing, fmt.Sprintf("%s:%d: a child placed in no directory", found.relative,
+					line(typed)))
+			}
+		case *ast.CompositeLit:
+			if importPath, name, isNamed := selected(typed.Type); isNamed && importPath == "os/exec" && name == "Cmd" {
+				missing = append(missing, fmt.Sprintf("%s:%d: an exec.Cmd literal, which no call places",
+					found.relative, line(typed)))
 			}
 		}
 		return true
 	})
-	var missing []string
 	ast.Inspect(body, func(node ast.Node) bool {
 		expression, isExpression := node.(ast.Expr)
 		if !isExpression || !isStarter(expression) {
 			return true
 		}
-		line := files.Position(expression.Pos()).Line
-		name, isHeld := held[expression]
+		object, isHeld := held[expression]
 		switch {
 		case !isHeld:
-			missing = append(missing, fmt.Sprintf("%s:%d: a child not held, so given no Env or Dir", relative, line))
-		case !given[name]["Env"] && !given[name]["Dir"]:
-			missing = append(missing, fmt.Sprintf("%s:%d: a child given no Env or Dir", relative, line))
-		case !given[name]["Env"]:
-			missing = append(missing, fmt.Sprintf("%s:%d: a child given no Env", relative, line))
-		case !given[name]["Dir"]:
-			missing = append(missing, fmt.Sprintf("%s:%d: a child given no Dir", relative, line))
+			missing = append(missing, fmt.Sprintf("%s:%d: a child not held, so never placed", found.relative,
+				line(expression)))
+		case !placed[object]:
+			missing = append(missing, fmt.Sprintf("%s:%d: a child not placed (placeChild)", found.relative,
+				line(expression)))
 		}
 		return true
 	})
@@ -437,8 +748,9 @@ func TestCoheresRunReachesNoHolderLeftToAnotherCommand(test *testing.T) {
 	}
 }
 
-// The reach guard follows what reaches a holder through its package, a function, a method and a variable holding a
-// function, and names a reference to any of them from the command, and leaves what reaches it not alone.
+// The reach guard follows what reaches a holder through its package, a function, a method, a variable holding a
+// function and a variable a function assigns it to, and names a reference to any of them from the command, a method
+// called in a file that never imports the package among them, and leaves what reaches it not alone.
 func TestTheReachGuardFollowsAHolderThroughItsPackage(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -454,6 +766,13 @@ func main() {
 	var speaker loud.Speaker
 	speaker.Shout() // want
 	_ = held // want, at its declaration
+	loud.Fallback() // want
+}
+`)
+	writeFixture(test, root, "command/tool/shout.go", `package main
+
+func shout(speaker interface{ Shout() }) {
+	speaker.Shout() // want, from a file that imports no progress
 }
 `)
 	writeFixture(test, root, "internal/progress/progress.go", `package progress
@@ -475,6 +794,12 @@ func Quiet() { quiet() }
 type Speaker struct{}
 
 func (Speaker) Shout() { Wraps() }
+
+var fallback *os.File
+
+func init() { fallback = Report }
+
+func Fallback() { _ = fallback }
 `)
 	reaches, packages, readError := readHolderReaches(
 		root,
@@ -489,6 +814,8 @@ func (Speaker) Shout() { Wraps() }
 		"command/tool/main.go:5: progress.Wrapped",
 		"command/tool/main.go:9: progress.Wraps",
 		"command/tool/main.go:11: a method named Shout",
+		"command/tool/main.go:13: progress.Fallback",
+		"command/tool/shout.go:4: a method named Shout",
 	}
 	if strings.Join(reaches, "\n") != strings.Join(want, "\n") || packages != 2 {
 		test.Errorf("read %d packages and found\n  %s\nwant 2 packages and\n  %s", packages,
@@ -525,7 +852,9 @@ func readHolderReaches(root string, mainDirectory string, child string, holder s
 			}
 			localNames[local] = true
 		}
-		if found.directory == directory || len(localNames) == 0 {
+		// A method is called through a value, which a file holds without importing the package that declares it, so
+		// every file but the holder's own package's is read for the methods that reach.
+		if found.directory == directory {
 			return imported, nil
 		}
 		ast.Inspect(found.file, func(node ast.Node) bool {
@@ -558,8 +887,9 @@ func readHolderReaches(root string, mainDirectory string, child string, holder s
 
 // holderReachersOf is, in the package in directory below root, each top-level name that reaches the package-level
 // variable name: name itself, and each function, package-level variable and method whose declaration names one that
-// does, until nothing more does, with the methods apart, since a method is called by a name any receiver may hold.
-// A name shadowed by a local counts as the top-level one, so the reading errs toward reaching.
+// does, or that a function body assigns one that does, until nothing more does, with the methods apart, since a
+// method is called by a name any receiver may hold. A name shadowed by a local counts as the top-level one, and an
+// assignment to a local of a reacher's name makes that name reach, so the reading errs toward reaching.
 func holderReachersOf(root string, directory string, name string) (map[string]bool, map[string]bool, error) {
 	paths, globError := filepath.Glob(filepath.Join(root, filepath.FromSlash(directory), "*.go"))
 	if globError != nil {
@@ -571,6 +901,13 @@ func holderReachersOf(root string, directory string, name string) (map[string]bo
 		node     ast.Node
 	}
 	var declarations []declared
+	// Each package-level variable a function body assigns, with what it assigns, so a holder handed on inside a
+	// function, `fallback = Report` in an init, reaches as surely as one handed on in an initializer.
+	type assigned struct {
+		name  string
+		value ast.Expr
+	}
+	var assignments []assigned
 	files := token.NewFileSet()
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
@@ -584,6 +921,18 @@ func holderReachersOf(root string, directory string, name string) (map[string]bo
 			switch typed := declaration.(type) {
 			case *ast.FuncDecl:
 				declarations = append(declarations, declared{typed.Name.Name, typed.Recv != nil, typed})
+				ast.Inspect(typed, func(node ast.Node) bool {
+					assignment, isAssignment := node.(*ast.AssignStmt)
+					if !isAssignment || len(assignment.Lhs) != len(assignment.Rhs) {
+						return true
+					}
+					for index, written := range assignment.Lhs {
+						if identifier, isIdentifier := written.(*ast.Ident); isIdentifier {
+							assignments = append(assignments, assigned{identifier.Name, assignment.Rhs[index]})
+						}
+					}
+					return true
+				})
 			case *ast.GenDecl:
 				for _, spec := range typed.Specs {
 					if value, isValue := spec.(*ast.ValueSpec); isValue {
@@ -599,23 +948,32 @@ func holderReachersOf(root string, directory string, name string) (map[string]bo
 		return nil, nil, fmt.Errorf("%s declares nothing the reach guard could read", directory)
 	}
 	reachers, methods := map[string]bool{name: true}, map[string]bool{}
+	reachesIn := func(node ast.Node) bool {
+		reaches := false
+		ast.Inspect(node, func(current ast.Node) bool {
+			switch typed := current.(type) {
+			case *ast.Ident:
+				reaches = reaches || reachers[typed.Name]
+			case *ast.SelectorExpr:
+				reaches = reaches || methods[typed.Sel.Name]
+			}
+			return !reaches
+		})
+		return reaches
+	}
 	for changed := true; changed; {
 		changed = false
+		for _, assignment := range assignments {
+			if !reachers[assignment.name] && reachesIn(assignment.value) {
+				reachers[assignment.name] = true
+				changed = true
+			}
+		}
 		for _, current := range declarations {
 			if (current.isMethod && methods[current.name]) || (!current.isMethod && reachers[current.name]) {
 				continue
 			}
-			reaches := false
-			ast.Inspect(current.node, func(node ast.Node) bool {
-				switch typed := node.(type) {
-				case *ast.Ident:
-					reaches = reaches || reachers[typed.Name]
-				case *ast.SelectorExpr:
-					reaches = reaches || methods[typed.Sel.Name]
-				}
-				return !reaches
-			})
-			if !reaches {
+			if !reachesIn(current.node) {
 				continue
 			}
 			changed = true

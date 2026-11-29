@@ -89,8 +89,7 @@ func readSwiftVersionOutput(invocation *cohereInvocation) (string, error) {
 	publishSwiftResolution(invocation, swiftVersionOutputVariable, output)
 	// Only published when xcrun answers with a path: a child without it asks xcrun itself, as it always did.
 	findSwift := exec.Command("xcrun", "--find", "swift")
-	findSwift.Env = invocation.childEnvironment()
-	findSwift.Dir = invocation.workingDirectory
+	placeChild(findSwift, invocation.childEnvironment(), invocation.workingDirectory)
 	if found, findError := findSwift.Output(); findError == nil {
 		if executable := strings.TrimSpace(string(found)); filepath.IsAbs(executable) {
 			publishSwiftResolution(invocation, swiftExecutableVariable, executable)
