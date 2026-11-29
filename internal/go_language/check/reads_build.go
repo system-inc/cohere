@@ -409,11 +409,11 @@ func (build *ReadsBuild) indexedClosureOf(root *types.Package) []*types.Package 
 // indexPackage adds the type names declaring declares to the method index, once for the build, in two lists by each
 // method's name.
 //
-//   - As the rules that record a Method or Interface lookup index them (methodLookupRules), which the one-bit
-//     judgment reads: an interface by each method of its method set, embedded ones included, an alias's too, since
-//     initialism reads every interface by its name; and any other named type by each method it declares, of either
-//     receiver, never one an embedded field promotes, which no rule reads. An alias of a type that is not an interface
-//     is no entry: abbreviated and no-any skip every alias, and initialism reads interfaces alone.
+//   - As the rules that record a Method or Interface lookup index them (rules_source_repository's methodLookupRules),
+//     which the one-bit judgment reads: an interface by each method of its method set, embedded ones included, an
+//     alias's too, since initialism reads every interface by its name; and any other named type by each method it
+//     declares, of either receiver, never one an embedded field promotes, which no rule reads. An alias of a type that
+//     is not an interface is no entry: abbreviated and no-any skip every alias, and initialism reads interfaces alone.
 //   - By every type name's whole method set, a pointer's for a type that is not an interface, promoted methods and
 //     aliases included, which the closure judgment reads: where it is kept, the bit can flip with nothing the rules
 //     read changing, as when abbreviated validates a type argument against a constraint's method, which a method an
@@ -560,8 +560,9 @@ const noReads = "noReads: it holds no reads"
 // and standing_facts, which compares deprecations (#7v2bzvd), record a Deprecated lookup for every question they ask of
 // it of another package, found or not (deprecated_use's deprecationOf and packageDeprecationOf, standing_facts'
 // pushedFacts.deprecation), so every read the listing could give is a recorded read. It cannot rot silently:
-// TestOnlyTheDeprecatedFactsAreListed fails as soon as another source under rules imports the deprecated facts, where
-// it would take the result, and as soon as any other registered analyzer lists.
+// rules_source_repository's TestOnlyDeprecatedUseAndStandingFactsImportTheDeprecatedFacts fails as soon as another
+// source under rules imports the deprecated facts, where it would take the result, and
+// TestOnlyTheDeprecatedFactsAreListed as soon as any other registered analyzer lists.
 var listingsRead = map[*analysis.Analyzer]bool{deprecated.Analyzer: true}
 
 // deprecatedFactType is the deprecated analyzer's fact, which its result gathers for SA1019 from every fact of the
