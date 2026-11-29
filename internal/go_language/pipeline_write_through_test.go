@@ -15,8 +15,10 @@ func TestTheRunAfterAColdOneHitsEveryBuildsOwnStore(test *testing.T) {
 	test.Parallel()
 
 	root := copyFixture(test, filepath.Join("testdata", "other-builds"))
-	cold, coldStream := runOverWith(test, root, exitFindings)
-	warm, warmStream := runOverWith(test, root, exitFindings)
+	// Read before normalize, which leaves out the hits whose body a build took from the run's memo.
+	cold, coldRaw := runOverRaw(test, root, exitFindings)
+	warm, warmRaw := runOverRaw(test, root, exitFindings)
+	coldStream, warmStream := normalize(coldRaw, root), normalize(warmRaw, root)
 	if len(cold.buildRuns) != 3 || len(warm.buildRuns) != 3 {
 		test.Fatalf("the runs handed the merge %d and %d runs, want 3 each", len(cold.buildRuns), len(warm.buildRuns))
 	}
@@ -52,17 +54,18 @@ func TestTheRunAfterAColdOneHitsEveryBuildsOwnStore(test *testing.T) {
 		}
 	}
 	// The warm host hit every package in its store, so the builds' records name bodies its session decoded, and each
-	// build takes them from the run's memo rather than read and decode them again (#qqyq61s); the cold host read none.
+	// build takes them from the run's memo rather than read and decode them again (#qqyq61s); the cold host read none,
+	// from its store or the system cache, since the fixture reaches no package of the standard library.
 	shared := 0
 	for _, warmRun := range warm.buildRuns[1:] {
 		shared += warmRun.result.Cache.SharedBodyHits
 	}
-	if shared == 0 || !strings.Contains(warmStream, `"sharedBodyHits":`) {
+	if shared == 0 || !strings.Contains(warmRaw, `"sharedBodyHits":`) {
 		test.Errorf("the warm run's builds took %d bodies from the run's memo, want some, recorded:\n%s", shared,
-			warmStream)
+			warmRaw)
 	}
-	if strings.Contains(coldStream, `"sharedBodyHits"`) {
-		test.Errorf("the cold run's builds record bodies taken from a memo its host left empty:\n%s", coldStream)
+	if strings.Contains(coldRaw, `"sharedBodyHits"`) {
+		test.Errorf("the cold run's builds record bodies taken from a memo its host left empty:\n%s", coldRaw)
 	}
 	if withoutCache(coldStream) != withoutCache(warmStream) {
 		test.Errorf("the warm run's stream differs from the cold run's:\ncold\n%s\nwarm\n%s", coldStream, warmStream)
@@ -74,7 +77,9 @@ func TestTheRunAfterAColdOneHitsEveryBuildsOwnStore(test *testing.T) {
 func TestNoBuildWritesThroughWithoutTheCache(test *testing.T) {
 	test.Parallel()
 
-	pipeline, stream := runOver(test, copyFixture(test, filepath.Join("testdata", "other-builds")), exitFindings)
+	// Read before normalize, which leaves out the hits whose body a build took from the run's memo.
+	pipeline, stream := runOverRaw(test, copyFixture(test, filepath.Join("testdata", "other-builds")), exitFindings,
+		"--no-cache")
 	restored := 0
 	for _, run := range pipeline.buildRuns {
 		restored += len(run.result.FromHost.Restored) + len(run.result.FromHost.Untouched)
@@ -88,8 +93,60 @@ func TestNoBuildWritesThroughWithoutTheCache(test *testing.T) {
 	if strings.Contains(stream, `"writtenThrough"`) {
 		test.Errorf("a record under --no-cache counts a write-through:\n%s", stream)
 	}
-	// Nor does any build take a body from the run's memo, which only a store's hits fill (#qqyq61s).
+	// Nor does any build take a body from the run's memo (#qqyq61s): without the findings cache only the host's hits
+	// in the system cache fill it, and the fixture reaches no package of the standard library.
 	if strings.Contains(stream, `"sharedBodyHits"`) {
 		test.Errorf("a record under --no-cache counts a body taken from the run's memo:\n%s", stream)
 	}
+}
+
+// Under `--no-cache` the host's session keeps the run's memo of decoded bodies still, filled by its hits in the system
+// cache (#qqyq61s): walk-reload's tag build reads the standard library from the host's own table there, the tags
+// narrowed away, so over a warm system cache its records name the bodies the host decoded, and it takes each from the
+// memo, every one a hit of the system cache, recorded as sharedBodyHits. Over a cold system cache the host computed
+// the standard library and read no body, so the tag build, the only extra build, decodes each itself and takes none,
+// and no record writes the field.
+func TestUnderNoCacheABuildTakesTheStandardLibrarysBodiesFromTheRunsMemo(test *testing.T) {
+	test.Parallel()
+
+	fixture := filepath.Join("testdata", "walk-reload")
+	test.Run("warm", func(test *testing.T) {
+		test.Parallel()
+		// Read before normalize, which leaves out the hits whose body a build took from the run's memo.
+		pipeline, stream := runOverRaw(test, copyFixture(test, fixture), exitFindings, "--no-cache")
+		if len(pipeline.buildRuns) < 2 {
+			test.Fatalf("the run checked %d builds, want an extra build beside the host's", len(pipeline.buildRuns))
+		}
+		shared := 0
+		for _, run := range pipeline.buildRuns[1:] {
+			counts := run.result.Cache
+			if counts.SharedBodyHits > counts.FromSystemCache {
+				test.Errorf("%s took %d bodies from the run's memo and restored %d from the system cache, want every "+
+					"body taken one of the system cache's", run.build, counts.SharedBodyHits, counts.FromSystemCache)
+			}
+			shared += counts.SharedBodyHits
+		}
+		if shared == 0 || !strings.Contains(stream, `"sharedBodyHits":`) {
+			test.Errorf("the extra builds took %d bodies from the run's memo under --no-cache, want some, "+
+				"recorded:\n%s", shared, stream)
+		}
+	})
+	test.Run("cold", func(test *testing.T) {
+		test.Parallel()
+		coldSystemCacheFor(test)
+		pipeline, stream := runOverRaw(test, copyFixture(test, fixture), exitFindings, "--no-cache")
+		if len(pipeline.buildRuns) != 2 {
+			test.Fatalf("the run checked %d builds, want the host's and one extra, so no build reads a body another "+
+				"extra build decoded", len(pipeline.buildRuns))
+		}
+		for _, run := range pipeline.buildRuns {
+			if shared := run.result.Cache.SharedBodyHits; shared != 0 {
+				test.Errorf("%s took %d bodies from a memo its host left empty of the standard library", run.build,
+					shared)
+			}
+		}
+		if strings.Contains(stream, `"sharedBodyHits"`) {
+			test.Errorf("a record over a cold system cache counts a body taken from the run's memo:\n%s", stream)
+		}
+	})
 }

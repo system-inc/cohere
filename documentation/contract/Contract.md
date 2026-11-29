@@ -1187,10 +1187,14 @@ check them from source, since the host, hitting its own store then, keeps nothin
 `--no-cache` nothing is written, and it is absent. `"systemCacheRestored":290` counts the standard-library packages
 the build restored from the system cache's table of its own build context, and `"systemCacheWritten":12` the entries
 it added to that table, each absent when 0. `"sharedBodyHits":1561` counts the packages a build hit in its own
-findings cache whose body it took from the run's memo of decoded bodies, the bodies the host's run read from its
-store and those an earlier build read, rather than read and decode it again; a cold run, whose host read nothing
-from its store, and a run under `--no-cache` write none, and it is absent. `"packs"` is what an extra build did with
-its packs, as the cache record's `"packs"` sums them, absent on the host's record. `"inheritedFiles":40` counts the distinct files an extra build took
+findings cache or the system cache whose body it took from the run's memo of decoded bodies, the bodies the host's
+run read from either store and those an earlier build read, rather than read and decode it again. Under
+`--no-cache` the host's hits in the system cache fill the memo still, so a build whose standard library records name
+the bodies the host read counts them; a body the host never read counts in every build that took it after another
+read it, and which build read it first turns on the schedule when builds run side by side, so two runs of one tree
+can count otherwise. It is absent when 0, as when the host read no body from either store and no build read one
+another had. `"packs"` is what an extra build did with its packs, as the cache record's `"packs"` sums them, absent on
+the host's record. `"inheritedFiles":40` counts the distinct files an extra build took
 the host's findings of at least one syntax-only rule on, rather than walk them again in a package it checked from
 source, since such a rule's findings on a file are the file's alone, and `"inheritedFindings":12` the findings it took,
 each rule's on each file once. `"standingDeclarations":6` counts the standing declarations an extra build's confined
