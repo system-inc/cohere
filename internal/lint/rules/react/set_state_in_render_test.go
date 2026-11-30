@@ -868,3 +868,95 @@ func TestSetStateInRenderFindsASetterDeclaredInsideAUseMemo(test *testing.T) {
 			"}\n"))
 	})
 }
+
+// TestSetStateInRenderSeesASetterThroughACast pins what a cast carries and what it does not
+// (#n6p74sr).
+//
+// Upstream's type inference gives a cast's result the type of what it casts, so a setter cast to
+// `any` is still a setter there, and every reporting case below reports on React 7.1.1, measured on
+// the exact string. The checker reads the cast's annotation instead, which is why this rule missed
+// all four before it followed the cast itself.
+//
+// Only the type crosses. Upstream's set of functions that call a setter follows `LoadLocal` and
+// `StoreLocal` alone, so a wrapper cast before it is called is silent, and a binding a closure
+// shares lowers through `StoreContext`, whose type upstream reads as unknown. Each silent case was
+// measured the same way, and they are the ones a cast arm that followed everything would break.
+func TestSetStateInRenderSeesASetterThroughACast(test *testing.T) {
+	test.Parallel()
+
+	fires := []struct {
+		name   string
+		source string
+		// want is the text the finding underlines, sliced from the written file: React's span is
+		// the callee, so `set` and the whole cast `setState as any`.
+		want string
+	}{
+		{
+			name:   "a setter cast into an alias",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  const set = setState as any;\n  set(1);\n  return <div>{state}</div>;\n}\n",
+			want:   "set",
+		},
+		{
+			name:   "a setter cast at the call",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  (setState as any)(1);\n  return <div>{state}</div>;\n}\n",
+			want:   "setState as any",
+		},
+		{
+			name:   "a setter cast then captured by a called closure",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  const set = setState as any;\n  const f = () => {\n    set(1);\n  };\n  f();\n  return <div>{state}</div>;\n}\n",
+			want:   "f",
+		},
+		{
+			// Cast twice, once on each side of the closure: only the cast setter set carries the
+			// type across, because the checker types the captured alias as `any`.
+			name:   "a setter cast, captured, and cast again inside a called closure",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  const set = setState as any;\n  const f = () => {\n    (set as any)(1);\n  };\n  f();\n  return <div>{state}</div>;\n}\n",
+			want:   "f",
+		},
+		{
+			name:   "a captured setter cast inside a called closure",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  const f = () => {\n    (setState as any)(1);\n  };\n  f();\n  return <div>{state}</div>;\n}\n",
+			want:   "f",
+		},
+	}
+	for _, testCase := range fires {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runSetStateFixture(test, testCase.source)
+			rule_testing.ExpectFindings(test, result, "setStateInRender")
+			written := strings.TrimSpace(testCase.source) + "\n"
+			span := result.Diagnostics[0].Range
+			if got := written[span.Pos():span.End()]; got != testCase.want {
+				test.Errorf("the finding points at %q, want %q", got, testCase.want)
+			}
+		})
+	}
+
+	silent := []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "a wrapper cast before it is called",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  const f = (() => {\n    setState(1);\n  }) as () => void;\n  f();\n  return <div>{state}</div>;\n}\n",
+		},
+		{
+			name:   "a captured wrapper cast inside a called closure",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  const g = () => {\n    setState(1);\n  };\n  const f = () => {\n    (g as any)();\n  };\n  f();\n  return <div>{state}</div>;\n}\n",
+		},
+		{
+			name:   "a setter reassigned into a binding a closure shares",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  let f: any = null;\n  f = setState;\n  const g = () => f;\n  f(1);\n  return <div onClick={g}>{state}</div>;\n}\n",
+		},
+		{
+			name:   "a setter stored into a captured binding inside a called closure",
+			source: "import {useState} from 'react';\nfunction Component() {\n  const [state, setState] = useState(0);\n  let f: any = null;\n  const g = () => {\n    f = setState;\n    f(1);\n  };\n  g();\n  return <div>{state}</div>;\n}\n",
+		},
+	}
+	for _, testCase := range silent {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runSetStateFixture(test, testCase.source))
+		})
+	}
+}
