@@ -15,7 +15,8 @@ import (
 // Each snippet goes through this printer and through the embedded Prettier fork, and the two outputs must
 // be equal. Snippets are written unformatted, so the oracle rewrites each one and an identity printer
 // cannot pass; contains spells out what the case is about, so a printer and an oracle that both lost it
-// cannot agree their way past it. Every case runs under every option set in formatOptionSets.
+// cannot agree their way past it, asked of our output once it is the fork's. Every case runs under every
+// option set in formatOptionSets.
 
 type formatCase struct {
 	name     string
@@ -234,51 +235,39 @@ func TestFormatMatchesTheFork(test *testing.T) {
 		oracle := golden.Formatter(options)
 		forkAgain := secondPass.Formatter(options)
 		for _, testCase := range formatCases {
-			expected, formatError := oracle.Format("Probe.css", testCase.source)
-			if formatError != nil {
-				test.Fatalf("%s (%s): the oracle failed: %v", testCase.name, optionsName, formatError)
+			expected := oracle.Format("Probe.css", testCase.source)
+			if expected.Refused() {
+				test.Fatalf("%s (%s): the oracle failed: %v", testCase.name, optionsName, expected)
 			}
-			if expected == testCase.source {
+			if expected.Is(testCase.source) {
 				test.Fatalf(
 					"%s (%s): the oracle left the snippet unchanged, so an identity printer would pass",
 					testCase.name,
 					optionsName,
 				)
 			}
-			if optionsName == "defaults" {
-				for _, substring := range testCase.contains {
-					if !strings.Contains(expected, substring) {
-						test.Errorf(
-							"%s (%s): the fork's output lacks %q:\n%s",
-							testCase.name,
-							optionsName,
-							substring,
-							expected,
-						)
-					}
-				}
-			}
 			actual, formatError := Format(testCase.source, options, nil)
 			if formatError != nil {
 				test.Errorf("%s (%s): %v", testCase.name, optionsName, formatError)
 				continue
 			}
-			if actual != expected {
-				test.Errorf("%s (%s):\n--- fork\n%s--- native\n%s", testCase.name, optionsName, expected, actual)
+			if !expected.Is(actual) {
+				test.Errorf("%s (%s): %s", testCase.name, optionsName, expected.Against(actual))
 				continue
 			}
+			checkContains(test, testCase, optionsName, actual)
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
-			again, againError := Format(expected, options, nil)
+			again, againError := Format(actual, options, nil)
 			if unsettledCases[testCase.name] {
-				want, wantError := forkAgain.Format("Probe.css", expected)
-				unsettled[testCase.name] = unsettled[testCase.name] || wantError != nil || want != expected
-				if (againError != nil) != (wantError != nil) || again != want {
-					test.Errorf("%s (%s): formatted again, not as the fork formats it again (%v, the fork %v):\n%s",
-						testCase.name, optionsName, againError, wantError, firstDifference(want, again))
+				want := forkAgain.Format("Probe.css", actual)
+				unsettled[testCase.name] = unsettled[testCase.name] || !want.Is(actual)
+				if (againError != nil) != want.Refused() || againError == nil && !want.Is(again) {
+					test.Errorf("%s (%s): formatted again (%v), not as the fork formats it again: %s",
+						testCase.name, optionsName, againError, want.Against(again))
 				}
-			} else if againError != nil || again != expected {
+			} else if againError != nil || again != actual {
 				test.Errorf("%s (%s): formatted again (%v):\n%s", testCase.name, optionsName, againError,
-					firstDifference(expected, again))
+					firstDifference(actual, again))
 			}
 		}
 	}
@@ -286,6 +275,20 @@ func TestFormatMatchesTheFork(test *testing.T) {
 	for name := range unsettledCases {
 		if !test.Failed() && !unsettled[name] {
 			test.Errorf("the fork formats %s to itself on a second pass, so take it out of unsettledCases", name)
+		}
+	}
+}
+
+// checkContains holds the fork's output for a case under the defaults, which actual is once it matches, to
+// what the case is about.
+func checkContains(test *testing.T, testCase formatCase, optionsName string, actual string) {
+	test.Helper()
+	if optionsName != "defaults" {
+		return
+	}
+	for _, substring := range testCase.contains {
+		if !strings.Contains(actual, substring) {
+			test.Errorf("%s (%s): the fork's output lacks %q:\n%s", testCase.name, optionsName, substring, actual)
 		}
 	}
 }
@@ -318,8 +321,8 @@ func TestFormatRefusesWhatTheForkRefuses(test *testing.T) {
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
 	for _, source := range []string{"a { color: red;\n", "a { color: \"unclosed; }\n", "}\n"} {
-		if _, formatError := oracle.Format("Probe.css", source); formatError == nil {
-			test.Fatalf("the oracle accepted %q", source)
+		if answer := oracle.Format("Probe.css", source); !answer.Refused() {
+			test.Fatalf("the oracle accepted %q: %v", source, answer)
 		}
 		if formatted, formatError := Format(source, format_options.Default(), nil); formatError == nil {
 			test.Errorf("%q was printed instead of refused:\n%s", source, formatted)
@@ -330,7 +333,7 @@ func TestFormatRefusesWhatTheForkRefuses(test *testing.T) {
 // A file Prettier's core normalizes before any parser runs (#08m6pqx): a leading byte order mark, which
 // postcss drops too, so comments printed from the text must not slip by its width; and text that is only
 // JavaScript whitespace, U+00A0 included, which formats to nothing where postcss would call it an unknown
-// word. The fork puts the mark back on its output, and Format leaves it off, so it is compared without.
+// word. The fork puts the mark back on its output, and Format leaves it off, so ours is compared with it put back.
 func TestCoreNormalizedInputMatchesTheFork(test *testing.T) {
 	test.Parallel()
 	bomFixture, readError := os.ReadFile(filepath.Join("testdata", "prettier", "css", "bom", "bom.css"))
@@ -341,7 +344,8 @@ func TestCoreNormalizedInputMatchesTheFork(test *testing.T) {
 		fileName string
 		source   string
 		// contains is what the fork's output must hold, so a printer and an oracle that both lost it cannot
-		// agree. The whitespace-only cases hold nothing, and the fork's output must be empty.
+		// agree, asked of ours once it is the fork's. The whitespace-only cases hold nothing, and the output
+		// must be empty.
 		contains string
 	}{
 		{fileName: "Probe.css", source: "\ufeff/**/", contains: "/**/\n"},
@@ -360,20 +364,9 @@ func TestCoreNormalizedInputMatchesTheFork(test *testing.T) {
 	for optionsName, options := range formatOptionSets() {
 		oracle := golden.Formatter(options)
 		for _, testCase := range cases {
-			expected, oracleError := oracle.Format(testCase.fileName, testCase.source)
-			if oracleError != nil {
+			expected := oracle.Format(testCase.fileName, testCase.source)
+			if expected.Refused() {
 				test.Fatalf("%q as %s (%s): the oracle failed: %v", testCase.source, testCase.fileName, optionsName,
-					oracleError)
-			}
-			if strings.HasPrefix(testCase.source, "\ufeff") {
-				if !strings.HasPrefix(expected, "\ufeff") {
-					test.Fatalf("%q as %s (%s): the fork dropped the mark: %q", testCase.source, testCase.fileName,
-						optionsName, expected)
-				}
-				expected = strings.TrimPrefix(expected, "\ufeff")
-			}
-			if testCase.contains == "" && expected != "" || !strings.Contains(expected, testCase.contains) {
-				test.Fatalf("%q as %s (%s): the fork printed %q", testCase.source, testCase.fileName, optionsName,
 					expected)
 			}
 			format := Format
@@ -381,13 +374,22 @@ func TestCoreNormalizedInputMatchesTheFork(test *testing.T) {
 				format = FormatScss
 			}
 			actual, formatError := format(testCase.source, options, nil)
-			if formatError != nil || actual != expected {
-				test.Errorf("%q as %s (%s):\n--- fork\n%q\n--- native (%v)\n%q", testCase.source, testCase.fileName,
-					optionsName, expected, formatError, actual)
+			// The fork keeps a leading mark on its output, so ours is compared with the mark put back.
+			withMark := actual
+			if strings.HasPrefix(testCase.source, "\ufeff") {
+				withMark = "\ufeff" + actual
+			}
+			if formatError != nil || !expected.Is(withMark) {
+				test.Errorf("%q as %s (%s), native %q (%v): %s", testCase.source, testCase.fileName, optionsName,
+					withMark, formatError, expected.Against(withMark))
 				continue
 			}
+			if testCase.contains == "" && actual != "" || !strings.Contains(actual, testCase.contains) {
+				test.Fatalf("%q as %s (%s): the fork printed %q", testCase.source, testCase.fileName, optionsName,
+					withMark)
+			}
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
-			if again, againError := format(expected, options, nil); againError != nil || again != expected {
+			if again, againError := format(actual, options, nil); againError != nil || again != actual {
 				test.Errorf("%q as %s (%s): formatted again, %q (%v)", testCase.source, testCase.fileName, optionsName,
 					again, againError)
 			}
@@ -466,27 +468,22 @@ func TestPrettierFixturesMatchTheFork(test *testing.T) {
 				}
 			}
 
-			expected, oracleError := oracle.Format("Probe.css", text)
+			expected := oracle.Format("Probe.css", text)
 			switch {
-			case oracleError != nil && nativeError != nil:
+			case expected.Refused() && nativeError != nil:
 				refusedByBoth++
-			case oracleError != nil:
-				test.Errorf("%s (%s): the fork refused it (%v) and Format printed it", file, optionsName, oracleError)
+			case expected.Refused():
+				test.Errorf("%s (%s): the fork refused it (%v) and Format printed it", file, optionsName, expected)
 			case nativeError != nil:
 				test.Errorf("%s (%s): %v", file, optionsName, nativeError)
 			default:
 				compared++
-				if actual != expected {
-					test.Errorf(
-						"%s (%s): differs from the fork\n%s",
-						file,
-						optionsName,
-						firstDifference(expected, actual),
-					)
-				} else if again, againError := Format(expected, options, nil); againError != nil || again != expected {
+				if !expected.Is(actual) {
+					test.Errorf("%s (%s): differs from the fork: %s", file, optionsName, expected.Against(actual))
+				} else if again, againError := Format(actual, options, nil); againError != nil || again != actual {
 					// Formatted output formats to itself, or every run rewrites what the last one wrote.
 					test.Errorf("%s (%s): formatted again (%v):\n%s", file, optionsName, againError,
-						firstDifference(expected, again))
+						firstDifference(actual, again))
 				}
 			}
 		}
@@ -621,43 +618,31 @@ func TestFormatScssMatchesTheFork(test *testing.T) {
 	for optionsName, options := range formatOptionSets() {
 		oracle := golden.Formatter(options)
 		for _, testCase := range scssFormatCases {
-			expected, formatError := oracle.Format("Probe.scss", testCase.source)
-			if formatError != nil {
-				test.Fatalf("%s (%s): the oracle failed: %v", testCase.name, optionsName, formatError)
+			expected := oracle.Format("Probe.scss", testCase.source)
+			if expected.Refused() {
+				test.Fatalf("%s (%s): the oracle failed: %v", testCase.name, optionsName, expected)
 			}
-			if expected == testCase.source {
+			if expected.Is(testCase.source) {
 				test.Fatalf(
 					"%s (%s): the oracle left the snippet unchanged, so an identity printer would pass",
 					testCase.name,
 					optionsName,
 				)
 			}
-			if optionsName == "defaults" {
-				for _, substring := range testCase.contains {
-					if !strings.Contains(expected, substring) {
-						test.Errorf(
-							"%s (%s): the fork's output lacks %q:\n%s",
-							testCase.name,
-							optionsName,
-							substring,
-							expected,
-						)
-					}
-				}
-			}
 			actual, formatScssError := FormatScss(testCase.source, options, nil)
 			if formatScssError != nil {
 				test.Errorf("%s (%s): %v", testCase.name, optionsName, formatScssError)
 				continue
 			}
-			if actual != expected {
-				test.Errorf("%s (%s):\n--- fork\n%s--- native\n%s", testCase.name, optionsName, expected, actual)
+			if !expected.Is(actual) {
+				test.Errorf("%s (%s): %s", testCase.name, optionsName, expected.Against(actual))
 				continue
 			}
+			checkContains(test, testCase, optionsName, actual)
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
-			if again, againError := FormatScss(expected, options, nil); againError != nil || again != expected {
+			if again, againError := FormatScss(actual, options, nil); againError != nil || again != actual {
 				test.Errorf("%s (%s): formatted again (%v):\n%s", testCase.name, optionsName, againError,
-					firstDifference(expected, again))
+					firstDifference(actual, again))
 			}
 		}
 	}
@@ -674,38 +659,35 @@ func TestFormatScssIsNotFormat(test *testing.T) {
 		"$map:(key1:value1,key2:value2);",
 		"@if $a==1{a{x:y}}@else{b{x:y}}",
 	} {
-		asCss, cssError := oracle.Format("Probe.css", source)
-		asScss, scssError := oracle.Format("Probe.scss", source)
-		if scssError != nil {
-			test.Fatalf("%q: the oracle refused it as scss: %v", source, scssError)
+		asCss := oracle.Format("Probe.css", source)
+		asScss := oracle.Format("Probe.scss", source)
+		if asScss.Refused() {
+			test.Fatalf("%q: the oracle refused it as scss: %v", source, asScss)
 		}
-		if cssError == nil && asCss == asScss {
+		// Two answers that printed the same text hold the same fingerprint.
+		if !asCss.Refused() && asCss == asScss {
 			test.Fatalf(
 				"%q: the oracle prints it the same as css and as scss, so it tells the parsers apart for nothing",
 				source,
 			)
 		}
 		actualScss, formatScssError := FormatScss(source, format_options.Default(), nil)
-		if formatScssError != nil || actualScss != asScss {
-			test.Errorf("%q as scss:\n--- fork\n%s--- native (%v)\n%s", source, asScss, formatScssError, actualScss)
-		} else if again, againError := FormatScss(asScss, format_options.Default(), nil); againError != nil ||
-			again != asScss {
+		if formatScssError != nil || !asScss.Is(actualScss) {
+			test.Errorf("%q as scss (%v): %s", source, formatScssError, asScss.Against(actualScss))
+		} else if again, againError := FormatScss(actualScss, format_options.Default(), nil); againError != nil ||
+			again != actualScss {
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
-			test.Errorf("%q as scss: formatted again (%v):\n%s", source, againError, firstDifference(asScss, again))
+			test.Errorf("%q as scss: formatted again (%v):\n%s", source, againError,
+				firstDifference(actualScss, again))
 		}
 		actualCss, formatError := Format(source, format_options.Default(), nil)
-		if (formatError == nil) != (cssError == nil) || actualCss != asCss {
-			test.Errorf(
-				"%q as css:\n--- fork (%v)\n%s--- native (%v)\n%s",
-				source,
-				cssError,
-				asCss,
-				formatError,
-				actualCss,
-			)
-		} else if cssError == nil {
-			if again, againError := Format(asCss, format_options.Default(), nil); againError != nil || again != asCss {
-				test.Errorf("%q as css: formatted again (%v):\n%s", source, againError, firstDifference(asCss, again))
+		if (formatError != nil) != asCss.Refused() || formatError == nil && !asCss.Is(actualCss) {
+			test.Errorf("%q as css (native %v): %s", source, formatError, asCss.Against(actualCss))
+		} else if formatError == nil {
+			if again, againError := Format(actualCss, format_options.Default(), nil); againError != nil ||
+				again != actualCss {
+				test.Errorf("%q as css: formatted again (%v):\n%s", source, againError,
+					firstDifference(actualCss, again))
 			}
 		}
 	}
@@ -779,38 +761,33 @@ func TestPrettierScssFixturesMatchTheFork(test *testing.T) {
 				}
 			}
 
-			expected, oracleError := oracle.Format("Probe.scss", text)
+			expected := oracle.Format("Probe.scss", text)
 			switch {
-			case oracleError != nil && nativeError != nil:
+			case expected.Refused() && nativeError != nil:
 				refusedByBoth++
-			case oracleError != nil:
+			case expected.Refused():
 				test.Errorf(
 					"%s (%s): the fork refused it (%v) and FormatSCSS printed it",
 					file,
 					optionsName,
-					oracleError,
+					expected,
 				)
 			case nativeError != nil:
 				test.Errorf("%s (%s): %v", file, optionsName, nativeError)
 			default:
 				compared++
-				if expected != text {
+				if !expected.Is(text) {
 					rewritten++
 				}
-				if actual == expected {
+				if expected.Is(actual) {
 					matched++
 					// Formatted output formats to itself, or every run rewrites what the last one wrote.
-					if again, againError := FormatScss(expected, options, nil); againError != nil || again != expected {
+					if again, againError := FormatScss(actual, options, nil); againError != nil || again != actual {
 						test.Errorf("%s (%s): formatted again (%v):\n%s", file, optionsName, againError,
-							firstDifference(expected, again))
+							firstDifference(actual, again))
 					}
 				} else {
-					test.Errorf(
-						"%s (%s): differs from the fork\n%s",
-						file,
-						optionsName,
-						firstDifference(expected, actual),
-					)
+					test.Errorf("%s (%s): differs from the fork: %s", file, optionsName, expected.Against(actual))
 				}
 			}
 		}

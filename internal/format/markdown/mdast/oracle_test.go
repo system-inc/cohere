@@ -1,25 +1,25 @@
 package mdast
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
-	"sort"
 	"testing"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // The tree oracle: the fork's markdown bundle's own parser, the exact code the format oracle ran. Every node of
 // the Go tree must carry the same type, the same fields with the same values (null distinct from absent), and
-// the same positions, offsets converted from UTF-16 to bytes.
+// the same positions, the Go tree's offsets converted from bytes to UTF-16.
 //
-// The trees are recorded (see oracle_testing) as the JSON text upstream's parser gave:
+// The trees were recorded (see oracle_testing) as the JSON text upstream's parser gave:
 // prettierPlugins.markdown.parsers.markdown.parse on the text, serialized by JSON.stringify with every `data`
-// key (hast hints for HTML output) dropped.
+// key (hast hints for HTML output) dropped. The golden keeps the fingerprint of that tree as
+// recorded.CanonicalJson writes it, with a front matter node's own start and end dropped first, parser
+// bookkeeping its position restates; the Go tree is described in the same shape and fingerprinted alike.
 
 type treeOracle struct {
 	golden *oracle_testing.Golden
@@ -31,8 +31,8 @@ func newTreeOracle(test *testing.T) *treeOracle {
 	return &treeOracle{golden: oracle_testing.Open(test, test.Name())}
 }
 
-// treeValue is one value of a tree serialized as JSON, upstream's or the port's: an object, a list, a
-// string, a number, a boolean or null. Sealed by isTreeValue, so a comparison's type switch sees every kind.
+// treeValue is one value of the port's tree as JSON carries it: an object, a list, a string, a number or a
+// boolean, and null as a nil treeValue. Sealed by isTreeValue, so a type switch over it sees every kind.
 type treeValue interface{ isTreeValue() }
 
 type (
@@ -41,7 +41,6 @@ type (
 	treeString  string
 	treeNumber  float64
 	treeBoolean bool
-	treeNull    struct{}
 )
 
 func (treeObject) isTreeValue()  {}
@@ -49,91 +48,10 @@ func (treeList) isTreeValue()    {}
 func (treeString) isTreeValue()  {}
 func (treeNumber) isTreeValue()  {}
 func (treeBoolean) isTreeValue() {}
-func (treeNull) isTreeValue()    {}
 
-// decodeTree reads serialized JSON into a treeValue, as json.Unmarshal into an interface would: numbers as
-// float64, strings with invalid UTF-8 replaced, and the last of two equal keys kept.
-func decodeTree(serialized []byte) (treeValue, error) {
-	decoder := json.NewDecoder(bytes.NewReader(serialized))
-	tree, decodeError := decodeTreeValue(decoder)
-	if decodeError != nil {
-		return nil, decodeError
-	}
-	if decoder.More() {
-		return nil, fmt.Errorf("the tree's JSON holds more than one value")
-	}
-	return tree, nil
-}
-
-// decodeTreeValue reads the next JSON value from decoder.
-func decodeTreeValue(decoder *json.Decoder) (treeValue, error) {
-	token, tokenError := decoder.Token()
-	if tokenError != nil {
-		return nil, tokenError
-	}
-	switch typed := token.(type) {
-	case json.Delim:
-		switch typed {
-		case '{':
-			object := treeObject{}
-			for decoder.More() {
-				keyToken, keyError := decoder.Token()
-				if keyError != nil {
-					return nil, keyError
-				}
-				key, isKey := keyToken.(string)
-				if !isKey {
-					return nil, fmt.Errorf("an object key is a %T, not a string", keyToken)
-				}
-				value, valueError := decodeTreeValue(decoder)
-				if valueError != nil {
-					return nil, valueError
-				}
-				object[key] = value
-			}
-			if _, closeError := decoder.Token(); closeError != nil {
-				return nil, closeError
-			}
-			return object, nil
-		case '[':
-			list := treeList{}
-			for decoder.More() {
-				value, valueError := decodeTreeValue(decoder)
-				if valueError != nil {
-					return nil, valueError
-				}
-				list = append(list, value)
-			}
-			if _, closeError := decoder.Token(); closeError != nil {
-				return nil, closeError
-			}
-			return list, nil
-		}
-		return nil, fmt.Errorf("a value opens with %v", typed)
-	case string:
-		return treeString(typed), nil
-	case float64:
-		return treeNumber(typed), nil
-	case bool:
-		return treeBoolean(typed), nil
-	case nil:
-		return treeNull{}, nil
-	}
-	return nil, fmt.Errorf("a JSON token of type %T", token)
-}
-
-// parse returns upstream's tree, with `data` (hast hints for HTML output) dropped.
-func (oracle *treeOracle) parse(text string) (treeValue, error) {
-	serialized, serializeError := oracle.golden.Answer(oracle_testing.Key("tree", text))
-	if serializeError != nil {
-		return nil, serializeError
-	}
-	return decodeTree([]byte(serialized))
-}
-
-// convertOffsets rewrites every position offset in upstream's tree from UTF-16 units to bytes.
+// convertOffsets rewrites every position offset in the port's tree through offsets, from bytes to UTF-16 units.
 //
-// Mutates: tree its offsets are rewritten in place, so the comparison reads the same tree in bytes.
+// Mutates: tree its offsets are rewritten in place, so the comparison reads the same tree in UTF-16.
 func convertOffsets(tree treeValue, offsets []int) {
 	switch typed := tree.(type) {
 	case treeObject:
@@ -154,7 +72,7 @@ func convertOffsets(tree treeValue, offsets []int) {
 }
 
 // describe renders a Go node with exactly the keys upstream's node of that type has. A null is a nil
-// treeValue, which json.Marshal writes as null and describeThroughJson reads back as a treeNull.
+// treeValue, which json.Marshal writes as null.
 func describe(node *Node) treeObject {
 	description := treeObject{"type": treeString(node.NodeType)}
 	if node.Position != nil {
@@ -259,125 +177,55 @@ func describePoint(point Point) treeObject {
 	}
 }
 
-// normalizeUpstream drops the fields of upstream's front matter node that are parser bookkeeping (its
-// own start and end, which the position restates).
-//
-// Mutates: tree the fields are deleted in place, from the tree compareTree has just decoded for itself.
-func normalizeUpstream(tree treeValue) {
-	switch typed := tree.(type) {
-	case treeObject:
-		if typed["type"] == treeString("frontMatter") {
-			delete(typed, "start")
-			delete(typed, "end")
-		}
-		for _, value := range typed {
-			normalizeUpstream(value)
-		}
-	case treeList:
-		for _, value := range typed {
-			normalizeUpstream(value)
-		}
-	}
+// answer is upstream's recorded tree for text.
+func (oracle *treeOracle) answer(text string) oracle_testing.Answer {
+	return oracle.golden.Answer(oracle_testing.Key("tree", text))
 }
 
-// compareTree reports the first difference between upstream's tree and the Go tree for a text.
-func compareTree(oracle *treeOracle, text string) string {
-	expected, parseError := oracle.parse(text)
-	if parseError != nil {
-		return "upstream failed: " + parseError.Error()
-	}
-	convertOffsets(expected, byteOffsets(text, nil))
-	normalizeUpstream(expected)
-
+// serializeTree is the port's tree for text as the golden fingerprints upstream's: described, its offsets
+// converted from bytes to UTF-16 units, and written by recorded.CanonicalJson.
+func serializeTree(text string) (string, error) {
 	root, parseMarkdownError := ParseMarkdown(text, nil)
 	if parseMarkdownError != nil {
-		return "the port failed: " + parseMarkdownError.Error()
+		return "", parseMarkdownError
 	}
-	actual, describeError := describeThroughJson(root)
-	if describeError != nil {
-		return "describing the port's tree: " + describeError.Error()
-	}
-
-	return firstTreeDifference("root", expected, actual)
+	description := describe(root)
+	convertOffsets(description, utf16Offsets(text))
+	return recorded.CanonicalJson(description)
 }
 
-// describeThroughJson is describe round-tripped through JSON, so the port's strings are read back the way
-// upstream's are, invalid UTF-8 replaced on both sides.
-func describeThroughJson(root *Node) (treeValue, error) {
-	encoded, encodeError := json.Marshal(describe(root))
-	if encodeError != nil {
-		return nil, fmt.Errorf("encoding the tree: %w", encodeError)
+// utf16Offsets maps every byte offset of text, and its end, to its UTF-16 index; a byte inside a character
+// maps to that character's.
+func utf16Offsets(text string) []int {
+	offsets := make([]int, len(text)+1)
+	unit := 0
+	for position := 0; position < len(text); {
+		// A byte that is not UTF-8 decodes as U+FFFD, one unit wide, as byteOffsets counts it.
+		character, size := utf8.DecodeRuneInString(text[position:])
+		for index := position; index < position+size; index++ {
+			offsets[index] = unit
+		}
+		unit += len(utf16.Encode([]rune{character}))
+		position += size
 	}
-	return decodeTree(encoded)
+	offsets[len(text)] = unit
+	return offsets
 }
 
-func firstTreeDifference(path string, expected treeValue, actual treeValue) string {
-	switch want := expected.(type) {
-	case treeObject:
-		got, isMap := actual.(treeObject)
-		if !isMap {
-			return fmt.Sprintf("%s: want an object, got %v", path, actual)
-		}
-		keys := map[string]bool{}
-		for key := range want {
-			keys[key] = true
-		}
-		for key := range got {
-			keys[key] = true
-		}
-		sorted := make([]string, 0, len(keys))
-		for key := range keys {
-			sorted = append(sorted, key)
-		}
-		sort.Strings(sorted)
-		// Type first, so a wrong node reads as a wrong node, not as a field mismatch.
-		sort.SliceStable(
-			sorted,
-			func(left, right int) bool { return sorted[left] == "type" && sorted[right] != "type" },
-		)
-		for _, key := range sorted {
-			wantValue, wantPresent := want[key]
-			gotValue, gotPresent := got[key]
-			if wantPresent != gotPresent {
-				return fmt.Sprintf(
-					"%s.%s: present upstream %v, in the port %v (want %v, got %v)",
-					path,
-					key,
-					wantPresent,
-					gotPresent,
-					wantValue,
-					gotValue,
-				)
-			}
-			if difference := firstTreeDifference(path+"."+key, wantValue, gotValue); difference != "" {
-				return difference
-			}
-		}
-		return ""
-	case treeList:
-		got, isSlice := actual.(treeList)
-		if !isSlice {
-			return fmt.Sprintf("%s: want a list, got %v", path, actual)
-		}
-		for index := 0; index < len(want) || index < len(got); index++ {
-			if index >= len(want) || index >= len(got) {
-				return fmt.Sprintf("%s: want %d items, got %d", path, len(want), len(got))
-			}
-			if difference := firstTreeDifference(
-				fmt.Sprintf("%s[%d]", path, index),
-				want[index],
-				got[index],
-			); difference != "" {
-				return difference
-			}
-		}
-		return ""
-	default:
-		if !reflect.DeepEqual(expected, actual) {
-			return fmt.Sprintf("%s: want %#v, got %#v", path, expected, actual)
-		}
-		return ""
+// compareTree is upstream's answer beside the port's tree for text when the two differ, or "".
+func compareTree(oracle *treeOracle, text string) string {
+	answer := oracle.answer(text)
+	if answer.Refused() {
+		return "upstream failed: " + answer.String()
 	}
+	serialized, serializeError := serializeTree(text)
+	if serializeError != nil {
+		return "the port failed: " + serializeError.Error()
+	}
+	if !answer.Is(serialized) {
+		return answer.Against(serialized)
+	}
+	return ""
 }
 
 var treeFixtures = []string{
@@ -403,24 +251,23 @@ func TestTreesMatchUpstream(test *testing.T) {
 	}
 }
 
-// TestTreeOracleCanFail: the comparison must see a wrong node and a wrong offset.
+// TestTreeOracleCanFail: the comparison must see a wrong node and a wrong offset, and agree with the right tree.
 func TestTreeOracleCanFail(test *testing.T) {
 	test.Parallel()
 	oracle := newTreeOracle(test)
-	expected, parseError := oracle.parse("*a*")
-	if parseError != nil {
-		test.Fatal(parseError)
+	expected := oracle.answer("*a*")
+	if expected.Refused() {
+		test.Fatalf("upstream failed: %v", expected)
 	}
-	root, parseMarkdownError := ParseMarkdown("**a**", nil)
-	if parseMarkdownError != nil {
-		test.Fatal(parseMarkdownError)
+	strong, strongError := serializeTree("**a**")
+	if strongError != nil {
+		test.Fatal(strongError)
 	}
-	actual, describeError := describeThroughJson(root)
-	if describeError != nil {
-		test.Fatal(describeError)
-	}
-	if firstTreeDifference("root", expected, actual) == "" {
+	if expected.Is(strong) {
 		test.Fatal("no difference found between the trees of *a* and **a**")
+	}
+	if difference := compareTree(oracle, "*a*"); difference != "" {
+		test.Fatalf("the tree of *a* differs from its own: %s", difference)
 	}
 }
 

@@ -437,18 +437,18 @@ var unsettledFixtures = map[string]bool{
 		"? [ New York Yankees,\n    Atlanta Braves ]\n: [ 2001-07-02, 2001-08-12,\n    2001-08-14 ]\n": true,
 }
 
-// secondPass is what is wrong with expected, the fork's output for input, formatted again under options and
-// proseWrap, or "" when nothing is: formatted output formats to itself, or every run rewrites what the last one
-// wrote. An input in unsettledList is held instead to the fork's own second pass, which forkAgain answers from its
-// recording: the same text, or a refusal on both sides, Format's a syntax error. unsettledAsListed says the fork's
-// second pass did not settle.
+// secondPass is what is wrong with expected, the fork's output for input, which the port's agreed with,
+// formatted again under options and proseWrap, or "" when nothing is: formatted output formats to itself, or every
+// run rewrites what the last one wrote. An input in unsettledList is held instead to the fork's own second pass,
+// which forkAgain answers from its recording: the same text, or a refusal on both sides, Format's a syntax error.
+// unsettledAsListed says the fork's second pass did not settle.
 func secondPass(
 	unsettledList map[string]bool,
 	input string,
 	expected string,
 	options format_options.Options,
 	proseWrap string,
-	forkAgain func() (string, error),
+	forkAgain func() oracle_testing.Answer,
 ) (wrong string, unsettledAsListed bool) {
 	again, againError := formatFullStack("fixture.yaml", expected, options, proseWrap, nil)
 	if !unsettledList[input] {
@@ -458,17 +458,17 @@ func secondPass(
 		}
 		return "", false
 	}
-	want, wantError := forkAgain()
-	unsettledAsListed = wantError != nil || want != expected
+	want := forkAgain()
+	unsettledAsListed = !want.Is(expected)
 	switch {
-	case wantError != nil && againError != nil:
+	case want.Refused() && againError != nil:
 		if !printing.IsSyntax(againError) {
 			return fmt.Sprintf("formatted again, refused as the fork refuses it, but not as syntax: %v", againError),
 				unsettledAsListed
 		}
-	case (wantError != nil) != (againError != nil) || again != want:
-		return fmt.Sprintf("formatted again, not as the fork formats it again (%v, the fork %v): %s", againError,
-			wantError, differential.FirstDifference(want, again)), unsettledAsListed
+	case (againError != nil) != want.Refused() || againError == nil && !want.Is(again):
+		return fmt.Sprintf("formatted again (%v), not as the fork formats it again: %s", againError,
+			want.Against(again)), unsettledAsListed
 	}
 	return "", unsettledAsListed
 }
@@ -506,9 +506,9 @@ func compareFormat(
 		formatter := golden.Formatter(options)
 		forkAgain := forkAgainGolden.Formatter(options)
 		for _, input := range inputs {
-			expected, oracleError := formatter.Format("fixture.yaml", input)
+			expected := formatter.Format("fixture.yaml", input)
 			fullStack, fullStackError := formatFullStack("fixture.yaml", input, options, "preserve", nil)
-			if oracleError != nil {
+			if expected.Refused() {
 				// Prettier cannot format it; Format must refuse it too.
 				oracleFailures++
 				if fullStackError == nil || !printing.IsSyntax(fullStackError) {
@@ -517,7 +517,7 @@ func compareFormat(
 						"variant %d, %q: the oracle failed (%v) but Format gave %q, %v",
 						variantIndex,
 						input,
-						oracleError,
+						expected,
 						fullStack,
 						fullStackError,
 					)
@@ -528,21 +528,16 @@ func compareFormat(
 			if fullStackError != nil {
 				failures++
 				test.Errorf("variant %d, %q: Format: %v", variantIndex, input, fullStackError)
-			} else if fullStack != expected {
+			} else if !expected.Is(fullStack) {
 				failures++
-				test.Errorf(
-					"variant %d, %q: Format: %s",
-					variantIndex,
-					input,
-					differential.FirstDifference(expected, fullStack),
-				)
+				test.Errorf("variant %d, %q: Format: %s", variantIndex, input, expected.Against(fullStack))
 			} else if wrong, unsettledAsListed := secondPass(
 				unsettledFixtures,
 				input,
-				expected,
+				fullStack,
 				options,
 				"preserve",
-				func() (string, error) { return forkAgain.Format("fixture.yaml", expected) },
+				func() oracle_testing.Answer { return forkAgain.Format("fixture.yaml", fullStack) },
 			); wrong != "" {
 				failures++
 				test.Errorf("variant %d, %q: %s", variantIndex, input, wrong)
@@ -570,21 +565,26 @@ func TestFormatFixturesMatchOracle(test *testing.T) {
 }
 
 // TestFormatOracleCanFail proves the comparison sees a difference: the port's output for one input
-// against the oracle's for another.
+// against the oracle's for another, while its output for the same input agrees.
 func TestFormatOracleCanFail(test *testing.T) {
 	test.Parallel()
 	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
-	expected, formatError := formatter.Format("fixture.yaml", "a: [b]")
-	if formatError != nil {
-		test.Fatal(formatError)
+	expected := formatter.Format("fixture.yaml", "a: [b]")
+	if expected.Refused() {
+		test.Fatalf("the oracle failed: %v", expected)
 	}
 	text := "a: [b, c]"
 	actual, printError := Print(parseFixture(test, text), text, format_options.Default(), nil)
 	if printError != nil {
 		test.Fatal(printError)
 	}
-	if actual == expected {
+	if expected.Is(actual) {
 		test.Fatalf("the comparison found no difference: both printed %q", actual)
+	}
+	same, sameError := Print(parseFixture(test, "a: [b]"), "a: [b]", format_options.Default(), nil)
+	if sameError != nil || !expected.Is(same) {
+		test.Fatalf("the comparison refused the port's output for the same input (%v): %s", sameError,
+			expected.Against(same))
 	}
 }
 

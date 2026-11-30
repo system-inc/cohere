@@ -29,7 +29,11 @@ func newProseWrapOracle(test *testing.T) *proseWrapOracle {
 
 // format is the recorded answer for text, keyed by everything the fork was passed: the text, the file path,
 // the parser, the options and the proseWrap.
-func (oracle *proseWrapOracle) format(text string, options format_options.Options, proseWrap string) (string, error) {
+func (oracle *proseWrapOracle) format(
+	text string,
+	options format_options.Options,
+	proseWrap string,
+) oracle_testing.Answer {
 	return oracle.golden.Answer(
 		oracle_testing.Key("proseWrap", text, "fixture.md", "markdown", fmt.Sprintf("%+v", options), proseWrap),
 	)
@@ -70,38 +74,31 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 				if dependsOnEmbed(input) {
 					continue
 				}
-				expected, formatError := oracle.format(input, options, proseWrap)
-				if formatError != nil {
-					test.Fatalf("the oracle failed on %q: %v", input, formatError)
+				expected := oracle.format(input, options, proseWrap)
+				if expected.Refused() {
+					test.Fatalf("the oracle failed on %q: %v", input, expected)
 				}
 				actual, formatWithProseWrapError := formatWithProseWrap(input, options, proseWrap, nil)
 				if formatWithProseWrapError != nil {
 					test.Errorf("%s, variant %d, %q: %v", proseWrap, variantIndex, input, formatWithProseWrapError)
 					continue
 				}
-				if actual != expected {
-					test.Errorf(
-						"%s, variant %d, %q: %s",
-						proseWrap,
-						variantIndex,
-						input,
-						differential.FirstDifference(expected, actual),
-					)
+				if !expected.Is(actual) {
+					test.Errorf("%s, variant %d, %q: %s", proseWrap, variantIndex, input, expected.Against(actual))
 					continue
 				}
 				// Formatted output formats to itself, or every run rewrites what the last one wrote.
-				again, againError := formatWithProseWrap(expected, options, proseWrap, nil)
+				again, againError := formatWithProseWrap(actual, options, proseWrap, nil)
 				if unsettledProseWrapFixtures[input] {
-					want, wantError := forkAgain.format(expected, options, proseWrap)
-					unsettled[input] = unsettled[input] || wantError != nil || want != expected
-					if (againError != nil) != (wantError != nil) || again != want {
-						test.Errorf("%s, variant %d, %q: formatted again, not as the fork formats it again (%v, the "+
-							"fork %v): %s", proseWrap, variantIndex, input, againError, wantError,
-							differential.FirstDifference(want, again))
+					want := forkAgain.format(actual, options, proseWrap)
+					unsettled[input] = unsettled[input] || !want.Is(actual)
+					if (againError != nil) != want.Refused() || againError == nil && !want.Is(again) {
+						test.Errorf("%s, variant %d, %q: formatted again (%v), not as the fork formats it again: %s",
+							proseWrap, variantIndex, input, againError, want.Against(again))
 					}
-				} else if againError != nil || again != expected {
+				} else if againError != nil || again != actual {
 					test.Errorf("%s, variant %d, %q: formatted again (%v): %s", proseWrap, variantIndex, input,
-						againError, differential.FirstDifference(expected, again))
+						againError, differential.FirstDifference(actual, again))
 				}
 			}
 		}

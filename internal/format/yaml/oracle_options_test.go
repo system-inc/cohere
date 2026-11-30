@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/doc"
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/javascript"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/format/printing"
 )
@@ -33,7 +33,7 @@ func (oracle *optionsOracle) format(
 	parser string,
 	options format_options.Options,
 	proseWrap string,
-) (string, error) {
+) oracle_testing.Answer {
 	return oracle.golden.Answer(
 		oracle_testing.Key("options", text, filePath, parser, fmt.Sprintf("%+v", options), proseWrap),
 	)
@@ -93,8 +93,8 @@ func TestProseWrapMatchesOracle(test *testing.T) {
 	for _, proseWrap := range []string{"always", "never"} {
 		for variantIndex, options := range formatVariants[:3] {
 			for _, input := range inputs {
-				expected, formatError := oracle.format(input, "fixture.yaml", "yaml", options, proseWrap)
-				if formatError != nil {
+				expected := oracle.format(input, "fixture.yaml", "yaml", options, proseWrap)
+				if expected.Refused() {
 					continue
 				}
 				compared++
@@ -102,23 +102,18 @@ func TestProseWrapMatchesOracle(test *testing.T) {
 				if formatFullStackError != nil {
 					failures++
 					test.Errorf("%s, variant %d, %q: Format: %v", proseWrap, variantIndex, input, formatFullStackError)
-				} else if fullStack != expected {
+				} else if !expected.Is(fullStack) {
 					failures++
-					test.Errorf(
-						"%s, variant %d, %q: Format: %s",
-						proseWrap,
-						variantIndex,
-						input,
-						differential.FirstDifference(expected, fullStack),
-					)
+					test.Errorf("%s, variant %d, %q: Format: %s", proseWrap, variantIndex, input,
+						expected.Against(fullStack))
 				} else if wrong, unsettledAsListed := secondPass(
 					unsettledProseWrapFixtures,
 					input,
-					expected,
+					fullStack,
 					options,
 					proseWrap,
-					func() (string, error) {
-						return forkAgain.format(expected, "fixture.yaml", "yaml", options, proseWrap)
+					func() oracle_testing.Answer {
+						return forkAgain.format(fullStack, "fixture.yaml", "yaml", options, proseWrap)
 					},
 				); wrong != "" {
 					failures++
@@ -133,16 +128,30 @@ func TestProseWrapMatchesOracle(test *testing.T) {
 	test.Logf("%d proseWrap comparisons: %d differ", compared, failures)
 }
 
-// jsonTextToDoc stands in for the native JSON printer: the oracle formats the JSON, and the text comes
-// back as a doc with its trailing newline stripped, as textToDoc strips the trailing hardline.
+// jsonTextToDoc is the textToDoc the YAML printer embeds JSON through: the JSON printer, javascript.FormatJson,
+// held to the oracle's recorded answer for the same text, so the YAML printer lays out the JSON the fork printed.
+// The text comes back as a doc with its trailing newline stripped, as textToDoc strips the trailing hardline, and
+// a refusal on both sides as the JSON printer's error, after which the core prints the file as YAML.
 func jsonTextToDoc(test *testing.T, oracle *optionsOracle, options format_options.Options) printing.TextToDoc {
 	return func(text string, parser string) (doc.Doc, error) {
 		if parser != "json" {
 			test.Errorf("the YAML printer asked for parser %q", parser)
 		}
-		formatted, formatError := oracle.format(text, "embedded.json", "json", options, "preserve")
-		if formatError != nil {
-			return nil, formatError
+		expected := oracle.format(text, "embedded.json", "json", options, "preserve")
+		formatted, formatJsonError := javascript.FormatJson("embedded.json", text, options)
+		switch {
+		case expected.Refused() && formatJsonError != nil:
+			return nil, formatJsonError
+		case expected.Refused():
+			test.Errorf("%q as JSON: the oracle refused it (%v) and the JSON printer printed %q", text, expected,
+				formatted)
+			return nil, fmt.Errorf("the oracle refused %q as JSON", text)
+		case formatJsonError != nil:
+			test.Errorf("%q as JSON: the oracle printed %v and the JSON printer refused: %v", text, expected,
+				formatJsonError)
+			return nil, formatJsonError
+		case !expected.Is(formatted):
+			test.Errorf("%q as JSON: %s", text, expected.Against(formatted))
 		}
 		return doc.Text(strings.TrimSuffix(formatted, "\n")), nil
 	}
@@ -169,8 +178,8 @@ func TestPrettierRcEmbedsJson(test *testing.T) {
 		textToDoc := jsonTextToDoc(test, oracle, options)
 		for _, fileName := range fileNames {
 			for _, input := range inputs {
-				expected, formatError := oracle.format(input, fileName, "yaml", options, "preserve")
-				if formatError != nil {
+				expected := oracle.format(input, fileName, "yaml", options, "preserve")
+				if expected.Refused() {
 					if _, fullStackError := formatFullStack(
 						fileName,
 						input,
@@ -182,7 +191,7 @@ func TestPrettierRcEmbedsJson(test *testing.T) {
 							"%s, %q: the oracle failed (%v) but Format gave %v",
 							fileName,
 							input,
-							formatError,
+							expected,
 							fullStackError,
 						)
 					}
@@ -196,13 +205,8 @@ func TestPrettierRcEmbedsJson(test *testing.T) {
 					textToDoc,
 				); formatFullStackError != nil {
 					test.Errorf("%s, %q: Format: %v", fileName, input, formatFullStackError)
-				} else if fullStack != expected {
-					test.Errorf(
-						"%s, %q: Format: %s",
-						fileName,
-						input,
-						differential.FirstDifference(expected, fullStack),
-					)
+				} else if !expected.Is(fullStack) {
+					test.Errorf("%s, %q: Format: %s", fileName, input, expected.Against(fullStack))
 				}
 			}
 		}

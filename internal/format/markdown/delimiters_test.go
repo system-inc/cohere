@@ -3,7 +3,6 @@ package markdown
 import (
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
@@ -46,15 +45,15 @@ func TestDelimiterSweepMatchesOracle(test *testing.T) {
 	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
 	failures := 0
 	for _, input := range inputs {
-		expected, oracleError := formatter.Format("fixture.md", input)
-		if oracleError != nil {
+		expected := formatter.Format("fixture.md", input)
+		if expected.Refused() {
 			continue
 		}
 		actual, formatError := Format(input, format_options.Default(), nil)
-		if formatError != nil || actual != expected {
+		if formatError != nil || !expected.Is(actual) {
 			failures++
 			if failures <= 20 {
-				test.Errorf("%q: %v %s", input, formatError, differential.FirstDifference(expected, actual))
+				test.Errorf("%q: %v %s", input, formatError, expected.Against(actual))
 			}
 		}
 	}
