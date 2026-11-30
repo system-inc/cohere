@@ -109,7 +109,7 @@ func resolvedSwiftBinary(invocation *cohereInvocation, location projectLocation)
 	if resolveSwiftBinaryError != nil {
 		return "", "", resolveSwiftBinaryError
 	}
-	if os.Getenv(dispatch.SwiftBinaryOverrideVariable) == "" {
+	if invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable) == "" {
 		publishSwiftResolution(invocation, swiftBinaryCommitVariable, commit)
 		publishSwiftResolution(invocation, swiftBinaryPathVariable, binaryPath)
 	}

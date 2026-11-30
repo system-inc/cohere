@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -68,7 +67,7 @@ func discardedOutput() *bufio.Writer {
 // as `path:line:col severity rule message` in the human view, as a line of JSON under `--json`. Each is shown
 // as it is printed, since what follows a finding is often seconds of work, and a person watches them arrive.
 func printFinding(invocation *cohereInvocation, out *bufio.Writer, finding runFinding, verboseLine string) {
-	invocation.open.add(finding.Path)
+	invocation.open.add(invocation.workingDirectory, finding.Path)
 	switch invocation.output.Mode {
 	case outputVerbose:
 		fmt.Fprint(out, verboseLine)
@@ -159,7 +158,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	// Recorded, since the key covers the paths and the settings that decide it, so a replay names it too.
 	summary.Gaps.FolderCheckSkipped = invocation.folderCheckSkipped
 	// In a repository with several projects each is its own run, told its path, the root's as ".".
-	if label := os.Getenv(projectLabelVariable); label != "" {
+	if label := invocation.environmentValue(projectLabelVariable); label != "" {
 		summary.Label = label
 	}
 	if invocation.open != nil {

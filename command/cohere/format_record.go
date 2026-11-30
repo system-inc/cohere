@@ -85,7 +85,7 @@ type formatRecord struct {
 // be read is an empty one, and absent says why.
 func loadFormatRecord(invocation *cohereInvocation, root string) *formatRecord {
 	record := &formatRecord{invocation: invocation, root: root, entries: map[string]program.FormatEntry{}}
-	key, formatRecordKeyError := formatRecordKey(root)
+	key, formatRecordKeyError := formatRecordKey(invocation.executable, root)
 	if formatRecordKeyError != nil {
 		record.absent = fmt.Sprintf(
 			"cohere could not identify its own binary (%v)",
@@ -128,11 +128,11 @@ func formatRecordOff(invocation *cohereInvocation, reason string) *formatRecord 
 // for this key to decide), so the key carries the whole claim. A build nobody stamped, such as a `go
 // build` or a test binary, cannot say what its formatter is, so its key is the binary itself, which no
 // other build shares.
-func formatRecordKey(root string) (string, error) {
+func formatRecordKey(executable string, root string) (string, error) {
 	if identity := release.Current().FormatterIdentity; identity != "" {
 		return "formatter " + identity, nil
 	}
-	return program.RunCacheKey(nil, program.NewPathAnchor(root).Resolved(), "format-record")
+	return program.RunCacheKey(executable, nil, program.NewPathAnchor(root).Resolved(), "format-record")
 }
 
 // unformatted returns the files whose current bytes are not on record as formatted under the options

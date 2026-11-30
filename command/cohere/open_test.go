@@ -230,7 +230,7 @@ func TestOpenReport(test *testing.T) {
 			test.Parallel()
 			report := &openReport{Checked: testCase.checked}
 			for _, path := range testCase.paths {
-				report.add(path)
+				report.add(testInvocation.workingDirectory, path)
 			}
 			var output bytes.Buffer
 			var opened []string
