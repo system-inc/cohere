@@ -99,8 +99,11 @@ shardPins="${pinsHere# }"
 pinnedNames="${shardPins//+/ }"
 unlisted=""
 if [ -n "$listed" ]; then
+  # Matched in the shell, never piped to grep -q: under pipefail a grep that ends at its match fails the printf still
+  # writing the listing to it, a broken pipe's 141, so a listed pin read as unlisted on a loaded box (#7qf9r15). The
+  # pin is quoted, so it matches as itself, a whole line of the listing.
   for pin in $pinnedNames; do
-    printf '%s\n' "$listed" | grep -qxF -- "$pin" || unlisted="$unlisted $pin"
+    case $'\n'"$listed"$'\n' in *$'\n'"$pin"$'\n'*) ;; *) unlisted="$unlisted $pin" ;; esac
   done
 fi
 if [ -n "$unlisted" ]; then

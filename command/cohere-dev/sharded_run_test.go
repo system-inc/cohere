@@ -348,6 +348,42 @@ func TestTheGatesShardsDealEveryListedTestOnceAcrossTwoThreadProcesses(test *tes
 	}
 }
 
+// A pin is held to its package's listing however long the listing is (#7qf9r15). The block once piped the listing to
+// grep -q for each pin, and under the gate's pipefail a grep that ends at its match fails the printf still writing the
+// rest to it, `SIGPIPE`'s 141, so a listed pin was refused as unlisted: now and then for a short listing on a loaded
+// box, where the -race run's refusal read as a red run naming no test, and every time for a listing longer than a
+// pipe holds, which is what this one is, its listed pin first. Beside it is a pin no listing holds, so the block
+// refuses before it deals the listing, and the refusal names that pin alone.
+func TestAPinIsHeldToAListingLongerThanAPipeHolds(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate's script is a bash script")
+	stand := test.TempDir()
+	// The listing is the pin, then 600 tests of 200 bytes a line, about 120 KiB, past the 64 KiB a pipe holds.
+	goScript := `#!/bin/sh
+echo TestPinned
+index=0
+while [ "$index" -lt 600 ]; do printf 'TestFill%0192d\n' "$index"; index=$((index + 1)); done
+`
+	if writeError := executable_testing.WriteFile(filepath.Join(stand, "go"), []byte(goScript),
+		0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	bash := exec.Command("bash", "-s")
+	bash.Stdin = strings.NewReader("set -euo pipefail\nsharded=" + shardFixturePackage +
+		"\nshardsAsked=2\nshardPins='TestPinned TestGone'\ncountFlag=-count=1\ntestsFailed=0\n" + sharedBoxShards +
+		"echo \"testsFailed=$testsFailed\"\n")
+	// Only what the block reads: nothing of the machine's own Go settings reaches it.
+	bash.Env = []string{"PATH=" + stand + ":/usr/bin:/bin", "TMPDIR=" + test.TempDir()}
+	output, bashError := bash.CombinedOutput()
+	if bashError != nil {
+		test.Fatalf("the block failed (%v):\n%s", bashError, output)
+	}
+	if want := sharedBoxRefusedMarker + "the shard table pins TestGone to " + shardFixturePackage +
+		", whose listing holds no such test\ntestsFailed=1\n"; string(output) != want {
+		test.Errorf("the block said\n%s\nwant\n%s", output, want)
+	}
+}
+
 // shardTableRow is a row of boxShardTable as its grammar reads: its import path, the shards it asks for and its pins.
 type shardTableRow struct {
 	importPath string
