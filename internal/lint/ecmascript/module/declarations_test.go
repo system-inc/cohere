@@ -41,15 +41,15 @@ func TestEveryTypeDeclarationKindCounts(test *testing.T) {
 		"enum Thing { A }",
 	} {
 		withSourceFile(test, source, func(sourceFile *ast.SourceFile) {
-			if !module.DeclaresTypeNamed(sourceFile, "Thing") {
-				test.Errorf("%q: DeclaresTypeNamed said no", source)
+			if !module.AllDeclaredTypeNames(sourceFile)["Thing"] {
+				test.Errorf("%q: AllDeclaredTypeNames missed it", source)
 			}
 		})
 	}
 }
 
-// TestValueDeclarationsDoNotCount pins the other direction. Neither shadows a type in a type
-// position, so a file containing one is still linted.
+// TestValueDeclarationsDoNotCount pins the other direction. Neither declares a type, so neither takes
+// a type name.
 func TestValueDeclarationsDoNotCount(test *testing.T) {
 	test.Parallel()
 	for _, source := range []string{
@@ -58,18 +58,15 @@ func TestValueDeclarationsDoNotCount(test *testing.T) {
 		"let Thing: string;",
 	} {
 		withSourceFile(test, source, func(sourceFile *ast.SourceFile) {
-			if module.DeclaresTypeNamed(sourceFile, "Thing") {
+			if module.AllDeclaredTypeNames(sourceFile)["Thing"] {
 				test.Errorf("%q: a value declaration counted as a type declaration", source)
 			}
 		})
 	}
 }
 
-// TestNestedDeclarationsCount is the case a top-level scan gets wrong.
-//
-// oxc's own passing case for no-unsafe-function-type is a block-scoped type alias, and a scan of
-// top-level statements alone reports it as a violation. That shipped in this tree before the corpus
-// was read.
+// TestNestedDeclarationsCount pins the whole-file walk: a name declared in a block, a function or a
+// namespace is still a name the file has taken.
 func TestNestedDeclarationsCount(test *testing.T) {
 	test.Parallel()
 	for _, source := range []string{
@@ -79,7 +76,7 @@ func TestNestedDeclarationsCount(test *testing.T) {
 		"if (true) { class Thing {} }",
 	} {
 		withSourceFile(test, source, func(sourceFile *ast.SourceFile) {
-			if !module.DeclaresTypeNamed(sourceFile, "Thing") {
+			if !module.AllDeclaredTypeNames(sourceFile)["Thing"] {
 				test.Errorf("%q: a nested declaration was missed", source)
 			}
 		})
@@ -121,18 +118,10 @@ func TestAllDeclaredTypeNamesCollects(test *testing.T) {
 // TestNilSourceFile covers the guard a shared function needs and a rule-local one did not.
 func TestNilSourceFile(test *testing.T) {
 	test.Parallel()
-	if module.DeclaresTypeNamed(nil, "Thing") {
-		test.Error("DeclaresTypeNamed(nil) = true")
-	}
 	if len(module.DeclaredTypeNames(nil, map[string]bool{"Thing": true})) != 0 {
 		test.Error("DeclaredTypeNames(nil) returned entries")
 	}
 	if len(module.AllDeclaredTypeNames(nil)) != 0 {
 		test.Error("AllDeclaredTypeNames(nil) returned entries")
 	}
-	withSourceFile(test, "type Thing = string;", func(sourceFile *ast.SourceFile) {
-		if module.DeclaresTypeNamed(sourceFile, "") {
-			test.Error("DeclaresTypeNamed with an empty name = true")
-		}
-	})
 }

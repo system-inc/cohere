@@ -20,7 +20,6 @@ package typescript
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/lint/ecmascript/module"
 	"github.com/system-inc/cohere/internal/lint/rule"
 )
 
@@ -44,30 +43,29 @@ var messageBannedFunctionType = rule.Message{
 //
 // Ported from `@typescript-eslint/no-unsafe-function-type`.
 //
-// The original guards the identifier with `isReferenceToGlobalFunction`, so a locally declared
-// `Function` is not flagged. That guard needs symbol resolution, which our checker shim does not
-// expose yet (see the note at the reference below). Rather than silently drop it, the syntactic
-// approximation here is narrowed in the one direction that matters: a file that declares its own
-// `Function` type or interface is skipped entirely, so a local declaration cannot be flagged. The
-// remaining divergence from the original is an import of a non-global `Function`, which shadows the
-// global without declaring it locally. That is rare enough to be worth naming rather than worth
-// blocking the rule on, and the clean fixtures pin the behavior either way.
+// The original guards the identifier with `isReferenceToGlobalFunction`, so a `Function` this file
+// declares is not flagged, and globalTypeReferences answers it the same way, through the checker. A
+// file-wide walk for a declared `Function` stood in for it here, and skipped the whole file on one: it
+// reported a type parameter or an import named `Function`, and went silent on the global beside a
+// declaration in another scope (#14vdrdn).
 var NoUnsafeFunctionType = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-unsafe-function-type",
-	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if ruleContext.SourceFile == nil {
-			return nil
-		}
 
-		// One pass over the file's own statements, before any node is visited, to learn whether the
-		// name is shadowed here. Declining costs this scan; being wrong costs a false positive on a
-		// type the author defined themselves.
-		if module.DeclaresTypeNamed(ruleContext.SourceFile, "Function") {
+	// Whether a `Function` is the global or a declaration of this file's
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
+
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		// Unreachable through registration, which acquires the checker NeedsTypeChecker asks for; a
+		// Context built by hand without one declines rather than guess at shadows.
+		if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil {
 			return nil
 		}
+		globalTypes := newGlobalTypeReferences(ruleContext)
 
 		report := func(node *ast.Node) {
-			if node == nil || node.Kind != ast.KindIdentifier || node.Text() != "Function" {
+			if node == nil || node.Kind != ast.KindIdentifier || node.Text() != "Function" ||
+				!globalTypes.isGlobal(node) {
 				return
 			}
 			ruleContext.ReportNode(node, messageBannedFunctionType)
