@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
 // linkPackages are the packages whose functions make a link on the file system, and linkFunctions those functions.
@@ -80,6 +82,9 @@ func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 		if !reader.keyed {
 			continue
 		}
+		// The listing names every file the reader's test binary is built from, which the check below reads: recorded,
+		// so an edit to one reruns it.
+		build_inputs.Record(test, root, "-test", "./"+reader.directory)
 		listing := exec.Command("go", "list", "-deps", "-test", "-json=Dir,Standard,Module,GoFiles,TestGoFiles,"+
 			"XTestGoFiles", "./"+reader.directory)
 		listing.Dir = root
