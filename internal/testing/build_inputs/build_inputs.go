@@ -151,7 +151,7 @@ func record(directory string, arguments []string) (int, []string, error) {
 		}
 		if listed.Module != nil && listed.Module.GoMod != "" && !modules[listed.Module.GoMod] {
 			modules[listed.Module.GoMod] = true
-			paths = append(paths, listed.Module.GoMod, filepath.Join(filepath.Dir(listed.Module.GoMod), "go.sum"))
+			paths = append(paths, moduleFiles(listed.Module.GoMod)...)
 		}
 	}
 	workspace, workspaceError := goEnvironment(directory, "GOWORK")
@@ -244,6 +244,17 @@ func OutsideModule(test testing.TB, directory string) string {
 		)
 	}
 	return directory
+}
+
+// moduleFiles are the files a build resolves a module through, from its GoMod as go list names it: that file, and a
+// go.sum beside it when it is a module's own go.mod. A module from the module cache has its go.mod named by the cache's
+// `<version>.mod` in its download directory, which holds no go.sum, so naming one there would open a path no module
+// ever has; the go.sum of ours that pins it covers it.
+func moduleFiles(goMod string) []string {
+	if filepath.Base(goMod) != "go.mod" {
+		return []string{goMod}
+	}
+	return []string{goMod, filepath.Join(filepath.Dir(goMod), "go.sum")}
 }
 
 func isSumFile(path string) bool {
