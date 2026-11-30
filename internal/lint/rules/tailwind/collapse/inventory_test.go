@@ -149,7 +149,8 @@ var tablesExemptFromTheInventory = map[string]bool{
 //	                              among them. A signature answers unknown for them rather than a string
 //	                              that differs from upstream's. Measured: every other root's signature
 //	                              agreed with upstream's on all three themes the differential reads.
-//	CollapseFamilies         45   which pairs canonicalize into a third root. Upstream does ship
+//	CollapseFamilies        243   which pairs canonicalize into one root, a third or the survivor of
+//	                              an absorption, `px + pl => px`. Upstream does ship
 //	                              shorthand data, which this entry used to deny: two maps keyed on
 //	                              CSS property, `padding-inline: [padding-left, padding-right]` and
 //	                              its kin, covering inset, margin, padding, scroll-margin,
