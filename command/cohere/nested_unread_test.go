@@ -16,7 +16,6 @@ import (
 // refuses, and the root's file holds a debugger statement lint must still find.
 func TestANestedRepositoryThatCannotBeReadStopsNothing(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := newRepository(test, map[string]string{
 		"tsconfig.json":              `{"compilerOptions":{"strict":true,"noEmit":true},"include":["source"]}`,
 		"CohereSettings.json":        `{"rules":{"no-debugger":"error"}}`,
@@ -27,7 +26,7 @@ func TestANestedRepositoryThatCannotBeReadStopsNothing(test *testing.T) {
 		"vendor/lib/.prettierignore": "dist\n",
 	})
 
-	stdout, _, exitCode := runForJson(test, binary, root, "--no-fix")
+	stdout, _, exitCode := runForJson(test, inProcessRun{}, root, "--no-fix")
 	summary, found := summariesOf(test, stdout)[""]
 	if !found || exitCode == 0 {
 		test.Fatalf("want one failing summary, got exit %d:\n%s", exitCode, stdout)
@@ -43,7 +42,7 @@ func TestANestedRepositoryThatCannotBeReadStopsNothing(test *testing.T) {
 		test.Errorf("the run stopped on the nested repository: %s", summary.Error)
 	}
 
-	output, _ := runWithSwiftBinary(test, binary, "", root, "--no-fix")
+	output, _ := runInProcessWithSwiftBinary(test, inProcessRun{}, "", root, "--no-fix")
 	if !strings.Contains(output, "⚠ nested repositories not read: ") {
 		test.Errorf("the footer does not name the gap:\n%s", output)
 	}

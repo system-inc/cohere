@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -101,6 +101,21 @@ func runWithSwiftBinary(
 	return string(output), childExitCode(test, exited)
 }
 
+// runInProcessWithSwiftBinary is runWithSwiftBinary through the seam: cohere run in process as run names, from a
+// directory, under --verbose unless the test asked for a view, with the cohere-swift the override names, or none when
+// it is empty.
+func runInProcessWithSwiftBinary(
+	test *testing.T,
+	run inProcessRun,
+	swiftBinary string,
+	directory string,
+	arguments ...string,
+) (string, int) {
+	test.Helper()
+	return runInProcessAs(test, run, directory, []string{"COHERE_SWIFT_BINARY=" + swiftBinary},
+		verboseArguments(arguments)...)
+}
+
 // buildCohere returns this command's binary, built on the first call. A build failure is fatal rather
 // than a skip: a skipped binary test reads exactly like a passing one, which is the failure this suite
 // is about.
@@ -175,6 +190,24 @@ func runCohereInProcessWithEnvironment(
 ) (string, int) {
 	test.Helper()
 	return runInProcess(test, directory, environment, verboseArguments(arguments)...)
+}
+
+// runCohereInProcessAs is runCohereInProcess as run names, its build, its binary and its children.
+func runCohereInProcessAs(test *testing.T, run inProcessRun, directory string, arguments ...string) (string, int) {
+	test.Helper()
+	return runInProcessAs(test, run, directory, nil, verboseArguments(arguments)...)
+}
+
+// runCohereInProcessWithEnvironmentAs is runCohereInProcessWithEnvironment as run names.
+func runCohereInProcessWithEnvironmentAs(
+	test *testing.T,
+	run inProcessRun,
+	directory string,
+	environment []string,
+	arguments ...string,
+) (string, int) {
+	test.Helper()
+	return runInProcessAs(test, run, directory, environment, verboseArguments(arguments)...)
 }
 
 // runInProcess runs cohere in this process through runRequest, with arguments exactly as given, in directory, with
@@ -279,6 +312,20 @@ func inProcessHome(test *testing.T) string {
 	return home
 }
 
+// childRefusal is why a test's run in process starts no cohere child. The run reads its message only where it would
+// start one, since each caller of cohereExecutable wraps it with fmt.Errorf, which formats it at once. So a read is
+// the run reaching a child it was never handed, and runRequestForTest fails the test then: the refusal exits 1, and a
+// test that only wants a nonzero exit would otherwise pass on the seam's refusal instead of the path it tests.
+type childRefusal struct {
+	reached atomic.Bool
+}
+
+func (refusal *childRefusal) Error() string {
+	refusal.reached.Store(true)
+	return "a test's run in process starts no cohere child, and this run would: " +
+		"hand it a built cohere (inProcessRun.children)"
+}
+
 // runRequestForTest runs one request in this process as run names and closes the run's output and errors, which may
 // be one file, before returning its exit code. The request is the test's own: directory, a home of the test's own
 // (inProcessHome), and environment, where a later "NAME=value" wins over the process's, as it does in a child's.
@@ -306,6 +353,7 @@ func runRequestForTest(
 	}
 	// Ignored: read from, never written, and the run is over by the close.
 	defer input.Close()
+	refusal := &childRefusal{}
 	request := cohereRequest{
 		arguments: append([]string{"cohere"}, arguments...),
 		environment: append(
@@ -314,19 +362,22 @@ func runRequestForTest(
 		),
 		workingDirectory: directory,
 		// Keyed on the test binary it runs in unless run names another, and never started as a child.
-		executable: cmp.Or(run.executable, testInvocation.executable),
-		executableError: errors.New("a test's run in process starts no cohere child, and this run would: " +
-			"hand it a built cohere (inProcessRun.children)"),
-		input:      input,
-		output:     output,
-		errors:     errorsFile,
-		started:    time.Now(),
-		provenance: run.provenance,
+		executable:      cmp.Or(run.executable, testInvocation.executable),
+		executableError: refusal,
+		input:           input,
+		output:          output,
+		errors:          errorsFile,
+		started:         time.Now(),
+		provenance:      run.provenance,
 	}
 	if run.children != "" {
 		request.executable, request.executableError = run.children, nil
 	}
 	exitCode := runRequest(request)
+	if refusal.reached.Load() {
+		test.Errorf("the run in %s reached a cohere child it was never handed, so its exit %d is the seam's refusal, "+
+			"not the path the test holds: hand it a built cohere (inProcessRun.children)", directory, exitCode)
+	}
 	files := []*os.File{output}
 	if errorsFile != output {
 		files = append(files, errorsFile)
@@ -342,12 +393,13 @@ func runRequestForTest(
 // TestCohereRunsFromAnywhere holds the behaviors of the command a caller sees from a shell:
 // where it finds the project and whether `--no-fix` writes.
 //
-// One binary for all of them, because each subtest asserts a property of the live command rather than
-// of a helper. The helpers have their own fixtures; these are the composition, which is where the
-// lint config's path, the type phase's write, and the empty change set each went wrong before.
+// Each subtest runs the whole command, in process, standing where a shell would have started it (the request's
+// working directory), because each asserts a property of the live command rather than of a helper. The helpers
+// have their own fixtures; these are the composition, which is where the lint config's path, the type phase's
+// write, and the empty change set each went wrong before. That the binary's main hands the run the process's
+// directory is a process claim of its own, and these need none of it.
 func TestCohereRunsFromAnywhere(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 
 	// From two directories down, with a path typed relative to there. Before discovery this failed
 	// with "no tsconfig at .../sub/deeper/tsconfig.json".
@@ -356,7 +408,7 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 		root := fixtureProject(test)
 		deeper := filepath.Join(root, "sub", "deeper")
 
-		output, code := runCohere(test, binary, deeper, "--no-fix", "--lint", "Thing.ts")
+		output, code := runCohereInProcess(test, deeper, "--no-fix", "--lint", "Thing.ts")
 		if code != 0 {
 			test.Fatalf("exit %d from a subdirectory of a clean project:\n%s", code, output)
 		}
@@ -372,7 +424,7 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 	test.Run("from the root, no root note", func(test *testing.T) {
 		test.Parallel()
 		root := fixtureProject(test)
-		output, code := runCohere(test, binary, root, "--no-fix", "--lint")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--lint")
 		if code != 0 {
 			test.Fatalf("exit %d at the root of a clean project:\n%s", code, output)
 		}
@@ -384,7 +436,7 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 	test.Run("outside any project, a loud failure", func(test *testing.T) {
 		test.Parallel()
 		outside := test.TempDir()
-		output, code := runCohere(test, binary, outside, "--no-fix", "--lint")
+		output, code := runCohereInProcess(test, outside, "--no-fix", "--lint")
 		if code == 0 {
 			test.Fatalf("a run with no tsconfig anywhere above exited 0:\n%s", output)
 		}
@@ -402,7 +454,7 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 		root := fixtureProject(test)
 		buildInfo := filepath.Join(root, "tsconfig.tsbuildinfo")
 
-		if output, code := runCohere(test, binary, root, "--no-fix", "--types"); code != 0 {
+		if output, code := runCohereInProcess(test, root, "--no-fix", "--types"); code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
 		if _, statError := os.Stat(buildInfo); !os.IsNotExist(statError) {
@@ -413,7 +465,7 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 		// recorded the types section, which this one would replay without opening the build info at all, so
 		// the table goes first.
 		removeCacheTable(test, root)
-		if output, code := runCohere(test, binary, root, "--types"); code != 0 {
+		if output, code := runCohereInProcess(test, root, "--types"); code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
 		before, readError := os.ReadFile(buildInfo)
@@ -434,7 +486,7 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 		// Past the filesystem's timestamp resolution, so a write would move the mtime visibly.
 		time.Sleep(20 * time.Millisecond)
 
-		if output, code := runCohere(test, binary, root, "--no-fix", "--types"); code != 0 {
+		if output, code := runCohereInProcess(test, root, "--no-fix", "--types"); code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
 		after, readError := os.ReadFile(buildInfo)
@@ -464,7 +516,6 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 // unrelated ones must not appear in either phase's count.
 func TestAScopedRunKeepsItsScopeAfterAFixRewritesAFile(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration,
@@ -474,7 +525,7 @@ func TestAScopedRunKeepsItsScopeAfterAFixRewritesAFile(test *testing.T) {
 		"Another.ts":          "export const another: number = 3;\n",
 	})
 
-	output, code := runCohere(test, binary, root, "Scoped.ts")
+	output, code := runCohereInProcess(test, root, "Scoped.ts")
 	if code != 0 {
 		test.Fatalf("exit %d:\n%s", code, output)
 	}
@@ -498,7 +549,7 @@ func TestAScopedRunKeepsItsScopeAfterAFixRewritesAFile(test *testing.T) {
 }
 
 // TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo holds collectTypeDiagnostics' own half of the
-// `--no-fix` promise, below the flag wiring the binary test covers.
+// `--no-fix` promise, below the flag wiring the whole-command test covers.
 //
 // Both halves are asserted. Not writing is the fix; still reading is what keeps a `--no-fix` run warm,
 // and a version that skipped the session entirely would satisfy the first half while making every

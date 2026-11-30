@@ -372,7 +372,6 @@ func TestTheNestedLineSaysWhatItRead(test *testing.T) {
 // project's check is then clean of it.
 func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
@@ -402,7 +401,7 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 	// nothing anywhere. The library's fixable finding is lint's to report, at its position, and the run
 	// says its fix was not applied.
 	before := treeSnapshot(test, root)
-	output, code := runCohere(test, binary, root, "--no-fix", "--format")
+	output, code := runCohereInProcess(test, root, "--no-fix", "--format")
 	if code == 0 || !strings.Contains(
 		output,
 		"nested repositories: 1 read, 2 files: 2 checked by the formatter, 1 would change under their own run",
@@ -416,7 +415,7 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 
 	// A run started inside the library walks the library and writes only there.
 	projectBefore := project()
-	output, code = runCohere(test, binary, library, "--fix", "--format")
+	output, code = runCohereInProcess(test, library, "--fix", "--format")
 	if code != 0 {
 		test.Fatalf("the library's run exited %d:\n%s", code, output)
 	}
@@ -444,7 +443,7 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 	// The project's check now reads the library clean, and its own files are still its own to fix.
 	// The library's run left its record in the library, and the project's check reads it, so nothing in
 	// the library is formatted again.
-	output, _ = runCohere(test, binary, root, "--no-fix", "--format")
+	output, _ = runCohereInProcess(test, root, "--no-fix", "--format")
 	if !strings.Contains(
 		output,
 		"nested repositories: 1 read, 2 files: none checked by the formatter, all 2 taken on their record's word as formatted at their current bytes",
@@ -453,7 +452,7 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 	}
 
 	// `--format-all` reads every nested file whatever the record says.
-	output, _ = runCohere(test, binary, root, "--no-fix", "--format-all")
+	output, _ = runCohereInProcess(test, root, "--no-fix", "--format-all")
 	if !strings.Contains(
 		output,
 		"nested repositories: 1 read, 2 files: 2 checked by the formatter, 0 would change under their own run\n",
@@ -470,7 +469,7 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 	// .cache, whose writes made every run's inputs change (#fe4vr5s).
 	writeTree(test, root, map[string]string{"library/Inner.ts": "export const inner   =   1;\n"})
 	for _, label := range []string{"the check after the plant", "the check after that"} {
-		output, code = runCohere(test, binary, root, "--no-fix", "--format")
+		output, code = runCohereInProcess(test, root, "--no-fix", "--format")
 		if code == 0 || !strings.Contains(
 			output,
 			": 1 read, 2 files: 1 checked by the formatter, 1 would change under their own run; 1 taken on their record's word as formatted at their current bytes",
@@ -584,7 +583,6 @@ func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 // the submodule at all, and leaves it as it was.
 func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"files\": [\"Root.ts\"] }\n",
@@ -605,7 +603,7 @@ func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
 	unprintable := filepath.Join(root, "library", "Unprintable.ts")
 	drifted := filepath.Join(root, "library", "Drifted.ts")
 
-	output, _ := runCohere(test, binary, root, "--no-fix", "--format-only")
+	output, _ := runCohereInProcess(test, root, "--no-fix", "--format-only")
 	if !strings.Contains(output, drifted) {
 		test.Fatalf("the nested repository's drift was not reported, so the check proves nothing:\n%s", output)
 	}
@@ -616,7 +614,7 @@ func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
 
 	for _, arguments := range [][]string{{"--no-fix", "--format-only"}, {"--no-fix", "--format-only", "--format-all"},
 		{"--no-fix"}} {
-		output, code := runCohere(test, binary, root, arguments...)
+		output, code := runCohereInProcess(test, root, arguments...)
 		if code != 0 {
 			test.Errorf("%v: exit %d, want 0, the nested file a gap and not the verdict:\n%s", arguments, code, output)
 		}
@@ -634,7 +632,7 @@ func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
 	// A run that writes never reads the submodule, which a run inside it formats: it passes, and the submodule's
 	// files are as they were.
 	before := treeSnapshot(test, filepath.Join(root, "library"))
-	if output, code := runCohere(test, binary, root); code != 0 {
+	if output, code := runCohereInProcess(test, root); code != 0 {
 		test.Errorf("the writing run exited %d:\n%s", code, output)
 	}
 	assertTreeUnchanged(test, filepath.Join(root, "library"), before, "the writing run")
@@ -646,7 +644,6 @@ func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
 // so the footer sets the nested drift against the nested files read rather than the program's files.
 func TestWouldChangeCountsEveryFindingLineAndSaysEachScope(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":      fixScopeTsconfig,
@@ -660,7 +657,7 @@ func TestWouldChangeCountsEveryFindingLineAndSaysEachScope(test *testing.T) {
 		"library/Fourth.ts":  "export const fourth = 1;\n",
 	})
 
-	output, code := runCohere(test, binary, root, "--no-fix", "--format", "--no-cache", "--json")
+	output, code := runCohereInProcess(test, root, "--no-fix", "--format", "--no-cache", "--json")
 	if code == 0 {
 		test.Fatalf("a check with drift here and in the library exited 0:\n%s", output)
 	}
@@ -712,7 +709,7 @@ func TestWouldChangeCountsEveryFindingLineAndSaysEachScope(test *testing.T) {
 
 	// The footer says each part against its own scope, and the program's count stays in the parentheses. Both runs are
 	// uncached, so neither format scope is narrowed by the other's record and the two runs consider the same files.
-	output, _ = runCohere(test, binary, root, "--no-fix", "--format", "--no-cache")
+	output, _ = runCohereInProcess(test, root, "--no-fix", "--format", "--no-cache")
 	want := fmt.Sprintf("%s of %s would change, 2 of 4 more in nested repositories",
 		grouped(own), counted(summary.WouldChangeConsidered, "file", "files"))
 	if !strings.Contains(output, want) {
