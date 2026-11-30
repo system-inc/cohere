@@ -28,7 +28,7 @@ import (
 //	P=internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css
 //	D=internal/lint/rules/tailwind/collapse/testdata
 //	T=internal/lint/rules/tailwind/tools
-//	for w in wave2b wave2c wave3 wave4 wave5; do
+//	for w in wave2c wave3 wave4 wave5; do
 //	    node $T/generate_functional/$w.mjs $P --resolve-root $R | go run ./$T/fixture_parts $D/${w}_fixtures_public
 //	done
 //	node $T/generate_descriptor_table/fixtures.mjs $P --resolve-root $R \
