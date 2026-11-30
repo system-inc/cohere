@@ -45,6 +45,10 @@
 // than derived live like the namespace half of the descriptor table.
 package tailwind
 
+// radiusLiteralValues are the radius roots' `staticValues`, upstream's `none` and `full` written into
+// each corner the root sets.
+var radiusLiteralValues = map[string]string{"full": "calc(infinity * 1px)", "none": "0"}
+
 // FrameworkMultiDeclarationUtilities is the table.
 var FrameworkMultiDeclarationUtilities = map[string]FrameworkMultiDeclarationUtility{
 	"accent": {
@@ -698,120 +702,135 @@ var FrameworkMultiDeclarationUtilities = map[string]FrameworkMultiDeclarationUti
 		RefusesEmptyValue: true,
 	},
 	"rounded": {
-		Reading:   Reading{Order: []int{150}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{150}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{150}, Count: 1},
 			"none": Reading{Order: []int{150}, Count: 1},
 		},
 	},
 	"rounded-b": {
-		Reading:   Reading{Order: []int{163, 164}, Count: 2},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{163, 164}, Count: 2},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{163, 164}, Count: 2},
 			"none": Reading{Order: []int{163, 164}, Count: 2},
 		},
 	},
 	"rounded-bl": {
-		Reading:   Reading{Order: []int{164}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{164}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{164}, Count: 1},
 			"none": Reading{Order: []int{164}, Count: 1},
 		},
 	},
 	"rounded-br": {
-		Reading:   Reading{Order: []int{163}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{163}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{163}, Count: 1},
 			"none": Reading{Order: []int{163}, Count: 1},
 		},
 	},
 	"rounded-e": {
-		Reading:   Reading{Order: []int{158, 159}, Count: 2},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{158, 159}, Count: 2},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{158, 159}, Count: 2},
 			"none": Reading{Order: []int{158, 159}, Count: 2},
 		},
 	},
 	"rounded-ee": {
-		Reading:   Reading{Order: []int{159}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{159}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{159}, Count: 1},
 			"none": Reading{Order: []int{159}, Count: 1},
 		},
 	},
 	"rounded-es": {
-		Reading:   Reading{Order: []int{160}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{160}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{160}, Count: 1},
 			"none": Reading{Order: []int{160}, Count: 1},
 		},
 	},
 	"rounded-l": {
-		Reading:   Reading{Order: []int{161, 164}, Count: 2},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{161, 164}, Count: 2},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{161, 164}, Count: 2},
 			"none": Reading{Order: []int{161, 164}, Count: 2},
 		},
 	},
 	"rounded-r": {
-		Reading:   Reading{Order: []int{162, 163}, Count: 2},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{162, 163}, Count: 2},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{162, 163}, Count: 2},
 			"none": Reading{Order: []int{162, 163}, Count: 2},
 		},
 	},
 	"rounded-s": {
-		Reading:   Reading{Order: []int{157, 160}, Count: 2},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{157, 160}, Count: 2},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{157, 160}, Count: 2},
 			"none": Reading{Order: []int{157, 160}, Count: 2},
 		},
 	},
 	"rounded-se": {
-		Reading:   Reading{Order: []int{158}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{158}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{158}, Count: 1},
 			"none": Reading{Order: []int{158}, Count: 1},
 		},
 	},
 	"rounded-ss": {
-		Reading:   Reading{Order: []int{157}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{157}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{157}, Count: 1},
 			"none": Reading{Order: []int{157}, Count: 1},
 		},
 	},
 	"rounded-t": {
-		Reading:   Reading{Order: []int{161, 162}, Count: 2},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{161, 162}, Count: 2},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{161, 162}, Count: 2},
 			"none": Reading{Order: []int{161, 162}, Count: 2},
 		},
 	},
 	"rounded-tl": {
-		Reading:   Reading{Order: []int{161}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{161}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{161}, Count: 1},
 			"none": Reading{Order: []int{161}, Count: 1},
 		},
 	},
 	"rounded-tr": {
-		Reading:   Reading{Order: []int{162}, Count: 1},
-		ThemeKeys: []string{"--radius"},
+		Reading:       Reading{Order: []int{162}, Count: 1},
+		ThemeKeys:     []string{"--radius"},
+		LiteralValues: radiusLiteralValues,
 		LiteralReadings: map[string]Reading{
 			"full": Reading{Order: []int{162}, Count: 1},
 			"none": Reading{Order: []int{162}, Count: 1},
@@ -1107,6 +1126,7 @@ var FrameworkMultiDeclarationUtilities = map[string]FrameworkMultiDeclarationUti
 		SupportsFractions: true,
 		BareValue:         BareValueSpacingMultiplier,
 		LiteralReadings:   map[string]Reading{"none": Reading{Order: []int{57}, Count: 1}},
+		LiteralValues:     map[string]string{"none": "none"},
 		RefusesEmptyValue: true,
 	},
 	"translate-x": {
