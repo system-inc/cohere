@@ -13,8 +13,11 @@ import (
 // /usr/bin's stand-in, and the script runs it with `DEVELOPER_DIR` and `SDKROOT` held at what the key names, so the
 // SDK cc compiles against is the one keyed, whatever its default would have been. Off darwin the key holds the
 // driver alone, its path and its bytes, and none of what it reads beside them: libc's headers, cc1 and binutils, so a
-// headers package updated under an unchanged driver moves nothing. That stands while the integrate job runs only on
-// darwin (macBoxScript); a job elsewhere needs an identity for those headers before it keys a reader that runs cc.
+// headers package updated under an unchanged driver moves nothing. And gcc runs `as` and `ld` from `PATH`, so a
+// directory holding cc alone leaves it unable to assemble (`cannot execute 'as'`, J-evmsthc on Linux), where clang
+// assembles in-process and finds ld through the developer directory. So the cc road is darwin's: it stands while the
+// integrate job runs only on darwin (macBoxScript), and a job elsewhere needs an identity for those headers, and a
+// `PATH` for the tools gcc runs, before it keys a reader that runs cc.
 
 // boxWholeTreeCcMarker opens each line a build of the whole tree readers says of the cc its go runs: `name` followed
 // by what `go env CC` answers, `path` by where `command -v` finds that name, or on darwin `xcrun --find`, `system` by

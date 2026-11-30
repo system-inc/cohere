@@ -41,6 +41,10 @@ import (
 //     settings are the go part's, with `GOGCCFLAGS` taken out there (poolMovedVariables), since go reports a build
 //     directory of its own in it each run, and its rest follows `CC` and `GOARCH`, which this part and the settings
 //     hold.
+//   - repository: for a reader that reads the repository, the object format its config names, the one value
+//     gitignore reads there (gitignore.ObjectFormat), and the sha256 of its info/exclude, which gitignore reads by
+//     content (wholeTreeRepository), from repository. The index it reads the names part keys under the `HEAD`-match
+//     a skip is decided under.
 //
 // A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
 // reader that judges nothing there either reads what its key can't see or names what it no longer reads, and so is an
@@ -54,6 +58,7 @@ func wholeTreeKey(
 	child *wholeTreeGo,
 	git *wholeTreeGit,
 	cc *wholeTreeCc,
+	repository *wholeTreeRepository,
 	childReads func(entryPath string) bool,
 ) (string, []string, error) {
 	// A key with no binary vouches for no build, whatever its caller knows of why it has none.
@@ -133,6 +138,17 @@ func wholeTreeKey(
 			textDigest(cc.script), "cc developer "+cc.developer, "cc sdk path "+cc.sdkPath, "cc sdk version "+
 			cc.sdkVersion)
 	}
+	if reader.readsRepository != "" {
+		// A reader that reads the repository with none read would key a config and an exclude nothing names.
+		if repository == nil {
+			return "", nil, errors.New("it reads the repository, and the laid tree's repository couldn't be read")
+		}
+		inputs = append(
+			inputs,
+			"repository object format "+repository.objectFormat,
+			"repository exclude "+repository.exclude,
+		)
+	}
 	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
 	return hex.EncodeToString(hash[:]), inputs, nil
 }
@@ -178,6 +194,8 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //   - the getenv of a variable reader declares;
 //   - the open or stat of a directory of the tree, the root's included, whose listing the names part keys;
 //   - of a path the tree doesn't hold and the disk doesn't either, an absence the names part keys;
+//   - of a path below a file the tree holds, regular or executable, which can't exist while the tree holds the file,
+//     an absence the names part keys too;
 //   - of a path reader judges by content, or a stat of one it states by name (statedByName);
 //   - inside a submodule whose gitlink reader judges, whose commit the contents part keys.
 //
@@ -239,6 +257,11 @@ func treeReadUnvouched(
 	absolute string,
 	stat bool,
 ) string {
+	// The repository's own files, inside the tree's root or a worktree's git directory outside it, are vouched or
+	// refused as gitignore reads them, before any other allowance could excuse one.
+	if why, isRepository := outside.repository.read(absolute, stat); isRepository {
+		return why
+	}
 	relative, relativeError := filepath.Rel(root, absolute)
 	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		return outside.vouched(absolute, stat)
@@ -248,15 +271,21 @@ func treeReadUnvouched(
 		return ""
 	}
 	for parent := path.Dir(entryPath); parent != "."; parent = path.Dir(parent) {
-		if listing.modes[parent] != git_tree.ModeGitlink {
-			continue
-		}
-		// A judged gitlink's commit is in the key, and the job keys only a laid tree git calls clean, which a
-		// submodule off its pin or edited is not.
-		if _, isJudged := reader.judgedBy(parent); isJudged {
+		switch listing.modes[parent] {
+		case git_tree.ModeGitlink:
+			// A judged gitlink's commit is in the key, and the job keys only a laid tree git calls clean, which a
+			// submodule off its pin or edited is not.
+			if _, isJudged := reader.judgedBy(parent); isJudged {
+				return ""
+			}
+			return "inside a submodule it doesn't judge, which its gitlink alone keys"
+		case git_tree.ModeRegular, git_tree.ModeExecutable:
+			// No path lies below a file, so while the tree holds the file this is an absence its names part keys
+			// (#tbhxvrw: go's module probe stats `<embedded file>/go.mod`). It is decided from the listing, never from
+			// the read's error, which an absence below a file gives as `ENOTDIR` and no excuse could trust. A symbolic
+			// link is not one: a path below a link to a directory exists.
 			return ""
 		}
-		return "inside a submodule it doesn't judge, which its gitlink alone keys"
 	}
 	if listing.objects[entryPath] == "" {
 		if _, statError := os.Lstat(absolute); errors.Is(statError, fs.ErrNotExist) {
