@@ -189,7 +189,7 @@ func countScssFeatures(value json_value.Value, features map[string]int) {
 			}
 		}
 		countScssFeatures(typed["nodes"], features)
-	default:
+	case json_value.Boolean, json_value.Null, json_value.Number, json_value.String:
 		// Only an object or an array holds a node or raws, so a JSON scalar has no feature to count.
 	}
 }

@@ -297,10 +297,21 @@ func TestAFactReadHoldsOnlyWhenTheBuildReadsTheSameFact(test *testing.T) {
 	}
 }
 
+// declares is a Variants lookup's question that answers whether the package it is handed declares name, a stand-in
+// for a rule's own, which the verdict asks without reading.
+func declares(name string) func(declaring *types.Package) string {
+	return func(declaring *types.Package) string {
+		if declaring.Scope().Lookup(name) == nil {
+			return "lacks " + name
+		}
+		return "declares " + name
+	}
+}
+
 // Each kind of lookup a rule records is asked again of the build: a scope lookup by path and name, the closure's
 // interface, a package name, an Interface or Method question by its answer, or by a candidate of the subject's shape
-// the build gains (methodLookupHolds), and a deprecation by the build's deprecated fact. Each holds when the build
-// answers alike and fails naming itself when it does not.
+// the build gains (methodLookupHolds), a deprecation by the build's deprecated fact, and a variants question by the
+// asking rule's own question. Each holds when the build answers alike and fails naming itself when it does not.
 func TestEachLookupKindIsAskedAgainOfTheBuild(test *testing.T) {
 	test.Parallel()
 
@@ -383,6 +394,22 @@ func TestEachLookupKindIsAskedAgainOfTheBuild(test *testing.T) {
 			},
 			want: "L lookup Method Flush: " + verdictPlatform + ".Flusher.Flush is new in the build, of the " +
 				"subject's shape",
+		},
+		{
+			name: "a variants question the build answers alike",
+			lookup: func(*testing.T, verdictWorld) build_reads.Lookup {
+				return build_reads.Lookup{Query: build_reads.QueryVariants, Path: verdictPlatform, Name: "Stable",
+					Found: true, Text: "declares Stable", Reask: declares("Stable")}
+			},
+		},
+		{
+			// OnlyDarwin is the host's alone, so the question asked again of linux's platform answers otherwise.
+			name: "a variants question the build answers otherwise",
+			lookup: func(*testing.T, verdictWorld) build_reads.Lookup {
+				return build_reads.Lookup{Query: build_reads.QueryVariants, Path: verdictPlatform, Name: "Node",
+					Found: true, Text: "declares OnlyDarwin", Reask: declares("OnlyDarwin")}
+			},
+			want: "L lookup Variants " + verdictPlatform + ".Node: its variants differ in the build",
 		},
 		{
 			name: "a deprecation with the same message",

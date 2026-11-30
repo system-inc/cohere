@@ -206,6 +206,11 @@ const (
 	// QueryDeprecated asks whether Subject, an object of the package at Path, or that package itself when Subject is
 	// nil, is deprecated: Text is the deprecation's message.
 	QueryDeprecated = "Deprecated"
+
+	// QueryVariants asks the package at Path for the types it declares that implement Name, an interface it seals:
+	// Text is the asking rule's answer, written by Reask, which the verdict hands the build's package at Path to ask
+	// again, so another build that declares another variant, in a file only it compiles, judges the package anew.
+	QueryVariants = "Variants"
 )
 
 // Lookup is one question a rule asked of other packages past its package's syntax, and its answer. A miss is a read
@@ -213,6 +218,10 @@ const (
 // QueryScope and the rest), Path the package asked of, by path, Name the name asked for, and Subject the object asked
 // about, each empty where the question has none. Found says whether there was an answer: Answer is the object found,
 // nil on a miss or when the answer is text, which Text holds.
+//
+// Reask is a Variants lookup's own question, which writes the answer of the package it is handed as Text does the
+// host's, nil for every other kind: what makes a type a variant is the asking rule's judgment, so the rule hands it
+// over rather than the verdict judging it again its own way.
 //
 // Rule is the name the asking rule was registered under, which a Method or Interface lookup names, since each rule
 // answers those by its own measure, so two rules asking about one subject can answer differently and each answer is
@@ -229,6 +238,7 @@ type Lookup struct {
 	Text         string
 	Rule         string
 	Instantiates bool
+	Reask        func(declaring *types.Package) string
 }
 
 // lookupKey is what makes two lookups the same question: one rule's, since a Method or Interface lookup is answered
