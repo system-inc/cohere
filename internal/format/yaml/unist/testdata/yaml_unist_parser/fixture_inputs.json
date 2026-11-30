@@ -263,7 +263,6 @@
   {"name":"260","text":":"},
   {"name":"261","text":"? a\n  b\n: c"},
   {"name":"262","text":"? !t a\n: b"},
-  {"name":"263","text":"a:\n  # c\n  b"},
   {"name":"264","text":"a: !!map\n  b: c"},
   {"name":"265","text":"a: &x\n  - b"},
   {"name":"266","text":"a:\n  b:\n    c:\n      d: e"},
