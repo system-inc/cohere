@@ -56,7 +56,7 @@ func writeFrozenModule(test *testing.T) string {
 // run with nothing buffered ahead of it, and so tests neither flush.
 func TestTheFrozenAnnouncementArrivesWholeBeforeCohereSpeaks(test *testing.T) {
 	test.Parallel()
-	dispatcher := buildBinary(test, "cohere-dispatch", ".")
+	dispatcher := buildBinary(test, ".")
 	expected := regexp.MustCompile(
 		`^cohere: --frozen, so the rules on disk were never checked against this binary\.\n` +
 			`  running: ` + regexp.QuoteMeta(stagedBinaryName) + `\n` +

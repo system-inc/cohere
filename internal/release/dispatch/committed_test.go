@@ -1,9 +1,13 @@
 package dispatch
 
 import (
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,9 +16,32 @@ import (
 )
 
 // The defect these tests exist for: the global cohere was built from the shared working tree, so a
-// rule one member had not committed was live in every project's gate. Each test builds a miniature of
-// the real layout (a superproject pinning a compiler submodule and holding a rule) and asserts
-// something about which tree the binary came from, measured by running it.
+// rule one member had not committed was live in every project's gate. Each test lays out a miniature of
+// the real layout (a superproject pinning a compiler submodule and holding a rule), with git's answers
+// about it replayed, and asserts something about which tree the binary came from, measured by running it.
+
+// The committed fixture's commits, as git named them. Recorded on 2026-11-25 with git 2.54.0 (Apple Git-157) on this
+// Mac, isolated from any configuration and with fixed author and committer dates, by making the fixture once with git
+// as newCommittedFixture once did: a compiler repository committing tsc/ as "pinned compiler", and a superproject
+// cloning it to TypeScript, pinning it there with a gitlink (`update-index --cacheinfo 160000,<pin>,TypeScript`) and
+// committing the rest as "first". Each later commit was made from "first" with the one change its name says, and
+// `git ls-tree`, `git archive` and `git status --porcelain=v1` were read at each, which is the shape the recorded git
+// answers in (recorded_git_test.go); the archives are built again at run time from the same files.
+const (
+	committedFixturePin   = "a369fa98bf2190724e27af1122896849158bfff6"
+	committedFixtureFirst = "0440a34ba13dd99fb9a7b93c26ed7ef97163b37d"
+	// committedFixtureRulesTwo is "first" with rules/rules.go saying "two".
+	committedFixtureRulesTwo = "a6a46bf1734f1c0ab6236ba2a32efcca1d2df71a"
+	// committedFixtureReadme is "first" with a README.md holding "a commit outside the Go sources".
+	committedFixtureReadme = "dd66441d2008e468f7db06f21df300af4ebf6614"
+	// committedFixtureCompilerMoved is the compiler committed on from the pin, its checker saying "uncommitted".
+	committedFixtureCompilerMoved = "87c2a257835e77b151ff456dc3b531397de3e7c1"
+)
+
+// statusArguments are what workingTreeModified asks git with no pathspec.
+var statusArguments = []string{
+	"--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=all",
+}
 
 func TestAnUncommittedEditDoesNotReachTheBuiltBinaryAndCommittingItDoes(test *testing.T) {
 	test.Parallel()
@@ -71,7 +98,7 @@ func TestAnUncommittedEditDoesNotReachTheBuiltBinaryAndCommittingItDoes(test *te
 		filepath.Join(fixture.superproject, "rules", "rules.go"),
 		"package rules\n\nconst Value = \"two\"\n",
 	)
-	fixture.commit(test, "rules/rules.go")
+	fixture.commit(test, committedFixtureRulesTwo, "rules/rules.go")
 	writeFile(
 		test,
 		filepath.Join(fixture.superproject, "rules", "rules.go"),
@@ -180,39 +207,35 @@ func TestFrozenRunsOnlyCohereBinaries(test *testing.T) {
 type committedFixture struct {
 	superproject string
 	paths        Paths
+	// replay is git's recorded answers about the superproject and its compiler, which paths runs as its git.
+	replay *gitReplay
 }
 
-// newCommittedFixture builds the superproject and its compiler and commits both.
+// newCommittedFixture lays out the superproject and its compiler as git left them, the working trees and the `.git`
+// files readHead reads, with a replay of what git printed about each (recorded_git_test.go) as the git its paths run,
+// and the compiler commit git recorded as the pin its paths read. A test that resolves through it starts no git.
 //
-// It needs git and a Go toolchain, and it compiles a real binary, so it is skipped under -short.
+// It compiles a real binary in most of its tests, so it is skipped under -short.
 func newCommittedFixture(test *testing.T) committedFixture {
 	test.Helper()
 	if testing.Short() {
-		test.Skip("builds a binary from a git snapshot")
+		test.Skip("builds a binary from a committed snapshot")
 	}
 
-	root := test.TempDir()
-	compilerSource := filepath.Join(root, "compiler")
-	superproject := filepath.Join(root, "cohere")
-
-	writeFile(test, filepath.Join(compilerSource, "tsc", "go.mod"), "module example.com/tsc\n\ngo 1.27\n")
-	writeFile(
-		test,
-		filepath.Join(compilerSource, "tsc", "checker", "checker.go"),
-		"package checker\n\nfunc Value() string { return \"pinned\" }\n",
-	)
-	gitCommand(test, compilerSource, "init", "-q")
-	gitCommand(test, compilerSource, "add", "tsc")
-	gitCommand(test, compilerSource, "commit", "-q", "-m", "pinned compiler")
-
-	writeFile(test, filepath.Join(superproject, "go.mod"), "module github.com/system-inc/cohere\n\ngo 1.27\n")
-	writeFile(test, filepath.Join(superproject, "go.work"), "go 1.27\n\nuse (\n\t.\n\t./TypeScript/tsc\n)\n")
-	writeFile(test, filepath.Join(superproject, "rules", "rules.go"), "package rules\n\nconst Value = \"one\"\n")
-	writeFile(test, filepath.Join(superproject, "internal", "release", "packaging", "stamp.go"),
-		"package packaging\n\nvar (\n\tselfCommit         string\n\tcompilerCommit     string\n"+
-			"\tsourceTreeModified string\n)\n\n"+
-			"func SelfCommit() string { return selfCommit }\n\nfunc SourceTreeModified() bool { return sourceTreeModified == \"true\" }\n")
-	writeFile(test, filepath.Join(superproject, "command", "cohere", "main.go"), `package main
+	superproject := filepath.Join(test.TempDir(), "cohere")
+	compilerFiles := map[string]string{
+		"tsc/go.mod":             "module example.com/tsc\n\ngo 1.27\n",
+		"tsc/checker/checker.go": "package checker\n\nfunc Value() string { return \"pinned\" }\n",
+	}
+	superprojectFiles := map[string]string{
+		"go.mod":         "module github.com/system-inc/cohere\n\ngo 1.27\n",
+		"go.work":        "go 1.27\n\nuse (\n\t.\n\t./TypeScript/tsc\n)\n",
+		"rules/rules.go": "package rules\n\nconst Value = \"one\"\n",
+		"internal/release/packaging/stamp.go": "package packaging\n\n" +
+			"var (\n\tselfCommit         string\n\tcompilerCommit     string\n\tsourceTreeModified string\n)\n\n" +
+			"func SelfCommit() string { return selfCommit }\n\n" +
+			"func SourceTreeModified() bool { return sourceTreeModified == \"true\" }\n",
+		"command/cohere/main.go": `package main
 
 import (
 	"fmt"
@@ -236,37 +259,95 @@ func main() {
 	}
 	fmt.Printf("rule=%s compiler=%s\n", rules.Value, checker.Value())
 }
-`)
+`,
+	}
+	for path, contents := range superprojectFiles {
+		writeFile(test, filepath.Join(superproject, filepath.FromSlash(path)), contents)
+	}
+	for path, contents := range compilerFiles {
+		writeFile(test, filepath.Join(superproject, "TypeScript", filepath.FromSlash(path)), contents)
+	}
 
-	gitCommand(test, superproject, "init", "-q")
-	gitCommand(test, root, "clone", "-q", compilerSource, filepath.Join(superproject, "TypeScript"))
-	pin := strings.TrimSpace(gitCommand(test, compilerSource, "rev-parse", "HEAD"))
-	gitCommand(test, superproject, "update-index", "--add", "--cacheinfo", "160000,"+pin+",TypeScript")
-	gitCommand(test, superproject, "add", "go.mod", "go.work", "rules", "internal", "command")
-	gitCommand(test, superproject, "commit", "-q", "-m", "first")
+	writeFile(test, filepath.Join(superproject, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n"+
+		"\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n\tignorecase = true\n\tprecomposeunicode = true\n")
+	writeFile(test, filepath.Join(superproject, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(test, filepath.Join(superproject, ".git", "refs", "heads", "main"), committedFixtureFirst+"\n")
+	// The compiler is a clone, so its branch is a loose ref beside the packed one the clone wrote for its origin.
+	compiler := filepath.Join(superproject, "TypeScript")
+	writeFile(test, filepath.Join(compiler, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(test, filepath.Join(compiler, ".git", "refs", "heads", "main"), committedFixturePin+"\n")
+	writeFile(test, filepath.Join(compiler, ".git", "packed-refs"),
+		"# pack-refs with: peeled fully-peeled sorted \n"+committedFixturePin+" refs/remotes/origin/main\n")
+
+	// Every question the launcher asks of git about the fixture, and what git printed. The pin's reader is asked
+	// in process, and `ls-tree` is what it asks git in a launched child.
+	replay := newGitReplay(test, map[string]string{superproject: "{superproject}", compiler: "{compiler}"})
+	// The archives are built from the files above, as each commit holds them, with the submodule an empty directory.
+	rulesTwoFiles := maps.Clone(superprojectFiles)
+	rulesTwoFiles["rules/rules.go"] = "package rules\n\nconst Value = \"two\"\n"
+	for commit, files := range map[string]map[string]string{
+		committedFixtureFirst:    superprojectFiles,
+		committedFixtureRulesTwo: rulesTwoFiles,
+	} {
+		archive := inventedTree{files: files, gitlinks: []string{"TypeScript"}}.archive(test, commit)
+		replay.answer("{superproject}", archive, "archive", "--format=tar", commit)
+	}
+	for _, commit := range []string{committedFixtureFirst, committedFixtureRulesTwo, committedFixtureReadme} {
+		replay.answer("{superproject}", []byte("160000 commit "+committedFixturePin+"\tTypeScript\n"),
+			"ls-tree", commit, "TypeScript")
+	}
+	replay.answer("{compiler}", inventedTree{files: compilerFiles}.archive(test, committedFixturePin),
+		"archive", "--format=tar", committedFixturePin, "tsc")
+	replay.answer("{superproject}", []byte(committedFixturePin+"\n"), "rev-parse", "HEAD:TypeScript")
+	replay.answer("{superproject}", nil, statusArguments...)
+	replay.answer("{compiler}", nil, statusArguments...)
+	pinned := func(moduleDirectory string, commit string) (string, error) {
+		if moduleDirectory != superproject || !slices.Contains(
+			[]string{committedFixtureFirst, committedFixtureRulesTwo, committedFixtureReadme}, commit) {
+			return "", fmt.Errorf("no pin is recorded for commit %s of %s", commit, moduleDirectory)
+		}
+		return committedFixturePin, nil
+	}
 
 	// The builds use the toolchain's own Go cache, as the launcher's do, so the fixture does not compile
 	// the standard library cold for every test.
-	cache := filepath.Join(root, "cache")
+	cache := filepath.Join(filepath.Dir(superproject), "cache")
 	if createDirectoryError := os.MkdirAll(cache, 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
 
 	return committedFixture{
 		superproject: superproject,
-		paths:        Paths{ModuleDirectory: superproject, CacheDirectory: cache},
+		paths: Paths{
+			ModuleDirectory:      superproject,
+			CacheDirectory:       cache,
+			git:                  replay.run,
+			pinnedCompilerCommit: pinned,
+		},
+		replay: replay,
 	}
 }
 
+// head is the commit the superproject's branch names.
 func (fixture committedFixture) head(test *testing.T) string {
 	test.Helper()
-	return strings.TrimSpace(gitCommand(test, fixture.superproject, "rev-parse", "HEAD"))
+	return strings.TrimSpace(readFile(test, filepath.Join(fixture.superproject, ".git", "refs", "heads", "main")))
 }
 
-func (fixture committedFixture) commit(test *testing.T, paths ...string) {
+// commit moves the branch to commit, the name git gave path's change, as the working tree holds it, when the fixture
+// was recorded; git's answers about that commit are already replayed.
+func (fixture committedFixture) commit(test *testing.T, commit string, path string) {
 	test.Helper()
-	gitCommand(test, fixture.superproject, append([]string{"add"}, paths...)...)
-	gitCommand(test, fixture.superproject, "commit", "-q", "-m", "next")
+	if _, statError := os.Stat(filepath.Join(fixture.superproject, filepath.FromSlash(path))); statError != nil {
+		test.Fatalf("committing %s: %v", path, statError)
+	}
+	writeFile(test, filepath.Join(fixture.superproject, ".git", "refs", "heads", "main"), commit+"\n")
+}
+
+// state is what `git status` prints of the repository the placeholder names, "{superproject}" or "{compiler}", from
+// now on: git's own words for the tree as the test leaves it.
+func (fixture committedFixture) state(placeholder string, status string) {
+	fixture.replay.answer(placeholder, []byte(status), statusArguments...)
 }
 
 // gitCommand runs git isolated from the machine's configuration, so a signing key or a hook in
@@ -318,5 +399,63 @@ func TestALaunchedBuildUsesTheCallersGoCache(test *testing.T) {
 	}
 	if _, statError := os.Stat(filepath.Join(fixture.paths.CacheDirectory, "gocache")); !os.IsNotExist(statError) {
 		test.Fatalf("the launcher made a Go cache of its own: %v", statError)
+	}
+}
+
+// An archive's files come out of the extraction with the modes git archived them at, an executable runnable and the
+// rest not, its submodule an empty directory, and its global header no file at all. The archive is invented, in the
+// shape git prints (inventedTree.archive).
+func TestAnArchiveIsExtractedWithEachFilesMode(test *testing.T) {
+	test.Parallel()
+	if runtime.GOOS == "windows" {
+		test.Skip("Windows keeps no executable bit")
+	}
+
+	files := map[string]string{
+		"go.mod":      "module example.com/archived\n\ngo 1.27\n",
+		"tools/stamp": "#!/bin/sh\necho stamped\n",
+	}
+	repository := test.TempDir()
+	replay := newGitReplay(test, map[string]string{repository: "{repository}"})
+	replay.answer(
+		"{repository}",
+		inventedTree{files: files, executables: []string{"tools/stamp"}, gitlinks: []string{"TypeScript"}}.archive(
+			test,
+			committedFixtureFirst,
+		),
+		"archive", "--format=tar", committedFixtureFirst,
+	)
+	destination := test.TempDir()
+	if extractGitArchiveError := extractGitArchive(
+		Paths{ModuleDirectory: repository, git: replay.run},
+		repository,
+		committedFixtureFirst,
+		"",
+		destination,
+	); extractGitArchiveError != nil {
+		test.Fatalf("extracting: %v", extractGitArchiveError)
+	}
+
+	for path, executable := range map[string]bool{"go.mod": false, "tools/stamp": true} {
+		target := filepath.Join(destination, filepath.FromSlash(path))
+		information, statError := os.Stat(target)
+		if statError != nil {
+			test.Fatal(statError)
+		}
+		if runnable := information.Mode().Perm()&0o100 != 0; runnable != executable {
+			test.Errorf("%s came out at mode %v, which is runnable %v, and git archived it runnable %v",
+				path, information.Mode().Perm(), runnable, executable)
+		}
+		if contents := readFile(test, target); contents != files[path] {
+			test.Errorf("%s came out holding %q", path, contents)
+		}
+	}
+	if entries, readDirectoryError := os.ReadDir(filepath.Join(destination, "TypeScript")); readDirectoryError != nil ||
+		len(entries) != 0 {
+		test.Errorf("the submodule came out as %d entries, not an empty directory: %v",
+			len(entries), readDirectoryError)
+	}
+	if _, statError := os.Lstat(filepath.Join(destination, "pax_global_header")); !os.IsNotExist(statError) {
+		test.Errorf("the archive's global header came out as a file: %v", statError)
 	}
 }
