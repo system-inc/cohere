@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/lint/rule"
+	"github.com/system-inc/cohere/internal/lint/suppression"
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
@@ -31,7 +32,8 @@ import (
  * Case.tsx; typescript-eslint's run as its tester runs them, file.ts or react.tsx in its own fixture project,
  * which is vendored beside them. A row agrees when cohere reports findings at the same places the authority
  * does, the same start and end offsets and not only the same text, with the same message ids, and, where the
- * authority's rule fixes, fixes the row to the same source.
+ * authority's rule fixes, fixes the row to the same source. A row's own disable comments silence cohere's
+ * findings as they silence a run's, since the authority's verdict was recorded with them honoured.
  *
  * Message ids compare through eslintMessageIds, which names cohere's id for the authority's where a port chose
  * another name for the same message. Fixes compare as one pass, which is what ESLint's RuleTester asserts as
@@ -183,10 +185,16 @@ type eslintCorpusRow struct {
 	// tsconfig, so neither reaches the rule, and a row leaning on one is named for it when it disagrees.
 	Settings      json.RawMessage `json:"settings"`
 	ParserOptions json.RawMessage `json:"parserOptions"`
+
+	// SourceType is what the authority's parser analyzed the row as, when not a module: a script declares its
+	// top-level names globally, so one code can be two rows with two verdicts. A corpus with a fixture project
+	// runs it as a script too, since that project detects modules by their imports and exports.
+	SourceType string `json:"sourceType"`
 }
 
-// key names a row by its code and options, and by its file, project, settings and parser options where it
-// has any, so the gaps list survives a re-extract that reorders rows and two runs of one code stay apart
+// key names a row by its code and options, and by its file, project, settings, parser options and source type
+// where it has any, so the gaps list survives a re-extract that reorders rows and two runs of one code stay
+// apart
 func (row eslintCorpusRow) key() string {
 	if row.Key != "" {
 		return row.Key
@@ -195,6 +203,10 @@ func (row eslintCorpusRow) key() string {
 	options, _ := json.Marshal(row.Options)
 	identity := row.Code + "\x00" + string(options)
 	extras := []string{row.Rule, row.Filename, row.Tsconfig, string(row.Settings), string(row.ParserOptions)}
+	// Appended only where set, so a module row keeps the key it had before source types were recorded
+	if row.SourceType != "" {
+		extras = append(extras, row.SourceType)
+	}
 	if slices.ContainsFunc(extras, func(extra string) bool { return extra != "" }) {
 		identity += "\x00" + strings.Join(extras, "\x00")
 	}
@@ -343,6 +355,16 @@ func corpusVerdict(
 	if result.SourceFile.Text() != code {
 		return "harness"
 	}
+	// The row's own disable comments silence its findings, as they do in a cohere run (the dispatcher asks the
+	// same index) and as ESLint honoured them when the row was recorded. The fix pass sees only what is left.
+	directives := suppression.Build(code)
+	kept := make([]rule.Diagnostic, 0, len(result.Diagnostics))
+	for _, diagnostic := range result.Diagnostics {
+		if !directives.Suppresses(registration.Name, diagnostic.Range.Pos()) {
+			kept = append(kept, diagnostic)
+		}
+	}
+	result.Diagnostics = kept
 	byteOffset := utf16ToByteOffsets(code)
 	expected := make([]corpusFinding, 0, len(row.EsLint))
 	for _, finding := range row.EsLint {
@@ -646,6 +668,12 @@ func replayEsLintCorpus(test *testing.T, corpus eslintCorpus, registrations map[
 				gaps := map[string]string{}
 				for _, row := range rows {
 					if row.Skipped != "" {
+						continue
+					}
+					if row.SourceType != "" && corpus.fixtures == "" {
+						// The default fixture program makes every file a module, so a script would replay as one
+						test.Errorf("row %s is a %s, and %s runs every row as a module", row.key(), row.SourceType,
+							corpus.name)
 						continue
 					}
 					ruleName := corpusRowRule(corpus, name, row)
