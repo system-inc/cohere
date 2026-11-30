@@ -1,6 +1,6 @@
 package flagged
 
-import "sealed"
+import "example.com/sealedswitch/sealed"
 
 // shape is sealed by its unexported method, so only this package can declare a type that implements it.
 type shape interface {
@@ -123,7 +123,7 @@ func nestedInALiteral() func(shape) bool {
 // anotherPackagesNode switches over the sealed package's Node, whose variants that package declares, written as it
 // writes them. Its unexported hidden is one this package cannot name, so the message names *Branch alone.
 func anotherPackagesNode(node sealed.Node) bool {
-	switch node.(type) { // want "over the sealed .sealed.Node. has no case for .\\*Branch. and no"
+	switch node.(type) { // want "over the sealed .example.com/sealedswitch/sealed.Node. has no case for .\\*Branch. and no"
 	case sealed.Leaf:
 		return true
 	}
