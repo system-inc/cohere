@@ -1,10 +1,6 @@
 package tailwind
 
 import (
-	"bufio"
-	"compress/gzip"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -16,18 +12,21 @@ import (
 // a list carried over from either fails the other. The synthetic theme holds the shapes the public one
 // doesn't write; see its header.
 //
-// Regenerate from the repository root with, R being any directory whose node_modules holds tailwindcss 4.3.3:
+// Each is kept as plain parts under 50 KB (#7nf1r8v), a class to a line. Regenerate from the repository
+// root with, R being any directory whose node_modules holds tailwindcss 4.3.3:
 //
-//	T=internal/lint/rules/tailwind/tools/generate_suggestions
+//	T=internal/lint/rules/tailwind/tools
 //	D=internal/lint/rules/tailwind/collapse/testdata
-//	node $T/class_list.mjs $D/public_theme/theme.css --resolve-root $R > $D/class_list_public.txt.gz
-//	node $T/class_list.mjs $D/class_list_theme/theme.css --resolve-root $R > $D/class_list_synthetic.txt.gz
+//	node $T/generate_suggestions/class_list.mjs $D/public_theme/theme.css --resolve-root $R \
+//	    | go run ./$T/fixture_parts $D/class_list_public
+//	node $T/generate_suggestions/class_list.mjs $D/class_list_theme/theme.css --resolve-root $R \
+//	    | go run ./$T/fixture_parts $D/class_list_synthetic
 var classListOracles = []struct {
 	name string
 	file string
 }{
-	{name: "public", file: "class_list_public.txt.gz"},
-	{name: "synthetic", file: "class_list_synthetic.txt.gz"},
+	{name: "public", file: "class_list_public.json"},
+	{name: "synthetic", file: "class_list_synthetic.json"},
 }
 
 // TestClassListAgreesWithTailwind holds BuildClassList to Tailwind's own class list, class for class,
@@ -75,23 +74,9 @@ func TestClassListAgreesWithTailwind(test *testing.T) {
 // modifiers, space-joined and sorted.
 func readClassListOracle(test *testing.T, name string) (string, map[string]string) {
 	test.Helper()
-	file, openError := os.Open(filepath.Join("testdata", name))
-	if openError != nil {
-		test.Fatalf("open %s: %v", name, openError)
-	}
-	// Ignored: the capture is only read, so a failed close loses nothing.
-	defer file.Close()
-	reader, gzipError := gzip.NewReader(file)
-	if gzipError != nil {
-		test.Fatalf("%s is not gzip: %v", name, gzipError)
-	}
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-
 	entryPoint := ""
 	classes := map[string]string{}
-	for scanner.Scan() {
-		line := scanner.Text()
+	for _, line := range oracleLines(test, name) {
 		if header, isHeader := strings.CutPrefix(line, "# "); isHeader {
 			if _, after, found := strings.Cut(header, " entry "); found {
 				entryPoint = after
@@ -100,9 +85,6 @@ func readClassListOracle(test *testing.T, name string) (string, map[string]strin
 		}
 		className, modifiers, _ := strings.Cut(line, "\t")
 		classes[className] = modifiers
-	}
-	if scanError := scanner.Err(); scanError != nil {
-		test.Fatalf("read %s: %v", name, scanError)
 	}
 	if len(classes) == 0 {
 		test.Fatalf("%s holds no classes", name)
