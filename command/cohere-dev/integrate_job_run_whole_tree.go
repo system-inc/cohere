@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/system-inc/cohere/internal/git_tree"
 )
 
 // wholeTreeStep is the replay store's step a keyed reader's pass is filed under, one folder for every reader.
@@ -25,21 +27,21 @@ const (
 
 // wholeTreeWrapper runs, in place of the binary go test hands it, the reader's keyed binary: the one go test -c built
 // for its directory, go test's working directory, in the build of the whole tree readers (wholeTreeBinaries), checked
-// against the sha256 that build said and its key holds, so the binary keyed and the binary run are one file. go
-// test's own binary is another, linked without debug information. It runs with no `PATH`, so a child the test starts
-// fails rather than reading what no test log shows, but for a reader that starts go (wholeTreeReader.startsGo), git
+// against the sha256 that build said and its key holds, so the binary keyed and the binary run are one file. go test's
+// own binary is another, linked without debug information. It runs with no `PATH`, so a child the test starts fails
+// rather than reading what no test log shows, but for a reader that starts go (wholeTreeReader.startsGo), git
 // (wholeTreeReader.startsGit) or cc (wholeTreeReader.startsCc), whose `PATH` is exactly the `bin` of the go that built
 // its binary and a directory of the job's own for each tool, holding that tool's one script
 // (integrateJobRun.wholeTreePath), which the job writes beside it as `<binary>.path` (wholeTreePathName) and nothing
 // else can. A reader that starts go runs with `CGO_ENABLED` at what its go answered under the build's whole `PATH`,
-// which the job writes as `<binary>.cgo` (wholeTreeCgoName), so its go child never decides cgo's default by looking
-// cc up. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed after
-// (wholeTreeTemporaryName), the one place outside the tree any reader may read. Every `GIT_` variable it inherits is
-// unset first, `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` among them, so none
-// steers which index a reader's git reads or what configuration it takes past the script's seal (#tbhxvrw). It asks
-// for its test log where go test would have asked for one without -exec, beside go's binary, where testReads reads
-// each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the wrapper's own `PATH`, go test's.
-// The word `BINARIES` stands for the folder.
+// which the job writes as `<binary>.cgo` (wholeTreeCgoName), so its go child never decides cgo's default by looking cc
+// up. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed after
+// (wholeTreeTemporaryName), the one root outside the tree any reader may read under (wholeTreeOutside). Every `GIT_`
+// variable it inherits is unset first, `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS`
+// among them, so none steers which index a reader's git reads or what configuration it takes past the script's seal
+// (#tbhxvrw). It asks for its test log where go test would have asked for one without -exec, beside go's binary, where
+// testReads reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the wrapper's own
+// `PATH`, go test's. The word `BINARIES` stands for the folder.
 const wholeTreeWrapper = `#!/bin/sh
 log="$(dirname "$1")/testlog.txt"; shift
 keyed="BINARIES/$(printf '%s' "$PWD" | sha256sum | cut -c1-16).test"
@@ -142,6 +144,10 @@ func (job *integrateJobRun) wholeTree(
 			statusError, firstLine(dirty))
 		return packages, nil, macBoxWholeTreeLine, nil
 	}
+	if why := submodulesNotClean(gitOutput, job.tree, listing); why != "" {
+		job.say("whole tree readers not keyed, so each runs in Tests: %s", why)
+		return packages, nil, macBoxWholeTreeLine, nil
+	}
 	binaries, buildError := build(slices.Sorted(maps.Keys(candidates)))
 	if buildError != nil {
 		job.say("whole tree readers not keyed, so each runs in Tests: their binaries didn't build: %v", buildError)
@@ -207,6 +213,34 @@ func (job *integrateJobRun) wholeTree(
 	}
 	return kept, due, "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
 		shellQuoted(wrapper) + `; wholeTreeBuild=""`, nil
+}
+
+// submodulesNotClean is why a submodule of listing, the laid tree's `HEAD`, holds anything its commit doesn't, empty
+// when none does. The superproject's status reports a submodule off its pin or with a tracked or untracked change in
+// it, but never an ignored file inside it, and a reader that judges a gitlink, or starts go and so keys every gitlink,
+// has each read inside that submodule vouched by its commit alone (#a7n5308, #tbhxvrw). So each submodule must be a
+// repository of its own at its gitlink's commit, which judgedModulePins reads its go.sum files from, and its own
+// status, its ignored files included, must say nothing. A submodule laid as files alone would answer for the
+// superproject, whose `HEAD` is never the gitlink's commit, so it keeps the readers in Tests here rather than failing
+// the proof later, which refuses the whole integration.
+func submodulesNotClean(git gitReader, tree string, listing *treeListing) string {
+	for _, entryPath := range slices.Sorted(maps.Keys(listing.modes)) {
+		if listing.modes[entryPath] != git_tree.ModeGitlink {
+			continue
+		}
+		directory := filepath.Join(tree, filepath.FromSlash(entryPath))
+		head, headError := git(directory, "rev-parse", "HEAD")
+		if headError != nil || head != listing.objects[entryPath] {
+			return fmt.Sprintf("the submodule %s isn't a repository at its pin %s (%v): its HEAD is %q", entryPath,
+				listing.objects[entryPath], headError, head)
+		}
+		dirty, statusError := git(directory, "status", "--porcelain", "--ignored", "--untracked-files=all")
+		if statusError != nil || strings.TrimSpace(dirty) != "" {
+			return fmt.Sprintf("the submodule %s holds what its commit doesn't (%v): %s", entryPath, statusError,
+				firstLine(dirty))
+		}
+	}
+	return ""
 }
 
 // wholeTreeBinaries is the folder a job builds its keyed readers' test binaries into, made empty for each job.
@@ -433,8 +467,8 @@ func (job *integrateJobRun) proveWholeTree(
 			job.say("whole tree %s left no test log, so no pass of it is kept", each.reader.directory)
 			continue
 		}
-		allowed := wholeTreeOutside{temporary: keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(each.reader)) +
-			wholeTreeTemporaryName}
+		binary := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(each.reader))
+		allowed := wholeTreeOutside{temporary: binary + wholeTreeTemporaryName, binary: binary}
 		if each.reader.startsGo != "" {
 			pins, pinsError := judgedModulePins(job.tree, listing, each.reader)
 			if pinsError != nil {

@@ -1,4 +1,7 @@
-package guard
+// Package formatter_inputs holds the guard that the formatter's identity covers what can change its output. It
+// links internal/release/dispatch, which makes links (committed.go, swift.go), so guard, whose keyed proof refuses a
+// binary that can make a link, can't hold it, and it stays under go's own key (#a7n5308).
+package formatter_inputs
 
 import (
 	"path/filepath"
@@ -10,8 +13,8 @@ import (
 
 // The formatter's identity keys the format record, so it must move with everything that can change what
 // the formatter prints and with nothing else (see internal/release/dispatch/formatter.go). The check below
-// reads the real module's formatter sources, so it lives here with the other whole-source checks: in
-// dispatch, every format edit reran dispatch's Swift and build tests with it (#nxgt2ca).
+// reads the real module's formatter sources, so it lives among the whole-source guards rather than in
+// dispatch, where every format edit reran dispatch's Swift and build tests with it (#nxgt2ca).
 
 // TestFormatterInputsCoverWhatCanChangeTheOutput reads the real module's inputs and checks each class
 // is there: the printers, the options they resolve, the typescript-go parser they parse with, and the
@@ -19,8 +22,8 @@ import (
 func TestFormatterInputsCoverWhatCanChangeTheOutput(test *testing.T) {
 	test.Parallel()
 
-	// This package sits two directories below the module root.
-	module, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
+	// This package sits four directories below the module root.
+	module, absolutePathError := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
