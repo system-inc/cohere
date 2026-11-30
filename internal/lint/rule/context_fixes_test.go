@@ -73,11 +73,41 @@ func TestMergeFixesDeclinesWhatNoTextWrites(test *testing.T) {
 	}); ok {
 		test.Error("two edits over the same bytes were merged, and no text writes both")
 	}
+	// One byte of overlap is still an overlap: the second edit starts inside the first, so no text
+	// writes both, and joining them would cut the source between them backwards.
+	if _, ok := context.MergeFixes([]Fix{
+		RemoveRange(core.NewTextRange(0, 5)),
+		ReplaceRange(core.NewTextRange(4, 9), "count"),
+	}); ok {
+		test.Error("two edits sharing one byte were merged, and no text writes both")
+	}
 	if _, ok := context.MergeFixes([]Fix{
 		RemoveRange(core.NewTextRange(0, 3)),
 		ReplaceRange(core.NewTextRange(28, 40), ";"),
 	}); ok {
 		test.Error("an edit past the end of the file was merged")
+	}
+}
+
+// Edits that only touch are not an overlap, as ESLint's assertion allows one to start where the last
+// ended. Two insertions at one offset both land, in the order the rule gave them, since ESLint's sort is
+// stable and so is this one.
+func TestMergeFixesKeepsTouchingEditsInOrder(test *testing.T) {
+	test.Parallel()
+	source := "if (total) { total = limit }"
+	context := composeContext(test, source)
+
+	merged, ok := context.MergeFixes([]Fix{
+		ReplaceRange(core.NewTextRange(4, 4), "("),
+		ReplaceRange(core.NewTextRange(4, 4), "!"),
+		ReplaceRange(core.NewTextRange(4, 9), "count"),
+		ReplaceRange(core.NewTextRange(9, 9), ")"),
+	})
+	if !ok {
+		test.Fatal("edits that only touch were refused")
+	}
+	if got := applyOne(source, merged); got != "if ((!count)) { total = limit }" {
+		test.Fatalf("the merged fix writes %q, want %q", got, "if ((!count)) { total = limit }")
 	}
 }
 
