@@ -291,3 +291,210 @@ func TestCanonicalCollapseComparesValuesBySignature(test *testing.T) {
 		{source: "px-4 py-[1rem]", outputs: []string{"p-4"}},
 	})
 }
+
+// expectCanonicalSingle runs each class list on a theme and holds the rule to one finding, upstream's
+// single for className, and nothing else.
+func expectCanonicalSingle(
+	test *testing.T,
+	stylesheets map[string]string,
+	sources []string,
+	className string,
+	canonical string,
+) {
+	test.Helper()
+	for _, classes := range sources {
+		test.Run(classes, func(test *testing.T) {
+			test.Parallel()
+			source := `const element = <div className="` + classes + `" />;`
+			result := runCanonicalFixtureWithStylesheets(test, "Component.tsx", source, stylesheets, nil)
+			rule_testing.ExpectFindings(test, result, "canonicalSingle")
+			want := `The class: "` + className + `" can be simplified to "` + canonical + `".`
+			if len(result.Diagnostics) == 1 && result.Diagnostics[0].Message.Description != want {
+				test.Errorf("the single should read %q: %s", want, result.Diagnostics[0].Message.Description)
+			}
+		})
+	}
+}
+
+// TestCanonicalCollapseIsReportedOnlyWhenItsClassSurvives is upstream's test carried through a chain:
+// better-tailwindcss reports a collapse when Tailwind's result for the whole list holds a class the list
+// does not, and a class that drops out of the list without such a finding is not reported at all
+// (#w6pn9wv). `p-4 pt-4 pb-4` merges `pt-4 pb-4` into `py-4`, which `p-4` absorbs, so the list ends as
+// the `p-4` it began with and is silent, where the rule once reported `py-4`. `px-4 pl-[1rem]` is `px-4`
+// and says nothing of `pl-[1rem]`, which alone is `pl-4`. Families into a third root are tried first, so
+// `px-rail pl-rail py-rail` is the one collapse `p-14`, which then absorbs `pl-rail`.
+func TestCanonicalCollapseIsReportedOnlyWhenItsClassSurvives(test *testing.T) {
+	test.Parallel()
+	planted, public := plantedCanonicalTheme(test), publicCanonicalTheme(test)
+	silentEverywhere := []string{
+		"p-4 pt-4 pb-4",
+		"pt-4 pb-4 p-4",
+		"m-4 mt-4 mb-4 ml-4 mr-4",
+		"px-4 pl-[1rem]",
+		"pl-[1rem] px-4",
+	}
+	expectNoCanonicalFinding(test, planted, silentEverywhere)
+	expectNoCanonicalFinding(test, public, append([]string{
+		"rounded-b-md rounded-bl-[0.375rem]",
+		"rounded-bl-[0.375rem] rounded-b-md",
+	}, silentEverywhere...))
+	expectCanonicalCollapses(test, planted, []canonicalCollapseCase{
+		{source: "px-rail pl-rail py-rail", outputs: []string{"p-14"}, inputs: []string{"px-rail", "py-rail"}},
+		{source: "py-rail pl-rail px-rail", outputs: []string{"p-14"}, inputs: []string{"py-rail", "px-rail"}},
+		{source: "rounded-b-md rounded-bl-[0.375rem]", outputs: []string{"rounded-b-chip"}},
+		{source: "rounded-bl-[0.375rem] rounded-b-md", outputs: []string{"rounded-b-chip"}},
+	})
+}
+
+// TestCanonicalAbsorptionLeavesTheSurvivorToItsSingle is an absorption whose survivor is rewritten on its
+// own into the class the pair becomes. Upstream's attribution then names the survivor alone, in its
+// single, and the dropped class in nothing: on the public theme `rounded-b-[0.375rem]
+// rounded-bl-[0.375rem]` is the single `rounded-b-[0.375rem]` to `rounded-b-md`, and `rounded-bl-[0.375rem]`,
+// which alone is `rounded-bl-md`, is not reported. On the planted theme `rounded-b-[0.375rem]` stays as
+// written, since `rounded-b-chip` and `rounded-b-md` both sign as it, so there the pair is the collapse.
+func TestCanonicalAbsorptionLeavesTheSurvivorToItsSingle(test *testing.T) {
+	test.Parallel()
+	public := publicCanonicalTheme(test)
+	expectCanonicalSingle(test, public, []string{
+		"rounded-b-[0.375rem] rounded-bl-[0.375rem]",
+		"rounded-bl-[0.375rem] rounded-b-[0.375rem]",
+	}, "rounded-b-[0.375rem]", "rounded-b-md")
+	expectCanonicalSingle(test, public, []string{
+		"px-[3.5rem] pl-[3.5rem]",
+		"pl-[3.5rem] px-[3.5rem]",
+	}, "px-[3.5rem]", "px-14")
+	expectCanonicalCollapses(test, plantedCanonicalTheme(test), []canonicalCollapseCase{
+		{source: "rounded-b-[0.375rem] rounded-bl-[0.375rem]", outputs: []string{"rounded-b-chip"}},
+		{source: "rounded-bl-[0.375rem] rounded-b-[0.375rem]", outputs: []string{"rounded-b-chip"}},
+		{source: "px-[3.5rem] pl-[3.5rem]", outputs: []string{"px-14"}},
+		{source: "pl-[3.5rem] px-[3.5rem]", outputs: []string{"px-14"}},
+	})
+}
+
+// TestCanonicalCollapseAsksOnlyAboutClassesTheThemeKnows is upstream leaving a class it cannot compile out
+// of what it canonicalizes. The public theme has no `chip` radius and no `rail` spacing, so
+// `rounded-tl-chip rounded-tr-chip` and `w-rail h-rail` are no collapse there, where the rule reported
+// `rounded-t-chip` and `size-rail` for classes that do not exist. On the planted theme both are collapses.
+func TestCanonicalCollapseAsksOnlyAboutClassesTheThemeKnows(test *testing.T) {
+	test.Parallel()
+	unknownOnPublic := []canonicalCollapseCase{
+		{source: "rounded-tl-chip rounded-tr-chip", outputs: []string{"rounded-t-chip"}},
+		{source: "w-rail h-rail", outputs: []string{"size-14"}},
+	}
+	expectCanonicalCollapses(test, plantedCanonicalTheme(test), unknownOnPublic)
+	sources := make([]string, 0, len(unknownOnPublic))
+	for _, testCase := range unknownOnPublic {
+		sources = append(sources, testCase.source)
+	}
+	expectNoCanonicalFinding(test, publicCanonicalTheme(test), sources)
+}
+
+// TestCanonicalFourCornersAreTwoCollapses is the one list where the rule deliberately says what upstream
+// does not. Tailwind canonicalizes the four corners to `rounded-t-md rounded-b-md`, and better-tailwindcss
+// attributes by leaving one class out at a time: without `rounded-bl-md` the other three become
+// `rounded-r-md rounded-tl-md`, so `rounded-b-md` disappears and every corner is counted necessary to it.
+// Its map then names all four as collapsing into `rounded-b-md`, and its fix would delete the top radius.
+// The rule reports what is true, the top pair as `rounded-t-*` and the bottom pair as `rounded-b-*`.
+func TestCanonicalFourCornersAreTwoCollapses(test *testing.T) {
+	test.Parallel()
+	expectCanonicalCollapses(test, plantedCanonicalTheme(test), []canonicalCollapseCase{
+		{
+			source:  "rounded-tl-md rounded-tr-md rounded-bl-md rounded-br-md",
+			outputs: []string{"rounded-t-chip", "rounded-b-chip"},
+		},
+	})
+	expectCanonicalCollapses(test, publicCanonicalTheme(test), []canonicalCollapseCase{
+		{
+			source:  "rounded-tl-md rounded-tr-md rounded-bl-md rounded-br-md",
+			outputs: []string{"rounded-t-md", "rounded-b-md"},
+		},
+		{
+			source:  "rounded-tl-lg rounded-tr-lg rounded-bl-lg rounded-br-lg",
+			outputs: []string{"rounded-t-lg", "rounded-b-lg"},
+		},
+	})
+}
+
+// TestCanonicalAbsorptionsReportAtTheFirstClassTheyNeed is where a finding sits once absorptions and the
+// survival test decide what is reported (#w6pn9wv, #8a6fjw4): on the first written class the finding
+// needs, where upstream 4.11.0 puts its first finding for the group. Upstream counts a class its result
+// never needed as no part of the group, so `pl-rail px-rail py-rail`'s one `p-14` sits on `px-rail` and
+// not on the `pl-rail` before it. A respelled absorption sits on whichever of its two classes comes
+// first, and an absorption left to its survivor's single sits on the survivor. Each was asked of upstream
+// through better-tailwindcss's attribution over Tailwind 4.3.3 on the theme it runs on.
+func TestCanonicalAbsorptionsReportAtTheFirstClassTheyNeed(test *testing.T) {
+	test.Parallel()
+	for _, theme := range []struct {
+		name        string
+		stylesheets map[string]string
+		cases       []classFindingCase
+	}{
+		{
+			name:        "planted",
+			stylesheets: plantedCanonicalTheme(test),
+			cases: []classFindingCase{
+				{
+					name:    "an absorbed class written first",
+					source:  "pl-rail px-rail py-rail",
+					covered: []string{"px-rail"},
+				},
+				{
+					name:    "an absorbed class written between",
+					source:  "px-rail pl-rail py-rail",
+					covered: []string{"px-rail"},
+				},
+				{
+					name:    "a respelled corner first",
+					source:  "rounded-bl-md rounded-b-md",
+					covered: []string{"rounded-bl-md"},
+				},
+				{
+					name:    "a respelled side first",
+					source:  "px-2 rounded-b-md rounded-bl-md",
+					covered: []string{"rounded-b-md"},
+				},
+				{
+					name:    "a respelled side apart from its corner",
+					source:  "rounded-t-md px-2 rounded-tl-chip",
+					covered: []string{"rounded-t-md"},
+				},
+				{
+					name:    "two arbitrary values, side first",
+					source:  "px-[3.5rem] pl-[3.5rem]",
+					covered: []string{"px-[3.5rem]"},
+				},
+				{
+					name:    "two arbitrary values, side last",
+					source:  "pl-[3.5rem] px-[3.5rem]",
+					covered: []string{"pl-[3.5rem]"},
+				},
+			},
+		},
+		{
+			name:        "public",
+			stylesheets: publicCanonicalTheme(test),
+			cases: []classFindingCase{
+				{
+					name:    "a corner pair after another class",
+					source:  "w-2 rounded-tl-md rounded-tr-md",
+					covered: []string{"rounded-tl-md"},
+				},
+				// The survivor's own single, at its own class.
+				{
+					name:    "a survivor's single, written last",
+					source:  "pl-[3.5rem] px-[3.5rem]",
+					covered: []string{"px-[3.5rem]"},
+				},
+			},
+		},
+	} {
+		for _, testCase := range theme.cases {
+			test.Run(theme.name+"/"+testCase.name, func(test *testing.T) {
+				test.Parallel()
+				source := `const element = <div className="` + testCase.source + `" />;`
+				result := runCanonicalFixtureWithStylesheets(test, "Component.tsx", source, theme.stylesheets, nil)
+				expectFindingsCover(test, result, testCase.covered)
+			})
+		}
+	}
+}
