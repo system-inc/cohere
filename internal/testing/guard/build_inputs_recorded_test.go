@@ -4,13 +4,15 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/go_syntax"
+	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
 // Every test that starts the go command on what it reads from disk records that reading with
@@ -45,7 +47,7 @@ func TestEveryGoCommandATestStartsRecordsWhatItReads(test *testing.T) {
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	files := ourTestFiles(test, module)
+	files := repository.OurTestFiles(test, module)
 	uncovered := []string{}
 	started := 0
 	for _, path := range files {
@@ -262,35 +264,6 @@ func lineNumbers(lines []int) []string {
 		spelled[index] = strconv.Itoa(line)
 	}
 	return spelled
-}
-
-// ourTestFiles is every _test.go file the module's packages hold: the TypeScript submodule, which is upstream's,
-// directories whose name begins with a dot, node_modules and testdata left out, the last since its files are fixtures
-// some test reads, not tests that run.
-func ourTestFiles(test *testing.T, module string) []string {
-	test.Helper()
-	files := []string{}
-	walkError := filepath.WalkDir(module, func(path string, entry fs.DirEntry, pathError error) error {
-		if pathError != nil {
-			return pathError
-		}
-		if entry.IsDir() {
-			if path != module && (path == filepath.Join(module, "TypeScript") ||
-				strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" ||
-				entry.Name() == "testdata") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.HasSuffix(entry.Name(), "_test.go") && !strings.HasPrefix(entry.Name(), ".") {
-			files = append(files, path)
-		}
-		return nil
-	})
-	if walkError != nil {
-		test.Fatal(walkError)
-	}
-	return files
 }
 
 // readsPackages are the go subcommands that read packages from disk.
@@ -510,34 +483,21 @@ func goSubcommand(call *ast.CallExpr, execNames map[string]bool) (string, bool) 
 	default:
 		return "", false
 	}
-	if len(arguments) == 0 || stringLiteral(arguments[0]) != "go" {
+	if len(arguments) == 0 || go_syntax.StringLiteral(arguments[0]) != "go" {
 		return "", false
 	}
 	if len(arguments) == 1 {
 		return "", true
 	}
-	if subcommand := stringLiteral(arguments[1]); subcommand != "" {
+	if subcommand := go_syntax.StringLiteral(arguments[1]); subcommand != "" {
 		return subcommand, true
 	}
 	if appended, isCall := arguments[1].(*ast.CallExpr); isCall && len(appended.Args) > 0 {
 		if function, isIdentifier := appended.Fun.(*ast.Ident); isIdentifier && function.Name == "append" {
 			if literal, isLiteral := appended.Args[0].(*ast.CompositeLit); isLiteral && len(literal.Elts) > 0 {
-				return stringLiteral(literal.Elts[0]), true
+				return go_syntax.StringLiteral(literal.Elts[0]), true
 			}
 		}
 	}
 	return "", true
-}
-
-// stringLiteral is the value of a string literal, or empty when expression is not one.
-func stringLiteral(expression ast.Expr) string {
-	literal, isLiteral := expression.(*ast.BasicLit)
-	if !isLiteral || literal.Kind != token.STRING {
-		return ""
-	}
-	value, unquoteError := strconv.Unquote(literal.Value)
-	if unquoteError != nil {
-		return ""
-	}
-	return value
 }
