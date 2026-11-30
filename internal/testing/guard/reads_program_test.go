@@ -617,23 +617,3 @@ func checkingSourceFiles(test *testing.T) []string {
 	test.Helper()
 	return goSourceFilesUnder(test, "../../lint/checking")
 }
-
-func goSourceFilesUnder(test *testing.T, root string) []string {
-	test.Helper()
-
-	var found []string
-	walkError := filepath.Walk(root, func(path string, info os.FileInfo, pathError error) error {
-		if pathError != nil {
-			return pathError
-		}
-		if info.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		found = append(found, path)
-		return nil
-	})
-	if walkError != nil {
-		test.Fatalf("walking %s: %v", root, walkError)
-	}
-	return found
-}

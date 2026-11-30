@@ -1,4 +1,8 @@
-package guard
+// Package environment_variables holds the guard that every COHERE_ variable a test sets is read by something. It
+// judges every source of ours in every language a program a test starts may be written in, Go, Swift, scripts and
+// editor extensions, so it lives beside guard rather than in it: a script's edit reruns this package alone, and guard,
+// which judges Go alone, keys without it (#a7n5308).
+package environment_variables
 
 import (
 	"go/ast"
@@ -12,6 +16,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/go_syntax"
+	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
 // Every COHERE_ variable a test sets is read by something, so a test can't believe it switched a behavior off
@@ -32,11 +39,11 @@ import (
 // testdata is left out on both sides: its files are fixtures some test reads, not tests that run.
 func TestEveryCohereVariableATestSetsIsRead(test *testing.T) {
 	test.Parallel()
-	module, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
-	if absolutePathError != nil {
-		test.Fatal(absolutePathError)
+	module, rootError := repository.Root()
+	if rootError != nil {
+		test.Fatal(rootError)
 	}
-	testFiles := ourTestFiles(test, module)
+	testFiles := repository.OurTestFiles(test, module)
 	sets := map[string][]string{}
 	readByTests := map[string]bool{}
 	// One directory's constants, read once for all of its test files.
@@ -167,7 +174,7 @@ var scriptReference = regexp.MustCompile(`\$\{?(COHERE_[A-Z0-9_]+)`)
 func cohereVariablesOf(fileSet *token.FileSet, file *ast.File, constants map[string]string) cohereVariables {
 	found := cohereVariables{set: map[string][]token.Position{}, read: map[string]bool{}}
 	nameOf := func(expression ast.Expr) string {
-		if value := stringLiteral(expression); cohereName.MatchString(value) {
+		if value := go_syntax.StringLiteral(expression); cohereName.MatchString(value) {
 			return value
 		}
 		if identifier, isIdentifier := expression.(*ast.Ident); isIdentifier &&
@@ -179,7 +186,7 @@ func cohereVariablesOf(fileSet *token.FileSet, file *ast.File, constants map[str
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch typed := node.(type) {
 		case *ast.BasicLit:
-			value := stringLiteral(typed)
+			value := go_syntax.StringLiteral(typed)
 			if name, _, isAssignment := strings.Cut(value, "="); isAssignment && cohereName.MatchString(name) {
 				found.set[name] = append(found.set[name], fileSet.Position(typed.Pos()))
 			}
@@ -188,7 +195,7 @@ func cohereVariablesOf(fileSet *token.FileSet, file *ast.File, constants map[str
 			}
 		case *ast.BinaryExpr:
 			// A name in a constant joined to its value: helperVariable+"=1".
-			if typed.Op != token.ADD || !strings.HasPrefix(stringLiteral(typed.Y), "=") {
+			if typed.Op != token.ADD || !strings.HasPrefix(go_syntax.StringLiteral(typed.Y), "=") {
 				return true
 			}
 			if name := nameOf(typed.X); name != "" {
@@ -265,7 +272,7 @@ func constantsOf(file *ast.File) map[string]string {
 				continue
 			}
 			for index, name := range value.Names {
-				if literal := stringLiteral(value.Values[index]); literal != "" {
+				if literal := go_syntax.StringLiteral(value.Values[index]); literal != "" {
 					constants[name.Name] = literal
 				}
 			}

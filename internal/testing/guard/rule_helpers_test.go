@@ -62,10 +62,7 @@ func TestRulePackagesDoNotShadowSharedUtilities(test *testing.T) {
 func TestRulePackageHelperCensus(test *testing.T) {
 	test.Parallel()
 
-	files, globError := filepath.Glob("../../lint/rules/*/*.go")
-	if globError != nil {
-		test.Fatalf("globbing rule files: %v", globError)
-	}
+	files := goFilesBelow(test, "../../lint/rules", 1)
 
 	byPackage := map[string][]string{}
 	for _, path := range files {
@@ -108,10 +105,7 @@ type ruleLocalFunction struct {
 func ruleLocalFunctionNames(test *testing.T) []ruleLocalFunction {
 	test.Helper()
 
-	files, globError := filepath.Glob("../../lint/rules/*/*.go")
-	if globError != nil {
-		test.Fatalf("globbing rule files: %v", globError)
-	}
+	files := goFilesBelow(test, "../../lint/rules", 1)
 	if len(files) == 0 {
 		// A glob that matched nothing finds no helper to refuse, which passes for the wrong reason.
 		test.Fatal("found no rule files, so this test read nothing")
@@ -141,15 +135,7 @@ func ruleLocalFunctionNames(test *testing.T) []ruleLocalFunction {
 func exportedUtilityNames(test *testing.T) map[string]string {
 	test.Helper()
 
-	files, globError := filepath.Glob("../../lint/ecmascript/*/*/*.go")
-	if globError != nil {
-		test.Fatalf("globbing utility files: %v", globError)
-	}
-	nested, globError := filepath.Glob("../../lint/ecmascript/*/*.go")
-	if globError != nil {
-		test.Fatalf("globbing utility files: %v", globError)
-	}
-	files = append(files, nested...)
+	files := append(goFilesBelow(test, "../../lint/ecmascript", 2), goFilesBelow(test, "../../lint/ecmascript", 1)...)
 	if len(files) == 0 {
 		// With no utility names, no helper can shadow one, which passes for the wrong reason.
 		test.Fatal("found no shared utility files, so this test read nothing")
@@ -288,10 +274,7 @@ var wrappedAccessors = []wrappedAccessor{
 func TestRulePackagesDoNotReachPastWrappedAccessors(test *testing.T) {
 	test.Parallel()
 
-	files, globError := filepath.Glob("../../lint/rules/*/*.go")
-	if globError != nil {
-		test.Fatalf("globbing rule files: %v", globError)
-	}
+	files := goFilesBelow(test, "../../lint/rules", 1)
 	if len(files) == 0 {
 		// A sweep with nothing to read passes for the wrong reason, which is the same shape as the
 		// defect it guards against.
