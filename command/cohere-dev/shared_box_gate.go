@@ -207,13 +207,23 @@ const boxEnvironmentMarker = "cohere-dev-gate: environment "
 const wholeTreeTestLine = `go test $countFlag -timeout ` + sharedBoxTestTimeout +
 	` -json -exec "$wholeTreeExec" $wholeTreeDue`
 
+// wholeTreeGoFound finds, in a build of the whole tree readers, the one go that builds every reader and that a reader
+// which starts go runs (#a7n5308): the go the script's PATH names first, asked for its own root, whose bin's go must be
+// that very file, compared by sha256, or the build refuses. So the bin a reader's PATH names alone (wholeTreeWrapper)
+// holds the go that built its binary, and no other go can be found first.
+const wholeTreeGoFound = `  wholeTreeGo=$(command -v go) || refuse "no go on the build's PATH"
+  wholeTreeRoot=$("$wholeTreeGo" env GOROOT) || refuse "go env GOROOT failed for $wholeTreeGo"
+  [ "$(sha256sum < "$wholeTreeGo" | cut -c1-64)" = "$(sha256sum < "$wholeTreeRoot/bin/go" | cut -c1-64)" ] ||
+    refuse "the go that builds the whole tree readers, $wholeTreeGo, isn't its root's own $wholeTreeRoot/bin/go"`
+
 // wholeTreeGoBlock says, in a build of the whole tree readers, the go the readers' tests start and the environment they
-// read, as this build has them, which their run will (wholeTreeGo): its root, its caches, its settings, and each `GO`
-// and `CGO_` variable and each name the build was asked of (wholeTreeVariables), each value in base64.
-const wholeTreeGoBlock = `  echo "` + boxWholeTreeGoMarker + `root $(go env GOROOT)"
-  echo "` + boxWholeTreeGoMarker + `modules $(go env GOMODCACHE)"
-  echo "` + boxWholeTreeGoMarker + `cache $(go env GOCACHE)"
-  echo "` + boxWholeTreeGoMarker + `environment $(go env -json | base64 | tr -d '\n')"
+// read, as this build has them, which their run will (wholeTreeGo): the root wholeTreeGoFound found, that go's caches
+// and settings, and each `GO` and `CGO_` variable and each name the build was asked of (wholeTreeVariables), each value
+// in base64.
+const wholeTreeGoBlock = `  echo "` + boxWholeTreeGoMarker + `root $wholeTreeRoot"
+  echo "` + boxWholeTreeGoMarker + `modules $("$wholeTreeGo" env GOMODCACHE)"
+  echo "` + boxWholeTreeGoMarker + `cache $("$wholeTreeGo" env GOCACHE)"
+  echo "` + boxWholeTreeGoMarker + `environment $("$wholeTreeGo" env -json | base64 | tr -d '\n')"
   for name in $(env | grep -E '^(GO|CGO_)[A-Za-z0-9_]*=' | cut -d= -f1) ${wholeTreeVariables:-}; do
     echo "` + boxWholeTreeGoMarker + `variable $name $(printenv "$name" | base64 | tr -d '\n')"
   done`
@@ -323,10 +333,11 @@ fi
 # script ends, testing nothing. The integrate job keys each reader by that binary, which holds every input of its
 # build, an embedded file and a module version go.work picks among them, and its wrapper runs that one file.
 if [ -n "${wholeTreeBuild:-}" ]; then
+` + wholeTreeGoFound + `
   for package in "$@"; do
-    directory=$(go list -f '{{.Dir}}' "$package") || refuse "go list found no whole tree reader $package"
+    directory=$("$wholeTreeGo" list -f '{{.Dir}}' "$package") || refuse "go list found no whole tree reader $package"
     binary="$wholeTreeBuild/$(printf '%s' "$directory" | sha256sum | cut -c1-16).test"
-    go test -c -o "$binary" "$package" || refuse "the whole tree reader $package didn't build"
+    "$wholeTreeGo" test -c -o "$binary" "$package" || refuse "the whole tree reader $package didn't build"
     sum=$(sha256sum "$binary" | cut -c1-64)
     printf '%s\n' "$sum" > "$binary.sum"
     echo "` + boxWholeTreeBinaryMarker + `$package $sum $binary"
