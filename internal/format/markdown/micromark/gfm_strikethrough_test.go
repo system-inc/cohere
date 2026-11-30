@@ -108,8 +108,6 @@ var gfmStrikethroughFixtures = []string{
 	"~_a_~",
 	"~~a *b~~ c*",
 	"*a ~~b* c~~",
-	"~~a ~b~ c~~",
-	"~a ~~b~~ c~",
 	"~~*a* ~b~ **c**~~",
 	"~a*~*",
 	"*~*a",

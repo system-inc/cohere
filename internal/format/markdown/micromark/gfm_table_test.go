@@ -152,7 +152,7 @@ func TestGfmTableAlignMatchesUpstream(test *testing.T) {
 			}
 		}
 		tables += len(actual)
-		expected := answers.Answers[index].Aligns
+		expected := answers.Aligns[index]
 		if fmt.Sprint(expected) != fmt.Sprint(actual) {
 			test.Errorf("input %q: want aligns %q, got %q", truncateInput(input), expected, actual)
 		}

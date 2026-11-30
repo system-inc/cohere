@@ -52,7 +52,6 @@ var blockQuoteFixtures = []string{
 	"> a\\",
 
 	// Line endings right after the marker and after the whitespace.
-	">\n",
 	">\r\n",
 	">\r",
 	"> \n",

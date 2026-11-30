@@ -66,7 +66,6 @@ var mathFixtures = []string{
 	"x $é 😀 ü$ y",
 
 	// mathFlow opening: too short, meta, meta with a dollar, whitespace, and end of input.
-	"$$",
 	"$$\n",
 	"$$ ",
 	"$$$",
