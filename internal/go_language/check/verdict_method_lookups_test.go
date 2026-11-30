@@ -138,6 +138,17 @@ func box(parameters string, receiver string) string {
 const putUser = "package user\n\nimport \"example.com/methods/foreign\"\n\ntype Mine struct{}\n\n" +
 	"func (Mine) Put(value int) error { return nil }\n\nfunc Use() int { return foreign.Count() }\n"
 
+// interfacesOfClose is a foreign file of every build declaring count interfaces named prefix and a number from one,
+// each with a Close of signature, so a candidate a step is about sits among many others of one side's map: a verdict
+// that judged a single one of them, whichever the map's iteration gave last, would see it once in count + 1 runs.
+func interfacesOfClose(prefix string, count int, signature string) string {
+	declarations := "package foreign\n"
+	for number := 1; number <= count; number++ {
+		declarations += fmt.Sprintf("\ntype %s%02d interface{ Close%s }\n", prefix, number, signature)
+	}
+	return declarations
+}
+
 // methodLookupOf is the lookup of query a rule records about the method named method of user's Mine on the host:
 // found when answer names something of the host's foreign, as a type name, or as type name and method.
 type methodLookupOf func(host methodWorld) build_reads.Lookup
@@ -234,6 +245,17 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 				"foreign_windows.go": "package foreign\n\ntype Closer interface{ Close() error }\n"},
 			lookup: unanswered(build_reads.QueryInterface, "Close"),
 			want: "L lookup Interface Close: " + methodForeignPath + ".Closer.Close is new in the build, of the " +
+				"subject's shape",
+		},
+		{
+			// Every Forcing interface is in both builds alike and sorts before Shutter, so the build's candidates are
+			// read past each unchanged one, and every one of them, not one the map gives.
+			name: "a windows-only interface of the subject's shape after many unchanged ones of another",
+			files: map[string]string{"foreign.go": methodForeign,
+				"forcing.go":         interfacesOfClose("Forcing", 63, "(force bool) error"),
+				"shutter_windows.go": "package foreign\n\ntype Shutter interface{ Close() error }\n"},
+			lookup: unanswered(build_reads.QueryInterface, "Close"),
+			want: "L lookup Interface Close: " + methodForeignPath + ".Shutter.Close is new in the build, of the " +
 				"subject's shape",
 		},
 		{
@@ -590,6 +612,27 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 			lookup: methodAnswered("Closer", "Close"),
 			want: "L lookup Method Close: " + methodForeignPath + ".Closer, whose method is its answer, has other " +
 				"methods in the build",
+		},
+		{
+			// Every Aborting interface has a Close of its own, never the answer, and sorts before Closer, so the host's
+			// interfaces are read past each that does not hold it, and every one of them, not one the map gives.
+			name: "the same answer after many interfaces of the name that do not hold it",
+			files: map[string]string{"foreign.go": methodForeign, "closer_darwin.go": closer,
+				"closer_windows.go": closerGainsFlush["closer_windows.go"],
+				"aborting.go":       interfacesOfClose("Aborting", 63, "() error")},
+			lookup: methodAnswered("Closer", "Close"),
+			want: "L lookup Method Close: " + methodForeignPath + ".Closer, whose method is its answer, has other " +
+				"methods in the build",
+		},
+		{
+			// ReadCloser embeds Closer, so its method set holds the answer itself, and the build has no ReadCloser:
+			// every interface of the host's that holds it is asked of the build, the ones the build lacks among them.
+			name: "a concrete subject's answer held on the host by an interface the build lacks",
+			files: map[string]string{"foreign.go": methodForeign, "closer.go": closer,
+				"read_closer_darwin.go": "package foreign\n\ntype ReadCloser interface {\n\tCloser\n\tRead()\n}\n"},
+			lookup: methodAnswered("Closer", "Close"),
+			want: "L lookup Method Close: " + methodForeignPath + ".ReadCloser, whose method is its answer, has " +
+				"other methods in the build",
 		},
 		{
 			name:   "the same answer on a darwin build, where the interface is the host's",
