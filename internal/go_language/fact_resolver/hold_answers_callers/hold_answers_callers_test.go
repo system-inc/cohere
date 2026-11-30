@@ -24,8 +24,10 @@ func TestOnlyATestHoldsTheAnswers(test *testing.T) {
 			return walkError
 		}
 		if entry.IsDir() {
+			// TypeScript is a submodule of upstream's tree, which can't reach an internal package of cohere's, and no
+			// whole tree key vouches for a read beneath a gitlink (J-d6qajb1); node_modules is npm's.
 			if name := entry.Name(); path != root && (strings.HasPrefix(name, ".") || name == "testdata" ||
-				name == "node_modules") {
+				name == "TypeScript" || name == "node_modules") {
 				return filepath.SkipDir
 			}
 			return nil
