@@ -198,7 +198,10 @@ type contractLintRecord struct {
 	RulesScopedOff       map[string]int `json:"rulesScopedOff"`
 	RulesNotConfigured   []string       `json:"rulesNotConfigured"`
 	ConfigNote           string         `json:"configNote"`
-	Crashes              []struct {
+	// FilesReplayed is, of FilesWalked, the files the child's cache answered for, additive within contract 3: always
+	// sent by cohere-swift and cohere-go since #q5bqgkx, and nil from a child before them, which says nothing of it.
+	FilesReplayed *int `json:"filesReplayed"`
+	Crashes       []struct {
 		File  string `json:"file"`
 		Error string `json:"error"`
 	} `json:"crashes"`
@@ -424,6 +427,9 @@ type contractRun struct {
 // it here: the summary's `cache.off` and the account's note say it, as a TypeScript run's do, in the words of what
 // the child keeps (contractLanguage.CacheOffDetail). Without it every Swift summary said the cache was on under
 // `--no-cache`, a report that lies about what ran.
+//
+// Mutates: invocation the summary names the language here, so a run whose child ends before it says anything still
+// names what it was to check (#q5bqgkx)
 func newContractRun(
 	invocation *cohereInvocation,
 	out *bufio.Writer,
@@ -432,6 +438,7 @@ func newContractRun(
 	rootNote string,
 	processStart time.Time,
 ) *contractRun {
+	invocation.summary.Language = language.Name
 	return &contractRun{
 		invocation: invocation,
 		out:        out,
@@ -1106,6 +1113,16 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 	}
 	run.invocation.summary.Rules = record.RulesRun
 	run.invocation.summary.FilesInScope, run.invocation.summary.FilesChecked = record.FilesWalked, record.FilesWalked
+	// The files the child's cache answered for, which no rule ran on this run, split from the checked ones as a
+	// TypeScript run's are (#q5bqgkx). A child that says nothing of it leaves every walked file checked.
+	if record.FilesReplayed != nil {
+		replayed := *record.FilesReplayed
+		if replayed < 0 || replayed > record.FilesWalked {
+			return fmt.Errorf("the lint record replays %d files of the %d it walked", replayed, record.FilesWalked)
+		}
+		run.invocation.summary.FilesCached, run.invocation.summary.Cache.FilesReplayed = replayed, replayed
+		run.invocation.summary.FilesChecked -= replayed
+	}
 	run.invocation.summary.Nodes = record.NodesVisited
 	run.invocation.summary.Gaps.CrashedFiles += len(record.Crashes)
 

@@ -187,11 +187,12 @@ func (fixture *swiftReplayFixture) establishHit(arguments ...string) {
 }
 
 // isSwiftReplay reports a run the cache answered, as isGoReplay reads one: the framing on its first line, the footer
-// saying so under `--verbose`, the summary's `cache.replayed` under `--json`, and in the default view a footer that
-// checked no file and found every one cached.
+// saying so under `--verbose`, and the summary's `cache.replayed` under `--json`. In the default view a replay's
+// footer is also that of a run whose lint verdict cache answered every file (#q5bqgkx), so only the count of the
+// child's starts tells them apart (binaryStarts).
 func isSwiftReplay(run goReplayRun) bool {
 	return strings.HasPrefix(run.stdout, "cached: ") || goReplayFooter.MatchString(run.stdout) ||
-		strings.Contains(run.stdout, `"replayed":true`) || goEveryFileCachedFooter.MatchString(run.stdout)
+		strings.Contains(run.stdout, `"replayed":true`)
 }
 
 // swiftVerdict is a run's verdict, as goVerdict is a Go run's: its output without the lines that describe the
@@ -217,13 +218,15 @@ func TestASwiftReplayIsTheColdRunsVerdict(test *testing.T) {
 			}
 			recorded := fixture.run(true, arguments...)
 			replayed := fixture.run(true, arguments...)
+			startsBeforeCold := fixture.binaryStarts()
 			cold := fixture.run(false, arguments...)
 			if recorded.exitCode != 1 || !strings.Contains(recorded.stdout, "cohere-swift/force-unwrapping") {
 				test.Fatalf("the recording run exited %d without the fixture's finding, so it proves nothing:\n%s%s",
 					recorded.exitCode, recorded.stdout, recorded.stderr)
 			}
-			if !isSwiftReplay(replayed) {
-				test.Fatalf("the second run did not replay:\n%s%s", replayed.stdout, replayed.stderr)
+			if startsBeforeCold != 1 {
+				test.Fatalf("the second run started the child, so it did not replay:\n%s%s", replayed.stdout,
+					replayed.stderr)
 			}
 			if starts := fixture.binaryStarts(); starts != 2 {
 				test.Errorf("the child started %d times over a recording, a replay and a cold run, want 2", starts)

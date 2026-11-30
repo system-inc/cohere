@@ -67,7 +67,8 @@ func withoutJsonObject(stream string, field string) string {
 }
 
 // cachedRun is one cohere-go run over root with extra after the contract and root, its stream normalized, its stream
-// without the cache counts, its lint record's cache counts, and its exit code.
+// without the cache counts and the files the cache answered for (filesReplayedPattern), its lint record's cache
+// counts, and its exit code.
 type cachedRun struct {
 	stream        string
 	withoutCounts string
@@ -132,9 +133,10 @@ func runNoting(
 		test.Fatalf("exit %d, want %d or %d; stderr:\n%s", exitCode, exitClean, exitFindings, standardError.String())
 	}
 	stream := elapsedPattern.ReplaceAllString(standardOutput.String(), `"elapsedMilliseconds":0`)
+	withoutCounts := childProcessesPattern.ReplaceAllString(withoutJsonObject(stream, "cache"), "")
 	ran := cachedRun{
 		stream:        stream,
-		withoutCounts: childProcessesPattern.ReplaceAllString(withoutJsonObject(stream, "cache"), ""),
+		withoutCounts: filesReplayedPattern.ReplaceAllString(withoutCounts, ""),
 		exitCode:      exitCode,
 	}
 	for line := range strings.Lines(stream) {

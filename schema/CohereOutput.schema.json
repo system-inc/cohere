@@ -590,6 +590,11 @@
                     "type": "string",
                     "description": "The project's path, in a repository with several projects."
                 },
+                "language": {
+                    "type": "string",
+                    "enum": ["TypeScript", "Go", "Swift", "Format"],
+                    "description": "What the run checked: TypeScript, Go or Swift, or Format for the format project of a root no TypeScript project holds. Absent for a summary no project's run made."
+                },
                 "error": {
                     "type": "string",
                     "description": "Why the run stopped before it could judge anything, such as a tsconfig that does not load, in the words the human view prints. Present only then, and the verdict is fail."
@@ -996,7 +1001,7 @@
                 },
                 "nodes": {
                     "type": "integer",
-                    "description": "The syntax nodes walked this run, in the checked files."
+                    "description": "The syntax nodes the run counted. A TypeScript run counts those it walked this run, in the checked files alone; a Go or Swift run counts every walked file's, the cached files' included."
                 },
                 "gaps": {
                     "type": "object",
