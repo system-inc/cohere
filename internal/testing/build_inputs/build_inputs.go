@@ -67,12 +67,22 @@ var listedFiles = append(go_listing.BuildFileLists(), go_listing.IgnoredGoFiles,
 // recording is one Record of a build, made once per test process however many tests ask for it: what a process
 // opened once is in its test log for the whole run.
 type recording struct {
-	once    sync.Once
-	opened  int
+	once   sync.Once
+	opened int
+	// files is every file the Record opened, each once, as Files returns them.
+	files   []string
 	failure error
 }
 
 var recordings sync.Map
+
+// Files records the build as Record does and returns the files it opened rather than how many: each a path as go list
+// named it, absolute, each once, a sum file that doesn't exist left out. A test that copies a build's source copies
+// these, so it reads exactly what its result is keyed on and nothing beside it (#9pzhgen).
+func Files(test testing.TB, directory string, arguments ...string) []string {
+	test.Helper()
+	return recorded(test, directory, arguments).files
+}
 
 // Record opens, in the calling test's process, every file a go build of arguments run from directory reads, and
 // reads the environment variables that shape that build, so Go's test cache keys the test's result on all of
@@ -91,6 +101,12 @@ var recordings sync.Map
 // covered by the go.sum that pins it.
 func Record(test testing.TB, directory string, arguments ...string) int {
 	test.Helper()
+	return recorded(test, directory, arguments).opened
+}
+
+// recorded is the process's one recording of the build, made on the first call for it.
+func recorded(test testing.TB, directory string, arguments []string) *recording {
+	test.Helper()
 	key := directory + "\x00" + strings.Join(arguments, "\x00")
 	value, _ := recordings.LoadOrStore(key, &recording{})
 	entry, isRecording := value.(*recording)
@@ -99,7 +115,7 @@ func Record(test testing.TB, directory string, arguments ...string) int {
 		test.Fatalf("recordings holds a %T", value)
 	}
 	entry.once.Do(func() {
-		entry.opened, entry.failure = record(directory, arguments)
+		entry.opened, entry.files, entry.failure = record(directory, arguments)
 	})
 	if entry.failure != nil {
 		test.Fatalf(
@@ -109,16 +125,16 @@ func Record(test testing.TB, directory string, arguments ...string) int {
 			entry.failure,
 		)
 	}
-	return entry.opened
+	return entry
 }
 
-func record(directory string, arguments []string) (int, error) {
+func record(directory string, arguments []string) (int, []string, error) {
 	for _, name := range buildVariables {
 		os.Getenv(name)
 	}
 	packages, listError := list(directory, arguments)
 	if listError != nil {
-		return 0, listError
+		return 0, nil, listError
 	}
 	directories, paths := []string{}, []string{}
 	modules := map[string]bool{}
@@ -140,12 +156,12 @@ func record(directory string, arguments []string) (int, error) {
 	}
 	workspace, workspaceError := goEnvironment(directory, "GOWORK")
 	if workspaceError != nil {
-		return 0, workspaceError
+		return 0, nil, workspaceError
 	}
 	if workspace != "" && workspace != "off" {
 		paths = append(paths, workspace, workspace+".sum")
 	}
-	opened := 0
+	opened, files := 0, []string{}
 	// With -test a package is listed again as its test variant, so its files come twice.
 	seen := map[string]bool{}
 	for _, packageDirectory := range directories {
@@ -154,7 +170,7 @@ func record(directory string, arguments []string) (int, error) {
 		}
 		seen[packageDirectory] = true
 		if _, statError := os.Stat(packageDirectory); statError != nil {
-			return opened, fmt.Errorf("statting %s: %w", packageDirectory, statError)
+			return opened, files, fmt.Errorf("statting %s: %w", packageDirectory, statError)
 		}
 		opened++
 	}
@@ -170,14 +186,15 @@ func record(directory string, arguments []string) (int, error) {
 			continue
 		}
 		if openError != nil {
-			return opened, fmt.Errorf("opening %s: %w", path, openError)
+			return opened, files, fmt.Errorf("opening %s: %w", path, openError)
 		}
 		opened++
+		files = append(files, path)
 		if closeError := file.Close(); closeError != nil {
-			return opened, fmt.Errorf("closing %s: %w", path, closeError)
+			return opened, files, fmt.Errorf("closing %s: %w", path, closeError)
 		}
 	}
-	return opened, nil
+	return opened, files, nil
 }
 
 // OutsideModule returns directory, a place a test runs the go command, after failing the test unless it lies
