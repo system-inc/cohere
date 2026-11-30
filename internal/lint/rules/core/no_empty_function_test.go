@@ -93,7 +93,8 @@ func TestNoEmptyFunctionFires(test *testing.T) {
 	cases := slices.Concat(
 		noEmptyFunctionFiresJavaScriptFunctionsAndMethodsCases,
 		noEmptyFunctionFiresJavaScriptAccessorsConstructorsAndAsyncCases,
-		noEmptyFunctionFiresTypeScriptFunctionsAndMethodsCases,
+		noEmptyFunctionFiresTypeScriptFunctionsCases,
+		noEmptyFunctionFiresTypeScriptMethodsCases,
 		noEmptyFunctionFiresTypeScriptGeneratorMethodsCases,
 		noEmptyFunctionFiresTypeScriptGettersCases,
 		noEmptyFunctionFiresTypeScriptSettersCases,
