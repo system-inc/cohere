@@ -111,6 +111,26 @@ func TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType(test *testi
 			expected:   []noDeprecatedFinding{timeoutFinding(7, 14)},
 		},
 		{
+			name: "a computed key that reads a deprecated binding",
+			sourceText: "" +
+				"/** @deprecated Use freshKey instead. */\n" +
+				"const staleKey = 'label';\n" +
+				"const freshKey = 'label';\n" +
+				"const entry = { [staleKey]: 1, [freshKey]: 2 };\n",
+			// Where cohere differs from upstream on purpose: typescript-eslint 8.73.0 prints nothing
+			// here. Its `isDeclaration` counts an identifier that is a Property's key as the key's
+			// declaration, computed or not, so `staleKey` inside the brackets is never asked about.
+			// The brackets hold an expression, and evaluating it reads the deprecated binding, which
+			// is the use this rule exists to report.
+			expected: []noDeprecatedFinding{{
+				messageId: "deprecatedWithReason",
+				name:      "staleKey",
+				reason:    "Use freshKey instead.",
+				line:      4,
+				column:    18,
+			}},
+		},
+		{
 			name: "a key in a literal nested in another",
 			sourceText: noDeprecatedSettingsDeclarations +
 				"interface OuterInterface {\n" +
