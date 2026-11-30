@@ -17,7 +17,10 @@ import (
 // `{schema, packages: {run, replayed, failed}, tests: {passed, failed}, firstFailure}`:
 //   - packages counts every package that ended in the tests' script, its -race run's among them, by run: a package
 //     run plainly and under -race is two. replayed is those that replayed `(cached)`, failed those that failed. Under
-//     schema 2 it counts the plain run's alone, and the -race run's are race's own.
+//     schema 2 it counts the plain run's alone, and the -race run's are race's own. Each run is read part by part, a
+//     go test at a time (packagesCounted), so a package split into shards is one package, replayed only when every
+//     shard of it replayed and failed when any failed: a shard that replayed never counts a package whose other shard
+//     ran as replayed (#mcmxn9v).
 //   - tests counts each top-level test once, by package and name, across both runs: failed when any run of it failed,
 //     passed otherwise. A subtest is its parent's.
 //   - firstFailure is null on a job that passed. On a red tests step it is the first top-level test that failed, in
@@ -68,10 +71,12 @@ type reportRun struct {
 // prints it, indented under the test.
 var reportFailureLocation = regexp.MustCompile(`^\s*([A-Za-z0-9_./-]+\.go):([0-9]+): `)
 
-// readReportRun reads stream, the tests' script's `go test -json` for one run, for the report.
+// readReportRun reads stream, the tests' script's `go test -json` for one run, for the report, its packages counted
+// part by part (packagesCounted) and its tests and first failure in the stream's order.
 func readReportRun(stream []byte) reportRun {
 	run := reportRun{tests: map[string]bool{}}
-	ended, replayed, failed := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	counts := packagesCounted(stream)
+	run.ended, run.replayed, run.failed = counts.ended, counts.replayed, counts.failed
 	// Each top-level test's output and each package's own, by key, until it ends, so a failure's message is its own.
 	testOutput, packageOutput := map[string][]string{}, map[string][]string{}
 	scanner := bufio.NewScanner(bytes.NewReader(stream))
@@ -84,13 +89,8 @@ func readReportRun(stream []byte) reportRun {
 		if event.Test == "" {
 			switch event.Action {
 			case "output":
-				if strings.HasSuffix(strings.TrimSpace(event.Output), "(cached)") {
-					replayed[event.Package] = true
-				}
 				packageOutput[event.Package] = append(packageOutput[event.Package], event.Output)
 			case "pass", "fail":
-				ended[event.Package] = true
-				failed[event.Package] = event.Action == "fail"
 				// A package that ends failed before any test of the stream failed is a build that failed, or a binary
 				// that died outside its tests: a failing test's own end always comes before its package's.
 				if event.Action == "fail" && run.first == nil {
@@ -118,15 +118,6 @@ func readReportRun(stream []byte) reportRun {
 			}
 		}
 	}
-	for name := range ended {
-		if replayed[name] {
-			run.replayed++
-		}
-		if failed[name] {
-			run.failed++
-		}
-	}
-	run.ended = len(ended)
 	return run
 }
 

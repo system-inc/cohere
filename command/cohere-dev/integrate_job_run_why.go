@@ -336,7 +336,7 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 			Tree: last.Tree, Stamp: last.Stamp}
 	}
 	for _, part := range testParts(output) {
-		_, _, ran := packagesCached(part.stream)
+		ran := packagesCached(part.stream).ran
 		if len(ran) == 0 {
 			continue
 		}
