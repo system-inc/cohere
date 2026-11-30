@@ -28,11 +28,25 @@ type wave2bFixture struct {
 // Scored as a lattice for the same reason wave 1 is: mutual silence is counted apart from agreement,
 // because a table that stopped answering scores perfectly on any comparison that folds the two.
 //
-// Each wave runs on the public theme's oracle (#f598zk0), against the design system it records.
+// Each wave's readings are the public theme's readings oracle (#1mcvp3r), compared over the design system
+// it records; the waves not yet moved read their own fixture.
 func TestFrameworkMultiDeclarationUtilitiesMatchTailwind(test *testing.T) {
 	test.Parallel()
+	// Each count is every case the wave's roots and suffixes made when they were moved into Go, which
+	// guards the population against a shortened shape list.
+	for _, wave := range []struct {
+		name  string
+		cases int
+	}{
+		{name: "wave2b", cases: 423},
+	} {
+		test.Run(wave.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := loadReadingsWave(test, wave.name, wave.cases)
+			runMultiDeclarationComparison(test, fixture, oracleSystem(test, fixture.EntryPoint))
+		})
+	}
 	for _, name := range []string{
-		"wave2b_fixtures.json",
 		"wave2c_fixtures.json",
 		"wave4_fixtures.json",
 		"wave5_fixtures.json",
@@ -47,7 +61,7 @@ func TestFrameworkMultiDeclarationUtilitiesMatchTailwind(test *testing.T) {
 	}
 }
 
-func runMultiDeclarationComparison(test *testing.T, fixture wave2bFixture, system *LoadedDesignSystem) {
+func runMultiDeclarationComparison(test *testing.T, fixture readingsWave, system *LoadedDesignSystem) {
 
 	var agreed int
 	var bothDeclined int
@@ -219,7 +233,9 @@ func TestFrameworkMultiDeclarationLiteralReadingsBeatTheTheme(test *testing.T) {
 	}
 }
 
-func loadWave2bFixture(test *testing.T, name string) wave2bFixture {
+// loadWave2bFixture reads a wave not yet moved onto the readings oracle, in the shape the oracle's waves
+// are compared in.
+func loadWave2bFixture(test *testing.T, name string) readingsWave {
 	test.Helper()
 	var fixture wave2bFixture
 	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
@@ -233,5 +249,22 @@ func loadWave2bFixture(test *testing.T, name string) wave2bFixture {
 			fixture.Answered,
 		)
 	}
-	return fixture
+	wave := readingsWave{
+		EntryPoint: fixture.EntryPoint,
+		RootCount:  fixture.RootCount,
+		CaseCount:  fixture.CaseCount,
+		Answered:   fixture.Answered,
+	}
+	for _, recordedCase := range fixture.Cases {
+		var reading *readingsOracleReading
+		if recordedCase.Reading != nil {
+			reading = &readingsOracleReading{Order: recordedCase.Reading.Order, Count: recordedCase.Reading.Count}
+		}
+		wave.Cases = append(wave.Cases, readingsWaveCase{
+			Root:      recordedCase.Root,
+			ClassName: recordedCase.ClassName,
+			Reading:   reading,
+		})
+	}
+	return wave
 }
