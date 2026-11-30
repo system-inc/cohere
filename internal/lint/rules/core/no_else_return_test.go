@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/lint/rule"
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
@@ -229,19 +230,11 @@ func TestNoElseReturnStaysSilent(test *testing.T) {
 
 // The fix vectors, which are upstream's own output fields.
 //
-// Only the 27 single-finding vectors are asserted here. The other 3 report twice, and
-// upstream's output field for those is a single-pass artifact rather than the converged result:
-// its FixTracker widens every repair to the whole enclosing function, so two nested else blocks
-// overlap and eslint applies one per pass, deferring the other. This port proposes narrow
-// repairs that do not overlap, so ExpectFixedSource applies both at once and lands one pass
-// further along.
-//
-// Measured rather than assumed: driving the installed rule with cohereAndFix, which loops to a
-// fixed point, produces exactly what this port produces in one pass, character for character
-// including the double spaces its own block unwrap leaves behind. So the end state agrees and
-// only the per-pass deferral differs, which is the fix pass's business rather than a rule's.
-// Those cases are asserted in TestNoElseReturnConvergesOnNestedElseBlocks against the converged
-// output, so the difference is recorded rather than hidden.
+// Only the 27 single-finding vectors are asserted here. The other 3 report twice, and both repairs
+// retain the whole function as upstream's do, so they overlap and land one per pass: applying them
+// together, as ExpectFixedSource does, is a thing no pass does. Those are the nested pairs the rule's
+// doc comment records, and TestNoElseReturnNestedPairReachesEsLintsFixpoint drives one through the fix
+// pass instead.
 //
 // The typed harness writes strings.TrimSpace(source)+newline, so the expectation is transformed
 // the same way the input was rather than the rule being padded to match.
@@ -640,6 +633,85 @@ func TestNoElseReturnReportsWithoutACheckerAndDeclinesToFix(test *testing.T) {
 		if len(diagnostic.Fixes) != 0 {
 			test.Errorf("expected no repair without a checker, got %d", len(diagnostic.Fixes))
 		}
+	}
+}
+
+// Two `else` blocks in one function, through the fix pass. When each declares `let x`, each repair is
+// sound alone, and the narrow repairs landed together lifted both into one scope: two declarations of
+// `x` that parse and do not compile (#sxkq7wk). Retained to the function, the first lands and the next
+// pass's collision check declines the second. Where nothing collides the second lands a pass later.
+// Every expectation is ESLint's installed Linter's, one pass of its SourceCodeFixer and its
+// verifyAndFix.
+func TestNoElseReturnLiftsOneElsePerFunctionPerPass(test *testing.T) {
+	test.Parallel()
+	bound := rule.Bind(NoElseReturn, rule.Given[NoElseReturnSettings]{})
+
+	cases := []struct {
+		name         string
+		source       string
+		wantOnePass  string
+		wantFixpoint string
+	}{
+		{"two blocks declaring one name",
+			"function pick(a, c) { if (a) { return 1; } else { let x = 1; } if (c) { return 2; } else { let x = 2; } }\n",
+			"function pick(a, c) { if (a) { return 1; }  let x = 1;  if (c) { return 2; } else { let x = 2; } }\n",
+			"function pick(a, c) { if (a) { return 1; }  let x = 1;  if (c) { return 2; } else { let x = 2; } }\n"},
+		{"two blocks declaring nothing",
+			"function pick(a, c) { if (a) { return 1; } else { log(a); } if (c) { return 2; } else { log(c); } }\n",
+			"function pick(a, c) { if (a) { return 1; }  log(a);  if (c) { return 2; } else { log(c); } }\n",
+			"function pick(a, c) { if (a) { return 1; }  log(a);  if (c) { return 2; }  log(c);  }\n"},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := fixedInOnePass(test, testCase.source, bound); got != testCase.wantOnePass {
+				test.Errorf("one pass left\n  %q\nwant\n  %q", got, testCase.wantOnePass)
+			}
+			if got := fixedThroughTheFixPass(test, testCase.source, bound); got != testCase.wantFixpoint {
+				test.Errorf("the fixpoint is\n  %q\nwant\n  %q", got, testCase.wantFixpoint)
+			}
+		})
+	}
+}
+
+// The composition ESLint's retained range exists for (eslint/eslint#8026): no-useless-return removes the
+// `return;` and no-else-return unwraps the `else`, each sound alone, and together `work()` runs on both
+// paths. Before the retained range both landed in one pass here and left exactly that.
+//
+// Retained, both claim the whole function and one lands per pass. ESLint lands the `return;` removal,
+// first by place, and stops at `if (ready) {  } else { work(); }`, since the `else` then follows a branch
+// that does not return. The fix pass breaks the same tie by rule name, so the `else` goes first here, and
+// the `return;` then stands before `work();` and is not useless. Both leave a function that does what it
+// did, which is what this pins.
+func TestNoElseReturnAndNoUselessReturnLandOnePerPass(test *testing.T) {
+	test.Parallel()
+	fixed := fixedThroughTheFixPass(test, "function step(ready) { if (ready) { return; } else { work(); } }\n",
+		rule.Bind(NoElseReturn, rule.Given[NoElseReturnSettings]{}),
+		rule.Bind(NoUselessReturn, rule.Given[rule.NoOptions]{}))
+	if want := "function step(ready) { if (ready) { return; }  work();  }\n"; fixed != want {
+		test.Errorf("fixed to\n  %q\nwant\n  %q", fixed, want)
+	}
+}
+
+// A nested pair, the difference the rule's doc comment records: both repairs retain the function, the
+// outer `else` is reported first and lands first where ESLint lands the inner one, and the next pass
+// lands the other. The one pass is ours and the fixpoint is ESLint's installed Linter's verifyAndFix.
+func TestNoElseReturnNestedPairReachesEsLintsFixpoint(test *testing.T) {
+	test.Parallel()
+	source := "function grade(score) { if (score > 1) { if (score > 2) return 'high'; else return 'mid'; } " +
+		"else { return 'low'; } }\n"
+	bound := rule.Bind(NoElseReturn, rule.Given[NoElseReturnSettings]{})
+
+	if got, want := fixedInOnePass(test, source, bound),
+		"function grade(score) { if (score > 1) { if (score > 2) return 'high'; else return 'mid'; }  "+
+			"return 'low';  }\n"; got != want {
+		test.Errorf("one pass left\n  %q\nwant\n  %q", got, want)
+	}
+	if got, want := fixedThroughTheFixPass(test, source, bound),
+		"function grade(score) { if (score > 1) { if (score > 2) return 'high'; return 'mid'; }  "+
+			"return 'low';  }\n"; got != want {
+		test.Errorf("the fixpoint is\n  %q\nwant\n  %q", got, want)
 	}
 }
 
