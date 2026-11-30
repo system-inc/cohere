@@ -39,7 +39,8 @@ type ExtraShim struct {
 	// ExtraFunctions and ExtraMethods name upstream's unexported functions and methods to re-export by
 	// `//go:linkname`, with no mirror, so the risk is the signature rather than a layout. Upstream's exported,
 	// non-generic functions need no name here and no linkname: each is re-exported as a `var` bound to upstream's
-	// own, which the compiler checks like any other reference.
+	// own, which the compiler checks like any other reference. A function's link takes its name with the first
+	// letter upper-cased, and a method's the owner's name before it, as linkedMethodName writes CheckerGetTypeOfSymbol.
 	//
 	// # An upstream sync re-checks every name here
 	//
@@ -53,7 +54,7 @@ type ExtraShim struct {
 	ExtraFunctions []string
 	ExtraMethods   map[string]([]string)
 
-	// ExtraFields names unexported struct fields to generate a reader for.
+	// ExtraFields names unexported struct fields to generate a reader for, named as readerName writes FlagsOfType.
 	//
 	// # Adding a name here obliges a row in TestShimFieldAccessorsReadTheFieldsTheyName
 	//
@@ -62,7 +63,7 @@ type ExtraShim struct {
 	// thing that catches it is `internal/types/program/shim_layout_test.go`, which compares each
 	// accessor's result against the checker's own name for what it should have returned.
 	//
-	// That test is a table, and a table does not fail because it is short. `Checker_stringType` was
+	// That test is a table, and a table does not fail because it is short. `StringTypeOfChecker` was
 	// added and shipped with the table still listing three accessors beside four fields: the suite
 	// stayed green, the guard read as covering the group, and the gap opened in silence. Closed at
 	// `0fd5095`, by whoever noticed rather than by anything in the workflow.
@@ -95,8 +96,8 @@ type ExtraShim struct {
 	// A substitution that violates the proxy fails silently in the worst available way.
 	// `checker.symbolArenaLinkStore` was substituted with `core.PagedLinkStore`, which is the store
 	// half of it and omits the arena half, leaving the mirror 24 bytes short at field 99 of 319.
-	// Every field after it then read at the wrong offset: `Checker_numberType` returned the `null`
-	// type and `Checker_booleanType` returned `false`. Nothing crashed, no test failed, and the one
+	// Every field after it then read at the wrong offset: `NumberTypeOfChecker` returned the `null`
+	// type and `BooleanTypeOfChecker` returned `false`. Nothing crashed, no test failed, and the one
 	// rule that depended on it went silent on every input. Anything mirroring a struct with more
 	// than one field needs ExtraDeclarations below rather than a bare rename.
 	//
@@ -203,6 +204,9 @@ func main() {
 			}
 		}
 
+		declaredNames := &shimScope{origins: map[string]string{}}
+		declaredNames.declareExtraDeclarations(extraShim.ExtraDeclarations)
+
 		for _, declaration := range extraShim.ExtraDeclarations {
 			shimBuilder.WriteString(declaration)
 			shimBuilder.WriteString("\n")
@@ -280,6 +284,8 @@ func main() {
 				return false
 			}
 			name := cases.Title(language.English, cases.NoLower).String(function.Name())
+			declaredNames.declare(name, "the link to upstream's unexported function "+function.Pkg().Name()+"."+
+				function.Name())
 			emitGoLinknameDirective(name, function)
 			emitLinkedDeclaration(name, function)
 			return true
@@ -317,7 +323,11 @@ func main() {
 				continue
 			}
 
+			reexportOrigin := func(kind string) string {
+				return "the re-export of upstream's " + kind + " " + goPackage.Name + "." + name
+			}
 			printReexport := func(kind string) {
+				declaredNames.declare(name, reexportOrigin(kind))
 				importPackage(goPackage.Types, true)
 				writeReexport(&shimBuilder, kind+" "+name, goPackage.Name, name)
 			}
@@ -346,6 +356,7 @@ func main() {
 				named, isNamed := resolvedType.(*types.Named)
 				if isNamed {
 					_, nameWithTypeParameters, _ := strings.Cut(types.TypeString(named, qualifierOnlyPackageName), ".")
+					declaredNames.declare(name, reexportOrigin("type"))
 					importPackage(goPackage.Types, true)
 
 					// (*typeWriter)typeList
@@ -375,8 +386,11 @@ func main() {
 							continue
 						}
 						extraMethods[methodName] = true
-						emitGoLinknameDirective(name+"_"+methodName, method)
-						emitLinkedDeclaration(name+"_"+methodName, method)
+						linkedName := linkedMethodName(name, methodName)
+						declaredNames.declare(linkedName, "the link to upstream's unexported method "+name+"."+
+							methodName)
+						emitGoLinknameDirective(linkedName, method)
+						emitLinkedDeclaration(linkedName, method)
 					}
 				}
 
@@ -397,6 +411,8 @@ func main() {
 					var emitExtraStruct func(name string, structType *types.Struct, readFields []string) bool
 					emitExtraStruct = func(name string, structType *types.Struct, readFields []string) bool {
 						standsIn := false
+						declaredNames.declare(mirrorName(name), "the mirror of upstream's struct "+goPackage.Name+"."+
+							name)
 						shimBuilder.WriteString("type ")
 						shimBuilder.WriteString(mirrorName(name))
 						shimBuilder.WriteString(" struct {")
@@ -479,11 +495,10 @@ func main() {
 					}
 
 					for _, field := range extraShim.ExtraFields[name] {
+						declaredNames.declare(readerName(name, field), "the reader of "+name+"."+field)
 						writeComment(&shimBuilder, readerReason(name, field, mirrorStructName, mirrorStandsIn))
 						shimBuilder.WriteString("func ")
-						shimBuilder.WriteString(name)
-						shimBuilder.WriteByte('_')
-						shimBuilder.WriteString(field)
+						shimBuilder.WriteString(readerName(name, field))
 						shimBuilder.WriteString("(receiver *")
 						shimBuilder.WriteString(goPackage.Name)
 						shimBuilder.WriteByte('.')
@@ -535,6 +550,12 @@ func main() {
 				fmt.Printf("ERROR: couldn't find %v.%v method\n", name, methodName)
 				exit = true
 			}
+		}
+		// Refused before this package's shim is written, so a shim declaring one name twice never reaches the tree.
+		for _, collision := range declaredNames.collisions {
+			// Ignored: the generator runs by hand at a terminal, where a failed print has nowhere else to go.
+			fmt.Printf("ERROR: the shim in %v would declare a name twice: %v\n", shimDirectoryPath, collision)
+			exit = true
 		}
 		if exit {
 			os.Exit(1)
@@ -824,6 +845,70 @@ func wrappedFunctionType(signature *types.Signature, qualifier types.Qualifier) 
 // since a mirror is the shim's own, as mirrorChecker is Checker's.
 func mirrorName(typeName string) string {
 	return "mirror" + cases.Title(language.English, cases.NoLower).String(typeName)
+}
+
+// readerName is the name of the reader of typeName's field: the field, its first letter upper-cased, `Of` and
+// typeName, as FlagsOfType reads Type.flags. A reader is named for what it returns, so it never reads as a call.
+func readerName(typeName string, field string) string {
+	return cases.Title(language.English, cases.NoLower).String(field) + "Of" + typeName
+}
+
+// linkedMethodName is the name of the declaration linked to typeName's unexported method: typeName and the method, its
+// first letter upper-cased, as CheckerGetTypeOfSymbol calls Checker.getTypeOfSymbol. The owner comes first, so the
+// name reads as the call it makes, and never as a reader's.
+func linkedMethodName(typeName string, methodName string) string {
+	return typeName + cases.Title(language.English, cases.NoLower).String(methodName)
+}
+
+// shimScope is every name a package's shim declares at package scope, each with what declares it, and every name
+// declared twice. Two declarations of one name are a shim that does not compile, and a naming scheme for links and
+// readers that meets a re-export is the likeliest way to get one, so a second declaration is a collision the generator
+// refuses, naming both, rather than one it resolves by picking either.
+type shimScope struct {
+	origins    map[string]string
+	collisions []string
+}
+
+// declare records that the shim declares name, by origin, the declaration in words, or a collision with the
+// declaration that took name first.
+func (declaredNames *shimScope) declare(name string, origin string) {
+	if earlier, declared := declaredNames.origins[name]; declared {
+		declaredNames.collisions = append(declaredNames.collisions,
+			fmt.Sprintf("`%v`, %v, is also %v", name, earlier, origin))
+		return
+	}
+	declaredNames.origins[name] = origin
+}
+
+// declareExtraDeclarations records each name declarations, extra-shim.json's ExtraDeclarations, declares at package
+// scope. They are source text, so they are parsed for their names; a block that does not parse names nothing here,
+// and is refused when the shim it lands in fails to parse.
+func (declaredNames *shimScope) declareExtraDeclarations(declarations []string) {
+	parsed, parseError := parser.ParseFile(token.NewFileSet(), "",
+		"package extradeclarations\n"+strings.Join(declarations, "\n"), parser.SkipObjectResolution)
+	if parseError != nil {
+		return
+	}
+	origin := "declared in extra-shim.json's ExtraDeclarations"
+	for _, declaration := range parsed.Decls {
+		switch typedDeclaration := declaration.(type) {
+		case *ast.FuncDecl:
+			if typedDeclaration.Recv == nil {
+				declaredNames.declare(typedDeclaration.Name.Name, origin)
+			}
+		case *ast.GenDecl:
+			for _, specification := range typedDeclaration.Specs {
+				switch typedSpecification := specification.(type) {
+				case *ast.ValueSpec:
+					for _, identifier := range typedSpecification.Names {
+						declaredNames.declare(identifier.Name, origin)
+					}
+				case *ast.TypeSpec:
+					declaredNames.declare(typedSpecification.Name.Name, origin)
+				}
+			}
+		}
+	}
 }
 
 // unnamedSignature is signature with every parameter and result unnamed and a method's receiver first among its
