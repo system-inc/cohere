@@ -16,7 +16,8 @@ import (
 //
 // The descriptor arrives the way the dispatcher passes it, without close-on-exec, so a child would hold
 // it: the first spawn proves that, which is what makes the second one's answer mean something.
-// Not parallel: it sets the verdict variable with test.Setenv, which a parallel test may not
+// Not parallel: it holds a descriptor open without close-on-exec while it probes, which a child another test
+// started in the meantime would inherit.
 func TestTheVerdictDescriptorIsNotInheritedByAChild(test *testing.T) {
 	reader, writer, pipeError := os.Pipe()
 	if pipeError != nil {
@@ -29,11 +30,19 @@ func TestTheVerdictDescriptorIsNotInheritedByAChild(test *testing.T) {
 	if duplicateError != nil {
 		test.Fatal(duplicateError)
 	}
-	// The child is this test binary, which says whether it holds the descriptor. The variable is read from the
-	// environment its command was started with, since the child's TestMain takes the variable before it plays its
-	// role, as cohere's main takes it before anything else.
+	// A run handed the variable in its environment, as the dispatcher hands one.
+	invocation := newCohereInvocation(
+		testInvocation.streams,
+		nil,
+		[]string{VerdictVariable + "=" + strconv.Itoa(descriptor)},
+		processStart,
+	)
+	// The child is this test binary, which says whether it holds the descriptor, given the run's environment as
+	// every child the run starts is. The variable is read from the environment its command was started with, since
+	// the child's TestMain takes the variable before it plays its role, as cohere's main takes it before anything else.
 	probe := func() string {
 		command := ownChild(test, ownChildDescriptor, strconv.Itoa(descriptor))
+		command.Env = append(invocation.childEnvironment(), ownChildVariable+"="+string(ownChildDescriptor))
 		output, outputError := command.Output()
 		if outputError != nil {
 			test.Fatal(outputError)
@@ -47,11 +56,10 @@ func TestTheVerdictDescriptorIsNotInheritedByAChild(test *testing.T) {
 		return strings.TrimSpace(string(output)) + " " + variable
 	}
 
-	test.Setenv(VerdictVariable, strconv.Itoa(descriptor))
 	if before := probe(); !strings.HasPrefix(before, "open") {
 		test.Fatalf("a child did not see the descriptor even before it was taken (%s), so this proves nothing", before)
 	}
-	file := takeVerdictFile()
+	file := takeRunVerdictFile(invocation)
 	if file == nil {
 		test.Fatal("the verdict descriptor was not taken")
 	}
@@ -69,9 +77,9 @@ func TestTheVerdictDescriptorIsNotInheritedByAChild(test *testing.T) {
 // to it. A script that opened a log on 3 (`3>log`) and inherited the variable from somewhere would
 // otherwise find a stray byte in its log. A pipe in the same place is taken, which is what makes the
 // refusal mean something.
-// Not parallel: it sets the verdict variable with test.Setenv and assigns testInvocation's verdictFile
+// Not parallel: it holds a descriptor open without close-on-exec, which a child another test started in the meantime
+// would inherit.
 func TestAVerdictDescriptorThatIsNotAPipeIsLeftAlone(test *testing.T) {
-	restorePackageStateAfter(test)
 	logPath := test.TempDir() + "/log"
 	log, createError := os.Create(logPath)
 	if createError != nil {
@@ -79,12 +87,17 @@ func TestAVerdictDescriptorThatIsNotAPipeIsLeftAlone(test *testing.T) {
 	}
 	// Ignored: written unbuffered, and read back by name before this close.
 	defer log.Close()
-	test.Setenv(VerdictVariable, strconv.Itoa(int(log.Fd())))
-	testInvocation.verdictFile = takeVerdictFile()
-	if testInvocation.verdictFile != nil {
+	invocation := newCohereInvocation(
+		testInvocation.streams,
+		nil,
+		[]string{VerdictVariable + "=" + strconv.Itoa(int(log.Fd()))},
+		processStart,
+	)
+	invocation.verdictFile = takeRunVerdictFile(invocation)
+	if invocation.verdictFile != nil {
 		test.Fatal("a regular file was taken as the verdict descriptor")
 	}
-	if sendVerdict(testInvocation, 1) {
+	if sendVerdict(invocation, 1) {
 		test.Fatal("a verdict was sent with no pipe to send it to")
 	}
 	if _, writeError := log.Write([]byte("still open\n")); writeError != nil {
@@ -113,8 +126,12 @@ func TestAVerdictDescriptorThatIsNotAPipeIsLeftAlone(test *testing.T) {
 	if duplicateError != nil {
 		test.Fatal(duplicateError)
 	}
-	test.Setenv(VerdictVariable, strconv.Itoa(descriptor))
-	file := takeVerdictFile()
+	file := takeRunVerdictFile(newCohereInvocation(
+		testInvocation.streams,
+		nil,
+		[]string{VerdictVariable + "=" + strconv.Itoa(descriptor)},
+		processStart,
+	))
 	if file == nil {
 		// Ignored: the test fails on the next line whatever the close does.
 		_ = syscall.Close(descriptor)

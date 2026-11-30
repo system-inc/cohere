@@ -49,7 +49,7 @@ func TestAFailedWriteIsANonzeroExit(test *testing.T) {
 			// Written and never flushed by the test, so only finish's Flush can deliver it or find it failed.
 			output.WriteString("a finding\n")
 			errorsStream.WriteString("a note\n")
-			exitCode := finish(testCase.exitCode, output, errorsStream, &lastResort, &delivery{})
+			exitCode := finish(testCase.exitCode, output, errorsStream, &lastResort, &Delivery{})
 			if exitCode != testCase.expected {
 				test.Fatalf("finish(%d) = %d, expected %d", testCase.exitCode, exitCode, testCase.expected)
 			}
@@ -74,9 +74,9 @@ func TestAReportedFailureIsCountedAndSaidOnce(test *testing.T) {
 	var arrivedErrors bytes.Buffer
 	var lastResort bytes.Buffer
 	output, errorsStream := bufio.NewWriter(&arrivedOutput), bufio.NewWriter(&arrivedErrors)
-	state := &delivery{}
-	state.report(errors.New("copying to the terminal: the reader is gone"))
-	state.report(errors.New("a second failure, which is not the one said"))
+	state := &Delivery{}
+	state.Report(errors.New("copying to the terminal: the reader is gone"))
+	state.Report(errors.New("a second failure, which is not the one said"))
 	for round := 1; round <= 2; round++ {
 		if exitCode := finish(0, output, errorsStream, &lastResort, state); exitCode != 1 {
 			test.Fatalf("finish round %d = %d, expected 1", round, exitCode)
@@ -154,7 +154,7 @@ func TestFinishOverFlushesTheCallersOwnPair(test *testing.T) {
 	output, errorStream := Over(&outputFile), Over(&errorsFile)
 	output.WriteString("a finding\n")
 	errorStream.WriteString("a note\n")
-	if exitCode := FinishOver(0, output, errorStream, &errorsFile); exitCode != 0 {
+	if exitCode := FinishOver(0, output, errorStream, &errorsFile, &Delivery{}); exitCode != 0 {
 		test.Fatalf("FinishOver(0) = %d, expected 0", exitCode)
 	}
 	for _, file := range []*os.File{outputFile, errorsFile} {

@@ -25,6 +25,7 @@ func TestTheCommittedSwiftBinaryIsBuiltFromTheCommitNotTheWorkingTree(test *test
 	fixture := newSwiftFixture(test)
 
 	first, built, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
+		Report,
 		fixture.paths,
 		fixture.head(test),
 		testToolchain,
@@ -43,6 +44,7 @@ func TestTheCommittedSwiftBinaryIsBuiltFromTheCommitNotTheWorkingTree(test *test
 	// An uncommitted edit in the checkout is not part of the commit, so the same binary serves.
 	writeFile(test, fixture.rule(), "one, uncommitted\n")
 	again, built, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
+		Report,
 		fixture.paths,
 		fixture.head(test),
 		testToolchain,
@@ -61,6 +63,7 @@ func TestTheCommittedSwiftBinaryIsBuiltFromTheCommitNotTheWorkingTree(test *test
 	fixture.commit(test, "swift_language")
 	writeFile(test, fixture.rule(), "two, uncommitted\n")
 	second, built, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
+		Report,
 		fixture.paths,
 		fixture.head(test),
 		testToolchain,
@@ -80,6 +83,7 @@ func TestTheCommittedSwiftBinaryIsBuiltFromTheCommitNotTheWorkingTree(test *test
 	writeFile(test, filepath.Join(fixture.repository, "swift_language", "Tests", "RuleTests.swift"), "// a new test\n")
 	fixture.commit(test, "swift_language/Tests")
 	third, built, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
+		Report,
 		fixture.paths,
 		fixture.head(test),
 		testToolchain,
@@ -110,6 +114,7 @@ func TestAnOlderCommitGetsItsOwnSwiftBinaryWhileTheCheckoutIsCleanAtANewerOne(te
 	fixture.commit(test, "swift_language")
 
 	swiftBinary, _, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
+		Report,
 		fixture.paths,
 		older,
 		testToolchain,
@@ -128,6 +133,7 @@ func TestAnOlderCommitGetsItsOwnSwiftBinaryWhileTheCheckoutIsCleanAtANewerOne(te
 func TestADirtySwiftWorktreeIsRefusedNotForced(test *testing.T) {
 	fixture := newSwiftFixture(test)
 	if _, _, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
+		Report,
 		fixture.paths,
 		fixture.head(test),
 		testToolchain,
@@ -142,6 +148,7 @@ func TestADirtySwiftWorktreeIsRefusedNotForced(test *testing.T) {
 	fixture.commit(test, "swift_language")
 
 	_, _, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
+		Report,
 		fixture.paths,
 		fixture.head(test),
 		testToolchain,
@@ -163,6 +170,7 @@ func TestACommittedSwiftBinaryReportingAModifiedTreeIsNotCached(test *testing.T)
 	fixture.reportModified = true
 
 	_, _, resolveCommittedSwiftBinaryError := resolveCommittedSwiftBinary(
+		Report,
 		fixture.paths,
 		fixture.head(test),
 		testToolchain,
@@ -224,6 +232,7 @@ func newSwiftFixture(test *testing.T) *swiftFixture {
 // manifest would compute for packageDirectory: the state the build was handed when it was handed one, and
 // git's answer otherwise.
 func (fixture *swiftFixture) fakeBuild(
+	_ *Progress,
 	packageDirectory string,
 	scratchDirectory string,
 	binaryPath string,

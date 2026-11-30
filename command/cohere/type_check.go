@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -76,12 +75,6 @@ type typeCheck struct {
 	finished time.Time
 }
 
-// earlyTypeCheckReleased is closed once the fix phase and any rebuild are over, for COHERE_TEST_HOLD_EARLY_CHECK.
-var (
-	earlyTypeCheckReleased    = make(chan struct{})
-	releaseEarlyTypeCheckOnce sync.Once
-)
-
 // startTypeCheck begins checking every file, and returns at once.
 //
 // It runs alongside the fix phase's walk rather than after it. Both use the same checkers, each file under
@@ -113,7 +106,7 @@ func startTypeCheck(
 		// A test instrument: hold the check until the fix phase and any rebuild are over, so a test can put
 		// the rebuild ahead of the check every time rather than by luck. See releaseEarlyTypeCheck.
 		if os.Getenv("COHERE_TEST_HOLD_EARLY_CHECK") != "" {
-			<-earlyTypeCheckReleased
+			<-invocation.earlyTypeCheckReleased
 		}
 		start := time.Now()
 		defer close(check.done)
@@ -151,8 +144,8 @@ func startTypeCheck(
 
 // releaseEarlyTypeCheck lets a held check start. Called when the fix phase is over, whether or not anything
 // was held.
-func releaseEarlyTypeCheck() {
-	releaseEarlyTypeCheckOnce.Do(func() { close(earlyTypeCheckReleased) })
+func releaseEarlyTypeCheck(invocation *cohereInvocation) {
+	invocation.releaseEarlyTypeCheckOnce.Do(func() { close(invocation.earlyTypeCheckReleased) })
 }
 
 // finishTypeCheck waits for the check, writes the build info if asked, and returns the diagnostics that

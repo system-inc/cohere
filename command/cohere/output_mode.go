@@ -73,7 +73,7 @@ func printFinding(invocation *cohereInvocation, out *bufio.Writer, finding runFi
 	case outputVerbose:
 		fmt.Fprint(out, verboseLine)
 	case outputJson:
-		writeJsonLine(out, findingAsJson(finding))
+		writeJsonLine(invocation, out, findingAsJson(finding))
 	default:
 		fmt.Fprintln(out, findingLine(finding, invocation.output.Style))
 	}
@@ -191,7 +191,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 			invocation,
 			out,
 			"%s",
-			programBuildLines(summary.ProgramBuilds)+summaryJsonLine(invocation, summaryAsJson(summary)),
+			programBuildLines(invocation, summary.ProgramBuilds)+summaryJsonLine(invocation, summaryAsJson(summary)),
 		)
 	default:
 		writeDiscoveredIgnores(invocation, out)
@@ -235,7 +235,7 @@ func printChangedFiles(invocation *cohereInvocation, out *bufio.Writer, changed 
 	switch invocation.output.Mode {
 	case outputJson:
 		for _, line := range changedFilesAsJson(changed) {
-			writeJsonLine(out, line)
+			writeJsonLine(invocation, out, line)
 		}
 	case outputHuman:
 		for _, line := range changedFileLines(changed, invocation.output.Style) {

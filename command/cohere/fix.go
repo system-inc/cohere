@@ -343,9 +343,15 @@ func applyProposedFixes(
 	// is delivered first. See watchedFile.
 	streams.Show(invocation.streams.errors)
 	attempts := formatInParallel(fileNames, byFileName, speculated, func(fileName string) (edit.FileResult, error) {
-		return watchedFile(invocation.streams.errorsFile, slowFixNotice, fileName, func() (edit.FileResult, error) {
-			return process(fileName, propose(fileName, refuseToRelint), transform, maximumPasses)
-		})
+		return watchedFile(
+			invocation.streams.errorsFile,
+			&invocation.streams.delivery,
+			slowFixNotice,
+			fileName,
+			func() (edit.FileResult, error) {
+				return process(fileName, propose(fileName, refuseToRelint), transform, maximumPasses)
+			},
+		)
 	})
 
 	results := make([]edit.FileResult, 0, len(fileNames))
@@ -356,6 +362,7 @@ func applyProposedFixes(
 			streams.Show(invocation.streams.errors)
 			fileResult, processError = watchedFile(
 				invocation.streams.errorsFile,
+				&invocation.streams.delivery,
 				slowFixNotice,
 				fileName,
 				func() (edit.FileResult, error) {
@@ -396,12 +403,13 @@ func applyProposedFixes(
 // The run goes on: the notice says which file to report, or to leave out, while it is still happening rather
 // than after a wait nobody can explain.
 //
-// The notice is written from the timer's own goroutine, so out is never one of package streams' buffered
-// streams, which only the main goroutine writes: it is the real stderr, unbuffered, and a write to it that
-// fails is reported to package streams, which counts it in the exit code. The caller shows the run's streams.errors
-// first, so the notice cannot arrive ahead of what was said before it.
+// The notice is written from the timer's own goroutine, so out is never one of the run's buffered streams, which
+// only the main goroutine writes: it is the real stderr, unbuffered, and a write to it that fails is reported to
+// delivery, the run's, which counts it in the exit code. The caller shows the run's streams.errors first, so the
+// notice cannot arrive ahead of what was said before it.
 func watchedFile(
 	out io.Writer,
+	delivery *streams.Delivery,
 	after time.Duration,
 	fileName string,
 	process func() (edit.FileResult, error),
@@ -411,7 +419,7 @@ func watchedFile(
 			"should take. This is likely a bug in cohere, not in your code: please report it at %s with the output "+
 			"of `cohere --version` and the file.\n", fileName, after, reportBugsAt)
 		if writeError != nil {
-			streams.Report(fmt.Errorf("saying which file the fix phase is stuck on: %w", writeError))
+			delivery.Report(fmt.Errorf("saying which file the fix phase is stuck on: %w", writeError))
 		}
 	})
 	defer notice.Stop()

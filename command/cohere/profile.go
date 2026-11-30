@@ -16,6 +16,9 @@ func startProfile(invocation *cohereInvocation, path string) error {
 	if createError != nil {
 		return fmt.Errorf("creating the profile: %w", createError)
 	}
+	// Process-wide, and fine for one run: the runtime keeps one CPU profile per process, so a second profiled run
+	// beside this one would be refused with the runtime's own error here, and this profile holds every goroutine
+	// of the process, whichever run it belongs to.
 	if startCpuProfileError := pprof.StartCPUProfile(file); startCpuProfileError != nil {
 		_ = file.Close() // Ignored: the profile never started, so nothing was written, and its start error is returned.
 		return fmt.Errorf("starting the profile: %w", startCpuProfileError)

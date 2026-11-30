@@ -202,6 +202,43 @@ type processExitReading struct {
 // package in mainDirectory has a main whose exits are allowed.
 func readProcessExits(root string, mainDirectory string, child string) (processExitReading, error) {
 	reading := processExitReading{}
+	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) ([]string, error) {
+		imported, exits, inMain, fileError := processExitsOf(found.files, found.file, found.relative,
+			found.directory == mainDirectory)
+		reading.exits = append(reading.exits, exits...)
+		reading.inMain += inMain
+		return imported, fileError
+	})
+	if walkError != nil {
+		return reading, walkError
+	}
+	reading.packages = packages
+	sort.Slice(reading.exits, func(first int, second int) bool {
+		return processExitLess(reading.exits[first], reading.exits[second])
+	})
+	return reading, nil
+}
+
+// ourFile is one Go file a walk of our packages read: its package's directory and its own path, both relative to
+// the root, and its syntax, positioned in files.
+type ourFile struct {
+	directory string
+	relative  string
+	file      *ast.File
+	files     *token.FileSet
+}
+
+// walkOurPackages reads the package in mainDirectory, relative to root, and every package of ours it imports,
+// directly or not, the imports followed through go/parser alone, every build's file included whatever its build
+// tags, never descending into child or any package below it. visit is handed each file that is not a test and
+// returns its imports, which the walk follows. It returns how many packages it read.
+func walkOurPackages(
+	root string,
+	mainDirectory string,
+	child string,
+	visit func(found ourFile) ([]string, error),
+) (int, error) {
+	packages := 0
 	files := token.NewFileSet()
 	visited := map[string]bool{}
 	pending := []string{mainDirectory}
@@ -214,7 +251,7 @@ func readProcessExits(root string, mainDirectory string, child string) (processE
 		visited[directory] = true
 		paths, globError := filepath.Glob(filepath.Join(root, filepath.FromSlash(directory), "*.go"))
 		if globError != nil {
-			return reading, globError
+			return packages, globError
 		}
 		read := 0
 		for _, path := range paths {
@@ -223,16 +260,18 @@ func readProcessExits(root string, mainDirectory string, child string) (processE
 			}
 			parsed, parseError := parser.ParseFile(files, path, nil, parser.SkipObjectResolution)
 			if parseError != nil {
-				return reading, parseError
+				return packages, parseError
 			}
 			read++
-			relative := directory + "/" + filepath.Base(path)
-			imported, exits, inMain, fileError := processExitsOf(files, parsed, relative, directory == mainDirectory)
-			if fileError != nil {
-				return reading, fileError
+			imported, visitError := visit(ourFile{
+				directory: directory,
+				relative:  directory + "/" + filepath.Base(path),
+				file:      parsed,
+				files:     files,
+			})
+			if visitError != nil {
+				return packages, visitError
 			}
-			reading.exits = append(reading.exits, exits...)
-			reading.inMain += inMain
 			for _, importPath := range imported {
 				below, isOurs := strings.CutPrefix(importPath, cohereModule+"/")
 				if !isOurs || visited[below] || below == child {
@@ -242,15 +281,12 @@ func readProcessExits(root string, mainDirectory string, child string) (processE
 			}
 		}
 		if read == 0 {
-			return reading, fmt.Errorf("%s holds no Go file that is not a test, so the import of it was not followed",
-				directory)
+			return packages, fmt.Errorf(
+				"%s holds no Go file that is not a test, so the import of it was not followed", directory)
 		}
-		reading.packages++
+		packages++
 	}
-	sort.Slice(reading.exits, func(first int, second int) bool {
-		return processExitLess(reading.exits[first], reading.exits[second])
-	})
-	return reading, nil
+	return packages, nil
 }
 
 // processExitLess orders two `path:line: what` entries by path, then by line as a number.
