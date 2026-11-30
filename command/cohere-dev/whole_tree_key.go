@@ -29,6 +29,8 @@ import (
 //     entry's size and time as go's test cache reads a listing.
 //   - contents: the object of every path the reader judges by content, which its test reads as it runs.
 //   - environment: each variable the reader declares, by the value its test will read, from value.
+//   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
+//     each with what the pool's load moves taken out (wholeTreeGo), from child.
 //
 // A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
 // reader that judges nothing there either reads what its key can't see or names what it no longer reads, and so is an
@@ -39,6 +41,7 @@ func wholeTreeKey(
 	value func(name string) string,
 	binary string,
 	runner string,
+	child *wholeTreeGo,
 ) (string, []string, error) {
 	// A key with no binary vouches for no build, whatever its caller knows of why it has none.
 	if strings.TrimSpace(binary) == "" {
@@ -73,6 +76,14 @@ func wholeTreeKey(
 	}
 	for _, name := range reader.environment {
 		inputs = append(inputs, "environment "+name+"="+value(name))
+	}
+	if reader.startsGo != "" {
+		// A reader that starts go with no go said for it would key a child nothing names.
+		if child == nil {
+			return "", nil, errors.New("it starts go, and the build of the readers said no go")
+		}
+		inputs = append(inputs, "go root "+child.root, "go settings "+child.settings,
+			"go variables "+child.goVariables())
 	}
 	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
 	return hex.EncodeToString(hash[:]), inputs, nil
@@ -115,12 +126,20 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //   - of a path the tree doesn't hold and the disk doesn't either, an absence the names part keys;
 //   - of a path reader judges by content, or a stat of one it states by name (statedByName).
 //
-// Anything outside root, a path the disk holds and the tree doesn't, a path inside a submodule, or a file of the tree
-// reader doesn't judge, is not.
-func wholeTreeReadsOutside(root string, listing *treeListing, reader wholeTreeReader, log []string) []string {
+// Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
+// root, and for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum
+// pins. Anything else outside root, a path the disk holds and the tree doesn't, a path inside a submodule, or a file
+// of the tree reader doesn't judge, is not.
+func wholeTreeReadsOutside(
+	root string,
+	listing *treeListing,
+	reader wholeTreeReader,
+	outside wholeTreeOutside,
+	log []string,
+) []string {
 	start := filepath.Join(root, filepath.FromSlash(reader.directory))
 	working := start
-	var outside []string
+	var refused []string
 	for _, line := range log {
 		// Each log of a package testReads joins starts at its directory again, a log a process.
 		if line == testLogHeader {
@@ -134,7 +153,7 @@ func wholeTreeReadsOutside(root string, listing *treeListing, reader wholeTreeRe
 		switch kind {
 		case "getenv":
 			if !slices.Contains(reader.environment, value) {
-				outside = append(outside, line+": a variable it doesn't declare")
+				refused = append(refused, line+": a variable it doesn't declare")
 			}
 			continue
 		case "chdir":
@@ -142,22 +161,30 @@ func wholeTreeReadsOutside(root string, listing *treeListing, reader wholeTreeRe
 			continue
 		case "open", "stat":
 		default:
-			outside = append(outside, line+": a read no key can name")
+			refused = append(refused, line+": a read no key can name")
 			continue
 		}
-		if why := treeReadUnvouched(root, listing, reader, absoluteFrom(working, value), kind == "stat"); why != "" {
-			outside = append(outside, line+": "+why)
+		if why := treeReadUnvouched(root, listing, reader, outside, absoluteFrom(working, value),
+			kind == "stat"); why != "" {
+			refused = append(refused, line+": "+why)
 		}
 	}
-	return outside
+	return refused
 }
 
 // treeReadUnvouched is why reader's key can't vouch for an open of absolute, or a stat when stat is set, empty when it
 // can (wholeTreeReadsOutside).
-func treeReadUnvouched(root string, listing *treeListing, reader wholeTreeReader, absolute string, stat bool) string {
+func treeReadUnvouched(
+	root string,
+	listing *treeListing,
+	reader wholeTreeReader,
+	outside wholeTreeOutside,
+	absolute string,
+	stat bool,
+) string {
 	relative, relativeError := filepath.Rel(root, absolute)
 	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "outside the tree"
+		return outside.vouched(absolute)
 	}
 	entryPath := filepath.ToSlash(relative)
 	if entryPath == "." || listing.holdsBelow(entryPath) || listing.modes[entryPath] == git_tree.ModeTree {
