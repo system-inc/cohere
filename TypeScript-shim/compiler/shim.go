@@ -49,8 +49,8 @@ type Program = compiler.Program
 // under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are
 // unnamed, since a declaration with no body reads none. Upstream names them, after the receiver: ctx, c, sourceFile.
 //
-//go:linkname Program_getSemanticDiagnosticsWithChecker github.com/microsoft/TypeScript/tsc/internal/compiler.(*Program).getSemanticDiagnosticsWithChecker
-func Program_getSemanticDiagnosticsWithChecker(
+//go:linkname ProgramGetSemanticDiagnosticsWithChecker github.com/microsoft/TypeScript/tsc/internal/compiler.(*Program).getSemanticDiagnosticsWithChecker
+func ProgramGetSemanticDiagnosticsWithChecker(
 	*compiler.Program,
 	context.Context,
 	*checker.Checker,
