@@ -41,3 +41,32 @@ func TestCheckCohereRefusesARunWhoseRecordsHoldAFinding(test *testing.T) {
 		}
 	}
 }
+
+// checkCohere says each project's account of its run on a run that passes, so a self-check that spent its time says
+// where (#gert6s0). cohereAccount alone makes the lines; this holds the check to printing them. The summary is the
+// Swift project's of cohere's own tree, trimmed to the fields the account reads.
+// Not parallel: it sets gateCohereVariable with test.Setenv, and the check writes the package-wide streams.
+func TestCheckCohereSaysEachProjectsAccount(test *testing.T) {
+	cohere := filepath.Join(test.TempDir(), "cohere")
+	if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\n"+
+		"printf '%s\\n' '{\"kind\":\"summary\",\"schemaVersion\":1,\"label\":\"swift_language\",\"verdict\":\"pass\","+
+		"\"seconds\":0.62420825,\"cache\":{\"replayed\":false,\"filesReplayed\":0,\"off\":false,"+
+		"\"missReason\":\"no run is on record for these arguments\"},\"typeErrors\":0,\"findings\":0,"+
+		"\"filesInScope\":279,\"checked\":279,\"cached\":0,\"gaps\":{}}'\n"), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	test.Setenv(gateCohereVariable, cohere)
+	environment := func() []string { return []string{} }
+	code, checked := 0, false
+	said := capturedErrors(func() {
+		code, checked = checkCohere(test.TempDir(), gateCohereArguments, environment, environment)
+	})
+	if code != 0 || !checked {
+		test.Errorf("a clean run ended exit %d, checked %t, want exit 0 and checked:\n%s", code, checked, said)
+	}
+	want := "cohere-dev: self-check swift_language 279 files, replay not reported, 0 findings, 0.6s; not replayed " +
+		"whole: no run is on record for these arguments\n"
+	if !strings.Contains(said, want) {
+		test.Errorf("the self-check lacks %q:\n%s", want, said)
+	}
+}
