@@ -52,6 +52,8 @@ func playGit(arguments []string) int {
 //   - "compiler" writes a line to that descriptor, the sign it is running, and holds it open until it ends: a signal
 //     ends it, and otherwise it ends after compilerLifetime.
 //   - "exit" ends at once with the code in its first argument.
+//   - "swift" and "failing-swift" are swift asked its version, run through a link named swift
+//     (swift_version_test.go), exiting 0 and 1.
 func runTestChild(role string, arguments []string) int {
 	switch role {
 	case "build-tool":
@@ -90,6 +92,10 @@ func runTestChild(role string, arguments []string) int {
 			return 2
 		}
 		return code
+	case "swift":
+		return playSwiftVersion(arguments, 0)
+	case "failing-swift":
+		return playSwiftVersion(arguments, 1)
 	}
 	// Ignored: standard error is the last place left to say it, and the exit code says it again.
 	fmt.Fprintf(os.Stderr, "%s names no child this test binary plays: %q\n", testChildVariable, role)
