@@ -606,7 +606,7 @@ func isUseEffectExactly(
 	if calleeType == nil {
 		return false
 	}
-	symbol := checker.Type_symbol(calleeType)
+	symbol := checker.SymbolOfType(calleeType)
 	return symbol != nil && symbol.Name == "useEffect"
 }
 

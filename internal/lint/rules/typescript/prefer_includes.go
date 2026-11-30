@@ -279,7 +279,7 @@ func preferIncludesTypeHasMatchingIncludes(ruleContext rule.Context, propertyNam
 		if declaringType == nil {
 			return false
 		}
-		includes := shimchecker.Checker_getPropertyOfType(ruleContext.TypeChecker, declaringType, "includes")
+		includes := shimchecker.CheckerGetPropertyOfType(ruleContext.TypeChecker, declaringType, "includes")
 		if includes == nil || len(includes.Declarations) == 0 {
 			return false
 		}
@@ -468,11 +468,11 @@ func preferIncludesArgumentHasIncludes(ruleContext rule.Context, argument *ast.N
 	if argumentType == nil {
 		return false
 	}
-	constrained := shimchecker.Checker_getBaseConstraintOfType(ruleContext.TypeChecker, argumentType)
+	constrained := shimchecker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, argumentType)
 	if constrained != nil {
 		argumentType = constrained
 	}
-	includes := shimchecker.Checker_getPropertyOfType(ruleContext.TypeChecker, argumentType, "includes")
+	includes := shimchecker.CheckerGetPropertyOfType(ruleContext.TypeChecker, argumentType, "includes")
 	return includes != nil && len(includes.Declarations) > 0
 }
 

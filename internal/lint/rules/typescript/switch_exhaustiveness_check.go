@@ -492,7 +492,7 @@ func renderMissingBranches(typeChecker *checker.Checker, missingTypes []*checker
 	rendered := make([]string, 0, len(missingTypes))
 	for _, missingType := range missingTypes {
 		if symbol := missingType.Symbol(); symbol != nil &&
-			checker.Type_flags(missingType)&checker.TypeFlagsESSymbolLike != 0 {
+			checker.FlagsOfType(missingType)&checker.TypeFlagsESSymbolLike != 0 {
 			rendered = append(rendered, "typeof "+symbol.Name)
 			continue
 		}

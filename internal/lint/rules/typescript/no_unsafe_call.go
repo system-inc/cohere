@@ -162,7 +162,7 @@ var NoUnsafeCall = rule.Rule[rule.NoOptions]{
 			callSignatures := type_checking.GetCallSignatures(ruleContext.TypeChecker, subjectType)
 			if unsafeId == "unsafeNew" {
 				for _, signature := range callSignatures {
-					returnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature)
+					returnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature)
 					if returnType != nil && !type_checking.IsIntrinsicVoidType(returnType) {
 						return
 					}

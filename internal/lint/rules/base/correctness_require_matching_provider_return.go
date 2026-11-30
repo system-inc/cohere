@@ -134,7 +134,7 @@ func checkProviderReturn(ruleContext rule.Context, node *ast.Node) {
 	// It stays because it is cheaper than a checker call and because it says out loud that such a
 	// decorator declared nothing, which is a fact about the contract rather than about assignability
 	// happening to be permissive.
-	if checker.Type_flags(expectedType)&checker.TypeFlagsAnyOrUnknown != 0 {
+	if checker.FlagsOfType(expectedType)&checker.TypeFlagsAnyOrUnknown != 0 {
 		return
 	}
 

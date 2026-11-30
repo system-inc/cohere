@@ -59,7 +59,7 @@ var (
 //	UnionTypeParts            splits `Fruit | Vegetable` into constituents
 //	IsTypeFlagSet             EnumLiteral, NumberLike, StringLike, NumberLiteral all reachable
 //	IsSymbolFlagSet           SymbolFlagsEnumMember distinguishes a member from its enum
-//	Type_symbol               reaches a type's symbol
+//	SymbolOfType               reaches a type's symbol
 //	Symbol.ValueDeclaration   a plain field, used by four shipped rules
 //	GetTypeAtLocation         used 81 times across this package
 //
@@ -377,7 +377,7 @@ func noUnsafeEnumComparisonEnumTypes(typeChecker *checker.Checker, subjectType *
 // because the walk recovers per file rather than per rule and one nil dereference costs every rule
 // its verdict on that file.
 func noUnsafeEnumComparisonBaseEnumType(typeChecker *checker.Checker, subjectType *checker.Type) *checker.Type {
-	symbol := checker.Type_symbol(subjectType)
+	symbol := checker.SymbolOfType(subjectType)
 	if symbol == nil {
 		return subjectType
 	}

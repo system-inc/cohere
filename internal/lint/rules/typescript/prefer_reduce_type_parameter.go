@@ -114,7 +114,7 @@ var PreferReduceTypeParameter = rule.Rule[rule.NoOptions]{
 		isArrayOrTupleThroughout := func(receiverType *checker.Type) bool {
 			for unionPart := range type_checking.UnionTypePartsSequence(receiverType) {
 				for _, part := range type_checking.IntersectionTypeParts(unionPart) {
-					if !checker.Checker_isArrayType(ruleContext.TypeChecker, part) &&
+					if !checker.CheckerIsArrayType(ruleContext.TypeChecker, part) &&
 						!checker.IsTupleType(part) {
 						return false
 					}
@@ -184,7 +184,7 @@ var PreferReduceTypeParameter = rule.Rule[rule.NoOptions]{
 				if initializerType == nil || assertedTypeValue == nil {
 					return
 				}
-				if !checker.Checker_isTypeAssignableTo(ruleContext.TypeChecker, initializerType, assertedTypeValue) {
+				if !checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, initializerType, assertedTypeValue) {
 					return
 				}
 

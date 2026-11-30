@@ -121,7 +121,7 @@ var siteFinders = map[ast.Kind]func(walker *Walker, node *ast.Node){
 		}
 		// The key and the value are one identifier: its contextual type is the property's slot and
 		// its type is the value put there, which no-unsafe-assignment reads the same way.
-		walker.offer(name, checker.Checker_getContextualType(walker.typeChecker, name, checker.ContextFlagsNone))
+		walker.offer(name, checker.CheckerGetContextualType(walker.typeChecker, name, checker.ContextFlagsNone))
 	},
 	ast.KindArrayLiteralExpression: func(walker *Walker, node *ast.Node) {
 		if IsDestructuringTarget(node) {
@@ -292,7 +292,7 @@ func (walker *Walker) destructuredElement(valueType *checker.Type, index int) *c
 		return nil
 	case checker.IsTupleType(valueType):
 		return walker.typeArgument(valueType, index)
-	case checker.Checker_isArrayType(walker.typeChecker, valueType):
+	case checker.CheckerIsArrayType(walker.typeChecker, valueType):
 		return walker.typeArgument(valueType, 0)
 	}
 	return nil
@@ -303,24 +303,24 @@ func (walker *Walker) destructuredProperty(valueType *checker.Type, name string)
 	if valueType == nil || valueType.Flags()&checker.TypeFlagsObject == 0 {
 		return nil
 	}
-	property := checker.Checker_getPropertyOfType(walker.typeChecker, valueType, name)
+	property := checker.CheckerGetPropertyOfType(walker.typeChecker, valueType, name)
 	if property == nil {
 		return nil
 	}
-	return checker.Checker_getTypeOfSymbol(walker.typeChecker, property)
+	return checker.CheckerGetTypeOfSymbol(walker.typeChecker, property)
 }
 
 func (walker *Walker) annotated(typeNode *ast.Node, expression *ast.Node) {
 	if typeNode == nil || expression == nil {
 		return
 	}
-	walker.offer(expression, checker.Checker_getTypeFromTypeNode(walker.typeChecker, typeNode))
+	walker.offer(expression, checker.CheckerGetTypeFromTypeNode(walker.typeChecker, typeNode))
 }
 
 func (walker *Walker) contextual(expression *ast.Node) {
 	walker.offer(
 		expression,
-		checker.Checker_getContextualType(walker.typeChecker, expression, checker.ContextFlagsNone),
+		checker.CheckerGetContextualType(walker.typeChecker, expression, checker.ContextFlagsNone),
 	)
 }
 
@@ -331,7 +331,7 @@ func (walker *Walker) returned(function *ast.Node, expression *ast.Node) {
 	if ast.GetFunctionFlags(function)&(ast.FunctionFlagsAsync|ast.FunctionFlagsGenerator) != 0 {
 		return
 	}
-	walker.offer(expression, checker.Checker_getReturnTypeFromAnnotation(walker.typeChecker, function))
+	walker.offer(expression, checker.CheckerGetReturnTypeFromAnnotation(walker.typeChecker, function))
 }
 
 func (walker *Walker) arguments(call *ast.Node) {
@@ -339,7 +339,7 @@ func (walker *Walker) arguments(call *ast.Node) {
 		if argument.Kind == ast.KindSpreadElement {
 			continue
 		}
-		walker.offer(argument, checker.Checker_getContextualTypeForArgumentAtIndex(walker.typeChecker, call, index))
+		walker.offer(argument, checker.CheckerGetContextualTypeForArgumentAtIndex(walker.typeChecker, call, index))
 	}
 }
 
@@ -360,15 +360,15 @@ func (walker *Walker) offerMethod(node *ast.Node) {
 	if name.Kind != ast.KindIdentifier && name.Kind != ast.KindStringLiteral {
 		return
 	}
-	contextual := checker.Checker_getContextualType(walker.typeChecker, literal, checker.ContextFlagsNone)
+	contextual := checker.CheckerGetContextualType(walker.typeChecker, literal, checker.ContextFlagsNone)
 	if contextual == nil || contextual.Flags()&checker.TypeFlagsObject == 0 {
 		return
 	}
-	property := checker.Checker_getPropertyOfType(walker.typeChecker, contextual, name.Text())
+	property := checker.CheckerGetPropertyOfType(walker.typeChecker, contextual, name.Text())
 	if property == nil {
 		return
 	}
-	target := checker.Checker_getTypeOfSymbol(walker.typeChecker, property)
+	target := checker.CheckerGetTypeOfSymbol(walker.typeChecker, property)
 	source := walker.typeChecker.GetTypeAtLocation(node)
 	if source == nil || target == nil || source == target || !walker.hasObjectPart(target) {
 		return
@@ -393,7 +393,7 @@ func (walker *Walker) offerSpread(node *ast.Node) {
 		return
 	}
 	expression := node.Expression()
-	target := checker.Checker_getContextualType(walker.typeChecker, literal, checker.ContextFlagsNone)
+	target := checker.CheckerGetContextualType(walker.typeChecker, literal, checker.ContextFlagsNone)
 	if expression == nil || target == nil || !walker.hasObjectPart(target) || isFresh(expression) {
 		return
 	}
@@ -480,7 +480,7 @@ func (walker *Walker) writtenAfter(literal *ast.Node, spread *ast.Node) []string
 			if later := walker.typeChecker.GetTypeAtLocation(
 				property.Expression(),
 			); later != nil && later.Flags()&checker.TypeFlagsObject != 0 {
-				for _, symbol := range checker.Checker_getPropertiesOfType(walker.typeChecker, later) {
+				for _, symbol := range checker.CheckerGetPropertiesOfType(walker.typeChecker, later) {
 					if symbol.Flags&ast.SymbolFlagsOptional == 0 {
 						names = append(names, symbol.Name)
 					}
@@ -504,7 +504,7 @@ func (walker *Walker) offerUpcast(node *ast.Node) {
 		return
 	}
 	expression := node.Expression()
-	target := checker.Checker_getTypeFromTypeNode(walker.typeChecker, typeNode)
+	target := checker.CheckerGetTypeFromTypeNode(walker.typeChecker, typeNode)
 	if target == nil || !walker.hasObjectPart(target) {
 		return
 	}
@@ -537,7 +537,7 @@ func (walker *Walker) hasObjectPart(subjectType *checker.Type) bool {
 					return member.Flags()&checker.TypeFlagsObject != 0
 				}))
 	case subjectType.Flags()&checker.TypeFlagsTypeParameter != 0:
-		constraint := checker.Checker_getBaseConstraintOfType(walker.typeChecker, subjectType)
+		constraint := checker.CheckerGetBaseConstraintOfType(walker.typeChecker, subjectType)
 		return constraint != nil && constraint != subjectType && walker.hasObjectPart(constraint)
 	}
 	return false

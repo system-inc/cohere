@@ -36,10 +36,10 @@ func typeMatchesStringSpecifier(
 	subjectType *checker.Type,
 	names []string,
 ) bool {
-	alias := checker.Type_alias(subjectType)
+	alias := checker.AliasOfType(subjectType)
 	var symbol *ast.Symbol
 	if alias == nil {
-		symbol = checker.Type_symbol(subjectType)
+		symbol = checker.SymbolOfType(subjectType)
 	} else {
 		symbol = alias.Symbol()
 	}
@@ -215,9 +215,9 @@ func wholeTypeMatchesSpecifier(
 		return false
 	}
 
-	symbol := checker.Type_symbol(subjectType)
+	symbol := checker.SymbolOfType(subjectType)
 	if symbol == nil {
-		alias := checker.Type_alias(subjectType)
+		alias := checker.AliasOfType(subjectType)
 		if alias != nil {
 			symbol = alias.Symbol()
 		}

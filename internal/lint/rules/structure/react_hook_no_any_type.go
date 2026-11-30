@@ -150,7 +150,7 @@ var ReactHookNoAnyType = rule.Rule[rule.NoOptions]{
 				resultType := ruleContext.TypeChecker.GetTypeAtLocation(node)
 
 				// Crash protection rather than a behavioural filter, and it is a surviving mutant
-				// recorded as such rather than argued into equivalence. `shimchecker.Type_flags`
+				// recorded as such rather than argued into equivalence. `shimchecker.FlagsOfType`
 				// casts through an unsafe pointer with no nil test of its own, so a nil here is a
 				// segfault rather than a wrong answer, and no `ExpectFindings` fixture can see a
 				// panic: the sweep reports survived identically whether this line matters or not.
@@ -165,7 +165,7 @@ var ReactHookNoAnyType = rule.Rule[rule.NoOptions]{
 				if resultType == nil {
 					return
 				}
-				if shimchecker.Type_flags(resultType)&shimchecker.TypeFlagsAny == 0 {
+				if shimchecker.FlagsOfType(resultType)&shimchecker.TypeFlagsAny == 0 {
 					return
 				}
 

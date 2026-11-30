@@ -341,7 +341,7 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 			parameter *ast.Symbol,
 			node *ast.Node,
 		) bool {
-			subjectType := checker.Checker_getApparentType(
+			subjectType := checker.CheckerGetApparentType(
 				ruleContext.TypeChecker,
 				ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(parameter, node),
 			)
@@ -373,7 +373,7 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 
 			// Otherwise, we always consider the built-in Promise to be Promise-like...
 			typeParts := type_checking.UnionTypeParts(
-				checker.Checker_getApparentType(ruleContext.TypeChecker, candidateType),
+				checker.CheckerGetApparentType(ruleContext.TypeChecker, candidateType),
 			)
 			if type_checking.Some(typeParts, func(typePart *checker.Type) bool {
 				return type_checking.IsPromiseLike(ruleContext.Program, ruleContext.TypeChecker, typePart)
@@ -391,7 +391,7 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 			//
 			//   https://github.com/ajafff/tsutils/blob/49d0d31050b44b81e918eae4fbaf1dfe7b7286af/util/type.ts#L95-L125
 			for _, typePart := range typeParts {
-				then := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, typePart, "then")
+				then := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, typePart, "then")
 				if then == nil {
 					continue
 				}
@@ -400,7 +400,7 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 				if hasMatchingSignature(
 					thenType,
 					func(signature *checker.Signature) bool {
-						parameters := checker.Signature_parameters(signature)
+						parameters := checker.ParametersOfSignature(signature)
 						return len(parameters) >= 2 &&
 							isFunctionParameter(parameters[0], node) &&
 							isFunctionParameter(parameters[1], node)
@@ -414,17 +414,17 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 		isPromiseArray := func(node *ast.Node) bool {
 			subjectType := ruleContext.TypeChecker.GetTypeAtLocation(node)
 			for typePart := range type_checking.UnionTypePartsSequence(subjectType) {
-				apparent := checker.Checker_getApparentType(ruleContext.TypeChecker, typePart)
+				apparent := checker.CheckerGetApparentType(ruleContext.TypeChecker, typePart)
 
-				if checker.Checker_isArrayType(ruleContext.TypeChecker, apparent) {
-					arrayType := checker.Checker_getTypeArguments(ruleContext.TypeChecker, apparent)[0]
+				if checker.CheckerIsArrayType(ruleContext.TypeChecker, apparent) {
+					arrayType := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, apparent)[0]
 					if isPromiseLike(node, arrayType) {
 						return true
 					}
 				}
 
 				if checker.IsTupleType(apparent) {
-					for _, tupleElementType := range checker.Checker_getTypeArguments(
+					for _, tupleElementType := range checker.CheckerGetTypeArguments(
 						ruleContext.TypeChecker,
 						apparent,
 					) {
@@ -534,10 +534,10 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 				callee := callExpression.Expression
 				if ast.IsAccessExpression(callee) {
 					// Upstream reads the name with `getStaticMemberAccessValue`. This port reads it with
-					// `Checker_getAccessedPropertyName`, which the Go port it came from called an enhancement
+					// `CheckerGetAccessedPropertyName`, which the Go port it came from called an enhancement
 					// it had no tests for; the rule's doc names the input where the two disagree, and a test
 					// pins it.
-					methodName, _ := checker.Checker_getAccessedPropertyName(ruleContext.TypeChecker, callee)
+					methodName, _ := checker.CheckerGetAccessedPropertyName(ruleContext.TypeChecker, callee)
 
 					if methodName == "catch" && len(callExpression.Arguments.Nodes) >= 1 {
 						if isValidRejectionHandler(callExpression.Arguments.Nodes[0]) {

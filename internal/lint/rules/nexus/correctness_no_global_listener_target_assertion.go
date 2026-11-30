@@ -307,7 +307,7 @@ func correctnessNoGlobalListenerTargetAssertionIsSpecific(ruleContext rule.Conte
 		if type_checking.IsTypeFlagSet(part, checker.TypeFlagsNull|checker.TypeFlagsUndefined) {
 			continue
 		}
-		symbol := checker.Type_symbol(part)
+		symbol := checker.SymbolOfType(part)
 		if symbol == nil || symbol.Flags&ast.SymbolFlagsInterface == 0 ||
 			correctnessNoGlobalListenerTargetAssertionGeneralTypes[symbol.Name] ||
 			!correctnessNoGlobalListenerTargetAssertionFromDefaultLibrary(ruleContext, symbol) ||
@@ -327,13 +327,13 @@ func correctnessNoGlobalListenerTargetAssertionExtendsElement(ruleContext rule.C
 	for len(queue) > 0 {
 		current := queue[0]
 		queue = queue[1:]
-		declared := checker.Checker_getDeclaredTypeOfSymbol(ruleContext.TypeChecker, current)
+		declared := checker.CheckerGetDeclaredTypeOfSymbol(ruleContext.TypeChecker, current)
 		if declared == nil ||
-			checker.Type_objectFlags(declared)&(checker.ObjectFlagsInterface|checker.ObjectFlagsClass) == 0 {
+			checker.ObjectFlagsOfType(declared)&(checker.ObjectFlagsInterface|checker.ObjectFlagsClass) == 0 {
 			continue
 		}
-		for _, base := range checker.Checker_getBaseTypes(ruleContext.TypeChecker, declared) {
-			baseSymbol := checker.Type_symbol(base)
+		for _, base := range checker.CheckerGetBaseTypes(ruleContext.TypeChecker, declared) {
+			baseSymbol := checker.SymbolOfType(base)
 			if baseSymbol == nil || seen[baseSymbol] {
 				continue
 			}

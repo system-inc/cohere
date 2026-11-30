@@ -36,11 +36,11 @@ var NoVoidWidening = rule.Rule[rule.NoOptions]{
 			// Judge the whole callable union before the walker chooses a safe member.
 			// Its call result includes the value-returning member even when the value
 			// itself entered through the void-returning member.
-			source := checker.Checker_getSignaturesOfType(tc, pair.Source, checker.SignatureKindCall)
-			target := checker.Checker_getSignaturesOfType(tc, pair.Target, checker.SignatureKindCall)
+			source := checker.CheckerGetSignaturesOfType(tc, pair.Source, checker.SignatureKindCall)
+			target := checker.CheckerGetSignaturesOfType(tc, pair.Target, checker.SignatureKindCall)
 			if len(source) == 1 && len(target) == 1 &&
-				checker.Checker_getReturnTypeOfSignature(tc, source[0]).Flags()&checker.TypeFlagsVoid != 0 &&
-				readsVoidValue(tc, checker.Checker_getReturnTypeOfSignature(tc, target[0])) &&
+				checker.CheckerGetReturnTypeOfSignature(tc, source[0]).Flags()&checker.TypeFlagsVoid != 0 &&
+				readsVoidValue(tc, checker.CheckerGetReturnTypeOfSignature(tc, target[0])) &&
 				!proof.signatureEmpty(source[0]) {
 				return true, false
 			}
@@ -49,8 +49,8 @@ var NoVoidWidening = rule.Rule[rule.NoOptions]{
 			if isVoidPromise(pair.Source) &&
 				isVoidPromise(pair.Target) &&
 				pair.Source.Target() == pair.Target.Target() {
-				from := checker.Checker_getTypeArguments(tc, pair.Source)
-				to := checker.Checker_getTypeArguments(tc, pair.Target)
+				from := checker.CheckerGetTypeArguments(tc, pair.Source)
+				to := checker.CheckerGetTypeArguments(tc, pair.Target)
 				return len(from) == 1 &&
 					len(to) == 1 &&
 					from[0].Flags()&checker.TypeFlagsVoid != 0 &&
@@ -92,8 +92,8 @@ func readsVoidValue(tc *checker.Checker, target *checker.Type) bool {
 			return true
 		}
 		if member.Flags()&checker.TypeFlagsObject != 0 &&
-			(len(checker.Checker_getPropertiesOfType(tc, member)) != 0 ||
-				len(checker.Checker_getSignaturesOfType(tc, member, checker.SignatureKindCall)) != 0) {
+			(len(checker.CheckerGetPropertiesOfType(tc, member)) != 0 ||
+				len(checker.CheckerGetSignaturesOfType(tc, member, checker.SignatureKindCall)) != 0) {
 			return true
 		}
 	}

@@ -158,12 +158,12 @@ var RequireArraySortCompare = rule.Rule[RequireArraySortCompareOptions]{
 		// reader will score the same mutant and needs to know the survival was measured.
 		isStringArrayNode := func(receiver *ast.Node) bool {
 			receiverType := type_checking.GetConstrainedTypeAtLocation(ruleContext.TypeChecker, receiver)
-			if !checker.Checker_isArrayType(ruleContext.TypeChecker, receiverType) &&
+			if !checker.CheckerIsArrayType(ruleContext.TypeChecker, receiverType) &&
 				!checker.IsTupleType(receiverType) {
 				return false
 			}
 
-			typeArguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, receiverType)
+			typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, receiverType)
 			for _, argument := range typeArguments {
 				if type_checking.GetTypeName(ruleContext.TypeChecker, argument) != "string" {
 					return false
@@ -178,7 +178,7 @@ var RequireArraySortCompare = rule.Rule[RequireArraySortCompareOptions]{
 		// constituent of a union must be an array, and a non-union is its own single constituent.
 		isArrayOrUnionOfArrays := func(receiverType *checker.Type) bool {
 			for constituent := range type_checking.UnionTypePartsSequence(receiverType) {
-				if !checker.Checker_isArrayType(ruleContext.TypeChecker, constituent) {
+				if !checker.CheckerIsArrayType(ruleContext.TypeChecker, constituent) {
 					return false
 				}
 			}

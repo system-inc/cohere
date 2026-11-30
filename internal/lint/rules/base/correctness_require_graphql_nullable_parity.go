@@ -148,12 +148,12 @@ var GraphQlNullableParity = rule.Rule[rule.NoOptions]{
 			if methodType == nil {
 				return nil
 			}
-			signatures := checker.Checker_getSignaturesOfType(ruleContext.TypeChecker, methodType,
+			signatures := checker.CheckerGetSignaturesOfType(ruleContext.TypeChecker, methodType,
 				checker.SignatureKindCall)
 			if len(signatures) == 0 {
 				return nil
 			}
-			returnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signatures[0])
+			returnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signatures[0])
 			return unwrapPromiseOnce(ruleContext, returnType)
 		}
 
@@ -258,11 +258,11 @@ func unwrapPromiseOnce(ruleContext rule.Context, subject *checker.Type) *checker
 	if subject == nil {
 		return nil
 	}
-	symbol := checker.Type_symbol(subject)
+	symbol := checker.SymbolOfType(subject)
 	if symbol == nil || symbol.Name != "Promise" {
 		return subject
 	}
-	typeArguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, subject)
+	typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, subject)
 	if len(typeArguments) == 0 {
 		return subject
 	}

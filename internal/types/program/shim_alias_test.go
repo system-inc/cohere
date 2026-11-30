@@ -13,7 +13,7 @@ import (
 
 // TestAliasAccessorsWalkTheChainToADeprecation guards the two alias accessors this shim exposes.
 //
-// `Checker_getImmediateAliasedSymbol` and `Checker_resolveAlias` were added so a rule can answer one
+// `CheckerGetImmediateAliasedSymbol` and `CheckerResolveAlias` were added so a rule can answer one
 // question: is the thing this identifier names deprecated, when the deprecation may sit on an alias
 // rather than on the declaration the name resolves to. Importing a symbol gives you an alias of the
 // exported one, which is itself an alias of the original, and a `@deprecated` tag can be written on
@@ -101,9 +101,9 @@ func TestAliasAccessorsWalkTheChainToADeprecation(test *testing.T) {
 					importedUse.Flags)
 			}
 
-			resolved := checker.Checker_resolveAlias(fileChecker, importedUse)
+			resolved := checker.CheckerResolveAlias(fileChecker, importedUse)
 			if resolved == nil {
-				test.Fatal("Checker_resolveAlias returned nil for a symbol carrying the alias flag")
+				test.Fatal("CheckerResolveAlias returned nil for a symbol carrying the alias flag")
 			}
 			// It must reach the original, not merely something. A chain that stopped at the export
 			// would satisfy a nil check and answer the wrong question.
@@ -113,7 +113,7 @@ func TestAliasAccessorsWalkTheChainToADeprecation(test *testing.T) {
 			const aliasName = "renamed"
 			const originalName = "exported"
 			if resolved.Name != originalName {
-				test.Errorf("Checker_resolveAlias reached %q; it must reach the original %q rather "+
+				test.Errorf("CheckerResolveAlias reached %q; it must reach the original %q rather "+
 					"than stopping at the alias %q", resolved.Name, originalName, aliasName)
 			}
 			if got := symbolIsDeprecated(resolved); got != testCase.wantResolvedFindsDeprecation {
@@ -158,13 +158,13 @@ func TestAliasAccessorsRefuseANonAlias(test *testing.T) {
 		call     func()
 	}{
 		{
-			accessor: "Checker_resolveAlias",
-			call:     func() { checker.Checker_resolveAlias(fileChecker, local) },
+			accessor: "CheckerResolveAlias",
+			call:     func() { checker.CheckerResolveAlias(fileChecker, local) },
 		},
 		{
-			accessor: "Checker_getImmediateAliasedSymbol",
+			accessor: "CheckerGetImmediateAliasedSymbol",
 			call: func() {
-				checker.Checker_getImmediateAliasedSymbol(fileChecker, local)
+				checker.CheckerGetImmediateAliasedSymbol(fileChecker, local)
 			},
 		},
 	}
@@ -210,7 +210,7 @@ func aliasChainFindsDeprecation(
 		if current.Flags&ast.SymbolFlagsAlias == 0 {
 			return false
 		}
-		next := checker.Checker_getImmediateAliasedSymbol(fileChecker, current)
+		next := checker.CheckerGetImmediateAliasedSymbol(fileChecker, current)
 		if next == nil || next == current {
 			return false
 		}

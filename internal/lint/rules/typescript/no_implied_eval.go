@@ -237,7 +237,7 @@ var NoImpliedEval = rule.Rule[rule.NoOptions]{
 
 		isFunctionType := func(node *ast.Node) bool {
 			subjectType := ruleContext.TypeChecker.GetTypeAtLocation(node)
-			symbol := checker.Type_symbol(subjectType)
+			symbol := checker.SymbolOfType(subjectType)
 
 			if symbol != nil && type_checking.IsSymbolFlagSet(symbol, ast.SymbolFlagsFunction|ast.SymbolFlagsMethod) {
 				return true
@@ -290,7 +290,7 @@ var NoImpliedEval = rule.Rule[rule.NoOptions]{
 
 			if calleeName == "Function" {
 				subjectType := ruleContext.TypeChecker.GetTypeAtLocation(node.Expression())
-				symbol := checker.Type_symbol(subjectType)
+				symbol := checker.SymbolOfType(subjectType)
 
 				if symbol != nil {
 					if type_checking.IsBuiltinSymbolLike(

@@ -80,8 +80,8 @@ func IsReadonlyErrorLike(
 	subjectType *checker.Type,
 ) bool {
 	return IsReadonlyTypeLike(program, typeChecker, subjectType, func(subtype *checker.Type) bool {
-		checker.Type_alias(subtype).TypeArguments()
-		typeArgument := checker.Type_alias(subtype).TypeArguments()[0]
+		checker.AliasOfType(subtype).TypeArguments()
+		typeArgument := checker.AliasOfType(subtype).TypeArguments()[0]
 
 		return IsErrorLike(program, typeChecker, typeArgument) ||
 			IsReadonlyErrorLike(program, typeChecker, typeArgument)
@@ -102,7 +102,7 @@ func IsReadonlyTypeLike(
 	predicate func(subType *checker.Type) bool,
 ) bool {
 	return IsBuiltinTypeAliasLike(program, typeChecker, subjectType, func(subtype *checker.Type) bool {
-		return checker.Type_alias(subtype).Symbol().Name == "Readonly" && predicate(subtype)
+		return checker.AliasOfType(subtype).Symbol().Name == "Readonly" && predicate(subtype)
 	})
 }
 
@@ -123,7 +123,7 @@ func IsBuiltinTypeAliasLike(
 	return IsBuiltinSymbolLikeRecurser(program, typeChecker, subjectType, func(
 		subtype *checker.Type,
 	) builtinPredicateMatches {
-		aliasSymbol := checker.Type_alias(subtype)
+		aliasSymbol := checker.AliasOfType(subtype)
 		if aliasSymbol == nil || len(aliasSymbol.TypeArguments()) == 0 {
 			return builtinPredicateMatchesFalse
 		}
@@ -145,7 +145,7 @@ func IsBuiltinSymbolLike(
 	return IsBuiltinSymbolLikeRecurser(program, typeChecker, subjectType, func(
 		subType *checker.Type,
 	) builtinPredicateMatches {
-		symbol := checker.Type_symbol(subType)
+		symbol := checker.SymbolOfType(subType)
 		if symbol == nil {
 			return builtinPredicateMatchesFalse
 		}
@@ -169,7 +169,7 @@ func IsAnyBuiltinSymbolLike(
 	return IsBuiltinSymbolLikeRecurser(program, typeChecker, subjectType, func(
 		subType *checker.Type,
 	) builtinPredicateMatches {
-		symbol := checker.Type_symbol(subType)
+		symbol := checker.SymbolOfType(subType)
 		if symbol == nil {
 			return builtinPredicateMatchesFalse
 		}
@@ -199,7 +199,7 @@ func IsBuiltinSymbolLikeRecurser(
 		})
 	}
 	if IsTypeParameter(subjectType) {
-		constraint := checker.Checker_getBaseConstraintOfType(typeChecker, subjectType)
+		constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, subjectType)
 
 		if constraint != nil {
 			return IsBuiltinSymbolLikeRecurser(program, typeChecker, constraint, predicate)
@@ -215,10 +215,10 @@ func IsBuiltinSymbolLikeRecurser(
 		return false
 	}
 
-	symbol := checker.Type_symbol(subjectType)
+	symbol := checker.SymbolOfType(subjectType)
 	if symbol != nil && symbol.Flags&(ast.SymbolFlagsClass|ast.SymbolFlagsInterface) != 0 {
-		declaredType := checker.Checker_getDeclaredTypeOfSymbol(typeChecker, symbol)
-		for _, baseType := range checker.Checker_getBaseTypes(typeChecker, declaredType) {
+		declaredType := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, symbol)
+		for _, baseType := range checker.CheckerGetBaseTypes(typeChecker, declaredType) {
 			if IsBuiltinSymbolLikeRecurser(program, typeChecker, baseType, predicate) {
 				return true
 			}

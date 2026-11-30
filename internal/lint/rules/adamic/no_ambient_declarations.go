@@ -170,7 +170,7 @@ func ambientFieldReason(ruleContext rule.Context, field *ast.Node) string {
 			continue
 		}
 		baseFieldType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(base, field)
-		if checker.Checker_isTypeIdenticalTo(ruleContext.TypeChecker, fieldType, baseFieldType) {
+		if checker.CheckerIsTypeIdenticalTo(ruleContext.TypeChecker, fieldType, baseFieldType) {
 			return ""
 		}
 		return "the inherited runtime field has type " +

@@ -261,7 +261,7 @@ var RestrictTemplateExpressions = rule.Rule[RestrictTemplateExpressionsOptions]{
 
 			// The array tester recurses through the number index type, which is what separates
 			// `string[]` from `object[]` under the same flag.
-			if allowArray && (checker.Checker_isArrayType(ruleContext.TypeChecker, candidate) ||
+			if allowArray && (checker.CheckerIsArrayType(ruleContext.TypeChecker, candidate) ||
 				checker.IsTupleType(candidate)) {
 				return isAllowedType(type_checking.GetNumberIndexType(ruleContext.TypeChecker, candidate))
 			}
@@ -359,12 +359,12 @@ func baseTypesOf(ruleContext rule.Context, candidate *checker.Type) []*checker.T
 		}
 	}
 
-	if checker.Type_objectFlags(interfaceTarget)&
+	if checker.ObjectFlagsOfType(interfaceTarget)&
 		(checker.ObjectFlagsInterface|checker.ObjectFlagsClass) == 0 {
 		return nil
 	}
 
-	return checker.Checker_getBaseTypes(ruleContext.TypeChecker, interfaceTarget)
+	return checker.CheckerGetBaseTypes(ruleContext.TypeChecker, interfaceTarget)
 }
 
 func buildInvalidTypeMessage(typeName string) rule.Message {

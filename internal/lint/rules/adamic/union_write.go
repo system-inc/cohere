@@ -40,14 +40,14 @@ var UnionWrite = rule.Rule[rule.NoOptions]{
 			for _, member := range receiverType.AsUnionType().Types() {
 				var slots []*checker.Type
 				if name != nil {
-					if property := checker.Checker_getPropertyOfType(typeChecker, member, *name); property != nil {
-						slots = []*checker.Type{checker.Checker_getWriteTypeOfSymbol(typeChecker, property)}
+					if property := checker.CheckerGetPropertyOfType(typeChecker, member, *name); property != nil {
+						slots = []*checker.Type{checker.CheckerGetWriteTypeOfSymbol(typeChecker, property)}
 					}
 				} else {
 					slots = unionWriteSlots(typeChecker, member, target)
 				}
 				for _, slot := range slots {
-					if !checker.Checker_isTypeAssignableTo(typeChecker, value, slot) {
+					if !checker.CheckerIsTypeAssignableTo(typeChecker, value, slot) {
 						span := rule.TokenRange(ruleContext.SourceFile, target)
 						slotName := ruleContext.SourceFile.Text()[span.Pos():span.End()]
 						if name != nil {
@@ -83,7 +83,7 @@ var UnionWrite = rule.Rule[rule.NoOptions]{
 				return
 			}
 			if flow.IsDestructuringTarget(node) {
-				check(node, checker.Checker_getAssignedType(ruleContext.TypeChecker, node))
+				check(node, checker.CheckerGetAssignedType(ruleContext.TypeChecker, node))
 			}
 		}
 		restWrite := func(node *ast.Node) {
@@ -142,14 +142,14 @@ var UnionWrite = rule.Rule[rule.NoOptions]{
 						sources = sourceType.AsUnionType().Types()
 					}
 					for _, member := range sources {
-						for _, property := range checker.Checker_getPropertiesOfType(ruleContext.TypeChecker, member) {
+						for _, property := range checker.CheckerGetPropertiesOfType(ruleContext.TypeChecker, member) {
 							name := property.Name
 							// An absent optional property is not copied. Preserve real undefined,
 							// but remove the compiler's missing-property marker.
 							checkSlot(
 								target,
 								target,
-								checker.Checker_getNonMissingTypeOfSymbol(ruleContext.TypeChecker, property),
+								checker.CheckerGetNonMissingTypeOfSymbol(ruleContext.TypeChecker, property),
 								&name,
 							)
 						}
@@ -163,13 +163,13 @@ var UnionWrite = rule.Rule[rule.NoOptions]{
 					return
 				}
 				if flow.IsDestructuringTarget(node) {
-					value := checker.Checker_getAssignedType(ruleContext.TypeChecker, node)
+					value := checker.CheckerGetAssignedType(ruleContext.TypeChecker, node)
 					// A missing optional source property is the compiler's error/any
 					// type here; the default is still a concrete possible write.
 					if value.Flags()&checker.TypeFlagsAny != 0 {
 						value = ruleContext.TypeChecker.GetTypeAtLocation(binary.Right)
 					} else {
-						value = checker.Checker_getTypeWithDefault(ruleContext.TypeChecker, value, binary.Right)
+						value = checker.CheckerGetTypeWithDefault(ruleContext.TypeChecker, value, binary.Right)
 					}
 					check(binary.Left, value)
 					return
@@ -199,7 +199,7 @@ var UnionWrite = rule.Rule[rule.NoOptions]{
 
 func unionWriteConstraint(typeChecker *checker.Checker, value *checker.Type) *checker.Type {
 	if value != nil && value.Flags()&checker.TypeFlagsTypeVariable != 0 {
-		if constraint := checker.Checker_getBaseConstraintOfType(typeChecker, value); constraint != nil {
+		if constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, value); constraint != nil {
 			return constraint
 		}
 	}
@@ -210,9 +210,9 @@ func unionWriteConstraint(typeChecker *checker.Checker, value *checker.Type) *ch
 // receiver member. Literal keys use the property's type (not a tuple's combined
 // numeric index type); general keys use the corresponding index signature.
 func unionWriteSlots(typeChecker *checker.Checker, member *checker.Type, target *ast.Node) []*checker.Type {
-	if name, known := checker.Checker_getAccessedPropertyName(typeChecker, target); known {
-		if property := checker.Checker_getPropertyOfType(typeChecker, member, name); property != nil {
-			return []*checker.Type{checker.Checker_getWriteTypeOfSymbol(typeChecker, property)}
+	if name, known := checker.CheckerGetAccessedPropertyName(typeChecker, target); known {
+		if property := checker.CheckerGetPropertyOfType(typeChecker, member, name); property != nil {
+			return []*checker.Type{checker.CheckerGetWriteTypeOfSymbol(typeChecker, property)}
 		}
 	}
 	if target.Kind != ast.KindElementAccessExpression {
@@ -229,16 +229,16 @@ func unionWriteSlots(typeChecker *checker.Checker, member *checker.Type, target 
 	slots := make([]*checker.Type, 0, len(keys))
 	for _, key := range keys {
 		if key.Flags()&checker.TypeFlagsStringOrNumberLiteralOrUnique != 0 {
-			if property := checker.Checker_getPropertyOfType(
+			if property := checker.CheckerGetPropertyOfType(
 				typeChecker,
 				member,
 				checker.GetPropertyNameFromType(key),
 			); property != nil {
-				slots = append(slots, checker.Checker_getWriteTypeOfSymbol(typeChecker, property))
+				slots = append(slots, checker.CheckerGetWriteTypeOfSymbol(typeChecker, property))
 				continue
 			}
 		}
-		if index := checker.Checker_getApplicableIndexInfo(typeChecker, member, key); index != nil {
+		if index := checker.CheckerGetApplicableIndexInfo(typeChecker, member, key); index != nil {
 			slots = append(slots, index.ValueType())
 		}
 	}
@@ -251,7 +251,7 @@ func unionWriteSlots(typeChecker *checker.Checker, member *checker.Type, target 
 // to the compiler helpers. getRestType performs its own single member mapping.
 func unionWriteRestType(typeChecker *checker.Checker, rest *ast.Node) *checker.Type {
 	pattern := rest.Parent
-	source := unionWriteConstraint(typeChecker, checker.Checker_getAssignedType(typeChecker, pattern))
+	source := unionWriteConstraint(typeChecker, checker.CheckerGetAssignedType(typeChecker, pattern))
 	if rest.Kind == ast.KindSpreadAssignment {
 		var omitted []*ast.Node
 		for _, property := range pattern.AsObjectLiteralExpression().Properties.Nodes {
@@ -262,7 +262,7 @@ func unionWriteRestType(typeChecker *checker.Checker, rest *ast.Node) *checker.T
 				omitted = append(omitted, name)
 			}
 		}
-		return checker.Checker_getRestType(typeChecker, source, omitted, nil)
+		return checker.CheckerGetRestType(typeChecker, source, omitted, nil)
 	}
 	index := 0
 	for _, element := range pattern.AsArrayLiteralExpression().Elements.Nodes {
@@ -280,9 +280,9 @@ func unionWriteRestType(typeChecker *checker.Checker, rest *ast.Node) *checker.T
 		if checker.IsTupleType(member) {
 			// The rest is a fresh mutable tuple when its length is known.
 			// Keep that precision so a remainder can also fit tuple-valued slots.
-			remainders = append(remainders, checker.Checker_sliceTupleType(typeChecker, member, index, 0))
+			remainders = append(remainders, checker.CheckerSliceTupleType(typeChecker, member, index, 0))
 		} else {
-			remainders = append(remainders, checker.Checker_getTypeOfDestructuredSpreadExpression(typeChecker, member))
+			remainders = append(remainders, checker.CheckerGetTypeOfDestructuredSpreadExpression(typeChecker, member))
 		}
 	}
 	return typeChecker.GetUnionType(remainders)

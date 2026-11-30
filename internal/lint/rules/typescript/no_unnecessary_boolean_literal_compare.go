@@ -321,7 +321,7 @@ func noUnnecessaryBooleanLiteralCompareDeconstruct(
 		// not because any input can see it.
 		constraint := expressionType
 		if type_checking.IsTypeFlagSet(expressionType, shimchecker.TypeFlagsTypeParameter) {
-			constraint = shimchecker.Checker_getBaseConstraintOfType(ruleContext.TypeChecker, expressionType)
+			constraint = shimchecker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, expressionType)
 			if constraint == nil {
 				return empty, false
 			}

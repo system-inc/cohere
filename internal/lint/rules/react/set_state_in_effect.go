@@ -96,7 +96,7 @@ var messageSetStateInEffect = rule.Message{
 //
 // **The alias is the correct field and the symbol is not**, which is worth stating because reaching
 // for the symbol is the natural first move and it fails silently. Probed on a real program: a
-// setter's `Type_symbol` is the anonymous type literal behind the alias, so keying on it reports a
+// setter's `SymbolOfType` is the anonymous type literal behind the alias, so keying on it reports a
 // genuine setter as not-a-setter. The mirror-image trap belongs to the sibling rule `refs`, where
 // `RefObject` is an interface and therefore lives in the symbol with a correctly nil alias. One
 // predicate cannot serve both, and an agent that wrote one for both reported a genuine `useRef` as
@@ -915,7 +915,7 @@ func isRefTyped(
 	if valueType == nil {
 		return false
 	}
-	symbol := checker.Type_symbol(valueType)
+	symbol := checker.SymbolOfType(valueType)
 	return symbol != nil && symbol.Name == referenceTypeSymbolName
 }
 
@@ -933,7 +933,7 @@ func typeAliasNameOf(
 	if valueType == nil {
 		return ""
 	}
-	alias := checker.Type_alias(valueType)
+	alias := checker.AliasOfType(valueType)
 	if alias == nil {
 		return ""
 	}
@@ -977,7 +977,7 @@ func effectHookKind(
 	if calleeType == nil {
 		return effectHookNone
 	}
-	symbol := checker.Type_symbol(calleeType)
+	symbol := checker.SymbolOfType(calleeType)
 	if symbol == nil {
 		return effectHookNone
 	}

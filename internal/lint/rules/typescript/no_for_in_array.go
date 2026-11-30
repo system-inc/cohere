@@ -151,13 +151,13 @@ var NoForInArray = rule.Rule[rule.NoOptions]{
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		hasArrayishLength := func(subjectType *checker.Type) bool {
-			lengthProperty := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, subjectType, "length")
+			lengthProperty := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, subjectType, "length")
 			if lengthProperty == nil {
 				return false
 			}
 
 			return type_checking.IsTypeFlagSet(
-				checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, lengthProperty),
+				checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, lengthProperty),
 				checker.TypeFlagsNumberLike,
 			)
 		}

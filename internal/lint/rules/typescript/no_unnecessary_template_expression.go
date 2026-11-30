@@ -307,7 +307,7 @@ func isStringLikeType(subject *checker.Type) bool {
 func isEnumMemberType(subject *checker.Type) bool {
 	for unionPart := range type_checking.UnionTypePartsSequence(subject) {
 		for _, part := range type_checking.IntersectionTypeParts(unionPart) {
-			symbol := checker.Type_symbol(part)
+			symbol := checker.SymbolOfType(part)
 			if symbol != nil && symbol.ValueDeclaration != nil &&
 				symbol.ValueDeclaration.Kind == ast.KindEnumMember {
 				return true
