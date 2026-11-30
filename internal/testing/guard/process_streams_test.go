@@ -41,11 +41,26 @@ var processReads = map[string][]string{
 // childStarters are the functions of os/exec that make a child, which a run must place (placeChild).
 var childStarters = []string{"Command", "CommandContext"}
 
+// nilLookups are the functions of ours that look a program up on a `PATH` taken from the environment they are
+// handed, by the import path that declares them. Handed the literal nil they answer from the process's own `PATH`, so
+// the call is a read of the process as a bare name is, and the nil cannot hide it.
+var nilLookups = map[string][]string{
+	"github.com/system-inc/cohere/internal/program_path": {"InEnvironment"},
+}
+
 // beneath is why a read in a package of ours beneath cohere's run is still the process's.
 const beneath = "another team's package beneath the run, which a later unit of #5e6zvke hands the run's own"
 
 // searchesThePath is why a lookup of a child by name still searches the process's PATH, not the run's.
 const searchesThePath = "searches the process's PATH; a later unit of #5e6zvke searches the run's"
+
+// bareNames is why a tool still starts by a bare name, which exec.Command looks up in the process's PATH.
+const bareNames = "it starts a tool by a bare name on the process's PATH; #228xj46 gives it the run's environment"
+
+// nilIsTheProcesss is why program_path's lookup still searches the process's `PATH`: it does so only for a nil
+// environment, which a caller hands when no run's reaches it.
+const nilIsTheProcesss = "answers as exec.LookPath does for a nil environment, which a caller hands only where no " +
+	"run's environment reaches"
 
 // portsAreTheChilds is why go_language/project's ListPorts still gives its child the process's environment.
 const portsAreTheChilds = "cohere-go's alone: the front door imports the package for its records, and only the " +
@@ -63,7 +78,7 @@ const dispatchsModuleLookup = "cohere-dispatch's lookup from its own process; a 
 const memoryPolicyIsTheProcesss = "the memory policy is the process's, decided once at initialization from the " +
 	"machine, so every run shares it"
 
-// dispatchsFallback is why dispatch's Swift build still reads the process's environment.
+// dispatchsFallback is why dispatch still reads the process's environment.
 const dispatchsFallback = "cohere-dispatch's fallback when it hands no environment; a cohere run hands its own " +
 	"(Run.Environment)"
 
@@ -89,6 +104,10 @@ var processReadsLeft = map[string]string{
 
 	"internal/gitignore/gitignore.go: New: filepath.Abs(repositoryRoot)": beneath,
 
+	"internal/go_language/project/gitlink.go: gitOutput: exec.Command(\"git\")'s PATH lookup": bareNames,
+
+	"internal/go_language/project/port.go: ListPorts: exec.Command(\"go\")'s PATH lookup": bareNames,
+
 	"internal/go_language/project/port.go: ListPorts: os.Environ()": portsAreTheChilds,
 
 	"internal/go_language/project/workspace.go: ReadWorkspace: filepath.Abs(root)": beneath,
@@ -106,9 +125,7 @@ var processReadsLeft = map[string]string{
 
 	"internal/lint/rules/tailwind/collapse/theme_loader.go: loadFile: filepath.Abs(path)": beneath,
 
-	"internal/release/dispatch/committed.go: goBuildSnapshot: os.Environ()": beneath,
-
-	"internal/release/dispatch/formatter.go: FormatterInputs: os.Environ()": beneath,
+	"internal/program_path/program_path.go: InEnvironment: exec.LookPath(name)": nilIsTheProcesss,
 
 	"internal/release/dispatch/module.go: FindModuleDirectory: os.Executable()": dispatchsModuleLookup,
 
@@ -118,17 +135,27 @@ var processReadsLeft = map[string]string{
 
 	"internal/release/dispatch/progress.go: NewProgress: os.LookupEnv(\"NO_COLOR\")": beneath,
 
-	"internal/release/dispatch/resolve.go: build: os.Environ()": beneath,
-
-	"internal/release/dispatch/swift.go: buildSwiftProductWithSwiftPm: os.Environ()": dispatchsFallback,
-
-	"internal/release/dispatch/swift.go: SwiftVersionOutput: os.Environ()": beneath,
+	"internal/release/dispatch/run.go: baseEnvironment: os.Environ()": dispatchsFallback,
 
 	"internal/release/dispatch/swift_shared.go: swiftEngineFolder: os.Getenv(variable)": beneath,
 
+	"internal/release/packaging/build.go: GoBuildCommand: exec.Command(\"go\")'s PATH lookup": bareNames,
+
 	"internal/release/packaging/build.go: GoBuildCommand: os.Environ()": beneath,
 
+	"internal/release/packaging/build.go: PinnedCompilerCommit: exec.Command(\"git\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/build.go: checkedOutCompilerCommit: exec.Command(\"git\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/build.go: checkedOutCompilerCommit: exec.Command(\"git\")'s PATH lookup #2": bareNames,
+
 	"internal/release/packaging/build.go: checkedOutCompilerCommit: filepath.Abs(submoduleDirectory)": beneath,
+
+	"internal/release/packaging/build.go: gitContainsCommit: exec.Command(\"git\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/build.go: readCompilerUpstream: exec.Command(\"git\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/build.go: readGoToolchain: exec.Command(\"go\")'s PATH lookup": bareNames,
 
 	"internal/release/packaging/build.go: swiftScratchDirectory: filepath.Abs(options.OutputDirectory)": beneath,
 
@@ -140,13 +167,40 @@ var processReadsLeft = map[string]string{
 
 	"internal/release/packaging/resolve.go: resolveOverride: filepath.Abs(path)": beneath,
 
+	"internal/release/packaging/signing.go: Notarize: exec.Command(\"ditto\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/signing.go: Notarize: exec.Command(\"xcrun\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/signing.go: Notarize: exec.Command(\"xcrun\")'s PATH lookup #2": bareNames,
+
+	"internal/release/packaging/signing.go: Sign: exec.Command(\"codesign\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/signing.go: runCodesign: exec.Command(\"codesign\")'s PATH lookup": bareNames,
+
 	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ()": beneath,
 
 	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ() #2": beneath,
 
 	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ() #3": beneath,
 
+	"internal/release/packaging/swift_package.go: readReleaseCommit: exec.Command(\"git\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/swift_package.go: readSwiftTreeState: exec.Command(\"git\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/swift_package.go: requireArchitecture: exec.Command(\"lipo\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/swift_package.go: requireMinimumMacOs: " +
+		"exec.Command(\"vtool\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/swift_package.go: swiftCommand: exec.Command(\"swift\")'s PATH lookup": bareNames,
+
 	"internal/release/packaging/swift_resolved.go: SwiftResolvedArguments: os.Getenv(SwiftResolvedVariable)": beneath,
+
+	"internal/release/packaging/swift_resolved.go: swiftResolvedCopy: exec.Command(\"chmod\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/swift_resolved.go: swiftResolvedCopy: exec.Command(\"cp\")'s PATH lookup": bareNames,
+
+	"internal/release/packaging/swift_resolved.go: swiftResolvedCopy: exec.Command(\"cp\")'s PATH lookup #2": bareNames,
 
 	"internal/testing/listed_directories/keyed_reads.go: KeyedReads: os.Getwd()": keyedReadsIsTheTests,
 
@@ -379,11 +433,25 @@ import (
 	environment "os"
 	"os/exec"
 	"sync"
+
+	"github.com/system-inc/cohere/internal/program_path"
 )
 
 var later = sync.OnceValue(func() string { return environment.Getenv("LATER") }) // want
 
-func Run(string) { _, _ = environment.Getwd(); _, _ = exec.LookPath("code") } // want, twice
+var childEnvironment = []string{}
+
+func Run(string) {
+	_, _ = environment.Getwd()
+	_, _ = exec.LookPath("code")
+	_ = exec.Command("go", "env") // want, a PATH lookup beneath the command too
+	_, _ = program_path.InEnvironment(nil, "git") // want, a nil that hides the same lookup
+	_, _ = program_path.InEnvironment(childEnvironment, "git")
+}
+`)
+	writeFixture(test, root, "internal/program_path/program_path.go", `package program_path
+
+func InEnvironment(environment []string, name string) (string, error) { return name, nil }
 `)
 	writeFixture(test, root, "internal/child/child.go", `package child
 
@@ -408,12 +476,14 @@ func Main() { _ = os.Getenv("THE_CHILD'S") }
 		"command/tool/main.go: var directory, _: os.Getwd()",
 		"command/tool/main.go: var lookup: os.Getenv as a value",
 		"command/tool/main.go: var policy: os.LookupEnv(\"GOGC\")",
+		"internal/helper/helper.go: Run: exec.Command(\"go\")'s PATH lookup",
 		"internal/helper/helper.go: Run: exec.LookPath(\"code\")",
 		"internal/helper/helper.go: Run: os.Getwd()",
+		"internal/helper/helper.go: Run: program_path.InEnvironment(nil, \"git\")'s PATH lookup",
 		"internal/helper/helper.go: var later: os.Getenv(\"LATER\")",
 	}
-	if strings.Join(reads, "\n") != strings.Join(want, "\n") || packages != 2 {
-		test.Errorf("read %d packages and found\n  %s\nwant 2 packages and\n  %s", packages,
+	if strings.Join(reads, "\n") != strings.Join(want, "\n") || packages != 3 {
+		test.Errorf("read %d packages and found\n  %s\nwant 3 packages and\n  %s", packages,
 			strings.Join(reads, "\n  "), strings.Join(want, "\n  "))
 	}
 }
@@ -523,7 +593,8 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 		uses.imported = append(uses.imported, importPath)
 		_, isStreamPackage := processStreams[importPath]
 		_, isReadPackage := processReads[importPath]
-		if !isStreamPackage && !isReadPackage {
+		_, isLookupPackage := nilLookups[importPath]
+		if !isStreamPackage && !isReadPackage && !isLookupPackage {
 			continue
 		}
 		name := filepath.Base(importPath)
@@ -596,9 +667,16 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 				} else {
 					read(what + " as a value")
 				}
+			case slices.Contains(nilLookups[importPath], name):
+				if call, isCall := called[selector]; isCall && !inMain && len(call.Args) > 1 {
+					if environment, isIdentifier := call.Args[0].(*ast.Ident); isIdentifier &&
+						environment.Name == "nil" {
+						read(what + "(nil, " + types.ExprString(call.Args[1]) + ")'s PATH lookup")
+					}
+				}
 			case !slices.Contains(processStreams[importPath], name):
 				// exec.Command by a bare name looks the child up in the process's PATH, a read like LookPath's.
-				if call, isCall := called[selector]; isCall && importPath == "os/exec" && holdsGuardedMain &&
+				if call, isCall := called[selector]; isCall && importPath == "os/exec" &&
 					!inMain && slices.Contains(childStarters, name) && len(call.Args) > 0 {
 					first := call.Args[0]
 					if name == "CommandContext" && len(call.Args) > 1 {

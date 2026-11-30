@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
@@ -157,15 +158,26 @@ func ResolveSwiftBinary(
 // Asked with a `TMPDIR` of its own, removed after, whether swift answered or not: the driver leaves a
 // TemporaryDirectory.XXXXXX in the one it is handed on every `--version` (Swift 6.4.2, Nov 29), so with the caller's
 // every cohere run that resolved Swift left a folder in the account's temporary directory (#w2j5hag).
-func SwiftVersionOutput() (string, error) {
+func SwiftVersionOutput(run Run) (string, error) {
 	temporary, temporaryError := os.MkdirTemp("", "cohere-swift-version-")
 	if temporaryError != nil {
 		return "", fmt.Errorf("making a temporary directory for `swift --version`: %w", temporaryError)
 	}
 	// Ignored: a directory left behind costs a stray folder, never the answer.
 	defer os.RemoveAll(temporary)
-	command := exec.Command("swift", "--version")
-	command.Env = append(release.WithoutVariable(os.Environ(), "TMPDIR"), "TMPDIR="+temporary)
+	versionEnvironment := append(
+		release.WithoutVariable(baseEnvironment(run.Environment), "TMPDIR"),
+		"TMPDIR="+temporary,
+	)
+	swiftPath, lookSwiftError := program_path.InEnvironment(versionEnvironment, "swift")
+	if lookSwiftError != nil {
+		return "", fmt.Errorf(
+			"no Swift toolchain answered `swift --version` (%w), so cohere-swift cannot be built and nothing was checked",
+			lookSwiftError,
+		)
+	}
+	command := exec.Command(swiftPath, "--version")
+	command.Env = versionEnvironment
 	output, outputError := command.Output()
 	if outputError != nil {
 		return "", fmt.Errorf(
@@ -346,13 +358,13 @@ func buildSwiftProductWithSwiftPm(
 	// report alone (#ytqqv8v), and a build that fails quotes their end in its error.
 	// The tree's state comes from the caller alone. One inherited from the environment would be a stated answer nobody
 	// here computed. The environment is the run's when it handed one, and otherwise the process's.
-	base := run.Environment
-	if base == nil {
-		base = os.Environ()
-	}
-	inherited := release.WithoutVariable(base, release.SwiftSourceTreeModifiedVariable)
+	inherited := release.WithoutVariable(baseEnvironment(run.Environment), release.SwiftSourceTreeModifiedVariable)
 	buildEnvironment := append(inherited, environment...)
-	build := exec.Command("swift", arguments...)
+	swiftPath, lookSwiftError := program_path.InEnvironment(buildEnvironment, "swift")
+	if lookSwiftError != nil {
+		return fmt.Errorf("building cohere-swift (swift %s): %w", strings.Join(arguments, " "), lookSwiftError)
+	}
+	build := exec.Command(swiftPath, arguments...)
 	build.Env = buildEnvironment
 	var kept bytes.Buffer
 	build.Stdout, build.Stderr = &kept, &kept
@@ -368,7 +380,7 @@ func buildSwiftProductWithSwiftPm(
 		)
 	}
 
-	showBinPath := exec.Command("swift", append(arguments, "--show-bin-path")...)
+	showBinPath := exec.Command(swiftPath, append(arguments, "--show-bin-path")...)
 	showBinPath.Env = buildEnvironment
 	binPath, outputError := showBinPath.Output()
 	if outputError != nil {

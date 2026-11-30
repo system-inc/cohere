@@ -28,7 +28,7 @@ func TestFormatterInputsCoverWhatCanChangeTheOutput(test *testing.T) {
 		test.Fatal(absolutePathError)
 	}
 
-	inputs, formatterInputsError := dispatch.FormatterInputs(module, nil)
+	inputs, formatterInputsError := dispatch.FormatterInputs(nil, module, nil)
 	if formatterInputsError != nil {
 		test.Fatal(formatterInputsError)
 	}

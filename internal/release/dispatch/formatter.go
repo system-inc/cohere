@@ -8,9 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/testing/listed_directories"
 )
 
@@ -44,13 +46,18 @@ const FormatterPassLoop = "command/cohere/format.go"
 // is then keyed by the binary itself, which is always sound and only slower. The package moving is
 // caught by TestFormatterInputsCoverWhatCanChangeTheOutput, which needs the real module's list to be
 // whole.
-func FormatterIdentity(moduleDirectory string, goVersion string, environment []string) (string, error) {
+func FormatterIdentity(
+	runEnvironment []string,
+	moduleDirectory string,
+	goVersion string,
+	environment []string,
+) (string, error) {
 	if _, statError := os.Stat(
 		filepath.Join(moduleDirectory, filepath.FromSlash(formatterPackage)),
 	); errors.Is(statError, os.ErrNotExist) {
 		return "", nil
 	}
-	inputs, formatterInputsError := FormatterInputs(moduleDirectory, environment)
+	inputs, formatterInputsError := FormatterInputs(runEnvironment, moduleDirectory, environment)
 	if formatterInputsError != nil {
 		return "", formatterInputsError
 	}
@@ -65,15 +72,20 @@ type FormatterInput struct {
 }
 
 // FormatterInputs lists every file the formatter is built from.
-func FormatterInputs(moduleDirectory string, environment []string) ([]FormatterInput, error) {
+func FormatterInputs(runEnvironment []string, moduleDirectory string, environment []string) ([]FormatterInput, error) {
 	const template = `{{if not .Standard}}{{$package := .ImportPath}}{{$directory := .Dir}}` +
 		`{{range .GoFiles}}{{$package}}{{"\t"}}{{$directory}}{{"\t"}}{{.}}{{"\n"}}{{end}}` +
 		`{{range .EmbedFiles}}{{$package}}{{"\t"}}{{$directory}}{{"\t"}}{{.}}{{"\n"}}{{end}}` +
 		`{{range .IgnoredGoFiles}}{{$package}}{{"\t"}}{{$directory}}{{"\t"}}{{.}}{{"\tignored\n"}}{{end}}` +
 		`{{end}}`
-	command := exec.Command("go", "list", "-deps", "-f", template, formatterPackage)
+	listEnvironment := slices.Concat(baseEnvironment(runEnvironment), environment)
+	goPath, lookGoError := program_path.InEnvironment(listEnvironment, "go")
+	if lookGoError != nil {
+		return nil, fmt.Errorf("listing the formatter's inputs: %w", lookGoError)
+	}
+	command := exec.Command(goPath, "list", "-deps", "-f", template, formatterPackage)
 	command.Dir = moduleDirectory
-	command.Env = append(os.Environ(), environment...)
+	command.Env = listEnvironment
 	output, outputError := command.Output()
 	if outputError != nil {
 		var exitError *exec.ExitError
