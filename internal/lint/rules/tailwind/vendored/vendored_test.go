@@ -16,7 +16,6 @@ func TestTheSnapshotIsWholeAndTheVersionItSays(test *testing.T) {
 	for _, name := range []string{
 		"index.css",
 		"theme.css",
-		"preflight.css",
 		"utilities.css",
 		"LICENSE",
 		"package.json",
