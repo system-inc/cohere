@@ -497,6 +497,16 @@ func TestTheChangelogParsesEveryRelease(test *testing.T) {
 	if _, parseChangelogError := parseChangelog([]byte("# Changelog\n\n## Notes\n")); parseChangelogError == nil {
 		test.Error("a second-level heading that is not a release parsed")
 	}
+	series, parseSeriesError := parseChangelog([]byte("# Changelog\n\n## 0.2\n\nBuilt with go1.27.4.\n\n" +
+		"## 0.1.1 (2026-11-03)\n\nNo rule set changed.\n"))
+	if parseSeriesError != nil {
+		test.Fatal(parseSeriesError)
+	}
+	if len(series) != 2 || series[0].Version != "0.2" || !series[0].Series || series[0].Date != "" ||
+		series[0].Unreleased || series[0].Anchor != "02" || series[0].Body != "Built with go1.27.4.\n" ||
+		series[1].Series || series[1].Version != "0.1.1" {
+		test.Errorf("a series heading beside a release parsed as %+v", series)
+	}
 }
 
 // TestPickExamplesPrefersWhatAReaderCanRun: the shortest case run without options and without other
