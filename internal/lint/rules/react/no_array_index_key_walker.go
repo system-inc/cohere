@@ -398,12 +398,15 @@ func (walker *noArrayIndexKeyWalker) isCreateOrCloneElement(callee *ast.Node) bo
 // `react` qualifies here, not only `createElement` and `cloneElement`. That is upstream being loose
 // rather than upstream being right, and it is reproduced: the name has already been used as a
 // callee with a props object, so the shapes that reach this are narrow in practice.
+//
+// Only this file's declarations are read. An import specifier binds its name in the file that
+// writes it, so the one this asks about is always here, and nothing of another file is read.
 func (walker *noArrayIndexKeyWalker) resolvesToReactImport(identifier *ast.Node) bool {
 	symbol := walker.ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range rule.DeclarationsIn(walker.ruleContext.SourceFile, symbol) {
 		if declaration == nil || declaration.Kind != ast.KindImportSpecifier {
 			continue
 		}

@@ -415,6 +415,33 @@ func TestNoAsyncClientComponentDeclinesWhenTheMergedDeclarationIsFirst(test *tes
 	}
 }
 
+// A name the module exports but does not declare, here a global another script declares, is silent.
+//
+// oxc's binder sees one file and finds no declaration of it. The checker finds the script's, whose
+// offsets are that file's: ordered against this file's they order nothing, and reported they point at
+// whatever this file holds at those bytes, which a read of every declaration does. The fixture's config
+// leaves module detection to the compiler, so globals.ts, with no import or export, is a script and its
+// function is global.
+func TestNoAsyncClientComponentDeclinesAGlobalDeclaredInAnotherFile(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"tsconfig.json": `{"compilerOptions": {"strict": true, "target": "ES2022", "lib": ["ES2022"], "types": []}, "include": ["*.ts"]}`,
+		"globals.ts":    "async function MyComponent() { return null }\n",
+		"Component.ts":  "\"use client\"\nexport default MyComponent\n",
+	}
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesWithSetup(
+		test,
+		NoAsyncClientComponent,
+		files,
+		"Component.ts",
+		func(string) {
+			// Nothing to add. Passing a hook at all is what keeps the fixture's own tsconfig rather
+			// than the harness's, which forces every file to be a module.
+		},
+	))
+}
+
 // A synchronous arrow with a capitalized name, which the corpus never writes.
 //
 // Upstream's only sync-arrow clean case is `pass[4]`, and its name is lowercase, so it exits on the
