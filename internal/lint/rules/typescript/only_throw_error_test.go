@@ -855,12 +855,15 @@ func TestOnlyThrowErrorConstFoldedKeyDiverges(test *testing.T) {
 	})), "object")
 }
 
-// TestOnlyThrowErrorDefaultsArePermissive pins that all three booleans default to true.
+// TestOnlyThrowErrorDefaultsArePermissive pins that the rethrow default is true.
 //
 // This is the arm a nil-options registration reaches, and it is the one most expensive to get
 // wrong: every default here is permissive, so an inverted default turns an unconfigured rule into
-// one that reports every `any` and every rethrow in the tree. The three cases below are each
-// silent only because of their own default, which is shown by the paired strict case reporting.
+// one that reports every `any` and every rethrow in the tree. The `any` and `unknown` defaults are
+// pinned by upstream's own pair, valid case 29 and 30 run bare in TestOnlyThrowErrorStaysSilent and
+// the same sources reporting with the option off in TestOnlyThrowErrorFires. No upstream case
+// isolates the rethrow default, so its case is here, silent only because of the default, which is
+// shown by the paired strict case reporting.
 func TestOnlyThrowErrorDefaultsArePermissive(test *testing.T) {
 	test.Parallel()
 
@@ -869,16 +872,6 @@ func TestOnlyThrowErrorDefaultsArePermissive(test *testing.T) {
 		sourceText  string
 		strictValue OnlyThrowErrorOptions
 	}{
-		{
-			"any is thrown freely by default",
-			"function fun(value: any) {\n  throw value;\n}",
-			OnlyThrowErrorOptions{AllowThrowingAny: type_checking.Reference(false)},
-		},
-		{
-			"unknown is thrown freely by default",
-			"function fun(value: unknown) {\n  throw value;\n}",
-			OnlyThrowErrorOptions{AllowThrowingUnknown: type_checking.Reference(false)},
-		},
 		{
 			"a caught value is rethrown freely by default",
 			"try {\n} catch (e) {\n  throw e;\n}",
@@ -906,27 +899,15 @@ func TestOnlyThrowErrorDefaultsArePermissive(test *testing.T) {
 	}
 }
 
-// TestOnlyThrowErrorUndefBeatsTheEscapes pins the order of the undefined arm.
+// TestOnlyThrowErrorUndefinedInAUnionIsAnObject pins what the undefined arm's flag test reads.
 //
-// `throw undefined` reports as `undef` with no options at all, which means the undefined test sits
-// above the any and unknown escapes even though all three are permissive by default. Moving it
-// below either one would make this case silent while every other fixture in the file stayed green,
-// because no other case reaches both arms.
-//
-// The union row is the measurement that keeps the flag test honest. `Error | undefined` reports
-// `object` rather than `undef`, because a union's own flags are `Union` and the undefined flag is
-// on a member rather than on the whole. Reading upstream's `isTypeFlagSet` alone would suggest the
+// `throw undefined` reporting `undef` under the permissive defaults is upstream invalid case 0 in
+// TestOnlyThrowErrorFires. This is the case upstream does not write: `Error | undefined` reports
+// `object` rather than `undef`, because a union's own flags are `Union` and the undefined flag is on
+// a member rather than on the whole. Reading upstream's `isTypeFlagSet` alone would suggest the
 // opposite, so this is measured against the installed rule and pinned here.
-func TestOnlyThrowErrorUndefBeatsTheEscapes(test *testing.T) {
+func TestOnlyThrowErrorUndefinedInAUnionIsAnObject(test *testing.T) {
 	test.Parallel()
-
-	rule_testing.ExpectFindings(test,
-		runOnlyThrowError(test, "throw undefined;", rule.Given[OnlyThrowErrorOptions]{}), "undef")
-
-	rule_testing.ExpectFindings(test, runOnlyThrowError(test, "throw undefined;", rule.Configured(OnlyThrowErrorOptions{
-		AllowThrowingAny:     type_checking.Reference(true),
-		AllowThrowingUnknown: type_checking.Reference(true),
-	})), "undef")
 
 	rule_testing.ExpectFindings(test, runOnlyThrowError(test,
 		"declare const nullishError: Error | undefined;\nthrow nullishError;",
