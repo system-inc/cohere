@@ -5,6 +5,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -157,6 +158,26 @@ func TestASharedBoxGateTrustsNothingTheBoxKept(test *testing.T) {
 					filepath.Join(goroot, "src", "fmt", "linked.go"),
 				); linkError != nil {
 					test.Fatal(linkError)
+				}
+				return environment
+			},
+			refusal: "holds a link",
+		},
+		{
+			// More links than a pipe holds the names of, so a check that reads the first through a pipe leaves the
+			// lister writing to a closed one, which under pipefail ends the script before the refusal is said
+			// (#zhkwys7).
+			name: "a toolchain holding many links is refused by name",
+			plant: func(test *testing.T, goroot string, environment []string) []string {
+				links := filepath.Join(goroot, "src", "links")
+				if makeError := os.MkdirAll(links, 0o755); makeError != nil {
+					test.Fatal(makeError)
+				}
+				for index := range 4000 {
+					name := fmt.Sprintf("a-link-whose-name-is-long-enough-to-fill-a-pipe-%04d.go", index)
+					if linkError := os.Symlink("../fmt/print.go", filepath.Join(links, name)); linkError != nil {
+						test.Fatal(linkError)
+					}
 				}
 				return environment
 			},

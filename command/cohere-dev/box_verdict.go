@@ -457,6 +457,11 @@ func readBoxRun(output []byte, runError error, box string, commit string, races 
 		race := readTestJson(raceOutput)
 		race.box = box
 		verdict.race = &race
+		// A refusal said in the -race half, as a -race shard's job says one, is the run's, read as one said in the
+		// module half is, so it never reads as a run that ended with no test failing (#zhkwys7).
+		if verdict.refused == "" && race.refused != "" {
+			verdict.refused = "its -race run: " + race.refused
+		}
 	}
 	raceFailed := verdict.race != nil && verdict.race.failed()
 	switch {
