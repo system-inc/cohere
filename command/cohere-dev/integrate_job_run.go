@@ -544,6 +544,8 @@ func (job *integrateJobRun) integrate() int {
 		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
 		return 0
 	}
+	// Said only on a job that passed, since only a merge that lands can be released (#5dzpmgm).
+	job.sayBinaries()
 	// The record travels on the landing's lines, made only now, once every check has passed, so a job that refuses
 	// hands Loom none, whatever its exit.
 	lines, linesError := job.landingLines()
