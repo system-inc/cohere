@@ -121,12 +121,9 @@ func (store integrateJobReplay) run(
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s's key %q names no record, so it runs\n", step, keyed)
 		return work()
 	}
-	record := filepath.Join(store.directory, "steps", step, keyed)
-	if recorded, readError := os.ReadFile(record); readError == nil {
-		said, rest, _ := strings.Cut(string(recorded), "\n")
-		by, _, _ := strings.Cut(rest, "\n")
+	if said, by, found := store.recorded(step, keyed); found {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s replayed: its inputs are a pass's, key %s (%s)\n", step, keyed,
-			record)
+			store.recordPath(step, keyed))
 		if store.say != nil {
 			store.say(fmt.Sprintf("skipped %s: replayed, key %s, %s", step, keyed[:min(12, len(keyed))], by))
 		}
@@ -136,13 +133,41 @@ func (store integrateJobReplay) run(
 	if code != 0 || said == "" {
 		return code, said
 	}
-	contents := said + "\nrecorded by " + shortCommit(store.by) + "\n" + strings.Join(inputs, "\n") + "\n"
-	if recordError := writeReplayRecord(record, contents); recordError != nil {
+	if recordError := store.record(step, keyed, said, inputs); recordError != nil {
 		// The step passed, which is the landing's verdict; a record left unwritten only means the next job runs it.
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s passed, and its record couldn't be written: %v\n", step,
 			recordError)
 	}
 	return code, said
+}
+
+// recordPath is where the store files step's pass at key.
+func (store integrateJobReplay) recordPath(step string, key string) string {
+	return filepath.Join(store.directory, "steps", step, key)
+}
+
+// recorded is what the integrate job said of step's pass at key and who recorded it, and whether the store holds
+// one; a store with no directory, or a key that names no record, holds none.
+func (store integrateJobReplay) recorded(step string, key string) (string, string, bool) {
+	if store.directory == "" || !replayKeyPattern.MatchString(key) {
+		return "", "", false
+	}
+	contents, readError := os.ReadFile(store.recordPath(step, key))
+	if readError != nil {
+		return "", "", false
+	}
+	said, rest, _ := strings.Cut(string(contents), "\n")
+	by, _, _ := strings.Cut(rest, "\n")
+	return said, by, true
+}
+
+// record files step's pass at key: what was said of it, who recorded it and the inputs its key read.
+func (store integrateJobReplay) record(step string, key string, said string, inputs []string) error {
+	if store.directory == "" || !replayKeyPattern.MatchString(key) {
+		return fmt.Errorf("the replay store keeps no record of %s at key %q", step, key)
+	}
+	contents := said + "\nrecorded by " + shortCommit(store.by) + "\n" + strings.Join(inputs, "\n") + "\n"
+	return writeReplayRecord(store.recordPath(step, key), contents)
 }
 
 // writeReplayRecord writes contents to record whole: to a file of its own beside it first, renamed over it, so a
