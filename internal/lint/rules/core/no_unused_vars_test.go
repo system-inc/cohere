@@ -526,6 +526,44 @@ func TestNoUnusedVariablesSelfUpdateInsideALoop(test *testing.T) {
 	}
 }
 
+// TestNoUnusedVariablesLogicalAssignmentReadsItsTarget pins that `??=`, `||=` and `&&=` are reads.
+//
+// ESLint's `isReadForItself` excludes a logical assignment from the self-update shapes, so its
+// load counts as a use in a loop and out of one: the read decides whether the right side runs at
+// all. Every want is ESLint 10.15's own answer, replayed through its Linter. The control is a
+// plain compound assignment outside a loop, which stays a self-update and reports.
+func TestNoUnusedVariablesLogicalAssignmentReadsItsTarget(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name   string
+		source string
+		want   int
+	}{
+		{"nullish assignment in a loop",
+			"export function f(make, orders) { let created = null; for (const order of orders) { created ??= make(order); } }",
+			0},
+		{"nullish assignment outside a loop",
+			"export function f(make) { let created = null; created ??= make(); }", 0},
+		{"or assignment in a loop",
+			"export function f(more) { let count = 0; while (more()) { count ||= 1; } }", 0},
+		{"or assignment outside a loop", "export function f() { let count = 0; count ||= 1; }", 0},
+		{"and assignment in a loop",
+			"export function f(more) { let count = 1; while (more()) { count &&= 2; } }", 0},
+		{"and assignment outside a loop", "export function f() { let count = 1; count &&= 2; }", 0},
+
+		{"control, a compound assignment outside a loop", "export function f() { let count = 0; count += 1; }", 1},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoUnusedVariables, "a.ts", testCase.source)
+			if len(result.Diagnostics) != testCase.want {
+				test.Errorf("want %d findings, got %d", testCase.want, len(result.Diagnostics))
+			}
+		})
+	}
+}
+
 // TestNoUnusedVariablesTypePositionsThatNameWithoutReading pins the type-level shapes where a binding is
 // mentioned without being used.
 func TestNoUnusedVariablesTypePositionsThatNameWithoutReading(test *testing.T) {
