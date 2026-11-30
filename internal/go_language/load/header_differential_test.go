@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
@@ -535,46 +534,21 @@ func readTreeSide(test *testing.T, root string) *treeSide {
 	host := goEnvironmentOf(test, root, slices.Concat(workspace.Environment(), noGoEnvironmentFile))
 	var hostLister *inProcessLister
 	side.builds = make([]sideBuild, len(side.read.builds))
-	for index, each := range side.read.builds {
-		built := &side.builds[index]
-		keyed := goEnvironmentOf(test, root, slices.Concat(workspace.Environment(), noGoEnvironmentFile,
-			each.Environment()))
-		predicted, predictedKeeps := predictedContextKey(host, keyed.environment)
-		own, ownKeeps := ownContextKey(keyed)
-		built.contextPredicted = predictedKeeps && ownKeeps && predicted == own
-		built.modulesShared = modulesSharedWith(keyed, host, false)
-		goEnvironment := goEnvironmentOf(test, root, append(workspace.Environment(), each.Environment()...))
-		goBuildLister, doubt := newInProcessLister(goEnvironment, nil, nil, nil)
-		if doubt != "" {
-			test.Fatalf("%s: no go/build lister: %s", each.String(), doubt)
+	// Each build reads as a parallel subtest of its own, its three listings one after another, so the test starts no
+	// goroutine itself and stays off load's -race list (TestEveryNarrowedRaceRunKeepsItsPackagesConcurrency), whose
+	// run over every build of the whole tree would cost minutes there.
+	// Not parallel: the group returns only once every build has read, which the directory reads below and the
+	// comparison read.
+	test.Run("builds", func(test *testing.T) {
+		for index, each := range side.read.builds {
+			test.Run(each.String(), func(test *testing.T) {
+				test.Parallel()
+				readSideBuild(test, side, root, workspace, host, shared, index, each, &hostLister)
+			})
 		}
-		copyLister, doubt := newInProcessLister(goEnvironment, nil, shared, nil)
-		if doubt != "" {
-			test.Fatalf("%s: no copy lister: %s", each.String(), doubt)
-		}
-		if index == 0 {
-			hostLister = goBuildLister
-		}
-		var goBuildDoubt string
-		var copyDoubt string
-		var goListError error
-		var group sync.WaitGroup
-		group.Go(func() {
-			built.goBuild, goBuildDoubt = goBuildLister.list(workspace.Patterns())
-			readEvery(goBuildLister, side.directories)
-		})
-		group.Go(func() { built.copied, copyDoubt = copyLister.list(workspace.Patterns()) })
-		group.Go(func() {
-			built.goList, goListError = listWithGoList(goEnvironment.guard, root, goEnvironment.fullEnvironment,
-				workspace.Patterns(), nil)
-		})
-		group.Wait()
-		if goBuildDoubt != "" || copyDoubt != "" || goListError != nil {
-			test.Fatalf("%s: go/build doubted %q, the copy %q, go list failed %v", each.String(), goBuildDoubt,
-				copyDoubt, goListError)
-		}
-		built.goBuildReads = importedOf(goBuildLister.reads)
-		built.copyReads = importedOf(copyLister.reads)
+	})
+	if test.Failed() {
+		test.FailNow()
 	}
 	hostEnvironment := goEnvironmentOf(test, root, append(workspace.Environment(),
 		side.read.builds[0].Environment()...))
@@ -583,19 +557,69 @@ func readTreeSide(test *testing.T, root string) *treeSide {
 		test.Fatalf("%s: listInProcess doubted: %s", side.read.builds[0].String(), doubt)
 	}
 	side.hostListed = hostListed
-	var mutex sync.Mutex
-	var group sync.WaitGroup
+	// One after another, so the test starts no goroutine of its own, as above.
 	for _, directory := range side.directories {
-		group.Go(func() {
-			built, importError := hostLister.context.ImportDir(directory, 0)
-			mutex.Lock()
-			defer mutex.Unlock()
-			side.imported[directory] = importedDirectory{Built: built,
-				Error: fmt.Sprintf("%T %v", importError, importError)}
-		})
+		built, importError := hostLister.context.ImportDir(directory, 0)
+		side.imported[directory] = importedDirectory{Built: built,
+			Error: fmt.Sprintf("%T %v", importError, importError)}
 	}
-	group.Wait()
 	return side
+}
+
+// readSideBuild reads one build of side, index of its builds, into side.builds[index]: its context keys and build
+// list against host's, and its listing by go/build, every directory go/build reads, the copy with shared, and go
+// list, one after another, every directory go/build reads included, in a plain loop so the test starts no goroutine
+// itself. The host build's go/build lister, index 0's, is left in hostLister for the directory reads.
+//
+// Mutates: side gains its build at index, each build writing its own index
+// Mutates: hostLister holds the host build's go/build lister
+func readSideBuild(
+	test *testing.T,
+	side *treeSide,
+	root string,
+	workspace project.Workspace,
+	host *GoEnvironment,
+	shared *SharedReads,
+	index int,
+	each project.Build,
+	hostLister **inProcessLister,
+) {
+	test.Helper()
+	built := &side.builds[index]
+	keyed := goEnvironmentOf(test, root, slices.Concat(workspace.Environment(), noGoEnvironmentFile,
+		each.Environment()))
+	predicted, predictedKeeps := predictedContextKey(host, keyed.environment)
+	own, ownKeeps := ownContextKey(keyed)
+	built.contextPredicted = predictedKeeps && ownKeeps && predicted == own
+	built.modulesShared = modulesSharedWith(keyed, host, false)
+	goEnvironment := goEnvironmentOf(test, root, append(workspace.Environment(), each.Environment()...))
+	goBuildLister, doubt := newInProcessLister(goEnvironment, nil, nil, nil)
+	if doubt != "" {
+		test.Fatalf("%s: no go/build lister: %s", each.String(), doubt)
+	}
+	copyLister, doubt := newInProcessLister(goEnvironment, nil, shared, nil)
+	if doubt != "" {
+		test.Fatalf("%s: no copy lister: %s", each.String(), doubt)
+	}
+	if index == 0 {
+		*hostLister = goBuildLister
+	}
+	var goBuildDoubt string
+	var copyDoubt string
+	var goListError error
+	built.goBuild, goBuildDoubt = goBuildLister.list(workspace.Patterns())
+	for _, directory := range side.directories {
+		goBuildLister.readDirectory(directory)
+	}
+	built.copied, copyDoubt = copyLister.list(workspace.Patterns())
+	built.goList, goListError = listWithGoList(goEnvironment.guard, root, goEnvironment.fullEnvironment,
+		workspace.Patterns(), nil)
+	if goBuildDoubt != "" || copyDoubt != "" || goListError != nil {
+		test.Fatalf("%s: go/build doubted %q, the copy %q, go list failed %v", each.String(), goBuildDoubt,
+			copyDoubt, goListError)
+	}
+	built.goBuildReads = importedOf(goBuildLister.reads)
+	built.copyReads = importedOf(copyLister.reads)
 }
 
 // packageDirectoriesOf is every package directory of the module at directory below root, slash separated, as go's
