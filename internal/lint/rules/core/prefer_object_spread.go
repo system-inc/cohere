@@ -140,7 +140,18 @@ func checkPreferObjectSpread(ruleContext rule.Context, node *ast.Node) {
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	ruleContext.ReportNodeWithFixes(node, message, fixes...)
+	// One fix spanning the call, as upstream's report is once its linter merges it (mergeFixes,
+	// lib/linter/file-report.js:241 at 10.8.1), rather than its edits side by side: the fix pass judges
+	// separate edits separately, so a call nested in another's arguments had its edits interleaved with
+	// the outer call's and both rewrites landed in one pass, where ESLint rewrites the outer call and
+	// asks the inner one again on the next (#sxkq7wk). Merged, the rewrite is atomic, and a pass can
+	// never land part of it.
+	merged, isMerged := ruleContext.MergeFixes(fixes)
+	if !isMerged {
+		ruleContext.ReportNode(node, message)
+		return
+	}
+	ruleContext.ReportNodeWithFixes(node, message, merged)
 }
 
 // preferObjectSpreadHasArgumentWithAccessors is upstream's `hasArgumentsWithAccessors`.
@@ -165,9 +176,10 @@ func preferObjectSpreadHasArgumentWithAccessors(arguments []*ast.Node) bool {
 //
 // Upstream emits several small edits and so does this: remove the callee, turn the argument-list
 // parentheses into braces, strip the braces off each object-literal argument, and prefix each
-// non-literal argument with `...`. Every argument's own text is left exactly where it is, so
-// nothing inside one can be lost. That is the difference between this fixer and the ones in this
-// tree that rebuilt a span from node properties and dropped a type annotation.
+// non-literal argument with `...` (prefer-object-spread.js:195-256 at 10.8.1). The caller merges them
+// into one fix, as upstream's linter merges a report's fixes. Every argument's own text is left exactly
+// where it is, so nothing inside one can be lost. That is the difference between this fixer and the
+// ones in this tree that rebuilt a span from node properties and dropped a type annotation.
 //
 // # Every span is derived from our own tree
 //
