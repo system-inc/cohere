@@ -578,7 +578,11 @@ contract change needs no version of its own.
 ### Releasing
 
 Every merge to main that changes a shipped binary is a release, with no hand on it (#4dhh2hn, Kirk's design of
-2026-11-30). `release.yml` runs on every push to main:
+2026-11-30), while the repository variable `RELEASE_ON_MERGE` is `true`. Unset, or anything else, a push to main
+ends at the gate, green, saying releases on merge are off, and publishes nothing; a pushed tag and the button keep
+their roads. Kirk turns it on himself, last: after the history purge (#vb7pqzy), so no tag points at a rewritten
+commit, and after setting each package's npm trust to publish directly (below), with
+`gh variable set RELEASE_ON_MERGE --body true -R system-inc/cohere`. `release.yml` runs on every push to main:
 
 1. **The gate.** `go run ./command/cohere-dev binaries-changed` (#5dzpmgm) compares each shipped binary's inputs
    with the last `v0.2.*` tag: the Go packages feeding `cohere` and `cohere-dispatch`, cohere-swift's sources, the
