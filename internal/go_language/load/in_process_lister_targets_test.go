@@ -90,6 +90,17 @@ func TestInProcessListingIsGoListsAnswerOnCoheresOtherBuilds(test *testing.T) {
 // (`go env -w`).
 var noGoEnvironmentFile = []string{"GOENV=off"}
 
+// coheresRoot is cohere's own root, the one way load's tests reach cohere's tree: the guard holds every function that
+// reaches it to the readers the header differential runs (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
+func coheresRoot(test *testing.T) string {
+	test.Helper()
+	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
+	if absoluteError != nil {
+		test.Fatal(absoluteError)
+	}
+	return root
+}
+
 // coheresBuilds is cohere's own workspace and the builds cohere-go checks it under, as a run of every build reads
 // them for cohere's census, the host's first: its go block's targets matched to the toolchain's ports, read with no go
 // env file.
@@ -107,10 +118,7 @@ func coheresBuildsReadBy(
 	reader func(file string) ([]byte, error),
 ) (project.Workspace, []project.Build, []project.Unbuilt) {
 	test.Helper()
-	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
-	if absoluteError != nil {
-		test.Fatal(absoluteError)
-	}
+	root := coheresRoot(test)
 	workspace, workspaceError := project.ReadWorkspace(root)
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
