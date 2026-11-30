@@ -78,7 +78,7 @@ func FormatterInputs(runEnvironment []string, moduleDirectory string, environmen
 		`{{range .EmbedFiles}}{{$package}}{{"\t"}}{{$directory}}{{"\t"}}{{.}}{{"\n"}}{{end}}` +
 		`{{range .IgnoredGoFiles}}{{$package}}{{"\t"}}{{$directory}}{{"\t"}}{{.}}{{"\tignored\n"}}{{end}}` +
 		`{{end}}`
-	listEnvironment := slices.Concat(baseEnvironment(runEnvironment), environment)
+	listEnvironment := environmentIn(moduleDirectory, slices.Concat(baseEnvironment(runEnvironment), environment))
 	goPath, lookGoError := program_path.InEnvironment(listEnvironment, "go")
 	if lookGoError != nil {
 		return nil, fmt.Errorf("listing the formatter's inputs: %w", lookGoError)

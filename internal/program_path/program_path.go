@@ -29,11 +29,19 @@ func InEnvironment(environment []string, name string) (string, error) {
 }
 
 // lastValue is the value of the variable name in environment, empty when it holds none, taken from its last entry as
-// exec.Cmd does. Windows reads names in any case.
+// exec.Cmd does (dedupEnvCase). Windows reads names in any case. An entry exec.Cmd does not read as a variable names
+// none here either: one holding a NUL, which it refuses to start a child with, and one with no `=`, which it leaves
+// as it is beside the variables and never reads as a value.
 func lastValue(goos string, environment []string, name string) string {
 	value := ""
 	for _, variable := range environment {
-		variableName, entryValue, _ := strings.Cut(variable, "=")
+		if strings.IndexByte(variable, 0) != -1 {
+			continue
+		}
+		variableName, entryValue, isVariable := strings.Cut(variable, "=")
+		if !isVariable {
+			continue
+		}
 		if variableName == name || (goos == "windows" && strings.EqualFold(variableName, name)) {
 			value = entryValue
 		}
