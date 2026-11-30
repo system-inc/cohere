@@ -47,6 +47,8 @@ func addTypePrefix(value estree.Value, prefix string, skipPrefix *regexp.Regexp)
 		for _, child := range node {
 			addTypePrefix(child, prefix, skipPrefix)
 		}
+	case estree.Boolean, estree.Integer, estree.Number, *estree.Regex, estree.String, *estree.TemplateValue:
+		// A scalar, a regex or a template value holds no node and no type to prefix.
 	}
 	return value
 }
@@ -68,6 +70,9 @@ func addMissingType(value estree.Value) estree.Value {
 		for _, child := range node {
 			addMissingType(child)
 		}
+	case estree.Boolean, estree.Integer, estree.Number, estree.Record, *estree.Regex, estree.String,
+		*estree.TemplateValue, estree.Values:
+		// A media query tree, the only one this runs on, holds its nodes in nodes and node lists alone.
 	}
 	return value
 }
@@ -139,6 +144,8 @@ func toNumber(value estree.Value) (int, bool) {
 			return 0, true
 		}
 		return int(number), true
+	default:
+		// Only an integer or a number is a number to typeof; every other kind is not one.
 	}
 	return 0, false
 }
@@ -174,6 +181,9 @@ func objectChildren(value estree.Value) []*estree.Node {
 			}
 		}
 		return children
+	case estree.Boolean, estree.Integer, estree.Number, estree.Record, *estree.Regex, estree.String,
+		*estree.TemplateValue:
+		// A scalar holds no object, and a plain object is left out for the reason given above.
 	}
 	return nil
 }
@@ -185,6 +195,8 @@ func isEmptyArray(value estree.Value) bool {
 		return len(typed) == 0
 	case estree.Values:
 		return len(typed) == 0
+	default:
+		// Only nodes and values are arrays; every other kind is not one, so it is no empty array.
 	}
 	return false
 }

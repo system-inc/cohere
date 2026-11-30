@@ -73,6 +73,8 @@ func (walk *walk) visit(block *intermediate_representation.BasicBlock, stack []f
 				walk.report("conversionpanic", originalPosition(walk.context.TypesInfo, instruction),
 					"nil slice being cast to an array of len > 0 will always panic")
 			}
+		default:
+			// Only a panic and a slice to array pointer conversion panic on a nil operand; dereferences are above.
 		}
 	}
 
@@ -234,6 +236,8 @@ func (walk *walk) checkDereference(stack []fact, instruction intermediate_repres
 	case *intermediate_representation.Send:
 		// (Not a runtime error, but a likely mistake.)
 		walk.notNil(stack, instruction, instruction.Channel, "send to nil channel")
+	default:
+		// These are the dereferences the original checks; no other instruction is one it judges.
 	}
 }
 

@@ -81,6 +81,8 @@ func TestStateEffectsFollowImportOrigin(test *testing.T) {
 									origin = call.CalleeOrigin
 								case *MethodCall:
 									origin = call.CalleeOrigin
+								default:
+									// The switch above already skipped every kind but these two calls.
 								}
 								if (origin.Module == "react" && origin.Export == "useState") != testCase.frozen {
 									test.Errorf("origin=%+v; want React state=%t", origin, testCase.frozen)

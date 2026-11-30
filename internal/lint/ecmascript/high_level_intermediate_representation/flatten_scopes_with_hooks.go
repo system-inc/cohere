@@ -115,6 +115,8 @@ func callsHookOrUse(function *Function, instruction *Instruction) bool {
 		return IsHookCallee(function, call.Callee.Identifier) || isReactUse(call.CalleeOrigin)
 	case *MethodCall:
 		return IsHookCallee(function, call.Property.Identifier) || isReactUse(call.CalleeOrigin)
+	default:
+		// Only a call or a method call can call a hook or `use`; any other kind calls neither.
 	}
 	return false
 }

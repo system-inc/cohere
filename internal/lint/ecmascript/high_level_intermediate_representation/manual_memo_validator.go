@@ -302,6 +302,8 @@ func (validator *manualMemoValidator) walkTerminal(statement *ReactiveTerminalSt
 	case *ReactiveTry:
 		validator.walk(shape.Block)
 		validator.walk(shape.Handler)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// Break, continue, return and throw hold no block to descend into.
 	}
 }
 

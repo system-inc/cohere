@@ -212,6 +212,9 @@ func (unit *purityUnit) step(
 		// lowers when the checker cannot give the binding a local identity. The value still has to
 		// travel, and this is the instruction carrying it.
 		purityCopy(values, instructionValue.Value.Identifier, instruction.LValue.Identifier)
+
+	default:
+		// Only loads, stores, destructures, calls and function expressions move an impure builtin; others hold none.
 	}
 }
 
