@@ -17,17 +17,19 @@ import (
 
 // propertyAnswer is Node's recorded answer for one property spelling, from testdata/node_property_members.txt:
 // whether `\p{spelling}` compiles under `u`, and for each code point asked about, a digit adding 1 when \p matches
-// it under u, 2 when \p matches it under iu, and 4 when \P matches it under iu.
+// it under u, 2 when \p matches it under iu, and 4 when \P matches it under iu. A spelling Node answers as it
+// answers another spelling of the same property has no answers of its own, only Canonical, the spelling that has.
 type propertyAnswer struct {
-	Name     string
-	Accepted bool
-	Points   []rune
-	Digits   []byte
+	Name      string
+	Accepted  bool
+	Points    []rune
+	Digits    []byte
+	Canonical string
 }
 
-// nodePropertyMembers is Node's RegExp on a sample of code points per property spelling, recorded by
-// tools/record_node_answers, whose sample says how the code points were chosen. The test reads it and never starts
-// Node.
+// nodePropertyMembers is Node's RegExp on a sample of code points per property, and each other spelling of it
+// paired with the spelling holding the answers, recorded by tools/record_node_answers, whose sample says how the
+// code points were chosen. The test reads it and never starts Node.
 //
 //go:embed testdata/node_property_members.txt
 var nodePropertyMembers string
@@ -51,6 +53,10 @@ func readPropertyAnswers(test *testing.T) (string, []propertyAnswer) {
 		}
 		if len(fields) == 2 && fields[1] == "refused" {
 			answers = append(answers, propertyAnswer{Name: fields[0]})
+			continue
+		}
+		if len(fields) == 3 && fields[1] == "=" {
+			answers = append(answers, propertyAnswer{Name: fields[0], Accepted: true, Canonical: fields[2]})
 			continue
 		}
 		answer := propertyAnswer{Name: fields[0], Accepted: true}
@@ -134,6 +140,43 @@ func compareProperty(answer propertyAnswer) string {
 	return ""
 }
 
+// compareAlias holds an alias to the spelling Node answered it like, whose line compareProperty checks. esregexp
+// reaches a property only through unicode_properties.Lookup, so an alias that Lookup resolves to the same family
+// and intervals compiles to the same escape in every profile, and Node's answers for the canonical spelling are
+// the alias's too.
+func compareAlias(answer propertyAnswer, answered map[string]propertyAnswer) string {
+	canonical, found := answered[answer.Canonical]
+	if !found || canonical.Canonical != "" {
+		return fmt.Sprintf("paired with %s, which has no line of Node's answers", answer.Canonical)
+	}
+	alias, aliasFound := unicode_properties.Lookup(answer.Name)
+	property, propertyFound := unicode_properties.Lookup(answer.Canonical)
+	if !aliasFound || !propertyFound {
+		return fmt.Sprintf("the tables have %s=%t and %s=%t", answer.Name, aliasFound, answer.Canonical, propertyFound)
+	}
+	if alias.Family != property.Family {
+		return fmt.Sprintf("resolves to %s, and %s to %s", alias.Family, answer.Canonical, property.Family)
+	}
+	if !slices.Equal(alias.Ranges, property.Ranges) {
+		describe := func(ranges []unicode_properties.Range) string {
+			if len(ranges) == 0 {
+				return "no intervals"
+			}
+			return fmt.Sprintf("%d intervals from U+%04X", len(ranges), ranges[0].Lo)
+		}
+		return fmt.Sprintf(
+			"resolves to %s, and %s to %s",
+			describe(alias.Ranges),
+			answer.Canonical,
+			describe(property.Ranges),
+		)
+	}
+	if _, compileError := Compile(propertySource(answer.Name, "p", 0), "u"); compileError != nil {
+		return compileError.Error()
+	}
+	return ""
+}
+
 // The accepted-name fixture was recorded during the old-code inventory, independently of
 // the generator. Iterating only the generated names would never catch a dropped alias.
 //
@@ -158,8 +201,10 @@ func TestUnicodePropertiesMatchNode(test *testing.T) {
 		test.Fatal("generated names differ from the pinned Node-accepted inventory")
 	}
 	recordedNames := make([]string, len(answers))
+	answered := make(map[string]propertyAnswer, len(answers))
 	for index, answer := range answers {
 		recordedNames[index] = answer.Name
+		answered[answer.Name] = answer
 	}
 	if !slices.Equal(recordedNames, names) {
 		test.Fatal("Node's recorded answers name other spellings than the tables: run tools/record_node_answers")
@@ -169,6 +214,12 @@ func TestUnicodePropertiesMatchNode(test *testing.T) {
 			test.Parallel()
 			if !answer.Accepted {
 				test.Fatal("table admits a property Node rejects")
+			}
+			if answer.Canonical != "" {
+				if why := compareAlias(answer, answered); why != "" {
+					test.Fatal(why)
+				}
+				return
 			}
 			if why := compareProperty(answer); why != "" {
 				test.Fatal(why)
