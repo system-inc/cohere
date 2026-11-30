@@ -2,8 +2,6 @@ package tailwind
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -52,12 +50,8 @@ type descriptorFixtures struct {
 
 func loadDescriptorFixtures(test *testing.T, name string) *descriptorFixtures {
 	test.Helper()
-	raw, readError := os.ReadFile(filepath.Join("testdata", name))
-	if readError != nil {
-		test.Fatalf("reading fixtures: %v", readError)
-	}
 	fixtures := &descriptorFixtures{}
-	if decodeError := json.Unmarshal(raw, fixtures); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, name), fixtures); decodeError != nil {
 		test.Fatalf("parsing fixtures: %v", decodeError)
 	}
 	if len(fixtures.Cases) == 0 {
