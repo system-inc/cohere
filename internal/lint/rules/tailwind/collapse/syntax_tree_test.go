@@ -2,13 +2,12 @@ package tailwind
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
 // The fixture is what the shipped Tailwind 4.3.3 built and read, captured by
-// internal/lint/rules/tailwind/tools/generate_syntax_tree and checked in next to this test.
+// internal/lint/rules/tailwind/tools/generate_syntax_tree and checked in next to this test as the plain parts
+// of testdata/ast_fixtures/, which oracleFixture joins.
 //
 // Measured rather than transcribed, because `getPropertySort` does not do what a reading of it
 // suggests. It looks like a tree walk and is a breadth-first queue; it appears to exclude
@@ -110,12 +109,8 @@ func (fixture *fixtureNode) toNode(test *testing.T) *Node {
 
 func loadAstCorpus(test *testing.T) astCorpus {
 	test.Helper()
-	raw, readError := os.ReadFile(filepath.Join("testdata", "ast_fixtures.json"))
-	if readError != nil {
-		test.Fatalf("read fixtures: %v", readError)
-	}
 	var corpus astCorpus
-	if decodeError := json.Unmarshal(raw, &corpus); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, "ast_fixtures.json"), &corpus); decodeError != nil {
 		test.Fatalf("decode fixtures: %v", decodeError)
 	}
 	if len(corpus.Cases) == 0 {

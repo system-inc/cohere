@@ -1,0 +1,363 @@
+{
+ "part": 20,
+ "parts": 36,
+ "continues": ["cases",664],
+ "value": {
+  "cases": [
+   {
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-from-position)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-from-0\\%",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-from-position","value":"0%","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,233,257],"count":5}
+   },
+   {
+    "className": "mask-linear-from-0.5",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-from-position)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-from-0\\.5",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-from-position","value":"calc(var(--spacing) * 0.5)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,233,257],"count":5}
+   },
+   {
+    "className": "mask-linear-from-amber-50",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-from-color)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-from-amber-50",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-from-color","value":"var(--color-amber-50)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,232,257],"count":5}
+   },
+   {
+    "className": "mask-linear-from-amber-100",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-from-color)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-from-amber-100",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-from-color","value":"var(--color-amber-100)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,232,257],"count":5}
+   },
+   {
+    "className": "mask-linear-from-amber-200",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-from-color)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-from-amber-200",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-from-color","value":"var(--color-amber-200)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,232,257],"count":5}
+   },
+   {
+    "className": "mask-linear-to-0",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-to-position)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-to-0",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-to-position","value":"0px","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,235,257],"count":5}
+   },
+   {
+    "className": "mask-linear-to-0%",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-to-position)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-to-0\\%",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-to-position","value":"0%","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,235,257],"count":5}
+   },
+   {
+    "className": "mask-linear-to-0.5",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-to-position)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-to-0\\.5",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-to-position","value":"calc(var(--spacing) * 0.5)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,235,257],"count":5}
+   },
+   {
+    "className": "mask-linear-to-amber-50",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-to-color)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-to-amber-50",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear","value":"linear-gradient(var(--tw-mask-linear-stops))","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-to-color","value":"var(--color-amber-50)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[209,230,234,257],"count":5}
+   },
+   {
+    "className": "mask-linear-to-amber-100",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),at-root(at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value),at-rule(d:syntax,d:inherits,d:initial-value)),d:mask-image,d:mask-composite,d:--tw-mask-linear-stops,d:--tw-mask-linear,d:--tw-mask-linear-to-color)",
+    "node": {
+     "kind": "rule",
+     "selector": ".mask-linear-to-amber-100",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-radial","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-conic","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"linear-gradient(#fff, #fff)","valuePresent":true,"important":false}]}
+       ]
+      },
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0deg","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"0%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-position","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"100%","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-from-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"black","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-mask-linear-to-color","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false},{"kind":"declaration","property":"initial-value","value":"transparent","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"mask-image","value":"var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"mask-composite","value":"intersect","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"--tw-mask-linear-stops","value":"var(--tw-mask-linear-position), var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position), var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position)","valuePresent":true,"important":false}
+     ]
+    }
+   }
+  ]
+ }
+}
