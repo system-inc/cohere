@@ -2,6 +2,7 @@ package guard
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,7 +47,6 @@ func TestFormatterInputsCoverWhatCanChangeTheOutput(test *testing.T) {
 		{"the printers", "github.com/system-inc/cohere/internal/format/native/"},
 		{"the options they resolve", "github.com/system-inc/cohere/internal/format/format_options/"},
 		{"the parser they parse with", "github.com/microsoft/TypeScript/tsc/"},
-		{"the pass loop", dispatch.FormatterPassLoop},
 	} {
 		present := false
 		for name := range names {
@@ -55,5 +55,9 @@ func TestFormatterInputsCoverWhatCanChangeTheOutput(test *testing.T) {
 		if !present {
 			test.Errorf("%s (%s) are not among the formatter's inputs", class.what, class.contains)
 		}
+	}
+	// The pass loop is whichever of its places this tree holds, on either side of the run's move (#kvxzwaa).
+	if !slices.ContainsFunc(dispatch.FormatterPassLoops(), func(passLoop string) bool { return names[passLoop] }) {
+		test.Errorf("the pass loop, one of %s, is not among the formatter's inputs", dispatch.FormatterPassLoops())
 	}
 }
