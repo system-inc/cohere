@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -106,8 +107,17 @@ func showDoc(document Doc) string {
 var utilitiesDirectory = filepath.Join("testdata", "upstream_utilities")
 
 // utilitiesSpecCount is how many specs TestUtilitiesAgreeWithUpstream holds: the first of the old live test's
-// 3,000, drawn from specGenerator at utilitiesSeed.
-const utilitiesSpecCount = 350
+// 3,000, drawn from specGenerator at utilitiesSeed. The answers held 350 until mutants planted in this package
+// (#1mcvp3r) found every catch of the 350 in the first 86, but for the printer's, kept in utilitiesKeptSpecs;
+// 100 leave a margin over 86.
+const utilitiesSpecCount = 100
+
+// utilitiesKeptSpecs are the specs past utilitiesSpecCount the test holds as well, by their index in the seed's
+// sequence: the only ones of the 350 whose printed docs caught a mutant in the printer, which
+// TestPrintAgreesWithUpstream catches too. Spec 199 caught dedentToRoot returning the indentation it was
+// given; 202, fits measuring an if-break on a group not yet printed as broken, and fits refusing contents
+// that fill the width exactly; 228, fits measuring on past a line in break mode rather than stopping there.
+var utilitiesKeptSpecs = []int{199, 202, 228}
 
 // utilitiesSeed is the old live test's seed, so the specs are the ones upstream answered.
 const utilitiesSeed = 20261002
@@ -171,12 +181,12 @@ type utilitiesOutcome struct {
 //
 // Upstream's answers are recorded, so the test runs no node and reads nothing outside this package. They
 // were read from the fork's own source, src/document/public.js and src/document/utilities/index.js, since
-// the standalone bundle exports neither cleanDoc nor isEmptyDoc. The specs are the first 350 of the old
-// live test's 3,000, generated here again from its seed, and each answer records the spec it was recorded
-// for, so a change to specGenerator fails here as answers recorded for other specs. The answers keep each
-// doc's recorded.Fingerprint, split into utilities_answers_<n>.json to keep each part under 50 KB. To
-// record them again, run record-doc-utilities.mjs, attached to #bahm7k3, its usage in its header, on the
-// specs generate-utility-specs_test.go, attached there too, writes.
+// the standalone bundle exports neither cleanDoc nor isEmptyDoc. The specs are the first 100 of the old
+// live test's 3,000 and utilitiesKeptSpecs, generated here again from its seed, and each answer records the
+// spec it was recorded for, so a change to specGenerator fails here as answers recorded for other specs. The
+// answers keep each doc's recorded.Fingerprint, in utilities_answers_1.json. To record them again, run
+// record-doc-utilities.mjs, attached to #bahm7k3, its usage in its header, on the specs
+// generate-utility-specs_test.go, attached there too, writes.
 func TestUtilitiesAgreeWithUpstream(test *testing.T) {
 	test.Parallel()
 	parts, partsError := recorded.Parts(utilitiesDirectory, "utilities_answers_")
@@ -193,21 +203,30 @@ func TestUtilitiesAgreeWithUpstream(test *testing.T) {
 		answers.Answers = append(answers.Answers, answersPart.Answers...)
 	}
 	random := rand.New(rand.NewSource(utilitiesSeed))
-	specs := make([]*spec, utilitiesSpecCount)
-	specTexts := make([]string, utilitiesSpecCount)
-	inputEntries := make([]recorded.Entry, utilitiesSpecCount)
-	for index := range specs {
+	var specs []*spec
+	// names are each spec's index in the seed's sequence, which its answer is recorded under.
+	var names []string
+	// Every spec up to the last kept is generated, since each draws from the one random sequence after the last.
+	for index := range max(utilitiesSpecCount, slices.Max(utilitiesKeptSpecs)+1) {
 		generator := &specGenerator{random: random}
-		specs[index] = generator.node()
+		generated := generator.node()
+		if index < utilitiesSpecCount || slices.Contains(utilitiesKeptSpecs, index) {
+			specs = append(specs, generated)
+			names = append(names, strconv.Itoa(index))
+		}
+	}
+	specTexts := make([]string, len(specs))
+	inputEntries := make([]recorded.Entry, len(specs))
+	for index := range specs {
 		// Unescaped, as the recorded specs were written: json.Marshal would write alignString's "> " as "\u003e ".
 		var written bytes.Buffer
 		encoder := json.NewEncoder(&written)
 		encoder.SetEscapeHTML(false)
 		if encodeError := encoder.Encode(writeSpec(specs[index])); encodeError != nil {
-			test.Fatalf("spec %d: %v", index, encodeError)
+			test.Fatalf("spec %s: %v", names[index], encodeError)
 		}
 		specTexts[index] = strings.TrimSuffix(written.String(), "\n")
-		inputEntries[index] = recorded.Entry{Name: strconv.Itoa(index), Input: specTexts[index]}
+		inputEntries[index] = recorded.Entry{Name: names[index], Input: specTexts[index]}
 		if len(specTexts[index]) > digestedTextLength {
 			inputEntries[index].Input = recorded.Digest([]byte(specTexts[index]))
 		}
@@ -235,7 +254,7 @@ func TestUtilitiesAgreeWithUpstream(test *testing.T) {
 	report := func(index int, what string, want string, got string) {
 		mismatches++
 		if mismatches <= 8 {
-			test.Errorf("spec %d %s\nspec %s\nwant %v\ngot  %v", index, what, specTexts[index], want, got)
+			test.Errorf("spec %s %s\nspec %s\nwant %v\ngot  %v", names[index], what, specTexts[index], want, got)
 		}
 	}
 	// compare holds Go's result to upstream's fingerprint of it, and says whether they agree; a mismatch shows
