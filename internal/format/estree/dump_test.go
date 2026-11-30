@@ -12,6 +12,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // convertFixtures are the constructs the converter's corpus differential reached, written small and in the
@@ -115,8 +116,9 @@ export = value;
 // list must equal what the fork's own parse produces, property for property. The fork's answers are recorded
 // (see oracle_testing): its bundle's prettier.__debug.parse with parser "typescript" and the fixture's file
 // path, so JSX and sourceType are decided as Prettier decides them, dumped in the shape dumpValue prints, with
-// offsets in UTF-16, which dumpFile converts to. The live differential ran over corpora named by
-// COHERE_ESTREE_CORPORA; these fixtures hold what that corpus reached.
+// offsets in UTF-16, which dumpFile converts to. The golden keeps the fingerprint of that dump as
+// recorded.CanonicalJson writes it, so a number is its float64 and `1.0` and `1` agree. The live differential
+// ran over corpora named by COHERE_ESTREE_CORPORA; these fixtures hold what that corpus reached.
 func TestConvertAgreesWithPrettier(test *testing.T) {
 	test.Parallel()
 	golden := oracle_testing.Open(test, test.Name())
@@ -128,29 +130,22 @@ func TestConvertAgreesWithPrettier(test *testing.T) {
 		if marshalError != nil {
 			test.Fatalf("%s: %v", fixture.fileName, marshalError)
 		}
-		answer, upstreamError := golden.Answer(oracle_testing.Key("typescriptParse", string(input)))
-		if upstreamError != nil {
-			test.Errorf("%s: the fork refused it, so it holds nothing: %v", fixture.fileName, upstreamError)
+		answer := golden.Answer(oracle_testing.Key("typescriptParse", string(input)))
+		if answer.Refused() {
+			test.Errorf("%s: the fork refused it, so it holds nothing: %v", fixture.fileName, answer)
 			continue
-		}
-		parsed, parseError := json_value.Parse([]byte(answer))
-		if parseError != nil {
-			test.Fatalf("%s: the oracle answered something that is not JSON: %v", fixture.fileName, parseError)
-		}
-		want, isObject := parsed.(json_value.Object)
-		if !isObject {
-			test.Fatalf("%s: the oracle answered something that is not an object", fixture.fileName)
 		}
 		got, dumpFileError := dumpFile(fixture.fileName, fixture.text)
 		if dumpFileError != nil {
 			test.Errorf("%s: the fork parses it and the converter refused: %v", fixture.fileName, dumpFileError)
 			continue
 		}
-		for _, key := range []string{"ast", "comments"} {
-			if difference := firstDifference(want[key], got[key], key); difference != "" {
-				test.Errorf("%s: %s", fixture.fileName, difference)
-				break
-			}
+		canonical, canonicalError := recorded.CanonicalJson(got)
+		if canonicalError != nil {
+			test.Fatalf("%s: the converted tree is not JSON: %v", fixture.fileName, canonicalError)
+		}
+		if !answer.Is(canonical) {
+			test.Errorf("%s: %s", fixture.fileName, answer.Against(canonical))
 		}
 	}
 }
@@ -187,91 +182,6 @@ func jsonString(text string) json_value.Value {
 // jsonInteger is an int as a JSON number.
 func jsonInteger(number int) json_value.Value {
 	return json_value.Number(strconv.Itoa(number))
-}
-
-// firstDifference names the first path where two JSON values differ, or "".
-func firstDifference(want json_value.Value, got json_value.Value, path string) string {
-	switch typed := want.(type) {
-	case json_value.Object:
-		other, isMap := got.(json_value.Object)
-		if !isMap {
-			return fmt.Sprintf("%s: want an object, got %v", path, got)
-		}
-		keys := map[string]bool{}
-		for key := range typed {
-			keys[key] = true
-		}
-		for key := range other {
-			keys[key] = true
-		}
-		sorted := make([]string, 0, len(keys))
-		for key := range keys {
-			sorted = append(sorted, key)
-		}
-		sort.Strings(sorted)
-		for _, key := range sorted {
-			wantValue, wantPresent := typed[key]
-			gotValue, gotPresent := other[key]
-			if wantPresent != gotPresent {
-				return fmt.Sprintf(
-					"%s.%s: present in the fork %v, in Go %v (%s)",
-					path,
-					key,
-					wantPresent,
-					gotPresent,
-					typed["type"],
-				)
-			}
-			if difference := firstDifference(wantValue, gotValue, path+"."+key); difference != "" {
-				return difference
-			}
-		}
-		return ""
-	case json_value.Array:
-		other, isList := got.(json_value.Array)
-		if !isList || len(other) != len(typed) {
-			return fmt.Sprintf("%s: want %d elements, got %v", path, len(typed), got)
-		}
-		for index := range typed {
-			if difference := firstDifference(
-				typed[index],
-				other[index],
-				fmt.Sprintf("%s[%d]", path, index),
-			); difference != "" {
-				return difference
-			}
-		}
-		return ""
-	default:
-		// A string, a number, a boolean or null is a scalar, compared below by its scalarText.
-	}
-	if scalarText(want) != scalarText(got) {
-		return fmt.Sprintf("%s: want %v, got %v", path, scalarText(want), scalarText(got))
-	}
-	return ""
-}
-
-// scalarText is a JSON value as fmt prints the Go value encoding/json decodes it to, which is what the
-// comparison has always been: a number by its float64, so `1.0` and `1` agree, and null as `<nil>`.
-func scalarText(value json_value.Value) string {
-	switch typed := value.(type) {
-	case json_value.Null:
-		return "<nil>"
-	case json_value.Boolean:
-		return strconv.FormatBool(bool(typed))
-	case json_value.String:
-		return string(typed)
-	case json_value.Number:
-		// Ignored: a number out of float64's range parses to an infinity, which prints as one, and every
-		// Number here was a number literal.
-		number, _ := strconv.ParseFloat(string(typed), 64)
-		return fmt.Sprint(number)
-	case json_value.Object:
-		return fmt.Sprintf("an object %v", typed)
-	case json_value.Array:
-		return fmt.Sprintf("an array %v", typed)
-	}
-	return "<missing>"
 }
 
 // utf16Offsets maps every byte offset that starts a character (and the end) to its UTF-16 index.

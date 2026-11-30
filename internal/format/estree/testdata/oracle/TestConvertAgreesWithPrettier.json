@@ -1,0 +1,12 @@
+{
+ "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
+ "answers": {
+  "1322acfb720988d5": {"output": "c90d7221df4106da:13149"},
+  "2ceb66c1d4f6ac9f": {"output": "add716448a9598be:6154"},
+  "a7c39465c23fde9d": {"output": "313f292ec2df6228:1531"},
+  "b8b585000f150cfb": {"output": "46bb1956e716cf09:23051"},
+  "bd351605539cbb14": {"output": "ffadfb4824adef53:7548"},
+  "caa84ba72860210c": {"output": "82e72bac3d922b43:11207"},
+  "f192d05018f72a28": {"output": "4e85b9b9f9f59be2:10789"}
+ }
+}

@@ -3,7 +3,11 @@ package unist
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/markdown/mdast"
@@ -18,17 +22,61 @@ import (
 // input in each place, \r\n, tabs, non-ASCII and astral characters), then the control texts.
 func TestParseMatchesUpstream(test *testing.T) {
 	test.Parallel()
-	inputs, entries := readInputs(test, fixtureInputs)
+	inputs, entries := readFixtures(test)
 	failures, errored := compareAll(test, "fixture", fixtureAnswers, inputs, entries, 40)
 	test.Logf("%d of %d fixtures match upstream (%d of them errors)", len(inputs)-failures, len(inputs), errored)
 }
 
+// generatedCount is how many inputs of generatedInputs' sequence TestGeneratedParseMatchesUpstream compares
+// from the start. It compared 500 until mutants planted in this package (#1mcvp3r) found every catch of the
+// 500 within the first 95 but for four, kept in generatedKeptInputs; 130 leave a margin over 95.
+const generatedCount = 130
+
+// generatedKeptInputs are the inputs past generatedCount the test compares as well, by their number in the
+// sequence: the first of the 500 to catch a document body that keeps its \r before the end (153), a body
+// that starts on the --- line's line break rather than after it (205), a leading comment given to the
+// later of two nodes starting at one column (236), and a document's empty body not moved to its head's end
+// (391).
+var generatedKeptInputs = []int{153, 205, 236, 391}
+
+// generatedInputs draws inputs from an alphabet weighted toward the indicators, properties, comments and
+// scalar styles the transforms and attach branch on, from a fixed seed so every run compares the inputs
+// upstream answered: the first count of the sequence, then the kept ones past it. Each is 1 to 24 of the
+// pieces, named by its number in the sequence from 1, with the entry its answer records, its text.
+func generatedInputs(count int, kept []int) ([]recorded.Input, []recorded.Entry) {
+	random := rand.New(rand.NewPCG(5, 6))
+	pieces := []string{
+		" ", " ", " ", "  ", "\n", "\n", "\n", "\n  ", "\n    ", "\t", "\r\n",
+		"-", "- ", "- ", "? ", ": ", ": ", ":", "#", " #", " # c", " # c", "\n# c", "\n  # c", "[", "]", "{", "}", ",",
+		", ", "'", "\"", "|", ">", "|-", ">+", "|2", "&a ", "&", "!", "!!str ", "!!set ", "!!omap ", "!!pairs ",
+		"!!map ", "!!seq ", "!foo ", "*a", "<<", "%YAML 1.2\n", "%TAG !e! tag:x,\n", "---", "...", "--- ", "... ",
+		"a", "b", "ab", "x y", "1", "\u00e9", "\U0001F600", "\u4e2d",
+	}
+	var inputs []recorded.Input
+	var entries []recorded.Entry
+	// Every input up to the last kept is drawn, since each draws from the one sequence after the last.
+	for number := 1; number <= max(count, slices.Max(kept)); number++ {
+		length := 1 + random.IntN(24)
+		var builder strings.Builder
+		for range length {
+			builder.WriteString(pieces[random.IntN(len(pieces))])
+		}
+		if number <= count || slices.Contains(kept, number) {
+			input := recorded.Input{Name: strconv.Itoa(number), Text: builder.String()}
+			inputs = append(inputs, input)
+			entries = append(entries, recorded.Entry{Name: input.Name, Input: input.Text})
+		}
+	}
+	return inputs, entries
+}
+
 // TestGeneratedParseMatchesUpstream compares inputs drawn from YAML's indicators, properties, scalar
-// styles, spaces, tabs, line breaks, comments and a few letters and non-ASCII characters: one fixed seed's
-// first 500, the slice that keeps the inputs and answers under 50 KB.
+// styles, spaces, tabs, line breaks, comments and a few letters and non-ASCII characters: generatedCount of
+// one fixed seed's, and generatedKeptInputs. Each answer records its input's text, so a change to
+// generatedInputs fails as answers recorded for other inputs.
 func TestGeneratedParseMatchesUpstream(test *testing.T) {
 	test.Parallel()
-	inputs, entries := readInputs(test, filepath.Join(yamlUnistParserDirectory, "generated_inputs.json"))
+	inputs, entries := generatedInputs(generatedCount, generatedKeptInputs)
 	failures, errored := compareAll(
 		test,
 		"generated",

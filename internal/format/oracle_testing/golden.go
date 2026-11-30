@@ -1,11 +1,18 @@
 // Package oracle_testing keeps what the Prettier fork answered for a test's fixtures in a checked-in golden
-// file, so the test compares bytes and runs no JavaScript (#nxgt2ca).
+// file, so the test compares and runs no JavaScript (#nxgt2ca).
 //
 // The live oracle formatted every fixture under every option set on every run, and yaml, css and markdown
 // spent minutes of the module's test time in it. Its answers were recorded once, through the fork's bundles
 // run in-process, keyed by everything an answer depends on, and stamped with the bundles' digest. Those bundles
 // have left cohere (#mjecaaw), so the goldens are read-only: they stand as the fork's word, and a golden
 // stamped with any digest but pinnedBundlesDigest is refused rather than compared.
+//
+// A golden keeps each answer as recorded.Fingerprint of what the test compares, never its text (#1mcvp3r).
+// The text adds nothing a test needs: when ours agrees, ours is the answer, and a test that reads more of the
+// answer than equality reads ours once they agree; when ours does not, the answer can never be recorded again,
+// so the failure prints ours in full beside the fingerprint and a person fixes the printer from that. What is
+// compared is the oracle's output, or, where a test derives a value from it (a tree as canonical JSON, offsets
+// converted), the value the test derives, which the test's own comment names.
 //
 // A golden is plain JSON, testdata/oracle/<name>.json, or, past 50 KB, numbered parts under
 // testdata/oracle/<name>/, each named part_<n>.json and saying which part it is of how many, so a part lost
@@ -20,10 +27,10 @@
 package oracle_testing
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -43,18 +50,8 @@ import (
 // golden must carry, and one stamped otherwise came from other bundles and is refused.
 const pinnedBundlesDigest = "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98"
 
-// ErrNotRecorded is an answer asked for that the golden does not hold: the fixtures changed since it was
-// recorded.
-var ErrNotRecorded = errors.New("this answer was never recorded")
-
 // partName is a part's file name under a split golden's directory, its number in the one group.
 var partName = regexp.MustCompile(`^part_([1-9][0-9]*)\.json$`)
-
-// Answer is one recorded answer: what the oracle printed, or the error it gave.
-type Answer struct {
-	Output string `json:"output,omitempty"`
-	Error  string `json:"error,omitempty"`
-}
 
 // record is a golden file's contents: a whole golden, or one part of a split one, which names its own number
 // and the count of parts so that every part vouches for the others being there.
@@ -66,13 +63,15 @@ type record struct {
 }
 
 // Golden is one test's recorded answers. Its answers are only read, so tests running in parallel share it
-// freely; what each asks for is kept under mutex, so the golden can say at the end what nothing asked for.
+// freely; what each asks for is kept under mutex, so the golden can say at the end what nothing asked for, and
+// whether anything asked for an answer it does not hold.
 type Golden struct {
-	test    testing.TB
-	path    string
-	answers map[string]Answer
-	mutex   sync.Mutex
-	asked   map[string]bool
+	test       testing.TB
+	path       string
+	answers    map[string]Answer
+	mutex      sync.Mutex
+	asked      map[string]bool
+	unrecorded bool
 }
 
 // Open reads the golden named name under testdata/oracle, whole or in parts, which must be stamped with
@@ -241,19 +240,29 @@ func readParts(directory string, digest string) (map[string]Answer, error) {
 }
 
 // decode is the golden file at path, refused when it is stamped with any digest but digest. A field it does not
-// declare is refused too, so a misspelled parts fails rather than reading as a whole golden.
+// declare is refused too, so a misspelled parts fails rather than reading as a whole golden, and so is an answer
+// that is not one fingerprint, so a golden still holding the fork's text fails rather than matching nothing. A
+// key the file answers twice is refused as a collision (see Key).
 func decode(path string, digest string) (record, error) {
 	var contents record
-	file, openError := os.Open(path)
-	if openError != nil {
-		return contents, fmt.Errorf("%s holds no recorded oracle answers (%w)", path, openError)
+	text, readError := os.ReadFile(path)
+	if readError != nil {
+		return contents, fmt.Errorf("%s holds no recorded oracle answers (%w)", path, readError)
 	}
-	// Ignored: the golden is only read, so a failed close loses nothing already decoded.
-	defer file.Close()
-	decoder := json.NewDecoder(file)
+	decoder := json.NewDecoder(bytes.NewReader(text))
 	decoder.DisallowUnknownFields()
 	if decodeError := decoder.Decode(&contents); decodeError != nil {
 		return contents, fmt.Errorf("%s is not a golden: %w", path, decodeError)
+	}
+	switch repeated, repeatedError := repeatedAnswer(text); {
+	case repeatedError != nil:
+		return contents, fmt.Errorf("%s is not a golden: %w", path, repeatedError)
+	case repeated != "":
+		return contents, fmt.Errorf(
+			"%s answers %s twice, so two inputs share that key: a collision, which a longer key would part",
+			path,
+			repeated,
+		)
 	}
 	if contents.Digest != digest {
 		return contents, fmt.Errorf(
@@ -263,51 +272,104 @@ func decode(path string, digest string) (record, error) {
 			digest,
 		)
 	}
+	for key, answer := range contents.Answers {
+		if validateError := answer.validate(); validateError != nil {
+			return contents, fmt.Errorf("%s answers %s, and %w", path, key, validateError)
+		}
+	}
 	return contents, nil
 }
 
+// repeatedAnswer is the first key that text, a golden file, answers twice, or "". encoding/json keeps the last
+// of two equal keys, so a decode alone would read a collision as one answer.
+func repeatedAnswer(text []byte) (string, error) {
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	if _, openError := decoder.Token(); openError != nil {
+		return "", openError
+	}
+	for decoder.More() {
+		field, fieldError := decoder.Token()
+		if fieldError != nil {
+			return "", fieldError
+		}
+		if field != "answers" {
+			var skipped json.RawMessage
+			if skipError := decoder.Decode(&skipped); skipError != nil {
+				return "", skipError
+			}
+			continue
+		}
+		if _, braceError := decoder.Token(); braceError != nil {
+			return "", braceError
+		}
+		answered := map[string]bool{}
+		for decoder.More() {
+			keyToken, keyError := decoder.Token()
+			if keyError != nil {
+				return "", keyError
+			}
+			// Ignored: inside an object the decoder hands back each name as a string, so the assertion holds.
+			key, _ := keyToken.(string)
+			if answered[key] {
+				return key, nil
+			}
+			answered[key] = true
+			var skipped json.RawMessage
+			if skipError := decoder.Decode(&skipped); skipError != nil {
+				return "", skipError
+			}
+		}
+		return "", nil
+	}
+	return "", nil
+}
+
 // Key is an answer's key: every input it depends on, each prefixed with its length so no two inputs can
-// run together into the same key.
+// run together into the same key, hashed with SHA-256 and kept to its first 16 hex digits. 64 bits leave a
+// golden of a few thousand answers a chance of a collision near one in 10^12, and halve what each answer costs
+// a golden; a collision is two answers under one key, which reading a golden refuses.
 func Key(parts ...string) string {
 	hash := sha256.New()
 	for _, part := range parts {
 		fmt.Fprintf(hash, "%d\x00%s\x00", len(part), part)
 	}
-	return hex.EncodeToString(hash.Sum(nil))
+	return hex.EncodeToString(hash.Sum(nil)[:8])
 }
 
-// Answer is the recorded answer for key, error and all. An answer the golden never recorded fails the test and
-// returns ErrNotRecorded: the fixture asking for it is new or changed, and with the bundles gone its answer can
-// only come from upstream some other way, such as a recording made outside cohere.
-func (golden *Golden) Answer(key string) (string, error) {
-	answer, recorded := golden.answers[key]
-	if !recorded {
+// Answer is the recorded answer for key. An answer the golden never recorded fails the test and is the zero
+// Answer, which agrees with nothing: the fixture asking for it is new or changed, and with the bundles gone its
+// answer can only come from upstream some other way, such as a recording made outside cohere.
+func (golden *Golden) Answer(key string) Answer {
+	answer, held := golden.answers[key]
+	if !held {
 		golden.test.Errorf(
 			"%s holds no answer for a fixture asked for here, so the fixture is new or changed since it was "+
 				"recorded, and the bundles that recorded it are gone",
 			golden.path,
 		)
-		return "", ErrNotRecorded
+		golden.mutex.Lock()
+		golden.unrecorded = true
+		golden.mutex.Unlock()
+		return Answer{}
 	}
 	golden.mutex.Lock()
 	golden.asked[key] = true
 	golden.mutex.Unlock()
-	if answer.Error != "" {
-		return "", errors.New(answer.Error)
-	}
-	return answer.Output, nil
+	return answer
 }
 
 // requireEveryAnswerAsked fails the test for each answer the golden holds that nothing asked for: the fixture
-// it was recorded for is gone or changed, so the answer compares against nothing. Only a whole clean run judges
-// it. A test that failed or skipped may have stopped before asking, and a run filtered to some subtests (a
-// pattern for test.run or test.skip naming one, with a slash) leaves the others' answers unasked.
+// it was recorded for is gone or changed, so the answer compares against nothing. Only a whole run judges it. A
+// test that failed or skipped may have stopped before asking, and a run filtered to some subtests (a pattern for
+// test.run or test.skip naming one, with a slash) leaves the others' answers unasked. A test this golden failed
+// itself, by an ask it holds no answer for, is judged anyway: a fixture changed since it was recorded asks under
+// a key the golden lacks and leaves its old answer unasked, and the two failures together name both keys.
 func (golden *Golden) requireEveryAnswerAsked() {
-	if golden.test.Failed() || golden.test.Skipped() || filteredToSubtests() {
-		return
-	}
 	golden.mutex.Lock()
 	defer golden.mutex.Unlock()
+	if golden.test.Failed() && !golden.unrecorded || golden.test.Skipped() || filteredToSubtests() {
+		return
+	}
 	var unasked []string
 	for key := range golden.answers {
 		if !golden.asked[key] {

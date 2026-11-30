@@ -15,7 +15,8 @@ import (
  * The text utilities against upstream's, across the offset conversion.
  *
  * Upstream's run on UTF-16 indices and these on byte offsets, so the comparison maps every start index
- * from bytes to UTF-16 before asking upstream and maps every answer back. The alphabet is chosen for where
+ * from bytes to UTF-16 before asking upstream, and upstream's answers were mapped back to bytes before the
+ * golden took their fingerprint. The alphabet is chosen for where
  * the two can disagree: U+2028 and U+2029, which skipNewline treats as newlines and which are three bytes
  * in UTF-8; the non-ASCII whitespace JavaScript's \s matches; a wide character and an astral emoji, which
  * are not whitespace but change where offsets land; and CRLF. The core's toy-language differential is
@@ -45,19 +46,20 @@ var textAlphabet = []string{
 	"*/",
 }
 
-// byteToUnit and unitToByte convert between offsets at rune boundaries. -1, -2 and len map to themselves.
-func offsetMaps(text string) (byteToUnit map[int]int, unitToByte map[int]int) {
-	byteToUnit, unitToByte = map[int]int{}, map[int]int{}
+// unitOffsets maps every byte offset at a rune boundary, and len, to its UTF-16 index. -1 and -2 map to
+// themselves.
+func unitOffsets(text string) map[int]int {
+	byteToUnit := map[int]int{}
 	unit := 0
 	for offset, character := range text {
-		byteToUnit[offset], unitToByte[unit] = unit, offset
+		byteToUnit[offset] = unit
 		unit += len(utf16.Encode([]rune{character}))
 	}
-	byteToUnit[len(text)], unitToByte[unit] = unit, len(text)
+	byteToUnit[len(text)] = unit
 	for _, special := range []int{-1, -2} {
-		byteToUnit[special], unitToByte[special] = special, special
+		byteToUnit[special] = special
 	}
-	return byteToUnit, unitToByte
+	return byteToUnit
 }
 
 type textAnswers struct {
@@ -71,12 +73,22 @@ type textAnswers struct {
 }
 
 // textCaseCount is how many generated cases TestTextAgreesWithUpstream holds, the first of seed 20261003.
-// The live differential ran 20,000; this slice keeps the golden small.
-const textCaseCount = 700
+// The live differential ran 20,000 and the golden then 700, until mutants planted in this package
+// (#1mcvp3r) found every catch of the 700 in the first 108; 200 leave a margin over that.
+const textCaseCount = 200
 
 // TestTextAgreesWithUpstream is the differential, against upstream's answers recorded (see oracle_testing): the
 // fork bundle's prettier.util text utilities, the ones the fork's src/utilities export, asked about each text at
 // its UTF-16 start, each answer one textAnswers as JSON, with false spelled -2 as the Go side spells it.
+//
+// The golden keeps the fingerprint of each answer with its offsets mapped from UTF-16 back to bytes, encoded as
+// encoding/json encodes textAnswers, so Go's answers encoded alike must be the same bytes. An index maps to the
+// byte offset where its rune starts. Where upstream stepped one UTF-16 unit back into an astral character and
+// stopped on its low surrogate, a position with no byte offset, the index maps to that character's first byte,
+// where the byte version stops. Every caller only tests which character sits at the position, and neither a lone
+// surrogate nor an astral rune's first byte equals any character these functions look for, so the two are
+// equivalent. That is a claim, so the comparison holds it exactly: Go must answer the start of the very rune
+// upstream's unit sits inside. An index that maps to neither became -100, which no Go answer is.
 func TestTextAgreesWithUpstream(test *testing.T) {
 	test.Parallel()
 	random := rand.New(rand.NewSource(20261003))
@@ -92,7 +104,7 @@ func TestTextAgreesWithUpstream(test *testing.T) {
 			builder.WriteString(textAlphabet[random.Intn(len(textAlphabet))])
 		}
 		text := builder.String()
-		byteToUnit, _ := offsetMaps(text)
+		byteToUnit := unitOffsets(text)
 		// Starts at every rune boundary and both ends, since edges are where off-by-one lives.
 		var starts []int
 		for offset := range text {
@@ -104,13 +116,12 @@ func TestTextAgreesWithUpstream(test *testing.T) {
 	}
 
 	golden := oracle_testing.Open(test, test.Name())
-	mismatches, unmapped, nonAscii := 0, 0, 0
+	mismatches, nonAscii := 0, 0
 	for index, original := range originals {
 		text, start := original.text, original.byteStart
 		if !isAsciiOnly(text) {
 			nonAscii++
 		}
-		_, unitToByte := offsetMaps(text)
 		input, marshalError := json.Marshal(struct {
 			Text  string `json:"text"`
 			Start int    `json:"start"`
@@ -118,29 +129,9 @@ func TestTextAgreesWithUpstream(test *testing.T) {
 		if marshalError != nil {
 			test.Fatalf("encoding case %d: %v", index, marshalError)
 		}
-		answer, upstreamError := golden.Answer(oracle_testing.Key("textUtilities", string(input)))
-		if upstreamError != nil {
-			test.Fatalf("the oracle failed on %q at %d: %v", text, start, upstreamError)
-		}
-		var want textAnswers
-		if decodeError := json.Unmarshal([]byte(answer), &want); decodeError != nil {
-			test.Fatalf("the oracle answered %q for %q at %d: %v", answer, text, start, decodeError)
-		}
-		mapped := func(unit int) int {
-			if offset, present := unitToByte[unit]; present {
-				return offset
-			}
-			// Upstream stepped one UTF-16 unit back into an astral character and stopped on its low
-			// surrogate, a position with no byte offset. The byte version stops at that character's first
-			// byte. Every caller only tests which character sits at the position, and neither a lone
-			// surrogate nor an astral rune's first byte equals any character these functions look for, so
-			// the two are equivalent. That is a claim, so the comparison holds it exactly: Go must answer
-			// the start of the very rune upstream's unit sits inside, and these are counted separately.
-			if offset, present := unitToByte[unit-1]; present {
-				unmapped++
-				return offset
-			}
-			return -100
+		answer := golden.Answer(oracle_testing.Key("textUtilities", string(input)))
+		if answer.Refused() {
+			test.Fatalf("the oracle failed on %q at %d: %v", text, start, answer)
 		}
 		got := textAnswers{
 			SkipWhitespaceForward:    SkipWhitespace(text, start, false),
@@ -157,35 +148,18 @@ func TestTextAgreesWithUpstream(test *testing.T) {
 			SkipInlineComment:        SkipInlineComment(text, start),
 			SkipTrailingComment:      SkipTrailingComment(text, start),
 		}
-		expected := textAnswers{
-			SkipWhitespaceForward:    mapped(want.SkipWhitespaceForward),
-			SkipWhitespaceBackward:   mapped(want.SkipWhitespaceBackward),
-			SkipSpacesForward:        mapped(want.SkipSpacesForward),
-			SkipSpacesBackward:       mapped(want.SkipSpacesBackward),
-			SkipToLineEnd:            mapped(want.SkipToLineEnd),
-			SkipEverythingButNewLine: mapped(want.SkipEverythingButNewLine),
-			SkipNewlineForward:       mapped(want.SkipNewlineForward),
-			SkipNewlineBackward:      mapped(want.SkipNewlineBackward),
-			HasNewlineForward:        want.HasNewlineForward,
-			HasNewlineBackward:       want.HasNewlineBackward,
-			IsPreviousLineEmpty:      want.IsPreviousLineEmpty,
-			SkipInlineComment:        mapped(want.SkipInlineComment),
-			SkipTrailingComment:      mapped(want.SkipTrailingComment),
+		encoded, encodeError := json.Marshal(got)
+		if encodeError != nil {
+			test.Fatalf("encoding the answers for case %d: %v", index, encodeError)
 		}
-		if got != expected {
+		if !answer.Is(string(encoded)) {
 			mismatches++
 			if mismatches <= 5 {
-				test.Errorf("text %q start %d\nwant %+v\ngot  %+v", text, start, expected, got)
+				test.Errorf("text %q start %d\ngot %+v, and %s", text, start, got, answer.Against(string(encoded)))
 			}
 		}
 	}
-	test.Logf(
-		"%d cases, %d with non-ASCII, %d answers upstream lands mid surrogate pair (held to the containing rune's start), %d mismatches",
-		len(originals),
-		nonAscii,
-		unmapped,
-		mismatches,
-	)
+	test.Logf("%d cases, %d with non-ASCII, %d mismatches", len(originals), nonAscii, mismatches)
 	if nonAscii < len(originals)/2 {
 		test.Errorf(
 			"only %d of %d cases contain non-ASCII text, which is the population this test exists for",

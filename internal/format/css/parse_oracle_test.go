@@ -1,10 +1,8 @@
 package css
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
-	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/estree"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // glueParseFixture is an inline input; malformed says which way the fork must go on it.
@@ -175,12 +174,14 @@ var glueParseFixtures = []glueParseFixture{
 // normalization and then the postcss plugin's parsers.css.parse, dumped whole (every own enumerable key of
 // every object, sorted, parent and source.input left out, undefined as null so a key written with undefined
 // still counts as present), or the first line of its refusal. Offsets are UTF-16 there; the Go side converts
-// its byte offsets to match. The live differential also walked the corpora COHERE_CSS_CORPORA named; the
-// fixtures hold the constructs it reached.
+// its byte offsets to match. The golden keeps the fingerprint of that tree as recorded.CanonicalJson writes
+// it, so a number is its float64 and 1 and 1.0 are one number, as they are in JavaScript. The live
+// differential also walked the corpora COHERE_CSS_CORPORA named; the fixtures hold the constructs it reached.
 //
-// On a text with a non-ASCII character, sourceIndex is left out on both sides: it is relative to a
-// value, selector or params string, not to the file, and only absolute offsets are converted from bytes
-// here. startOffset and endOffset, which upstream derives from it, are still compared.
+// On a text with a non-ASCII character, sourceIndex is left out on both sides, the fork's before it was
+// fingerprinted: it is relative to a value, selector or params string, not to the file, and only absolute
+// offsets are converted from bytes here. startOffset and endOffset, which upstream derives from it, are still
+// compared.
 //
 // The fixtures each say which way the fork must go, so an oracle that refused everything could not read
 // as agreement.
@@ -195,40 +196,34 @@ func TestParseAgreesWithPrettierCssParser(test *testing.T) {
 		}
 	}
 	for _, fixture := range glueParseFixtures {
-		answer, oracleError := golden.Answer(oracle_testing.Key("cssParse", fixture.text))
-		oracleRefused := oracleError != nil
-		if fixture.malformed != oracleRefused {
-			fail(
-				"%s: the fixture says malformed=%v and the fork says %v",
-				fixture.name,
-				fixture.malformed,
-				oracleError,
-			)
+		answer := golden.Answer(oracle_testing.Key("cssParse", fixture.text))
+		if fixture.malformed != answer.Refused() {
+			fail("%s: the fixture says malformed=%v and the fork answered %v", fixture.name, fixture.malformed, answer)
 			continue
 		}
 		text := normalizeGlueInput(fixture.text)
 		got, dumpGlueParseError := dumpGlueParse(text)
 		switch {
-		case oracleRefused && dumpGlueParseError != nil:
+		case answer.Refused() && dumpGlueParseError != nil:
 			refusedByBoth++
-		case oracleRefused:
-			fail("%s: the fork refuses it (%v) and Go parsed it", fixture.name, oracleError)
+		case answer.Refused():
+			fail("%s: the fork refuses it (%v) and Go parsed it", fixture.name, answer)
 		case dumpGlueParseError != nil:
 			fail("%s: the fork parses it and Go refused: %v", fixture.name, dumpGlueParseError)
 		default:
-			wantTree, parseError := json_value.Parse([]byte(answer))
-			if parseError != nil {
-				test.Fatalf("%s: the oracle answered something that is not JSON: %v", fixture.name, parseError)
-			}
 			if !isAscii(text) {
-				wantTree = withoutKey(wantTree, "sourceIndex")
 				got = withoutKey(got, "sourceIndex")
 			}
-			if difference := firstGlueDifference(wantTree, got, "ast"); difference != "" {
-				fail("%s: %s", fixture.name, difference)
+			canonical, canonicalError := recorded.CanonicalJson(got)
+			if canonicalError != nil {
+				test.Fatalf("%s: the Go tree is not JSON: %v", fixture.name, canonicalError)
+			}
+			if !answer.Is(canonical) {
+				fail("%s: %s", fixture.name, answer.Against(canonical))
 				continue
 			}
-			nullEnds += countNullEndOffsets(wantTree)
+			// The Go tree is the fork's now, so its null ends are the fork's.
+			nullEnds += countNullEndOffsets(got)
 			identical++
 		}
 	}
@@ -493,91 +488,4 @@ func countNullEndOffsets(value json_value.Value) int {
 		// Only an object or an array holds a source, so a JSON scalar counts none.
 	}
 	return count
-}
-
-// firstGlueDifference names the first path where two JSON values differ, or "".
-func firstGlueDifference(want json_value.Value, got json_value.Value, path string) string {
-	switch typed := want.(type) {
-	case json_value.Object:
-		other, isObject := got.(json_value.Object)
-		if !isObject {
-			return fmt.Sprintf("%s: want an object, got %v", path, got)
-		}
-		keys := map[string]bool{}
-		for key := range typed {
-			keys[key] = true
-		}
-		for key := range other {
-			keys[key] = true
-		}
-		sorted := make([]string, 0, len(keys))
-		for key := range keys {
-			sorted = append(sorted, key)
-		}
-		sort.Strings(sorted)
-		for _, key := range sorted {
-			wantValue, wantPresent := typed[key]
-			gotValue, gotPresent := other[key]
-			if wantPresent != gotPresent {
-				return fmt.Sprintf(
-					"%s.%s: present in the fork %v (%v), in Go %v (%v); node type %v",
-					path,
-					key,
-					wantPresent,
-					wantValue,
-					gotPresent,
-					gotValue,
-					typed["type"],
-				)
-			}
-			if difference := firstGlueDifference(wantValue, gotValue, path+"."+key); difference != "" {
-				return difference
-			}
-		}
-		return ""
-	case json_value.Array:
-		other, isList := got.(json_value.Array)
-		if !isList || len(other) != len(typed) {
-			return fmt.Sprintf("%s: want %d elements, got %v", path, len(typed), got)
-		}
-		for index := range typed {
-			if difference := firstGlueDifference(
-				typed[index],
-				other[index],
-				fmt.Sprintf("%s[%d]", path, index),
-			); difference != "" {
-				return difference
-			}
-		}
-		return ""
-	case json_value.Boolean, json_value.Null, json_value.Number, json_value.String:
-		// Every JSON scalar is a leaf, compared below by the text glueLeafText gives it.
-	}
-	if glueLeafText(want) != glueLeafText(got) {
-		return fmt.Sprintf("%s: want %s, got %s", path, glueLeafText(want), glueLeafText(got))
-	}
-	return ""
-}
-
-// glueLeafText is a JSON value as Go's untyped decode would hold it, its type and its value, so two
-// leaves are equal exactly when they decode to the same thing: a number is read as a float64, so 1
-// and 1.0 are one number, as they are in JavaScript.
-func glueLeafText(value json_value.Value) string {
-	switch typed := value.(type) {
-	case json_value.Number:
-		number, parseError := json.Number(typed).Float64()
-		if parseError != nil {
-			return fmt.Sprintf("a number that does not read as a float64, %q", string(typed))
-		}
-		return fmt.Sprintf("float64 %v", number)
-	case json_value.String:
-		return fmt.Sprintf("string %q", string(typed))
-	case json_value.Boolean:
-		return fmt.Sprintf("bool %v", bool(typed))
-	case json_value.Null:
-		return "null"
-	default:
-		// An object or an array is no leaf, so it is named by its Go type and value, which no leaf's text matches.
-	}
-	return fmt.Sprintf("%T %v", value, value)
 }

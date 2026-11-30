@@ -1,7 +1,6 @@
 package markdown
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/differential"
@@ -160,7 +159,6 @@ var formatFixtures = []string{
 	"```\na\n```",
 	"~~~\na\n~~~",
 	"````\n```\n````",
-	"```js meta\na\n```",
 	"<div>\na\n</div>",
 	"<!-- a -->",
 	"a <b>c</b> d",
@@ -224,10 +222,9 @@ var formatFixtures = []string{
 	"a\n1. b",
 	"a\n> b",
 	"a\n10) b",
-	// Front matter.
-	"---\na: b\n---\n\nc",
+	// Front matter. One that holds anything, like a fenced block with a language, is formatted as another
+	// language, which this package cannot do (see dependsOnEmbed), so it is not among these.
 	"---\n---\n\na",
-	"+++\na = 1\n+++\n\nb",
 	// Whitespace at the edges. Byte order marks and carriage returns are native.Formatter's, and
 	// tested there for every language.
 	"",
@@ -255,9 +252,9 @@ func compareFormat(test *testing.T, inputs []string) int {
 	for variantIndex, options := range formatVariants {
 		formatter := golden.Formatter(options)
 		for _, input := range inputs {
-			expected, formatError := formatter.Format("fixture.md", input)
-			if formatError != nil {
-				test.Fatalf("the oracle failed on %q: %v", input, formatError)
+			expected := formatter.Format("fixture.md", input)
+			if expected.Refused() {
+				test.Fatalf("the oracle failed on %q: %v", input, expected)
 			}
 			if dependsOnEmbed(input) {
 				continue
@@ -268,16 +265,16 @@ func compareFormat(test *testing.T, inputs []string) int {
 				test.Errorf("variant %d, %q: %v", variantIndex, input, formatError)
 				continue
 			}
-			if actual != expected {
+			if !expected.Is(actual) {
 				failures++
-				test.Errorf("variant %d, %q: %s", variantIndex, input, differential.FirstDifference(expected, actual))
+				test.Errorf("variant %d, %q: %s", variantIndex, input, expected.Against(actual))
 				continue
 			}
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
-			if again, againError := Format(expected, options, nil); againError != nil || again != expected {
+			if again, againError := Format(actual, options, nil); againError != nil || again != actual {
 				failures++
 				test.Errorf("variant %d, %q: formatted again (%v): %s", variantIndex, input, againError,
-					differential.FirstDifference(expected, again))
+					differential.FirstDifference(actual, again))
 			}
 		}
 	}
@@ -290,20 +287,24 @@ func TestFormatFixturesMatchOracle(test *testing.T) {
 }
 
 // TestFormatOracleCanFail proves the comparison sees a difference: the port's output for one input
-// compared against the oracle's for another must differ.
+// compared against the oracle's for another must differ, while its output for the same input agrees.
 func TestFormatOracleCanFail(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
-	expected, formatError := formatter.Format("fixture.md", "* a")
-	if formatError != nil {
-		test.Fatal(formatError)
+	expected := formatter.Format("fixture.md", "* a")
+	if expected.Refused() {
+		test.Fatalf("the oracle failed: %v", expected)
 	}
 	actual, formatError := Format("1. a", format_options.Default(), nil)
 	if formatError != nil {
 		test.Fatal(formatError)
 	}
-	if strings.EqualFold(expected, actual) {
+	if expected.Is(actual) {
 		test.Fatal("the comparison found no difference between a bullet list and an ordered one")
+	}
+	same, sameError := Format("* a", format_options.Default(), nil)
+	if sameError != nil || !expected.Is(same) {
+		test.Fatalf("the comparison refused the bullet list's own output (%v): %s", sameError, expected.Against(same))
 	}
 }

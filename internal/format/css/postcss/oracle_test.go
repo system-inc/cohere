@@ -19,13 +19,11 @@ var postcssDirectory = filepath.Join("testdata", "postcss")
 
 // parseInput is one input of a recorded comparison: its name, its text, and malformed, which says whether
 // the library refuses the whole text, so a recording that refuses a valid input, or accepts a malformed
-// one, fails the test rather than quietly agreeing. From names the Prettier test file an input was taken
-// from, where it was.
+// one, fails the test rather than quietly agreeing.
 type parseInput struct {
 	Name      string `json:"name"`
 	Text      string `json:"text"`
 	Malformed bool   `json:"malformed"`
-	From      string `json:"from"`
 }
 
 // parseInputs is an inputs file, parse_inputs.json.
@@ -35,10 +33,10 @@ type parseInputs struct {
 }
 
 // parseAnswer is one recorded answer: the recorded.Fingerprint of the tree the library dumped, or of the
-// error it refused with, each as canonicalJson writes it, with what it was recorded for, the input's text
-// or its Digest (see inputEntries). The tests only compare the two for equality with Go's dump, so the
-// fingerprint is all of them they need: the answers can never be recorded again, so a mismatch is a
-// regression of ours, which the failure shows in full on our side.
+// error it refused with, each as canonicalJson writes it, with what it was recorded for: the input's name,
+// and a vendored file's Digest (see inputEntries). The tests only compare the two for equality with Go's
+// dump, so the fingerprint is all of them they need: the answers can never be recorded again, so a mismatch
+// is a regression of ours, which the failure shows in full on our side.
 type parseAnswer struct {
 	recorded.RecordedFor
 	Root  string `json:"root"`
@@ -82,19 +80,13 @@ func readParseAnswers(test *testing.T, path string, recorder string, entries []r
 	return answers.Source + ", recorded " + answers.Recorded, aligned
 }
 
-// digestedTextLength is the length in bytes from which an answer records its input's Digest rather than its
-// text: a digest is 64 bytes, so a shorter text repeated beside its name costs less and reads in review.
-const digestedTextLength = 200
-
-// inputEntries is each input as recorded.Match pairs it, by name and what its answer records: the text when
-// it is shorter than digestedTextLength, and its Digest from there on.
+// inputEntries is each input of an inputs file as recorded.Match pairs it, by name alone: its answer keeps no
+// copy of the text, or of its Digest, since the inputs file holds the text, so an edited input reads as a
+// difference from the answer recorded for the text it had, and is recorded again.
 func inputEntries(inputs []parseInput) []recorded.Entry {
 	entries := make([]recorded.Entry, len(inputs))
 	for index, input := range inputs {
-		entries[index] = recorded.Entry{Name: input.Name, Input: input.Text}
-		if len(input.Text) >= digestedTextLength {
-			entries[index].Input = recorded.Digest([]byte(input.Text))
-		}
+		entries[index] = recorded.Entry{Name: input.Name}
 	}
 	return entries
 }
@@ -189,12 +181,12 @@ func compareParse(
 // parent (source without input) with sorted keys, plus "keys", the field order Object.keys gives, so
 // creation order is compared too. Offsets are UTF-16 there; the Go side converts. A refusal dumps the
 // CssSyntaxError's name, reason, positions and input offsets. parse_answers.json keeps each dump's
-// recorded.Fingerprint, taken of it as canonicalJson writes it, and its input's text or Digest.
+// recorded.Fingerprint, taken of it as canonicalJson writes it, by its input's name.
 //
 // To add or change an input, edit parse_inputs.json and record the answers again with record-postcss.mjs,
 // attached to #yah3d69, its usage in its header: it reads the inputs, runs postcss from the fork's
 // node_modules under a sandbox with no network, and prints the answers, which are then written as
-// parse_answers.json holds them. An answer recorded for another text than its input's fails here (see
+// parse_answers.json holds them. An input with no answer, or an answer with no input, fails here (see
 // package recorded).
 func TestParseAgreesWithPostcss(test *testing.T) {
 	test.Parallel()

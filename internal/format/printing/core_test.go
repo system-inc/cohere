@@ -236,8 +236,9 @@ func attachedSummary(root *toyNode) []attachment {
 var coreDirectory = filepath.Join("testdata", "upstream_core")
 
 // coreProgramCount is how many programs TestCoreAgreesWithUpstream holds: the first of the old live test's
-// 3,000, drawn from toyProgram at coreSeed.
-const coreProgramCount = 300
+// 3,000, drawn from toyProgram at coreSeed. The answers held 300 until mutants planted in this package
+// (#1mcvp3r) found every catch of the 300 in the first 119; 200 leave a margin over that.
+const coreProgramCount = 200
 
 // coreSeed is the old live test's seed, so the programs are the ones upstream answered.
 const coreSeed = 20261002
@@ -273,13 +274,12 @@ type coreAnswer struct {
 //
 // Upstream's answers are recorded, so the test runs no node and reads nothing outside this package. They
 // were read from the fork's own source, src/main/ast-to-doc.js and src/main/comments, since the standalone
-// bundle exports neither printAstToDoc nor printDanglingComments. The programs are the first 300 of the old
+// bundle exports neither printAstToDoc nor printDanglingComments. The programs are the first 200 of the old
 // live test's 3,000, generated here again from its seed, each with the print width the old test drew after
 // it (6 + rand.Intn(30)), and each answer records the program it was recorded for, so a change to
 // toyProgram fails here as answers recorded for other programs. The answers keep recorded.Fingerprint of
-// each, split into core_answers_<n>.json to keep each part under 50 KB. To record them again, run
-// record-printing-core.mjs, attached to #bahm7k3, its usage in its header, on the programs
-// generate-toy-programs_test.go, attached there too, writes.
+// each, in core_answers_1.json. To record them again, run record-printing-core.mjs, attached to #bahm7k3,
+// its usage in its header, on the programs generate-toy-programs_test.go, attached there too, writes.
 func TestCoreAgreesWithUpstream(test *testing.T) {
 	test.Parallel()
 	parts, partsError := recorded.Parts(coreDirectory, "core_answers_")
