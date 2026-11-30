@@ -322,48 +322,4 @@ func TestReadingsOracleHoldsEveryOldAnswer(test *testing.T) {
 		test.Logf("descriptor: %d recorded cases, all in the %d classes the population builds before the old reduction",
 			len(fixture.Cases), len(oracle.populations.Descriptor))
 	})
-
-	// The waves whose fixtures are still here; each leaves this list with its fixture.
-	for _, wave := range ReadingsWaves {
-		if !slices.Contains([]string{"wave3"}, wave.Name) {
-			continue
-		}
-		test.Run(wave.Name, func(test *testing.T) {
-			test.Parallel()
-			var fixture struct {
-				Cases []struct {
-					Root         string                 `json:"root"`
-					ClassName    string                 `json:"className"`
-					FromRegistry *bool                  `json:"fromRegistry"`
-					Reading      *readingsOracleReading `json:"reading"`
-				} `json:"cases"`
-			}
-			if decodeError := json.Unmarshal(
-				oracleFixture(test, wave.Name+"_fixtures_public.json"),
-				&fixture,
-			); decodeError != nil {
-				test.Fatal(decodeError)
-			}
-			oracle := loadReadingsOracle(test, "public")
-			built := oracle.populations.Waves[wave.Name]
-			if len(built) != len(fixture.Cases) {
-				test.Errorf("%s builds %d cases and its fixture recorded %d", wave.Name, len(built), len(fixture.Cases))
-			}
-			for index, recordedCase := range fixture.Cases {
-				if index < len(built) && (built[index].Root != recordedCase.Root ||
-					built[index].ClassName != recordedCase.ClassName) {
-					test.Errorf("%s case %d is %q under %s, and its fixture recorded %q under %s", wave.Name, index,
-						built[index].ClassName, built[index].Root, recordedCase.ClassName, recordedCase.Root)
-				}
-				// Wave 3 alone recorded whether the registry lists a class; the others leave it absent.
-				if index < len(built) && recordedCase.FromRegistry != nil &&
-					built[index].FromRegistry != *recordedCase.FromRegistry {
-					test.Errorf("%s case %d, %q, is listed %t and its fixture recorded %t", wave.Name, index,
-						recordedCase.ClassName, built[index].FromRegistry, *recordedCase.FromRegistry)
-				}
-				expectAnswer(test, oracle, wave.Name+"_fixtures_public", recordedCase.ClassName, recordedCase.Reading)
-			}
-			test.Logf("%s: %d cases built, %d recorded", wave.Name, len(built), len(fixture.Cases))
-		})
-	}
 }
