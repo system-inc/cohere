@@ -668,6 +668,9 @@ func (pipeline *pipeline) lintCoverage(
 		ConfigNote:         pipeline.settings.Note,
 		OffReasons:         pipeline.settings.OffReasons,
 	}
+	// Always written for a Go run, 0 included, so a reader tells a run that replayed none from a child that never says.
+	replayed := result.FilesReplayed
+	record.FilesReplayed = &replayed
 	// A rule that crashed on a package did not watch all of it, so its silence there is not quiet.
 	for _, name := range ranNames {
 		if writtenByRule[name] == 0 && !slices.Contains(result.CrashedRules, name) {

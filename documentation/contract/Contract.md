@@ -961,6 +961,15 @@ kept: the package rules, a typed verdict sourcekitd answered, a typed verdict fo
 described, a verdict holding a rule's failure, and a file whose text moved during the run. Under
 `--no-cache` nothing is read or kept, and the count is 0.
 
+cohere-go writes `filesReplayed` too, always, since #q5bqgkx. Its cache restores packages, not files
+(`cache` below), so for a Go run the count is the files of `filesWalked` that only packages the
+findings cache restored hold: a file of a package analyzed from source, as a package's own file is
+when its test variant is analyzed beside a restored package, counts as computed, and so does a file
+of a package an earlier wave of the same run analyzed. Like `filesWalked`, it counts the host's
+build. The front door reads it from either child into the summary, `checked` and `cached`
+splitting `filesInScope` as a TypeScript run's do and `cache.filesReplayed` beside them, and a
+record from a child that sends none leaves every walked file checked.
+
 cohere-go's lint record carries `offReasons` (#v11k0g2), additive within contract 3 and
 cohere-go's alone: for each rule the settings' go block turns off and explains under its `reasons`, the
 reason, as `"offReasons":{"cohere-go/consistency-no-utils-file-name":"Off until ..."}`. It is always

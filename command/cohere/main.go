@@ -570,11 +570,14 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// program to type-check or lint, so whatever its parent was given, a bare run, `--fix` or `--no-fix`, it
 	// formats alone, writing or not as the parent's run does. Discovery adds it only to a run that formats.
 	duplicatesRequested := flagValue("duplicates") == "true"
+	// The run in this process is the TypeScript pipeline's, or the format project's, which formats alone (#q5bqgkx).
+	invocation.summary.Language = typeScriptSummaryLanguage
 	if locateError == nil && location.Kind == projectKindFolder {
 		*fixOnly = false
 		*formatOnly = true
 		*unusedReport, *unusedAll, *unusedDeep, duplicatesRequested = false, false, false, false
 		invocation.summary.FormatProject = true
+		invocation.summary.Language = formatSummaryLanguage
 	}
 
 	// A bare `cohere` runs the whole pipeline. The phase flags isolate one phase for someone

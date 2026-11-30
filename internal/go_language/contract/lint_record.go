@@ -23,10 +23,10 @@ type LintRecord struct {
 	// ConfigNote is the line saying which defaults ran when no config was read, empty when one was.
 	ConfigNote string `json:"configNote"`
 	// FilesReplayed is additive within contract 3 (documentation/contract/Contract.md): of FilesWalked, the files whose
-	// every rule's verdict cohere-go read from a per-file verdict store rather than computed, as cohere-swift's lint
-	// verdict cache does. cohere-go leaves it unset and so unwritten: its cache restores packages (Cache below), and
-	// how many files a restored package stands for is not a count it keeps, so what the field means for a Go run is for
-	// cohere-go's owner to define. It is a pointer so a Swift record's count, 0 included, survives a reencode.
+	// every rule's verdict the child read from its cache rather than computed. cohere-swift keeps a verdict per file;
+	// cohere-go restores packages (Cache below), so for a Go run it is the files only restored packages hold, a file of
+	// a package analyzed from source counting as computed (#q5bqgkx). Both always write it, and it is a pointer so a
+	// count of 0 survives a reencode.
 	FilesReplayed *int `json:"filesReplayed,omitempty"`
 
 	// WithheldBySuppression, WithheldAsGenerated and WithheldAsCopied are additive within contract 3, which the

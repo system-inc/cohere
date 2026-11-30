@@ -470,11 +470,15 @@ func TestOtherBuildsReadTheDigestsOfTheBytesTheWrapWrote(test *testing.T) {
 	}
 }
 
-// withoutCache is a normalized stream with its lint record's cache counts left out, the one field a warm run writes
-// otherwise than a cold one, and each build's counts of what it restored from the host's run, which a warm host's
-// run, restoring from its own store, keeps nothing for (withoutHostRestore).
+// filesReplayedPattern is the lint record's count of the files the findings cache answered for (#q5bqgkx), which a
+// warm run writes and a cold one writes as 0, as its cache object differs.
+var filesReplayedPattern = regexp.MustCompile(`,"filesReplayed":[0-9]+`)
+
+// withoutCache is a normalized stream with its lint record's cache counts and the files they answered for left out,
+// the two fields a warm run writes otherwise than a cold one, and each build's counts of what it restored from the
+// host's run, which a warm host's run, restoring from its own store, keeps nothing for (withoutHostRestore).
 func withoutCache(stream string) string {
-	return withoutJsonObject(withoutHostRestore(stream), "cache")
+	return filesReplayedPattern.ReplaceAllString(withoutJsonObject(withoutHostRestore(stream), "cache"), "")
 }
 
 // hostRestoreCounts are a build record's counts of what the host's run kept for the extra builds, what each restored

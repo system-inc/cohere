@@ -435,6 +435,10 @@ func TestAGoChildThatDoesNotFinishChecksNothing(test *testing.T) {
 			if strings.Contains(out, "Swift") {
 				test.Errorf("a Go run named Swift:\n%s", out)
 			}
+			// Named when the run began, so a child that said nothing still leaves a summary saying whose it was.
+			if testInvocation.summary.Language != "Go" {
+				test.Errorf("the summary names %q, not Go", testInvocation.summary.Language)
+			}
 		})
 	}
 }
