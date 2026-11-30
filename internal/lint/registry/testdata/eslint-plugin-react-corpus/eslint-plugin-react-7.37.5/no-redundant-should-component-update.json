@@ -1,0 +1,11 @@
+[
+{"code":"\n        class Foo extends React.Component {\n          shouldComponentUpdate() {\n            return true;\n          }\n        }\n      ","eslint":[]},
+{"code":"\n        class Foo extends React.Component {\n          shouldComponentUpdate = () => {\n            return true;\n          }\n        }\n      ","eslint":[]},
+{"code":"\n        function Foo() {\n          return class Bar extends React.Component {\n            shouldComponentUpdate() {\n              return true;\n            }\n          };\n        }\n      ","eslint":[]},
+{"code":"\n        class Foo extends React.PureComponent {\n          shouldComponentUpdate() {\n            return true;\n          }\n        }\n      ","eslint":[["noShouldCompUpdate",9,131]]},
+{"code":"\n        class Foo extends PureComponent {\n          shouldComponentUpdate() {\n            return true;\n          }\n        }\n      ","eslint":[["noShouldCompUpdate",9,125]]},
+{"code":"\n        class Foo extends React.PureComponent {\n          shouldComponentUpdate = () => {\n            return true;\n          }\n        }\n      ","eslint":[["noShouldCompUpdate",9,137]]},
+{"code":"\n        function Foo() {\n          return class Bar extends React.PureComponent {\n            shouldComponentUpdate() {\n              return true;\n            }\n          };\n        }\n      ","eslint":[["noShouldCompUpdate",43,173]]},
+{"code":"\n        function Foo() {\n          return class Bar extends PureComponent {\n            shouldComponentUpdate() {\n              return true;\n            }\n          };\n        }\n      ","eslint":[["noShouldCompUpdate",43,167]]},
+{"code":"\n        var Foo = class extends PureComponent {\n          shouldComponentUpdate() {\n            return true;\n          }\n        }\n      ","eslint":[["noShouldCompUpdate",19,131]]}
+]

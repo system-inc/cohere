@@ -1,0 +1,52 @@
+{
+    "since": "8.67.0",
+    "rows": {
+        "no-deprecated": {
+            "d00e117ef965": {"eslint":[]},
+            "ec1db0c2187c": {"eslint":[]}
+        },
+        "no-unnecessary-parameter-property-assignment": {
+            "11f764b7322c": {"eslint":[["unnecessaryAssign",112,128],["unnecessaryAssign",134,148]]},
+            "1281b4855274": {"eslint":[["unnecessaryAssign",72,88]]},
+            "18045b639b22": {"eslint":[["unnecessaryAssign",131,147]]},
+            "b8628bdb8aa4": {"eslint":[["unnecessaryAssign",112,128]]},
+            "cf7d4a5686c2": {"eslint":[["unnecessaryAssign",79,95]]}
+        },
+        "no-useless-default-assignment": {
+            "50fe112a8632": {"eslint":[["uselessDefaultAssignment",26,31]],"output":"\nfunction run([cmd, arg]: [string, ...string[]]) {}\n    "},
+            "56c7b6af13c3": {"eslint":[["uselessDefaultAssignment",72,82]],"output":"\ndeclare const items: [...string[], string | undefined];\nconst [first] = items;\n    "},
+            "bf6cb58ae7b6": {"eslint":[["uselessDefaultAssignment",71,72]],"output":"\ndeclare const mixed: [boolean, ...number[], string];\nconst [a, b, c] = mixed;\n    "},
+            "c6cb9b9527a4": {"eslint":[["uselessDefaultAssignment",66,71]],"output":"\ndeclare const commands: [string, ...string[]];\nconst [cmd, arg] = commands;\n    "},
+            "c8a07bfdf56f": {"eslint":[["uselessDefaultAssignment",75,80]],"output":"\ndeclare const commands: readonly [string, ...string[]];\nconst [cmd, arg] = commands;\n    "}
+        },
+        "unbound-method": {
+            "0864018196cc": {"eslint":[["unboundWithoutThisAnnotation",59,75]]},
+            "141e290fc119": {"eslint":[["unbound",51,58]]},
+            "199c5d190270": {"eslint":[["unbound",94,101]]},
+            "23068f74fae7": {"eslint":[["unbound",100,107]]},
+            "24ed4390dbcf": {"eslint":[["unbound",141,153]]},
+            "2a014192c019": {"eslint":[["unbound",82,89]]},
+            "2d46a745b6b1": {"eslint":[["unbound",50,55]]},
+            "32937f0c86e2": {"eslint":[["unbound",58,65]]},
+            "434922a89cb1": {"eslint":[["unbound",59,76]]},
+            "4ee7cff89ccb": {"eslint":[["unbound",110,117]]},
+            "52ceda855b37": {"eslint":[["unbound",58,65]]},
+            "56f8c4944b76": {"eslint":[["unboundWithoutThisAnnotation",9,16]]},
+            "7b770456a759": {"eslint":[["unbound",90,97]]},
+            "7c7524252ba7": {"eslint":[["unbound",94,101]]},
+            "84b50368ebe0": {"eslint":[["unbound",94,101]]},
+            "994a2a6dc26d": {"eslint":[["unbound",56,63]]},
+            "9da81c68325b": {"eslint":[["unbound",59,66]]},
+            "9dcaf7e55f47": {"eslint":[["unbound",58,65]]},
+            "a0065f70b234": {"eslint":[["unbound",58,65]]},
+            "b9a0507eff17": {"eslint":[["unbound",82,89]]},
+            "c4026a943ca6": {"eslint":[["unbound",57,68]]},
+            "c9ad2b1bb687": {"eslint":[["unbound",121,128]]},
+            "dbe81d26c051": {"eslint":[["unbound",50,57]]}
+        },
+        "unified-signatures": {
+            "2fa3ec8f3377": {"eslint":[["omittingSingleParameter",63,72]]},
+            "875ec4c36713": {"eslint":[["omittingSingleParameter",35,44]]}
+        }
+    }
+}

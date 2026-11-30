@@ -1,0 +1,10 @@
+[
+{"code":"\nenum Direction {}\n    ","eslint":[]},
+{"code":"\nenum Direction {\n  Up = 1,\n}\n    ","eslint":[]},
+{"code":"\nenum Direction {\n  Up = 1,\n  Down = 2,\n}\n    ","eslint":[]},
+{"code":"\nenum Direction {\n  Up = 'Up',\n  Down = 'Down',\n}\n    ","eslint":[]},
+{"code":"\nenum Direction {\n  Up,\n}\n      ","eslint":[["defineInitializer",20,22]]},
+{"code":"\nenum Direction {\n  Up,\n  Down,\n}\n      ","eslint":[["defineInitializer",20,22],["defineInitializer",26,30]]},
+{"code":"\nenum Direction {\n  Up = 'Up',\n  Down,\n}\n      ","eslint":[["defineInitializer",33,37]]},
+{"code":"\nenum Direction {\n  Up,\n  Down = 'Down',\n}\n      ","eslint":[["defineInitializer",20,22]]}
+]

@@ -1,0 +1,92 @@
+package registry
+
+import (
+	"encoding/json"
+	"path"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/lint/rule"
+	"github.com/system-inc/cohere/internal/lint/testing"
+)
+
+// corpusProgram is how a corpus's rows are run: alone, as the row's file under the default tsconfig, or in
+// the corpus's fixture project
+type corpusProgram struct {
+	defaultFilename string
+
+	// fixtures is the fixture project's files by path relative to its root, nil for a corpus without one
+	fixtures map[string]string
+}
+
+// run builds the row's program and runs the rule on the row's file
+func (program corpusProgram) run(test *testing.T, bound rule.Bound, row eslintCorpusRow) rule_testing.Result {
+	test.Helper()
+	filename := program.defaultFilename
+	if row.Filename != "" {
+		filename = row.Filename
+	}
+	if program.fixtures == nil {
+		return rule_testing.RunTypedVerbatimBound(test, bound, filename, row.Code)
+	}
+	tsconfig := "tsconfig.json"
+	if row.Tsconfig != "" {
+		tsconfig = row.Tsconfig
+	}
+	files, subject := program.projectFiles(tsconfig, filename, row.Code)
+	return rule_testing.RunTypedVerbatimFilesBound(test, bound, files, subject)
+}
+
+// projectFiles lays out the fixture project as the row's tsconfig sees it: rooted at the tsconfig's
+// directory, holding the fixture files under it with the row's code as its file, and the tsconfig as
+// tsconfig.json. A tsconfig extending its directory's tsconfig.json keeps that base as tsconfig.base.json.
+func (program corpusProgram) projectFiles(tsconfig string, filename string, code string) (map[string]string, string) {
+	root := path.Dir(tsconfig)
+	inRoot := func(fixturePath string) (string, bool) {
+		if root == "." {
+			return fixturePath, true
+		}
+		return strings.CutPrefix(fixturePath, root+"/")
+	}
+	files := map[string]string{}
+	for fixturePath, text := range program.fixtures {
+		relative, isUnder := inRoot(fixturePath)
+		if isUnder && !strings.HasSuffix(relative, ".json") {
+			files[relative] = text
+		}
+	}
+	configuration := program.fixtures[tsconfig]
+	if baseName := path.Join(root, "tsconfig.json"); tsconfig != baseName &&
+		strings.Contains(configuration, `"./tsconfig.json"`) {
+		files["tsconfig.base.json"] = program.fixtures[baseName]
+		configuration = strings.ReplaceAll(configuration, `"./tsconfig.json"`, `"./tsconfig.base.json"`)
+	}
+	// A file outside the tsconfig's directory keeps its path, and the harness says it is not in the program
+	subject, _ := inRoot(filename)
+	files[subject] = code
+	files["tsconfig.json"] = withProjectFile(configuration, subject)
+	return files, subject
+}
+
+// withProjectFile adds the subject to the tsconfig's files, so a row whose file the fixture project's
+// include does not name, a declaration file or an .mts, is in the program as ESLint's parser put it in its
+// own. files adds to an include rather than replacing it, and to an include a tsconfig inherits.
+func withProjectFile(configuration string, subject string) string {
+	var decoded map[string]json.RawMessage
+	if decodeError := json.Unmarshal([]byte(configuration), &decoded); decodeError != nil {
+		// The vendored fixture tsconfigs are plain JSON, so one that is not is left as written and its
+		// build says why
+		return configuration
+	}
+	var files []string
+	if listed, isListed := decoded["files"]; isListed {
+		if decodeError := json.Unmarshal(listed, &files); decodeError != nil {
+			return configuration
+		}
+	}
+	// Ignored: a list of strings encodes without error.
+	decoded["files"], _ = json.Marshal(append(files, subject))
+	// Ignored: a map of JSON values decoded from text encodes back without error.
+	encoded, _ := json.Marshal(decoded)
+	return string(encoded)
+}

@@ -1,0 +1,21 @@
+[
+{"code":"\ndeclare abstract class C {\n  foo() {}\n  get new();\n  bar();\n}\n    ","eslint":[]},
+{"code":"\nclass C {\n  constructor();\n}\n    ","eslint":[]},
+{"code":"\nconst foo = class {\n  constructor();\n};\n    ","eslint":[]},
+{"code":"\nconst foo = class {\n  new(): X;\n};\n    ","eslint":[]},
+{"code":"\nclass C {\n  new() {}\n}\n    ","eslint":[]},
+{"code":"\nclass C {\n  constructor() {}\n}\n    ","eslint":[]},
+{"code":"\nconst foo = class {\n  new() {}\n};\n    ","eslint":[]},
+{"code":"\nconst foo = class {\n  constructor() {}\n};\n    ","eslint":[]},
+{"code":"\ninterface I {\n  new (): {};\n}\n    ","eslint":[]},
+{"code":"type T = { new (): T };","eslint":[]},
+{"code":"\nexport default class {\n  constructor();\n}\n    ","eslint":[]},
+{"code":"\ninterface foo {\n  new <T>(): bar<T>;\n}\n    ","eslint":[]},
+{"code":"\ninterface foo {\n  new <T>(): 'x';\n}\n    ","eslint":[]},
+{"code":"\ninterface I {\n  new (): I;\n  constructor(): void;\n}\n      ","eslint":[["errorMessageInterface",17,27],["errorMessageInterface",30,50]]},
+{"code":"\ninterface G {\n  new <T>(): G<T>;\n}\n      ","eslint":[["errorMessageInterface",17,33]]},
+{"code":"\ntype T = {\n  constructor(): void;\n};\n      ","eslint":[["errorMessageInterface",14,34]]},
+{"code":"\nclass C {\n  new(): C;\n}\n      ","eslint":[["errorMessageClass",13,22]]},
+{"code":"\ndeclare abstract class C {\n  new(): C;\n}\n      ","eslint":[["errorMessageClass",30,39]]},
+{"code":"\ninterface I {\n  constructor(): '';\n}\n      ","eslint":[["errorMessageInterface",17,35]]}
+]

@@ -1,0 +1,258 @@
+{
+    "boolean-prop-naming": {
+        "185945da71f8": "settings",
+        "3b9347762b36": "settings",
+        "65076a747114": "settings",
+        "66f503dd732f": "settings",
+        "7dff545d5373": "settings",
+        "e351ef098797": "settings"
+    },
+    "button-has-type": {
+        "f5db60a28a0b": "settings"
+    },
+    "default-props-match-prop-types": {
+        "3c57d47373e5": "missing",
+        "5c71533e5ff9": "missing",
+        "98800abb36d5": "missing",
+        "a64b6968674b": "settings",
+        "a854c0a3aad4": "missing",
+        "d16b9a8d207a": "settings",
+        "fd24fca0f9c2": "missing"
+    },
+    "display-name": {
+        "101fae5f7804": "settings",
+        "11d37a7f1e3f": "extra",
+        "1a6cabb8fa53": "settings",
+        "3553a13031c4": "settings",
+        "4d7a307b5113": "settings",
+        "68d62b09d7f0": "span",
+        "83e58ad1c221": "settings",
+        "9b9063da6be9": "settings",
+        "9bf4461fdb0e": "settings",
+        "c4078ae6b3fd": "span",
+        "daa61b0b84a1": "span",
+        "eddbbae25ce1": "settings"
+    },
+    "forbid-prop-types": {
+        "197e736aeb73": "settings",
+        "19f8bbba3c16": "settings",
+        "746f8bafa94d": "settings",
+        "75316792baf7": "settings",
+        "7816440637ea": "settings",
+        "78533729bc48": "settings",
+        "804aad6822e5": "settings",
+        "8aa90d2e56d2": "settings",
+        "8b0def2ab0b8": "settings",
+        "b1fb08287af5": "settings",
+        "bf27403fb73e": "settings",
+        "ca12e76ccec1": "settings",
+        "d3ca3515a5a7": "settings",
+        "dd0c9612fe6d": "settings"
+    },
+    "jsx-curly-brace-presence": {
+        "0cb8c63e4999": "span",
+        "338550f90ff2": "span",
+        "6faad2df80b0": "span",
+        "a206fae90fc1": "span"
+    },
+    "jsx-fragments": {
+        "06ae90b36007": "settings",
+        "434957ac0dc4": "settings",
+        "55938398fbd5": "settings",
+        "676f3d44c29f": "unfixed",
+        "6c1a0f4b7cef": "settings",
+        "6fa88d71e238": "settings",
+        "8103fee1d74f": "settings",
+        "83219e21c2bf": "settings",
+        "9bd3f070e46d": "settings",
+        "aaaa5ce438fa": "settings",
+        "ae6106fa8da2": "settings",
+        "dfc30a0a8970": "unfixed"
+    },
+    "jsx-key": {
+        "a2b425524b8a": "settings"
+    },
+    "jsx-no-constructed-context-values": {
+        "4f4233758ac4": "options"
+    },
+    "jsx-no-duplicate-props": {
+        "34e997a5dac9": "span",
+        "6ed3766238b3": "span",
+        "88a50181e153": "span",
+        "c51938d3172a": "span",
+        "da8d9cd0967f": "span",
+        "fca559b5e988": "span"
+    },
+    "jsx-no-script-url": {
+        "3834942a5540": "options",
+        "53e4baadbe8f": "options",
+        "6021116247cf": "options",
+        "707dfecab363": "options"
+    },
+    "jsx-no-target-blank": {
+        "71dcb7dc7ea9": "settings",
+        "ce3c2d1c7a16": "settings"
+    },
+    "jsx-no-useless-fragment": {
+        "bf7d79cf23b4": "settings"
+    },
+    "jsx-props-no-spread-multi": {
+        "4394fdc3857c": "span",
+        "c0eb6b52976e": "missing",
+        "c295d478dedb": "span"
+    },
+    "no-access-state-in-setstate": {
+        "10814fdb3c3f": "settings",
+        "207212b94c5d": "settings",
+        "252d85488f2b": "settings",
+        "72a7c0afe227": "settings",
+        "7a14375e6bbf": "settings",
+        "ac20897e9e24": "settings",
+        "b248246bd9c4": "settings"
+    },
+    "no-children-prop": {
+        "0ec279555537": "span",
+        "15aa72208c15": "span",
+        "1fc9e358d734": "span",
+        "2c66c8d15cd9": "span",
+        "2d91cd05b856": "span",
+        "3f4c3099c1c6": "span",
+        "59317687b200": "span",
+        "664981b46c41": "span",
+        "719d5944c69b": "span",
+        "8632974087a0": "span",
+        "b823f49f2348": "span",
+        "e2f20d5b5dd1": "span",
+        "e499083e8b0f": "span",
+        "f14d2d9c939c": "span",
+        "f6c63726389f": "unmapped"
+    },
+    "no-deprecated": {
+        "19ca5e44da9d": "settings",
+        "2113be236ba1": "settings",
+        "4e594222169c": "settings",
+        "68b1c9890af4": "settings",
+        "9fa048896a99": "settings",
+        "a54bd1055438": "settings"
+    },
+    "no-did-mount-set-state": {
+        "1315456eb065": "settings",
+        "1628c7b2e946": "settings",
+        "276a327963c1": "settings",
+        "3a6ed8432974": "settings",
+        "6b44e1aa5ac5": "settings",
+        "89ccb83c2a15": "settings",
+        "8dea8a51ecb1": "settings",
+        "976bc1f14bee": "settings",
+        "a01b0dea8f56": "settings",
+        "c1bf86c914d3": "settings",
+        "f891a311ade0": "settings"
+    },
+    "no-did-update-set-state": {
+        "193bd73303b8": "settings",
+        "2370440a714a": "settings",
+        "26aee30a7983": "settings",
+        "7d15ab0a5089": "settings",
+        "808ddca6a577": "settings",
+        "aef8405fb650": "settings",
+        "afcc9945e845": "settings",
+        "b6ccf884931b": "settings",
+        "ba6b3c8c35ac": "settings",
+        "c673af9b59af": "settings",
+        "cd6ff55ecca5": "settings"
+    },
+    "no-direct-mutation-state": {
+        "047482cc4eb0": "span",
+        "308b0f2aebf4": "span",
+        "33445d3137bb": "span",
+        "3f318d579842": "span",
+        "3f8c0d85a833": "span",
+        "4ecab14fa5fa": "span",
+        "59ac4b4f5888": "span",
+        "5bc50517faf1": "span",
+        "617c7da18b80": "span",
+        "6e01ca7cc61a": "span",
+        "a395b95f8203": "span",
+        "b123dc15d195": "span",
+        "bc94d60dd25c": "span",
+        "f444f8872b02": "span"
+    },
+    "no-find-dom-node": {
+        "23d2ef943e16": "span",
+        "bbca10df3dd1": "span"
+    },
+    "no-invalid-html-attribute": {
+        "bf95e030825e": "id"
+    },
+    "no-is-mounted": {
+        "7c169d4184c3": "span",
+        "8649c089814e": "span",
+        "deec82383f05": "span"
+    },
+    "no-multi-comp": {
+        "0a79b66ce2a8": "settings",
+        "a5aab405a958": "span"
+    },
+    "no-render-return-value": {
+        "64900ab3dc68": "settings",
+        "79607ddb6214": "settings"
+    },
+    "no-string-refs": {
+        "14df0c691554": "settings",
+        "288b1699fa7b": "settings",
+        "c9e34149b515": "settings",
+        "f86d2c8fc5a8": "settings"
+    },
+    "no-this-in-sfc": {
+        "1c4488fa1d4d": "span",
+        "1d2e26ccaf15": "span",
+        "334c103ceac1": "span",
+        "4f310a9e7b29": "span",
+        "61407c13b059": "span",
+        "872c3b8c418f": "span",
+        "8fc4cb8f5f09": "span",
+        "900c1d972ecc": "span",
+        "da1469b7d3ba": "span",
+        "feeabceb466e": "missing"
+    },
+    "no-unescaped-entities": {
+        "3d0f28887f59": "span",
+        "8f5e3686480f": "span",
+        "9dbd505f507d": "span",
+        "a909d0700008": "span",
+        "ecadbbee68fc": "span"
+    },
+    "no-unknown-property": {
+        "852d073b110d": "settings",
+        "acdeef41d57f": "settings"
+    },
+    "no-unsafe": {
+        "251d396bb1a6": "settings",
+        "b019866e59fa": "settings",
+        "b080e108967b": "settings",
+        "c895b8bb2463": "settings",
+        "f901515dba7b": "settings",
+        "fceaeaf04b7b": "settings"
+    },
+    "no-will-update-set-state": {
+        "e7a4f204ff43": "settings"
+    },
+    "prefer-stateless-function": {
+        "3dc17b886f30": "settings",
+        "70cf6da558c4": "settings",
+        "768bf69d6c06": "span",
+        "8206e8d5450f": "settings"
+    },
+    "void-dom-elements-no-children": {
+        "346c723be605": "span",
+        "3797dda515aa": "span",
+        "3b9007397843": "span",
+        "9cafae5c9520": "span",
+        "a8b8c6a19f48": "span",
+        "d0f1552ff71a": "span",
+        "d30717462370": "span",
+        "e1b0481e63f5": "span",
+        "e9a590bb5128": "span",
+        "ff52727d67e0": "span"
+    }
+}

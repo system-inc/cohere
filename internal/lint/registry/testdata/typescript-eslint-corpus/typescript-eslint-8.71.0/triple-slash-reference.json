@@ -1,0 +1,23 @@
+[
+{"code":"\n// <reference path=\"foo\" />\n// <reference types=\"bar\" />\n// <reference lib=\"baz\" />\nimport * as foo from 'foo';\nimport * as bar from 'bar';\nimport * as baz from 'baz';\n      ","options":[{"lib":"never","path":"never","types":"never"}],"eslint":[]},
+{"code":"\n// <reference path=\"foo\" />\n// <reference types=\"bar\" />\n// <reference lib=\"baz\" />\nimport foo = require('foo');\nimport bar = require('bar');\nimport baz = require('baz');\n      ","options":[{"lib":"never","path":"never","types":"never"}],"eslint":[]},
+{"code":"\n/// <reference path=\"foo\" />\n/// <reference types=\"bar\" />\n/// <reference lib=\"baz\" />\nimport * as foo from 'foo';\nimport * as bar from 'bar';\nimport * as baz from 'baz';\n      ","options":[{"lib":"always","path":"always","types":"always"}],"eslint":[]},
+{"code":"\n/// <reference path=\"foo\" />\n/// <reference types=\"bar\" />\n/// <reference lib=\"baz\" />\nimport foo = require('foo');\nimport bar = require('bar');\nimport baz = require('baz');\n      ","options":[{"lib":"always","path":"always","types":"always"}],"eslint":[]},
+{"code":"\n/// <reference path=\"foo\" />\n/// <reference types=\"bar\" />\n/// <reference lib=\"baz\" />\nimport foo = foo;\nimport bar = bar;\nimport baz = baz;\n      ","options":[{"lib":"always","path":"always","types":"always"}],"eslint":[]},
+{"code":"\n/// <reference path=\"foo\" />\n/// <reference types=\"bar\" />\n/// <reference lib=\"baz\" />\nimport foo = foo.foo;\nimport bar = bar.bar.bar.bar;\nimport baz = baz.baz;\n      ","options":[{"lib":"always","path":"always","types":"always"}],"eslint":[]},
+{"code":"import * as foo from 'foo';","options":[{"path":"never"}],"eslint":[]},
+{"code":"import foo = require('foo');","options":[{"path":"never"}],"eslint":[]},
+{"code":"import * as foo from 'foo';","options":[{"types":"never"}],"eslint":[]},
+{"code":"import foo = require('foo');","options":[{"types":"never"}],"eslint":[]},
+{"code":"import * as foo from 'foo';","options":[{"lib":"never"}],"eslint":[]},
+{"code":"import foo = require('foo');","options":[{"lib":"never"}],"eslint":[]},
+{"code":"import * as foo from 'foo';","options":[{"types":"prefer-import"}],"eslint":[]},
+{"code":"import foo = require('foo');","options":[{"types":"prefer-import"}],"eslint":[]},
+{"code":"\n/// <reference types=\"foo\" />\nimport * as bar from 'bar';\n      ","options":[{"types":"prefer-import"}],"eslint":[]},
+{"code":"\n/*\n        /// <reference types=\"foo\" />\n        */\nimport * as foo from 'foo';\n      ","options":[{"lib":"never","path":"never","types":"never"}],"eslint":[]},
+{"code":"\n/// <reference types=\"foo\" />\nimport * as foo from 'foo';\n      ","options":[{"types":"prefer-import"}],"eslint":[["tripleSlashReference",1,30]]},
+{"code":"\n/// <reference types=\"foo\" />\nimport foo = require('foo');\n      ","options":[{"types":"prefer-import"}],"eslint":[["tripleSlashReference",1,30]]},
+{"code":"/// <reference path=\"foo\" />","options":[{"path":"never"}],"eslint":[["tripleSlashReference",0,28]]},
+{"code":"/// <reference types=\"foo\" />","options":[{"types":"never"}],"eslint":[["tripleSlashReference",0,29]]},
+{"code":"/// <reference lib=\"foo\" />","options":[{"lib":"never"}],"eslint":[["tripleSlashReference",0,27]]}
+]
