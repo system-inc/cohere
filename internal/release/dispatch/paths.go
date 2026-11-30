@@ -23,6 +23,10 @@ type Paths struct {
 	// recorded answers.
 	git gitRunner
 
+	// environment is what runGit gives git, the run's (Run.Environment), nil for the process's own (#5e6zvke).
+	// ResolveSwiftBinary sets it from the Run it is handed.
+	environment []string
+
 	// pinnedCompilerCommit reads the compiler commit a commit pins; release.PinnedCompilerCommit when this is nil. A
 	// test stands in the commit git recorded.
 	pinnedCompilerCommit func(moduleDirectory string, commit string) (string, error)
@@ -37,7 +41,9 @@ func (paths Paths) runner() gitRunner {
 	if paths.git != nil {
 		return paths.git
 	}
-	return runGit
+	return func(directory string, standardOutput io.Writer, arguments ...string) error {
+		return runGit(paths.environment, directory, standardOutput, arguments...)
+	}
 }
 
 // pinReader is how these paths read the compiler commit a commit pins.

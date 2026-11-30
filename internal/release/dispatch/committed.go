@@ -480,10 +480,12 @@ func askGit(paths Paths, directory string, arguments ...string) (string, error) 
 	return output.String(), nil
 }
 
-// runGit is the git a Paths runs unless it is given another: git in directory, its standard output written to
-// standardOutput as it prints, and its standard error carried into the error when it fails.
-func runGit(directory string, standardOutput io.Writer, arguments ...string) error {
+// runGit is the git a Paths runs unless it is given another: git in directory, given environment (Run.Environment,
+// nil for the process's own), its standard output written to standardOutput as it prints, and its standard error
+// carried into the error when it fails.
+func runGit(environment []string, directory string, standardOutput io.Writer, arguments ...string) error {
 	command := exec.Command("git", append([]string{"-C", directory}, arguments...)...)
+	command.Env = environment
 	var standardError bytes.Buffer
 	command.Stdout = standardOutput
 	command.Stderr = &standardError
