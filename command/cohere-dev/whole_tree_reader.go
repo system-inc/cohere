@@ -1,5 +1,10 @@
 package main
 
+import (
+	"slices"
+	"strings"
+)
+
 // wholeTreeReader is a test package that reads cohere's whole tree on purpose (#best3w6, #zwaj870): a census that
 // judges every Go file of the repository, which go's test cache can only key on every directory it lists, each
 // entry's size, mode and modification time among it (cmd/go's hashOpen), so an edit to a script or a document reruns
@@ -18,6 +23,13 @@ type wholeTreeReader struct {
 	// reads, an embedded file among it, the key holds through the test binary's hash (wholeTreeKey). A pattern that
 	// matches a submodule's gitlink judges the submodule whole, by the commit its gitlink pins.
 	judges []string
+	// judgesGoHeaders are the Go files, patterns as judges' are, that its test, and its go child, read only for their
+	// go/build header (#11p0bcc), so its key holds each one's header span (build.HeaderSpan) and
+	// build.HeaderSpanVersion instead of its whole content, and an edit to a function's body leaves the key. For the go
+	// child this stands on go list reading a Go file through cmd/go's own copy of readGoInfo, which load's truncation
+	// differential holds to ours. A Go file under a `testdata` segment is always keyed whole, since tests read their
+	// fixtures whole. Each pattern must match some Go file the key holds by its header.
+	judgesGoHeaders []string
 	// statedByName are the paths, patterns as judges' are, whose stat the names part covers: a test that asks only
 	// whether one exists and of what kind, never its size or time, which the reader's reason says, since a test log
 	// can't show which fields a stat's reader used. Never a default: a stat of any other file is judged by content.
@@ -171,6 +183,21 @@ var wholeTreeReaders = []wholeTreeReader{
 // and whether one does: a path whose content its test reads as it runs.
 func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
 	for _, pattern := range reader.judges {
+		if matchesTreePattern(pattern, entryPath) {
+			return pattern, true
+		}
+	}
+	return "", false
+}
+
+// goHeaderJudgedBy is the first of reader's judgesGoHeaders that matches entryPath, a slash-separated path from the
+// repository's root, and whether one does: a Go file its test and its go child read only for its go/build header. A
+// path with a `testdata` segment is never one, since tests read their fixtures whole.
+func (reader wholeTreeReader) goHeaderJudgedBy(entryPath string) (string, bool) {
+	if !strings.HasSuffix(entryPath, ".go") || slices.Contains(strings.Split(entryPath, "/"), "testdata") {
+		return "", false
+	}
+	for _, pattern := range reader.judgesGoHeaders {
 		if matchesTreePattern(pattern, entryPath) {
 			return pattern, true
 		}

@@ -225,14 +225,14 @@ func TestAStatOnTheWayToARootIsVouchedAndNothingBesideIt(test *testing.T) {
 // while a reader that starts nothing is keyed without it, and one that starts go with no go said gets no key.
 func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 	test.Parallel()
-	_, listing := committedTree(test, keyedTree)
+	root, listing := committedTree(test, keyedTree)
 	startsGo := keyedReader
 	startsGo.startsGo = "a fixture that lists its packages"
 	child := &wholeTreeGo{root: "/go", modules: "/modules", cache: "/cache", settings: "s1",
 		variables: map[string]string{"GOFLAGS": "-trimpath"}}
 	key := func(reader wholeTreeReader, with *wholeTreeGo) string {
 		test.Helper()
-		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", with, nil,
+		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", with, nil,
 			nil, nil, func(string) bool { return false })
 		if keyError != nil {
 			test.Fatal(keyError)
@@ -254,7 +254,7 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 	if key(keyedReader, child) != key(keyedReader, &wholeTreeGo{root: "/another"}) {
 		test.Error("the go moved the key of a reader that starts none")
 	}
-	if key, _, keyError := wholeTreeKey(listing, startsGo, func(string) string { return "v" }, "b", "r",
+	if key, _, keyError := wholeTreeKey(root, listing, startsGo, func(string) string { return "v" }, "b", "r",
 		nil, nil, nil, nil, func(string) bool { return false }); keyError == nil {
 		test.Errorf("a reader that starts go with no go said keyed %s", key)
 	}
@@ -514,8 +514,8 @@ func TestAReaderThatStartsGoIsKeyedOnWhatItsGoReads(test *testing.T) {
 		if graphError != nil {
 			test.Fatal(graphError)
 		}
-		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
-			nil, nil, goChildReads(graph))
+		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", child,
+			nil, nil, nil, goChildReads(graph))
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -556,9 +556,9 @@ func TestAReaderThatStartsGoIsKeyedOnEveryGitlink(test *testing.T) {
 	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
 	key := func(reader wholeTreeReader, commit string) string {
 		test.Helper()
-		_, listing := committedTreeWith(test, keyedTree, nil, map[string]string{"vendor/library": commit}, nil)
-		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
-			nil, nil, func(string) bool { return false })
+		root, listing := committedTreeWith(test, keyedTree, nil, map[string]string{"vendor/library": commit}, nil)
+		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", child,
+			nil, nil, nil, func(string) bool { return false })
 		if keyError != nil {
 			test.Fatal(keyError)
 		}

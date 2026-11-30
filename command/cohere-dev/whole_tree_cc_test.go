@@ -159,7 +159,7 @@ func TestTheBuildSaysItsCcAsTheJobReadsIt(test *testing.T) {
 // without it. One that runs cc with no cc said, or that says it runs cc and starts no go, gets no key.
 func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 	test.Parallel()
-	_, listing := committedTree(test, keyedTree)
+	root, listing := committedTree(test, keyedTree)
 	runsCc := keyedReader
 	runsCc.startsGo, runsCc.startsCc = "a fixture that builds its packages", "cgo fixtures that compile C"
 	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
@@ -167,8 +167,8 @@ func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 		sdkVersion: "26.1", script: "s1"}
 	key := func(reader wholeTreeReader, with *wholeTreeCc) (string, error) {
 		test.Helper()
-		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
-			with, nil, func(string) bool { return false })
+		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", child,
+			nil, with, nil, func(string) bool { return false })
 		return key, keyError
 	}
 	base, baseError := key(runsCc, &cc)
