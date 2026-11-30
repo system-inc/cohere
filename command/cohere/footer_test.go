@@ -202,6 +202,16 @@ func TestFooterGolden(test *testing.T) {
 				"directory: neither $XDG_CACHE_HOME nor $HOME are defined",
 		},
 		{
+			// A note, not a gap: the verdict stays green and no marker of what went unchecked is said (#10jd42n).
+			name: "a Go run whose go command is another release than cohere-go's",
+			summary: func(summary *runSummary) {
+				summary.GoVersionsDiffer = &goVersionsDiffer{GoCommand: "go1.27.4", BuiltWith: "go1.27.1"}
+			},
+			want: "✓ 💎 2.4s (480 rules • 3,926 checked) • ⚠ the go command is go1.27.4 and cohere was built with " +
+				"go1.27.1, so go list listed the packages, which is slower; install Go go1.27.1, or build cohere " +
+				"from source, to list in process",
+		},
+		{
 			name:    "a Go run with nothing from the system cache",
 			summary: func(summary *runSummary) { summary.PackageCache = &packageCacheUse{On: true, Hit: 3} },
 			want:    "✓ 💎 2.4s (480 rules • 3,926 checked)",

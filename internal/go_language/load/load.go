@@ -92,9 +92,11 @@ type Loaded struct {
 	// ListedInProcess is set when the listing was read in this process rather than by go list, and GoListReason, when
 	// go list read it, says what the in-process lister could not answer exactly (see listInProcess). A kept listing
 	// is neither: nothing was listed. A listing an earlier load of the run made, answered again (cachedList), says all
-	// three as that load's did.
-	ListedInProcess bool
-	GoListReason    string
+	// three as that load's did. GoVersionsDiffer is set when go list read it because the go command's version is not
+	// the one cohere-go was built with, nil for every other reason and when it did not (#10jd42n).
+	ListedInProcess  bool
+	GoListReason     string
+	GoVersionsDiffer *GoVersionsDiffer
 
 	// FilesParsed counts the files the load parsed, and PackagesFromExportData the packages whose types it read
 	// from the findings cache's export data rather than checking them.
@@ -479,6 +481,7 @@ func loadUnder(
 	loaded.ListingKept = listingKept
 	loaded.ListedInProcess = listed.inProcess
 	loaded.GoListReason = listed.goListReason
+	loaded.GoVersionsDiffer = listed.goVersionsDiffer
 	loaded.Roots = roots
 	loaded.Diagnostics = diagnostics(workspace, roots, loaded.testFunctions)
 	packages.Visit(roots, nil, func(*packages.Package) { loaded.PackagesLoaded++ })

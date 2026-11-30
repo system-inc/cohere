@@ -85,9 +85,11 @@ type listing struct {
 	testOnly map[string]bool
 
 	// inProcess is set when the listing was read in this process, and goListReason, when it was not, says why go list
-	// answered instead (see listInProcess).
-	inProcess    bool
-	goListReason string
+	// answered instead (see listInProcess). goVersionsDiffer is set beside goListReason when the go command's version
+	// was why (#10jd42n).
+	inProcess        bool
+	goListReason     string
+	goVersionsDiffer *GoVersionsDiffer
 }
 
 // list lists the patterns in goEnvironment's workspace under its whole environment, as `go list -deps -json -e` lists
@@ -120,6 +122,8 @@ func list(
 		return nil, listError
 	}
 	listed.goListReason = doubt
+	// The versions are readGoState's first doubt, so when they differ they are the one the lister declined for.
+	listed.goVersionsDiffer = goVersionsDiffer(goEnvironment)
 	return listed, nil
 }
 
