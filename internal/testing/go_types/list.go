@@ -1,16 +1,17 @@
 // Package go_types loads Go packages with their syntax and types for the tests that read cohere's own source,
-// and never compiles anything to do it (#qnnnkbf).
+// and never compiles a package of cohere's to do it (#qnnnkbf).
 //
 // golang.org/x/tools/go/packages runs `go list -compiled`, `-export` or `-overlay`, each of which compiles,
-// and a test runner that runs prebuilt test binaries refuses every go command that compiles. What a test here
-// reads comes two ways instead. The packages of the module it inspects are parsed and type-checked from
-// source, with any overlay read in place of the files it names, which compiles nothing. Every other package,
-// the standard library, the TypeScript checker and its shims, the modules they need, is read from export data
-// a product holds (product.go), built once where building is allowed and found by key, or, for a test whose
-// point is to type-check everything from source, type-checked from source too.
+// on every load. What a test here reads comes two ways instead. The packages of the module it inspects are
+// parsed and type-checked from source, with any overlay read in place of the files it names, which compiles
+// nothing. Every other package, the standard library, the TypeScript checker and its shims, the modules they
+// need, is read from export data a product holds (product.go), built once per test process by the first test
+// that asks for it, or, for a test whose point is to type-check everything from source, type-checked from
+// source too.
 //
 // The only go commands a load runs are `go list -deps -json` and `go env -json`, which read and never build.
-// Product.Build alone compiles, with `go list -export`, in a product's TestProduct_ test.
+// Product.Find alone compiles, with `go list -export`, once per product in a test process, and never a package
+// of the module the tests inspect.
 package go_types
 
 import (

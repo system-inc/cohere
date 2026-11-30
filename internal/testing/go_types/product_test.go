@@ -1,6 +1,8 @@
 package go_types
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +57,7 @@ var keyEnvironment = map[string]string{"GOVERSION": "go1.27.0", "GOOS": "linux",
 var everyPackage = map[string]bool{"strings": true, "golang.org/x/sync/errgroup": true, "example.com/shim/ast": true}
 
 // The same tree keys the same from any checkout path, and a module from the module cache keys by its
-// version, never by where that cache sits: what makes a product Workshop built the one a runner finds.
+// version, never by where that cache sits: a key is a fact of the tree, and never of the machine it is on.
 func TestAProductKeysTheSameFromAnotherCheckoutPath(test *testing.T) {
 	test.Parallel()
 
@@ -234,39 +236,74 @@ func TestTheGoCommandsSeeNoOverlay(test *testing.T) {
 	}
 }
 
-// A product a reader cannot find under its key is named, and so is any product of the same name the cache
-// holds under another key, with the first fact the two keyed differently: a runner that computes a key
-// other than Workshop's says why instead of reading as a plain miss.
-func TestAMissingProductNamesTheKeyTheCacheHoldsInstead(test *testing.T) {
-	test.Parallel()
+// A product is built in a directory of the process's own under os.TempDir, never in the user cache directory
+// nor in adamic's build cache, whatever `ADAMIC_BUILD_CACHE_DIR` names: a test reads nothing the machine or
+// another process left behind (#aceh84x). The home and caches here are the test's own, so a directory made in
+// the wrong place is made in this test's temporary directory too.
+//
+// Not parallel: it sets `TMPDIR`, `HOME`, `XDG_CACHE_HOME` and `ADAMIC_BUILD_CACHE_DIR` for the whole process,
+// which test.Setenv refuses beside a parallel test.
+func TestTheProductsDirectoryIsTheProcesssOwnTemporaryDirectory(test *testing.T) {
+	temporary, home, adamicBuildCache := test.TempDir(), test.TempDir(), test.TempDir()
+	test.Setenv("TMPDIR", temporary)
+	test.Setenv("HOME", home)
+	test.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	test.Setenv("ADAMIC_BUILD_CACHE_DIR", adamicBuildCache)
+	userCache, userCacheDirectoryError := os.UserCacheDir()
+	if userCacheDirectoryError != nil {
+		test.Fatal(userCacheDirectoryError)
+	}
 
-	cache := test.TempDir()
-	theirs := "name go types fixture\npatterns ./...\ngo go1.27.0 linux/amd64 GOEXPERIMENT=\npackage strings standard 0123456789ab\n"
-	if writeError := os.WriteFile(
-		filepath.Join(cache, strings.Repeat("a", 64)+".inputs"),
-		[]byte(theirs),
-		0o644,
-	); writeError != nil {
+	directory, makeProductsDirectoryError := makeProductsDirectory()
+	if makeProductsDirectoryError != nil {
+		test.Fatal(makeProductsDirectoryError)
+	}
+	if !within(directory, os.TempDir()) {
+		test.Errorf("the products directory %s is not inside the temporary directory %s", directory, os.TempDir())
+	}
+	if within(directory, userCache) {
+		test.Errorf("the products directory %s is inside the user cache directory %s", directory, userCache)
+	}
+	if within(directory, adamicBuildCache) {
+		test.Errorf("the products directory %s is inside ADAMIC_BUILD_CACHE_DIR's %s", directory, adamicBuildCache)
+	}
+	entries, readDirectoryError := os.ReadDir(adamicBuildCache)
+	if readDirectoryError != nil {
+		test.Fatal(readDirectoryError)
+	}
+	if len(entries) > 0 {
+		test.Errorf("ADAMIC_BUILD_CACHE_DIR's %s was written: %s", adamicBuildCache, entries[0].Name())
+	}
+}
+
+// within reports whether path is parent or inside it.
+func within(path string, parent string) bool {
+	relative, relativePathError := filepath.Rel(parent, path)
+	return relativePathError == nil &&
+		relative != ".." &&
+		!strings.HasPrefix(relative, ".."+string(filepath.Separator)) &&
+		!filepath.IsAbs(relative)
+}
+
+// RemoveProducts removes the directory the process builds its products in, and what it holds, and a process
+// that has none removes nothing.
+//
+// Not parallel: it removes the process's products directory, which a parallel test's product would be in.
+func TestRemoveProductsRemovesTheProcesssDirectory(test *testing.T) {
+	directory, productsDirectoryError := productsDirectory()
+	if productsDirectoryError != nil {
+		test.Fatal(productsDirectoryError)
+	}
+	if writeError := os.WriteFile(filepath.Join(directory, "0000.a"), []byte("planted"), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	if writeError := os.WriteFile(
-		filepath.Join(cache, strings.Repeat("b", 64)+".inputs"),
-		[]byte("name go types another\n"),
-		0o644,
-	); writeError != nil {
-		test.Fatal(writeError)
+	if removeProductsError := RemoveProducts(); removeProductsError != nil {
+		test.Fatal(removeProductsError)
 	}
-	ours := strings.Replace(theirs, "linux/amd64", "darwin/arm64", 1)
-	named := otherKeys(
-		Product{Name: "fixture"},
-		&productState{key: strings.Repeat("c", 64), description: ours, cache: cache},
-	)
-	if !strings.Contains(named, "aaaaaaaaaaaa") ||
-		!strings.Contains(named, "linux/amd64") ||
-		!strings.Contains(named, "darwin/arm64") {
-		test.Fatalf("the other key and the fact it keyed differently were not named: %q", named)
+	if _, statError := os.Stat(directory); !errors.Is(statError, fs.ErrNotExist) {
+		test.Fatalf("the products directory %s is still there after RemoveProducts: %v", directory, statError)
 	}
-	if strings.Contains(named, "bbbbbbbbbbbb") {
-		test.Fatalf("a product of another name was named: %q", named)
+	if removeProductsError := RemoveProducts(); removeProductsError != nil {
+		test.Fatalf("RemoveProducts in a process with no products directory: %v", removeProductsError)
 	}
 }
