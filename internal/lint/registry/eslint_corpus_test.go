@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/lint/rule"
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
@@ -25,7 +27,15 @@ import (
  * The rows are vendored in testdata/eslint-corpus/eslint-10.8.1, one file per rule, each with ESLint's
  * verdict recorded when it was extracted (internal/lint/tools/eslint_corpus/extract.mjs, which nothing
  * runs). Every row runs as a module named Case.ts in both linters. A row agrees when cohere reports
- * findings at the same places ESLint does: the same start and end offsets, not only the same text.
+ * findings at the same places ESLint does, the same start and end offsets and not only the same text,
+ * with the same message ids, and, where ESLint's rule fixes, fixes the row to the same source.
+ *
+ * Message ids compare through eslintMessageIds, which names cohere's id for ESLint's where a port chose
+ * another name for the same message. Fixes compare as one pass, which is what RuleTester asserts as a
+ * row's output: ESLint's fixes once through its SourceCodeFixer, and cohere's once through the fix pass,
+ * overlap policy and parse refusal included. A row of a fixable rule whose fix ESLint did not make
+ * records a null output, and cohere fixing it is a disagreement as much as cohere not fixing one ESLint
+ * did.
  *
  * Every row that does not agree is listed in known-gaps.json under its rule, with the way it disagrees,
  * and the list is held exactly: an unlisted disagreement fails, a listed one that now disagrees
@@ -46,17 +56,30 @@ const (
 	eslintCorpusRowCount = 18588
 )
 
-// eslintCorpusRow is one vendored row: the code, its options, and ESLint's verdict as message id and offsets
+// eslintCorpusRow is one vendored row: the code, its options, and ESLint's verdict as message id and offsets,
+// with the fixed source where ESLint's rule fixes
 type eslintCorpusRow struct {
 	Code        string            `json:"code"`
 	Options     []json.RawMessage `json:"options"`
 	UsesGlobals bool              `json:"usesGlobals"`
 	Skipped     string            `json:"skipped"`
 	EsLint      []eslintFinding   `json:"eslint"`
+
+	// Output is ESLint's source after one pass of the row's fixes, as JSON: a string, or null where the rule
+	// fixed nothing. Empty where the extractor recorded none, for a rule ESLint does not declare fixable or a
+	// row with no findings.
+	Output json.RawMessage `json:"output"`
+
+	// Key is the row's key as the extractor computed it, written only for a row too large to vendor, whose
+	// code is cut and so no longer hashes to it.
+	Key string `json:"key"`
 }
 
 // key names a row by its code and options, so the gaps list survives a re-extract that reorders rows
 func (row eslintCorpusRow) key() string {
+	if row.Key != "" {
+		return row.Key
+	}
 	// Ignored: the options were decoded from the corpus file as raw JSON, so encoding them again cannot fail.
 	options, _ := json.Marshal(row.Options)
 	sum := sha256.Sum256([]byte(row.Code + "\x00" + string(options)))
@@ -120,8 +143,48 @@ func utf16ToByteOffsets(code string) []int {
 	return append(offsets, len(code))
 }
 
-// corpusVerdict replays one row through the rule and says how cohere's answer compares with ESLint's
-func corpusVerdict(test *testing.T, registration rule.Entry, row eslintCorpusRow) string {
+// corpusMessageIds is how one rule's message ids meet ESLint's: cohere's id to ESLint's where the port named
+// a message differently (eslintMessageIds), and every id ESLint reports anywhere in the rule's rows, which
+// tells an id the map lacks from an id that is ESLint's and still not the one ESLint reports at that place.
+type corpusMessageIds struct {
+	toEsLint map[string]string
+	esLint   map[string]bool
+}
+
+// corpusFinding is one finding as the verdict compares it: where, as byte offsets, and its message id in
+// ESLint's vocabulary
+type corpusFinding struct {
+	place     string
+	messageId string
+}
+
+// corpusPlaces is the findings' places alone, sorted, so two lists compare as multisets of places
+func corpusPlaces(findings []corpusFinding) string {
+	places := make([]string, 0, len(findings))
+	for _, finding := range findings {
+		places = append(places, finding.place)
+	}
+	sort.Strings(places)
+	return strings.Join(places, "\x00")
+}
+
+// sortCorpusFindings orders findings by place and then id, so two lists with the same places compare as
+// multisets of findings
+func sortCorpusFindings(findings []corpusFinding) {
+	sort.Slice(findings, func(first, second int) bool {
+		if findings[first].place != findings[second].place {
+			return findings[first].place < findings[second].place
+		}
+		return findings[first].messageId < findings[second].messageId
+	})
+}
+
+// corpusVerdict replays one row through the rule and says how cohere's answer compares with ESLint's.
+//
+// Places are asked first, then message ids, then the fix, and the first question that disagrees names the
+// verdict: an id is only comparable on a finding both linters put in one place, and a fix only once both
+// found the same things.
+func corpusVerdict(test *testing.T, registration rule.Entry, row eslintCorpusRow, messageIds corpusMessageIds) string {
 	bound, problem := bindCorpusOptions(registration, row.Options)
 	if problem != "" {
 		return "options"
@@ -159,7 +222,7 @@ func corpusVerdict(test *testing.T, registration rule.Entry, row eslintCorpusRow
 		return "harness"
 	}
 	byteOffset := utf16ToByteOffsets(code)
-	expected := make([]string, 0, len(row.EsLint))
+	expected := make([]corpusFinding, 0, len(row.EsLint))
 	for _, finding := range row.EsLint {
 		start, end := finding.start, finding.end
 		if firstLineEnd >= 0 {
@@ -170,33 +233,100 @@ func corpusVerdict(test *testing.T, registration rule.Entry, row eslintCorpusRow
 				end--
 			}
 		}
-		expected = append(expected, corpusPlace(byteOffset[start], byteOffset[end]))
+		expected = append(expected, corpusFinding{
+			place:     corpusPlace(byteOffset[start], byteOffset[end]),
+			messageId: finding.messageId,
+		})
 	}
-	reported := make([]string, 0, len(result.Diagnostics))
+	reported := make([]corpusFinding, 0, len(result.Diagnostics))
+	unmapped := false
 	for _, diagnostic := range result.Diagnostics {
 		start, end := diagnostic.Range.Pos(), diagnostic.Range.End()
-		if start < 0 || end > len(code) || start > end {
-			reported = append(reported, fmt.Sprintf("<range %d-%d>", start, end))
-			continue
+		place := fmt.Sprintf("<range %d-%d>", start, end)
+		if start >= 0 && end <= len(code) && start <= end {
+			place = corpusPlace(start, end)
 		}
-		reported = append(reported, corpusPlace(start, end))
+		messageId, isMapped := messageIds.toEsLint[diagnostic.Message.Id]
+		if !isMapped {
+			messageId = diagnostic.Message.Id
+			if !messageIds.esLint[messageId] {
+				unmapped = true
+			}
+		}
+		reported = append(reported, corpusFinding{place: place, messageId: messageId})
 	}
-	sort.Strings(expected)
-	sort.Strings(reported)
+	samePlaces := corpusPlaces(reported) == corpusPlaces(expected)
+	sortCorpusFindings(expected)
+	sortCorpusFindings(reported)
+	sameIds := samePlaces && slices.Equal(reported, expected)
 
 	switch {
-	case strings.Join(reported, "\x00") == strings.Join(expected, "\x00"):
-		return "agree"
-	case row.UsesGlobals:
+	case !samePlaces && row.UsesGlobals:
 		// ESLint's globals are configuration cohere has no counterpart for: it asks the checker what a name is
 		return "globals"
-	case len(reported) == len(expected):
+	case !samePlaces && len(reported) == len(expected):
 		return "span"
-	case len(reported) > len(expected):
+	case !samePlaces && len(reported) > len(expected):
 		return "extra"
-	default:
+	case !samePlaces:
 		return "missing"
+	case !sameIds && unmapped:
+		// cohere reported an id ESLint never reports for this rule, and eslintMessageIds names no ESLint id for it
+		return "unmapped"
+	case !sameIds:
+		return "id"
 	}
+
+	if len(row.Output) == 0 {
+		return "agree"
+	}
+	var esLintOutput *string
+	if decodeError := json.Unmarshal(row.Output, &esLintOutput); decodeError != nil {
+		test.Errorf("row %s: reading ESLint's output %s: %v", row.key(), row.Output, decodeError)
+		return "harness"
+	}
+	// A null output is ESLint fixing nothing, so the row as cohere read it is what a fix must leave. A row
+	// that began with a byte order mark is compared without it, since cohere's text never held it.
+	wanted := code
+	if esLintOutput != nil {
+		wanted = *esLintOutput
+		if firstLineEnd >= 0 {
+			wanted = strings.TrimPrefix(wanted, "\ufeff")
+		}
+	}
+	fixed := corpusFixedSource(result)
+	switch {
+	case fixed == wanted:
+		return "agree"
+	case fixed == code:
+		return "unfixed"
+	default:
+		return "fix"
+	}
+}
+
+// corpusFixedSource is the row's source after one pass of cohere's fixes, through the fix pass itself: its
+// overlap policy, its back to front application, and its refusal of a pass that leaves the file unparsed.
+// One pass because that is what ESLint's RuleTester asserts as a row's output, and a second pass would
+// apply fixes ESLint's row never saw. The text is returned unchanged where the fix pass could not start,
+// for a row whose text the compiler's parser refuses, as cohere would leave such a file.
+func corpusFixedSource(result rule_testing.Result) string {
+	text := result.SourceFile.Text()
+	proposed := false
+	// Two passes: the first applies the row's fixes and the second, proposing nothing, is how FixText
+	// learns the file settled, since a budget spent while fixes still landed discards them all.
+	fixResult, fixError := edit.FixText(result.SourceFile.FileName().AsString(), text,
+		func(string, string) ([]edit.Proposal, error) {
+			if proposed {
+				return nil, nil
+			}
+			proposed = true
+			return edit.ProposalsFrom(result.Diagnostics), nil
+		}, 2)
+	if fixError != nil {
+		return text
+	}
+	return fixResult.Text
 }
 
 // utf16LineBreakEnd is the UTF-16 offset just past the first line break, as the extractor counts line
@@ -273,6 +403,30 @@ func TestCohereAgreesWithEsLintsCoreCorpus(test *testing.T) {
 		}
 	}
 
+	// Each rule's ids as ESLint reports them across its rows, and the map from cohere's where they differ.
+	// A mapping onto an id ESLint never reports for the rule is a map gone stale or written wrong.
+	messageIds := map[string]corpusMessageIds{}
+	for name, rows := range corpus {
+		esLintIds := map[string]bool{}
+		for _, row := range rows {
+			for _, finding := range row.EsLint {
+				esLintIds[finding.messageId] = true
+			}
+		}
+		messageIds[name] = corpusMessageIds{toEsLint: eslintMessageIds[name], esLint: esLintIds}
+		for cohereId, esLintId := range eslintMessageIds[name] {
+			if !esLintIds[esLintId] {
+				test.Errorf("eslintMessageIds maps %s's %q to %q, which ESLint never reports for it",
+					name, cohereId, esLintId)
+			}
+		}
+	}
+	for name := range eslintMessageIds {
+		if _, isCore := corpus[name]; !isCore {
+			test.Errorf("eslintMessageIds names %s, which has no vendored rows", name)
+		}
+	}
+
 	var mutex sync.Mutex
 	found := map[string]map[string]string{}
 	// Not parallel: this group holds its parallel per-rule subtests until they finish, so the test can
@@ -290,7 +444,7 @@ func TestCohereAgreesWithEsLintsCoreCorpus(test *testing.T) {
 					if row.Skipped != "" {
 						continue
 					}
-					if verdict := corpusVerdict(test, registrations[name], row); verdict != "agree" {
+					if verdict := corpusVerdict(test, registrations[name], row, messageIds[name]); verdict != "agree" {
 						gaps[row.key()] = verdict
 					}
 				}
@@ -398,9 +552,82 @@ func TestCorpusVerdictComparesPlaces(test *testing.T) {
 	for _, testCase := range cases {
 		row := eslintCorpusRow{
 			Code:   testCase.code,
-			EsLint: []eslintFinding{{start: testCase.start, end: testCase.start + 1}},
+			EsLint: []eslintFinding{{messageId: "probe", start: testCase.start, end: testCase.start + 1}},
 		}
-		if verdict := corpusVerdict(test, probe(testCase.occurrence), row); verdict != testCase.want {
+		messageIds := corpusMessageIds{esLint: map[string]bool{"probe": true}}
+		if verdict := corpusVerdict(test, probe(testCase.occurrence), row, messageIds); verdict != testCase.want {
+			test.Errorf("%s: the verdict is %q, want %q", testCase.name, verdict, testCase.want)
+		}
+	}
+}
+
+// TestCorpusVerdictComparesIdsAndFixes plants each way a finding in ESLint's place can still disagree.
+//
+// The probe reports the first `x` in `let x; x = 0;` as "probe", and, when it is handed replacement text,
+// fixes it to that text. An id ESLint reports for the rule but not at this place is an id gap; an id ESLint
+// never reports and the map does not name is an unmapped one, and naming it in the map makes the row
+// agree. A row with an output agrees only when cohere's one pass of fixes leaves exactly that text, and a
+// null output, ESLint fixing nothing, holds cohere to fixing nothing too.
+func TestCorpusVerdictComparesIdsAndFixes(test *testing.T) {
+	test.Parallel()
+
+	probe := func(replacement string) rule.Entry {
+		return rule_testing.EntryOf(test, rule.Rule[rule.NoOptions]{
+			Name: "corpus-id-probe",
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+				reported := false
+				return rule.Listeners{
+					ast.KindIdentifier: func(node *ast.Node) {
+						if node.Text() != "x" || reported {
+							return
+						}
+						reported = true
+						message := rule.Message{Id: "probe", Description: "One x."}
+						if replacement == "" {
+							ruleContext.ReportNode(node, message)
+							return
+						}
+						ruleContext.ReportNodeWithFixes(node, message, ruleContext.ReplaceNode(node, replacement))
+					},
+				}
+			},
+		})
+	}
+
+	cases := []struct {
+		name        string
+		replacement string
+		esLintId    string
+		esLintIds   []string
+		toEsLint    map[string]string
+		output      string
+		want        string
+	}{
+		{"the same id", "", "probe", []string{"probe"}, nil, "", "agree"},
+		{"another of ESLint's ids", "", "other", []string{"probe", "other"}, nil, "", "id"},
+		{"an id ESLint never reports", "", "renamed", []string{"renamed"}, nil, "", "unmapped"},
+		{"an id the map names", "", "renamed", []string{"renamed"}, map[string]string{"probe": "renamed"}, "", "agree"},
+		{
+			"the map naming the wrong id", "", "renamed", []string{"renamed", "other"},
+			map[string]string{"probe": "other"}, "", "id",
+		},
+		{"the same fix", "y", "probe", []string{"probe"}, nil, `"let y; x = 0;"`, "agree"},
+		{"another fix", "z", "probe", []string{"probe"}, nil, `"let y; x = 0;"`, "fix"},
+		{"a fix ESLint does not make", "y", "probe", []string{"probe"}, nil, "null", "fix"},
+		{"no fix where ESLint fixes", "", "probe", []string{"probe"}, nil, `"let y; x = 0;"`, "unfixed"},
+		{"no fix where ESLint makes none", "", "probe", []string{"probe"}, nil, "null", "agree"},
+	}
+	for _, testCase := range cases {
+		row := eslintCorpusRow{
+			Code:   "let x; x = 0;",
+			EsLint: []eslintFinding{{messageId: testCase.esLintId, start: 4, end: 5}},
+			Output: json.RawMessage(testCase.output),
+		}
+		messageIds := corpusMessageIds{toEsLint: testCase.toEsLint, esLint: map[string]bool{}}
+		for _, id := range testCase.esLintIds {
+			messageIds.esLint[id] = true
+		}
+		if verdict := corpusVerdict(test, probe(testCase.replacement), row, messageIds); verdict != testCase.want {
 			test.Errorf("%s: the verdict is %q, want %q", testCase.name, verdict, testCase.want)
 		}
 	}
