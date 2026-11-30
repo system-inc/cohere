@@ -131,6 +131,110 @@ func TestNoWrapperObjectTypesReadsShadowsByScope(test *testing.T) {
 	}
 }
 
+// TestNoWrapperObjectTypesReadsAGlobalAugmentationAsTheWrapper pins that `declare global` adds to the
+// wrapper rather than shadowing it.
+//
+// The augmentation is a declaration of this file, so asking the checker whether the name resolves to one
+// went silent on the use outside the block, which upstream reports. Inside the block upstream's scope
+// holds the declaration and stays silent, and a plain module-level interface still shadows. Each answer
+// and line is typescript-eslint 8.71.0's, replayed through its rule.
+func TestNoWrapperObjectTypesReadsAGlobalAugmentationAsTheWrapper(test *testing.T) {
+	test.Parallel()
+
+	augmentation := "declare global {\n    interface Symbol {\n        x: 1;\n    }\n"
+	clean := []struct {
+		name       string
+		sourceText string
+	}{
+		{
+			"a use inside the block",
+			augmentation + "    interface Holder {\n        held: Symbol;\n    }\n}\nexport {};\n",
+		},
+		{"a declaration inside the block", augmentation + "    let held: Symbol;\n}\nexport {};\n"},
+		{"a module-level interface", "interface Symbol {\n    x: 1;\n}\nexport let value: Symbol;\n"},
+	}
+	for _, testCase := range clean {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test,
+				rule_testing.RunTyped(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText))
+		})
+	}
+
+	fires := []struct {
+		name       string
+		sourceText string
+		wantLine   int
+	}{
+		{"a use outside the block", augmentation + "}\nexport let value: Symbol;\n", 6},
+		{
+			"a use inside a block that declares no shadow",
+			"declare global {\n    interface Holder {\n        held: Symbol;\n    }\n}\nexport {};\n",
+			3,
+		},
+		{
+			"a use outside an ambient module's interface",
+			"declare module \"elsewhere\" {\n    interface Symbol {\n        x: 1;\n    }\n}\nexport let value: Symbol;\n",
+			6,
+		},
+	}
+	for _, testCase := range fires {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "bannedWrapperObjectType")
+			if _, line, _ := result.Diagnostics[0].Location(); line != testCase.wantLine {
+				test.Fatalf("expected the finding on line %d, got line %d", testCase.wantLine, line)
+			}
+		})
+	}
+}
+
+// TestNoWrapperObjectTypesReportsWhereUpstreamsLookupLooksPast pins two findings upstream does not make,
+// both cohere's on purpose.
+//
+// typescript-eslint 8.71.0 is clean on each, replayed through its rule. Its `isReferenceToGlobalFunction`
+// takes the first reference of the name that the annotation's scope holds, not the annotation's own: in
+// the first that is the initializer's write to the value `Number`, and in the second the true branch's
+// `Number`, which resolves to the `infer`. Neither is what the annotation names. A value declares no type,
+// and an `infer` reaches only the true branch, so both annotations are lib's wrapper, as the checker says.
+// Neither shape is a row of typescript-eslint's corpus.
+func TestNoWrapperObjectTypesReportsWhereUpstreamsLookupLooksPast(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+		wantLine   int
+		wantColumn int
+	}{
+		{
+			"a value with an initializer",
+			"let Number = 1;\nexport let value: Number;\nexport const Held = Number;\n",
+			2,
+			19,
+		},
+		{
+			"an infer name reused in the false branch",
+			"export type Unwrap<Value> = Value extends Array<infer Number> ? Number : Number;\n",
+			1,
+			74,
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "bannedWrapperObjectType")
+			_, line, column := result.Diagnostics[0].Location()
+			if line != testCase.wantLine || column != testCase.wantColumn {
+				test.Fatalf("expected the finding at %d:%d, got %d:%d",
+					testCase.wantLine, testCase.wantColumn, line, column)
+			}
+		})
+	}
+}
+
 // TestNoWrapperObjectTypesReadsAScriptsGlobals pins the script's top level as the global scope upstream
 // reads it as.
 //
