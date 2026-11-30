@@ -174,8 +174,16 @@ func TestPreferNullishCoalescingTernaryAndIfFire(test *testing.T) {
 			for index, expected := range testCase.findings {
 				diagnostic := result.Diagnostics[index]
 
+				// The replayed range is read against the source before the finding is held to it. A
+				// position and a length alone pass a row whose recorded text drifted to another of the
+				// same width, a `x ? x : y` recorded as `x ? x : z`, so the text itself is compared.
 				start := preferNullishCoalescingOffsetOf(test, testCase.source, expected.line, expected.column)
-				if diagnostic.Range.Pos() != start || diagnostic.Range.End() != start+len(expected.reported) {
+				end := start + len(expected.reported)
+				if replayed := text[min(start, len(text)):min(end, len(text))]; replayed != expected.reported {
+					test.Errorf("finding %d: line %d column %d reads %q in the source, upstream reported %q",
+						index, expected.line, expected.column, replayed, expected.reported)
+				}
+				if diagnostic.Range.Pos() != start || diagnostic.Range.End() != end {
 					test.Errorf("finding %d: expected the span %q at line %d column %d, got %q",
 						index, expected.reported, expected.line, expected.column,
 						text[diagnostic.Range.Pos():diagnostic.Range.End()])
