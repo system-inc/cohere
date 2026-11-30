@@ -32,6 +32,13 @@ import (
 //   - environment: each variable the reader declares, by the value its test will read, from value.
 //   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
 //     each with what the pool's load moves taken out (wholeTreeGo), from child.
+//   - git: for a reader that starts git, that git's real path, its `git --version` and the sha256 of the script its
+//     `PATH` finds it as (wholeTreeGit), from git.
+//   - cc: for a reader whose go child runs cc, that cc's name, real path, the sha256 of its bytes and of its script,
+//     and on darwin the developer directory and the SDK's path and version (wholeTreeCc), from cc. Its `CGO_`
+//     settings are the go part's, with `GOGCCFLAGS` taken out there (poolMovedVariables), since go reports a build
+//     directory of its own in it each run, and its rest follows `CC` and `GOARCH`, which this part and the settings
+//     hold.
 //
 // A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
 // reader that judges nothing there either reads what its key can't see or names what it no longer reads, and so is an
@@ -43,6 +50,8 @@ func wholeTreeKey(
 	binary string,
 	runner string,
 	child *wholeTreeGo,
+	git *wholeTreeGit,
+	cc *wholeTreeCc,
 	childReads func(entryPath string) bool,
 ) (string, []string, error) {
 	// A key with no binary vouches for no build, whatever its caller knows of why it has none.
@@ -95,8 +104,35 @@ func wholeTreeKey(
 		inputs = append(inputs, "go root "+child.root, "go settings "+child.settings,
 			"go variables "+child.goVariables())
 	}
+	if reader.startsGit != "" {
+		// A reader that starts git with no git said would run a git nothing names, from a `PATH` nothing set.
+		if git == nil {
+			return "", nil, errors.New("it starts git, and the build of the readers said no git")
+		}
+		inputs = append(inputs, "git path "+git.path, "git version "+git.version, "git script "+
+			textDigest(git.script))
+	}
+	if reader.startsCc != "" {
+		// cc runs as go's child, under the `CGO_` settings the go part keys, so a reader that says it starts no go
+		// would key a cc with no settings named.
+		if reader.startsGo == "" {
+			return "", nil, errors.New("it says its go child runs cc, and it starts no go")
+		}
+		if cc == nil {
+			return "", nil, errors.New("it runs cc, and the build of the readers said no cc")
+		}
+		inputs = append(inputs, "cc name "+cc.name, "cc path "+cc.path, "cc digest "+cc.digest, "cc script "+
+			textDigest(cc.script), "cc developer "+cc.developer, "cc sdk path "+cc.sdkPath, "cc sdk version "+
+			cc.sdkVersion)
+	}
 	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
 	return hex.EncodeToString(hash[:]), inputs, nil
+}
+
+// textDigest is the sha256 of text, in hex.
+func textDigest(text string) string {
+	hash := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(hash[:])
 }
 
 // matchesTreePattern reports whether entryPath matches pattern, both slash separated: each segment by path.Match, and
@@ -137,9 +173,10 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //   - of a path reader judges by content, or a stat of one it states by name (statedByName).
 //
 // Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
-// root, and for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum
-// pins. Anything else outside root, a path the disk holds and the tree doesn't, a path inside a submodule, or a file
-// of the tree reader doesn't judge, is not.
+// root, for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum pins,
+// and for a reader that starts git or runs cc, the scripts its `PATH` finds them as. Anything else outside root, a
+// path the disk holds and the tree doesn't, a path inside a submodule, or a file of the tree reader doesn't judge, is
+// not.
 func wholeTreeReadsOutside(
 	root string,
 	listing *treeListing,

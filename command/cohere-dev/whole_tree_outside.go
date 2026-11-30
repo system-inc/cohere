@@ -2,20 +2,26 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
-// wholeTreeOutside is what a reader's test may read outside the tree, by root and never by name
-// (wholeTreeReadsOutside): its own temporary root, which the wrapper makes fresh for each run and removes after, and,
-// for a reader that starts go, that go's root, its build cache, and in its module cache only the modules a judged
+// wholeTreeOutside is what a reader's test may read outside the tree, by root and, but for its tool scripts, never by
+// name (wholeTreeReadsOutside): its own temporary root, which the wrapper makes fresh for each run and removes after,
+// and, for a reader that starts go, that go's root, its build cache, and in its module cache only the modules a judged
 // go.sum pins. The build cache and the module cache's root are allowed whole as Go's own, content-addressed and
 // versioned stores, so their listings are no input a key holds. What these allow is the test's own reads, the ones its
 // log shows: a pin names what the test may read in the module cache, and can't limit what its go child reads there,
-// which no log shows and the go.sum it judges pins by hash.
+// which no log shows and the go.sum it judges pins by hash. For a reader that starts git or runs cc, it allows each
+// script the job wrote for it, by name, the stat that finding one on `PATH` makes (integrateJobRun.wholeTreeTools),
+// and never the real tool beside its neighbors.
 type wholeTreeOutside struct {
 	temporary string
 	child     *wholeTreeGo
-	pins      modulePins
+	// tools are the scripts the wrapper's `PATH` finds a reader's git and cc as, each by its whole path, none for a
+	// reader that starts neither.
+	tools []string
+	pins  modulePins
 	// childReads is what the reader's go child reads in the tree (goChildReads), which its key holds by construction,
 	// so its test's own reads of those files are vouched for too; nil for a reader that starts no go.
 	childReads func(entryPath string) bool
@@ -24,6 +30,11 @@ type wholeTreeOutside struct {
 // vouched is why outside's roots don't cover absolute, a path outside the tree, empty when they do.
 func (outside wholeTreeOutside) vouched(absolute string) string {
 	if outside.temporary != "" && withinDirectory(absolute, outside.temporary) {
+		return ""
+	}
+	if slices.ContainsFunc(outside.tools, func(tool string) bool {
+		return resolvedPath(absolute) == resolvedPath(tool)
+	}) {
 		return ""
 	}
 	if outside.child == nil {

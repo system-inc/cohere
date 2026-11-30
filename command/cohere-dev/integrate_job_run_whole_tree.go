@@ -27,10 +27,14 @@ const (
 // for its directory, go test's working directory, in the build of the whole tree readers (wholeTreeBinaries), checked
 // against the sha256 that build said and its key holds, so the binary keyed and the binary run are one file. go
 // test's own binary is another, linked without debug information. It runs with no `PATH`, so a child the test starts
-// fails rather than reading what no test log shows, but for a reader that starts go (wholeTreeReader.startsGo), whose
-// `PATH` is exactly the `bin` of the go that built its binary, which the job writes beside it as `<binary>.path`
-// (wholeTreePathName) and nothing else can. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the
-// binary for the run and removed after (wholeTreeTemporaryName), the one place outside the tree any reader may read.
+// fails rather than reading what no test log shows, but for a reader that starts go (wholeTreeReader.startsGo), git
+// (wholeTreeReader.startsGit) or cc (wholeTreeReader.startsCc), whose `PATH` is exactly the `bin` of the go that built
+// its binary and a directory of the job's own for each tool, holding that tool's one script
+// (integrateJobRun.wholeTreePath), which the job writes beside it as `<binary>.path` (wholeTreePathName) and nothing
+// else can. A reader that starts go runs with `CGO_ENABLED` at what its go answered under the build's whole `PATH`,
+// which the job writes as `<binary>.cgo` (wholeTreeCgoName), so its go child never decides cgo's default by looking
+// cc up. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed after
+// (wholeTreeTemporaryName), the one place outside the tree any reader may read.
 // It asks for its test log where go test would have asked for one without -exec, beside go's binary, where testReads
 // reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm and env are found on the wrapper's own `PATH`, go
 // test's. The word `BINARIES` stands for the folder.
@@ -45,19 +49,26 @@ if [ "$got" != "$want" ]; then
 fi
 child=""
 if [ -e "$keyed.path" ]; then child=$(cat "$keyed.path") || exit 1; fi
+cgo=""
+if [ -e "$keyed.cgo" ]; then cgo="CGO_ENABLED=$(cat "$keyed.cgo")" || exit 1; fi
 temporary="$keyed.tmp"
 rm -rf "$temporary" && mkdir "$temporary" || { echo "cohere-dev: no temporary root at $temporary" >&2; exit 1; }
-env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" "$keyed" -test.testlogfile="$log" "$@"
+env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" ${cgo:+"$cgo"} "$keyed" -test.testlogfile="$log" "$@"
 status=$?
 rm -rf "$temporary"
 exit "$status"
 `
 
-// wholeTreePathName and wholeTreeTemporaryName are what follow a keyed binary's name for the `PATH` its wrapper gives a
-// reader that starts go, and for the temporary root the wrapper makes for each run (wholeTreeWrapper).
+// wholeTreePathName, wholeTreeCgoName and wholeTreeTemporaryName are what follow a keyed binary's name for the `PATH`
+// its wrapper gives a reader that starts a child, for the `CGO_ENABLED` it gives a reader that starts go, and for the
+// temporary root the wrapper makes for each run (wholeTreeWrapper); wholeTreeGitName and wholeTreeCcName for the
+// directories holding the one script its `PATH` finds git and cc as (integrateJobRun.wholeTreeTools).
 const (
 	wholeTreePathName      = ".path"
+	wholeTreeCgoName       = ".cgo"
 	wholeTreeTemporaryName = ".tmp"
+	wholeTreeGitName       = ".git"
+	wholeTreeCcName        = ".cc"
 )
 
 // keyedBinary is the path the build of the readers writes directory's keyed binary at, in binaries, and the wrapper
@@ -158,7 +169,7 @@ func (job *integrateJobRun) wholeTree(
 		}
 		key, inputs, keyError := wholeTreeKey(listing, reader, func(name string) string {
 			return job.wholeTreeValue(reader, name)
-		}, binary, wholeTreeRunner, job.wholeTreeGo, childReads)
+		}, binary, wholeTreeRunner, job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc, childReads)
 		if keyError != nil {
 			job.say("whole tree %s runs in Tests: %v", reader.directory, keyError)
 			kept = append(kept, importPath)
@@ -186,12 +197,8 @@ func (job *integrateJobRun) wholeTree(
 	paths := []string{}
 	for _, each := range due {
 		paths = append(paths, each.importPath)
-		if each.reader.startsGo != "" {
-			// Its child's PATH, the go that built its binary; job.wholeTreeGo is set, since its key needed it.
-			if writeError := os.WriteFile(keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(each.reader))+
-				wholeTreePathName, []byte(filepath.Join(job.wholeTreeGo.root, "bin")), 0o644); writeError != nil {
-				return nil, nil, "", fmt.Errorf("writing %s's go PATH: %w", each.reader.directory, writeError)
-			}
+		if layError := job.layWholeTreeChildren(each.reader); layError != nil {
+			return nil, nil, "", fmt.Errorf("laying %s's children: %w", each.reader.directory, layError)
 		}
 		job.say("whole tree %s runs apart: no pass at key %s", each.reader.directory, each.key)
 	}
@@ -244,6 +251,19 @@ func (job *integrateJobRun) buildWholeTreeReaders(script string, pin string, imp
 			goError)
 	}
 	job.wholeTreeGo = child
+	// A build that says no git keys no reader that starts one, and says so; the others are keyed as before.
+	// On darwin a tool in /usr/bin, where macOS keeps its git, is xcrun's stand-in for the real one.
+	git, gitError := readWholeTreeGit(output, filepath.Dir(shimGit))
+	if gitError != nil {
+		job.say("whole tree git not read, so a reader that starts git runs in Tests: %v", gitError)
+	}
+	job.wholeTreeGit = git
+	// A build that says no cc keys no reader whose go child runs one, and says so.
+	cc, ccError := readWholeTreeCc(output, filepath.Dir(shimGit))
+	if ccError != nil {
+		job.say("whole tree cc not read, so a reader whose go runs cc runs in Tests: %v", ccError)
+	}
+	job.wholeTreeCc = cc
 	return sums, nil
 }
 
@@ -271,7 +291,7 @@ func (job *integrateJobRun) readerDirectory(reader wholeTreeReader) string {
 }
 
 // wholeTreeValue is the value reader's test reads of name: `PWD`, its directory; `TMPDIR` and `GOTMPDIR`, the temporary
-// root its wrapper makes; `PATH`, its go's `bin` when it starts go and else nothing; any other, the value the build of
+// root its wrapper makes; `PATH`, what its wrapper gives it (wholeTreePath); any other, the value the build of
 // the readers found (wholeTreeGo). wholeTreeEnvironmentUnknown has said, before this is asked, that each is known.
 func (job *integrateJobRun) wholeTreeValue(reader wholeTreeReader, name string) string {
 	switch name {
@@ -280,15 +300,69 @@ func (job *integrateJobRun) wholeTreeValue(reader wholeTreeReader, name string) 
 	case "TMPDIR", "GOTMPDIR":
 		return keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(reader)) + wholeTreeTemporaryName
 	case "PATH":
-		if reader.startsGo == "" || job.wholeTreeGo == nil {
-			return ""
-		}
-		return filepath.Join(job.wholeTreeGo.root, "bin")
+		return job.wholeTreePath(reader)
 	}
 	if job.wholeTreeGo == nil {
 		return ""
 	}
 	return job.wholeTreeGo.variables[name]
+}
+
+// wholeTreePath is the `PATH` reader's wrapper gives its test (wholeTreeWrapper), which its key reads too: its go's
+// `bin` when it starts go, then the directory of each tool script it is given (wholeTreeTools), and nothing else,
+// empty when it starts no child. A reader that starts one the build of the readers said nothing of gets no key
+// (wholeTreeKey), so never runs on it.
+func (job *integrateJobRun) wholeTreePath(reader wholeTreeReader) string {
+	directories := []string{}
+	if reader.startsGo != "" && job.wholeTreeGo != nil {
+		directories = append(directories, filepath.Join(job.wholeTreeGo.root, "bin"))
+	}
+	for _, tool := range slices.Sorted(maps.Keys(job.wholeTreeTools(reader))) {
+		directories = append(directories, filepath.Dir(tool))
+	}
+	return strings.Join(directories, string(os.PathListSeparator))
+}
+
+// wholeTreeTools is each tool script the job writes for reader by its whole path, with its bytes: for a reader that
+// starts git, git in `<binary>.git`, and for one whose go child runs cc, cc's script in `<binary>.cc`, named as `go
+// env CC` answers, since that is the name go looks up. Each directory holds that one file, so its `PATH` finds that
+// tool and never the real tool's neighbors: on a Mac git and cc both live in the Command Line Tools' bin, python3
+// and the rest beside them.
+func (job *integrateJobRun) wholeTreeTools(reader wholeTreeReader) map[string]string {
+	keyed := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(reader))
+	tools := map[string]string{}
+	if reader.startsGit != "" && job.wholeTreeGit != nil {
+		tools[filepath.Join(keyed+wholeTreeGitName, "git")] = job.wholeTreeGit.script
+	}
+	if reader.startsCc != "" && job.wholeTreeCc != nil {
+		tools[filepath.Join(keyed+wholeTreeCcName, filepath.Base(job.wholeTreeCc.name))] = job.wholeTreeCc.script
+	}
+	return tools
+}
+
+// layWholeTreeChildren writes beside reader's keyed binary what its wrapper reads to run its children: its `PATH`
+// (wholeTreePath), each tool script (wholeTreeTools), and for a reader that starts go, the `CGO_ENABLED` its go is held
+// at. Each is set when its reader is due, since a key that needed one and had none keyed no reader.
+func (job *integrateJobRun) layWholeTreeChildren(reader wholeTreeReader) error {
+	keyed := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(reader))
+	if childPath := job.wholeTreePath(reader); childPath != "" {
+		if writeError := os.WriteFile(keyed+wholeTreePathName, []byte(childPath), 0o644); writeError != nil {
+			return writeError
+		}
+	}
+	if reader.startsGo != "" && job.wholeTreeGo != nil {
+		if writeError := os.WriteFile(keyed+wholeTreeCgoName, []byte(job.wholeTreeGo.variables["CGO_ENABLED"]),
+			0o644); writeError != nil {
+			return writeError
+		}
+	}
+	for tool, script := range job.wholeTreeTools(reader) {
+		if writeError := errors.Join(os.MkdirAll(filepath.Dir(tool), 0o755), os.WriteFile(tool, []byte(script),
+			0o755)); writeError != nil {
+			return writeError
+		}
+	}
+	return nil
 }
 
 // wholeTreeEnvironmentUnknown is why reader's key can't hold what its test reads of its environment, empty when it can:
@@ -371,6 +445,7 @@ func (job *integrateJobRun) proveWholeTree(
 			}
 			allowed.child, allowed.pins, allowed.childReads = job.wholeTreeGo, pins, goChildReads(graph)
 		}
+		allowed.tools = slices.Collect(maps.Keys(job.wholeTreeTools(each.reader)))
 		outside := wholeTreeReadsOutside(job.tree, listing, each.reader, allowed, log)
 		for _, read := range outside {
 			refusals = append(refusals, each.reader.directory+" read what its key can't vouch for: "+read)
