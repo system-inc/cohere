@@ -32,7 +32,10 @@ type wholeTreeOutside struct {
 	// tools are the scripts the wrapper's `PATH` finds a reader's git and cc as, each by its whole path, none for a
 	// reader that starts neither.
 	tools []string
-	pins  modulePins
+	// repository is the laid tree's repository, whose reads a reader that reads it may make as gitignore makes them
+	// (wholeTreeRepository.read); nil for a reader that reads none, whose every read of it is refused.
+	repository *wholeTreeRepository
+	pins       modulePins
 	// childReads is what the reader's go child reads in the tree (goChildReads), which its key holds by construction,
 	// so its test's own reads of those files are vouched for too; nil for a reader that starts no go.
 	childReads func(entryPath string) bool

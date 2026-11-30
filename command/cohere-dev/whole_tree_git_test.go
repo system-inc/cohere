@@ -150,8 +150,18 @@ func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	git := &wholeTreeGit{path: "/git/bin/git", version: "git version 2.50.0", digest: "d1", run: "sealed"}
 	key := func(reader wholeTreeReader, with *wholeTreeGit) string {
 		test.Helper()
-		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", nil, with, nil,
-			nil)
+		key, _, keyError := wholeTreeKey(
+			listing,
+			reader,
+			func(string) string { return "v" },
+			"b",
+			"r",
+			nil,
+			with,
+			nil,
+			nil,
+			nil,
+		)
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -176,14 +186,14 @@ func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	allowingNone := startsGit
 	allowingNone.gitArguments = nil
 	if key, _, keyError := wholeTreeKey(listing, allowingNone, func(string) string { return "v" }, "b", "r", nil, git,
-		nil, nil); keyError == nil {
+		nil, nil, nil); keyError == nil {
 		test.Errorf("a reader that starts git and allows it nothing keyed %s", key)
 	}
 	if key(keyedReader, git) != key(keyedReader, &wholeTreeGit{path: "/another/bin/git", version: "git version 1"}) {
 		test.Error("the git moved the key of a reader that starts none")
 	}
 	if key, _, keyError := wholeTreeKey(listing, startsGit, func(string) string { return "v" }, "b", "r", nil, nil,
-		nil, nil); keyError == nil {
+		nil, nil, nil); keyError == nil {
 		test.Errorf("a reader that starts git with no git said keyed %s", key)
 	}
 }
