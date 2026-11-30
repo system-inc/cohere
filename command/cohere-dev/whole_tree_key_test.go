@@ -176,9 +176,11 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 
 // headerTree is a tree of Go files a reader judges by their go/build headers (#11p0bcc): a plain file, one that
 // imports "embed", which readGoInfo reads whole, one that imports "C" below its cgo preamble, never built, only read,
-// and a fixture under testdata, which tests read whole.
+// a fixture under testdata, which tests read whole, and the source declaring the span's rule at this cohere-dev's
+// version, which a key of headers reads from the laid tree.
 var headerTree = map[string]string{
-	"go.mod": "module example.com/headers\n\ngo 1.27\n",
+	"go.mod":         "module example.com/headers\n\ngo 1.27\n",
+	headerSpanSource: fmt.Sprintf("package build\n\nconst HeaderSpanVersion = %d\n", build.HeaderSpanVersion),
 	"plain/plain.go": "package plain\n\nimport \"strings\"\n\nvar Separator = \",\"\n\n// Upper is upper.\n" +
 		"func Upper(text string) string {\n\treturn strings.ToUpper(text)\n}\n",
 	"embedding/embedding.go": "package embedding\n\nimport _ \"embed\"\n\n//go:embed data.txt\nvar data string\n\n" +
@@ -258,9 +260,10 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 			})
 		}
 		// The rule a span is cut by is an input of its own, with the files keyed by their headers counted: the plain,
-		// embedding and cgo files, and never the fixture. A reader that judges no header names no rule.
+		// embedding and cgo files and the rule's source, and never the fixture. A reader that judges no header names no
+		// rule.
 		_, inputs := key(test, headerTree, reader)
-		if version := fmt.Sprintf("go headers version %d, 3 files", build.HeaderSpanVersion); !slices.Contains(inputs,
+		if version := fmt.Sprintf("go headers version %d, 4 files", build.HeaderSpanVersion); !slices.Contains(inputs,
 			version) {
 			test.Errorf("starting go %t: the inputs %q hold no %q", reader.startsGo != "", inputs, version)
 		}
@@ -527,6 +530,34 @@ func TestATreePatternMatchesBySegment(test *testing.T) {
 	} {
 		if matches := matchesTreePattern(pattern.pattern, pattern.path); matches != pattern.matches {
 			test.Errorf("%q against %q matched %t, want %t", pattern.pattern, pattern.path, matches, pattern.matches)
+		}
+	}
+}
+
+// A key of headers is refused over a laid tree whose rule for the span isn't this cohere-dev's (#11p0bcc): the
+// integrate job runs main's cohere-dev over a merge's tree, so a merge that moves the rule, or a tree that declares
+// none, would otherwise be keyed by spans cut under the rule it replaced.
+func TestAGoHeaderKeyIsRefusedOverATreeAtAnotherRule(test *testing.T) {
+	test.Parallel()
+	reader := wholeTreeReader{directory: "plain", keyed: true, judges: []string{"**/*.go"},
+		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
+	keyOver := func(test *testing.T, files map[string]string) error {
+		test.Helper()
+		root, listing := committedTree(test, files)
+		_, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "" }, "b", "r", nil, nil,
+			nil, nil, nil)
+		return keyError
+	}
+	if keyError := keyOver(test, headerTree); keyError != nil {
+		test.Fatalf("a tree at this cohere-dev's rule gave no key: %v", keyError)
+	}
+	moved := maps.Clone(headerTree)
+	moved[headerSpanSource] = fmt.Sprintf("package build\n\nconst HeaderSpanVersion = %d\n", build.HeaderSpanVersion+1)
+	declaresNone := maps.Clone(headerTree)
+	declaresNone[headerSpanSource] = "package build\n\nconst HeaderSpan = 1\n"
+	for name, files := range map[string]map[string]string{"a moved rule": moved, "no rule declared": declaresNone} {
+		if keyError := keyOver(test, files); keyError == nil {
+			test.Errorf("%s gave a key", name)
 		}
 	}
 }
