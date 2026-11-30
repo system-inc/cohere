@@ -144,6 +144,21 @@ func (unit *purityUnit) step(
 	case *high_level_intermediate_representation.PropertyLoad:
 		purityLoadProperty(function, instruction, values, instructionValue.Object, instructionValue.Property)
 
+	case *high_level_intermediate_representation.ComputedLoad:
+		// `const f = Math['random']; f();` reports upstream, whose constant propagation rewrites a
+		// computed load with a constant key into a property load before this validator runs. The key
+		// is read the way a method call's is, so a key that is not a constant stays silent, which
+		// upstream is on `(Math as any)[props.k]` (#n6p74sr).
+		if property, named := purityPropertyName(function, instructionValue.Property); named {
+			purityLoadProperty(function, instruction, values, instructionValue.Object, property)
+		}
+
+	case *high_level_intermediate_representation.TypeCastExpression:
+		// A cast changes what the checker believes and nothing about the value. Upstream's type
+		// inference gives the cast's result the type of what it casts, so `(Math.random as any)()`,
+		// `Math as Math` and a wrapper cast before it is called all report there (#n6p74sr).
+		purityCopy(values, instructionValue.Value.Identifier, instruction.LValue.Identifier)
+
 	case *high_level_intermediate_representation.Destructure:
 		// `const {random} = Math;` reports upstream, so destructuring has to carry the signature
 		// the same way a property load does. The pattern names the properties taken.
