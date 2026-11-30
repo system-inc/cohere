@@ -1,0 +1,1004 @@
+# tailwind 4.3.3 entry internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css
+# Tailwind's signatures for the classes the signature port is held to,
+# by root (#1mcvp3r). Which rows are digested (e) and which bounded (u) is the Go port's
+# classification when this was written, a ratchet: a class whose classification moves fails until
+# tools/generate_signatures writes this again. A root's line is its digest, its rows' places, and
+# each row's property set by index.
+# listed 24217 targets 522 skipped 419
+# dropped -bottom-0 -indent-0 -inset-0 -inset-be-0 -inset-bs-0 -inset-e-0 -inset-s-0 -inset-x-0 -inset-y-0
+# dropped -left-0 -m-0 -mask-conic-0 -mask-linear-0 -mb-0 -mbe-0 -mbs-0 -me-0 -ml-0 -mr-0 -ms-0 -mt-0 -mx-0
+# dropped -my-0 -outline-offset-0 -right-0 -rotate-x-0 -rotate-y-0 -rotate-z-0 -scroll-m-0 -scroll-mb-0
+# dropped -scroll-mbe-0 -scroll-mbs-0 -scroll-me-0 -scroll-ml-0 -scroll-mr-0 -scroll-ms-0 -scroll-mt-0
+# dropped -scroll-mx-0 -scroll-my-0 -skew-0 -skew-x-0 -skew-y-0 -space-x-0 -space-y-0 -swell-0 -top-0
+# dropped -translate-0 -translate-x-0 -translate-y-0 -translate-z-0 -underline-offset-0 -z-0
+# set 0 --appear-opacity
+# set 1 --drift-x
+# set 2 --drift-y
+# set 3 --glow-strength
+# set 4 --resolved-value
+# set 5 --swell-scale
+# set 6 --tw-backdrop-blur -webkit-backdrop-filter backdrop-filter
+# set 7 --tw-backdrop-brightness -webkit-backdrop-filter backdrop-filter
+# set 8 --tw-backdrop-contrast -webkit-backdrop-filter backdrop-filter
+# set 9 --tw-backdrop-grayscale -webkit-backdrop-filter backdrop-filter
+# set 10 --tw-backdrop-hue-rotate -webkit-backdrop-filter backdrop-filter
+# set 11 --tw-backdrop-invert -webkit-backdrop-filter backdrop-filter
+# set 12 --tw-backdrop-opacity -webkit-backdrop-filter backdrop-filter
+# set 13 --tw-backdrop-saturate -webkit-backdrop-filter backdrop-filter
+# set 14 --tw-backdrop-sepia -webkit-backdrop-filter backdrop-filter
+# set 15 --tw-blur filter
+# set 16 --tw-border-spacing-x --tw-border-spacing-y border-spacing
+# set 17 --tw-border-spacing-x border-spacing
+# set 18 --tw-border-spacing-y border-spacing
+# set 19 --tw-brightness filter
+# set 20 --tw-contain-layout contain
+# set 21 --tw-contain-paint contain
+# set 22 --tw-contain-size contain
+# set 23 --tw-contain-style contain
+# set 24 --tw-contrast filter
+# set 25 --tw-divide-x-reverse
+# set 26 --tw-divide-x-reverse border-inline-end-width border-inline-start-width border-left-style border-right-style
+# set 27 --tw-divide-y-reverse
+# set 28 --tw-divide-y-reverse border-bottom-style border-bottom-width border-top-style border-top-width
+# set 29 --tw-drop-shadow --tw-drop-shadow-color
+# set 30 --tw-drop-shadow --tw-drop-shadow-size filter
+# set 31 --tw-drop-shadow filter
+# set 32 --tw-duration
+# set 33 --tw-ease
+# set 34 --tw-gradient-from --tw-gradient-stops
+# set 35 --tw-gradient-from-position
+# set 36 --tw-gradient-position background-image
+# set 37 --tw-gradient-stops --tw-gradient-to
+# set 38 --tw-gradient-stops --tw-gradient-via --tw-gradient-via-stops
+# set 39 --tw-gradient-to-position
+# set 40 --tw-gradient-via-position
+# set 41 --tw-gradient-via-stops
+# set 42 --tw-grayscale filter
+# set 43 --tw-hue-rotate filter
+# set 44 --tw-inset-ring-color
+# set 45 --tw-inset-ring-shadow box-shadow
+# set 46 --tw-inset-shadow box-shadow
+# set 47 --tw-inset-shadow-color
+# set 48 --tw-invert filter
+# set 49 --tw-mask-bottom --tw-mask-bottom-from-color --tw-mask-linear --tw-mask-top --tw-mask-top-from-color mask-composite mask-image
+# set 50 --tw-mask-bottom --tw-mask-bottom-from-color --tw-mask-linear mask-composite mask-image
+# set 51 --tw-mask-bottom --tw-mask-bottom-from-position --tw-mask-linear --tw-mask-top --tw-mask-top-from-position mask-composite mask-image
+# set 52 --tw-mask-bottom --tw-mask-bottom-from-position --tw-mask-linear mask-composite mask-image
+# set 53 --tw-mask-bottom --tw-mask-bottom-to-color --tw-mask-linear --tw-mask-top --tw-mask-top-to-color mask-composite mask-image
+# set 54 --tw-mask-bottom --tw-mask-bottom-to-color --tw-mask-linear mask-composite mask-image
+# set 55 --tw-mask-bottom --tw-mask-bottom-to-position --tw-mask-linear --tw-mask-top --tw-mask-top-to-position mask-composite mask-image
+# set 56 --tw-mask-bottom --tw-mask-bottom-to-position --tw-mask-linear mask-composite mask-image
+# set 57 --tw-mask-conic --tw-mask-conic-from-color --tw-mask-conic-stops mask-composite mask-image
+# set 58 --tw-mask-conic --tw-mask-conic-from-position --tw-mask-conic-stops mask-composite mask-image
+# set 59 --tw-mask-conic --tw-mask-conic-position mask-composite mask-image
+# set 60 --tw-mask-conic --tw-mask-conic-stops --tw-mask-conic-to-color mask-composite mask-image
+# set 61 --tw-mask-conic --tw-mask-conic-stops --tw-mask-conic-to-position mask-composite mask-image
+# set 62 --tw-mask-left --tw-mask-left-from-color --tw-mask-linear --tw-mask-right --tw-mask-right-from-color mask-composite mask-image
+# set 63 --tw-mask-left --tw-mask-left-from-color --tw-mask-linear mask-composite mask-image
+# set 64 --tw-mask-left --tw-mask-left-from-position --tw-mask-linear --tw-mask-right --tw-mask-right-from-position mask-composite mask-image
+# set 65 --tw-mask-left --tw-mask-left-from-position --tw-mask-linear mask-composite mask-image
+# set 66 --tw-mask-left --tw-mask-left-to-color --tw-mask-linear --tw-mask-right --tw-mask-right-to-color mask-composite mask-image
+# set 67 --tw-mask-left --tw-mask-left-to-color --tw-mask-linear mask-composite mask-image
+# set 68 --tw-mask-left --tw-mask-left-to-position --tw-mask-linear --tw-mask-right --tw-mask-right-to-position mask-composite mask-image
+# set 69 --tw-mask-left --tw-mask-left-to-position --tw-mask-linear mask-composite mask-image
+# set 70 --tw-mask-linear --tw-mask-linear-from-color --tw-mask-linear-stops mask-composite mask-image
+# set 71 --tw-mask-linear --tw-mask-linear-from-position --tw-mask-linear-stops mask-composite mask-image
+# set 72 --tw-mask-linear --tw-mask-linear-position mask-composite mask-image
+# set 73 --tw-mask-linear --tw-mask-linear-stops --tw-mask-linear-to-color mask-composite mask-image
+# set 74 --tw-mask-linear --tw-mask-linear-stops --tw-mask-linear-to-position mask-composite mask-image
+# set 75 --tw-mask-linear --tw-mask-right --tw-mask-right-from-color mask-composite mask-image
+# set 76 --tw-mask-linear --tw-mask-right --tw-mask-right-from-position mask-composite mask-image
+# set 77 --tw-mask-linear --tw-mask-right --tw-mask-right-to-color mask-composite mask-image
+# set 78 --tw-mask-linear --tw-mask-right --tw-mask-right-to-position mask-composite mask-image
+# set 79 --tw-mask-linear --tw-mask-top --tw-mask-top-from-color mask-composite mask-image
+# set 80 --tw-mask-linear --tw-mask-top --tw-mask-top-from-position mask-composite mask-image
+# set 81 --tw-mask-linear --tw-mask-top --tw-mask-top-to-color mask-composite mask-image
+# set 82 --tw-mask-linear --tw-mask-top --tw-mask-top-to-position mask-composite mask-image
+# set 83 --tw-mask-radial --tw-mask-radial-from-color --tw-mask-radial-stops mask-composite mask-image
+# set 84 --tw-mask-radial --tw-mask-radial-from-position --tw-mask-radial-stops mask-composite mask-image
+# set 85 --tw-mask-radial --tw-mask-radial-stops --tw-mask-radial-to-color mask-composite mask-image
+# set 86 --tw-mask-radial --tw-mask-radial-stops --tw-mask-radial-to-position mask-composite mask-image
+# set 87 --tw-mask-radial-position
+# set 88 --tw-mask-radial-shape
+# set 89 --tw-mask-radial-size
+# set 90 --tw-numeric-figure font-variant-numeric
+# set 91 --tw-numeric-fraction font-variant-numeric
+# set 92 --tw-numeric-spacing font-variant-numeric
+# set 93 --tw-ordinal font-variant-numeric
+# set 94 --tw-pan-x touch-action
+# set 95 --tw-pan-y touch-action
+# set 96 --tw-pinch-zoom touch-action
+# set 97 --tw-ring-color
+# set 98 --tw-ring-inset
+# set 99 --tw-ring-offset-color
+# set 100 --tw-ring-offset-shadow --tw-ring-offset-width
+# set 101 --tw-ring-shadow box-shadow
+# set 102 --tw-rotate-x transform
+# set 103 --tw-rotate-y transform
+# set 104 --tw-rotate-z transform
+# set 105 --tw-saturate filter
+# set 106 --tw-scale-x --tw-scale-y --tw-scale-z scale
+# set 107 --tw-scale-x scale
+# set 108 --tw-scale-y scale
+# set 109 --tw-scale-z scale
+# set 110 --tw-scroll-snap-strictness
+# set 111 --tw-scrollbar-thumb scrollbar-color
+# set 112 --tw-scrollbar-track scrollbar-color
+# set 113 --tw-sepia filter
+# set 114 --tw-shadow box-shadow
+# set 115 --tw-shadow-color
+# set 116 --tw-skew-x --tw-skew-y transform
+# set 117 --tw-skew-x transform
+# set 118 --tw-skew-y transform
+# set 119 --tw-slashed-zero font-variant-numeric
+# set 120 --tw-space-x-reverse
+# set 121 --tw-space-x-reverse margin-inline-end margin-inline-start
+# set 122 --tw-space-y-reverse
+# set 123 --tw-space-y-reverse margin-block-end margin-block-start
+# set 124 --tw-text-shadow-color
+# set 125 --tw-translate-x --tw-translate-y translate
+# set 126 --tw-translate-x translate
+# set 127 --tw-translate-y translate
+# set 128 --tw-translate-z translate
+# set 129 -moz-osx-font-smoothing -webkit-font-smoothing
+# set 130 -webkit-box-decoration-break box-decoration-break
+# set 131 -webkit-box-orient -webkit-line-clamp display overflow-x overflow-y
+# set 132 -webkit-hyphens hyphens
+# set 133 -webkit-user-select user-select
+# set 134 accent-color
+# set 135 align-content
+# set 136 align-items
+# set 137 align-self
+# set 138 animation
+# set 139 appearance
+# set 140 aspect-ratio
+# set 141 backface-visibility
+# set 142 background-attachment
+# set 143 background-blend-mode
+# set 144 background-clip
+# set 145 background-color
+# set 146 background-image
+# set 147 background-origin
+# set 148 background-position
+# set 149 background-repeat
+# set 150 background-size
+# set 151 block-size
+# set 152 border-block-end-color
+# set 153 border-block-end-style border-block-end-width
+# set 154 border-block-start-color
+# set 155 border-block-start-style border-block-start-width
+# set 156 border-bottom-color
+# set 157 border-bottom-color border-left-color border-right-color border-top-color
+# set 158 border-bottom-color border-top-color
+# set 159 border-bottom-left-radius
+# set 160 border-bottom-left-radius border-bottom-right-radius
+# set 161 border-bottom-left-radius border-top-left-radius
+# set 162 border-bottom-right-radius
+# set 163 border-bottom-right-radius border-top-right-radius
+# set 164 border-bottom-style border-bottom-width
+# set 165 border-bottom-style border-bottom-width border-left-style border-left-width border-right-style border-right-width border-top-style border-top-width
+# set 166 border-bottom-style border-bottom-width border-top-style border-top-width
+# set 167 border-bottom-style border-left-style border-right-style border-top-style
+# set 168 border-bottom-width border-left-width border-right-width border-top-width
+# set 169 border-bottom-width border-left-width border-right-width border-top-width clip-path height margin-bottom margin-left margin-right margin-top overflow-x overflow-y padding-bottom padding-left padding-right padding-top position white-space width
+# set 170 border-collapse
+# set 171 border-end-end-radius
+# set 172 border-end-end-radius border-start-end-radius
+# set 173 border-end-start-radius
+# set 174 border-end-start-radius border-start-start-radius
+# set 175 border-inline-end-color
+# set 176 border-inline-end-style border-inline-end-width
+# set 177 border-inline-start-color
+# set 178 border-inline-start-style border-inline-start-width
+# set 179 border-left-color
+# set 180 border-left-color border-right-color
+# set 181 border-left-style border-left-width
+# set 182 border-left-style border-left-width border-right-style border-right-width
+# set 183 border-radius
+# set 184 border-radius display
+# set 185 border-right-color
+# set 186 border-right-style border-right-width
+# set 187 border-start-end-radius
+# set 188 border-start-start-radius
+# set 189 border-top-color
+# set 190 border-top-left-radius
+# set 191 border-top-left-radius border-top-right-radius
+# set 192 border-top-right-radius
+# set 193 border-top-style border-top-width
+# set 194 bottom
+# set 195 bottom left right top
+# set 196 bottom top
+# set 197 box-shadow
+# set 198 box-sizing
+# set 199 break-after
+# set 200 break-before
+# set 201 break-inside
+# set 202 caption-side
+# set 203 caret-color
+# set 204 clear
+# set 205 clip-path height margin-bottom margin-left margin-right margin-top overflow-x overflow-y padding-bottom padding-left padding-right padding-top position white-space width
+# set 206 color
+# set 207 color-scheme
+# set 208 column-gap
+# set 209 column-gap row-gap
+# set 210 columns
+# set 211 contain
+# set 212 container-type
+# set 213 content
+# set 214 cursor
+# set 215 display
+# set 216 field-sizing
+# set 217 fill
+# set 218 flex
+# set 219 flex-basis
+# set 220 flex-direction
+# set 221 flex-grow
+# set 222 flex-shrink
+# set 223 flex-wrap
+# set 224 float
+# set 225 font-family
+# set 226 font-size
+# set 227 font-size line-height
+# set 228 font-stretch
+# set 229 font-style
+# set 230 font-variant-numeric
+# set 231 font-weight
+# set 232 forced-color-adjust
+# set 233 grid-auto-columns
+# set 234 grid-auto-flow
+# set 235 grid-auto-rows
+# set 236 grid-column
+# set 237 grid-column-end
+# set 238 grid-column-start
+# set 239 grid-row
+# set 240 grid-row-end
+# set 241 grid-row-start
+# set 242 grid-template-columns
+# set 243 grid-template-rows
+# set 244 height
+# set 245 height width
+# set 246 inline-size
+# set 247 inset-block-end
+# set 248 inset-block-start
+# set 249 inset-inline-end
+# set 250 inset-inline-start
+# set 251 isolation
+# set 252 justify-content
+# set 253 justify-items
+# set 254 justify-self
+# set 255 left
+# set 256 left right
+# set 257 letter-spacing
+# set 258 line-height
+# set 259 list-style-image
+# set 260 list-style-position
+# set 261 list-style-type
+# set 262 margin-block-end
+# set 263 margin-block-end margin-block-start
+# set 264 margin-block-start
+# set 265 margin-bottom
+# set 266 margin-bottom margin-left margin-right margin-top
+# set 267 margin-bottom margin-top
+# set 268 margin-inline-end
+# set 269 margin-inline-end margin-inline-start
+# set 270 margin-inline-start
+# set 271 margin-left
+# set 272 margin-left margin-right
+# set 273 margin-right
+# set 274 margin-top
+# set 275 mask-clip
+# set 276 mask-composite
+# set 277 mask-image
+# set 278 mask-mode
+# set 279 mask-origin
+# set 280 mask-position
+# set 281 mask-repeat
+# set 282 mask-size
+# set 283 mask-type
+# set 284 max-block-size
+# set 285 max-height
+# set 286 max-inline-size
+# set 287 max-width
+# set 288 max-width width
+# set 289 min-block-size
+# set 290 min-height
+# set 291 min-inline-size
+# set 292 min-width
+# set 293 mix-blend-mode
+# set 294 object-fit
+# set 295 object-position
+# set 296 opacity
+# set 297 order
+# set 298 outline outline-offset outline-style
+# set 299 outline-color
+# set 300 outline-offset
+# set 301 outline-style
+# set 302 outline-style outline-width
+# set 303 overflow-wrap
+# set 304 overflow-wrap word-break
+# set 305 overflow-x
+# set 306 overflow-x overflow-y
+# set 307 overflow-x overflow-y text-overflow white-space
+# set 308 overflow-y
+# set 309 overscroll-behavior-x
+# set 310 overscroll-behavior-x overscroll-behavior-y
+# set 311 overscroll-behavior-y
+# set 312 padding-block-end
+# set 313 padding-block-start
+# set 314 padding-bottom
+# set 315 padding-bottom padding-left padding-right padding-top
+# set 316 padding-bottom padding-top
+# set 317 padding-inline-end
+# set 318 padding-inline-start
+# set 319 padding-left
+# set 320 padding-left padding-right
+# set 321 padding-right
+# set 322 padding-top
+# set 323 perspective
+# set 324 perspective-origin
+# set 325 place-content
+# set 326 place-items
+# set 327 place-self
+# set 328 pointer-events
+# set 329 position
+# set 330 resize
+# set 331 right
+# set 332 rotate
+# set 333 row-gap
+# set 334 scale
+# set 335 scroll-behavior
+# set 336 scroll-margin-block-end
+# set 337 scroll-margin-block-start
+# set 338 scroll-margin-bottom
+# set 339 scroll-margin-bottom scroll-margin-left scroll-margin-right scroll-margin-top
+# set 340 scroll-margin-bottom scroll-margin-top
+# set 341 scroll-margin-inline-end
+# set 342 scroll-margin-inline-start
+# set 343 scroll-margin-left
+# set 344 scroll-margin-left scroll-margin-right
+# set 345 scroll-margin-right
+# set 346 scroll-margin-top
+# set 347 scroll-padding-block-end
+# set 348 scroll-padding-block-start
+# set 349 scroll-padding-bottom
+# set 350 scroll-padding-bottom scroll-padding-left scroll-padding-right scroll-padding-top
+# set 351 scroll-padding-bottom scroll-padding-top
+# set 352 scroll-padding-inline-end
+# set 353 scroll-padding-inline-start
+# set 354 scroll-padding-left
+# set 355 scroll-padding-left scroll-padding-right
+# set 356 scroll-padding-right
+# set 357 scroll-padding-top
+# set 358 scroll-snap-align
+# set 359 scroll-snap-stop
+# set 360 scroll-snap-type
+# set 361 scrollbar-gutter
+# set 362 scrollbar-width
+# set 363 stroke
+# set 364 stroke-width
+# set 365 tab-size
+# set 366 table-layout
+# set 367 text-align
+# set 368 text-decoration-color
+# set 369 text-decoration-line
+# set 370 text-decoration-style
+# set 371 text-decoration-thickness
+# set 372 text-indent
+# set 373 text-overflow
+# set 374 text-shadow
+# set 375 text-transform
+# set 376 text-underline-offset
+# set 377 text-wrap
+# set 378 top
+# set 379 touch-action
+# set 380 transform
+# set 381 transform-box
+# set 382 transform-origin
+# set 383 transform-style
+# set 384 transition-behavior
+# set 385 transition-delay
+# set 386 transition-duration
+# set 387 transition-duration transition-property transition-timing-function
+# set 388 transition-property
+# set 389 transition-timing-function
+# set 390 translate
+# set 391 vertical-align
+# set 392 visibility
+# set 393 white-space
+# set 394 width
+# set 395 will-change
+# set 396 word-break
+# set 397 z-index
+# set 398 zoom
+-bg-conic	-	u108	36*108
+-bg-linear	-	u108	36*108
+-bottom	217a1c640805bf28	e61	194*61
+-col-end	ab34dedf2ff7c76c	e13	237*13
+-col-start	d5c4a85dc0c0cc0f	e13	238*13
+-end	95a7f274c7918d2d	e4	249*4
+-indent	1d842bb077fbbc7f	e34	372*34
+-inset	0a64a7d1c4862986	e61	195*61
+-inset-be	2c4fb9f64e8af4e6	e61	247*61
+-inset-bs	1ef4517de9ef59a8	e61	248*61
+-inset-e	63804f4bd41aae34	e61	249*61
+-inset-s	0091ac809c3815ac	e61	250*61
+-inset-x	27cd3d412036ec78	e61	256*61
+-inset-y	ba98b3f36e8162ca	e61	196*61
+-left	70cec0e4708e39e9	e61	255*61
+-m	d722cfd435763bce	e34	266*34
+-mask-conic	-	u8	59*8
+-mask-linear	-	u8	72*8
+-mb	3e69037eb89dc2ce	e34	265*34
+-mbe	efc244b197d83053	e34	262*34
+-mbs	985f68047ffe83a9	e34	264*34
+-me	a62878fca331bca1	e34	268*34
+-ml	d5d8fb915c8969de	e34	271*34
+-mr	078f6c346c30ba31	e34	273*34
+-ms	5c8f3ebf5f3af92b	e34	270*34
+-mt	72b0fbef52e91c57	e49	274*49
+-mx	8404f0122c579eb5	e34	272*34
+-my	3b1d01dc6af6dd64	e34	267*34
+-order	a6689b39273fe104	e12	297*12
+-outline-offset	10df0f93748b3db7	e4	300*4
+-right	61669b42298d565b	e61	331*61
+-rotate	-	u9	332*9
+-rotate-x	-	u8	102*8
+-rotate-y	-	u8	103*8
+-rotate-z	-	u8	104*8
+-row-end	92706d835a2cf0a3	e13	240*13
+-row-start	1ac0b2841ef2c0d4	e13	241*13
+-scale	-	u11	106*11
+-scale-x	-	u11	107*11
+-scale-y	-	u11	108*11
+-scale-z	-	u11	109*11
+-scroll-m	def01d8694d4e7ea	e34	339*34
+-scroll-mb	a2c3d9a5980143df	e34	338*34
+-scroll-mbe	f77c2b8e624b3128	e34	336*34
+-scroll-mbs	484ac13c80aaaacb	e34	337*34
+-scroll-me	d0e873e8a328cb5f	e34	341*34
+-scroll-ml	0afbbc56556f64aa	e34	343*34
+-scroll-mr	633af0f58c01878d	e34	345*34
+-scroll-ms	899e68bd42e21435	e34	342*34
+-scroll-mt	dcf55ea29bb98157	e34	346*34
+-scroll-mx	ab85fb5fab1d1963	e34	344*34
+-scroll-my	d039463582a1b383	e34	340*34
+-skew	-	u5	116*5
+-skew-x	-	u5	117*5
+-skew-y	-	u5	118*5
+-space-x	-	u34	121*34
+-space-y	-	u34	123*34
+-start	a4183fbcf82cc8ae	e4	250*4
+-swell	41d913ba21c0ed2d	e21	5*21
+-top	a06dd9b6d39c6dda	e61	378*61
+-tracking	-	u6	257*6
+-translate	301b279e3eb3b161	e61	125*61
+-translate-x	fe0d7e7c96b09ca3	e61	126*61
+-translate-y	e73875e0e84e8692	e61	127*61
+-translate-z	3211dcc91cfadbab	e34	128*34
+-underline-offset	9f991eb2d68e1154	e4	376*4
+-z	7621d107abf92563	e5	397*5
+@container	-	u2	212*2
+[--resolved-value:0]	be57df11d505fec0	e1	4
+[--resolved-value:4]	0f4f6420ee53cfe0	e1	4
+[--resolved-value:8]	28f57245d0ccc6ae	e1	4
+[color:CanvasText]	249818c663bcf2bb	e1	206
+absolute	16f6e6ad790d7c70	e1	329
+accent	028fd08c04c375e2	e298	134*298
+align	38618b391686a5bf	e8	391*8
+animate	8b6f06ff07ed9f61	e5	138*5
+antialiased	fa60b22d75ae121e	e1	129
+appear	e540284a51ea1ea5	e23	0*23
+appearance-auto	3fe9d90fa2447b3a	e1	139
+appearance-none	ac450976f7f406d4	e1	139
+aspect	-	u4	140*4
+auto-cols	-	u4	233*4
+auto-rows	-	u4	235*4
+backdrop-blur	-	u8	6*8
+backdrop-brightness	-	u11	7*11
+backdrop-contrast	-	u7	8*7
+backdrop-grayscale	-	u6	9*6
+backdrop-hue-rotate	-	u6	10*6
+backdrop-invert	-	u6	11*6
+backdrop-opacity	-	u21	12*21
+backdrop-saturate	-	u5	13*5
+backdrop-sepia	-	u4	14*4
+backface-hidden	6be4c40f2d0d2afb	e1	141
+backface-visible	f76be9d97c7661da	e1	141
+basis	cab180add52d3dbe	e76	219*76
+bg	ead8f7ba84f80b93	e7u10e50u8e176u8e125	145*7,148*2,150*2,145*18,150,145,143*16,145*11,148*3,145,148,144*4,36*8,150*2,145*23,142,145*11,36*8,145*36,148,145*11,142,145*33,149,146,145*22,147*3,145*22,36*8,145*11,149*5,148,145*11,142,145*58,148*3,145*35
+bg-conic	-	u109	36*109
+bg-linear	-	u180	36*180
+bg-radial	-	u1	36
+block	818ad785c2a13274	u1e71	215,151*71
+blur	-	u8	15*8
+border	43513f8f3085f9aa	u1e1u6e305	165,157,165*6,157*24,170,157*12,167*3,157*44,167,157*58,167,157*66,170,157*22,167,157*71
+border-b	9abee3cd06e401ee	u1e1u4e297	164,156,164*4,156*297
+border-be	f208b4cc77d8028c	u5e297	153*5,152*297
+border-bs	e5ac5744f26639da	u5e297	155*5,154*297
+border-e	19b751eb7ce21329	u5e297	176*5,175*297
+border-l	03a13ade188d2ea6	u5e297	181*5,179*297
+border-r	bba82972fcc8aaca	u5e297	186*5,185*297
+border-s	8e6b0ae5e7d239a7	u5e297	178*5,177*297
+border-spacing	3427c46f2ecc1ae3	e35	16*35
+border-spacing-x	c60f074449268101	e35	17*35
+border-spacing-y	9bc7c13542bfed65	e35	18*35
+border-t	3624f631af30d7c8	u1e1u4e297	193,189,193*4,189*297
+border-x	75586b4524126c9e	u5e297	182*5,180*297
+border-y	d248ab5a4a5bcfd0	u1e1u4e297	166,158,166*4,158*297
+bottom	fd8ea867bb0f1512	e63	194*63
+box-border	18c2e7b145c529c4	e1	198
+box-content	ef7f1d3cf8454bf3	e1	198
+box-decoration-clone	5cdbcf08f5bd6771	e1	130
+box-decoration-slice	29eb339bab0f5bd4	e1	130
+break-after-all	7af4189711e875a5	e1	199
+break-after-auto	c2b79f44ae69b446	e1	199
+break-after-avoid	d5a572e12f84e9e1	e1	199
+break-after-avoid-page	7ba21a65b1bee560	e1	199
+break-after-column	2831430db54e3987	e1	199
+break-after-left	f855b0798bb728a6	e1	199
+break-after-page	7ffeb327dfe273f7	e1	199
+break-after-right	9f2fba6f8db952b3	e1	199
+break-all	7c1f6dbf008a418c	e1	396
+break-before-all	05cea40b4f9ae765	e1	200
+break-before-auto	6c85f66decb4471a	e1	200
+break-before-avoid	a550ad16c5ca8d3f	e1	200
+break-before-avoid-page	6dac70d8b8448fe4	e1	200
+break-before-column	47ef0e55518111d2	e1	200
+break-before-left	14c1ba1f941b7c9d	e1	200
+break-before-page	5c6d2a1b70326fdd	e1	200
+break-before-right	067ce678b739107d	e1	200
+break-inside-auto	e651155cea2f6361	e1	201
+break-inside-avoid	274f44adbfab9f8a	e1	201
+break-inside-avoid-column	5364c2fd344369ae	e1	201
+break-inside-avoid-page	a7ed44d4ca0b821e	e1	201
+break-keep	5d65d27eeb99f8d7	e1	396
+break-normal	226afccccf34f2d4	e1	304
+break-words	9a934c04df00a91a	e1	303
+brightness	-	u11	19*11
+capitalize	0357314b26c89d30	e1	375
+caption-bottom	681b4414839bb9b5	e1	202
+caption-top	d18e268bb9b8b515	e1	202
+caret	8d11d16495200029	e297	203*297
+clear-both	cc707f463d78ba07	e1	204
+clear-end	b992fb45883c5fee	e1	204
+clear-left	4e7d3e2566728242	e1	204
+clear-none	f2cbae1e396d765c	e1	204
+clear-right	49d4d6819b63c858	e1	204
+clear-start	a74b22a4e65d1c8c	e1	204
+col	d1f86a70857f616e	e1	236
+col-end	ae333459520243cf	e14	237*14
+col-span	-	u13	236*13
+col-start	50d7e71e5a3291c6	e14	238*14
+collapse	dfe3d4a0eb72ee1d	e1	392
+columns	74eaf9f27a134c7d	e26	210*26
+contain	8d0d8fb8c7191407	e8	211,22,20,211,21,22,211,23
+container	-	u1	288
+content	e068e31cf249c46c	e12	135*8,213,135*3
+contents	66e427a39b4fdc08	e1	215
+contrast	-	u7	24*7
+cursor	4e159ee0146e42bd	e36	214*36
+decoration	-	u307	371*3,368*11,371,368*25,370*3,368*11,371,368*179,370,368*48,370,368*23
+delay	bbed01e6bad7ccf6	e8	385*8
+diagonal-fractions	1186ba0e669f1992	e1	91
+divide	eb9c499e9eb8c44a	e36u3e102u1e88u1e71	157*36,167*3,157*102,167,157*88,167,157*71
+divide-x	-	u6	26*5,25
+divide-y	-	u6	28*5,27
+drift-inline	f110b73cbf668178	e24	1*24
+drift-up	60ee1a1979fbb57c	e24	2*24
+drop-shadow	-	u304	30,29*94,30,29*22,30,29*22,31,29*88,30,29*49,30*2,29*22
+duration	-	u9	386*8,32
+ease	aa4cba59aca1c554	e2u2e1	389*2,33,389*2
+edge-	6bd505aadef45b71	e2	157*2
+end	b418e56700d7588a	e6	249*6
+field-sizing-content	b45db4044d8064c9	e1	216
+field-sizing-fixed	b64b510c47f23ec4	e1	216
+fill	02ffaee02d6b8174	e298	217*298
+fixed	20fafc92138354b4	e1	329
+flex	-	u49	215,218*39,220*2,218*2,223,220*2,223*2
+float-end	e395a1890fa7ed0a	e1	224
+float-left	daafa491c5b2daa1	e1	224
+float-none	0dbd7cce8c43a9aa	e1	224
+float-right	eea2bb512581417e	e1	224
+float-start	ef48c729293f8d07	e1	224
+flow-root	cd4ba12edf1ac739	e1	215
+font	-	u12	231*6,225,231,225,231,225,231
+font-stretch	-	u19	228*19
+forced-color-adjust-auto	fdb3a4a265d02369	e1	232
+forced-color-adjust-none	15d670a03c925e12	e1	232
+from	-	u320	35*23,34*297
+gap	88d865a582e9052d	e38	209*38
+gap-x	5d4e8b56b8a05777	e35	208*35
+gap-y	d69e0fd01a22a6db	e35	333*35
+glow-soft	f4823c944437f5e8	e1	3
+grayscale	-	u6	42*6
+grid	f9f086acf029f802	e1	215
+grid-cols	55261c5ff0b675c9	e12u3	242*15
+grid-flow-col	d4f1093bf95757af	e1	234
+grid-flow-col-dense	b9f4573dab46051d	e1	234
+grid-flow-dense	0afa83548555e113	e1	234
+grid-flow-row	6bdec775fc2a1e8d	e1	234
+grid-flow-row-dense	bfd258b916f23a7f	e1	234
+grid-rows	d4e3dc21429497d9	e12u2	243*14
+grow	d3e500bc724ccf6a	u1e1	221*2
+h	789717c6edab1935	e74	244*74
+hidden	00cb53206d60fb6b	e1	215
+hue-rotate	-	u6	43*6
+hyphens-auto	0cf495fe7f205cb8	e1	132
+hyphens-manual	4864f639ebf3acf4	e1	132
+hyphens-none	238cbeff1ad05e5c	e1	132
+indent	21c2372963e323a4	e35	372*35
+ink-	75386f3f3e8bfcd0	e2	206*2
+inline	1052e549cd3d90bb	u1e87	215,246*69,215,246*2,215,246,215,246*9,215,246*2
+inset	3cd84b033f288e26	e63	195*63
+inset-be	d1556cd581c294c4	e63	247*63
+inset-bs	39c4d663998ada5a	e63	248*63
+inset-e	ff455bcdda200ea5	e63	249*63
+inset-ring	64f69e837f4788c1	u6e297	45*6,44*297
+inset-s	74f0a886bc4d00d3	e63	250*63
+inset-shadow	-	u302	46,47*139,46,47*88,46,47*49,46,47*22
+inset-x	6186b9058a81e889	e63	256*63
+inset-y	1cae87066b64e5fa	e63	196*63
+invert	-	u6	48*6
+invisible	7e35aedfd806a446	e1	392
+isolate	a42ec3840bcfc47a	e1	251
+isolation-auto	24845ea985c3bccb	e1	251
+italic	e8f11c8133a14802	e1	229
+items-baseline	9f123b0256831adf	e1	136
+items-baseline-last	8c84defdca763126	e1	136
+items-center	a0177b4aa574910c	e1	136
+items-center-safe	fb1def48eba357bf	e1	136
+items-end	fccd646782aa11fd	e1	136
+items-end-safe	afbd6bca80d007b4	e1	136
+items-start	93bec3c976c27d27	e1	136
+items-stretch	b2ae4f6601024130	e1	136
+justify-around	1967a21875e56d3b	e1	252
+justify-baseline	9ca47526561a6ee2	e1	252
+justify-between	cf366bc478933dbb	e1	252
+justify-center	142257712c4a82f5	e1	252
+justify-center-safe	edc4ab6f821c06e0	e1	252
+justify-end	f23e040f94af7932	e1	252
+justify-end-safe	bfb27ed4b648fa96	e1	252
+justify-evenly	477b688e870efc62	e1	252
+justify-items-center	dd806d5d30a16da3	e1	253
+justify-items-center-safe	e17f25d2b2583bca	e1	253
+justify-items-end	23c23f5343f7a649	e1	253
+justify-items-end-safe	440252023a954207	e1	253
+justify-items-normal	602f6d3958ee232e	e1	253
+justify-items-start	daa8e91aca6ed0b9	e1	253
+justify-items-stretch	5267e566f0b8a524	e1	253
+justify-normal	57fabc6851076342	e1	252
+justify-self-auto	a886fc02029a1f9d	e1	254
+justify-self-center	4cfe9132ae089536	e1	254
+justify-self-center-safe	9fb99916d97b3f8a	e1	254
+justify-self-end	01deb469b2f22ede	e1	254
+justify-self-end-safe	8103d1c524dd0858	e1	254
+justify-self-start	31196de98f3a4a98	e1	254
+justify-self-stretch	2f0be99e14760408	e1	254
+justify-start	9c8167c634e2f93b	e1	252
+justify-stretch	b8a4728f8fff2d52	e1	252
+leading	f1bffbf3e7be6834	e36u1e5	258*42
+left	62bbbf6c7e384921	e63	255*63
+lift-	7134d8116866e4fd	e8	197*8
+line-clamp	-	u7	131*7
+line-through	e0db14dc1b55c719	e1	369
+lining-nums	5c93c313ef753cd1	e1	90
+list	c93438bc838b3092	e6	261*2,260,215,261,260
+list-image	454e64c9df197dfe	e1	259
+lowercase	701d75f0ae3eb9e9	e1	375
+m	b4ce78c085372563	e36	266*36
+mask	-	u43	276,278,282,280*4,88,275*6,282*2,88,276*2,280,278*2,275,281,277,279*6,281*5,280,276,280*3,283*2
+mask-b-from	-	u352	52*55,50*297
+mask-b-to	-	u352	56*55,54*297
+mask-conic	-	u9	59*9
+mask-conic-from	-	u352	58*55,57*297
+mask-conic-to	-	u352	61*55,60*297
+mask-l-from	-	u352	65*55,63*297
+mask-l-to	-	u352	69*55,67*297
+mask-linear	-	u9	72*9
+mask-linear-from	-	u352	71*55,70*297
+mask-linear-to	-	u352	74*55,73*297
+mask-r-from	-	u352	76*55,75*297
+mask-r-to	-	u352	78*55,77*297
+mask-radial	-	u4	89*4
+mask-radial-at	-	u9	87*9
+mask-radial-from	-	u352	84*55,83*297
+mask-radial-to	-	u352	86*55,85*297
+mask-t-from	-	u352	80*55,79*297
+mask-t-to	-	u352	82*55,81*297
+mask-x-from	-	u352	64*55,62*297
+mask-x-to	-	u352	68*55,66*297
+mask-y-from	-	u352	51*55,49*297
+mask-y-to	-	u352	55*55,53*297
+max-block	13979b54d57c1a8c	e71	284*71
+max-h	1fc0f2edf168858e	e74	285*74
+max-inline	f82d6ccab499c1c1	e83	286*83
+max-w	bb8f0887f4d84e9d	e71u1e18	287*90
+mb	b218e1f63f5d8d79	e36	265*36
+mbe	8b27061aae90bda3	e36	262*36
+mbs	18d504370037c71c	e36	264*36
+me	19c2eb655b40fa93	e36	268*36
+min-block	bf18fc4de45a5adf	e71	289*71
+min-h	cc7fed0d1d71c927	e74	290*74
+min-inline	8f05eac65c5d1c0f	e83	291*83
+min-w	36d8ccd38e7f00ff	e86	292*86
+mix-blend-color	2c1f960c68c323b1	e1	293
+mix-blend-color-burn	369c70ea936e1d46	e1	293
+mix-blend-color-dodge	e76f9adf81d568b9	e1	293
+mix-blend-darken	f3beceeae4caaaac	e1	293
+mix-blend-difference	39355978bfdd002c	e1	293
+mix-blend-exclusion	ab3ef8ac238afd48	e1	293
+mix-blend-hard-light	eb7130c353175789	e1	293
+mix-blend-hue	24cd8832f6fddfa8	e1	293
+mix-blend-lighten	42693373b0fc472f	e1	293
+mix-blend-luminosity	f02db51d0c12175d	e1	293
+mix-blend-multiply	4f7584d01a29ad63	e1	293
+mix-blend-normal	4147c05115748dd0	e1	293
+mix-blend-overlay	9db5cb2e3bada383	e1	293
+mix-blend-plus-darker	119c3b6f81d2af6c	e1	293
+mix-blend-plus-lighter	807dd46da1673e0a	e1	293
+mix-blend-saturation	073f58b5e8c0ef18	e1	293
+mix-blend-screen	afe0a700e2e6852e	e1	293
+mix-blend-soft-light	4b1965bfd8659a42	e1	293
+ml	5a625deae841e087	e36	271*36
+mr	0b118d88249a7934	e36	273*36
+ms	5a299a3945af6629	e36	270*36
+mt	9273b9abbb73f7cc	e39	274*39
+mx	922c759e4ed017bb	e36	272*36
+my	0e9478e088d5a8fa	e36	267*36
+no-underline	625950d7cf8f56c5	e1	369
+normal-case	3b642efb79990990	e1	375
+normal-nums	b5544971ee6219db	e1	230
+not-italic	5f119fbe7e60a66a	e1	229
+not-sr-only	fa5dcc45317e7326	e1	205
+object	dc57ac535a470a67	e14	295*4,294*3,295,294,295,294,295*3
+oldstyle-nums	5147a71bd5004da0	e1	90
+opacity	abaea7dbe4f99928	e21	296*21
+order	c9516f681a431c5f	e15	297*15
+ordinal	8e74e6dbb57730c0	e1	93
+origin	4f3a6fbd7ce1f9b5	e9	382*9
+outline	e5e5910a0ecc57cf	u6e83u1e219	302*6,299*36,301*3,299*44,298,299*58,301,299*88,301,299*71
+outline-offset	6f2e8e4f549629f8	e5	300*5
+overflow-auto	8babf2b8b75dbddb	e1	306
+overflow-clip	77d05e77668aa9d6	e1	306
+overflow-ellipsis	55efa17e9cf973d0	e1	373
+overflow-hidden	8b9dc1b40b4db5cd	e1	306
+overflow-scroll	8be8522f0940a9d0	e1	306
+overflow-visible	0722d14256aa493c	e1	306
+overflow-x-auto	2404e05f449541d6	e1	305
+overflow-x-clip	82088099206acdc8	e1	305
+overflow-x-hidden	eee3144a88795f22	e1	305
+overflow-x-scroll	fcc507ebf596d880	e1	305
+overflow-x-visible	188380538918d6f2	e1	305
+overflow-y-auto	1d6c929b9c70fda7	e1	308
+overflow-y-clip	76862254ab1fbfc1	e1	308
+overflow-y-hidden	4d914acb09343ae5	e1	308
+overflow-y-scroll	28e745f4d9ce803e	e1	308
+overflow-y-visible	bd33df1233a21e82	e1	308
+overline	f5f6c91b33818c0e	e1	369
+overscroll-auto	63ae5a4c32a314cf	e1	310
+overscroll-contain	35080e368facf7b8	e1	310
+overscroll-none	41bb23514257b5da	e1	310
+overscroll-x-auto	102f94530f2c0e06	e1	309
+overscroll-x-contain	075f088fe94ac319	e1	309
+overscroll-x-none	3983c395bd0c43d1	e1	309
+overscroll-y-auto	67b337177b986a8b	e1	311
+overscroll-y-contain	fdd6e690db4a33fe	e1	311
+overscroll-y-none	735737fbccd00d09	e1	311
+p	773ea956681f1bcd	e35	315*35
+pane	a6238e52f3096d93	e3	215,394*2
+pb	051284f96a9f9d43	e35	314*35
+pbe	64bb7bf6122131c5	e35	312*35
+pbs	f7dd735267d8abf9	e35	313*35
+pe	dbe7f0e311ec77a6	e35	317*35
+perspective	87e9e028fba87cfe	e6	323*6
+perspective-origin	9bc078073d8c20a4	e9	324*9
+pl	8aa72c60ddf8d0b7	e35	319*35
+place-content-around	8bb7ebd32b0688b6	e1	325
+place-content-baseline	17d08da4716590b9	e1	325
+place-content-between	a7525f1044091973	e1	325
+place-content-center	0cc81f323deefc87	e1	325
+place-content-center-safe	509d7b3b50e8ef62	e1	325
+place-content-end	cb06353ca8933d8a	e1	325
+place-content-end-safe	cafb981ab370e513	e1	325
+place-content-evenly	12eb91877fea3bbc	e1	325
+place-content-start	fb262af6f3653f8e	e1	325
+place-content-stretch	50b68b4928369a6d	e1	325
+place-items-baseline	d21274619e2a40f9	e1	326
+place-items-center	b82c2fa6ef334031	e1	326
+place-items-center-safe	3d8e87ee5b0aace0	e1	326
+place-items-end	a2bca45cfc574ec7	e1	326
+place-items-end-safe	ca3fbd3b6df3a925	e1	326
+place-items-start	8709828d87b09964	e1	326
+place-items-stretch	53ab6ed55e7ec2c2	e1	326
+place-self-auto	c8abba76d52737b2	e1	327
+place-self-center	080f817c208049a8	e1	327
+place-self-center-safe	c84a07ac60589932	e1	327
+place-self-end	daf869f77fe8eafc	e1	327
+place-self-end-safe	f985df067e44f562	e1	327
+place-self-start	d1dd88f1a977b6ea	e1	327
+place-self-stretch	e31ae70692215465	e1	327
+placeholder	5d3fc8acae0c3ce2	e297	206*297
+pointer-events-auto	0fa562988a3cd68c	e1	328
+pointer-events-none	c0de3139b82f9945	e1	328
+pr	50c440378d8c51b7	e35	321*35
+proportional-nums	95f6536a5700993a	e1	92
+prose-flow	bcfb6d3c88e25df4	e1	266
+ps	3caa43682e0ab30c	e35	318*35
+pt	e6af573eb9b8878f	e39	322*39
+px	db013a5a8fb86c35	e35	320*35
+py	686d2c00de136c5c	e35	316*35
+rail	5cf8cc8f319e38ec	e3	167,168*2
+relative	054bec4e82eb00ba	e1	329
+resize	0d9583a47a36472c	e1	330
+resize-none	5876a6727643126f	e1	330
+resize-x	20d161d3cf2ef3f0	e1	330
+resize-y	6df41d6412d9b766	e1	330
+right	09a92f6b40c614a6	e63	331*63
+ring	94495dd3925da47a	u1e3u6e298	101,97*3,101*6,97*94,98,97*203
+ring-offset	-	u302	100*5,99*297
+rotate	-	u10	332*10
+rotate-x	-	u9	102*9
+rotate-y	-	u9	103*9
+rotate-z	-	u9	104*9
+rounded	d8525dba7451faf5	e10	183*10
+rounded-b	f7a7932dc4e4d8b4	e10	160*10
+rounded-bl	bf600a7c7f4cf88e	e10	159*10
+rounded-br	1b9500a052e7c727	e10	162*10
+rounded-e	b4b4d415b293ac55	e10	172*10
+rounded-ee	247177acbbfa42e0	e10	171*10
+rounded-es	fc7041e79a8704da	e10	173*10
+rounded-l	1129f8b7bd4ccf68	e10	161*10
+rounded-r	c2eae87512cfc609	e10	163*10
+rounded-s	4b29731d47075a34	e10	174*10
+rounded-se	2f050a3fb9837da6	e10	187*10
+rounded-ss	bcc264869d9a0e48	e10	188*10
+rounded-t	96aa54110d7d12de	e10	191*10
+rounded-tl	e1cae2fb026cf384	e10	190*10
+rounded-tr	b74e07603fd3a08e	e10	192*10
+row	2dd30d65deba0ec0	e1	239
+row-end	d8cb3020b30217bc	e14	240*14
+row-span	-	u13	239*13
+row-start	1c05919c31083b82	e14	241*14
+saturate	-	u5	105*5
+scale	-	u13	106*7,334,106*4,334
+scale-x	-	u11	107*11
+scale-y	-	u11	108*11
+scale-z	-	u11	109*11
+scheme-dark	61654b7bd52afb63	e1	207
+scheme-light	1c3da550a5e72736	e1	207
+scheme-light-dark	59bdf9571e3a0516	e1	207
+scheme-normal	fcb659a4778911e1	e1	207
+scheme-only-dark	353bfc7df5181da9	e1	207
+scheme-only-light	e59935c451e904bf	e1	207
+scroll-auto	88f99164a7a4f0d8	e1	335
+scroll-m	8bcf5ff366f161d3	e35	339*35
+scroll-mb	423ad69c4927ed66	e35	338*35
+scroll-mbe	0d9874d5f463eb9c	e35	336*35
+scroll-mbs	536c44d16a237540	e35	337*35
+scroll-me	52dbb49f5dbe446f	e35	341*35
+scroll-ml	7e7c8aeb91154d25	e35	343*35
+scroll-mr	f3ee2d19a185ce66	e35	345*35
+scroll-ms	574e7d7011a88a03	e35	342*35
+scroll-mt	9ba8cb0b3dfdba90	e35	346*35
+scroll-mx	d699a3fe234a335d	e35	344*35
+scroll-my	cef9486303a94ac9	e35	340*35
+scroll-p	ac25c9e82917aa05	e35	350*35
+scroll-pb	19223fba56c7cd3b	e35	349*35
+scroll-pbe	20de0fcfb05f80d0	e35	347*35
+scroll-pbs	ef4e7f3d50290d57	e35	348*35
+scroll-pe	3f5b574598d31d17	e35	352*35
+scroll-pl	69e22adc7f369fba	e35	354*35
+scroll-pr	adc37243d810266b	e35	356*35
+scroll-ps	ebe985596d3bd65a	e35	353*35
+scroll-pt	6bdd63b4515a465e	e35	357*35
+scroll-px	2a6a904aaf524a1e	e35	355*35
+scroll-py	327d4c771449ba70	e35	351*35
+scroll-smooth	83d02b2477ca41d7	e1	335
+scrollbar-auto	2a81077556e7786c	e1	362
+scrollbar-gutter-auto	fba79223d3227e96	e1	361
+scrollbar-gutter-both	22bdf5a33ce418a5	e1	361
+scrollbar-gutter-stable	b57ddda895391008	e1	361
+scrollbar-none	b043340c2321532b	e1	362
+scrollbar-thin	fd893f528d3c72e6	e1	362
+scrollbar-thumb	d2ad9de64c2a1904	e297	111*297
+scrollbar-track	f0bf57ee9943342f	e297	112*297
+select-all	443e14edb49c9fb3	e1	133
+select-auto	8c977b59266255f4	e1	133
+select-none	8392f4df2a709935	e1	133
+select-text	3c412df03b6a881d	e1	133
+self-auto	811c0285ef9d2ad6	e1	137
+self-baseline	052d4a4b08b1b31d	e1	137
+self-baseline-last	436d1ec997d92d2b	e1	137
+self-center	043cec66d7d3358f	e1	137
+self-center-safe	5ea8c8512ddb5833	e1	137
+self-end	30fc52e241321ec4	e1	137
+self-end-safe	db3ff254240c1e96	e1	137
+self-start	cd0f0d901f451f84	e1	137
+self-stretch	512a7020e706a9d8	e1	137
+sepia	-	u4	113*4
+shadow	-	u308	114*3,115*95,114*2,115*22,114,115*22,114,115*88,114,115*49,114*2,115*22
+shadow-	-	u8	197*8
+shrink	01f819dc85ec5260	u1e1	222*2
+size	6e3b3f2c3fc64544	e72	245*72
+skew	-	u6	116*6
+skew-x	-	u6	117*6
+skew-y	-	u6	118*6
+slashed-zero	f17e9aac22b04843	e1	119
+snap-align-none	4aadc3307c047451	e1	358
+snap-always	3844fb7dbdc9c4bf	e1	359
+snap-both	bc8c18db8fe0d326	e1	360
+snap-center	927ef947c097c1f9	e1	358
+snap-end	233e664eb21fece5	e1	358
+snap-mandatory	d569a83e9507b970	e1	110
+snap-none	2c931570756f72e5	e1	360
+snap-normal	ff2da1acba6045be	e1	359
+snap-proximity	97efb2c70b9cc10c	e1	110
+snap-start	8e51eef6cefb6d08	e1	358
+snap-x	540000076bdf651a	e1	360
+snap-y	bc2ce1b6769da594	e1	360
+space-x	-	u36	269,121*34,120
+space-y	-	u36	263,123*34,122
+sr-only	b4f8b8813455b5f3	e1	169
+stacked-fractions	d333488dfb4b0b64	e1	91
+start	aa5515b17f39116e	e6	250*6
+static	72a22b2cd279dd3f	e1	329
+sticky	674f8d0f4f2a80eb	e1	329
+stroke	645f04f75542ae5d	u4e298	364*4,363*298
+subpixel-antialiased	a0c9d108815f20f4	e1	129
+surface-	710dbc8a6f0a46ee	e1	145
+surface-card	4a167f8b43171ca3	e1	184
+swell	4ccaf0de8419f5fe	e23	5*23
+tab	8e9ceccfcc8f4c2a	e3	365*3
+table	a16d97ca9a3596a8	e1	215
+table-auto	0faea5daf0f4f426	e1	366
+table-caption	2c38141c166e0429	e1	215
+table-cell	5246c3507e6b5439	e1	215
+table-column	2d0a2c8008db0d00	e1	215
+table-column-group	ce12b7f54496d90a	e1	215
+table-fixed	f63d2b2e5cbd107c	e1	366
+table-footer-group	6cf5280307685bea	e1	215
+table-header-group	8260c60307807004	e1	215
+table-row	ca439f6594930abd	e1	215
+table-row-group	3b8e2761f22e650b	e1	215
+tabular-nums	b054f91c723d9b91	e1	92
+text	27c55e5611c025e5	e1u48e1u1e12u6e89u6e135u6e51u12e22	206,227*48,206,226,206*11,377,227*6,206*13,367,373,206*12,373,206*11,367,206*47,367*2,227*6,206*44,377,206*33,377,206*22,367,206*33,227*6,367,206*49,377,227*12,206*22
+text-shadow	-	u304	374,124*95,374,124*22,374,124*22,374,124*88,374,124*49,374,124*22
+to	-	u318	39*21,37*297
+tone-	6269db9adf434cf8	e2	206*2
+top	07da0b71df14589c	e63	378*63
+touch-auto	fce6e248d9882a2e	e1	379
+touch-manipulation	d4928949003604e2	e1	379
+touch-none	b2374fcbcb1410a3	e1	379
+touch-pan-down	5aea47db4b736fa0	e1	95
+touch-pan-left	00ba70ce0124bd9c	e1	94
+touch-pan-right	c9969bee10eb0fe5	e1	94
+touch-pan-up	6250ed8421ef5e23	e1	95
+touch-pan-x	564094e3b85de06e	e1	94
+touch-pan-y	2ee9b4b0e6401d26	e1	95
+touch-pinch-zoom	65e740fd03f41486	e1	96
+tracking	-	u6	257*6
+transform	-	u11	380,383,381*2,380,381,383,380*2,381*2
+transition	-	u9	387*3,384,388,384,387*3
+translate	ffd09eaac490fbab	e64	125*35,390,125*26,390,125
+translate-x	48f272962862f230	e62	126*62
+translate-y	5068e5c74759aa87	e62	127*62
+translate-z	6ccbfdb26b0e073f	e35	128*35
+truncate	e582cd4b3885fe6d	e1	307
+underline	f6ad3b2ee3e6a433	e1	369
+underline-offset	3a41769211169ad4	e5u1	376*6
+uppercase	d5765b10c1b1b0d5	e1	375
+via	-	u319	40*21,38*138,41,38*159
+visible	0040b38d265e8d9c	e1	392
+w	bc9f4117b68b15da	e74u5e18	394*97
+whitespace-break-spaces	256bb4d07f483ff7	e1	393
+whitespace-normal	7a466dd537f53675	e1	393
+whitespace-nowrap	5239da7d1b80866c	e1	393
+whitespace-pre	7d89217e15b27329	e1	393
+whitespace-pre-line	c98b930745abd8b3	e1	393
+whitespace-pre-wrap	a5a07d88e3440594	e1	393
+will-change	677cf516c0f9f29c	e4	395*4
+wrap-anywhere	e7b1cd6be4c7c826	e1	303
+wrap-break-word	5313c5ef0199e808	e1	303
+wrap-normal	039291a0b9f9ee60	e1	303
+z	93c1c543a580aeae	e9	397*9
+zoom	371df74a48eae671	e10	398*10
