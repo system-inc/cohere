@@ -108,7 +108,7 @@ again (#nkk91tv). Each is optional, and a child that finds one missing, or unusa
 
 Both feed the child's cache keys, so the front door never passes on a value it did not ask for or receive
 from the cohere process that started it: a cohere run from a shell drops any it inherits and asks fresh
-(command/cohere/swift_toolchain.go).
+(internal/front_door/swift_toolchain.go).
 
 ## Records
 
@@ -833,7 +833,7 @@ its own `swift --version` went to, and for a child built from the working tree, 
 record lists every directory whose listing it read, so the front door records no directory holding a file beyond
 those: a git config in `.git`, or a toolchain's binary, is decided by its own signature, never by a directory every
 git command or install moves. Which toolchain xcrun would pick, and how the child was chosen, are keyed rather than
-named (command/cohere/swift_run_cache.go), since a replay asks neither.
+named (internal/front_door/swift_run_cache.go), since a replay asks neither.
 
 `trackedIgnored` (#m1daxxk) names each git index among `files` that the run read only for what it decides of a walk:
 which paths its ignore rules exclude are tracked, and which are gitlinks. Each entry is the index, the root of the

@@ -24,7 +24,7 @@ import (
 //
 //   - every Go source the native printers compile from, transitively, which includes the typescript-go
 //     parser they parse with, so a compiler pin moving counts;
-//   - the pass loop in command/cohere/format.go, which decides what "formatted" means;
+//   - the pass loop in internal/front_door/format.go, which decides what "formatted" means;
 //   - the toolchain.
 //
 // Each file is named by its import path and its own name rather than by where it sits on disk, so a
@@ -35,7 +35,7 @@ import (
 const formatterPackage = "./internal/format/native"
 
 // FormatterPassLoop is the one file outside it that decides what the formatter's output means.
-const FormatterPassLoop = "command/cohere/format.go"
+const FormatterPassLoop = "internal/front_door/format.go"
 
 // FormatterIdentity hashes the formatter's inputs in moduleDirectory. environment is added to the `go
 // list` that finds them, which a snapshot needs to point `GOWORK` at its own workspace.

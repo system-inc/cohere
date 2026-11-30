@@ -79,7 +79,7 @@ type CacheTable struct {
 
 	// Formatted is the format record: which bytes cohere has already seen formatted, so a run formats
 	// what changed since cohere last looked. Nil until a run has formatted. Its meaning is the format
-	// phase's (command/cohere/format_record.go); this file only keeps it.
+	// phase's (internal/front_door/format_record.go); this file only keeps it.
 	Formatted *FormatSection
 
 	// Types is each project file's semantic diagnostics under its shape fingerprint, for the types phase to

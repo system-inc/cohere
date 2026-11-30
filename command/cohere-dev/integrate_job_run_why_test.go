@@ -19,8 +19,8 @@ func fixtureBinaries(alphaBuild string, commandBuild string, commandDirectory st
 	alphaVariant := "example.com/fixture/alpha [example.com/fixture/alpha.test]"
 	return "example.com/fixture/alpha.test\talpha-main\t\t" + alphaVariant + "\n" +
 		alphaVariant + "\t" + alphaBuild + "\t\t\n" +
-		"example.com/fixture/command/cohere.test\t" + commandBuild + "\t\t\n" +
-		"example.com/fixture/command/cohere\tcommand-own\t" + commandDirectory + "\t\n"
+		"example.com/fixture/internal/front_door.test\t" + commandBuild + "\t\t\n" +
+		"example.com/fixture/internal/front_door\tcommand-own\t" + commandDirectory + "\t\n"
 }
 
 // whySaid is the cause the account gives for ranPackage, one of the fixture's, after `why tests <package>: `.
@@ -66,7 +66,7 @@ func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 	}
 	for ranPackage, want := range map[string]string{
 		"example.com/fixture/alpha": "its test binary changed: its own code or a package it imports",
-		"example.com/fixture/command/cohere": "unexplained: its test binary is the last job's, and no path or " +
+		"example.com/fixture/internal/front_door": "unexplained: its test binary is the last job's, and no path or " +
 			"variable the record names moved",
 	} {
 		if said := whySaid(second.errors, ranPackage); said != want {
@@ -100,7 +100,7 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 	}
 	want := regexp.MustCompile(`^its test binary is the last job's, so an input it reads changed: the last job's ` +
 		`tests left 1 path\(s\) off the stamp, moved command/cohere/main\.go `)
-	if said := whySaid(second.errors, "example.com/fixture/command/cohere"); !want.MatchString(said) {
+	if said := whySaid(second.errors, "example.com/fixture/internal/front_door"); !want.MatchString(said) {
 		test.Errorf("the second job says the command ran because %q, want %s:\n%s", said, want, second.errors)
 	}
 }
@@ -131,7 +131,7 @@ func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the command's data changed"))
 	work := filepath.Join(fixture.replies, "tests.work", "go-build1", "b001")
 	writeFixtureFile(test, filepath.Join(work, "importcfg.link"),
-		"packagefile example.com/fixture/command/cohere.test=/cache/x-d\npackagefile os=/cache/y-d\n")
+		"packagefile example.com/fixture/internal/front_door.test=/cache/x-d\npackagefile os=/cache/y-d\n")
 	writeFixtureFile(test, filepath.Join(work, "testlog.txt"), "# test log\nopen data.txt\nstat main.go\nstat .\n"+
 		"getenv HOME\nopen /etc/hosts\nchdir ..\nopen cohere/more\nopen cohere/data.txt\n")
 	stale := filepath.Join(fixture.home, integrateJobScratch, "test-work", "go-build9", "b001")
@@ -146,7 +146,7 @@ func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
 	}
 	want := "its test binary is the last job's, so an input it reads changed: it reads command/cohere/data.txt, " +
 		"command/cohere, command/cohere/more, which changed since the last job"
-	if said := whySaid(second.errors, "example.com/fixture/command/cohere"); said != want {
+	if said := whySaid(second.errors, "example.com/fixture/internal/front_door"); said != want {
 		test.Errorf("the second job says the command ran because %q, want %q:\n%s", said, want, second.errors)
 	}
 	if said := whySaid(second.errors, "example.com/fixture/alpha"); !strings.HasPrefix(said, "unexplained") {
