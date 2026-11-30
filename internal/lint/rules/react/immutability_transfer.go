@@ -840,6 +840,8 @@ func immutabilityCapturedWrites(
 					collected,
 					order,
 				)
+			default:
+				// Only loads carry a captured kind and only property writes and deletes mutate one; others do neither.
 			}
 		}
 	}

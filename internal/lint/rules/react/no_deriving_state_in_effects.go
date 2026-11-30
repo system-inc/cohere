@@ -233,6 +233,8 @@ func reportDerivedComputationsInEffects(
 					functions,
 					locals,
 				)
+			default:
+				// Only local loads, arrays, functions and calls feed the effect judgment; other kinds gather nothing.
 			}
 		}
 	}

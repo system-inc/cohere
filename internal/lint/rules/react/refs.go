@@ -296,6 +296,8 @@ func refsCreatesJsxOrCallsHook(function *high_level_intermediate_representation.
 				if refsIsHookName(refsPrimitiveStringAt(function, value.Property)) {
 					return true
 				}
+			default:
+				// Only JSX, a global load or a method call can create JSX or name a hook; other kinds answer neither.
 			}
 		}
 	}

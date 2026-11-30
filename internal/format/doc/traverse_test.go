@@ -93,6 +93,8 @@ func showDoc(document Doc) string {
 		return "trim"
 	case *Label:
 		return "label(" + typed.Label + "," + showDoc(typed.Contents) + ")"
+	case Concat, *Sequence, *fillProgress, traverseExit:
+		// Arrays are shown below through Parts, and the stack-only kinds panic after them.
 	}
 	if parts, isArray := Parts(document); isArray {
 		return "[" + list(parts) + "]"

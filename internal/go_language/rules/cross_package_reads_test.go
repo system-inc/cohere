@@ -87,6 +87,15 @@ var listedCrossPackageReads = map[string]listedRead{
 		class:  readRecorded,
 		reason: "hands the judged package's imports to build_reads.ClosureInterface and records what it found",
 	},
+	"correctness_require_every_sealed_variant/sealing_package.go:sealingPackageOf": {
+		class: readRecorded,
+		reason: "reads every type name the sealing package declares, and judgeSwitch records another package's " +
+			"variants as a Variants lookup, asked again by variantsAnswer",
+	},
+	"correctness_require_every_sealed_variant/sealing_package.go:variantsAnswer": {
+		class:  readRecorded,
+		reason: "is the Variants lookup's own question, which the verdict asks again of the build's package",
+	},
 	"standing_facts/function_finder.go:(*functionFinder).packageAt": {
 		class:  readHostNamed,
 		reason: "walks the import closure for the package at the path a host's identity names",

@@ -420,6 +420,8 @@ func reportSetStateInEffects(ruleContext rule.Context, function *high_level_inte
 					instructionValue.Arguments,
 					setStateFunctions,
 				)
+			default:
+				// Only loads, local stores, functions and calls carry a setter or call an effect; others hold neither.
 			}
 		}
 	}
@@ -653,6 +655,8 @@ func findSetStateCall(
 					return high_level_intermediate_representation.Place{}, false
 				}
 				return instructionValue.Callee, true
+			default:
+				// Only loads and local stores carry a setter and only a call invokes one; other kinds do neither.
 			}
 		}
 	}
@@ -704,6 +708,41 @@ func instructionReadsRefDerived(
 				return true
 			}
 		}
+	case *high_level_intermediate_representation.ArrayExpression,
+		*high_level_intermediate_representation.Await,
+		*high_level_intermediate_representation.ComputedDelete,
+		*high_level_intermediate_representation.ComputedStore,
+		*high_level_intermediate_representation.Debugger,
+		*high_level_intermediate_representation.DeclareContext,
+		*high_level_intermediate_representation.DeclareLocal,
+		*high_level_intermediate_representation.FinishMemoize,
+		*high_level_intermediate_representation.FunctionExpression,
+		*high_level_intermediate_representation.GetIterator,
+		*high_level_intermediate_representation.IteratorNext,
+		*high_level_intermediate_representation.JsxExpression,
+		*high_level_intermediate_representation.JsxFragment,
+		*high_level_intermediate_representation.JsxText,
+		*high_level_intermediate_representation.LoadContext,
+		*high_level_intermediate_representation.LoadGlobal,
+		*high_level_intermediate_representation.MetaProperty,
+		*high_level_intermediate_representation.NewExpression,
+		*high_level_intermediate_representation.NextPropertyOf,
+		*high_level_intermediate_representation.ObjectExpression,
+		*high_level_intermediate_representation.ObjectMethod,
+		*high_level_intermediate_representation.PostfixUpdate,
+		*high_level_intermediate_representation.PrefixUpdate,
+		*high_level_intermediate_representation.Primitive,
+		*high_level_intermediate_representation.PropertyDelete,
+		*high_level_intermediate_representation.PropertyStore,
+		*high_level_intermediate_representation.RegExpLiteral,
+		*high_level_intermediate_representation.StartMemoize,
+		*high_level_intermediate_representation.StoreContext,
+		*high_level_intermediate_representation.StoreGlobal,
+		*high_level_intermediate_representation.TaggedTemplateExpression,
+		*high_level_intermediate_representation.TemplateLiteral,
+		*high_level_intermediate_representation.TypeCastExpression,
+		*high_level_intermediate_representation.UnsupportedNode:
+		// No ref value has been seen flowing through these shapes, so each declines until one is measured.
 	}
 	return false
 }

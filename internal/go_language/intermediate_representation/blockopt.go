@@ -62,6 +62,8 @@ func jumpThreading(function *Function, block *BasicBlock) bool {
 		case *ConstantSwitch:
 			// don't optimize away the head blocks of switch statements
 			return false
+		default:
+			// Only a switch statement's head is kept; a jump after any other control threads through.
 		}
 	}
 	if _, ok := block.Instructions[0].(*Jump); !ok {

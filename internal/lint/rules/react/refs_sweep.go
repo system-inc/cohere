@@ -181,6 +181,8 @@ func refsCollectTemporaries(
 					continue
 				}
 				env.define(instruction.LValue.Identifier, instructionValue.Object.Identifier)
+			default:
+				// Only local loads and stores, global loads and property loads alias or name a value; others do not.
 			}
 		}
 	}
@@ -271,6 +273,8 @@ func refsRunOneRound(
 				for _, child := range value.Children {
 					interpolatedAsJsx[child.Identifier] = true
 				}
+			default:
+				// Only a JSX element or fragment has children, so no other kind interpolates a value as JSX.
 			}
 		}
 	}
@@ -766,6 +770,8 @@ func refsTransfer(
 		case high_level_intermediate_representation.PrimitiveNull,
 			high_level_intermediate_representation.PrimitiveUndefined:
 			env.set(target, &refsAccessType{Kind: refsNullable})
+		default:
+			// Only `null` and `undefined` are nullable; a boolean, number, string or bigint is not.
 		}
 
 	// `!ref.current` is both a read and a guard: it reports, and it marks the result so the write it
@@ -903,6 +909,8 @@ func refsAggregateIsExempt(
 					calleeName = env.nameOf(function, call.Callee.Identifier)
 				case *high_level_intermediate_representation.MethodCall:
 					calleeName = refsMethodName(function, candidate)
+				default:
+					// The switch above already skipped every candidate that is not a call, so none reaches here.
 				}
 				if refsIsHookName(calleeName) && calleeName != "useState" &&
 					calleeName != "useReducer" && calleeName != "useMemo" {

@@ -231,6 +231,8 @@ func reportDynamicComponents(ruleContext rule.Context, function *high_level_inte
 				} else {
 					ruleContext.ReportRange(instructionValue.Tag.Place.Range, message)
 				}
+			default:
+				// No other kind makes a dynamic value, carries one along, or renders one as a component tag.
 			}
 		}
 	}

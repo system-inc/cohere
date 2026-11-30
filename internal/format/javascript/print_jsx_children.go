@@ -24,6 +24,8 @@ func isSameDoc(left Doc, right Doc) bool {
 	case doc.Text:
 		typedRight, isText := right.(doc.Text)
 		return isText && typedLeft == typedRight
+	default:
+		// Arrays are compared below through Parts, never named here, and any other doc is compared by ==.
 	}
 	leftParts, leftIsArray := doc.Parts(left)
 	rightParts, rightIsArray := doc.Parts(right)
