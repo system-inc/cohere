@@ -48,7 +48,13 @@ func TestAProgramBuildIsRecordedAndLeftOutOfTheCheck(test *testing.T) {
 		// Not parallel: each subtest swaps the resolver the other reads.
 		test.Run(resolve.name, func(test *testing.T) {
 			resetProgramBuilds(test)
-			resolveDevelopmentSwiftBinary = func(dispatch.Paths, string, int, string) (string, bool, error) {
+			resolveDevelopmentSwiftBinary = func(
+				*dispatch.Progress,
+				dispatch.Paths,
+				string,
+				int,
+				string,
+			) (string, bool, error) {
 				if resolve.built {
 					time.Sleep(pause)
 				}
@@ -105,7 +111,10 @@ func TestAProgramBuildIsSaidApartFromTheCheck(test *testing.T) {
 	}
 
 	var record programBuildJson
-	if decodeError := json.Unmarshal([]byte(programBuildLines([]programBuild{build})), &record); decodeError != nil {
+	if decodeError := json.Unmarshal(
+		[]byte(programBuildLines(testInvocation, []programBuild{build})),
+		&record,
+	); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	if record != (programBuildJson{
@@ -116,7 +125,7 @@ func TestAProgramBuildIsSaidApartFromTheCheck(test *testing.T) {
 	}) {
 		test.Errorf("the build's record is %+v", record)
 	}
-	if lines := programBuildLines(nil); lines != "" {
+	if lines := programBuildLines(testInvocation, nil); lines != "" {
 		test.Errorf("a run that built nothing writes %q", lines)
 	}
 }

@@ -20,15 +20,6 @@ var packageStateLeftOut = map[string]string{
 	"readinessLoaded": "its once loads the readiness set the binary holds, the same answer for every test",
 	"globalMemoryStatus": "on Windows the lazy procedure finds GlobalMemoryStatusEx in kernel32 once, the same " +
 		"procedure for every run",
-	// The onces below are run state left package-level until the seam's landing 4b moves them onto the invocation
-	// (#5e6zvke). A once fires for the first run in a process and for no later one, and no test restores a once.
-	"prepareCacheDirectoryOnce": "a once: the first run in the process prepares its cache directory, until 4b",
-	"releaseEarlyTypeCheckOnce": "a once: the first run in the process releases its held type check, until 4b",
-	"earlyTypeCheckReleased":    "closed by releaseEarlyTypeCheckOnce, for the first run in the process, until 4b",
-	"activeProjectYield": "a once, until 4b: it reads COHERE_PROJECT_YIELD from the process's environment, so a " +
-		"second run in the process would read the first run's yield and key its run cache on it",
-	"swiftVersionOutput": "a once, until 4b: it asks the toolchain and publishes the answer in the process's " +
-		"environment, which 4b moves onto each run's own",
 	// Not run state: what it answers depends on nothing a run is handed.
 	"folderRuleNames": "the same answer in every run, since it reads only the rule names compiled into the binary",
 }
@@ -39,6 +30,16 @@ var invocationStateLeftOut = map[string]string{
 	"programBuilds": "program_build_test.go is the one test that records a build, and resetProgramBuilds puts the " +
 		"record back after it; every other test reads it as no build left it, which holds while that stays the one",
 	"profileFile": "only main's run opens it, for --profile, and finishProcess closes it, and no test calls either",
+	// The run's onces fire once for testInvocation, the run the in-process tests share, as the package's onces fired
+	// once for the test process before they were the run's; a once cannot be put back, and none is restored.
+	"prepareCacheDirectoryOnce": "a once, which testInvocation's in-process runs share as they shared the package's",
+	"releaseEarlyTypeCheckOnce": "a once, which testInvocation's in-process runs share as they shared the package's",
+	"earlyTypeCheckReleased":    "closed by releaseEarlyTypeCheckOnce, once, and a closed channel cannot be reopened",
+	"yield":                     "a once made with the invocation, read from testInvocation's environment, set once",
+	"swiftVersionOutput":        "a once made with the invocation, which asks the toolchain once for every test",
+	"environmentLock":           "the lock over environment, which holds nothing of its own to restore",
+	"progress": "made with the invocation over the stderr it was handed; testInvocation's runs share it as they " +
+		"shared dispatch.Report, each run that resolves a Swift binary setting its verbosity first",
 }
 
 // packageSeams is each package-level variable of this package's own code that only tests write, swapping it on
@@ -127,13 +128,9 @@ const onceDoWrites = "sync.Once's Do has a pointer receiver and marks the once d
 // that does counts as a write like any other. A key whose variable is no package-level variable of the package's
 // code fails, so an exemption cannot name what the guard never resolves.
 var importedMethodCalls = map[string]importedMethodCall{
-	"prepareCacheDirectoryOnce.Do": {writes: true, why: onceDoWrites},
-	"releaseEarlyTypeCheckOnce.Do": {writes: true, why: onceDoWrites},
-	"readinessLoaded.Do":           {writes: true, why: onceDoWrites},
+	"readinessLoaded.Do": {writes: true, why: onceDoWrites},
 	"globalMemoryStatus.Call": {writes: true, why: "syscall.LazyProc's Call has a pointer receiver, and finds the " +
 		"procedure into it the first time"},
-	"processStart.Add": {writes: false, why: "time.Time's Add has a value receiver, so checkStart's copy of " +
-		"processStart, start, moves and processStart does not"},
 }
 
 // onceMakers are the functions of package sync that make a function holding a once: its first call runs the

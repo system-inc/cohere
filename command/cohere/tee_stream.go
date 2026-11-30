@@ -15,14 +15,16 @@ type teeStream struct {
 	writer *os.File
 	buffer bytes.Buffer
 	done   chan struct{}
+	// delivery is the run's record of its output's other routes, where a copy that fails is reported.
+	delivery *streams.Delivery
 }
 
 // start points target at a pipe whose every line is copied to the real file and kept for the recording.
 // buffered is the stream that writes to target (see package streams), shown first, so what it held from before
-// the recording reaches the real file and stays out of it.
+// the recording reaches the real file and stays out of it. delivery is the run's, where a copy that fails is reported.
 //
 // Mutates: target the caller's stream variable is what every write goes through, so it is pointed at the pipe
-func (stream *teeStream) start(target **os.File, buffered *bufio.Writer) error {
+func (stream *teeStream) start(target **os.File, buffered *bufio.Writer, delivery *streams.Delivery) error {
 	reader, writer, pipeError := os.Pipe()
 	if pipeError != nil {
 		return pipeError
@@ -30,6 +32,7 @@ func (stream *teeStream) start(target **os.File, buffered *bufio.Writer) error {
 	streams.Show(buffered)
 	stream.real = *target
 	stream.writer = writer
+	stream.delivery = delivery
 	stream.done = make(chan struct{})
 	go func() {
 		defer close(stream.done)
@@ -63,11 +66,11 @@ func (stream *teeStream) start(target **os.File, buffered *bufio.Writer) error {
 }
 
 // copyToReal copies one line to the real file. The copy runs on the tee's own goroutine, so a failure is
-// reported to package streams rather than returned, and the exit code counts it there: a run whose output never
+// reported to the run's delivery rather than returned, and the exit code counts it there: a run whose output never
 // reached the terminal must not exit as though it had.
 func (stream *teeStream) copyToReal(line []byte) {
 	if _, writeError := stream.real.Write(line); writeError != nil {
-		streams.Report(fmt.Errorf("copying the run's output to %s: %w", stream.real.Name(), writeError))
+		stream.delivery.Report(fmt.Errorf("copying the run's output to %s: %w", stream.real.Name(), writeError))
 	}
 }
 

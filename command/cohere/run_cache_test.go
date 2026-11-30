@@ -73,7 +73,7 @@ func TestTeeStripsTagsFromTheTerminalAndTheReplay(test *testing.T) {
 	target := terminal
 	buffered := streams.Over(&target)
 	var tee teeStream
-	if startError := tee.start(&target, buffered); startError != nil {
+	if startError := tee.start(&target, buffered, &streams.Delivery{}); startError != nil {
 		test.Fatal(startError)
 	}
 	fmt.Fprint(buffered, "fix: 0 of 5 files rewritten\n")
@@ -121,7 +121,7 @@ func TestTheTeeRecordsWhatTheBufferedStreamHeld(test *testing.T) {
 	buffered := streams.Over(&target)
 	fmt.Fprint(buffered, "before the recording\n")
 	var tee teeStream
-	if startError := tee.start(&target, buffered); startError != nil {
+	if startError := tee.start(&target, buffered, &streams.Delivery{}); startError != nil {
 		test.Fatal(startError)
 	}
 	fmt.Fprint(buffered, "coverage: 460 rules\n")
@@ -156,7 +156,7 @@ func TestProvenanceLinesAreKeptTaggedAndReplayedWithTheirSource(test *testing.T)
 	target := terminal
 	buffered := streams.Over(&target)
 	var tee teeStream
-	if startError := tee.start(&target, buffered); startError != nil {
+	if startError := tee.start(&target, buffered, &streams.Delivery{}); startError != nil {
 		test.Fatal(startError)
 	}
 	fmt.Fprint(buffered, tagLines("fix: 0 of 5 files rewritten, 5 not formatted\n", provenanceTag))
