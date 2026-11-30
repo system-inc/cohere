@@ -73,21 +73,33 @@ var proseWrapFixtures = []string{
 	"a: plain\u00a0 b\n  c",
 }
 
-// unsettledProseWrapFixtures are unsettledFixtures and the inputs whose fork output only a proseWrap other than
-// preserve leaves unsettled, held to the fork's recorded second pass as unsettledFixtures are.
+// proseWrapUnsettledFixtures are format fixtures whose fork output only a proseWrap other than preserve leaves
+// unsettled: under proseWrap never, the trailing lines a `>+` scalar keeps print once more, so each pass adds one.
+var proseWrapUnsettledFixtures = []string{
+	"a: >+\n  x\n\n",
+	"a:\n  - |-\n    x\n  - >+\n    y\n\nb: c",
+}
+
+// unsettledProseWrapFixtures are unsettledFixtures and proseWrapUnsettledFixtures, held to the fork's recorded
+// second pass as unsettledFixtures are.
 var unsettledProseWrapFixtures = func() map[string]bool {
 	union := maps.Clone(unsettledFixtures)
-	// Under proseWrap never, the trailing lines a `>+` scalar keeps print once more, so each pass adds one.
-	union["a: >+\n  x\n\n"] = true
-	union["a:\n  - |-\n    x\n  - >+\n    y\n\nb: c"] = true
+	for _, input := range proseWrapUnsettledFixtures {
+		union[input] = true
+	}
 	return union
 }()
 
+// TestProseWrapMatchesOracle formats the proseWrap fixtures under always and never, and the format fixtures
+// only proseWrap leaves unsettled, so their second pass is held to the fork's. The rest of the format fixtures are
+// TestFormatFixturesMatchOracle's alone: run here under always and never, every planted mutant they caught sat in
+// printing that preserve shares, which that test catches, and each mutant in the always and never paths was caught
+// by the proseWrap fixtures as well (#1mcvp3r).
 func TestProseWrapMatchesOracle(test *testing.T) {
 	test.Parallel()
 	oracle := newOptionsOracle(test)
 	forkAgain := &optionsOracle{golden: oracle_testing.Open(test, test.Name()+"SecondPass")}
-	inputs := append(append([]string{}, proseWrapFixtures...), formatFixtures...)
+	inputs := append(append([]string{}, proseWrapFixtures...), proseWrapUnsettledFixtures...)
 	failures, compared := 0, 0
 	unsettled := map[string]bool{}
 	for _, proseWrap := range []string{"always", "never"} {
