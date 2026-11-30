@@ -2,10 +2,14 @@ package tailwind
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // The table under test, built at test time from the same measurements the generator consumes.
@@ -84,10 +88,17 @@ type extractedContextFile struct {
 	UnlistedStatics map[string]*extractedReading `json:"unlistedStatics"`
 }
 
+// loadTestTable is the Table the measured table named tableName and its context named contextName make.
+// The table is kept as plain parts under testdata/<tableName less .json>/ (#7nf1r8v), joined through
+// recorded.Join; the context is small enough to stay one file.
 func loadTestTable(tableName, contextName string) (*Table, error) {
 	var tableFile extractedTableFile
-	if readJsonError := readJson(filepath.Join("testdata", tableName), &tableFile); readJsonError != nil {
-		return nil, readJsonError
+	tableJson, joinError := recorded.Join(filepath.Join("testdata", strings.TrimSuffix(tableName, ".json")))
+	if joinError != nil {
+		return nil, joinError
+	}
+	if unmarshalError := json.Unmarshal(tableJson, &tableFile); unmarshalError != nil {
+		return nil, fmt.Errorf("%s: %w", tableName, unmarshalError)
 	}
 	var contextFile extractedContextFile
 	if readJsonError := readJson(filepath.Join("testdata", contextName), &contextFile); readJsonError != nil {
