@@ -26,7 +26,7 @@ func TestTheInstalledLauncherLivesOutsideTheCache(test *testing.T) {
 		test.Fatalf("command/c assigns its launcher %d times, expected once as dispatcher=\"${module}/<path>\"",
 			len(matches))
 	}
-	// Pinned where the install commands in CONTRIBUTING.md build it and where ~/.local/bin/cohere links, so the
+	// Pinned where the install commands in `CONTRIBUTING.md` build it and where ~/.local/bin/cohere links, so the
 	// three can't drift apart.
 	if string(matches[0][1]) != ".build/cohere-dispatch" {
 		test.Fatalf("command/c runs the launcher at %s, where CONTRIBUTING.md installs it at .build/cohere-dispatch",
