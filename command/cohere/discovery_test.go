@@ -27,6 +27,16 @@ func newRepository(test *testing.T, files map[string]string) string {
 	return root
 }
 
+// markRepository makes root a repository's root by the `.git` directory discovery reads, as newRepository does, for a
+// directory already written. Nothing in it: a run that reads no index, no `HEAD` and no object needs none, which a
+// `git init` layout in its place, and no `.git` at all, both showed by passing alike.
+func markRepository(test *testing.T, root string) {
+	test.Helper()
+	if makeError := os.MkdirAll(filepath.Join(root, ".git"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+}
+
 // Every tsconfig.json and Package.swift the repository keeps is a project, nested at any depth, and a
 // directory holding both is two (#f9nftxz). Parents come before children and TypeScript before Swift.
 func TestDiscoveryFindsEveryProjectTheRepositoryKeeps(test *testing.T) {
