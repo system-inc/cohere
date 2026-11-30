@@ -44,6 +44,14 @@ func applyConsistentTypeImportsFixes(test *testing.T, result rule_testing.Result
 // the source after the repair, normalised the way RunTyped writes it.
 func runConsistentTypeImportsFix(test *testing.T, options string, code string) (string, string, int) {
 	test.Helper()
+	fixed, count := applyConsistentTypeImportsFixes(test, lintConsistentTypeImportsFixture(test, options, code))
+	return strings.TrimSpace(code) + "\n", fixed, count
+}
+
+// lintConsistentTypeImportsFixture lints one source with the options upstream's case ran with, an empty
+// payload being the defaults.
+func lintConsistentTypeImportsFixture(test *testing.T, options string, code string) rule_testing.Result {
+	test.Helper()
 	settings, decodeConsistentTypeImportsOptionsError := DecodeConsistentTypeImportsOptions([]byte(options))
 	if options == "" {
 		settings, decodeConsistentTypeImportsOptionsError = DefaultConsistentTypeImportsOptions(), nil
@@ -51,15 +59,13 @@ func runConsistentTypeImportsFix(test *testing.T, options string, code string) (
 	if decodeConsistentTypeImportsOptionsError != nil {
 		test.Fatalf("decoding %s: %v", options, decodeConsistentTypeImportsOptionsError)
 	}
-	result := rule_testing.RunTypedWithOptions(
+	return rule_testing.RunTypedWithOptions(
 		test,
 		ConsistentTypeImports,
 		"consistent_type_imports.ts",
 		code,
 		settings,
 	)
-	fixed, count := applyConsistentTypeImportsFixes(test, result)
-	return strings.TrimSpace(code) + "\n", fixed, count
 }
 
 // consistentTypeImportsFixDivergences are the upstream cases whose repair this port writes
@@ -85,6 +91,7 @@ type T = { b: B; c: C; d: D };
 
 // TestConsistentTypeImportsFixMatchesUpstream runs every repair in upstream's corpus, 70 cases, and
 // requires the result byte for byte, spacing included, except where a divergence above is recorded.
+// Where a case records the ids it reports, those are asserted from the same run, in source order.
 func TestConsistentTypeImportsFixMatchesUpstream(test *testing.T) {
 	test.Parallel()
 
@@ -97,7 +104,11 @@ func TestConsistentTypeImportsFixMatchesUpstream(test *testing.T) {
 			"_",
 		), func(test *testing.T) {
 			test.Parallel()
-			_, fixed, count := runConsistentTypeImportsFix(test, testCase.options, testCase.code)
+			result := lintConsistentTypeImportsFixture(test, testCase.options, testCase.code)
+			if testCase.ids != nil {
+				rule_testing.ExpectFindings(test, result, testCase.ids...)
+			}
+			fixed, count := applyConsistentTypeImportsFixes(test, result)
 			want := strings.TrimSpace(testCase.upstream) + "\n"
 			if divergence, recorded := consistentTypeImportsFixDivergences[testCase.index]; recorded {
 				want = divergence
