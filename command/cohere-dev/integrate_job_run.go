@@ -1467,9 +1467,9 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	if unavailable == "" {
 		unavailable = verdict.shardRefusal()
 	}
-	if proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, plainLogs(output, reads), func(importPath string) bool {
-		return slices.Contains(verdict.packagesFailed, importPath)
-	}); proveError != nil {
+	failed := func(importPath string) bool { return slices.Contains(verdict.packagesFailed, importPath) }
+	proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, plainLogs(output, reads), failed)
+	if proveError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", proveError)
 		return "", 1
 	}
