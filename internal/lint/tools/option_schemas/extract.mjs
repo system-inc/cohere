@@ -45,8 +45,11 @@
  * an enum value that is not one (unknown, and each listed string with its first letter's case flipped),
  * and a value of every other type. Kept where ajv refuses.
  *
- * Each sample records ajv's verdict, which is the only thing the test reads as an answer. ajv is
- * configured as ESLint 10's lib/shared/ajv.js configures it.
+ * ajv's verdict is the only thing the test reads as an answer, and a row's shape carries it: the rows are
+ * grouped by rule, `[elements]` for a list ajv accepts and `[elements, keyword, path]` for one it refuses.
+ * The tool asserts that ajv's verdict on every row matches its shape and stops on one that does not, so
+ * the file never needs to store the verdict. ajv is configured as ESLint 10's lib/shared/ajv.js
+ * configures it.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -402,7 +405,7 @@ function candidateLists(schema, generate) {
 const rows = JSON.parse(readFileSync(argumentValues.rules, 'utf8')).rules;
 const pluginRules = {};
 const schemas = {};
-const samples = [];
+const samples = {};
 for(const row of rows.sort((left, right) => (left.name < right.name ? -1 : 1))) {
     const origin = origins[row.origin];
     if(!origin) continue;
@@ -424,25 +427,32 @@ for(const row of rows.sort((left, right) => (left.name < right.name ? -1 : 1))) 
     const validate = newValidator(schema);
     const verdict = (list) => (validate(structuredClone(list)) ? 'accepts' : 'refuses');
     const seen = new Set();
-    const add = (sample) => {
-        const key = JSON.stringify(sample.elements);
+    const ruleSamples = [];
+    // A row without a keyword says ajv accepts it, and one with a keyword says ajv refuses it there
+    const add = (elements, keyword, path) => {
+        const key = JSON.stringify(elements);
         if(seen.has(key)) return;
         seen.add(key);
-        samples.push({ rule: row.name, ...sample, eslint: verdict(sample.elements) });
+        const shape = keyword === undefined ? 'accepts' : 'refuses';
+        if(verdict(elements) !== shape) {
+            throw new Error(`${row.name}: ajv's verdict on ${key} is not "${shape}", which its row would say`);
+        }
+        ruleSamples.push(keyword === undefined ? [elements] : [elements, keyword, path]);
     };
     for(const { list } of candidateLists(schema, (element, root) =>
         acceptedCandidates(element, root, 0).map((value) => ({ value })),
     )) {
         const withDefaults = structuredClone(list);
         if(!validate(withDefaults)) continue;
-        add({ elements: list });
-        add({ elements: withDefaults });
+        add(list);
+        add(withDefaults);
     }
     for(const { list, keyword, path } of candidateLists(schema, (element, root, index) =>
         refusedCandidates(element, root, 0, index === null ? '' : `[${index}]`),
     )) {
-        if(verdict(list) === 'refuses') add({ elements: list, keyword, path });
+        if(verdict(list) === 'refuses') add(list, keyword, path);
     }
+    if(ruleSamples.length) samples[row.name] = ruleSamples;
 }
 
 // One rule per line, so a regeneration's diff names the rules whose schemas moved
@@ -457,15 +467,20 @@ writeFileSync(
 execFileSync('go', ['run', './internal/format/native/tools/format_house', argumentValues.schemas], {
     stdio: 'inherit',
 });
-const sampleLines = samples.map((sample) => `        ${JSON.stringify(sample)}`);
+// The samples one rule per line too, for the same diff
+const sampleLines = Object.entries(samples).map(
+    ([name, ruleSamples]) => `        ${JSON.stringify(name)}: ${JSON.stringify(ruleSamples)}`,
+);
 writeFileSync(
     argumentValues.samples,
-    `{\n    "generatedFrom": ${JSON.stringify(sortedVersions)},\n    "samples": [\n${sampleLines.join(',\n')}\n    ]\n}\n`,
+    `{\n    "generatedFrom": ${JSON.stringify(sortedVersions)},\n    "rules": {\n${sampleLines.join(',\n')}\n    }\n}\n`,
 );
 
 const counts = { accepts: 0, refuses: 0 };
-for(const sample of samples) counts[sample.eslint]++;
+for(const ruleSamples of Object.values(samples)) {
+    for(const sample of ruleSamples) counts[sample.length === 1 ? 'accepts' : 'refuses']++;
+}
 console.log(
-    `${Object.keys(schemas).length} rules, ${samples.length} samples: ajv accepts ${counts.accepts}, refuses ${counts.refuses}`,
+    `${Object.keys(schemas).length} rules, ${counts.accepts + counts.refuses} samples: ajv accepts ${counts.accepts}, refuses ${counts.refuses}`,
 );
 console.log(JSON.stringify(sortedVersions));
