@@ -10,6 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
 // smallMacBinary builds a tiny Go program for macOS on goArchitecture and returns its path. The guards
@@ -267,6 +268,7 @@ func TestSwiftBinaryBuildReadsTheTreeAsItIsNow(test *testing.T) {
 	if _, lookPathError := exec.LookPath("swift"); lookPathError != nil {
 		test.Skip("NOT MEASURED: no swift toolchain on PATH")
 	}
+	needs.SwiftToolchain(test)
 
 	module := test.TempDir()
 	writeFile(test, filepath.Join(module, "swift_language", "Package.swift"), `// swift-tools-version:6.2

@@ -203,6 +203,11 @@ jobs:
                   # Go's default is 10 minutes per package, and on the runner five packages passed it in
                   # dry run 37238149770 (the slowest, command/cohere, takes 4.5 minutes on a 16-core
                   # desk machine). 30 minutes is room for a three-core runner, and still a ceiling.
+                  # The tests that build cohere-swift read the toolchain from this variable, so go keys their
+                  # results on it, and they fail without it (needs.SwiftToolchain, #z31hzmy).
+                  if swiftSaid=$(swift --version 2>/dev/null); then
+                      export COHERE_TEST_SWIFT_TOOLCHAIN="$(printf '%s' "$swiftSaid" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')"
+                  fi
                   go test -timeout 30m ./command/... ./internal/... github.com/system-inc/cohere/modules/...
 
                   # The website's data, checked against the lint tests themselves. -check recaptures every

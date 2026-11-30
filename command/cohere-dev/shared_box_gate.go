@@ -1,5 +1,7 @@
 package main
 
+import "github.com/system-inc/cohere/internal/testing/needs"
+
 // A shared box is one where every job runs as one account and writes one Go cache: the house Macs, every org there
 // running as loom, Shackler among them, where the integrate job runs. There a candidate's tests could leave a test
 // result, a module or a toolchain file that a later landing's gate trusts, and Go's test cache would answer "ok" for a
@@ -173,6 +175,24 @@ done
 [ -z "$dropped" ] || echo "` + boxDroppedMarker + `${dropped# }"
 `
 
+// sharedBoxSwiftToolchainBlock hands the tests the Swift toolchain the gate's path finds, as
+// needs.SwiftToolchainVariable, which a test that builds cohere-swift reads (needs.SwiftToolchain): go keys a test on
+// the variables it reads and never on what a process it starts prints, so after an Xcode update it replayed passes
+// the old toolchain earned (#z31hzmy). It is what `swift --version` prints, its words joined by single spaces as
+// dispatch reads it, asked once before the test jobs, on the path the tests run with. Where no swift answers it is
+// unset, whatever the box's environment held, since those tests skip there. Asked with a `TMPDIR` of its own, removed
+// after, since the driver leaves a TemporaryDirectory.XXXXXX in the one it is handed (needs.InstalledSwiftToolchain).
+const sharedBoxSwiftToolchainBlock = `swiftTemporary=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-swift.XXXXXX") ||
+  refuse "no temporary directory could be made for swift --version"
+if swiftSaid=$(TMPDIR="$swiftTemporary" swift --version 2>/dev/null); then
+  export ` + needs.SwiftToolchainVariable + `="$(printf '%s' "$swiftSaid" | tr -s '[:space:]' ' ' |
+    sed 's/^ //; s/ $//')"
+else
+  unset ` + needs.SwiftToolchainVariable + `
+fi
+rm -rf "$swiftTemporary"
+`
+
 // boxSeriesMarker opens the line a box's run prints when it runs its test jobs one after another rather than beside
 // each other (#df7s7ej), the reason after it.
 const boxSeriesMarker = "cohere-dev-gate: series "
@@ -273,7 +293,8 @@ step toolchain
 downloaded=$(go mod download 2>&1) || refuse "go mod download failed: $(echo "$downloaded" | tail -n 1)"
 verified=$(go mod verify 2>&1) || refuse "go mod verify failed: $(echo "$verified" | tail -n 1)"
 step modules
-` + sharedBoxRunnerVariablesBlock + `# In an integrate job each go test keeps its work directory, its test logs
+` + sharedBoxRunnerVariablesBlock +
+	sharedBoxSwiftToolchainBlock + `# In an integrate job each go test keeps its work directory, its test logs
 # among it, which the script moves into testWork (macBoxTestWorkLine) once the tests end, for the job to read what each test that ran opened. -work names
 # no input of a test's key, so it moves none. Go makes its work directory under TMPDIR, the tests' own temporary
 # directory, never under a GOTMPDIR the script sets: go hands its own environment to every test binary, and Go's

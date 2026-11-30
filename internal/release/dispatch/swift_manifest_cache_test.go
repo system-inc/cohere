@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
 // A binary rebuilt after a tracked file was edited says its tree was modified. The manifest reads git's
@@ -23,6 +25,7 @@ func TestASwiftBinaryRebuiltAfterAnEditSaysTheTreeWasModified(test *testing.T) {
 	if _, lookPathError := exec.LookPath("swift"); lookPathError != nil {
 		test.Skip("no swift toolchain on PATH")
 	}
+	needs.SwiftToolchain(test)
 
 	module := test.TempDir()
 	packageDirectory := filepath.Join(module, "swift_language")
