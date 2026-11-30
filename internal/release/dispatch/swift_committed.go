@@ -85,6 +85,7 @@ func resolveCommittedSwiftBinary(
 	if !taken {
 		worktree := paths.SwiftSourceWorktree()
 		if checkOutWorktreeError := checkOutWorktree(
+			run.Progress,
 			paths,
 			worktree,
 			commit,
@@ -209,13 +210,13 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 }
 
 // checkOutWorktree puts the worktree at commit, creating it the first time, and again whenever what stands at its path
-// is not a working worktree of this repository.
+// is not a working worktree of this repository, saying a recovery on progress, the run's (#5e6zvke).
 //
 // A worktree whose link to this repository broke is a cache entry that no longer proves itself, so it is thrown away
 // and made again, as deleting `.cache/cohere` would. On 2026-11-25 a cleanup pruned `.git/worktrees/swift-source1`
 // while `.cache/cohere/swift-source` still named it, and every run in cohere refused until a person removed the
 // directory, which no agent can (#n0t211t). The recovery says so on one line, because the build after it is a cold one.
-func checkOutWorktree(paths Paths, worktree string, commit string) error {
+func checkOutWorktree(progress *Progress, paths Paths, worktree string, commit string) error {
 	if _, statError := os.Lstat(worktree); statError == nil {
 		problem, worktreeProblemError := worktreeProblem(paths, worktree)
 		if worktreeProblemError != nil {
@@ -234,7 +235,7 @@ func checkOutWorktree(paths Paths, worktree string, commit string) error {
 		}
 		// A failure's line, the one kind that prints on every run: the cache was wrong, and the cold build that follows
 		// should not look unexplained.
-		Report.Fail(
+		progress.Fail(
 			"cohere: removed %s, which was not a working worktree of this repository (%s); making it again",
 			worktree,
 			strings.ReplaceAll(problem, "\n", " "),

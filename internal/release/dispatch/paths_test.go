@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // The git a dispatch run starts is given the run's environment, which rides on Paths (#5e6zvke): ResolveSwiftBinary
@@ -30,15 +32,15 @@ func TestTheGitPathsStartsIsGivenTheRunsEnvironment(test *testing.T) {
 // ResolveSwiftBinary is where a run's environment enters Paths (#5e6zvke): a committed resolution asks git for
 // cohere-swift's inputs through paths' runner, and that git is given the run's environment. The recorded git answers
 // that one question, from a replay the run's environment alone names, so a resolution that hands git the run's
-// environment reads the inputs and goes on to the worktree, which the replay does not answer, and one that hands it
-// the process's stops at the inputs, its git finding no replay.
+// environment reads the inputs and goes on to the worktree, whose first question the replay does not answer, and one
+// that hands it the process's stops at the inputs, its git finding no replay.
 //
 // Not parallel: the fixture and the recorded git set the process's environment.
 func TestAResolutionGivesItsGitTheRunsEnvironment(test *testing.T) {
 	fixture := newSwiftFixture(test)
 	head := fixture.head(test)
-	specifications := make([]string, 0, len(swiftPackageInputs))
-	for _, input := range swiftPackageInputs {
+	specifications := make([]string, 0, len(release.SwiftPackageInputs))
+	for _, input := range release.SwiftPackageInputs {
 		specifications = append(specifications, head+":"+input)
 	}
 	asked := append([]string{"rev-parse"}, specifications...)
@@ -49,7 +51,7 @@ func TestAResolutionGivesItsGitTheRunsEnvironment(test *testing.T) {
 	run := Run{Progress: Report, Environment: append(os.Environ(), replay.writeFile())}
 	_, _, resolveError := ResolveSwiftBinary(run, fixture.paths, head, 2, testSwiftVersionOutput)
 	if resolveError == nil || strings.Contains(resolveError.Error(), "names no replay") ||
-		!strings.Contains(resolveError.Error(), "creating cohere-swift's worktree") {
+		!strings.Contains(resolveError.Error(), "which no recording answers") {
 		test.Fatalf("want the inputs read through the run's environment and the worktree refused, got %v", resolveError)
 	}
 }
