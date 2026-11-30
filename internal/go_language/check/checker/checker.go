@@ -11,7 +11,7 @@
 // "cohere:", and a test in internal/go_language/copied holds every other
 // line to upstream's, byte for byte.
 //
-// The changes are twenty.
+// The changes are twenty-one.
 //
 // The first is the release. Upstream's Analyze keeps every action's
 // Result until the whole graph finishes, under its own "TODO(adonovan):
@@ -288,6 +288,13 @@
 // Roots, so the actions are scheduled, released and read as a
 // dependency's are, and a reader of the roots never meets them. Unset,
 // nothing is rooted there, and Graph.FactRoots is empty.
+//
+// The twenty-first is Options.Modules, the seam a rule reads another
+// package's module through (#jqmhr86). It keys in every pass's ResultOf
+// the module of each package of the pass's package's import closure,
+// the pass's package included (moduleLookup), read off the load's
+// packages as go list placed them, as the pass's own Module is. The
+// checker never reads it. Unset, ResultOf holds no modules.
 //
 // What else differs, because this module cannot import x/tools'
 // internal packages:
@@ -588,6 +595,12 @@ type Options struct {
 	// package it does not hold, a key never run, as Dependents is. Unset,
 	// ResultOf holds no reads.
 	Recorded *analysis.Analyzer
+
+	// cohere: Modules, when set, keys in every pass's ResultOf the module
+	// of each package of the pass's package's import closure, itself
+	// included (see moduleLookup), a key never run, as Dependents is.
+	// Unset, ResultOf holds no modules.
+	Modules *analysis.Analyzer
 
 	// cohere: slots, workers and observeGroup are the scheduler's test
 	// hooks (see schedule). slots, above 0, is how many packages run at once
@@ -1165,6 +1178,10 @@ func (act *Action) execOnce() {
 		if host := act.opts.FactHosts(act.Package.ID); host != nil {
 			inputs[act.opts.FactHost] = host
 		}
+	}
+	// cohere: Options.Modules, the modules of the package's closure.
+	if act.opts.Modules != nil {
+		inputs[act.opts.Modules] = moduleLookup(act.Package)
 	}
 	// cohere: Options.BodyRecords, the ask under Options.RecordBodies.
 	if act.opts.BodyRecords != nil && act.opts.RecordBodies {
@@ -2081,5 +2098,43 @@ func analysisModuleFromPackagesModule(mod *packages.Module) *analysis.Module {
 		GoMod:     mod.GoMod,
 		GoVersion: mod.GoVersion,
 		Error:     modErr,
+	}
+}
+
+// cohere: moduleLookup is Options.Modules' answer for a pass on root: the
+// path of the module each package of root's import closure belongs to, root
+// included, empty for one in no module, keyed by its types, which a pass's
+// types name it by and which the run never lets go of. The closure is walked
+// the first time a rule asks, once for the pass, so a pass no rule asks of
+// walks nothing. A package's module is the one go list placed it in, which
+// every build of a load reads alike: they list against one go.mod and go.work.
+func moduleLookup(root *packages.Package) rule.ModuleLookup {
+	var walked sync.Once
+	var modules map[*types.Package]string
+	return func(declaring *types.Package) (string, bool) {
+		walked.Do(func() {
+			modules = map[*types.Package]string{}
+			visited := map[*packages.Package]bool{}
+			var walk func(current *packages.Package)
+			walk = func(current *packages.Package) {
+				if visited[current] {
+					return
+				}
+				visited[current] = true
+				if current.Types != nil {
+					modulePath := ""
+					if current.Module != nil {
+						modulePath = current.Module.Path
+					}
+					modules[current.Types] = modulePath
+				}
+				for _, imported := range current.Imports {
+					walk(imported)
+				}
+			}
+			walk(root)
+		})
+		modulePath, known := modules[declaring]
+		return modulePath, known
 	}
 }
