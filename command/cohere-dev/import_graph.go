@@ -112,10 +112,15 @@ func (graph importGraph) owner(entryPath string) (string, bool) {
 
 // reruns is every package directory whose tests changed paths rerun: each package whose build reads one of them, and
 // every package importing one of those however deep, rerun with their tests and with every test importing one; a
-// package whose tests alone read one reruns alone. It also counts the paths no package holds.
+// package whose tests alone read one reruns alone. A changed path whose directory is no package of the graph may be one
+// the change deleted or moved away, which whatever still imports it no longer builds against, so its importers rerun
+// as a changed package's do, and it, gone, reruns nothing itself. It also counts the paths no package holds.
 func (graph importGraph) reruns(changed []string) (map[string]bool, int) {
-	built, tested, unowned := map[string]bool{}, map[string]bool{}, 0
+	built, tested, gone, unowned := map[string]bool{}, map[string]bool{}, map[string]bool{}, 0
 	for _, changedPath := range changed {
+		if directory := path.Dir(changedPath); !graph.packages[directory] {
+			gone[directory] = true
+		}
 		owner, owned := graph.owner(changedPath)
 		if !owned {
 			unowned++
@@ -140,7 +145,7 @@ func (graph importGraph) reruns(changed []string) (map[string]bool, int) {
 			importers[reached] = append(importers[reached], directory)
 		}
 	}
-	queue := slices.Collect(maps.Keys(built))
+	queue := slices.Concat(slices.Collect(maps.Keys(built)), slices.Collect(maps.Keys(gone)))
 	for len(queue) > 0 {
 		directory := queue[0]
 		queue = queue[1:]
@@ -154,7 +159,7 @@ func (graph importGraph) reruns(changed []string) (map[string]bool, int) {
 	reruns := maps.Clone(built)
 	maps.Copy(reruns, tested)
 	for directory, imported := range graph.testImports {
-		if slices.ContainsFunc(imported, func(reached string) bool { return built[reached] }) {
+		if slices.ContainsFunc(imported, func(reached string) bool { return built[reached] || gone[reached] }) {
 			reruns[directory] = true
 		}
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -60,9 +61,9 @@ import (
 // <tree>`, with no finisher's lines, nothing committed or pushed.
 //
 // With --preflight-only it judges no merge Loom made, but one it makes itself on the machine it runs on, of a pull
-// request's head onto main, the way GitHub's queue makes it, and runs the preflight alone, plus a type-check of the
-// merge's tree, so whoever queues learns a refusal in seconds rather than a queue cycle (#tr0fb8a,
-// integrate_job_preflight_only.go).
+// request's head onto main, or the newest merge group of GitHub's queue fetched, shaped as the queue makes it, and runs
+// the preflight alone, plus a type-check of the merge's tree, so whoever queues learns a refusal in seconds rather
+// than a queue cycle (#tr0fb8a, integrate_job_preflight_only.go).
 
 // integrateJobCacheVariable is the integrate job's kept directory: its Go build and test cache, `gocache`, kept across
 // jobs, and its replay store, `steps`. Unset, the integrate job's tests run on the Go cache its runner declared, with
@@ -128,8 +129,9 @@ var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // integrateJobOptions are what integrate-job is told: the merge Loom made, the task it finishes, and what it integrates
 // when its commits don't say it in one subject; or, with Fill, that it judges the commit it runs at, filling; or, with
-// PreflightOnly, that it makes the merge of PullRequestHead onto Onto, origin/main's tip when Onto is empty, its
-// message a merge group's for the pull request numbered PullRequest carrying Title, and runs the preflight alone.
+// PreflightOnly, that it makes the merge of PullRequestHead onto Onto, or when Onto is empty onto the newest fetched of
+// origin/main and the queue's merge groups (preflightOnlyOntoRefs), its message a merge group's for the pull request
+// numbered PullRequest carrying Title, and runs the preflight alone.
 type integrateJobOptions struct {
 	Merge           string
 	Task            string
@@ -1706,7 +1708,8 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		run  func() (int, string)
 	}{
 		{"vet", func() (int, string) {
-			return goVet(job.tree, covered.Patterns(), gateEnvironment(share("go vet"))), "go vet"
+			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet"))),
+				"go vet"
 		}},
 		{"rule-cpu", func() (int, string) {
 			code, ran := checkRuleCpu(job.tree,
