@@ -1,0 +1,302 @@
+# Node's RegExp on a sample of code points for every property spelling cohere accepts.
+# Do not edit by hand. Recorded by: go run ./internal/lint/ecmascript/regexp/tools/record_node_answers
+# node: v24.14.1
+# unicode: 17.0
+# part: 4 of 6
+#
+# One line per spelling: the spelling, then each code point asked about, as <hex>:<digit>. The digit adds 1 when
+# \p{spelling} matches the code point under u, 2 when \p{spelling} matches it under iu, and 4 when \P{spelling}
+# matches it under iu. A spelling Node refuses is followed by refused. The test derives the other nine profiles
+# from these three, and the recorder checked Node's own answers for all twelve agree. How the sample is chosen
+# is said at sample in the recorder. The parts are one recording, read in order, cut to keep each under 50 KB.
+Script_Extensions=Tai_Tham 0:4 b5:4 3bc:4 1a1f:4 1a20:3 1a5e:3 1a5f:4 1a7e:4 1a7f:3 1a89:3 1a8a:4 1a9f:4 1aa0:3 1aad:3 1aae:4 d7ff:4 d800:4 dfff:4 e000:4 5cfbe:4 d93aa:4 10ffff:4
+Script_Extensions=Tai_Viet 0:4 b5:4 3bc:4 aa7f:4 aa80:3 aac2:3 aac3:4 aada:4 aadb:3 aadf:3 aae0:4 d7ff:4 d800:4 dfff:4 e000:4 24ce9:4 71470:4 10ffff:4
+Script_Extensions=Tai_Yo 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1e6bf:4 1e6c0:3 1e6de:3 1e6df:4 1e6e0:3 1e6f5:3 1e6f6:4 1e6fd:4 1e6fe:3 1e6ff:3 1e700:4 38482:4 ee001:4 10ffff:4
+Script_Extensions=Takr 0:4 b5:4 3bc:4 963:4 964:3 965:3 966:4 d7ff:4 d800:4 dfff:4 e000:4 1167f:4 11680:3 116b9:3 116ba:4 116bf:4 116c0:3 116c9:3 116ca:4 58574:4 5e47f:4 10ffff:4
+Script_Extensions=Takri 0:4 b5:4 3bc:4 963:4 964:3 965:3 966:4 d7ff:4 d800:4 dfff:4 e000:4 1167f:4 11680:3 116b9:3 116ba:4 116bf:4 116c0:3 116c9:3 116ca:4 936d4:4 105ceb:4 10ffff:4
+Script_Extensions=Tale 0:4 b5:4 2ff:4 300:3 301:3 302:4 3bc:4 103f:4 1040:3 1049:3 104a:4 196f:4 1970:3 1974:3 1975:4 d7ff:4 d800:4 dfff:4 e000:4 9b565:4 aeeca:4 10ffff:4
+Script_Extensions=Talu 0:4 b5:4 3bc:4 197f:4 1980:3 19ab:3 19ac:4 19cf:4 19d0:3 19da:3 19db:4 19dd:4 19de:3 19df:3 19e0:4 d7ff:4 d800:4 dfff:4 e000:4 5685e:4 f4a7f:4 10ffff:4
+Script_Extensions=Tamil 0:4 b5:4 3bc:4 950:4 951:3 952:3 953:4 bbd:4 bbe:3 bc2:3 bc3:4 d7ff:4 d800:4 dfff:4 e000:4 11ffe:4 11fff:3 12000:4 abe9a:4 f4bde:4 10ffff:4
+Script_Extensions=Taml 0:4 b5:4 3bc:4 950:4 951:3 952:3 953:4 bbd:4 bbe:3 bc2:3 bc3:4 d7ff:4 d800:4 dfff:4 e000:4 11ffe:4 11fff:3 12000:4 39d4f:4 e9151:4 10ffff:4
+Script_Extensions=Tang 0:4 b5:4 3bc:4 2fef:4 2ff0:3 2fff:3 3000:4 7134:4 d7ff:4 d800:4 dfff:4 e000:4 16fff:4 17000:3 18aff:3 18b00:4 18d7f:4 18d80:3 18df2:3 18df3:4 a2888:4 10ffff:4
+Script_Extensions=Tangsa 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 16a6f:4 16a70:3 16abe:3 16abf:4 16ac0:3 16ac9:3 16aca:4 ba523:4 db8c5:4 10ffff:4
+Script_Extensions=Tangut 0:4 b5:4 3bc:4 2fef:4 2ff0:3 2fff:3 3000:4 d7ff:4 d800:4 dfff:4 e000:4 16fff:4 17000:3 18aff:3 18b00:4 18d7f:4 18d80:3 18df2:3 18df3:4 df6e5:4 10d0e3:4 10ffff:4
+Script_Extensions=Tavt 0:4 b5:4 3bc:4 aa7f:4 aa80:3 aac2:3 aac3:4 aada:4 aadb:3 aadf:3 aae0:4 d7ff:4 d800:4 dfff:4 e000:4 de23e:4 10f6aa:4 10ffff:4
+Script_Extensions=Tayo 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1e6bf:4 1e6c0:3 1e6de:3 1e6df:4 1e6e0:3 1e6f5:3 1e6f6:4 1e6fd:4 1e6fe:3 1e6ff:3 1e700:4 736c4:4 8c886:4 10ffff:4
+Script_Extensions=Telu 0:4 b5:4 3bc:4 950:4 951:3 952:3 953:4 c54:4 c55:3 c56:3 c57:4 1cf1:4 1cf2:3 1cf3:4 d7ff:4 d800:4 dfff:4 e000:4 3eaf5:4 4aa75:4 10ffff:4
+Script_Extensions=Telugu 0:4 b5:4 3bc:4 950:4 951:3 952:3 953:4 c54:4 c55:3 c56:3 c57:4 1cf1:4 1cf2:3 1cf3:4 d7ff:4 d800:4 dfff:4 e000:4 c5299:4 cf8f5:4 10ffff:4
+Script_Extensions=Tfng 0:4 b5:4 301:4 302:3 303:4 322:4 323:3 324:4 3bc:4 2d7e:4 2d7f:3 2d80:4 5411:4 d7ff:4 d800:4 dfff:4 e000:4 9f0c6:4 10ffff:4
+Script_Extensions=Tglg 0:4 b5:4 3bc:4 16ff:4 1700:3 1715:3 1716:4 171e:4 171f:3 1720:4 1734:4 1735:3 1736:3 1737:4 d7ff:4 d800:4 dfff:4 e000:4 4421f:4 7cf41:4 10ffff:4
+Script_Extensions=Thaa 0:4 b5:4 3bc:4 60b:4 60c:3 60d:4 65f:4 660:3 669:3 66a:4 d7ff:4 d800:4 dfff:4 e000:4 fdfc:4 fdfd:3 fdfe:4 4dfdd:4 57b59:4 10ffff:4
+Script_Extensions=Thaana 0:4 b5:4 3bc:4 60b:4 60c:3 60d:4 65f:4 660:3 669:3 66a:4 d7ff:4 d800:4 dfff:4 e000:4 fdfc:4 fdfd:3 fdfe:4 a7f70:4 ef024:4 10ffff:4
+Script_Extensions=Thai 0:4 b5:4 2bb:4 2bc:3 2bd:4 330:4 331:3 332:4 3bc:4 e3f:4 e40:3 e5b:3 e5c:4 d7ff:4 d800:4 dfff:4 e000:4 6ae2f:4 102c97:4 10ffff:4
+Script_Extensions=Tibetan 0:4 b5:4 3bc:4 eff:4 f00:3 f47:3 f48:4 fbd:4 fbe:3 fcc:3 fcd:4 3007:4 3008:3 300b:3 300c:4 d7ff:4 d800:4 dfff:4 e000:4 93519:4 a4faa:4 10ffff:4
+Script_Extensions=Tibt 0:4 b5:4 3bc:4 eff:4 f00:3 f47:3 f48:4 fbd:4 fbe:3 fcc:3 fcd:4 3007:4 3008:3 300b:3 300c:4 d7ff:4 d800:4 dfff:4 e000:4 cb7a1:4 ed1b9:4 10ffff:4
+Script_Extensions=Tifinagh 0:4 b5:4 301:4 302:3 303:4 322:4 323:3 324:4 3bc:4 2d7e:4 2d7f:3 2d80:4 a16a:4 d7ff:4 d800:4 dfff:4 e000:4 10ce0:4 10ffff:4
+Script_Extensions=Tirh 0:4 b5:4 3bc:4 950:4 951:3 952:3 953:4 1cf1:4 1cf2:3 1cf3:4 d7ff:4 d800:4 dfff:4 e000:4 114cf:4 114d0:3 114d9:3 114da:4 a114a:4 10fb9e:4 10ffff:4
+Script_Extensions=Tirhuta 0:4 b5:4 3bc:4 950:4 951:3 952:3 953:4 1cf1:4 1cf2:3 1cf3:4 d7ff:4 d800:4 dfff:4 e000:4 114cf:4 114d0:3 114d9:3 114da:4 2ce66:4 a82be:4 10ffff:4
+Script_Extensions=Tnsa 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 16a6f:4 16a70:3 16abe:3 16abf:4 16ac0:3 16ac9:3 16aca:4 e8f45:4 fcdb7:4 10ffff:4
+Script_Extensions=Todhri 0:4 b5:4 300:4 301:3 302:4 310:4 311:3 312:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 105bf:4 105c0:3 105f3:3 105f4:4 108c7e:4 10fd16:4 10ffff:4
+Script_Extensions=Todr 0:4 b5:4 300:4 301:3 302:4 310:4 311:3 312:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 105bf:4 105c0:3 105f3:3 105f4:4 46d55:4 794a1:4 10ffff:4
+Script_Extensions=Tolong_Siki 0:4 b5:4 3bc:4 4c36:4 d7ff:4 d800:4 dfff:4 e000:4 11daf:4 11db0:3 11ddb:3 11ddc:4 11ddf:4 11de0:3 11de9:3 11dea:4 25e59:4 10ffff:4
+Script_Extensions=Tols 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 11daf:4 11db0:3 11ddb:3 11ddc:4 11ddf:4 11de0:3 11de9:3 11dea:4 3beda:4 788d2:4 10ffff:4
+Script_Extensions=Toto 0:4 b5:4 2bb:4 2bc:3 2bd:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1e28f:4 1e290:3 1e2ae:3 1e2af:4 49a68:4 105ea3:4 10ffff:4
+Script_Extensions=Tulu_Tigalari 0:4 b5:4 3bc:4 ce5:4 ce6:3 cef:3 cf0:4 d7ff:4 d800:4 dfff:4 e000:4 1138f:4 11390:3 113b5:3 113b6:4 113e0:4 113e1:3 113e2:3 113e3:4 46739:4 b62c3:4 10ffff:4
+Script_Extensions=Tutg 0:4 b5:4 3bc:4 ce5:4 ce6:3 cef:3 cf0:4 d7ff:4 d800:4 dfff:4 e000:4 1138f:4 11390:3 113b5:3 113b6:4 113e0:4 113e1:3 113e2:3 113e3:4 21dff:4 2dea6:4 10ffff:4
+Script_Extensions=Ugar 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1037f:4 10380:3 1039d:3 1039e:4 1039f:3 103a0:4 b703c:4 bf918:4 10ffff:4
+Script_Extensions=Ugaritic 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1037f:4 10380:3 1039d:3 1039e:4 1039f:3 103a0:4 a6316:4 b5587:4 10ffff:4
+Script_Extensions=Unknown 0:4 b5:4 377:4 378:3 379:3 37a:4 3bc:4 d7ff:3 d800:3 dfff:3 e000:3 105f3:4 105f4:3 105ff:3 10600:4 2ea41:4 318fe:4 e01ef:4 e01f0:3 10ffff:3
+Script_Extensions=Vai 0:4 b5:4 3bc:4 a4ff:4 a500:3 a62b:3 a62c:4 d41c:4 d7ff:4 d800:4 dfff:4 e000:4 c4f46:4 10ffff:4
+Script_Extensions=Vaii 0:4 b5:4 3bc:4 a4ff:4 a500:3 a62b:3 a62c:4 d7ff:4 d800:4 dfff:4 e000:4 feb35:4 10cbca:4 10ffff:4
+Script_Extensions=Vith 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 eaa6:4 1056f:4 10570:3 1057a:3 1057b:4 10596:4 10597:3 105a1:3 105a2:4 105ba:4 105bb:3 105bc:3 105bd:4 ee9ef:4 10ffff:4
+Script_Extensions=Vithkuqi 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1056f:4 10570:3 1057a:3 1057b:4 10596:4 10597:3 105a1:3 105a2:4 105ba:4 105bb:3 105bc:3 105bd:4 c5988:4 eff0a:4 10ffff:4
+Script_Extensions=Wancho 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1e2bf:4 1e2c0:3 1e2f9:3 1e2fa:4 1e2fe:4 1e2ff:3 1e300:4 d608c:4 ff6f1:4 10ffff:4
+Script_Extensions=Wara 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1189f:4 118a0:3 118c0:3 118f2:3 118f3:4 118fe:4 118ff:3 11900:4 337aa:4 cb792:4 10ffff:4
+Script_Extensions=Warang_Citi 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1189f:4 118a0:3 118c0:3 118f2:3 118f3:4 118fe:4 118ff:3 11900:4 b3ded:4 e51f4:4 10ffff:4
+Script_Extensions=Wcho 0:4 b5:4 3bc:4 9e0b:4 d7ff:4 d800:4 dfff:4 e000:4 1e2bf:4 1e2c0:3 1e2f9:3 1e2fa:4 1e2fe:4 1e2ff:3 1e300:4 27070:4 10ffff:4
+Script_Extensions=Xpeo 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1039f:4 103a0:3 103c3:3 103c4:4 103c7:4 103c8:3 103d5:3 103d6:4 e726b:4 102648:4 10ffff:4
+Script_Extensions=Xsux 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 11fff:4 12000:3 12399:3 1239a:4 1246f:4 12470:3 12474:3 12475:4 1247f:4 12480:3 12543:3 12544:4 a3c2f:4 f2fbb:4 10ffff:4
+Script_Extensions=Yezi 0:4 b5:4 3bc:4 60b:4 60c:3 60d:4 65f:4 660:3 669:3 66a:4 d7ff:4 d800:4 dfff:4 e000:4 10eaf:4 10eb0:3 10eb1:3 10eb2:4 15e53:4 2ac16:4 10ffff:4
+Script_Extensions=Yezidi 0:4 b5:4 3bc:4 60b:4 60c:3 60d:4 65f:4 660:3 669:3 66a:4 8c11:4 d7ff:4 d800:4 dfff:4 e000:4 10eaf:4 10eb0:3 10eb1:3 10eb2:4 4ed5b:4 10ffff:4
+Script_Extensions=Yi 0:4 b5:4 3bc:4 3000:4 3001:3 3002:3 3003:4 30fa:4 30fb:3 30fc:4 d7ff:4 d800:4 dfff:4 e000:4 ff60:4 ff61:3 ff65:3 ff66:4 24d61:4 38d89:4 10ffff:4
+Script_Extensions=Yiii 0:4 b5:4 3bc:4 3000:4 3001:3 3002:3 3003:4 30fa:4 30fb:3 30fc:4 d7ff:4 d800:4 dfff:4 e000:4 ff60:4 ff61:3 ff65:3 ff66:4 c18dd:4 d544d:4 10ffff:4
+Script_Extensions=Zanabazar_Square 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 119ff:4 11a00:3 11a47:3 11a48:4 24c98:4 10dfb4:4 10ffff:4
+Script_Extensions=Zanb 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 119ff:4 11a00:3 11a47:3 11a48:4 1f441:4 f037c:4 10ffff:4
+Script_Extensions=Zinh 0:4 b5:4 30e:4 30f:3 310:4 3bc:4 1df8:4 1df9:3 1dfa:4 d7ff:4 d800:4 dfff:4 e000:4 cca79:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 f6af3:4 10ffff:4
+Script_Extensions=Zyyy 0:3 40:3 41:4 b5:7 39c:6 3bc:6 d7ff:4 d800:4 dfff:4 e000:4 fff8:4 fff9:3 fffd:3 fffe:4 c84a6:4 cefce:4 e001f:4 e0020:3 e007f:3 e0080:4 10ffff:4
+Script_Extensions=Zzzz 0:4 b5:4 377:4 378:3 379:3 37a:4 3bc:4 d7ff:3 d800:3 dfff:3 e000:3 105f3:4 105f4:3 105ff:3 10600:4 a9c0f:3 e01ef:4 e01f0:3 f6f44:3 10ffff:3
+Sentence_Terminal 0:4 20:4 21:3 22:4 b5:4 3bc:4 aa5c:4 aa5d:3 aa5f:3 aa60:4 d7ff:4 d800:4 dfff:4 e000:4 1da87:4 1da88:3 1da89:4 9e0c1:4 1078e9:4 10ffff:4
+Separator 0:4 1f:4 20:3 21:4 b5:4 3bc:4 2027:4 2028:3 2029:3 202a:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 1da66:4 57298:4 10ffff:4
+Sk 0:4 5d:4 5e:3 5f:4 b5:4 3bc:4 1fbe:4 1fbf:3 1fc1:3 1fc2:4 d7ff:4 d800:4 dfff:4 e000:4 1f3fa:4 1f3fb:3 1f3ff:3 1f400:4 523bf:4 7166c:4 10ffff:4
+Sm 0:4 2a:4 2b:3 2c:4 b5:4 3bc:4 25f7:4 25f8:3 25ff:3 2600:4 d7ff:4 d800:4 dfff:4 e000:4 1f8cf:4 1f8d0:3 1f8d8:3 1f8d9:4 7a195:4 7f6f7:4 10ffff:4
+So 0:4 a5:4 a6:3 a7:4 b5:4 3bc:4 24b6:3 24d0:3 3229:4 322a:3 3247:3 3248:4 d7ff:4 d800:4 dfff:4 e000:4 1fbf9:4 1fbfa:3 1fbfb:4 76491:4 8ee74:4 10ffff:4
+Soft_Dotted 0:4 49:6 4a:6 68:4 69:7 6a:7 6b:4 b5:4 3bc:4 2c7b:4 2c7c:3 2c7d:4 baff:4 d7ff:4 d800:4 dfff:4 e000:4 1e067:4 1e068:3 1e069:4 f67fb:4 10ffff:4
+Space_Separator 0:4 1f:4 20:3 21:4 b5:4 3bc:4 1fff:4 2000:3 200a:3 200b:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 a706d:4 c05bc:4 10ffff:4
+Spacing_Mark 0:4 b5:4 3bc:4 902:4 903:3 904:4 a982:4 a983:3 a984:4 d7ff:4 d800:4 dfff:4 e000:4 1d16c:4 1d16d:3 1d172:3 1d173:4 7020d:4 adb70:4 10ffff:4
+Surrogate 0:4 b5:4 3bc:4 d7ff:4 d800:3 dfff:3 e000:4 54602:4 70fdd:4 10ffff:4
+Symbol 0:4 23:4 24:3 25:4 b5:4 3bc:4 24b6:3 24d0:3 3289:4 328a:3 32b0:3 32b1:4 afd9:4 d7ff:4 d800:4 dfff:4 e000:4 1fbf9:4 1fbfa:3 1fbfb:4 91e9d:4 10ffff:4
+Term 0:4 20:4 21:3 22:4 b5:4 3bc:4 aa5c:4 aa5d:3 aa5f:3 aa60:4 d7ff:4 d800:4 dfff:4 e000:4 1da86:4 1da87:3 1da8a:3 1da8b:4 ef023:4 ffb87:4 10ffff:4
+Terminal_Punctuation 0:4 20:4 21:3 22:4 b5:4 3bc:4 aa5c:4 aa5d:3 aa5f:3 aa60:4 d7ff:4 d800:4 dfff:4 e000:4 14b43:4 1da86:4 1da87:3 1da8a:3 1da8b:4 a4ab8:4 10ffff:4
+Titlecase_Letter 0:4 b5:4 1c4:6 1c5:7 1c6:6 1c7:6 1c8:7 1c9:6 3bc:4 1f97:6 1f98:7 1f9f:7 1fa0:6 1ffb:4 1ffc:7 1ffd:4 d7ff:4 d800:4 dfff:4 e000:4 3b202:4 fbd61:4 10ffff:4
+UIdeo 0:4 b5:4 3bc:4 33ff:4 3400:3 4dbf:3 4dc0:4 d7ff:4 d800:4 dfff:4 e000:4 fa26:4 fa27:3 fa29:3 fa2a:4 20de3:3 3134f:4 31350:3 33479:3 3347a:4 71b12:4 10ffff:4
+Unassigned 0:4 b5:4 377:4 378:3 379:3 37a:4 3bc:4 d7ff:3 d800:4 dfff:4 e000:4 10736:4 10737:3 1073f:3 10740:4 4cec6:3 ad5ae:3 10fffd:4 10fffe:3 10ffff:3
+Unified_Ideograph 0:4 b5:4 3bc:4 33ff:4 3400:3 4dbf:3 4dc0:4 d7ff:4 d800:4 dfff:4 e000:4 fa26:4 fa27:3 fa29:3 fa2a:4 3134f:4 31350:3 33479:3 3347a:4 e25d3:4 109d18:4 10ffff:4
+Upper 0:4 40:4 41:7 42:7 5a:7 5b:4 61:6 62:6 b5:6 3bc:6 1e65:6 1e66:7 1e67:6 d7ff:4 d800:4 dfff:4 e000:4 1f16f:4 1f170:3 1f189:3 1f18a:4 eb428:4 10e213:4 10ffff:4
+Uppercase 0:4 40:4 41:7 42:7 5a:7 5b:4 61:6 62:6 b5:6 3bc:6 1e65:6 1e66:7 1e67:6 d7ff:4 d800:4 dfff:4 e000:4 1f16f:4 1f170:3 1f189:3 1f18a:4 99354:4 10a5c3:4 10ffff:4
+Uppercase_Letter 0:4 40:4 41:7 42:7 5a:7 5b:4 61:6 62:6 b5:6 3bc:6 1e5f:6 1e60:7 1e61:6 d7ff:4 d800:4 dfff:4 e000:4 1e8ff:4 1e900:7 1e921:7 1e922:6 dbebd:4 106fa4:4 10ffff:4
+VS 0:4 b5:4 3bc:4 180a:4 180b:3 180d:3 180e:4 d7ff:4 d800:4 dfff:4 e000:4 fdff:4 fe00:3 fe0f:3 fe10:4 5623c:4 6eed9:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 10ffff:4
+Variation_Selector 0:4 b5:4 3bc:4 180a:4 180b:3 180d:3 180e:4 d7ff:4 d800:4 dfff:4 e000:4 fdff:4 fe00:3 fe0f:3 fe10:4 44288:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 fc49a:4 10ffff:4
+WSpace 0:4 8:4 9:3 d:3 e:4 b5:4 3bc:4 1fff:4 2000:3 200a:3 200b:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 fba2d:4 fd837:4 10ffff:4
+White_Space 0:4 8:4 9:3 d:3 e:4 b5:4 3bc:4 1fff:4 2000:3 200a:3 200b:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 9e605:4 a65de:4 10ffff:4
+XIDC 0:4 2f:4 30:3 39:3 3a:4 41:3 61:3 b5:3 3bc:3 d7ff:4 d800:4 dfff:4 e000:4 fb37:4 fb38:3 fb3c:3 fb3d:4 66bc3:4 758fa:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 10ffff:4
+XIDS 0:4 40:4 41:3 5a:3 5b:4 b5:3 345:6 399:7 3b9:7 3bc:3 1fbe:7 ab5b:4 ab5c:3 ab69:3 ab6a:4 d7ff:4 d800:4 dfff:4 e000:4 2dffa:3 3134f:4 31350:3 33479:3 3347a:4 a4bcb:4 10ffff:4
+XID_Continue 0:4 2f:4 30:3 39:3 3a:4 41:3 61:3 b5:3 3bc:3 d7ff:4 d800:4 dfff:4 e000:4 fb37:4 fb38:3 fb3c:3 fb3d:4 9d69b:4 c4ebb:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 10ffff:4
+XID_Start 0:4 40:4 41:3 5a:3 5b:4 b5:3 345:6 399:7 3b9:7 3bc:3 1fbe:7 ab5b:4 ab5c:3 ab69:3 ab6a:4 d7ff:4 d800:4 dfff:4 e000:4 3134f:4 31350:3 33479:3 3347a:4 7be0e:4 c6df8:4 10ffff:4
+Z 0:4 1f:4 20:3 21:4 b5:4 3bc:4 2027:4 2028:3 2029:3 202a:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 2b6f8:4 72cfc:4 10ffff:4
+Zl 0:4 b5:4 3bc:4 2027:4 2028:3 2029:4 d7ff:4 d800:4 dfff:4 e000:4 4dcc8:4 fd0fd:4 10ffff:4
+Zp 0:4 b5:4 3bc:4 2028:4 2029:3 202a:4 d7ff:4 d800:4 dfff:4 e000:4 56f1c:4 ccfbd:4 10ffff:4
+Zs 0:4 1f:4 20:3 21:4 b5:4 3bc:4 1fff:4 2000:3 200a:3 200b:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 5d767:4 7849c:4 10ffff:4
+cntrl 0:3 1f:3 20:4 7e:4 7f:3 9f:3 a0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 59e4d:4 847cc:4 10ffff:4
+digit 0:4 2f:4 30:3 39:3 3a:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 ff0f:4 ff10:3 ff19:3 ff1a:4 1fbef:4 1fbf0:3 1fbf9:3 1fbfa:4 47044:4 5a719:4 10ffff:4
+gc=C 0:3 1f:3 20:4 b5:4 3bc:4 d7ff:3 d800:3 dfff:3 e000:3 105a1:4 105a2:3 105a3:4 8e915:3 c4192:3 e01ef:4 e01f0:3 10ffff:3
+gc=Cased_Letter 0:4 40:4 41:3 5a:3 5b:4 b5:3 345:6 399:7 3b9:7 3bc:3 1fbe:7 2cf1:4 2cf2:3 2cf3:3 2cf4:4 d7ff:4 d800:4 dfff:4 e000:4 1e8ff:4 1e900:3 1e943:3 1e944:4 212d2:4 e7275:4 10ffff:4
+gc=Cc 0:3 1f:3 20:4 7e:4 7f:3 9f:3 a0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1f7ac:4 b647d:4 10ffff:4
+gc=Cf 0:4 ac:4 ad:3 ae:4 b5:4 3bc:4 205f:4 2060:3 2064:3 2065:4 d7ff:4 d800:4 dfff:4 e000:4 6a2a0:4 e001f:4 e0020:3 e007f:3 e0080:4 f278b:4 10ffff:4
+gc=Close_Punctuation 0:4 28:4 29:3 2a:4 b5:4 3bc:4 29fc:4 29fd:3 29fe:4 d7ff:4 d800:4 dfff:4 e000:4 ff62:4 ff63:3 ff64:4 32248:4 6f29d:4 10ffff:4
+gc=Cn 0:4 b5:4 377:4 378:3 379:3 37a:4 3bc:4 d7ff:3 d800:4 dfff:4 e000:4 10736:4 10737:3 1073f:3 10740:4 15886:3 55e3e:3 10fffd:4 10fffe:3 10ffff:3
+gc=Co 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:3 f8ff:3 f900:4 57888:4 90807:4 effff:4 f0000:3 ffffd:3 ffffe:4 fffff:4 100000:3 10fffd:3 10fffe:4 10ffff:4
+gc=Combining_Mark 0:4 b5:4 2ff:4 300:3 345:7 36f:3 370:4 399:6 3b9:6 3bc:4 1fbe:6 a80a:4 a80b:3 a80c:4 d7ff:4 d800:4 dfff:4 e000:4 65d47:4 be775:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 10ffff:4
+gc=Connector_Punctuation 0:4 5e:4 5f:3 60:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 fe32:4 fe33:3 fe34:3 fe35:4 ff3e:4 ff3f:3 ff40:4 32d05:4 109324:4 10ffff:4
+gc=Control 0:3 1f:3 20:4 7e:4 7f:3 9f:3 a0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 347e9:4 50762:4 10ffff:4
+gc=Cs 0:4 b5:4 3bc:4 d7ff:4 d800:3 dfff:3 e000:4 7ba26:4 ff2ae:4 10ffff:4
+gc=Currency_Symbol 0:4 23:4 24:3 25:4 b5:4 3bc:4 17da:4 17db:3 17dc:4 d7ff:4 d800:4 dfff:4 e000:4 16af4:4 1ecaf:4 1ecb0:3 1ecb1:4 89b38:4 10ffff:4
+gc=Dash_Punctuation 0:4 2c:4 2d:3 2e:4 b5:4 3bc:4 2e5c:4 2e5d:3 2e5e:4 d7ff:4 d800:4 dfff:4 e000:4 10eac:4 10ead:3 10eae:4 98703:4 104eb2:4 10ffff:4
+gc=Decimal_Number 0:4 2f:4 30:3 39:3 3a:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 ff0f:4 ff10:3 ff19:3 ff1a:4 1fbef:4 1fbf0:3 1fbf9:3 1fbfa:4 70195:4 ddca6:4 10ffff:4
+gc=Enclosing_Mark 0:4 b5:4 3bc:4 487:4 488:3 489:3 48a:4 20dc:4 20dd:3 20e0:3 20e1:4 a66f:4 a670:3 a672:3 a673:4 d7ff:4 d800:4 dfff:4 e000:4 41629:4 c8764:4 10ffff:4
+gc=Final_Punctuation 0:4 b5:4 ba:4 bb:3 bc:4 3bc:4 2e04:4 2e05:3 2e06:4 2e20:4 2e21:3 2e22:4 d7ff:4 d800:4 dfff:4 e000:4 d9689:4 dc14f:4 10ffff:4
+gc=Format 0:4 ac:4 ad:3 ae:4 b5:4 3bc:4 205f:4 2060:3 2064:3 2065:4 554a:4 d7ff:4 d800:4 dfff:4 e000:4 e001f:4 e0020:3 e007f:3 e0080:4 ede13:4 10ffff:4
+gc=Initial_Punctuation 0:4 aa:4 ab:3 ac:4 b5:4 3bc:4 2e01:4 2e02:3 2e03:4 2e1f:4 2e20:3 2e21:4 d7ff:4 d800:4 dfff:4 e000:4 9b0c8:4 bdb43:4 10ffff:4
+gc=L 0:4 40:4 41:3 5a:3 5b:4 b5:3 345:6 399:7 3b9:7 3bc:3 1fbe:7 ab08:4 ab09:3 ab0e:3 ab0f:4 d7ff:4 d800:4 dfff:4 e000:4 3134f:4 31350:3 33479:3 3347a:4 63119:4 daf07:4 10ffff:4
+gc=LC 0:4 40:4 41:3 5a:3 5b:4 b5:3 345:6 399:7 3b9:7 3bc:3 1fbe:7 2cf1:4 2cf2:3 2cf3:3 2cf4:4 d7ff:4 d800:4 dfff:4 e000:4 1e8ff:4 1e900:3 1e943:3 1e944:4 388d0:4 aab5f:4 10ffff:4
+gc=Letter 0:4 40:4 41:3 5a:3 5b:4 b5:3 345:6 399:7 3b9:7 3bc:3 1fbe:7 ab08:4 ab09:3 ab0e:3 ab0f:4 d7ff:4 d800:4 dfff:4 e000:4 3134f:4 31350:3 33479:3 3347a:4 bf34a:4 f7ae0:4 10ffff:4
+gc=Letter_Number 0:4 b5:4 3bc:4 16ed:4 16ee:3 16f0:3 16f1:4 2160:3 2170:3 a6e5:4 a6e6:3 a6ef:3 a6f0:4 d7ff:4 d800:4 dfff:4 e000:4 16ff3:4 16ff4:3 16ff6:3 16ff7:4 36474:4 50e6d:4 10ffff:4
+gc=Line_Separator 0:4 b5:4 3bc:4 2027:4 2028:3 2029:4 d7ff:4 d800:4 dfff:4 e000:4 6c39b:4 c0267:4 10ffff:4
+gc=Ll 0:4 41:6 42:6 60:4 61:7 62:7 7a:7 7b:4 b5:7 3bc:7 1e6c:6 1e6d:7 1e6e:6 d7ff:4 d800:4 dfff:4 e000:4 1e921:6 1e922:7 1e943:7 1e944:4 8bb9e:4 108feb:4 10ffff:4
+gc=Lm 0:4 b5:4 2af:4 2b0:3 2c1:3 2c2:4 3bc:4 a4f7:4 a4f8:3 a4fd:3 a4fe:4 d7ff:4 d800:4 dfff:4 e000:4 11469:4 1e94a:4 1e94b:3 1e94c:4 2a6bd:4 10ffff:4
+gc=Lo 0:4 a9:4 aa:3 ab:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 fa6f:4 fa70:3 fad9:3 fada:4 3134f:4 31350:3 33479:3 3347a:4 3a7e9:4 8559f:4 10ffff:4
+gc=Lowercase_Letter 0:4 41:6 42:6 60:4 61:7 62:7 7a:7 7b:4 b5:7 3bc:7 1e6c:6 1e6d:7 1e6e:6 d7ff:4 d800:4 dfff:4 e000:4 1e921:6 1e922:7 1e943:7 1e944:4 43351:4 68b8c:4 10ffff:4
+gc=Lt 0:4 b5:4 1c4:6 1c5:7 1c6:6 1c7:6 1c8:7 1c9:6 3bc:4 1f97:6 1f98:7 1f9f:7 1fa0:6 1ffb:4 1ffc:7 1ffd:4 be4b:4 d7ff:4 d800:4 dfff:4 e000:4 f37d6:4 10ffff:4
+gc=Lu 0:4 40:4 41:7 42:7 5a:7 5b:4 61:6 62:6 b5:6 3bc:6 1e5f:6 1e60:7 1e61:6 d7ff:4 d800:4 dfff:4 e000:4 1e8ff:4 1e900:7 1e921:7 1e922:6 25b37:4 f24b6:4 10ffff:4
+gc=M 0:4 b5:4 2ff:4 300:3 345:7 36f:3 370:4 399:6 3b9:6 3bc:4 1fbe:6 a80a:4 a80b:3 a80c:4 d7ff:4 d800:4 dfff:4 e000:4 26e70:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 f5f45:4 10ffff:4
+gc=Mark 0:4 b5:4 2ff:4 300:3 345:7 36f:3 370:4 399:6 3b9:6 3bc:4 1fbe:6 a80a:4 a80b:3 a80c:4 d7ff:4 d800:4 dfff:4 e000:4 20524:4 25494:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 10ffff:4
+gc=Math_Symbol 0:4 2a:4 2b:3 2c:4 b5:4 3bc:4 25f7:4 25f8:3 25ff:3 2600:4 a8cd:4 b3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1f8cf:4 1f8d0:3 1f8d8:3 1f8d9:4 10ffff:4
+gc=Mc 0:4 b5:4 3bc:4 902:4 903:3 904:4 a982:4 a983:3 a984:4 c733:4 d7ff:4 d800:4 dfff:4 e000:4 19b62:4 1d16c:4 1d16d:3 1d172:3 1d173:4 10ffff:4
+gc=Me 0:4 b5:4 3bc:4 487:4 488:3 489:3 48a:4 20dc:4 20dd:3 20e0:3 20e1:4 a66f:4 a670:3 a672:3 a673:4 d7ff:4 d800:4 dfff:4 e000:4 7fe7e:4 a9ce9:4 10ffff:4
+gc=Mn 0:4 b5:4 2ff:4 300:3 345:7 36f:3 370:4 399:6 3b9:6 3bc:4 1fbe:6 a824:4 a825:3 a826:3 a827:4 d7ff:4 d800:4 dfff:4 e000:4 77754:4 8767c:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 10ffff:4
+gc=Modifier_Letter 0:4 b5:4 2af:4 2b0:3 2c1:3 2c2:4 3bc:4 a4f7:4 a4f8:3 a4fd:3 a4fe:4 d7ff:4 d800:4 dfff:4 e000:4 1e94a:4 1e94b:3 1e94c:4 b49a4:4 1090e9:4 10ffff:4
+gc=Modifier_Symbol 0:4 5d:4 5e:3 5f:4 b5:4 3bc:4 1fbe:4 1fbf:3 1fc1:3 1fc2:4 d7ff:4 d800:4 dfff:4 e000:4 1a9b7:4 1f3fa:4 1f3fb:3 1f3ff:3 1f400:4 a2ca0:4 10ffff:4
+gc=N 0:4 2f:4 30:3 39:3 3a:4 b5:4 3bc:4 2160:3 2170:3 d7ff:4 d800:4 dfff:4 e000:4 10349:4 1034a:3 1034b:4 1fbef:4 1fbf0:3 1fbf9:3 1fbfa:4 5ef7d:4 6f9cb:4 10ffff:4
+gc=Nd 0:4 2f:4 30:3 39:3 3a:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 ff0f:4 ff10:3 ff19:3 ff1a:4 12e44:4 1fbef:4 1fbf0:3 1fbf9:3 1fbfa:4 30abb:4 10ffff:4
+gc=Nl 0:4 b5:4 3bc:4 16ed:4 16ee:3 16f0:3 16f1:4 2160:3 2170:3 a6e5:4 a6e6:3 a6ef:3 a6f0:4 d7ff:4 d800:4 dfff:4 e000:4 16ff3:4 16ff4:3 16ff6:3 16ff7:4 94334:4 ef468:4 10ffff:4
+gc=No 0:4 b1:4 b2:3 b3:3 b4:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 eaab:4 108a6:4 108a7:3 108af:3 108b0:4 1f0ff:4 1f100:3 1f10c:3 1f10d:4 107eb7:4 10ffff:4
+gc=Nonspacing_Mark 0:4 b5:4 2ff:4 300:3 345:7 36f:3 370:4 399:6 3b9:6 3bc:4 1fbe:6 a824:4 a825:3 a826:3 a827:4 d7ff:4 d800:4 dfff:4 e000:4 ef4a:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 f4f18:4 10ffff:4
+gc=Number 0:4 2f:4 30:3 39:3 3a:4 b5:4 3bc:4 2160:3 2170:3 d7ff:4 d800:4 dfff:4 e000:4 10349:4 1034a:3 1034b:4 1fbef:4 1fbf0:3 1fbf9:3 1fbfa:4 8617b:4 ab8aa:4 10ffff:4
+gc=Open_Punctuation 0:4 27:4 28:3 29:4 b5:4 3bc:4 29d9:4 29da:3 29db:4 d7ff:4 d800:4 dfff:4 e000:4 ff61:4 ff62:3 ff63:4 213d9:4 e585c:4 10ffff:4
+gc=Other 0:3 1f:3 20:4 b5:4 3bc:4 d7ff:3 d800:3 dfff:3 e000:3 105a1:4 105a2:3 105a3:4 507fa:3 b097d:3 e01ef:4 e01f0:3 10ffff:3
+gc=Other_Letter 0:4 a9:4 aa:3 ab:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 fa6f:4 fa70:3 fad9:3 fada:4 2c291:3 3134f:4 31350:3 33479:3 3347a:4 d883e:4 10ffff:4
+gc=Other_Number 0:4 b1:4 b2:3 b3:3 b4:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 108a6:4 108a7:3 108af:3 108b0:4 1f0ff:4 1f100:3 1f10c:3 1f10d:4 b9882:4 108a56:4 10ffff:4
+gc=Other_Punctuation 0:4 20:4 21:3 23:3 24:4 b5:4 3bc:4 a67d:4 a67e:3 a67f:4 d7ff:4 d800:4 dfff:4 e000:4 e427:4 1e95d:4 1e95e:3 1e95f:3 1e960:4 379b5:4 10ffff:4
+gc=Other_Symbol 0:4 a5:4 a6:3 a7:4 b5:4 3bc:4 24b6:3 24d0:3 3229:4 322a:3 3247:3 3248:4 d7ff:4 d800:4 dfff:4 e000:4 1fbf9:4 1fbfa:3 1fbfb:4 39946:4 76ec2:4 10ffff:4
+gc=P 0:4 20:4 21:3 23:3 24:4 b5:4 3bc:4 30fa:4 30fb:3 30fc:4 d7ff:4 d800:4 dfff:4 e000:4 1e95d:4 1e95e:3 1e95f:3 1e960:4 3ebce:4 c1fb6:4 10ffff:4
+gc=Paragraph_Separator 0:4 b5:4 3bc:4 2028:4 2029:3 202a:4 d7ff:4 d800:4 dfff:4 e000:4 1fc21:4 bb824:4 10ffff:4
+gc=Pc 0:4 5e:4 5f:3 60:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 fe32:4 fe33:3 fe34:3 fe35:4 ff3e:4 ff3f:3 ff40:4 24dc7:4 9da2e:4 10ffff:4
+gc=Pd 0:4 2c:4 2d:3 2e:4 b5:4 3bc:4 2e5c:4 2e5d:3 2e5e:4 d7ff:4 d800:4 dfff:4 e000:4 10eac:4 10ead:3 10eae:4 de8bd:4 e1504:4 10ffff:4
+gc=Pe 0:4 28:4 29:3 2a:4 b5:4 3bc:4 29fc:4 29fd:3 29fe:4 d7ff:4 d800:4 dfff:4 e000:4 ff62:4 ff63:3 ff64:4 6863e:4 b4992:4 10ffff:4
+gc=Pf 0:4 b5:4 ba:4 bb:3 bc:4 3bc:4 2e04:4 2e05:3 2e06:4 2e20:4 2e21:3 2e22:4 d7ff:4 d800:4 dfff:4 e000:4 a3186:4 b0f2f:4 10ffff:4
+gc=Pi 0:4 aa:4 ab:3 ac:4 b5:4 3bc:4 2e01:4 2e02:3 2e03:4 2e1f:4 2e20:3 2e21:4 7568:4 d7ff:4 d800:4 dfff:4 e000:4 e8fcb:4 10ffff:4
+gc=Po 0:4 20:4 21:3 23:3 24:4 b5:4 3bc:4 a67d:4 a67e:3 a67f:4 d7ff:4 d800:4 dfff:4 e000:4 1e95d:4 1e95e:3 1e95f:3 1e960:4 e0b39:4 107cb5:4 10ffff:4
+gc=Private_Use 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:3 f8ff:3 f900:4 786eb:4 d69be:4 effff:4 f0000:3 ffffd:3 ffffe:4 fffff:4 100000:3 10fffd:3 10fffe:4 10ffff:4
+gc=Ps 0:4 27:4 28:3 29:4 b5:4 3bc:4 29d9:4 29da:3 29db:4 b372:4 d7ff:4 d800:4 dfff:4 e000:4 ff61:4 ff62:3 ff63:4 c9d96:4 10ffff:4
+gc=Punctuation 0:4 20:4 21:3 23:3 24:4 b5:4 3bc:4 30fa:4 30fb:3 30fc:4 d7ff:4 d800:4 dfff:4 e000:4 1e95d:4 1e95e:3 1e95f:3 1e960:4 1026a3:4 102b9c:4 10ffff:4
+gc=S 0:4 23:4 24:3 25:4 b5:4 3bc:4 24b6:3 24d0:3 3289:4 328a:3 32b0:3 32b1:4 d7ff:4 d800:4 dfff:4 e000:4 1f2cd:4 1fbf9:4 1fbfa:3 1fbfb:4 108dec:4 10ffff:4
+gc=Sc 0:4 23:4 24:3 25:4 b5:4 3bc:4 17da:4 17db:3 17dc:4 d7ff:4 d800:4 dfff:4 e000:4 1ecaf:4 1ecb0:3 1ecb1:4 49295:4 de062:4 10ffff:4
+gc=Separator 0:4 1f:4 20:3 21:4 b5:4 3bc:4 2027:4 2028:3 2029:3 202a:4 2fff:4 3000:3 3001:4 befe:4 d7ff:4 d800:4 dfff:4 e000:4 9d7da:4 10ffff:4
+gc=Sk 0:4 5d:4 5e:3 5f:4 b5:4 3bc:4 1fbe:4 1fbf:3 1fc1:3 1fc2:4 d1f7:4 d7ff:4 d800:4 dfff:4 e000:4 1f3fa:4 1f3fb:3 1f3ff:3 1f400:4 3d7ea:4 10ffff:4
+gc=Sm 0:4 2a:4 2b:3 2c:4 b5:4 3bc:4 25f7:4 25f8:3 25ff:3 2600:4 d7ff:4 d800:4 dfff:4 e000:4 1f8cf:4 1f8d0:3 1f8d8:3 1f8d9:4 3065a:4 8ff9c:4 10ffff:4
+gc=So 0:4 a5:4 a6:3 a7:4 b5:4 3bc:4 24b6:3 24d0:3 3229:4 322a:3 3247:3 3248:4 d7ff:4 d800:4 dfff:4 e000:4 11451:4 1fbf9:4 1fbfa:3 1fbfb:4 318c4:4 10ffff:4
+gc=Space_Separator 0:4 1f:4 20:3 21:4 b5:4 3bc:4 1fff:4 2000:3 200a:3 200b:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 44d76:4 bee9a:4 10ffff:4
+gc=Spacing_Mark 0:4 b5:4 3bc:4 902:4 903:3 904:4 e73:4 a982:4 a983:3 a984:4 d7ff:4 d800:4 dfff:4 e000:4 1d16c:4 1d16d:3 1d172:3 1d173:4 10249b:4 10ffff:4
+gc=Surrogate 0:4 b5:4 3bc:4 d7ff:4 d800:3 dfff:3 e000:4 5e233:4 10b009:4 10ffff:4
+gc=Symbol 0:4 23:4 24:3 25:4 b5:4 3bc:4 24b6:3 24d0:3 3289:4 328a:3 32b0:3 32b1:4 d7ff:4 d800:4 dfff:4 e000:4 1fbf9:4 1fbfa:3 1fbfb:4 798fa:4 ff3e7:4 10ffff:4
+gc=Titlecase_Letter 0:4 b5:4 1c4:6 1c5:7 1c6:6 1c7:6 1c8:7 1c9:6 3bc:4 1f97:6 1f98:7 1f9f:7 1fa0:6 1ffb:4 1ffc:7 1ffd:4 d7ff:4 d800:4 dfff:4 e000:4 f388:4 1a84d:4 10ffff:4
+gc=Unassigned 0:4 b5:4 377:4 378:3 379:3 37a:4 3bc:4 d7ff:3 d800:4 dfff:4 e000:4 10736:4 10737:3 1073f:3 10740:4 46acd:3 e9663:3 10fffd:4 10fffe:3 10ffff:3
+gc=Uppercase_Letter 0:4 40:4 41:7 42:7 5a:7 5b:4 61:6 62:6 b5:6 3bc:6 1e5f:6 1e60:7 1e61:6 d7ff:4 d800:4 dfff:4 e000:4 1e8ff:4 1e900:7 1e921:7 1e922:6 f2fad:4 102ae0:4 10ffff:4
+gc=Z 0:4 1f:4 20:3 21:4 b5:4 3bc:4 2027:4 2028:3 2029:3 202a:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 10587:4 dbbd5:4 10ffff:4
+gc=Zl 0:4 b5:4 3bc:4 2027:4 2028:3 2029:4 5191:4 d7ff:4 d800:4 dfff:4 e000:4 12e78:4 10ffff:4
+gc=Zp 0:4 b5:4 3bc:4 2028:4 2029:3 202a:4 d7ff:4 d800:4 dfff:4 e000:4 a2d9e:4 b030e:4 10ffff:4
+gc=Zs 0:4 1f:4 20:3 21:4 b5:4 3bc:4 1fff:4 2000:3 200a:3 200b:4 26b4:4 2fff:4 3000:3 3001:4 d7ff:4 d800:4 dfff:4 e000:4 cee79:4 10ffff:4
+gc=cntrl 0:3 1f:3 20:4 7e:4 7f:3 9f:3 a0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 12a5d:4 3651f:4 10ffff:4
+gc=digit 0:4 2f:4 30:3 39:3 3a:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 ff0f:4 ff10:3 ff19:3 ff1a:4 1fbef:4 1fbf0:3 1fbf9:3 1fbfa:4 f9638:4 fe02e:4 10ffff:4
+gc=punct 0:4 20:4 21:3 23:3 24:4 b5:4 3bc:4 30fa:4 30fb:3 30fc:4 d7ff:4 d800:4 dfff:4 e000:4 1e95d:4 1e95e:3 1e95f:3 1e960:4 c4183:4 fd4c4:4 10ffff:4
+punct 0:4 20:4 21:3 23:3 24:4 b5:4 3bc:4 30fa:4 30fb:3 30fc:4 ac5e:4 d7ff:4 d800:4 dfff:4 e000:4 1e95d:4 1e95e:3 1e95f:3 1e960:4 76bb2:4 10ffff:4
+sc=Adlam 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1e8ff:4 1e900:3 1e922:3 1e94b:3 1e94c:4 1e94f:4 1e950:3 1e959:3 1e95a:4 1e95d:4 1e95e:3 1e95f:3 1e960:4 5ee73:4 d33ff:4 10ffff:4
+sc=Adlm 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1e8ff:4 1e900:3 1e922:3 1e94b:3 1e94c:4 1e94f:4 1e950:3 1e959:3 1e95a:4 1e95d:4 1e95e:3 1e95f:3 1e960:4 9070f:4 a57b6:4 10ffff:4
+sc=Aghb 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1052f:4 10530:3 10563:3 10564:4 1056e:4 1056f:3 10570:4 c0a67:4 109256:4 10ffff:4
+sc=Ahom 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 116ff:4 11700:3 1171a:3 1171b:4 1171c:4 1171d:3 1172b:3 1172c:4 1172f:4 11730:3 11746:3 11747:4 d498a:4 dab11:4 10ffff:4
+sc=Anatolian_Hieroglyphs 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 143ff:4 14400:3 14646:3 14647:4 22cd9:4 78a86:4 10ffff:4
+sc=Arab 0:4 b5:4 3bc:4 5ff:4 600:3 604:3 605:4 b6ee:4 d7ff:4 d800:4 dfff:4 e000:4 1ee33:4 1ee34:3 1ee37:3 1ee38:4 1eeef:4 1eef0:3 1eef1:3 1eef2:4 991ad:4 10ffff:4
+sc=Arabic 0:4 b5:4 3bc:4 5ff:4 600:3 604:3 605:4 d7ff:4 d800:4 dfff:4 e000:4 1ee33:4 1ee34:3 1ee37:3 1ee38:4 1eeef:4 1eef0:3 1eef1:3 1eef2:4 2928b:4 10d7e8:4 10ffff:4
+sc=Armenian 0:4 b5:4 3bc:4 530:4 531:3 556:3 557:4 561:3 58c:4 58d:3 58f:3 590:4 d7ff:4 d800:4 dfff:4 e000:4 fb12:4 fb13:3 fb17:3 fb18:4 40300:4 a37a4:4 10ffff:4
+sc=Armi 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1083f:4 10840:3 10855:3 10856:4 10857:3 1085f:3 10860:4 1500d:4 cf2f1:4 10ffff:4
+sc=Armn 0:4 b5:4 3bc:4 530:4 531:3 556:3 557:4 561:3 58c:4 58d:3 58f:3 590:4 d7ff:4 d800:4 dfff:4 e000:4 fb12:4 fb13:3 fb17:3 fb18:4 b2644:4 dfe83:4 10ffff:4
+sc=Avestan 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10aff:4 10b00:3 10b35:3 10b36:4 10b38:4 10b39:3 10b3f:3 10b40:4 77fb9:4 e4694:4 10ffff:4
+sc=Avst 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10aff:4 10b00:3 10b35:3 10b36:4 10b38:4 10b39:3 10b3f:3 10b40:4 1a393:4 9ca8b:4 10ffff:4
+sc=Bali 0:4 b5:4 3bc:4 1aff:4 1b00:3 1b4c:3 1b4d:4 1b4e:3 1b7f:3 1b80:4 d7ff:4 d800:4 dfff:4 e000:4 fbce0:4 1044b3:4 10ffff:4
+sc=Balinese 0:4 b5:4 3bc:4 1aff:4 1b00:3 1b4c:3 1b4d:4 1b4e:3 1b7f:3 1b80:4 d7ff:4 d800:4 dfff:4 e000:4 e287:4 93f62:4 10ffff:4
+sc=Bamu 0:4 b5:4 3bc:4 a69f:4 a6a0:3 a6f7:3 a6f8:4 d7ff:4 d800:4 dfff:4 e000:4 167ff:4 16800:3 16a38:3 16a39:4 b745b:4 e0ec8:4 10ffff:4
+sc=Bamum 0:4 b5:4 3bc:4 a69f:4 a6a0:3 a6f7:3 a6f8:4 c5bd:4 d7ff:4 d800:4 dfff:4 e000:4 167ff:4 16800:3 16a38:3 16a39:4 7cc1d:4 10ffff:4
+sc=Bass 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 16acf:4 16ad0:3 16aed:3 16aee:4 16aef:4 16af0:3 16af5:3 16af6:4 9d782:4 c0b2c:4 10ffff:4
+sc=Bassa_Vah 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 16acf:4 16ad0:3 16aed:3 16aee:4 16aef:4 16af0:3 16af5:3 16af6:4 314f1:4 cd928:4 10ffff:4
+sc=Batak 0:4 b5:4 3bc:4 1bbf:4 1bc0:3 1bf3:3 1bf4:4 1bfb:4 1bfc:3 1bff:3 1c00:4 d7ff:4 d800:4 dfff:4 e000:4 144ae:4 44ccf:4 10ffff:4
+sc=Batk 0:4 b5:4 3bc:4 1bbf:4 1bc0:3 1bf3:3 1bf4:4 1bfb:4 1bfc:3 1bff:3 1c00:4 d7ff:4 d800:4 dfff:4 e000:4 b314e:4 c8fbb:4 10ffff:4
+sc=Beng 0:4 b5:4 3bc:4 97f:4 980:3 983:3 984:4 9bb:4 9bc:3 9c4:3 9c5:4 9e5:4 9e6:3 9fe:3 9ff:4 d7ff:4 d800:4 dfff:4 e000:4 ee0cf:4 10da69:4 10ffff:4
+sc=Bengali 0:4 b5:4 3bc:4 97f:4 980:3 983:3 984:4 9bb:4 9bc:3 9c4:3 9c5:4 9e5:4 9e6:3 9fe:3 9ff:4 d7ff:4 d800:4 dfff:4 e000:4 5a2b1:4 e870f:4 10ffff:4
+sc=Berf 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 16e9f:4 16ea0:3 16eb8:3 16eb9:4 16eba:4 16ebb:3 16ed3:3 16ed4:4 8563f:4 d2d9f:4 10ffff:4
+sc=Beria_Erfe 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 16e9f:4 16ea0:3 16eb8:3 16eb9:4 16eba:4 16ebb:3 16ed3:3 16ed4:4 4f570:4 102cb1:4 10ffff:4
+sc=Bhaiksuki 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 11bff:4 11c00:3 11c08:3 11c09:4 11c37:4 11c38:3 11c45:3 11c46:4 11c4f:4 11c50:3 11c6c:3 11c6d:4 808d4:4 8935f:4 10ffff:4
+sc=Bhks 0:4 b5:4 3bc:4 fae:4 d7ff:4 d800:4 dfff:4 e000:4 11bff:4 11c00:3 11c08:3 11c09:4 11c37:4 11c38:3 11c45:3 11c46:4 11c4f:4 11c50:3 11c6c:3 11c6d:4 32bef:4 10ffff:4
+sc=Bopo 0:4 b5:4 2e9:4 2ea:3 2eb:3 2ec:4 3bc:4 3104:4 3105:3 312f:3 3130:4 319f:4 31a0:3 31bf:3 31c0:4 d7ff:4 d800:4 dfff:4 e000:4 7d3bd:4 d0454:4 10ffff:4
+sc=Bopomofo 0:4 b5:4 2e9:4 2ea:3 2eb:3 2ec:4 3bc:4 3104:4 3105:3 312f:3 3130:4 319f:4 31a0:3 31bf:3 31c0:4 d7ff:4 d800:4 dfff:4 e000:4 54815:4 7236b:4 10ffff:4
+sc=Brah 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10fff:4 11000:3 1104d:3 1104e:4 11051:4 11052:3 11075:3 11076:4 1107e:4 1107f:3 11080:4 e893a:4 e9657:4 10ffff:4
+sc=Brahmi 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10fff:4 11000:3 1104d:3 1104e:4 11051:4 11052:3 11075:3 11076:4 1107e:4 1107f:3 11080:4 1e41f:4 2653d:4 10ffff:4
+sc=Brai 0:4 b5:4 3bc:4 27ff:4 2800:3 28ff:3 2900:4 d7ff:4 d800:4 dfff:4 e000:4 27f7f:4 8eaac:4 10ffff:4
+sc=Braille 0:4 b5:4 3bc:4 27ff:4 2800:3 28ff:3 2900:4 d7ff:4 d800:4 dfff:4 e000:4 44b44:4 b002d:4 10ffff:4
+sc=Bugi 0:4 b5:4 3bc:4 19ff:4 1a00:3 1a1b:3 1a1c:4 1a1d:4 1a1e:3 1a1f:3 1a20:4 d7ff:4 d800:4 dfff:4 e000:4 128a8:4 f15a0:4 10ffff:4
+sc=Buginese 0:4 b5:4 3bc:4 19ff:4 1a00:3 1a1b:3 1a1c:4 1a1d:4 1a1e:3 1a1f:3 1a20:4 d7ff:4 d800:4 dfff:4 e000:4 aafcd:4 c2e6e:4 10ffff:4
+sc=Buhd 0:4 b5:4 3bc:4 173f:4 1740:3 1753:3 1754:4 c588:4 d7ff:4 d800:4 dfff:4 e000:4 2e928:4 10ffff:4
+sc=Buhid 0:4 b5:4 3bc:4 173f:4 1740:3 1753:3 1754:4 d7ff:4 d800:4 dfff:4 e000:4 354e9:4 6186e:4 10ffff:4
+sc=Cakm 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 110ff:4 11100:3 11134:3 11135:4 11136:3 11147:3 11148:4 37c2f:4 10e5b4:4 10ffff:4
+sc=Canadian_Aboriginal 0:4 b5:4 3bc:4 13ff:4 1400:3 167f:3 1680:4 18af:4 18b0:3 18f5:3 18f6:4 d7ff:4 d800:4 dfff:4 e000:4 11aaf:4 11ab0:3 11abf:3 11ac0:4 3a2a1:4 54737:4 10ffff:4
+sc=Cans 0:4 b5:4 3bc:4 13ff:4 1400:3 167f:3 1680:4 18af:4 18b0:3 18f5:3 18f6:4 d7ff:4 d800:4 dfff:4 e000:4 11aaf:4 11ab0:3 11abf:3 11ac0:4 73a42:4 bc714:4 10ffff:4
+sc=Cari 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1029f:4 102a0:3 102d0:3 102d1:4 4d661:4 10a7bc:4 10ffff:4
+sc=Carian 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1029f:4 102a0:3 102d0:3 102d1:4 1e5e0:4 e503f:4 10ffff:4
+sc=Caucasian_Albanian 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1052f:4 10530:3 10563:3 10564:4 1056e:4 1056f:3 10570:4 7f36e:4 84c33:4 10ffff:4
+sc=Chakma 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 110ff:4 11100:3 11134:3 11135:4 11136:3 11147:3 11148:4 7c0bb:4 e53e6:4 10ffff:4
+sc=Cham 0:4 b5:4 3bc:4 a9ff:4 aa00:3 aa36:3 aa37:4 aa4f:4 aa50:3 aa59:3 aa5a:4 aa5b:4 aa5c:3 aa5f:3 aa60:4 d7ff:4 d800:4 dfff:4 e000:4 4c750:4 92a43:4 10ffff:4
+sc=Cher 0:4 b5:4 3bc:4 139f:4 13a0:3 13f5:3 13f6:4 13f7:4 13f8:3 13fd:3 13fe:4 ab6f:4 ab70:3 abbf:3 abc0:4 d7ff:4 d800:4 dfff:4 e000:4 5abc4:4 86102:4 10ffff:4
+sc=Cherokee 0:4 b5:4 3bc:4 139f:4 13a0:3 13f5:3 13f6:4 13f7:4 13f8:3 13fd:3 13fe:4 ab6f:4 ab70:3 abbf:3 abc0:4 d7ff:4 d800:4 dfff:4 e000:4 24392:4 f3697:4 10ffff:4
+sc=Chorasmian 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10faf:4 10fb0:3 10fcb:3 10fcc:4 67fc8:4 a6300:4 10ffff:4
+sc=Chrs 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10faf:4 10fb0:3 10fcb:3 10fcc:4 7cb42:4 a6b11:4 10ffff:4
+sc=Common 0:3 40:3 41:4 b5:7 39c:6 3bc:6 d7ff:4 d800:4 dfff:4 e000:4 ffe7:4 ffe8:3 ffee:3 ffef:4 66db1:4 73580:4 e001f:4 e0020:3 e007f:3 e0080:4 10ffff:4
+sc=Copt 0:4 b5:4 3bc:4 3e1:4 3e2:3 3e3:3 3ef:3 3f0:4 2c7f:4 2c80:3 2cf3:3 2cf4:4 2cf8:4 2cf9:3 2cff:3 2d00:4 d7ff:4 d800:4 dfff:4 e000:4 10c41:4 da26e:4 10ffff:4
+sc=Coptic 0:4 b5:4 3bc:4 3e1:4 3e2:3 3e3:3 3ef:3 3f0:4 2c7f:4 2c80:3 2cf3:3 2cf4:4 2cf8:4 2cf9:3 2cff:3 2d00:4 d7ff:4 d800:4 dfff:4 e000:4 55667:4 79224:4 10ffff:4
+sc=Cpmn 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 12f8f:4 12f90:3 12ff2:3 12ff3:4 8689a:4 8f6ee:4 10ffff:4
+sc=Cprt 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 107ff:4 10800:3 10805:3 10806:4 10836:4 10837:3 10838:3 10839:4 1083e:4 1083f:3 10840:4 b1e67:4 d3634:4 10ffff:4
+sc=Cuneiform 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 11fff:4 12000:3 12399:3 1239a:4 1246f:4 12470:3 12474:3 12475:4 1247f:4 12480:3 12543:3 12544:4 7aa09:4 b442b:4 10ffff:4
+sc=Cypriot 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 107ff:4 10800:3 10805:3 10806:4 10836:4 10837:3 10838:3 10839:4 1083e:4 1083f:3 10840:4 15da2:4 1004d5:4 10ffff:4
+sc=Cypro_Minoan 0:4 b5:4 3bc:4 af87:4 d7ff:4 d800:4 dfff:4 e000:4 12f8f:4 12f90:3 12ff2:3 12ff3:4 29a4d:4 10ffff:4
+sc=Cyrillic 0:4 b5:4 3bc:4 3ff:4 400:3 450:3 484:3 485:4 2ddf:4 2de0:3 2dff:3 2e00:4 d7ff:4 d800:4 dfff:4 e000:4 1e08e:4 1e08f:3 1e090:4 b046f:4 1028a3:4 10ffff:4
+sc=Cyrl 0:4 b5:4 3bc:4 3ff:4 400:3 450:3 484:3 485:4 2ddf:4 2de0:3 2dff:3 2e00:4 d7ff:4 d800:4 dfff:4 e000:4 1e08e:4 1e08f:3 1e090:4 562e0:4 d07c7:4 10ffff:4
+sc=Deseret 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 103ff:4 10400:3 10428:3 1044f:3 10450:4 5b644:4 93791:4 10ffff:4
+sc=Deva 0:4 b5:4 3bc:4 8ff:4 900:3 950:3 951:4 965:4 966:3 97f:3 980:4 d7ff:4 d800:4 dfff:4 e000:4 11aff:4 11b00:3 11b09:3 11b0a:4 9586e:4 9d735:4 10ffff:4
+sc=Devanagari 0:4 b5:4 3bc:4 8ff:4 900:3 950:3 951:4 965:4 966:3 97f:3 980:4 d7ff:4 d800:4 dfff:4 e000:4 11aff:4 11b00:3 11b09:3 11b0a:4 31d07:4 b4e38:4 10ffff:4
+sc=Diak 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 118ff:4 11900:3 11906:3 11907:4 11917:4 11918:3 11935:3 11936:4 1194f:4 11950:3 11959:3 1195a:4 3b1e2:4 9af91:4 10ffff:4
+sc=Dives_Akuru 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 118ff:4 11900:3 11906:3 11907:4 11917:4 11918:3 11935:3 11936:4 1194f:4 11950:3 11959:3 1195a:4 bfba9:4 da6ea:4 10ffff:4
+sc=Dogr 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 117ff:4 11800:3 1183b:3 1183c:4 de26f:4 109d5f:4 10ffff:4
+sc=Dogra 0:4 b5:4 3bc:4 4ab0:4 d7ff:4 d800:4 dfff:4 e000:4 117ff:4 11800:3 1183b:3 1183c:4 f4cdf:4 10ffff:4
+sc=Dsrt 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 103ff:4 10400:3 10428:3 1044f:3 10450:4 9480d:4 aeb70:4 10ffff:4
+sc=Dupl 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 192bf:4 1bbff:4 1bc00:3 1bc6a:3 1bc6b:4 1bc7f:4 1bc80:3 1bc88:3 1bc89:4 1bc9b:4 1bc9c:3 1bc9f:3 1bca0:4 67eb2:4 10ffff:4
+sc=Duployan 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1bbff:4 1bc00:3 1bc6a:3 1bc6b:4 1bc7f:4 1bc80:3 1bc88:3 1bc89:4 1bc9b:4 1bc9c:3 1bc9f:3 1bca0:4 9271d:4 10c9a8:4 10ffff:4
+sc=Egyp 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 12fff:4 13000:3 13455:3 13456:4 1345f:4 13460:3 143fa:3 143fb:4 2cfc3:4 63934:4 10ffff:4
+sc=Egyptian_Hieroglyphs 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 102af:4 12fff:4 13000:3 13455:3 13456:4 1345f:4 13460:3 143fa:3 143fb:4 52a25:4 10ffff:4
+sc=Elba 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 104ff:4 10500:3 10527:3 10528:4 50c6e:4 ba7db:4 10ffff:4
+sc=Elbasan 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 104ff:4 10500:3 10527:3 10528:4 1f9c5:4 8dc45:4 10ffff:4
+sc=Elym 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10fdf:4 10fe0:3 10ff6:3 10ff7:4 508f7:4 b7b5f:4 10ffff:4
+sc=Elymaic 0:4 b5:4 3bc:4 5255:4 d7ff:4 d800:4 dfff:4 e000:4 10fdf:4 10fe0:3 10ff6:3 10ff7:4 2bd04:4 10ffff:4
+sc=Ethi 0:4 b5:4 3bc:4 11ff:4 1200:3 1248:3 1249:4 2d7f:4 2d80:3 2d96:3 2d97:4 d7ff:4 d800:4 dfff:4 e000:4 158fa:4 1e7ef:4 1e7f0:3 1e7fe:3 1e7ff:4 46266:4 10ffff:4
+sc=Ethiopic 0:4 b5:4 3bc:4 11ff:4 1200:3 1248:3 1249:4 2d7f:4 2d80:3 2d8a:3 2d96:3 2d97:4 d7ff:4 d800:4 dfff:4 e000:4 1e7ef:4 1e7f0:3 1e7fe:3 1e7ff:4 c55ce:4 10ffff:4
+sc=Gara 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10d3f:4 10d40:3 10d50:3 10d65:3 10d66:4 10d68:4 10d69:3 10d70:3 10d85:3 10d86:4 10d8d:4 10d8e:3 10d8f:3 10d90:4 827c5:4 102bfe:4 10ffff:4
+sc=Garay 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10d3f:4 10d40:3 10d50:3 10d65:3 10d66:4 10d68:4 10d69:3 10d70:3 10d85:3 10d86:4 10d8d:4 10d8e:3 10d8f:3 10d90:4 c3727:4 108b59:4 10ffff:4
+sc=Geor 0:4 b5:4 3bc:4 109f:4 10a0:3 10c5:3 10c6:4 1c8f:4 1c90:3 1cba:3 1cbb:4 2d00:3 2d2c:4 2d2d:3 2d2e:4 d7ff:4 d800:4 dfff:4 e000:4 1e19a:4 b3424:4 10ffff:4
+sc=Georgian 0:4 b5:4 3bc:4 109f:4 10a0:3 10c5:3 10c6:4 1c8f:4 1c90:3 1cba:3 1cbb:4 2d00:3 2d2c:4 2d2d:3 2d2e:4 d7ff:4 d800:4 dfff:4 e000:4 d5bd3:4 fa561:4 10ffff:4
+sc=Glag 0:4 b5:4 3bc:4 2bff:4 2c00:3 2c30:3 2c5f:3 2c60:4 d7ff:4 d800:4 dfff:4 e000:4 1e01a:4 1e01b:3 1e021:3 1e022:4 1e025:4 1e026:3 1e02a:3 1e02b:4 e9e60:4 107b02:4 10ffff:4
+sc=Glagolitic 0:4 b5:4 3bc:4 2bff:4 2c00:3 2c30:3 2c5f:3 2c60:4 d7ff:4 d800:4 dfff:4 e000:4 1e01a:4 1e01b:3 1e021:3 1e022:4 1e025:4 1e026:3 1e02a:3 1e02b:4 b278f:4 100270:4 10ffff:4
+sc=Gong 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 11d5f:4 11d60:3 11d65:3 11d66:4 11d8f:4 11d90:3 11d91:3 11d92:4 11d9f:4 11da0:3 11da9:3 11daa:4 23112:4 d86f7:4 10ffff:4
+sc=Gonm 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 11cff:4 11d00:3 11d06:3 11d07:4 11d39:4 11d3a:3 11d3b:4 11d4f:4 11d50:3 11d59:3 11d5a:4 4ca9a:4 d64e4:4 10ffff:4
+sc=Goth 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1032f:4 10330:3 1034a:3 1034b:4 2add4:4 cff3f:4 10ffff:4
+sc=Gothic 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1032f:4 10330:3 1034a:3 1034b:4 99598:4 efcd4:4 10ffff:4
+sc=Gran 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 112ff:4 11300:3 11303:3 11304:4 1133b:4 1133c:3 11344:3 11345:4 1136f:4 11370:3 11374:3 11375:4 c5218:4 fb3f3:4 10ffff:4
+sc=Grantha 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 112ff:4 11300:3 11303:3 11304:4 1133b:4 1133c:3 11344:3 11345:4 1136f:4 11370:3 11374:3 11375:4 5dc19:4 91d5d:4 10ffff:4
+sc=Greek 0:4 b5:6 345:6 36f:4 370:3 373:3 374:4 399:7 39c:7 3b9:7 3bc:7 1f47:4 1f48:3 1f4d:3 1f4e:4 1fbe:7 d7ff:4 d800:4 dfff:4 e000:4 1d1ff:4 1d200:3 1d245:3 1d246:4 2f4c4:4 abbe6:4 10ffff:4
+sc=Grek 0:4 b5:6 345:6 36f:4 370:3 373:3 374:4 399:7 39c:7 3b9:7 3bc:7 1f47:4 1f48:3 1f4d:3 1f4e:4 1fbe:7 bfa7:4 d7ff:4 d800:4 dfff:4 e000:4 1d1ff:4 1d200:3 1d245:3 1d246:4 f2f3b:4 10ffff:4
+sc=Gujarati 0:4 b5:4 3bc:4 a80:4 a81:3 a83:3 a84:4 abb:4 abc:3 ac5:3 ac6:4 af8:4 af9:3 aff:3 b00:4 d7ff:4 d800:4 dfff:4 e000:4 2518e:4 de1f7:4 10ffff:4
+sc=Gujr 0:4 b5:4 3bc:4 a80:4 a81:3 a83:3 a84:4 abb:4 abc:3 ac5:3 ac6:4 af8:4 af9:3 aff:3 b00:4 d7ff:4 d800:4 dfff:4 e000:4 ba288:4 108069:4 10ffff:4
+sc=Gukh 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 160ff:4 16100:3 16139:3 1613a:4 89afe:4 f1a30:4 10ffff:4
+sc=Gunjala_Gondi 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 11d5f:4 11d60:3 11d65:3 11d66:4 11d8f:4 11d90:3 11d91:3 11d92:4 11d9f:4 11da0:3 11da9:3 11daa:4 9b2b5:4 9c917:4 10ffff:4
+sc=Gurmukhi 0:4 b5:4 3bc:4 a00:4 a01:3 a03:3 a04:4 a3b:4 a3c:3 a3d:4 a65:4 a66:3 a76:3 a77:4 d7ff:4 d800:4 dfff:4 e000:4 f612:4 fe9f4:4 10ffff:4
+sc=Guru 0:4 b5:4 3bc:4 a00:4 a01:3 a03:3 a04:4 a3b:4 a3c:3 a3d:4 a65:4 a66:3 a76:3 a77:4 511f:4 d7ff:4 d800:4 dfff:4 e000:4 1e922:4 10ffff:4
+sc=Gurung_Khema 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 160ff:4 16100:3 16139:3 1613a:4 6886e:4 90bf2:4 10ffff:4
+sc=Han 0:4 b5:4 3bc:4 2e7f:4 2e80:3 2e99:3 2e9a:4 d7ff:4 d800:4 dfff:4 e000:4 fa6f:4 fa70:3 fad9:3 fada:4 3134f:4 31350:3 33479:3 3347a:4 a6e41:4 c7b40:4 10ffff:4
+sc=Hang 0:4 b5:4 3bc:4 10ff:4 1100:3 11ff:3 1200:4 bb89:3 d7af:4 d7b0:3 d7c6:3 d7c7:4 d7ff:4 d800:4 dfff:4 e000:4 ffd9:4 ffda:3 ffdc:3 ffdd:4 f7da3:4 10ffff:4
+sc=Hangul 0:4 b5:4 3bc:4 10ff:4 1100:3 11ff:3 1200:4 d7af:4 d7b0:3 d7c6:3 d7c7:4 d7ff:4 d800:4 dfff:4 e000:4 ffd9:4 ffda:3 ffdc:3 ffdd:4 871bd:4 10be46:4 10ffff:4
+sc=Hani 0:4 b5:4 3bc:4 2e7f:4 2e80:3 2e99:3 2e9a:4 d7ff:4 d800:4 dfff:4 e000:4 fa6f:4 fa70:3 fad9:3 fada:4 3134f:4 31350:3 33479:3 3347a:4 f437e:4 10db29:4 10ffff:4
+sc=Hanifi_Rohingya 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10cff:4 10d00:3 10d27:3 10d28:4 10d2f:4 10d30:3 10d39:3 10d3a:4 2b86a:4 4e22e:4 10ffff:4
+sc=Hano 0:4 b5:4 3bc:4 171f:4 1720:3 1734:3 1735:4 d7ff:4 d800:4 dfff:4 e000:4 3eac5:4 10e062:4 10ffff:4
+sc=Hanunoo 0:4 b5:4 3bc:4 171f:4 1720:3 1734:3 1735:4 d7ff:4 d800:4 dfff:4 e000:4 1943c:4 d61b8:4 10ffff:4
+sc=Hatr 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 108df:4 108e0:3 108f2:3 108f3:4 108f4:3 108f5:3 108f6:4 108fa:4 108fb:3 108ff:3 10900:4 a3b81:4 106b70:4 10ffff:4
+sc=Hatran 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 108df:4 108e0:3 108f2:3 108f3:4 108f4:3 108f5:3 108f6:4 108fa:4 108fb:3 108ff:3 10900:4 78506:4 84d76:4 10ffff:4
+sc=Hebr 0:4 b5:4 3bc:4 590:4 591:3 5c7:3 5c8:4 8bcd:4 d7ff:4 d800:4 dfff:4 e000:4 fb37:4 fb38:3 fb3c:3 fb3d:4 fb45:4 fb46:3 fb4f:3 fb50:4 1f658:4 10ffff:4
+sc=Hebrew 0:4 b5:4 3bc:4 590:4 591:3 5c7:3 5c8:4 d7ff:4 d800:4 dfff:4 e000:4 fb37:4 fb38:3 fb3c:3 fb3d:4 fb45:4 fb46:3 fb4f:3 fb50:4 a8adc:4 e93ef:4 10ffff:4
+sc=Hira 0:4 b5:4 3bc:4 3040:4 3041:3 3096:3 3097:4 d7ff:4 d800:4 dfff:4 e000:4 1b131:4 1b132:3 1b133:4 1f1ff:4 1f200:3 1f201:4 805bf:4 f9ef2:4 10ffff:4
+sc=Hiragana 0:4 b5:4 3bc:4 3040:4 3041:3 3096:3 3097:4 d7ff:4 d800:4 dfff:4 e000:4 1b131:4 1b132:3 1b133:4 1f1ff:4 1f200:3 1f201:4 3137d:4 8770b:4 10ffff:4
+sc=Hluw 0:4 b5:4 3bc:4 ca84:4 d7ff:4 d800:4 dfff:4 e000:4 143ff:4 14400:3 14646:3 14647:4 aa545:4 10ffff:4
+sc=Hmng 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 16aff:4 16b00:3 16b45:3 16b46:4 16b5a:4 16b5b:3 16b61:3 16b62:4 16b7c:4 16b7d:3 16b8f:3 16b90:4 42e0d:4 740f1:4 10ffff:4
+sc=Hmnp 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1e0ff:4 1e100:3 1e12c:3 1e12d:4 1e13f:4 1e140:3 1e149:3 1e14a:4 1e14d:4 1e14e:3 1e14f:3 1e150:4 2ea52:4 c68cc:4 10ffff:4
+sc=Hung 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10c7f:4 10c80:3 10cb2:3 10cb3:4 10cbf:4 10cc0:3 10cf2:3 10cf3:4 10cf9:4 10cfa:3 10cff:3 10d00:4 77778:4 109f0c:4 10ffff:4
+sc=Imperial_Aramaic 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 1083f:4 10840:3 10855:3 10856:4 10857:3 1085f:3 10860:4 1c5e0:4 104427:4 10ffff:4
+sc=Inherited 0:4 b5:4 2ff:4 300:3 345:7 36f:3 370:4 399:6 3b9:6 3bc:4 1fbe:6 20cf:4 20d0:3 20f0:3 20f1:4 d7ff:4 d800:4 dfff:4 e000:4 46e9b:4 8f233:4 e00ff:4 e0100:3 e01ef:3 e01f0:4 10ffff:4
+sc=Inscriptional_Pahlavi 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10b5f:4 10b60:3 10b72:3 10b73:4 10b77:4 10b78:3 10b7f:3 10b80:4 836f7:4 93b30:4 10ffff:4
+sc=Inscriptional_Parthian 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 10b3f:4 10b40:3 10b55:3 10b56:4 10b57:4 10b58:3 10b5f:3 10b60:4 5c5f3:4 c92ed:4 10ffff:4
+sc=Ital 0:4 b5:4 3bc:4 d7ff:4 d800:4 dfff:4 e000:4 102ff:4 10300:3 10323:3 10324:4 1032c:4 1032d:3 1032f:3 10330:4 33111:4 be385:4 10ffff:4
+sc=Java 0:4 b5:4 3bc:4 a97f:4 a980:3 a9cd:3 a9ce:4 a9cf:4 a9d0:3 a9d9:3 a9da:4 a9dd:4 a9de:3 a9df:3 a9e0:4 d7ff:4 d800:4 dfff:4 e000:4 88b2a:4 e5343:4 10ffff:4
+sc=Javanese 0:4 b5:4 3bc:4 a97f:4 a980:3 a9cd:3 a9ce:4 a9cf:4 a9d0:3 a9d9:3 a9da:4 a9dd:4 a9de:3 a9df:3 a9e0:4 d7ff:4 d800:4 de91:4 dfff:4 e000:4 28461:4 10ffff:4
