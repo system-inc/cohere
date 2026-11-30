@@ -3709,41 +3709,41 @@ bg-linear/[2]	functional bg-linear declined; functional bg [198]#1
 bg-linear/none	functional bg-linear declined; functional bg []#0
 bg-position	functional bg-position declined; functional bg [198]#1
 bg-position-(--x)	functional bg-position [254]#1
-bg-position-(--x)/50	functional bg-position []#0
-bg-position-(--x)/[2]	functional bg-position []#0
-bg-position-(--x)/none	functional bg-position []#0
-bg-position-1/2	functional bg-position []#0; functional bg [198]#1
+bg-position-(--x)/50	functional bg-position declined
+bg-position-(--x)/[2]	functional bg-position declined
+bg-position-(--x)/none	functional bg-position declined
+bg-position-1/2	functional bg-position declined; functional bg [198]#1
 bg-position-1/2/50	unparsed
 bg-position-1/2/[2]	unparsed
 bg-position-1/2/none	unparsed
-bg-position-4	functional bg-position [254]#1; functional bg [198]#1
-bg-position-4/50	functional bg-position []#0; functional bg [198]#1
-bg-position-4/[2]	functional bg-position []#0; functional bg [198]#1
-bg-position-4/none	functional bg-position []#0; functional bg []#0
+bg-position-4	functional bg-position declined; functional bg [198]#1
+bg-position-4/50	functional bg-position declined; functional bg [198]#1
+bg-position-4/[2]	functional bg-position declined; functional bg [198]#1
+bg-position-4/none	functional bg-position declined; functional bg []#0
 bg-position-[3px]	functional bg-position [254]#1
-bg-position-[3px]/50	functional bg-position []#0
-bg-position-[3px]/[2]	functional bg-position []#0
-bg-position-[3px]/none	functional bg-position []#0
+bg-position-[3px]/50	functional bg-position declined
+bg-position-[3px]/[2]	functional bg-position declined
+bg-position-[3px]/none	functional bg-position declined
 bg-position-[color:red]	functional bg-position [254]#1
-bg-position-[color:red]/50	functional bg-position []#0
-bg-position-[color:red]/[2]	functional bg-position []#0
-bg-position-[color:red]/none	functional bg-position []#0
-bg-position-auto	functional bg-position [254]#1; functional bg [198]#1
-bg-position-auto/50	functional bg-position []#0; functional bg [198]#1
-bg-position-auto/[2]	functional bg-position []#0; functional bg [198]#1
-bg-position-auto/none	functional bg-position []#0; functional bg []#0
-bg-position-full	functional bg-position [254]#1; functional bg [198]#1
-bg-position-full/50	functional bg-position []#0; functional bg [198]#1
-bg-position-full/[2]	functional bg-position []#0; functional bg [198]#1
-bg-position-full/none	functional bg-position []#0; functional bg []#0
-bg-position-px	functional bg-position [254]#1; functional bg [198]#1
-bg-position-px/50	functional bg-position []#0; functional bg [198]#1
-bg-position-px/[2]	functional bg-position []#0; functional bg [198]#1
-bg-position-px/none	functional bg-position []#0; functional bg []#0
-bg-position-sm	functional bg-position [254]#1; functional bg [198]#1
-bg-position-sm/50	functional bg-position []#0; functional bg [198]#1
-bg-position-sm/[2]	functional bg-position []#0; functional bg [198]#1
-bg-position-sm/none	functional bg-position []#0; functional bg []#0
+bg-position-[color:red]/50	functional bg-position declined
+bg-position-[color:red]/[2]	functional bg-position declined
+bg-position-[color:red]/none	functional bg-position declined
+bg-position-auto	functional bg-position declined; functional bg [198]#1
+bg-position-auto/50	functional bg-position declined; functional bg [198]#1
+bg-position-auto/[2]	functional bg-position declined; functional bg [198]#1
+bg-position-auto/none	functional bg-position declined; functional bg []#0
+bg-position-full	functional bg-position declined; functional bg [198]#1
+bg-position-full/50	functional bg-position declined; functional bg [198]#1
+bg-position-full/[2]	functional bg-position declined; functional bg [198]#1
+bg-position-full/none	functional bg-position declined; functional bg []#0
+bg-position-px	functional bg-position declined; functional bg [198]#1
+bg-position-px/50	functional bg-position declined; functional bg [198]#1
+bg-position-px/[2]	functional bg-position declined; functional bg [198]#1
+bg-position-px/none	functional bg-position declined; functional bg []#0
+bg-position-sm	functional bg-position declined; functional bg [198]#1
+bg-position-sm/50	functional bg-position declined; functional bg [198]#1
+bg-position-sm/[2]	functional bg-position declined; functional bg [198]#1
+bg-position-sm/none	functional bg-position declined; functional bg []#0
 bg-position/50	functional bg-position declined; functional bg [198]#1
 bg-position/[2]	functional bg-position declined; functional bg [198]#1
 bg-position/none	functional bg-position declined; functional bg []#0
@@ -3793,41 +3793,41 @@ bg-radial/[2]	functional bg-radial [199,200]#2; functional bg [198]#1
 bg-radial/none	functional bg-radial [199,200]#2; functional bg []#0
 bg-size	functional bg-size declined; functional bg [198]#1
 bg-size-(--x)	functional bg-size [251]#1
-bg-size-(--x)/50	functional bg-size []#0
-bg-size-(--x)/[2]	functional bg-size []#0
-bg-size-(--x)/none	functional bg-size []#0
-bg-size-1/2	functional bg-size []#0; functional bg [198]#1
+bg-size-(--x)/50	functional bg-size declined
+bg-size-(--x)/[2]	functional bg-size declined
+bg-size-(--x)/none	functional bg-size declined
+bg-size-1/2	functional bg-size declined; functional bg [198]#1
 bg-size-1/2/50	unparsed
 bg-size-1/2/[2]	unparsed
 bg-size-1/2/none	unparsed
-bg-size-4	functional bg-size [251]#1; functional bg [198]#1
-bg-size-4/50	functional bg-size []#0; functional bg [198]#1
-bg-size-4/[2]	functional bg-size []#0; functional bg [198]#1
-bg-size-4/none	functional bg-size []#0; functional bg []#0
+bg-size-4	functional bg-size declined; functional bg [198]#1
+bg-size-4/50	functional bg-size declined; functional bg [198]#1
+bg-size-4/[2]	functional bg-size declined; functional bg [198]#1
+bg-size-4/none	functional bg-size declined; functional bg []#0
 bg-size-[3px]	functional bg-size [251]#1
-bg-size-[3px]/50	functional bg-size []#0
-bg-size-[3px]/[2]	functional bg-size []#0
-bg-size-[3px]/none	functional bg-size []#0
+bg-size-[3px]/50	functional bg-size declined
+bg-size-[3px]/[2]	functional bg-size declined
+bg-size-[3px]/none	functional bg-size declined
 bg-size-[color:red]	functional bg-size [251]#1
-bg-size-[color:red]/50	functional bg-size []#0
-bg-size-[color:red]/[2]	functional bg-size []#0
-bg-size-[color:red]/none	functional bg-size []#0
-bg-size-auto	functional bg-size [251]#1; functional bg [198]#1
-bg-size-auto/50	functional bg-size []#0; functional bg [198]#1
-bg-size-auto/[2]	functional bg-size []#0; functional bg [198]#1
-bg-size-auto/none	functional bg-size []#0; functional bg []#0
-bg-size-full	functional bg-size [251]#1; functional bg [198]#1
-bg-size-full/50	functional bg-size []#0; functional bg [198]#1
-bg-size-full/[2]	functional bg-size []#0; functional bg [198]#1
-bg-size-full/none	functional bg-size []#0; functional bg []#0
-bg-size-px	functional bg-size [251]#1; functional bg [198]#1
-bg-size-px/50	functional bg-size []#0; functional bg [198]#1
-bg-size-px/[2]	functional bg-size []#0; functional bg [198]#1
-bg-size-px/none	functional bg-size []#0; functional bg []#0
-bg-size-sm	functional bg-size [251]#1; functional bg [198]#1
-bg-size-sm/50	functional bg-size []#0; functional bg [198]#1
-bg-size-sm/[2]	functional bg-size []#0; functional bg [198]#1
-bg-size-sm/none	functional bg-size []#0; functional bg []#0
+bg-size-[color:red]/50	functional bg-size declined
+bg-size-[color:red]/[2]	functional bg-size declined
+bg-size-[color:red]/none	functional bg-size declined
+bg-size-auto	functional bg-size declined; functional bg [198]#1
+bg-size-auto/50	functional bg-size declined; functional bg [198]#1
+bg-size-auto/[2]	functional bg-size declined; functional bg [198]#1
+bg-size-auto/none	functional bg-size declined; functional bg []#0
+bg-size-full	functional bg-size declined; functional bg [198]#1
+bg-size-full/50	functional bg-size declined; functional bg [198]#1
+bg-size-full/[2]	functional bg-size declined; functional bg [198]#1
+bg-size-full/none	functional bg-size declined; functional bg []#0
+bg-size-px	functional bg-size declined; functional bg [198]#1
+bg-size-px/50	functional bg-size declined; functional bg [198]#1
+bg-size-px/[2]	functional bg-size declined; functional bg [198]#1
+bg-size-px/none	functional bg-size declined; functional bg []#0
+bg-size-sm	functional bg-size declined; functional bg [198]#1
+bg-size-sm/50	functional bg-size declined; functional bg [198]#1
+bg-size-sm/[2]	functional bg-size declined; functional bg [198]#1
+bg-size-sm/none	functional bg-size declined; functional bg []#0
 bg-size/50	functional bg-size declined; functional bg [198]#1
 bg-size/[2]	functional bg-size declined; functional bg [198]#1
 bg-size/none	functional bg-size declined; functional bg []#0
@@ -5549,41 +5549,41 @@ flex-full/[2]	functional flex [48]#1
 flex-full/none	functional flex []#0
 flex-grow	functional flex-grow [50]#1; functional flex [48]#1
 flex-grow-(--x)	functional flex-grow [50]#1
-flex-grow-(--x)/50	functional flex-grow []#0
-flex-grow-(--x)/[2]	functional flex-grow []#0
-flex-grow-(--x)/none	functional flex-grow []#0
-flex-grow-1/2	functional flex-grow []#0; functional flex [48]#1
+flex-grow-(--x)/50	functional flex-grow declined
+flex-grow-(--x)/[2]	functional flex-grow declined
+flex-grow-(--x)/none	functional flex-grow declined
+flex-grow-1/2	functional flex-grow declined; functional flex [48]#1
 flex-grow-1/2/50	unparsed
 flex-grow-1/2/[2]	unparsed
 flex-grow-1/2/none	unparsed
 flex-grow-4	functional flex-grow [50]#1; functional flex [48]#1
-flex-grow-4/50	functional flex-grow []#0; functional flex [48]#1
-flex-grow-4/[2]	functional flex-grow []#0; functional flex [48]#1
-flex-grow-4/none	functional flex-grow []#0; functional flex []#0
+flex-grow-4/50	functional flex-grow declined; functional flex [48]#1
+flex-grow-4/[2]	functional flex-grow declined; functional flex [48]#1
+flex-grow-4/none	functional flex-grow declined; functional flex []#0
 flex-grow-[3px]	functional flex-grow [50]#1
-flex-grow-[3px]/50	functional flex-grow []#0
-flex-grow-[3px]/[2]	functional flex-grow []#0
-flex-grow-[3px]/none	functional flex-grow []#0
+flex-grow-[3px]/50	functional flex-grow declined
+flex-grow-[3px]/[2]	functional flex-grow declined
+flex-grow-[3px]/none	functional flex-grow declined
 flex-grow-[color:red]	functional flex-grow [50]#1
-flex-grow-[color:red]/50	functional flex-grow []#0
-flex-grow-[color:red]/[2]	functional flex-grow []#0
-flex-grow-[color:red]/none	functional flex-grow []#0
-flex-grow-auto	functional flex-grow [50]#1; functional flex [48]#1
-flex-grow-auto/50	functional flex-grow []#0; functional flex [48]#1
-flex-grow-auto/[2]	functional flex-grow []#0; functional flex [48]#1
-flex-grow-auto/none	functional flex-grow []#0; functional flex []#0
-flex-grow-full	functional flex-grow [50]#1; functional flex [48]#1
-flex-grow-full/50	functional flex-grow []#0; functional flex [48]#1
-flex-grow-full/[2]	functional flex-grow []#0; functional flex [48]#1
-flex-grow-full/none	functional flex-grow []#0; functional flex []#0
-flex-grow-px	functional flex-grow [50]#1; functional flex [48]#1
-flex-grow-px/50	functional flex-grow []#0; functional flex [48]#1
-flex-grow-px/[2]	functional flex-grow []#0; functional flex [48]#1
-flex-grow-px/none	functional flex-grow []#0; functional flex []#0
-flex-grow-sm	functional flex-grow [50]#1; functional flex [48]#1
-flex-grow-sm/50	functional flex-grow []#0; functional flex [48]#1
-flex-grow-sm/[2]	functional flex-grow []#0; functional flex [48]#1
-flex-grow-sm/none	functional flex-grow []#0; functional flex []#0
+flex-grow-[color:red]/50	functional flex-grow declined
+flex-grow-[color:red]/[2]	functional flex-grow declined
+flex-grow-[color:red]/none	functional flex-grow declined
+flex-grow-auto	functional flex-grow declined; functional flex [48]#1
+flex-grow-auto/50	functional flex-grow declined; functional flex [48]#1
+flex-grow-auto/[2]	functional flex-grow declined; functional flex [48]#1
+flex-grow-auto/none	functional flex-grow declined; functional flex []#0
+flex-grow-full	functional flex-grow declined; functional flex [48]#1
+flex-grow-full/50	functional flex-grow declined; functional flex [48]#1
+flex-grow-full/[2]	functional flex-grow declined; functional flex [48]#1
+flex-grow-full/none	functional flex-grow declined; functional flex []#0
+flex-grow-px	functional flex-grow declined; functional flex [48]#1
+flex-grow-px/50	functional flex-grow declined; functional flex [48]#1
+flex-grow-px/[2]	functional flex-grow declined; functional flex [48]#1
+flex-grow-px/none	functional flex-grow declined; functional flex []#0
+flex-grow-sm	functional flex-grow declined; functional flex [48]#1
+flex-grow-sm/50	functional flex-grow declined; functional flex [48]#1
+flex-grow-sm/[2]	functional flex-grow declined; functional flex [48]#1
+flex-grow-sm/none	functional flex-grow declined; functional flex []#0
 flex-grow/50	functional flex-grow declined; functional flex [48]#1
 flex-grow/[2]	functional flex-grow declined; functional flex [48]#1
 flex-grow/none	functional flex-grow declined; functional flex []#0
@@ -5593,41 +5593,41 @@ flex-px/[2]	functional flex [48]#1
 flex-px/none	functional flex []#0
 flex-shrink	functional flex-shrink [49]#1; functional flex [48]#1
 flex-shrink-(--x)	functional flex-shrink [49]#1
-flex-shrink-(--x)/50	functional flex-shrink []#0
-flex-shrink-(--x)/[2]	functional flex-shrink []#0
-flex-shrink-(--x)/none	functional flex-shrink []#0
-flex-shrink-1/2	functional flex-shrink []#0; functional flex [48]#1
+flex-shrink-(--x)/50	functional flex-shrink declined
+flex-shrink-(--x)/[2]	functional flex-shrink declined
+flex-shrink-(--x)/none	functional flex-shrink declined
+flex-shrink-1/2	functional flex-shrink declined; functional flex [48]#1
 flex-shrink-1/2/50	unparsed
 flex-shrink-1/2/[2]	unparsed
 flex-shrink-1/2/none	unparsed
 flex-shrink-4	functional flex-shrink [49]#1; functional flex [48]#1
-flex-shrink-4/50	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-4/[2]	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-4/none	functional flex-shrink []#0; functional flex []#0
+flex-shrink-4/50	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-4/[2]	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-4/none	functional flex-shrink declined; functional flex []#0
 flex-shrink-[3px]	functional flex-shrink [49]#1
-flex-shrink-[3px]/50	functional flex-shrink []#0
-flex-shrink-[3px]/[2]	functional flex-shrink []#0
-flex-shrink-[3px]/none	functional flex-shrink []#0
+flex-shrink-[3px]/50	functional flex-shrink declined
+flex-shrink-[3px]/[2]	functional flex-shrink declined
+flex-shrink-[3px]/none	functional flex-shrink declined
 flex-shrink-[color:red]	functional flex-shrink [49]#1
-flex-shrink-[color:red]/50	functional flex-shrink []#0
-flex-shrink-[color:red]/[2]	functional flex-shrink []#0
-flex-shrink-[color:red]/none	functional flex-shrink []#0
-flex-shrink-auto	functional flex-shrink [49]#1; functional flex [48]#1
-flex-shrink-auto/50	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-auto/[2]	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-auto/none	functional flex-shrink []#0; functional flex []#0
-flex-shrink-full	functional flex-shrink [49]#1; functional flex [48]#1
-flex-shrink-full/50	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-full/[2]	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-full/none	functional flex-shrink []#0; functional flex []#0
-flex-shrink-px	functional flex-shrink [49]#1; functional flex [48]#1
-flex-shrink-px/50	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-px/[2]	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-px/none	functional flex-shrink []#0; functional flex []#0
-flex-shrink-sm	functional flex-shrink [49]#1; functional flex [48]#1
-flex-shrink-sm/50	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-sm/[2]	functional flex-shrink []#0; functional flex [48]#1
-flex-shrink-sm/none	functional flex-shrink []#0; functional flex []#0
+flex-shrink-[color:red]/50	functional flex-shrink declined
+flex-shrink-[color:red]/[2]	functional flex-shrink declined
+flex-shrink-[color:red]/none	functional flex-shrink declined
+flex-shrink-auto	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-auto/50	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-auto/[2]	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-auto/none	functional flex-shrink declined; functional flex []#0
+flex-shrink-full	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-full/50	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-full/[2]	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-full/none	functional flex-shrink declined; functional flex []#0
+flex-shrink-px	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-px/50	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-px/[2]	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-px/none	functional flex-shrink declined; functional flex []#0
+flex-shrink-sm	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-sm/50	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-sm/[2]	functional flex-shrink declined; functional flex [48]#1
+flex-shrink-sm/none	functional flex-shrink declined; functional flex []#0
 flex-shrink/50	functional flex-shrink declined; functional flex [48]#1
 flex-shrink/[2]	functional flex-shrink declined; functional flex [48]#1
 flex-shrink/none	functional flex-shrink declined; functional flex []#0
@@ -5665,41 +5665,41 @@ font-auto/[2]	functional font []#0
 font-auto/none	functional font []#0
 font-features	functional font-features declined; functional font [284]#1
 font-features-(--x)	functional font-features [285]#1
-font-features-(--x)/50	functional font-features []#0
-font-features-(--x)/[2]	functional font-features []#0
-font-features-(--x)/none	functional font-features []#0
-font-features-1/2	functional font-features []#0; functional font []#0
+font-features-(--x)/50	functional font-features declined
+font-features-(--x)/[2]	functional font-features declined
+font-features-(--x)/none	functional font-features declined
+font-features-1/2	functional font-features declined; functional font []#0
 font-features-1/2/50	unparsed
 font-features-1/2/[2]	unparsed
 font-features-1/2/none	unparsed
-font-features-4	functional font-features [285]#1; functional font [284]#1
-font-features-4/50	functional font-features []#0; functional font []#0
-font-features-4/[2]	functional font-features []#0; functional font []#0
-font-features-4/none	functional font-features []#0; functional font []#0
+font-features-4	functional font-features declined; functional font [284]#1
+font-features-4/50	functional font-features declined; functional font []#0
+font-features-4/[2]	functional font-features declined; functional font []#0
+font-features-4/none	functional font-features declined; functional font []#0
 font-features-[3px]	functional font-features [285]#1
-font-features-[3px]/50	functional font-features []#0
-font-features-[3px]/[2]	functional font-features []#0
-font-features-[3px]/none	functional font-features []#0
+font-features-[3px]/50	functional font-features declined
+font-features-[3px]/[2]	functional font-features declined
+font-features-[3px]/none	functional font-features declined
 font-features-[color:red]	functional font-features [285]#1
-font-features-[color:red]/50	functional font-features []#0
-font-features-[color:red]/[2]	functional font-features []#0
-font-features-[color:red]/none	functional font-features []#0
-font-features-auto	functional font-features [285]#1; functional font [284]#1
-font-features-auto/50	functional font-features []#0; functional font []#0
-font-features-auto/[2]	functional font-features []#0; functional font []#0
-font-features-auto/none	functional font-features []#0; functional font []#0
-font-features-full	functional font-features [285]#1; functional font [284]#1
-font-features-full/50	functional font-features []#0; functional font []#0
-font-features-full/[2]	functional font-features []#0; functional font []#0
-font-features-full/none	functional font-features []#0; functional font []#0
-font-features-px	functional font-features [285]#1; functional font [284]#1
-font-features-px/50	functional font-features []#0; functional font []#0
-font-features-px/[2]	functional font-features []#0; functional font []#0
-font-features-px/none	functional font-features []#0; functional font []#0
-font-features-sm	functional font-features [285]#1; functional font [284]#1
-font-features-sm/50	functional font-features []#0; functional font []#0
-font-features-sm/[2]	functional font-features []#0; functional font []#0
-font-features-sm/none	functional font-features []#0; functional font []#0
+font-features-[color:red]/50	functional font-features declined
+font-features-[color:red]/[2]	functional font-features declined
+font-features-[color:red]/none	functional font-features declined
+font-features-auto	functional font-features declined; functional font [284]#1
+font-features-auto/50	functional font-features declined; functional font []#0
+font-features-auto/[2]	functional font-features declined; functional font []#0
+font-features-auto/none	functional font-features declined; functional font []#0
+font-features-full	functional font-features declined; functional font [284]#1
+font-features-full/50	functional font-features declined; functional font []#0
+font-features-full/[2]	functional font-features declined; functional font []#0
+font-features-full/none	functional font-features declined; functional font []#0
+font-features-px	functional font-features declined; functional font [284]#1
+font-features-px/50	functional font-features declined; functional font []#0
+font-features-px/[2]	functional font-features declined; functional font []#0
+font-features-px/none	functional font-features declined; functional font []#0
+font-features-sm	functional font-features declined; functional font [284]#1
+font-features-sm/50	functional font-features declined; functional font []#0
+font-features-sm/[2]	functional font-features declined; functional font []#0
+font-features-sm/none	functional font-features declined; functional font []#0
 font-features/50	functional font-features declined; functional font []#0
 font-features/[2]	functional font-features declined; functional font []#0
 font-features/none	functional font-features declined; functional font []#0
@@ -7389,41 +7389,41 @@ mask-linear/[2]	functional mask-linear declined; functional mask []#0
 mask-linear/none	functional mask-linear declined; functional mask []#0
 mask-position	functional mask-position declined; functional mask [209]#1
 mask-position-(--x)	functional mask-position [262]#1
-mask-position-(--x)/50	functional mask-position []#0
-mask-position-(--x)/[2]	functional mask-position []#0
-mask-position-(--x)/none	functional mask-position []#0
-mask-position-1/2	functional mask-position []#0; functional mask []#0
+mask-position-(--x)/50	functional mask-position declined
+mask-position-(--x)/[2]	functional mask-position declined
+mask-position-(--x)/none	functional mask-position declined
+mask-position-1/2	functional mask-position declined; functional mask []#0
 mask-position-1/2/50	unparsed
 mask-position-1/2/[2]	unparsed
 mask-position-1/2/none	unparsed
-mask-position-4	functional mask-position [262]#1; functional mask [209]#1
-mask-position-4/50	functional mask-position []#0; functional mask []#0
-mask-position-4/[2]	functional mask-position []#0; functional mask []#0
-mask-position-4/none	functional mask-position []#0; functional mask []#0
+mask-position-4	functional mask-position declined; functional mask [209]#1
+mask-position-4/50	functional mask-position declined; functional mask []#0
+mask-position-4/[2]	functional mask-position declined; functional mask []#0
+mask-position-4/none	functional mask-position declined; functional mask []#0
 mask-position-[3px]	functional mask-position [262]#1
-mask-position-[3px]/50	functional mask-position []#0
-mask-position-[3px]/[2]	functional mask-position []#0
-mask-position-[3px]/none	functional mask-position []#0
+mask-position-[3px]/50	functional mask-position declined
+mask-position-[3px]/[2]	functional mask-position declined
+mask-position-[3px]/none	functional mask-position declined
 mask-position-[color:red]	functional mask-position [262]#1
-mask-position-[color:red]/50	functional mask-position []#0
-mask-position-[color:red]/[2]	functional mask-position []#0
-mask-position-[color:red]/none	functional mask-position []#0
-mask-position-auto	functional mask-position [262]#1; functional mask [209]#1
-mask-position-auto/50	functional mask-position []#0; functional mask []#0
-mask-position-auto/[2]	functional mask-position []#0; functional mask []#0
-mask-position-auto/none	functional mask-position []#0; functional mask []#0
-mask-position-full	functional mask-position [262]#1; functional mask [209]#1
-mask-position-full/50	functional mask-position []#0; functional mask []#0
-mask-position-full/[2]	functional mask-position []#0; functional mask []#0
-mask-position-full/none	functional mask-position []#0; functional mask []#0
-mask-position-px	functional mask-position [262]#1; functional mask [209]#1
-mask-position-px/50	functional mask-position []#0; functional mask []#0
-mask-position-px/[2]	functional mask-position []#0; functional mask []#0
-mask-position-px/none	functional mask-position []#0; functional mask []#0
-mask-position-sm	functional mask-position [262]#1; functional mask [209]#1
-mask-position-sm/50	functional mask-position []#0; functional mask []#0
-mask-position-sm/[2]	functional mask-position []#0; functional mask []#0
-mask-position-sm/none	functional mask-position []#0; functional mask []#0
+mask-position-[color:red]/50	functional mask-position declined
+mask-position-[color:red]/[2]	functional mask-position declined
+mask-position-[color:red]/none	functional mask-position declined
+mask-position-auto	functional mask-position declined; functional mask [209]#1
+mask-position-auto/50	functional mask-position declined; functional mask []#0
+mask-position-auto/[2]	functional mask-position declined; functional mask []#0
+mask-position-auto/none	functional mask-position declined; functional mask []#0
+mask-position-full	functional mask-position declined; functional mask [209]#1
+mask-position-full/50	functional mask-position declined; functional mask []#0
+mask-position-full/[2]	functional mask-position declined; functional mask []#0
+mask-position-full/none	functional mask-position declined; functional mask []#0
+mask-position-px	functional mask-position declined; functional mask [209]#1
+mask-position-px/50	functional mask-position declined; functional mask []#0
+mask-position-px/[2]	functional mask-position declined; functional mask []#0
+mask-position-px/none	functional mask-position declined; functional mask []#0
+mask-position-sm	functional mask-position declined; functional mask [209]#1
+mask-position-sm/50	functional mask-position declined; functional mask []#0
+mask-position-sm/[2]	functional mask-position declined; functional mask []#0
+mask-position-sm/none	functional mask-position declined; functional mask []#0
 mask-position/50	functional mask-position declined; functional mask []#0
 mask-position/[2]	functional mask-position declined; functional mask []#0
 mask-position/none	functional mask-position declined; functional mask []#0
@@ -7673,41 +7673,41 @@ mask-radial/[2]	functional mask-radial declined; functional mask []#0
 mask-radial/none	functional mask-radial declined; functional mask []#0
 mask-size	functional mask-size declined; functional mask [209]#1
 mask-size-(--x)	functional mask-size [260]#1
-mask-size-(--x)/50	functional mask-size []#0
-mask-size-(--x)/[2]	functional mask-size []#0
-mask-size-(--x)/none	functional mask-size []#0
-mask-size-1/2	functional mask-size []#0; functional mask []#0
+mask-size-(--x)/50	functional mask-size declined
+mask-size-(--x)/[2]	functional mask-size declined
+mask-size-(--x)/none	functional mask-size declined
+mask-size-1/2	functional mask-size declined; functional mask []#0
 mask-size-1/2/50	unparsed
 mask-size-1/2/[2]	unparsed
 mask-size-1/2/none	unparsed
-mask-size-4	functional mask-size [260]#1; functional mask [209]#1
-mask-size-4/50	functional mask-size []#0; functional mask []#0
-mask-size-4/[2]	functional mask-size []#0; functional mask []#0
-mask-size-4/none	functional mask-size []#0; functional mask []#0
+mask-size-4	functional mask-size declined; functional mask [209]#1
+mask-size-4/50	functional mask-size declined; functional mask []#0
+mask-size-4/[2]	functional mask-size declined; functional mask []#0
+mask-size-4/none	functional mask-size declined; functional mask []#0
 mask-size-[3px]	functional mask-size [260]#1
-mask-size-[3px]/50	functional mask-size []#0
-mask-size-[3px]/[2]	functional mask-size []#0
-mask-size-[3px]/none	functional mask-size []#0
+mask-size-[3px]/50	functional mask-size declined
+mask-size-[3px]/[2]	functional mask-size declined
+mask-size-[3px]/none	functional mask-size declined
 mask-size-[color:red]	functional mask-size [260]#1
-mask-size-[color:red]/50	functional mask-size []#0
-mask-size-[color:red]/[2]	functional mask-size []#0
-mask-size-[color:red]/none	functional mask-size []#0
-mask-size-auto	functional mask-size [260]#1; functional mask [209]#1
-mask-size-auto/50	functional mask-size []#0; functional mask []#0
-mask-size-auto/[2]	functional mask-size []#0; functional mask []#0
-mask-size-auto/none	functional mask-size []#0; functional mask []#0
-mask-size-full	functional mask-size [260]#1; functional mask [209]#1
-mask-size-full/50	functional mask-size []#0; functional mask []#0
-mask-size-full/[2]	functional mask-size []#0; functional mask []#0
-mask-size-full/none	functional mask-size []#0; functional mask []#0
-mask-size-px	functional mask-size [260]#1; functional mask [209]#1
-mask-size-px/50	functional mask-size []#0; functional mask []#0
-mask-size-px/[2]	functional mask-size []#0; functional mask []#0
-mask-size-px/none	functional mask-size []#0; functional mask []#0
-mask-size-sm	functional mask-size [260]#1; functional mask [209]#1
-mask-size-sm/50	functional mask-size []#0; functional mask []#0
-mask-size-sm/[2]	functional mask-size []#0; functional mask []#0
-mask-size-sm/none	functional mask-size []#0; functional mask []#0
+mask-size-[color:red]/50	functional mask-size declined
+mask-size-[color:red]/[2]	functional mask-size declined
+mask-size-[color:red]/none	functional mask-size declined
+mask-size-auto	functional mask-size declined; functional mask [209]#1
+mask-size-auto/50	functional mask-size declined; functional mask []#0
+mask-size-auto/[2]	functional mask-size declined; functional mask []#0
+mask-size-auto/none	functional mask-size declined; functional mask []#0
+mask-size-full	functional mask-size declined; functional mask [209]#1
+mask-size-full/50	functional mask-size declined; functional mask []#0
+mask-size-full/[2]	functional mask-size declined; functional mask []#0
+mask-size-full/none	functional mask-size declined; functional mask []#0
+mask-size-px	functional mask-size declined; functional mask [209]#1
+mask-size-px/50	functional mask-size declined; functional mask []#0
+mask-size-px/[2]	functional mask-size declined; functional mask []#0
+mask-size-px/none	functional mask-size declined; functional mask []#0
+mask-size-sm	functional mask-size declined; functional mask [209]#1
+mask-size-sm/50	functional mask-size declined; functional mask []#0
+mask-size-sm/[2]	functional mask-size declined; functional mask []#0
+mask-size-sm/none	functional mask-size declined; functional mask []#0
 mask-size/50	functional mask-size declined; functional mask []#0
 mask-size/[2]	functional mask-size declined; functional mask []#0
 mask-size/none	functional mask-size declined; functional mask []#0
