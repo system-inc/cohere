@@ -178,7 +178,8 @@ func TestFrozenRunsOnlyCohereBinaries(test *testing.T) {
 	test.Parallel()
 
 	// Measured on 2026-10-02: the newest file in the real cache was `cohere-swift-current`, and the
-	// launcher itself sits there as `cohere-dispatch`. Both matched the old `cohere-` prefix.
+	// launcher itself sat there as `cohere-dispatch`, as an older install's still may. Both matched the old
+	// `cohere-` prefix.
 	cohere := platformBinaryPrefix() + "aaaaaaaaaaaaaaaa"
 	// Each of these is stamped newer than the real binary, so it would win if it were a candidate.
 	impostors := []string{
