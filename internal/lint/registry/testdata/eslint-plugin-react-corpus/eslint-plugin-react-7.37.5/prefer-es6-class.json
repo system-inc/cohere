@@ -1,0 +1,10 @@
+[
+{"code":"\n        class Hello extends React.Component {\n          render() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        }\n        Hello.displayName = 'Hello'\n      ","eslint":[]},
+{"code":"\n        export default class Hello extends React.Component {\n          render() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        }\n        Hello.displayName = 'Hello'\n      ","eslint":[]},
+{"code":"\n        var Hello = \"foo\";\n        module.exports = {};\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        });\n      ","options":["never"],"eslint":[]},
+{"code":"\n        class Hello extends React.Component {\n          render() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        }\n      ","options":["always"],"eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          displayName: 'Hello',\n          render: function() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        });\n      ","eslint":[["shouldUseES6Class",38,179]]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        });\n      ","options":["always"],"eslint":[["shouldUseES6Class",38,147]]},
+{"code":"\n        class Hello extends React.Component {\n          render() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        }\n      ","options":["never"],"eslint":[["shouldUseCreateClass",9,144]]}
+]

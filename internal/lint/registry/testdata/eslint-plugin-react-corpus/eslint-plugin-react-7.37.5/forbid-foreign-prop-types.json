@@ -1,0 +1,22 @@
+[
+{"code":"import { propTypes } from \"SomeComponent\";","eslint":[]},
+{"code":"import { propTypes as someComponentPropTypes } from \"SomeComponent\";","eslint":[]},
+{"code":"const foo = propTypes","eslint":[]},
+{"code":"foo(propTypes)","eslint":[]},
+{"code":"foo + propTypes","eslint":[]},
+{"code":"const foo = [propTypes]","eslint":[]},
+{"code":"const foo = { propTypes }","eslint":[]},
+{"code":"Foo.propTypes = propTypes","eslint":[]},
+{"code":"Foo[\"propTypes\"] = propTypes","eslint":[]},
+{"code":"const propTypes = \"bar\"; Foo[propTypes];","eslint":[]},
+{"code":"\n        const Message = (props) => (<div>{props.message}</div>);\n        Message.propTypes = {\n          message: PropTypes.string\n        };\n        const Hello = (props) => (<Message>Hello {props.name}</Message>);\n        Hello.propTypes = {\n          name: Message.propTypes.message\n        };\n      ","options":[{"allowInPropTypes":true}],"eslint":[]},
+{"code":"\n        class MyComponent extends React.Component {\n          static propTypes = {\n            baz: Qux.propTypes.baz\n          };\n        }\n      ","options":[{"allowInPropTypes":true}],"eslint":[]},
+{"code":"\n        var Foo = createReactClass({\n          propTypes: Bar.propTypes,\n          render: function() {\n            return <Foo className=\"bar\" />;\n          }\n        });\n      ","eslint":[["forbiddenPropType",63,72]]},
+{"code":"\n        var Foo = createReactClass({\n          propTypes: Bar[\"propTypes\"],\n          render: function() {\n            return <Foo className=\"bar\" />;\n          }\n        });\n      ","eslint":[["forbiddenPropType",63,74]]},
+{"code":"\n        var { propTypes } = SomeComponent\n        var Foo = createReactClass({\n          propTypes,\n          render: function() {\n            return <Foo className=\"bar\" />;\n          }\n        });\n      ","eslint":[["forbiddenPropType",15,24]]},
+{"code":"\n        var { propTypes: things, ...foo } = SomeComponent\n        var Foo = createReactClass({\n          propTypes,\n          render: function() {\n            return <Foo className=\"bar\" />;\n          }\n        });\n      ","eslint":[["forbiddenPropType",15,32]]},
+{"code":"\n        class MyComponent extends React.Component {\n          static fooBar = {\n            baz: Qux.propTypes.baz\n          };\n        }\n      ","skipped":"upstream runs it under no @typescript-eslint/parser (features: class fields, no-ts)"},
+{"code":"\n        var { propTypes: typesOfProps } = SomeComponent\n        var Foo = createReactClass({\n          propTypes: typesOfProps,\n          render: function() {\n            return <Foo className=\"bar\" />;\n          }\n        });\n      ","eslint":[["forbiddenPropType",15,38]]},
+{"code":"\n        const Message = (props) => (<div>{props.message}</div>);\n        Message.propTypes = {\n          message: PropTypes.string\n        };\n        const Hello = (props) => (<Message>Hello {props.name}</Message>);\n        Hello.propTypes = {\n          name: Message.propTypes.message\n        };\n      ","options":[{"allowInPropTypes":false}],"eslint":[["forbiddenPropType",269,278]]},
+{"code":"\n        class MyComponent extends React.Component {\n          static propTypes = {\n            baz: Qux.propTypes.baz\n          };\n        }\n      ","options":[{"allowInPropTypes":false}],"skipped":"upstream runs it under no @typescript-eslint/parser (features: class fields, no-ts)"}
+]

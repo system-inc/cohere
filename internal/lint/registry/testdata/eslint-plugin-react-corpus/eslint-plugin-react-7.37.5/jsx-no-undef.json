@@ -1,0 +1,17 @@
+[
+{"code":"/*eslint no-undef:1*/ var React, App; React.render(<App />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React; React.render(<img />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React; React.render(<x-gif />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React, app; React.render(<app.Foo />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React, app; React.render(<app.foo.Bar />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React; React.render(<Apppp:Foo />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: jsx namespace, no-ts-new)"},
+{"code":"\n        /*eslint no-undef:1*/\n        var React;\n        class Hello extends React.Component {\n          render() {\n            return <this.props.tag />\n          }\n        }\n      ","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"var React; React.render(<Text />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-babel, no-ts-new)"},
+{"code":"\n        import Text from \"cool-module\";\n        const TextWrapper = function (props) {\n          return (\n            <Text />\n          );\n        };\n      ","options":[{"allowGlobals":false}],"skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React; React.render(<App />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React; React.render(<Appp.Foo />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React; React.render(<appp.Foo />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React; React.render(<appp.foo.Bar />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"\n        const TextWrapper = function (props) {\n          return (\n            <Text />\n          );\n        };\n        export default TextWrapper;\n      ","options":[{"allowGlobals":false}],"skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"},
+{"code":"/*eslint no-undef:1*/ var React; React.render(<Foo />);","skipped":"upstream runs it under no @typescript-eslint/parser (features: no-ts-new)"}
+]

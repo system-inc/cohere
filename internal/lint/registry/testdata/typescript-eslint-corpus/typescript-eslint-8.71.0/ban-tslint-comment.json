@@ -1,0 +1,15 @@
+[
+{"code":"let a: readonly any[] = [];","eslint":[]},
+{"code":"let a = new Array();","eslint":[]},
+{"code":"// some other comment","eslint":[]},
+{"code":"// TODO: this is a comment that mentions tslint","eslint":[]},
+{"code":"/* another comment that mentions tslint */","eslint":[]},
+{"code":"/* tslint:disable */","eslint":[["commentDetected",0,20]],"output":""},
+{"code":"/* tslint:enable */","eslint":[["commentDetected",0,19]],"output":""},
+{"code":"/* tslint:disable:rule1 rule2 rule3... */","eslint":[["commentDetected",0,41]],"output":""},
+{"code":"/* tslint:enable:rule1 rule2 rule3... */","eslint":[["commentDetected",0,40]],"output":""},
+{"code":"// tslint:disable-next-line","eslint":[["commentDetected",0,27]],"output":""},
+{"code":"someCode(); // tslint:disable-line","eslint":[["commentDetected",12,34]],"output":"someCode();"},
+{"code":"// tslint:disable-next-line:rule1 rule2 rule3...","eslint":[["commentDetected",0,48]],"output":""},
+{"code":"\nconst woah = doSomeStuff();\n// tslint:disable-line\nconsole.log(woah);\n      ","eslint":[["commentDetected",29,51]],"output":"\nconst woah = doSomeStuff();\nconsole.log(woah);\n      "}
+]

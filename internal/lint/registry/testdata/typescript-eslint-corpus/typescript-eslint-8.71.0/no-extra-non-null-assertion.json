@@ -1,0 +1,15 @@
+[
+{"code":"\nconst foo: { bar: number } | null = null;\nconst bar = foo!.bar;\n      ","eslint":[]},
+{"code":"\nfunction foo(bar: number | undefined) {\n  const bar: number = bar!;\n}\n      ","eslint":[]},
+{"code":"\nfunction foo(bar?: { n: number }) {\n  return bar?.n;\n}\n      ","eslint":[]},
+{"code":"\nchecksCounter?.textContent!.trim();\n      ","eslint":[]},
+{"code":"\nfunction foo(key: string | null) {\n  const obj = {};\n  return obj?.[key!];\n}\n      ","eslint":[]},
+{"code":"\nconst foo: { bar: number } | null = null;\nconst bar = foo!!.bar;\n      ","eslint":[["noExtraNonNullAssertion",55,59]],"output":"\nconst foo: { bar: number } | null = null;\nconst bar = foo!.bar;\n      "},
+{"code":"\nfunction foo(bar: number | undefined) {\n  const bar: number = bar!!;\n}\n      ","eslint":[["noExtraNonNullAssertion",63,67]],"output":"\nfunction foo(bar: number | undefined) {\n  const bar: number = bar!;\n}\n      "},
+{"code":"\nfunction foo(bar?: { n: number }) {\n  return bar!?.n;\n}\n      ","eslint":[["noExtraNonNullAssertion",46,50]],"output":"\nfunction foo(bar?: { n: number }) {\n  return bar?.n;\n}\n      "},
+{"code":"\nfunction foo(bar?: { n: number }) {\n  return bar!?.();\n}\n      ","eslint":[["noExtraNonNullAssertion",46,50]],"output":"\nfunction foo(bar?: { n: number }) {\n  return bar?.();\n}\n      "},
+{"code":"\nconst foo: { bar: number } | null = null;\nconst bar = (foo!)!.bar;\n      ","eslint":[["noExtraNonNullAssertion",56,60]],"output":"\nconst foo: { bar: number } | null = null;\nconst bar = (foo)!.bar;\n      "},
+{"code":"\nfunction foo(bar?: { n: number }) {\n  return (bar!)?.n;\n}\n      ","eslint":[["noExtraNonNullAssertion",47,51]],"output":"\nfunction foo(bar?: { n: number }) {\n  return (bar)?.n;\n}\n      "},
+{"code":"\nfunction foo(bar?: { n: number }) {\n  return (bar)!?.n;\n}\n      ","eslint":[["noExtraNonNullAssertion",46,52]],"output":"\nfunction foo(bar?: { n: number }) {\n  return (bar)?.n;\n}\n      "},
+{"code":"\nfunction foo(bar?: { n: number }) {\n  return (bar!)?.();\n}\n      ","eslint":[["noExtraNonNullAssertion",47,51]],"output":"\nfunction foo(bar?: { n: number }) {\n  return (bar)?.();\n}\n      "}
+]

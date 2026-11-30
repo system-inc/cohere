@@ -219,8 +219,8 @@ func RunTypedFilesWithSetupGiven[Options any](
 // tsconfig sits in. Passing a fixed root instead would put every fixture file outside it, and the
 // rule would decline each one, so the clean cases would pass for the wrong reason.
 //
-// The fixture is built the setup way, uncached, because a fixture of this kind brings its own
-// tsconfig and the cached build writes the default one over it.
+// The fixture is built the setup way, uncached, so its files are on disk, where a rule reading the root its
+// options name (import-require-path-alias reads it with the os package) finds them.
 func RunTypedFilesWithOptionsFor[Options any](
 	test *testing.T,
 	subject rule.Rule[Options],
@@ -299,6 +299,20 @@ func RunTypedVerbatimBound(test *testing.T, subject rule.Bound, fileName string,
 	test.Helper()
 	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
 	return runTypedFiles(test, bindAt, map[string]string{fileName: sourceText}, fileName, nil, true)
+}
+
+// RunTypedVerbatimFilesBound is RunTypedVerbatimBound for a fixture of several files, each written exactly as
+// given, a tsconfig.json among them building the program in place of the default. typescript-eslint's corpus
+// runs each row in that project's own fixtures, and this is how cohere builds the same program (#1mcvp3r).
+func RunTypedVerbatimFilesBound(
+	test *testing.T,
+	subject rule.Bound,
+	files map[string]string,
+	subjectFileName string,
+) Result {
+	test.Helper()
+	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
+	return runTypedFiles(test, bindAt, files, subjectFileName, nil, true)
 }
 
 // givenAt binds subject to the options optionsFor gives for the fixture's directory, and starts the docs

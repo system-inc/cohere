@@ -1,0 +1,23 @@
+[
+{"code":"declare module '_'","eslint":[]},
+{"code":"import {} from '_';","eslint":[]},
+{"code":"import * as _ from '_';","eslint":[]},
+{"code":"export = {};","eslint":[]},
+{"code":"export = 3;","eslint":[]},
+{"code":"export const _ = {};","eslint":[]},
+{"code":"\n      const _ = {};\n      export default _;\n    ","eslint":[]},
+{"code":"\n      export * from '_';\n      export = {};\n    ","eslint":[]},
+{"code":"\n      export {};\n    ","eslint":[]},
+{"code":"\n        export type A = 1;\n        export {};\n      ","filename":"foo.d.ts","eslint":[]},
+{"code":"\n        export declare const a = 2;\n        export {};\n      ","filename":"foo.d.ts","eslint":[]},
+{"code":"\n        import type { A } from '_';\n        export {};\n      ","filename":"foo.d.ts","eslint":[]},
+{"code":"\n        import { A } from '_';\n        export {};\n      ","filename":"foo.d.ts","eslint":[]},
+{"code":"\nexport const _ = {};\nexport {};\n      ","eslint":[["uselessExport",22,32]],"output":"\nexport const _ = {};\n\n      "},
+{"code":"\nexport * from '_';\nexport {};\n      ","eslint":[["uselessExport",20,30]],"output":"\nexport * from '_';\n\n      "},
+{"code":"\nexport {};\nexport * from '_';\n      ","eslint":[["uselessExport",1,11]],"output":"\n\nexport * from '_';\n      "},
+{"code":"\nconst _ = {};\nexport default _;\nexport {};\n      ","eslint":[["uselessExport",33,43]],"output":"\nconst _ = {};\nexport default _;\n\n      "},
+{"code":"\nexport {};\nconst _ = {};\nexport default _;\n      ","eslint":[["uselessExport",1,11]],"output":"\n\nconst _ = {};\nexport default _;\n      "},
+{"code":"\nconst _ = {};\nexport { _ };\nexport {};\n      ","eslint":[["uselessExport",29,39]],"output":"\nconst _ = {};\nexport { _ };\n\n      "},
+{"code":"\nimport _ = require('_');\nexport {};\n      ","eslint":[["uselessExport",26,36]],"output":"\nimport _ = require('_');\n\n      "},
+{"code":"\nimport _ = require('_');\nexport {};\nexport {};\n      ","eslint":[["uselessExport",26,36],["uselessExport",37,47]],"output":"\nimport _ = require('_');\n\n\n      "}
+]

@@ -1,0 +1,23 @@
+[
+{"code":"\nclass A {\n  foo() {}\n  bar() {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  static foo() {}\n  foo() {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  get foo() {}\n  set foo(value) {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  static foo() {}\n  get foo() {}\n  set foo(value) {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  foo() {}\n}\nclass B {\n  foo() {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  [foo]() {}\n  foo() {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  foo() {}\n  bar() {}\n  baz() {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  *foo() {}\n  *bar() {}\n  *baz() {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  get foo() {}\n  get bar() {}\n  get baz() {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  1() {}\n  2() {}\n}\n    ","eslint":[]},
+{"code":"\nclass Foo {\n  foo(a: string): string;\n  foo(a: number): number;\n  foo(a: any): any {}\n}\n    ","eslint":[]},
+{"code":"\nclass A {\n  foo() {}\n  foo() {}\n}\n      ","eslint":[["unexpected",24,27]]},
+{"code":"\n!class A {\n  foo() {}\n  foo() {}\n};\n      ","eslint":[["unexpected",25,28]]},
+{"code":"\nclass A {\n  'foo'() {}\n  'foo'() {}\n}\n      ","eslint":[["unexpected",26,31]]},
+{"code":"\nclass A {\n  10() {}\n  1e1() {}\n}\n      ","eslint":[["unexpected",23,26]]},
+{"code":"\nclass A {\n  foo() {}\n  foo() {}\n  foo() {}\n}\n      ","eslint":[["unexpected",24,27],["unexpected",35,38]]},
+{"code":"\nclass A {\n  static foo() {}\n  static foo() {}\n}\n      ","eslint":[["unexpected",38,41]]},
+{"code":"\nclass A {\n  foo() {}\n  get foo() {}\n}\n      ","eslint":[["unexpected",28,31]]},
+{"code":"\nclass A {\n  set foo(value) {}\n  foo() {}\n}\n      ","eslint":[["unexpected",33,36]]},
+{"code":"\nclass A {\n  foo;\n  foo = 42;\n}\n      ","eslint":[["unexpected",20,23]]},
+{"code":"\nclass A {\n  foo;\n  foo() {}\n}\n      ","eslint":[["unexpected",20,23]]}
+]
