@@ -79,7 +79,10 @@ type themeNamespaceFixture struct {
 	Entries   []struct {
 		Key       string `json:"key"`
 		KeyIsNull bool   `json:"keyIsNull"`
-		Value     string `json:"value"`
+		// StatedValue is the member's value when the generator wrote it, which it leaves out when the value
+		// is the entry's the member names; Value is the answer either way, filled by readStatedAnswers.
+		StatedValue *string `json:"value"`
+		Value       string  `json:"-"`
 	} `json:"entries"`
 	KeysInNamespace []string `json:"keysInNamespace"`
 }
@@ -92,7 +95,10 @@ type themeResolutionFixture struct {
 	CandidateValueIsNull bool     `json:"candidateValueIsNull"`
 	ThemeKeys            []string `json:"themeKeys"`
 	Resolve              *string  `json:"resolve"`
-	ResolveValue         *string  `json:"resolveValue"`
+	// StatedResolveValue is left out when the answer is the value of the entry Resolve names; ResolveValue
+	// is the answer either way, filled by readStatedAnswers.
+	StatedResolveValue statedString `json:"resolveValue"`
+	ResolveValue       *string      `json:"-"`
 }
 
 type themeResolveWithFixture struct {
@@ -103,11 +109,99 @@ type themeResolveWithFixture struct {
 	Extra          map[string]string `json:"extra"`
 }
 
+// themeOptionFixture's StatedGet and StatedOptions are left out when they are the asked entry's value and
+// options; Get and Options are the answers either way, filled by readStatedAnswers.
 type themeOptionFixture struct {
-	Variable   string  `json:"variable"`
-	Get        *string `json:"get"`
-	HasDefault bool    `json:"hasDefault"`
-	Options    int     `json:"options"`
+	Variable      string       `json:"variable"`
+	StatedGet     statedString `json:"get"`
+	Get           *string      `json:"-"`
+	HasDefault    bool         `json:"hasDefault"`
+	StatedOptions *int         `json:"options"`
+	Options       int          `json:"-"`
+}
+
+// statedString is a nullable answer the generator may leave out, so a left-out answer and a null one read
+// apart: UnmarshalJSON runs only for a field the document holds.
+type statedString struct {
+	stated bool
+	value  *string
+}
+
+// UnmarshalJSON records that the answer was stated, and what it was.
+func (answer *statedString) UnmarshalJSON(data []byte) error {
+	answer.stated = true
+	return json.Unmarshal(data, &answer.value)
+}
+
+// readStatedAnswers fills each answer the generator left out from the entry it repeats, the way
+// generate_theme's leaveOutRepeatedValues names that entry, and fails the test for an answer left out
+// whose entry the fixture does not hold.
+//
+// Mutates: theme its answers are filled in place, which is the decode loadThemeCorpus completes
+func readStatedAnswers(test *testing.T, caseName string, theme *themeFixture) {
+	test.Helper()
+	byVariable := make(map[string]themeEntryFixture, len(theme.Entries))
+	for _, entry := range theme.Entries {
+		byVariable[entry.Variable] = entry
+	}
+	entryFor := func(variable string, answer string) themeEntryFixture {
+		entry, found := byVariable[variable]
+		if !found {
+			test.Fatalf("%s: %s is left out of the fixture, and %s, the entry it repeats, is not in it",
+				caseName, answer, variable)
+		}
+		return entry
+	}
+	for namespaceIndex := range theme.NamespaceResults {
+		namespace := &theme.NamespaceResults[namespaceIndex]
+		for memberIndex := range namespace.Entries {
+			member := &namespace.Entries[memberIndex]
+			if member.StatedValue != nil {
+				member.Value = *member.StatedValue
+				continue
+			}
+			variable := namespace.Namespace + "-" + member.Key
+			switch {
+			case member.KeyIsNull:
+				variable = namespace.Namespace
+			case strings.HasPrefix(member.Key, "--"):
+				variable = namespace.Namespace + member.Key
+			}
+			member.Value = entryFor(variable, "Namespace("+namespace.Namespace+")'s "+member.Key).Value
+		}
+	}
+	for index := range theme.OptionQueries {
+		query := &theme.OptionQueries[index]
+		query.Get = query.StatedGet.value
+		if !query.StatedGet.stated {
+			value := entryFor(query.Variable, "Get("+query.Variable+")").Value
+			query.Get = &value
+		}
+		if query.StatedOptions != nil {
+			query.Options = *query.StatedOptions
+		} else {
+			query.Options = entryFor(query.Variable, "GetOptions("+query.Variable+")").Options
+		}
+	}
+	for index := range theme.Resolutions {
+		resolution := &theme.Resolutions[index]
+		resolution.ResolveValue = resolution.StatedResolveValue.value
+		if resolution.StatedResolveValue.stated {
+			continue
+		}
+		if resolution.Resolve == nil {
+			test.Fatalf("%s: a resolveValue is left out beside a resolve that found nothing", caseName)
+		}
+		value := *resolution.Resolve
+		if inner, isVariable := strings.CutPrefix(value, "var("); isVariable && strings.HasSuffix(inner, ")") {
+			inner = strings.TrimSuffix(inner, ")")
+			if fallback := strings.Index(inner, ", "); fallback != -1 {
+				inner = inner[:fallback]
+			}
+			value = entryFor(unescapeCssIdentifier(inner), "ResolveValue beside "+*resolution.Resolve).Value
+		}
+		resolution.ResolveValue = &value
+	}
 }
 
 // tailwindPackageRoots maps a repository case's name to the tailwindcss install its theme resolves
@@ -139,6 +233,9 @@ func loadThemeCorpus(test *testing.T, name string) themeCorpus {
 	}
 	if len(fixture.Cases) == 0 {
 		test.Fatal("theme fixture holds no cases")
+	}
+	for index := range fixture.Cases {
+		readStatedAnswers(test, fixture.Cases[index].Name, &fixture.Cases[index].Theme)
 	}
 	return fixture
 }
