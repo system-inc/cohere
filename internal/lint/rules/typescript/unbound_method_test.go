@@ -54,6 +54,10 @@ func runUnboundMethod(test *testing.T, sourceText string, options string) rule_t
 		decodeUnboundMethodOptionsForTest(test, options))
 }
 
+// unboundMethodContainsMethods is the declaration block upstream opens 85 of its cases with, written
+// once: each such case is this block followed by the lines that use it.
+const unboundMethodContainsMethods = "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n"
+
 // TestUnboundMethodStaysSilentOnUpstreamPassCases is the imported clean corpus, verbatim.
 //
 // All one hundred and forty-four of upstream's passing inputs, extracted from the clone's test file
@@ -107,35 +111,35 @@ func TestUnboundMethodStaysSilentOnUpstreamPassCases(test *testing.T) {
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound();\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound();\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound();\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound();\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic();\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic();\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.unboundStatic();\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.unboundStatic();\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst bound = instance.bound;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nconst bound = instance.bound;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst boundStatic = ContainsMethods;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nconst boundStatic = ContainsMethods;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst { bound } = instance;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nconst { bound } = instance;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst { boundStatic } = ContainsMethods;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nconst { boundStatic } = ContainsMethods;\n    ",
 			options:    "",
 		},
 		{
@@ -155,263 +159,264 @@ func TestUnboundMethodStaysSilentOnUpstreamPassCases(test *testing.T) {
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound``;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound``;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound``;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound``;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (instance.bound) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (instance.bound) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (instance.unbound) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (instance.unbound) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (instance.bound !== undefined) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (instance.bound !== undefined) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (instance.unbound !== undefined) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (instance.unbound !== undefined) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (ContainsMethods.boundStatic) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (ContainsMethods.boundStatic) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (ContainsMethods.unboundStatic) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (ContainsMethods.unboundStatic) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (ContainsMethods.boundStatic !== undefined) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (ContainsMethods.boundStatic !== undefined) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (ContainsMethods.unboundStatic !== undefined) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (ContainsMethods.unboundStatic !== undefined) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (ContainsMethods.boundStatic && instance) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (ContainsMethods.boundStatic && instance) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (ContainsMethods.unboundStatic && instance) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (ContainsMethods.unboundStatic && instance) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (instance.bound || instance) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (instance.bound || instance) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (instance.unbound || instance) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (instance.unbound || instance) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n(ContainsMethods.unboundStatic && 0) || ContainsMethods;\n    ",
-			options:    "",
+			sourceText: unboundMethodContainsMethods +
+				"\n(ContainsMethods.unboundStatic && 0) || ContainsMethods;\n    ",
+			options: "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound || instance ? 1 : 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound || instance ? 1 : 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound || instance ? 1 : 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound || instance ? 1 : 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nwhile (instance.bound) {}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nwhile (instance.bound) {}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nwhile (instance.unbound) {}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nwhile (instance.unbound) {}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nwhile (instance.bound !== undefined) {}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nwhile (instance.bound !== undefined) {}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nwhile (instance.unbound !== undefined) {}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nwhile (instance.unbound !== undefined) {}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nwhile (ContainsMethods.boundStatic) {}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nwhile (ContainsMethods.boundStatic) {}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nwhile (ContainsMethods.unboundStatic) {}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nwhile (ContainsMethods.unboundStatic) {}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nwhile (ContainsMethods.boundStatic !== undefined) {}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nwhile (ContainsMethods.boundStatic !== undefined) {}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nwhile (ContainsMethods.unboundStatic !== undefined) {}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nwhile (ContainsMethods.unboundStatic !== undefined) {}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound as any;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound as any;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic as any;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic as any;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound++;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound++;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n+instance.bound;\n    ",
+			sourceText: unboundMethodContainsMethods + "\n+instance.bound;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n++instance.bound;\n    ",
+			sourceText: unboundMethodContainsMethods + "\n++instance.bound;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound--;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound--;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n-instance.bound;\n    ",
+			sourceText: unboundMethodContainsMethods + "\n-instance.bound;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n--instance.bound;\n    ",
+			sourceText: unboundMethodContainsMethods + "\n--instance.bound;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound += 1;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound += 1;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound -= 1;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound -= 1;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound *= 1;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound *= 1;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound /= 1;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound /= 1;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound || 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound || 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound && 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound && 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.bound ? 1 : 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.bound ? 1 : 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound ? 1 : 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound ? 1 : 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic++;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic++;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n+ContainsMethods.boundStatic;\n    ",
+			sourceText: unboundMethodContainsMethods + "\n+ContainsMethods.boundStatic;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n++ContainsMethods.boundStatic;\n    ",
+			sourceText: unboundMethodContainsMethods + "\n++ContainsMethods.boundStatic;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic--;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic--;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n-ContainsMethods.boundStatic;\n    ",
+			sourceText: unboundMethodContainsMethods + "\n-ContainsMethods.boundStatic;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n--ContainsMethods.boundStatic;\n    ",
+			sourceText: unboundMethodContainsMethods + "\n--ContainsMethods.boundStatic;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic += 1;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic += 1;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic -= 1;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic -= 1;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic *= 1;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic *= 1;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic /= 1;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic /= 1;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic || 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic || 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstane.boundStatic && 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstane.boundStatic && 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.boundStatic ? 1 : 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.boundStatic ? 1 : 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.unboundStatic ? 1 : 0;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.unboundStatic ? 1 : 0;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ntypeof instance.bound === 'function';\n    ",
+			sourceText: unboundMethodContainsMethods + "\ntypeof instance.bound === 'function';\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ntypeof instance.unbound === 'function';\n    ",
+			sourceText: unboundMethodContainsMethods + "\ntypeof instance.unbound === 'function';\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ntypeof ContainsMethods.boundStatic === 'function';\n    ",
+			sourceText: unboundMethodContainsMethods + "\ntypeof ContainsMethods.boundStatic === 'function';\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ntypeof ContainsMethods.unboundStatic === 'function';\n    ",
+			sourceText: unboundMethodContainsMethods + "\ntypeof ContainsMethods.unboundStatic === 'function';\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound = () => {};\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound = () => {};\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound = instance.unbound.bind(instance);\n    ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound = instance.unbound.bind(instance);\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nif (!!instance.unbound) {\n}\n    ",
+			sourceText: unboundMethodContainsMethods + "\nif (!!instance.unbound) {\n}\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nvoid instance.unbound;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nvoid instance.unbound;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ndelete instance.unbound;\n    ",
+			sourceText: unboundMethodContainsMethods + "\ndelete instance.unbound;\n    ",
 			options:    "",
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst { double } = arith;\n    ",
+			sourceText: unboundMethodContainsMethods + "\nconst { double } = arith;\n    ",
 			options:    "",
 		},
 		{
@@ -566,8 +571,9 @@ func TestUnboundMethodFiresOnUpstreamFailCases(test *testing.T) {
 			wantSpans:  []string{"console.log"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nfunction foo(arg: ContainsMethods | null) {\n  const unbound = arg?.unbound;\n  arg.unbound += 1;\n  arg?.unbound as any;\n}\n      ",
-			options:    "",
+			sourceText: unboundMethodContainsMethods +
+				"\nfunction foo(arg: ContainsMethods | null) {\n  const unbound = arg?.unbound;\n  arg.unbound += 1;\n  arg?.unbound as any;\n}\n      ",
+			options: "",
 			wantIds: []string{
 				"unboundWithoutThisAnnotation",
 				"unboundWithoutThisAnnotation",
@@ -576,67 +582,67 @@ func TestUnboundMethodFiresOnUpstreamFailCases(test *testing.T) {
 			wantSpans: []string{"arg?.unbound", "arg.unbound", "arg?.unbound"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst unbound = instance.unbound;\n      ",
+			sourceText: unboundMethodContainsMethods + "\nconst unbound = instance.unbound;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"instance.unbound"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst unboundStatic = ContainsMethods.unboundStatic;\n      ",
+			sourceText: unboundMethodContainsMethods + "\nconst unboundStatic = ContainsMethods.unboundStatic;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"ContainsMethods.unboundStatic"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst { unbound } = instance;\n      ",
+			sourceText: unboundMethodContainsMethods + "\nconst { unbound } = instance;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"unbound"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nconst { unboundStatic } = ContainsMethods;\n      ",
+			sourceText: unboundMethodContainsMethods + "\nconst { unboundStatic } = ContainsMethods;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"unboundStatic"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n<any>instance.unbound;\n      ",
+			sourceText: unboundMethodContainsMethods + "\n<any>instance.unbound;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"instance.unbound"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound as any;\n      ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound as any;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"instance.unbound"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\n<any>ContainsMethods.unboundStatic;\n      ",
+			sourceText: unboundMethodContainsMethods + "\n<any>ContainsMethods.unboundStatic;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"ContainsMethods.unboundStatic"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.unboundStatic as any;\n      ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.unboundStatic as any;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"ContainsMethods.unboundStatic"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound || 0;\n      ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound || 0;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"instance.unbound"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\nContainsMethods.unboundStatic || 0;\n      ",
+			sourceText: unboundMethodContainsMethods + "\nContainsMethods.unboundStatic || 0;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"ContainsMethods.unboundStatic"},
 		},
 		{
-			sourceText: "\nclass ContainsMethods {\n  bound?: () => void;\n  unbound?(): void;\n\n  static boundStatic?: () => void;\n  static unboundStatic?(): void;\n}\n\nlet instance = new ContainsMethods();\n\nconst arith = {\n  double(this: void, x: number): number {\n    return x * 2;\n  },\n};\n\ninstance.unbound ? instance.unbound : null;\n      ",
+			sourceText: unboundMethodContainsMethods + "\ninstance.unbound ? instance.unbound : null;\n      ",
 			options:    "",
 			wantIds:    []string{"unboundWithoutThisAnnotation"},
 			wantSpans:  []string{"instance.unbound"},
