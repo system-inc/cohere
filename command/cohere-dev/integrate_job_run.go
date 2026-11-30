@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -222,6 +223,9 @@ type integrateJobRun struct {
 	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
 	// them (setAsideLeftovers), nil when none were set aside.
 	leftovers chan []string
+	// wholeTreePasses is each due whole tree reader whose test passed with its log proven, kept in the replay store
+	// only once the job has passed (keepWholeTreePasses).
+	wholeTreePasses []dueWholeTreeReader
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -497,6 +501,8 @@ func (job *integrateJobRun) integrate() int {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", linesError)
 		return 1
 	}
+	// Only now, every check passed, so a job that refuses keeps no whole tree reader's pass (#zwaj870).
+	job.keepWholeTreePasses()
 	// What was said first is delivered first, so the landing's lines are the last of everything printed.
 	streams.Show(streams.Errors)
 	fmt.Fprint(streams.Output, lines)
@@ -1174,6 +1180,15 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		fmt.Fprintln(streams.Errors, "cohere-dev: the gate's patterns list no package, so no test ran")
 		return "", 1
 	}
+	// The whole tree readers leave the module's go test: each whose key matches a pass is skipped, and each other runs
+	// in a go test of its own, its reads held to its key once it ran (#zwaj870).
+	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(listing.packages,
+		gateEnvironment(share("the whole tree readers' keys")))
+	if wholeTreeError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v, so no test ran\n", wholeTreeError)
+		return "", 1
+	}
+	listing.packages = packages
 	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
 	// the whole box for each part (testsForecast, #ca09g8n).
 	forecastStarted := time.Now()
@@ -1182,6 +1197,9 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	script, scriptError := withIntegrateJobMirrors(macBoxScript, job.mirrors)
 	if scriptError == nil {
 		script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
+	}
+	if scriptError == nil {
+		script, scriptError = replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine)
 	}
 	if scriptError == nil {
 		// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
@@ -1281,6 +1299,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	if unavailable == "" {
 		unavailable = verdict.shardRefusal()
+	}
+	if proveError := job.proveWholeTree(dueReaders, reads, func(importPath string) bool {
+		return slices.Contains(verdict.packagesFailed, importPath)
+	}); proveError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", proveError)
+		return "", 1
 	}
 	if unavailable != "" {
 		fmt.Fprintf(
