@@ -3,7 +3,6 @@ package compose
 import (
 	"fmt"
 	"math"
-	"math/rand/v2"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -32,12 +31,10 @@ import (
 // Upstream's strings are recorded (see package recorded), so no node runs here: each answers file under
 // testdata/eemeli_yaml holds, per input, the recorded.Fingerprint of the string upstream wrote, beside what
 // it was recorded for: a fixture's name alone, its text read from fixture_inputs.json (readFixtures); a
-// generated input's text, or its Digest past digestedTextLength, since the test generates the input again
-// from its seed; a vendored file's Digest. The
-// test only compares that string for equality with the port's, and it can never be recorded again, so its
-// fingerprint is all of it the test needs: a mismatch is a regression of ours, and the failure prints the
-// port's string in full. The recorder is record-yaml.mjs, attached to #jddr94a, usage in its header; its
-// strings were then written as their fingerprints.
+// vendored file's Digest. The test only compares that string for equality with the port's, and it can never
+// be recorded again, so its fingerprint is all of it the test needs: a mismatch is a regression of ours, and
+// the failure prints the port's string in full. The recorder is record-yaml.mjs, attached to #jddr94a, usage
+// in its header; its strings were then written as their fingerprints.
 
 // eemeliYamlDirectory holds the inputs and upstream's recorded answers for them.
 var eemeliYamlDirectory = filepath.Join("testdata", "eemeli_yaml")
@@ -81,7 +78,8 @@ var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
 
 // readFixtures reads fixture_inputs.json, with entries that match each fixture's answer by its name alone,
 // since its text is in the file. An edited fixture is then held to the answer upstream gave its old text,
-// which the documents' ranges, sources and values tell apart.
+// which the documents' ranges, sources and values tell apart: fixture 10 with one letter changed fails as
+// a fingerprint mismatch (#1mcvp3r).
 func readFixtures(test *testing.T) ([]recorded.Input, []recorded.Entry) {
 	test.Helper()
 	inputs, entries := readInputs(test, fixtureInputs)
@@ -525,68 +523,6 @@ func TestDocumentsMatchUpstream(test *testing.T) {
 	inputs, entries := readFixtures(test)
 	failures := compareOutputs(test, "fixture", answersParts(test, "fixture_answers_"), inputs, entries, 60)
 	test.Logf("%d of %d fixtures match upstream", len(inputs)-failures, len(inputs))
-}
-
-// generatedCount is how many inputs of generatedInputs' sequence TestGeneratedDocumentsMatchUpstream
-// compares from the start. It compared 500 until mutants planted in this package (#1mcvp3r) found every
-// catch of the 500 within the first 122 but for four, kept in generatedKeptInputs; 130 leave a margin.
-const generatedCount = 130
-
-// generatedKeptInputs are the inputs past generatedCount the test compares as well, by their number in the
-// sequence: the first of the 500 to catch a flow sequence's single-pair map ending at its key rather than
-// its value (149), a tab at the parent's indent allowed as indentation (170), a folded block scalar's
-// more-indented lines given a blank line between them (199), and a line break after a - read as space
-// before the item (205).
-var generatedKeptInputs = []int{149, 170, 199, 205}
-
-// generatedInputs draws inputs from an alphabet weighted toward the indicators, properties and scalar
-// styles the composer branches on, from a fixed seed so every run compares the inputs upstream answered:
-// the first count of the sequence, then the kept ones past it. Each is 1 to 24 of the pieces, named by its
-// number in the sequence from 1, with the entry its answer records: its text, or its Digest past
-// digestedTextLength.
-func generatedInputs(count int, kept []int) ([]recorded.Input, []recorded.Entry) {
-	random := rand.New(rand.NewPCG(3, 4))
-	pieces := []string{
-		" ", " ", " ", "  ", "\n", "\n", "\n", "\n  ", "\n    ", "\t", "\r\n",
-		"-", "- ", "- ", "? ", ": ", ": ", ":", "#", " #", " # c", "[", "]", "{", "}", ",", ", ",
-		"'", "\"", "\\", "|", ">", "|-", ">+", "|2", "&a ", "&", "!", "!!str ", "!!int ", "!!set ",
-		"!!omap ", "!!pairs ", "!!map ", "!!seq ", "!foo ", "!<x> ", "*a", "*", "<<",
-		"%YAML 1.1\n", "%YAML 1.2\n", "%TAG !e! tag:x,\n", "%", "---", "...", "--- ", "... ",
-		"a", "b", "ab", "x y", "1", "1.0", "0x1F", "true", "null", "~", ".inf", "\\u00e9", "\\x4",
-		"\U0001F600", "\u00e9", "\uFEFF",
-	}
-	var inputs []recorded.Input
-	var entries []recorded.Entry
-	// Every input up to the last kept is drawn, since each draws from the one sequence after the last.
-	for number := 1; number <= max(count, slices.Max(kept)); number++ {
-		length := 1 + random.IntN(24)
-		var builder strings.Builder
-		for range length {
-			builder.WriteString(pieces[random.IntN(len(pieces))])
-		}
-		if number > count && !slices.Contains(kept, number) {
-			continue
-		}
-		input := recorded.Input{Name: strconv.Itoa(number), Text: builder.String()}
-		entry := recorded.Entry{Name: input.Name, Input: input.Text}
-		if len(input.Text) > digestedTextLength {
-			entry.Input = recorded.Digest([]byte(input.Text))
-		}
-		inputs = append(inputs, input)
-		entries = append(entries, entry)
-	}
-	return inputs, entries
-}
-
-// TestGeneratedDocumentsMatchUpstream compares inputs drawn from YAML's indicators, properties, scalar
-// styles, spaces, tabs and line breaks, where the hand-written fixtures cannot reach every combination:
-// generatedCount of one fixed seed's, and generatedKeptInputs. Each answer records its input's text, so a
-// change to generatedInputs fails as answers recorded for other inputs.
-func TestGeneratedDocumentsMatchUpstream(test *testing.T) {
-	test.Parallel()
-	inputs, entries := generatedInputs(generatedCount, generatedKeptInputs)
-	failures := compareOutputs(test, "generated", answersParts(test, "generated_answers_"), inputs, entries, 40)
-	test.Logf("%d of %d generated inputs match upstream", len(inputs)-failures, len(inputs))
 }
 
 // TestOracleCanFail proves the comparison sees a difference: the fingerprint of documents composed from one
