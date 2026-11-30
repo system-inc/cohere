@@ -218,15 +218,23 @@ func (job *integrateJobRun) wholeTree(
 // submodulesNotClean is why a submodule of listing, the laid tree's `HEAD`, holds anything its commit doesn't, empty
 // when none does. The superproject's status reports a submodule off its pin or with a tracked or untracked change in
 // it, but never an ignored file inside it, and a reader that judges a gitlink, or starts go and so keys every gitlink,
-// has each read inside that submodule vouched by its commit alone (#a7n5308, #tbhxvrw). So each submodule's own
-// status, its ignored files included, must say nothing.
+// has each read inside that submodule vouched by its commit alone (#a7n5308, #tbhxvrw). So each submodule must be a
+// repository of its own at its gitlink's commit, which judgedModulePins reads its go.sum files from, and its own
+// status, its ignored files included, must say nothing. A submodule laid as files alone would answer for the
+// superproject, whose `HEAD` is never the gitlink's commit, so it keeps the readers in Tests here rather than failing
+// the proof later, which refuses the whole integration.
 func submodulesNotClean(git gitReader, tree string, listing *treeListing) string {
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.modes)) {
 		if listing.modes[entryPath] != git_tree.ModeGitlink {
 			continue
 		}
-		dirty, statusError := git(filepath.Join(tree, filepath.FromSlash(entryPath)), "status", "--porcelain",
-			"--ignored", "--untracked-files=all")
+		directory := filepath.Join(tree, filepath.FromSlash(entryPath))
+		head, headError := git(directory, "rev-parse", "HEAD")
+		if headError != nil || head != listing.objects[entryPath] {
+			return fmt.Sprintf("the submodule %s isn't a repository at its pin %s (%v): its HEAD is %q", entryPath,
+				listing.objects[entryPath], headError, head)
+		}
+		dirty, statusError := git(directory, "status", "--porcelain", "--ignored", "--untracked-files=all")
 		if statusError != nil || strings.TrimSpace(dirty) != "" {
 			return fmt.Sprintf("the submodule %s holds what its commit doesn't (%v): %s", entryPath, statusError,
 				firstLine(dirty))
