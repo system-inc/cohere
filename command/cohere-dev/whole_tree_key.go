@@ -31,7 +31,8 @@ import (
 //   - environment: each variable the reader declares, by the value its test will read, from value.
 //
 // A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
-// reader that judges nothing there either reads what its key can't see or names what it no longer reads.
+// reader that judges nothing there either reads what its key can't see or names what it no longer reads, and so is an
+// empty binary, which names no build.
 func wholeTreeKey(
 	listing *treeListing,
 	reader wholeTreeReader,
@@ -39,6 +40,10 @@ func wholeTreeKey(
 	binary string,
 	runner string,
 ) (string, []string, error) {
+	// A key with no binary vouches for no build, whatever its caller knows of why it has none.
+	if strings.TrimSpace(binary) == "" {
+		return "", nil, errors.New("it has no built binary to key on")
+	}
 	names, contents := sha256.New(), sha256.New()
 	judged, matched := 0, map[string]bool{}
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
