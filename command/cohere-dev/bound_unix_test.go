@@ -119,7 +119,8 @@ func TestABoundedRunWithNoUserScopeSaysAWatchdogAloneBoundsIt(test *testing.T) {
 		if groupError != nil {
 			test.Fatal(groupError)
 		}
-		if writeError := os.WriteFile(report, []byte(fmt.Sprintf("%d %d", os.Getpid(), group)), 0o644); writeError != nil {
+		said := fmt.Sprintf("%d %d", os.Getpid(), group)
+		if writeError := os.WriteFile(report, []byte(said), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
 		return
