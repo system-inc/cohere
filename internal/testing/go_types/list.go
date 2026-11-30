@@ -124,11 +124,9 @@ func listedReads(packages []*go_listing.Package, ignored func([]string) []string
 	return reads
 }
 
-// openIgnoredTestFiles opens each root's test files the build constraints leave out, for a load of patterns that reads
-// the roots' tests: an edit in place that flips one in changes the tests it type-checks (#pp8rm6e). Below a wildcard it
-// opens every test file the walk looks at, a root's or one in a directory that holds no package yet, where one flipped
-// in makes a package of tests this load would read (#grd6pka).
-func openIgnoredTestFiles(directory string, patterns []string, listed *listing, roots map[string]bool) error {
+// openIgnoredTestFiles opens each root's test files the build constraints leave out, for a load that reads the roots'
+// tests: an edit in place that flips one in changes the tests it type-checks (#pp8rm6e).
+func openIgnoredTestFiles(directory string, listed *listing, roots map[string]bool) error {
 	workspace, absolutePathError := filepath.Abs(directory)
 	if absolutePathError != nil {
 		return absolutePathError
@@ -141,7 +139,6 @@ func openIgnoredTestFiles(directory string, patterns []string, listed *listing, 
 	}
 	// No patterns: the listing's walks were read when it was listed, and these reads add the test files alone.
 	listed_directories.Open(workspace, nil, listedReads(rootPackages, listed_directories.TestFiles))
-	listed_directories.OpenWalkedTests(workspace, patterns, listedReads(listed.packages, listed_directories.TestFiles))
 	return nil
 }
 

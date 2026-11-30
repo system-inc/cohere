@@ -35,14 +35,9 @@ func (reads loggedReads) stat(path string) {
 	_, _ = os.Stat(path)
 }
 
-// walk states each directory the walk of each `/...` among patterns looks in and opens the names files keeps of
-// those go/build reads a header of there, or, where the walk cannot read a directory unlogged, opens each directory.
-func (reads loggedReads) walk(
-	workspace string,
-	patterns []string,
-	packages []Package,
-	files func([]string) []string,
-) {
+// walk states each directory the walk of each `/...` among patterns looks in and opens each file there go/build reads
+// a header of, or, where the walk cannot read a directory unlogged, opens each directory.
+func (reads loggedReads) walk(workspace string, patterns []string, packages []Package) {
 	for _, pattern := range patterns {
 		prefix, wildcard := strings.CutSuffix(pattern, "/...")
 		if !wildcard || strings.Contains(prefix, "...") {
@@ -52,7 +47,7 @@ func (reads loggedReads) walk(
 			if walked, unlogged := unloggedWalk(base); unlogged {
 				for _, directory := range walked {
 					reads.stat(directory.path)
-					for _, name := range files(directory.headerRead) {
+					for _, name := range directory.headerRead {
 						reads.open(filepath.Join(directory.path, name))
 					}
 				}
