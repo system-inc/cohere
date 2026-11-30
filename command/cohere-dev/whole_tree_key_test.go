@@ -255,6 +255,39 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 	}
 }
 
+// A tree reached through a link above it is the tree its log reads by its real path (#c0kw096): on macOS a tree laid
+// under /var, a link to /private/var, is named by the job as /var and read by its tests at /private/var, so every
+// file of the tree read outside it and main's judge refused load on Shackler. Here the root is given through a link
+// to the committed tree, and the log names each file by the tree's real path, as a test's working directory reads.
+func TestATreeReachedThroughALinkIsReadByItsRealPath(test *testing.T) {
+	test.Parallel()
+	real, listing := committedTree(test, keyedTree)
+	through := filepath.Join(resolvedTemporary(test), "through")
+	temporary_links.Make(test, real, through)
+	for _, read := range []struct {
+		name    string
+		log     []string
+		refused bool
+	}{
+		{name: "a judged file by its real path", log: []string{"open " + filepath.Join(real, "top.go")}},
+		{name: "a directory's listing by its real path", log: []string{"open " + filepath.Join(real, "documentation")}},
+		{name: "a judged file through the link", log: []string{"open " + filepath.Join(through, "top.go")}},
+		{name: "a file it doesn't judge by its real path", log: []string{
+			"open " + filepath.Join(real, "documentation", "guide.md")}, refused: true},
+		{name: "a file beside the tree", log: []string{"open " + filepath.Join(filepath.Dir(real), "beside.go")},
+			refused: true},
+	} {
+		test.Run(read.name, func(test *testing.T) {
+			test.Parallel()
+			outside := wholeTreeReadsOutside(through, listing, keyedReader, wholeTreeOutside{},
+				append([]string{testLogHeader}, read.log...))
+			if refused := len(outside) > 0; refused != read.refused {
+				test.Errorf("refused %t, want %t: %q", refused, read.refused, outside)
+			}
+		})
+	}
+}
+
 // A read inside a submodule is refused, since its gitlink's commit is all the tree says of what it holds, while a
 // read of a directory of the tree named like one is not. A reader that judges the gitlink holds that commit in its key,
 // so a read inside it is vouched (#a7n5308).
