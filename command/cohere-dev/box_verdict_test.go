@@ -140,7 +140,7 @@ func TestOnlyAHeldBoxIsPassedOver(test *testing.T) {
 	}
 }
 
-// A gate that skips far more tests than main's last landing says so, loudly: more than twice as many and at least
+// A gate that skips far more tests than the last passed gate says so, loudly: more than twice as many and at least
 // skipJumpFloor more. 196 against 10 is the jump #3kpxrdt's two landings printed and passed over.
 func TestAGateSaysWhenItsSkipsJump(test *testing.T) {
 	test.Parallel()
@@ -153,9 +153,9 @@ func TestAGateSaysWhenItsSkipsJump(test *testing.T) {
 		{10, 10, false},
 		{25, 10, false},
 		{19, 0, false},
-		{196, -1, false},
 	} {
-		if said := skipJump(row.now, row.before); (said != "") != row.jumps {
+		if said := skipJump(row.now, previousSkips{count: row.before, merge: strings.Repeat("4", 40)}); (said != "") !=
+			row.jumps {
 			test.Errorf("%d against %d reads %q, want a jump: %t", row.now, row.before, said, row.jumps)
 		}
 	}
@@ -209,10 +209,10 @@ func TestTheTestsLinuxNeverCompilesAreFoundFromTheSyntax(test *testing.T) {
 }
 
 // A box's run is read whole and said as the job's account says it (readBoxRun, verdictLine): what the box skipped and
-// what Linux never compiles are named as run nowhere; a box's opt-in skips are named as opt-in; far more skips than
-// main's last landing body counts, read through git, are said as a jump; a race on the box refuses the landing with its
-// reports; and a box with no verdict, unreachable, answering about another tree, silent on its -race run or short of
-// its shards' listing, refuses the landing.
+// what Linux never compiles are named as run nowhere; a box's opt-in skips are named as opt-in; far more skips than the
+// last passed gate's count are said as a jump, and no count to read one against is said too; a race on the box refuses
+// the landing with its reports; and a box with no verdict, unreachable, answering about another tree, silent on its
+// -race run or short of its shards' listing, refuses the landing.
 // Not parallel: verdictLine writes the package-wide streams, which the test reads.
 func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 	needs.Platform(test, "darwin", "its fixture's darwin-only test is one the box's Linux never compiles only when "+
@@ -220,8 +220,8 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 	for _, testCase := range []struct {
 		name string
 		box  func(commit string) string
-		// mainBody is the body of main's last landing, as git answers it; empty, it counts no skips.
-		mainBody string
+		// previous is the last passed gate's skip count; its zero value is a count of 0.
+		previous previousSkips
 		raced    bool
 		lands    bool
 		inBody   []string
@@ -252,7 +252,7 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 				"modules 41s; slowest test binaries example.com/fixture/alpha 12.5s"},
 		},
 		{
-			name: "the box skips far more than main's last landing did",
+			name: "the box skips far more than the last passed gate did",
 			box: func(commit string) string {
 				said := boxMarker + commit + " on linux/amd64\n" +
 					`{"Action":"pass","Package":"example.com/fixture/alpha"}` + "\n"
@@ -262,10 +262,20 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 				}
 				return said
 			},
-			mainBody: "on Sun2 (linux/amd64, 1 packages, scratch box, shared uid), 2 skipped on Sun2 and run nowhere",
+			previous: previousSkips{count: 2, merge: strings.Repeat("4", 40)},
 			lands:    true,
-			inBody: []string{"; look before trusting this green: 25 tests skipped, against 2 at main's last landing, " +
-				"so something this gate used to run ran nowhere"},
+			inBody: []string{"; look before trusting this green: 25 tests skipped, against 2 at the last passed gate " +
+				"(44444444), so something this gate used to run ran nowhere"},
+		},
+		{
+			name: "no gate before this one kept a count",
+			box: func(commit string) string {
+				return boxMarker + commit + " on linux/amd64\n" +
+					`{"Action":"pass","Package":"example.com/fixture/alpha"}` + "\n"
+			},
+			previous: previousSkips{unknown: "no job before this one kept its gate's count at /kept"},
+			lands:    true,
+			inBody:   []string{", nothing it skipped; no skip count to read a jump against"},
 		},
 		{
 			name: "the box passes, and its race run passes",
@@ -358,11 +368,6 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 					"package edit\n\nimport \"testing\"\n\nfunc TestPlantedRace(test *testing.T) {}\n")
 			}
 			commit := strings.Repeat("0123456789", 4)
-			git := recordedGit(test, map[string]gitAnswer{
-				gitCallKey(worktreeA, "log", "-1", "--first-parent", "--format=%b", "main"): {
-					output: testCase.mainBody,
-				},
-			})
 			covered, coveredError := readGatedWorkspace(worktreeA)
 			if coveredError != nil {
 				test.Fatal(coveredError)
@@ -382,7 +387,7 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 					fmt.Fprintln(streams.Errors, unavailable)
 					return
 				}
-				code, where = verdictLine(git, worktreeA, covered, verdict, "scratch box, shared uid")
+				code, where = verdictLine(worktreeA, covered, verdict, "scratch box, shared uid", testCase.previous)
 			})
 			if lands := code == 0; lands != testCase.lands {
 				test.Fatalf("passed: %t, want %t:\n%s", lands, testCase.lands, said)
@@ -404,27 +409,43 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 	}
 }
 
-// main's last landing's body says what its gate skipped: a count, "nothing it skipped" as none, and a body saying
-// neither, or a main git can't read, as no count to compare.
-func TestTheLastLandingsSkipsAreReadFromMainsBody(test *testing.T) {
+// A passed gate's skip count is kept for the next job and read back: none read as unknown, saying why, where there is
+// no directory to keep it in, no record yet, or one that doesn't read, never as a count. A count kept replaces the
+// last, and with no directory nothing is kept.
+func TestAPassedGatesSkipCountIsKeptForTheNextJob(test *testing.T) {
 	test.Parallel()
+	directory := test.TempDir()
+	place := filepath.Join(directory, gateSkipsName)
 	for _, row := range []struct {
-		name   string
-		answer gitAnswer
-		want   int
+		name      string
+		directory string
+		contents  string
+		unknown   string
 	}{
-		{"a count", gitAnswer{output: "on Sun2 (linux/amd64, 4 packages, shared uid), 12 skipped on Sun2 and run " +
-			"nowhere: TestOne (example.com/one)"}, 12},
-		{"nothing skipped", gitAnswer{output: "on Sun2 (linux/amd64, 4 packages, shared uid), nothing it skipped"}, 0},
-		{"no count", gitAnswer{output: "markdown: four captured tables are ours (#hsn8j0j)"}, -1},
-		{"no main", gitAnswer{output: "fatal: ambiguous argument 'main'", exit: 128}, -1},
+		{"no directory", "", "", "no kept cache and no runner's shared Go cache"},
+		{"no record yet", directory, "", "no job before this one kept its gate's count at " + place},
+		{"a record that doesn't read", directory, "{", "the last gate's count at " + place + " doesn't read"},
+		{"a record naming no merge", directory, `{"skipped":3}`, "doesn't read"},
+		{"a count below none", directory, `{"skipped":-1,"merge":"` + strings.Repeat("5", 40) + `"}`, "doesn't read"},
 	} {
-		git := recordedGit(test, map[string]gitAnswer{
-			gitCallKey("/the/tree", "log", "-1", "--first-parent", "--format=%b", "main"): row.answer,
-		})
-		if got := previousSkipped(git, "/the/tree"); got != row.want {
-			test.Errorf("%s read as %d skipped, want %d", row.name, got, row.want)
+		if row.contents != "" {
+			writeFixtureFile(test, place, row.contents)
 		}
+		if read := readGateSkips(row.directory); !strings.Contains(read.unknown, row.unknown) {
+			test.Errorf("%s read as %+v, want unknown saying %q", row.name, read, row.unknown)
+		}
+	}
+	for _, kept := range []gateSkips{{Skipped: 3, Merge: strings.Repeat("5", 40)},
+		{Skipped: 25, Merge: strings.Repeat("6", 40)}} {
+		if keepError := keepGateSkips(directory, kept); keepError != nil {
+			test.Fatal(keepError)
+		}
+		if read := readGateSkips(directory); read != (previousSkips{count: kept.Skipped, merge: kept.Merge}) {
+			test.Errorf("a kept %+v read as %+v", kept, read)
+		}
+	}
+	if keepError := keepGateSkips("", gateSkips{Skipped: 1, Merge: "x"}); keepError != nil {
+		test.Errorf("keeping with no directory failed: %v", keepError)
 	}
 }
 
