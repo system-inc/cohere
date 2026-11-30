@@ -110,7 +110,7 @@ func Load(configuration Configuration, patterns ...string) (*Loaded, error) {
 		}
 	}
 	if configuration.Tests {
-		if openError := openIgnoredTestFiles(configuration.Directory, listed, roots); openError != nil {
+		if openError := openIgnoredTestFiles(configuration.Directory, patterns, listed, roots); openError != nil {
 			return nil, openError
 		}
 	}
