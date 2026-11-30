@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -48,7 +47,7 @@ func beginSwiftRunCache(invocation *cohereInvocation, location projectLocation) 
 		swiftBinaryChoice(invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable), invocation.provenance),
 		func() bool { return workingTreeModified(invocation) },
 		invocation.childEnvironment(),
-		exec.LookPath,
+		invocation.lookPath,
 		os.Readlink,
 	)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk.
@@ -198,8 +197,8 @@ func declareSwiftRunCacheInputs(
 	session := invocation.runCache
 	session.recordedWithin = []string{}
 	declareFileOrAbsent(invocation, binaryPath)
-	if swift, lookPathError := exec.LookPath("swift"); lookPathError == nil {
-		// Absolute, as exec.LookPath answers one, refusing a name found through a relative PATH entry.
+	if swift, lookPathError := invocation.lookPath("swift"); lookPathError == nil {
+		// Absolute, as a lookup answers one, refusing a name found through a relative PATH entry.
 		if filepath.IsAbs(swift) {
 			declareFileOrAbsent(invocation, filepath.Clean(swift))
 		}
