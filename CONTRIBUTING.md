@@ -376,6 +376,19 @@ cohere --dev              # build the working tree instead, uncommitted edits (a
 cohere --dispatch-verbose # say so when a rebuild fires
 ```
 
+The launcher is installed, never cached. It is built to `.build/cohere-dispatch`, which git ignores, and
+linked onto the `PATH`; `command/c` runs the same file:
+
+```sh
+go run ./command/cohere-dev build -o .build/cohere-dispatch ./command/cohere-dispatch
+ln -sf "$PWD/.build/cohere-dispatch" ~/.local/bin/cohere
+```
+
+It lives outside `.cache/cohere/` because deleting that directory is always a correct answer to anything
+strange, and on 2026-10-06 it uninstalled cohere, since the launcher was built inside it (#68ejz73). With the
+cache gone, the next run rebuilds what it needs. Rebuild the launcher when `command/cohere-dispatch` or
+`internal/release/dispatch` changes: it builds cohere afresh for every commit, but not itself.
+
 A default run's output is cohere's alone. While the launcher builds, a terminal shows one dim line that
 clears before cohere prints, and a pipe or a file gets nothing; what a prune or a trim removed goes to
 `.cache/cohere/prune.log`. `--verbose`, which the launcher reads on its way to cohere, or
