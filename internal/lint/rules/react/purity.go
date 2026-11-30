@@ -513,7 +513,7 @@ func purityCalleeIdentifierName(
 	return ""
 }
 
-// purityPropertyName reads the static name out of a method call's property place.
+// purityPropertyName reads the static name out of a method call's or a computed load's property place.
 //
 // The property of a `MethodCall` is a place holding a `Primitive` whose value is the name, so the
 // instruction that defined it is what has to be read. A dotted access lowers the name directly
