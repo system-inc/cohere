@@ -1,0 +1,23 @@
+[
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            var obj = {state: {}};\n            obj.state.name = \"foo\";\n            return <div>Hello {obj.state.name}</div>;\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        var Hello = \"foo\";\n        module.exports = {};\n      ","eslint":[]},
+{"code":"\n        class Hello {\n          getFoo() {\n            this.state.foo = 'bar'\n            return this.state.foo;\n          }\n        }\n      ","eslint":[]},
+{"code":"\n        class Hello extends React.Component {\n          constructor() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[]},
+{"code":"\n        class Hello extends React.Component {\n          constructor() {\n            this.state.foo = 1;\n          }\n        }\n      ","eslint":[]},
+{"code":"\n        class OneComponent extends Component {\n          constructor() {\n            super();\n            class AnotherComponent extends Component {\n              constructor() {\n                super();\n              }\n            }\n            this.state = {};\n          }\n        }\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            this.state.foo = \"bar\"\n            return <div>Hello {this.props.name}</div>;\n          }\n        });\n      ","eslint":[["noDirectMutation",83,93]]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            this.state.foo++;\n            return <div>Hello {this.props.name}</div>;\n          }\n        });\n      ","eslint":[["noDirectMutation",83,93]]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            this.state.person.name= \"bar\"\n            return <div>Hello {this.props.name}</div>;\n          }\n        });\n      ","eslint":[["noDirectMutation",83,100]]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            this.state.person.name.first = \"bar\"\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[["noDirectMutation",83,105]]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            this.state.person.name.first = \"bar\"\n            this.state.person.name.last = \"baz\"\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[["noDirectMutation",83,105],["noDirectMutation",132,154]]},
+{"code":"\n        class Hello extends React.Component {\n          constructor() {\n            someFn()\n          }\n          someFn() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[["noDirectMutation",139,149]]},
+{"code":"\n        class Hello extends React.Component {\n          constructor(props) {\n            super(props)\n            doSomethingAsync(() => {\n              this.state = \"bad\";\n            });\n          }\n        }\n      ","eslint":[["noDirectMutation",154,158]]},
+{"code":"\n        class Hello extends React.Component {\n          componentWillMount() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[["noDirectMutation",92,102]]},
+{"code":"\n        class Hello extends React.Component {\n          componentDidMount() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[["noDirectMutation",91,101]]},
+{"code":"\n        class Hello extends React.Component {\n          componentWillReceiveProps() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[["noDirectMutation",99,109]]},
+{"code":"\n        class Hello extends React.Component {\n          shouldComponentUpdate() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[["noDirectMutation",95,105]]},
+{"code":"\n        class Hello extends React.Component {\n          componentWillUpdate() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[["noDirectMutation",93,103]]},
+{"code":"\n        class Hello extends React.Component {\n          componentDidUpdate() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[["noDirectMutation",92,102]]},
+{"code":"\n        class Hello extends React.Component {\n          componentWillUnmount() {\n            this.state.foo = \"bar\"\n          }\n        }\n      ","eslint":[["noDirectMutation",94,104]]}
+]

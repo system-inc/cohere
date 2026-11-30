@@ -1,0 +1,23 @@
+[
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container.aaa;\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container.delete;\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container[7];\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container[-7];\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container['-Infinity'];\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container['+Infinity'];\n    ","eslint":[]},
+{"code":"\nconst value = 1;\ndelete value;\n    ","eslint":[]},
+{"code":"\nconst value = 1;\ndelete -value;\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container['aaa'];\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container['delete'];\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container['NaN'];\n    ","eslint":[]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container['aa' + 'b'];\n      ","eslint":[["dynamicDelete",60,70]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container[+7];\n      ","eslint":[["dynamicDelete",60,62]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container[-Infinity];\n      ","eslint":[["dynamicDelete",60,69]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container[+Infinity];\n      ","eslint":[["dynamicDelete",60,69]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container[NaN];\n      ","eslint":[["dynamicDelete",60,63]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\nconst name = 'name';\ndelete container[name];\n      ","eslint":[["dynamicDelete",81,85]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\nconst getName = () => 'aaa';\ndelete container[getName()];\n      ","eslint":[["dynamicDelete",89,98]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\nconst name = { foo: { bar: 'bar' } };\ndelete container[name.foo.bar];\n      ","eslint":[["dynamicDelete",98,110]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container[+'Infinity'];\n      ","eslint":[["dynamicDelete",60,71]]},
+{"code":"\nconst container: { [i: string]: 0 } = {};\ndelete container[typeof 1];\n      ","eslint":[["dynamicDelete",60,68]]}
+]

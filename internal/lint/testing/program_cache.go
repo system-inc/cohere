@@ -198,8 +198,12 @@ func buildProgramInto(
 		}
 		contents[directory+"/"+filepath.ToSlash(name)] = text
 	}
+	// A fixture that brings its own tsconfig.json is built under it, as an upstream corpus run in the
+	// authority's own fixture project is (#1mcvp3r); every other fixture gets the default.
 	configurationPath := directory + "/tsconfig.json"
-	contents[configurationPath] = defaultTsConfiguration
+	if _, isGiven := contents[configurationPath]; !isGiven {
+		contents[configurationPath] = defaultTsConfiguration
+	}
 
 	graph, buildError := program.Build(program.Options{
 		ConfigFileName:   configurationPath,

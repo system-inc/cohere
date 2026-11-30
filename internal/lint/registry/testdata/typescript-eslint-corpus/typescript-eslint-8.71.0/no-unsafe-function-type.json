@@ -1,0 +1,10 @@
+[
+{"code":"let value: () => void;","eslint":[]},
+{"code":"let value: <T>(t: T) => T;","eslint":[]},
+{"code":"\n// create a scope since it's illegal to declare a duplicate identifier\n// 'Function' in the global script scope.\n{\n  type Function = () => void;\n  let value: Function;\n}\n    ","eslint":[]},
+{"code":"let value: Function;","eslint":[["bannedFunctionType",11,19]]},
+{"code":"let value: Function[];","eslint":[["bannedFunctionType",11,19]]},
+{"code":"let value: Function | number;","eslint":[["bannedFunctionType",11,19]]},
+{"code":"\nclass Weird implements Function {\n  // ...\n}\n      ","eslint":[["bannedFunctionType",24,32]]},
+{"code":"\ninterface Weird extends Function {\n  // ...\n}\n      ","eslint":[["bannedFunctionType",25,33]]}
+]

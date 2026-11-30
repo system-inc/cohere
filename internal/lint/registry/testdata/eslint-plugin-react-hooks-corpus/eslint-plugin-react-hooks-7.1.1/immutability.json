@@ -1,0 +1,20 @@
+[
+{"code":"\nfunction Button(props) {\n  return null;\n}\n","filename":"test.tsx","eslint":[]},
+{"code":"\nfunction Button(props) {\n  const scrollview = React.useRef<ScrollView>(null);\n  return <Button thing={scrollview} />;\n}\n","filename":"test.tsx","eslint":[]},
+{"code":"\nfunction helper(obj) {\n  obj.key = 'value';\n  return obj;\n}\n","filename":"utils.ts","eslint":[]},
+{"code":"\nconst processData = (input) => {\n  input.modified = true;\n  return input;\n};\n","filename":"helpers.ts","eslint":[]},
+{"code":"\n        import { useState } from 'react';\n        function Component(props) {\n          // typescript syntax that hermes-parser doesn't understand yet\n          const x: `foo${1}` = 'foo1';\n          const [state, setState] = useState({a: 0});\n          state.a = 1;\n          return <div>{props.foo}</div>;\n        }\n      ","filename":"test.tsx","eslint":[[null,255,260]],"output":null},
+{"code":"\nfunction MyComponent({a}) {\n  a.key = 'value';\n  return <div />;\n}\n","filename":"component.tsx","eslint":[[null,31,32]],"output":null},
+{"code":"\nconst MyComponent = ({a}) => {\n  a.key = 'value';\n  return <div />;\n};\n","filename":"component.tsx","eslint":[[null,34,35]],"output":null},
+{"code":"\nconst MyComponent = function({a}) {\n  a.key = 'value';\n  return <div />;\n};\n","filename":"component.tsx","eslint":[[null,39,40]],"output":null},
+{"code":"\nexport function MyComponent({a}) {\n  a.key = 'value';\n  return <div />;\n}\n","filename":"component.tsx","eslint":[[null,38,39]],"output":null},
+{"code":"\nexport const MyComponent = ({a}) => {\n  a.key = 'value';\n  return <div />;\n};\n","filename":"component.tsx","eslint":[[null,41,42]],"output":null},
+{"code":"\nexport default function MyComponent({a}) {\n  a.key = 'value';\n  return <div />;\n}\n","filename":"component.tsx","eslint":[[null,46,47]],"output":null},
+{"code":"\nfunction helper(obj) {\n  obj.key = 'value';\n  return obj;\n}\n","skipped":"upstream runs it only under hermes-eslint"},
+{"code":"\nconst processData = (input) => {\n  input.modified = true;\n  return input;\n};\n","skipped":"upstream runs it only under hermes-eslint"},
+{"code":"\ncomponent MyComponent(a: {key: string}) {\n  a.key = 'value';\n  return <div />;\n}\n","skipped":"upstream runs it only under hermes-eslint"},
+{"code":"\nexport component MyComponent(a: {key: string}) {\n  a.key = 'value';\n  return <div />;\n}\n","skipped":"upstream runs it only under hermes-eslint"},
+{"code":"\nexport default component MyComponent(a: {key: string}) {\n  a.key = 'value';\n  return <div />;\n}\n","skipped":"upstream runs it only under hermes-eslint"},
+{"code":"\nhook useMyHook(a: {key: string}) {\n  a.key = 'value';\n  return a;\n}\n","skipped":"upstream runs it only under hermes-eslint"},
+{"code":"\nexport hook useMyHook(a: {key: string}) {\n  a.key = 'value';\n  return a;\n}\n","skipped":"upstream runs it only under hermes-eslint"}
+]

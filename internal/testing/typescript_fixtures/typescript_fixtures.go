@@ -23,6 +23,7 @@ import (
 var Roots = []string{
 	"internal/lint/ecmascript/canonical_function_hash/testdata",
 	"internal/lint/ecmascript/high_level_intermediate_representation/testdata",
+	"internal/lint/registry/testdata/typescript-eslint-corpus",
 	"internal/lint/rules/adamic/testdata",
 	"internal/lint/rules/nexus/testdata",
 	"internal/lint/rules/react/conformance/testdata",

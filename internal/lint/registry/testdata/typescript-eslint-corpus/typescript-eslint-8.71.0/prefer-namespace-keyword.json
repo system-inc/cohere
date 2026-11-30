@@ -1,0 +1,10 @@
+[
+{"code":"declare module 'foo';","eslint":[]},
+{"code":"declare module 'foo' {}","eslint":[]},
+{"code":"namespace foo {}","eslint":[]},
+{"code":"declare namespace foo {}","eslint":[]},
+{"code":"declare global {}","eslint":[]},
+{"code":"module foo {}","eslint":[["useNamespace",0,13]],"output":"namespace foo {}"},
+{"code":"declare module foo {}","eslint":[["useNamespace",0,21]],"output":"declare namespace foo {}"},
+{"code":"\ndeclare module foo {\n  declare module bar {}\n}\n      ","eslint":[["useNamespace",1,47],["useNamespace",24,45]],"output":"\ndeclare namespace foo {\n  declare namespace bar {}\n}\n      "}
+]

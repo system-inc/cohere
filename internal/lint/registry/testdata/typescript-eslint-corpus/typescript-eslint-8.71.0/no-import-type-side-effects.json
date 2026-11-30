@@ -1,0 +1,17 @@
+[
+{"code":"import T from 'mod';","eslint":[]},
+{"code":"import * as T from 'mod';","eslint":[]},
+{"code":"import { T } from 'mod';","eslint":[]},
+{"code":"import type { T } from 'mod';","eslint":[]},
+{"code":"import type { T, U } from 'mod';","eslint":[]},
+{"code":"import { type T, U } from 'mod';","eslint":[]},
+{"code":"import { T, type U } from 'mod';","eslint":[]},
+{"code":"import type T from 'mod';","eslint":[]},
+{"code":"import T, { type U } from 'mod';","eslint":[]},
+{"code":"import type * as T from 'mod';","eslint":[]},
+{"code":"import 'mod';","eslint":[]},
+{"code":"import { type A } from 'mod';","eslint":[["useTopLevelQualifier",0,29]],"output":"import type { A } from 'mod';"},
+{"code":"import { type A as AA } from 'mod';","eslint":[["useTopLevelQualifier",0,35]],"output":"import type { A as AA } from 'mod';"},
+{"code":"import { type A, type B } from 'mod';","eslint":[["useTopLevelQualifier",0,37]],"output":"import type { A, B } from 'mod';"},
+{"code":"import { type A as AA, type B as BB } from 'mod';","eslint":[["useTopLevelQualifier",0,49]],"output":"import type { A as AA, B as BB } from 'mod';"}
+]

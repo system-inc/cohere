@@ -801,9 +801,6 @@
         "d145437354d7": "globals",
         "dbada46fb672": "globals"
     },
-    "no-restricted-imports": {
-        "4b14449dfaf3": "extra"
-    },
     "no-sparse-arrays": {
         "3a1c9876d611": "missing",
         "59f5d32e4afd": "missing",

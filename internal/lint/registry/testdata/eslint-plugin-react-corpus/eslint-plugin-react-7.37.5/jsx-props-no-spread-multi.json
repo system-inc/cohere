@@ -1,0 +1,7 @@
+[
+{"code":"\n        const a = {};\n        <App {...a} />\n      ","eslint":[]},
+{"code":"\n        const a = {};\n        const b = {};\n        <App {...a} {...b} />\n      ","eslint":[]},
+{"code":"\n        const props = {};\n        <App {...props} {...props} />\n      ","eslint":[["noMultiSpreading",51,61]]},
+{"code":"\n        const props = {};\n        <div {...props} a=\"a\" {...props} />\n      ","eslint":[["noMultiSpreading",57,67]]},
+{"code":"\n        const props = {};\n        <div {...props} {...props} {...props} />\n      ","eslint":[["noMultiSpreading",51,61],["noMultiSpreading",62,72]]}
+]
