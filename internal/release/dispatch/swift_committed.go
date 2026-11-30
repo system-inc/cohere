@@ -37,7 +37,13 @@ import (
 // a worktree of this repository at all, there is nothing in it git could show, and it is made again (checkOutWorktree).
 
 // resolveCommittedSwiftBinary returns cohere-swift for commit, building it when the cache has none.
-func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, contract int) (string, bool, error) {
+func resolveCommittedSwiftBinary(
+	run Run,
+	paths Paths,
+	commit string,
+	toolchain string,
+	contract int,
+) (string, bool, error) {
 	hash, committedSwiftPackageHashError := committedSwiftPackageHash(paths, commit, toolchain)
 	if committedSwiftPackageHashError != nil {
 		return "", false, committedSwiftPackageHashError
@@ -72,13 +78,14 @@ func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, c
 	// A shared binary is taken to the temporary name a build would write, so it is proven the same way: its sum
 	// says its bytes are the ones a fill put there, and the proof that they report the clean tree a committed
 	// build must have. Taken, it needs no worktree.
-	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(binaryPath, temporary)
+	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(run.Progress, binaryPath, temporary)
 	if takeSharedSwiftEngineError != nil {
 		return "", false, takeSharedSwiftEngineError
 	}
 	if !taken {
 		worktree := paths.SwiftSourceWorktree()
 		if checkOutWorktreeError := checkOutWorktree(
+			run.Progress,
 			paths,
 			worktree,
 			commit,
@@ -89,6 +96,7 @@ func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, c
 		// Nothing stated about the tree: the manifest reads git in a worktree nobody edits, and the proof below
 		// checks what it read.
 		if buildSwiftProductError := buildSwiftProduct(
+			run,
 			filepath.Join(worktree, "swift_language"),
 			paths.SwiftCommittedBuildDirectory(),
 			temporary,
@@ -98,6 +106,7 @@ func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, c
 		}
 	}
 	if proveCommittedSwiftBinaryError := proveCommittedSwiftBinary(
+		run.Environment,
 		temporary,
 		commit,
 		contract,
@@ -201,13 +210,13 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 }
 
 // checkOutWorktree puts the worktree at commit, creating it the first time, and again whenever what stands at its path
-// is not a working worktree of this repository.
+// is not a working worktree of this repository, saying a recovery on progress, the run's (#5e6zvke).
 //
 // A worktree whose link to this repository broke is a cache entry that no longer proves itself, so it is thrown away
 // and made again, as deleting `.cache/cohere` would. On 2026-11-25 a cleanup pruned `.git/worktrees/swift-source1`
 // while `.cache/cohere/swift-source` still named it, and every run in cohere refused until a person removed the
 // directory, which no agent can (#n0t211t). The recovery says so on one line, because the build after it is a cold one.
-func checkOutWorktree(paths Paths, worktree string, commit string) error {
+func checkOutWorktree(progress *Progress, paths Paths, worktree string, commit string) error {
 	if _, statError := os.Lstat(worktree); statError == nil {
 		problem, worktreeProblemError := worktreeProblem(paths, worktree)
 		if worktreeProblemError != nil {
@@ -226,7 +235,7 @@ func checkOutWorktree(paths Paths, worktree string, commit string) error {
 		}
 		// A failure's line, the one kind that prints on every run: the cache was wrong, and the cold build that follows
 		// should not look unexplained.
-		Report.Fail(
+		progress.Fail(
 			"cohere: removed %s, which was not a working worktree of this repository (%s); making it again",
 			worktree,
 			strings.ReplaceAll(problem, "\n", " "),
@@ -402,8 +411,9 @@ func requireWorktreeAt(paths Paths, worktree string, commit string) error {
 // cohere-swift's commit field reads "dev" until the release build stamps it (ProgramVersion.swift), so it
 // cannot be checked here yet. What can be checked is the bit its manifest computed from the tree it was
 // built in, which is exactly the property this build exists to have.
-func proveCommittedSwiftBinary(binaryPath string, commit string, contract int) error {
+func proveCommittedSwiftBinary(environment []string, binaryPath string, commit string, contract int) error {
 	command := exec.Command(binaryPath, "--contract", fmt.Sprint(contract), "--version")
+	command.Env = environment
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, outputError := command.Output()

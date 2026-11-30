@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
@@ -23,7 +22,6 @@ import (
 	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/lint/registry"
 	"github.com/system-inc/cohere/internal/lint/rule"
-	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -123,7 +121,9 @@ func runCacheEligible(invocation *cohereInvocation) bool {
 	if invocation.cacheOff {
 		return false
 	}
-	return runCacheAdmits(runCacheArguments(os.Args[1:], os.Getenv(projectKindVariable) != ""))
+	return runCacheAdmits(
+		runCacheArguments(invocation.commandArguments(), invocation.environmentValue(projectKindVariable) != ""),
+	)
 }
 
 // runCacheArguments is the part of a command line the run cache judges. For one of discovery's children (child, its
@@ -201,7 +201,7 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 		fmt.Sprintf("color=%t", invocation.output.Style.color),
 		// What the run leaves to nearer projects changes what it reports, and it arrives by a variable the
 		// arguments do not show. See ownership.go.
-		"yield="+activeProjectYieldFingerprint(),
+		"yield="+projectYieldFingerprint(invocation),
 	)
 	if session == nil {
 		return nil, replay
@@ -232,8 +232,19 @@ func beginRunCacheSession(
 ) (*runCacheSession, runCacheReplay) {
 	// The label a project of several is run under, which its summary carries and so a replay prints: the same project
 	// run from another root is another label, and must not replay this one's. Empty for a run that is no child.
-	labeled := append(slices.Clone(facts), "label="+os.Getenv(projectLabelVariable))
-	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOf(os.Args[1:], anchor.Resolved(), labeled...)
+	//
+	// And the build the run is, as its request names it (cohereRequest.provenance). The key covers the running binary
+	// already, its path, size and mtime, which for a run main started is that build, so the fact adds no cold run; a
+	// run in process runs as the build its request names, the stamps another binary would carry, so a run as one
+	// formatter never replays a run as another.
+	labeled := append(slices.Clone(facts), "label="+invocation.environmentValue(projectLabelVariable),
+		fmt.Sprintf("build=%#v", invocation.provenance))
+	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOf(
+		invocation.executable,
+		invocation.commandArguments(),
+		anchor.Resolved(),
+		labeled...,
+	)
 	if runCacheKeyPartsOfError != nil {
 		return nil, runCacheReplay{}
 	}
@@ -246,15 +257,15 @@ func beginRunCacheSession(
 	// before its renames would miss what it recorded, or see its run beside the findings before them. So the
 	// lock is held shared across every file read here. See table_lock.go.
 	release, _ := holdTableReadLock(directory, tableWriterWait)
-	identity := cacheTableIdentity()
+	identity := cacheTableIdentity(invocation)
 	// This invocation's run first and alone: a replay needs nothing else, and the run is a sixth of the
 	// table's bytes where the whole table was all of them (#45ekc65).
 	//
 	// A child of discovery's is named by the child too. A Go workspace and the format project at one root are
 	// given the same arguments, and they share this directory's table, so one name would hold whichever
 	// recorded last and each would miss the other's run every time.
-	invocationArguments := os.Args[1:]
-	if kind := os.Getenv(projectKindVariable); kind != "" {
+	invocationArguments := invocation.commandArguments()
+	if kind := invocation.environmentValue(projectKindVariable); kind != "" {
 		invocationArguments = append(slices.Clone(invocationArguments), projectKindVariable+"="+kind)
 	}
 	tableInvocation := program.CacheTableInvocation(invocationArguments)
@@ -311,12 +322,14 @@ func beginRunCacheSession(
 	if startError := session.stdout.start(
 		&invocation.streams.outputFile,
 		invocation.streams.output,
+		&invocation.streams.delivery,
 	); startError != nil {
 		return nil, runCacheReplay{}
 	}
 	if startError := session.stderr.start(
 		&invocation.streams.errorsFile,
 		invocation.streams.errors,
+		&invocation.streams.delivery,
 	); startError != nil {
 		session.stdout.stop(&invocation.streams.outputFile, invocation.streams.output)
 		return nil, runCacheReplay{}
@@ -333,20 +346,6 @@ var answerOnlyFlags = []string{"version", "rules", "rules-enabled", "print-confi
 func answersOnly(given map[string]bool) bool {
 	return slices.ContainsFunc(answerOnlyFlags, func(name string) bool { return given[name] })
 }
-
-// prepareCacheDirectory creates the project's cache directory before anything is read or recorded, and
-// warns once when the project's .gitignore does not ignore it.
-//
-// Created first because the run cache records the project root's directory as an input, at modification
-// time. Creating `.cache` moves the root's time, and doing it after the inputs were recorded would make
-// the first replay of every project a miss that looks merely cold. Writes inside `.cache/cohere` move only
-// that directory's time, which no tsconfig enumerates, since a wildcard never matches a dot directory.
-//
-// A directory this run creates ignores itself (cache_directory.Make), so the warning is said only of one that
-// was there already without that file, as an older cohere made it. The warning is a warning rather than a
-// refusal: the cache is still the project's to keep, and the line to add is named so it is one edit away. What
-// it must never be is a silent write into tracked space.
-var prepareCacheDirectoryOnce sync.Once
 
 // startRunCacheClock starts the run cache's clock: after the cache directory exists, since creating it moves the
 // project root's time, and before discovery lists the tree. The clock was taken at the session's start, in
@@ -382,7 +381,7 @@ func startRunCacheClock(
 	directory := cache_directory.Of(location.Root)
 	// A test instrument: a directory no stamp can be taken in, as a cache directory that can't be written is.
 	// See TestARunWhoseClockIsNoStampIsNeverRecorded.
-	if os.Getenv("COHERE_TEST_NO_CLOCK_STAMP") != "" {
+	if invocation.environmentValue("COHERE_TEST_NO_CLOCK_STAMP") != "" {
 		directory = filepath.Join(directory, "no-clock-stamp-here")
 	}
 	stamp, filesystemClockError := filesystemClock(directory)
@@ -454,8 +453,20 @@ func filesystemStamp(directory string) (time.Time, error) {
 	return information.ModTime(), nil
 }
 
+// prepareCacheDirectory creates the project's cache directory before anything is read or recorded, and
+// warns once when the project's .gitignore does not ignore it.
+//
+// Created first because the run cache records the project root's directory as an input, at modification
+// time. Creating `.cache` moves the root's time, and doing it after the inputs were recorded would make
+// the first replay of every project a miss that looks merely cold. Writes inside `.cache/cohere` move only
+// that directory's time, which no tsconfig enumerates, since a wildcard never matches a dot directory.
+//
+// A directory this run creates ignores itself (cache_directory.Make), so the warning is said only of one that
+// was there already without that file, as an older cohere made it. The warning is a warning rather than a
+// refusal: the cache is still the project's to keep, and the line to add is named so it is one edit away. What
+// it must never be is a silent write into tracked space.
 func prepareCacheDirectory(invocation *cohereInvocation, root string) {
-	prepareCacheDirectoryOnce.Do(func() {
+	invocation.prepareCacheDirectoryOnce.Do(func() {
 		if createDirectoryError := cache_directory.Make(cache_directory.Of(root)); createDirectoryError != nil {
 			fmt.Fprintf(
 				accountOutput(invocation, invocation.streams.errors),
@@ -520,7 +531,7 @@ func readFormatSection(invocation *cohereInvocation, root string) *program.Forma
 	// run a format of files already formatted, never a skip; beginRunCache is where a discarded table is said.
 	table, _ := program.ReadCacheTable(
 		cache_directory.Of(root),
-		cacheTableIdentity(),
+		cacheTableIdentity(invocation),
 		program.CacheTableSections{Formatted: true},
 		program.NewPathAnchor(root),
 	)
@@ -540,7 +551,7 @@ func writeFormatSection(invocation *cohereInvocation, root string, section *prog
 	directory := cache_directory.Of(root)
 	release := holdTableLock(directory)
 	defer release()
-	return program.WriteCacheTable(directory, &program.CacheTable{Formatted: section}, cacheTableIdentity(),
+	return program.WriteCacheTable(directory, &program.CacheTable{Formatted: section}, cacheTableIdentity(invocation),
 		program.CacheTableSections{Formatted: true}, program.NewPathAnchor(root))
 }
 
@@ -551,7 +562,7 @@ func dumpCacheTable(invocation *cohereInvocation, location projectLocation) erro
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	table, readCacheTableError := program.ReadCacheTable(
 		directory,
-		cacheTableIdentity(),
+		cacheTableIdentity(invocation),
 		program.EveryCacheTableSection,
 		program.NewPathAnchor(location.Root),
 	)
@@ -566,14 +577,14 @@ func dumpCacheTable(invocation *cohereInvocation, location projectLocation) erro
 			return nil
 		}
 	}
-	program.DumpCacheTable(invocation.streams.output, directory, table, cacheTableIdentity())
+	program.DumpCacheTable(invocation.streams.output, directory, table, cacheTableIdentity(invocation))
 	return nil
 }
 
 // cacheTableIdentity is the build a table must have been written by to be read. Anything about the binary
 // that can change what a cached answer means is in it, and the keys inside the table cover the rest.
-func cacheTableIdentity() program.CacheTableIdentity {
-	provenance := release.Current()
+func cacheTableIdentity(invocation *cohereInvocation) program.CacheTableIdentity {
+	provenance := invocation.provenance
 	return program.CacheTableIdentity{
 		SelfCommit:     provenance.SelfCommit,
 		CompilerCommit: provenance.CompilerCommit,
@@ -622,7 +633,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 	fmt.Fprintf(
 		account,
 		"  this run: %s, after checking %d inputs\n",
-		round(time.Since(processStart)),
+		round(time.Since(invocation.started)),
 		len(stored.Inputs),
 	)
 	fmt.Fprintf(account, "  %s\n", activeMemoryPolicy.line())
@@ -632,7 +643,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 	// The recorded run's own footer is not in the recording, since it would claim that run's time.
 	var summary runSummary
 	if len(stored.Summary) > 0 && json.Unmarshal(spelledOutput(stored.Summary, anchor), &summary) == nil {
-		summary = replayedSummary(summary, time.Since(processStart))
+		summary = replayedSummary(summary, time.Since(invocation.started))
 		// The run on record kept none, since what discovery found is this run's to say.
 		summary.IgnorePatterns = invocation.discoveredIgnores
 		summary.Findings += unusedIgnoreCount(invocation.discoveredIgnores)
@@ -1097,7 +1108,7 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	if session == nil || graph == nil {
 		return
 	}
-	parts, findingsCacheKeyError := findingsCacheKey(graph, location)
+	parts, findingsCacheKeyError := findingsCacheKey(invocation.executable, graph, location)
 	if findingsCacheKeyError != nil {
 		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded.
 		return
@@ -1127,7 +1138,11 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	if graph.Readiness != nil {
 		session.findings.MeasureReadiness()
 	}
-	if typesKey, typesCacheKeyError := typesCacheKey(graph, location); typesCacheKeyError == nil {
+	if typesKey, typesCacheKeyError := typesCacheKey(
+		invocation.executable,
+		graph,
+		location,
+	); typesCacheKeyError == nil {
 		session.types = program.NewTypeDiagnosticsReuse(session.table.Types, typesKey)
 	}
 }
@@ -1180,7 +1195,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 	if invocation.cacheOff || invocation.runCache != nil || graph == nil {
 		return
 	}
-	typesKey, typesCacheKeyError := typesCacheKey(graph, location)
+	typesKey, typesCacheKeyError := typesCacheKey(invocation.executable, graph, location)
 	if typesCacheKeyError != nil {
 		return
 	}
@@ -1192,7 +1207,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 	// written whole; beginRunCache is where a discarded table is said.
 	table, _ := program.ReadCacheTable(
 		directory,
-		cacheTableIdentity(),
+		cacheTableIdentity(invocation),
 		program.CacheTableSections{Signatures: true, Types: true},
 		anchor,
 	)
@@ -1228,7 +1243,11 @@ func anyRuleKeyedOnShapes(rules []rule.Entry) bool {
 //
 // The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the
 // parse. Rule options come from the lint config and the root, both already here.
-func findingsCacheKey(graph *program.Graph, location projectLocation) (program.RunCacheKeyParts, error) {
+func findingsCacheKey(
+	executable string,
+	graph *program.Graph,
+	location projectLocation,
+) (program.RunCacheKeyParts, error) {
 	facts := []string{}
 	// Every file in the lint config's extends chain, as the tsconfig's chain is below: a base edited
 	// alone changes which rules run and with what options.
@@ -1258,18 +1277,23 @@ func findingsCacheKey(graph *program.Graph, location projectLocation) (program.R
 		names = append(names, registered.Name)
 	}
 	facts = append(facts, "rules="+strings.Join(names, "\x00"))
-	return program.RunCacheKeyPartsOf(nil, anchor.Resolved(), facts...)
+	return program.RunCacheKeyPartsOf(executable, nil, anchor.Resolved(), facts...)
 }
 
 // typesCacheKey covers what a file's semantic diagnostics depend on that no shape fingerprint sees: the
 // binary, the project root, and the compiler options, as the bytes of the tsconfig and every file it extends.
 // The lint config and the rules are left out, since the compiler reads neither.
-func typesCacheKey(graph *program.Graph, location projectLocation) ([sha256.Size]byte, error) {
+func typesCacheKey(executable string, graph *program.Graph, location projectLocation) ([sha256.Size]byte, error) {
 	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
 	if compilerOptionsFactsError != nil {
 		return [sha256.Size]byte{}, compilerOptionsFactsError
 	}
-	key, runCacheKeyError := program.RunCacheKey(nil, program.NewPathAnchor(location.Root).Resolved(), facts...)
+	key, runCacheKeyError := program.RunCacheKey(
+		executable,
+		nil,
+		program.NewPathAnchor(location.Root).Resolved(),
+		facts...,
+	)
 	if runCacheKeyError != nil {
 		return [sha256.Size]byte{}, runCacheKeyError
 	}

@@ -18,7 +18,8 @@ type openReport struct {
 	seen        map[string]bool
 }
 
-func (report *openReport) add(path string) {
+// add notes a file with a finding, a relative path resolved against workingDirectory, the run's.
+func (report *openReport) add(workingDirectory string, path string) {
 	if report == nil {
 		return
 	}
@@ -26,11 +27,7 @@ func (report *openReport) add(path string) {
 	if path == "" {
 		return
 	}
-	resolvedPath := path
-	if absolute, absolutePathError := filepath.Abs(path); absolutePathError == nil {
-		resolvedPath = absolute
-	}
-	cleanPath := filepath.Clean(resolvedPath)
+	cleanPath := filepath.Clean(absoluteFrom(workingDirectory, path))
 	if report.seen == nil {
 		report.seen = map[string]bool{}
 	}

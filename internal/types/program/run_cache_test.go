@@ -46,7 +46,7 @@ func newRunCacheTree(test *testing.T) *runCacheTree {
 		test.Fatalf("mkdir: %v", createDirectoryError)
 	}
 
-	key, runCacheKeyError := program.RunCacheKey([]string{"--lint"}, root)
+	key, runCacheKeyError := program.RunCacheKey(testExecutable(test), []string{"--lint"}, root)
 	if runCacheKeyError != nil {
 		test.Fatalf("key: %v", runCacheKeyError)
 	}
@@ -196,11 +196,11 @@ func TestRunCacheInvalidatesOnEveryInputCategory(test *testing.T) {
 func TestRunCacheKeySeparatesRuns(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	lint, runCacheKeyError := program.RunCacheKey([]string{"--lint"}, root)
+	lint, runCacheKeyError := program.RunCacheKey(testExecutable(test), []string{"--lint"}, root)
 	if runCacheKeyError != nil {
 		test.Fatalf("key: %v", runCacheKeyError)
 	}
-	same, sameKeyError := program.RunCacheKey([]string{"--lint"}, root)
+	same, sameKeyError := program.RunCacheKey(testExecutable(test), []string{"--lint"}, root)
 	if sameKeyError != nil {
 		test.Fatalf("key: %v", sameKeyError)
 	}
@@ -209,24 +209,30 @@ func TestRunCacheKeySeparatesRuns(test *testing.T) {
 	}
 
 	for name, other := range map[string]func() (string, error){
-		"different flags": func() (string, error) { return program.RunCacheKey([]string{"--types"}, root) },
+		"different flags": func() (string, error) {
+			return program.RunCacheKey(
+				testExecutable(test),
+				[]string{"--types"},
+				root,
+			)
+		},
 		"an extra flag": func() (
 			string,
 			error,
 		) {
-			return program.RunCacheKey([]string{"--lint", "--fix"}, root)
+			return program.RunCacheKey(testExecutable(test), []string{"--lint", "--fix"}, root)
 		},
 		"a different directory": func() (
 			string,
 			error,
 		) {
-			return program.RunCacheKey([]string{"--lint"}, test.TempDir())
+			return program.RunCacheKey(testExecutable(test), []string{"--lint"}, test.TempDir())
 		},
 		"arguments split differently": func() (
 			string,
 			error,
 		) {
-			return program.RunCacheKey([]string{"--li", "nt"}, root)
+			return program.RunCacheKey(testExecutable(test), []string{"--li", "nt"}, root)
 		},
 	} {
 		key, otherError := other()
@@ -405,7 +411,7 @@ func TestRunCacheRecordsADirectoryAmongTheFilesAsADirectory(test *testing.T) {
 func TestRunCacheKeyCoversEveryFact(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	base, runCacheKeyError := program.RunCacheKey(nil, root, "root=/a", "scope=x")
+	base, runCacheKeyError := program.RunCacheKey(testExecutable(test), nil, root, "root=/a", "scope=x")
 	if runCacheKeyError != nil {
 		test.Fatalf("key: %v", runCacheKeyError)
 	}
@@ -416,7 +422,7 @@ func TestRunCacheKeyCoversEveryFact(test *testing.T) {
 		"facts reordered":           {"scope=x", "root=/a"},
 		"two facts joined into one": {"root=/ascope=x"},
 	} {
-		key, runCacheKeyError := program.RunCacheKey(nil, root, facts...)
+		key, runCacheKeyError := program.RunCacheKey(testExecutable(test), nil, root, facts...)
 		if runCacheKeyError != nil {
 			test.Fatalf("%s: %v", name, runCacheKeyError)
 		}
@@ -504,5 +510,40 @@ func TestRunCacheRecordsInParallelInTheSerialOrder(test *testing.T) {
 		time.Time{},
 	); recordRunCacheError == nil {
 		test.Error("a file that vanished before the record was recorded anyway")
+	}
+}
+
+// testExecutable is this test binary, the binary a run in it is.
+func testExecutable(test *testing.T) string {
+	test.Helper()
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	return executable
+}
+
+// A run's key names the binary its caller hands it, never the running process's, so two runs in one process handed
+// different binaries never share a key, and a run handed none has no key at all (#5e6zvke).
+func TestARunCacheKeyNamesTheBinaryItIsHanded(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	first, second := filepath.Join(root, "first"), filepath.Join(root, "second")
+	for _, path := range []string{first, second} {
+		writeFile(test, path, "a binary of its own: "+path)
+	}
+	firstKey, firstKeyError := program.RunCacheKeyPartsOf(first, []string{"--no-fix"}, root)
+	secondKey, secondKeyError := program.RunCacheKeyPartsOf(second, []string{"--no-fix"}, root)
+	if firstKeyError != nil || secondKeyError != nil {
+		test.Fatal(errors.Join(firstKeyError, secondKeyError))
+	}
+	if firstKey.Binary == secondKey.Binary {
+		test.Error("two binaries keyed the same binary part, so their runs would share a key")
+	}
+	if firstKey.Directory != secondKey.Directory || firstKey.Arguments != secondKey.Arguments {
+		test.Error("the same directory and arguments keyed differently beside two binaries")
+	}
+	if _, noneError := program.RunCacheKeyPartsOf("", []string{"--no-fix"}, root); noneError == nil {
+		test.Error("a run handed no binary had a key")
 	}
 }

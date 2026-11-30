@@ -44,7 +44,7 @@ type projectSummary struct {
 // run prints no footer of its own. A run with nowhere to hand it, or that cannot write it, prints its own footer,
 // so nothing it would have said is lost; the root then names it as a project that handed back no summary.
 func handSummaryToRoot(invocation *cohereInvocation, summary runSummary) bool {
-	path := os.Getenv(projectSummaryVariable)
+	path := invocation.environmentValue(projectSummaryVariable)
 	if path == "" || invocation.output.Phases {
 		return false
 	}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"runtime"
 	"sync"
 	"time"
@@ -73,7 +72,7 @@ func startEarlyFormat(
 		// A test instrument: hold the pass this long before it enumerates, so its scope is ready only after the
 		// walk is done, as a cold run's often was. See TestALateEarlyFormatScopeFindsWhatAPromptOneDoes.
 		if held, parseDurationError := time.ParseDuration(
-			os.Getenv("COHERE_TEST_LATE_EARLY_FORMAT"),
+			invocation.environmentValue("COHERE_TEST_LATE_EARLY_FORMAT"),
 		); parseDurationError == nil {
 			time.Sleep(held)
 		}

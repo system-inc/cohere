@@ -202,6 +202,7 @@ func TestSwiftPmSpeaksOnlyUnderVerboseOrOnFailure(test *testing.T) {
 		Report = NewProgress(&out, verbose, false)
 		defer func() { Report = previous }()
 		buildSwiftProductWithSwiftPmError := buildSwiftProductWithSwiftPm(
+			Run{Progress: Report},
 			test.TempDir(),
 			test.TempDir(),
 			filepath.Join(test.TempDir(), "bin", "cohere-swift"),

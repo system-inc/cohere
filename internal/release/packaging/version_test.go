@@ -202,6 +202,22 @@ func TestVersionNamesItsOwnCommit(test *testing.T) {
 	}
 }
 
+// The formatter identity the launcher stamps with `-X` reaches release.Current, which main hands a run as its
+// provenance and the format record keys on (TestTheRecordFollowsTheFormatterNotTheBinary, in command/cohere). An
+// identity Current dropped would key every stamped build's record on its binary file, so a lint-only commit would
+// reformat the tree.
+//
+// Not parallel: it sets the package's formatterIdentity, as the linker would, which every Current reads. A serial
+// test ends before any parallel one starts, so none reads it while it is set.
+func TestCurrentCarriesTheStampedFormatterIdentity(test *testing.T) {
+	stamped := formatterIdentity
+	test.Cleanup(func() { formatterIdentity = stamped })
+	formatterIdentity = "formatter 1f2e3d"
+	if identity := Current().FormatterIdentity; identity != "formatter 1f2e3d" {
+		test.Errorf("a build stamped with formatter identity %q runs as %q", "formatter 1f2e3d", identity)
+	}
+}
+
 // `--version` says whether the build was profile-guided and by which profile (#r6sqd2c): every profile is named
 // default.pgo, so the name alone can't tell two releases apart, and the digest the release stamps does.
 func TestVersionNamesTheProfileTheBuildCarried(test *testing.T) {
