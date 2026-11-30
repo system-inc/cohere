@@ -8,20 +8,29 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/lint/eslint_corpus"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
-// samplesFile is testdata/samples.json, written by internal/lint/tools/option_schemas/extract.mjs: option
-// lists drawn from each upstream schema in both directions, each with ajv's verdict as ESLint 10
-// configures ajv.
-type samplesFile struct {
+// samplesPart is one of testdata/samples_<n>.json, written by internal/lint/tools/option_schemas/extract.mjs
+// in numbered parts under 50 KB (recorded.Parts): option lists drawn from each upstream schema in both
+// directions, each with ajv's verdict as ESLint 10 configures ajv, and the versions they were drawn from.
+type samplesPart struct {
+	Part          int               `json:"part"`
+	Parts         int               `json:"parts"`
 	GeneratedFrom map[string]string `json:"generatedFrom"`
-	Samples       []struct {
-		Rule     string            `json:"rule"`
-		Elements []json.RawMessage `json:"elements"`
-		Keyword  string            `json:"keyword"`
-		Path     string            `json:"path"`
-		EsLint   string            `json:"eslint"`
-	} `json:"samples"`
+	Samples       []optionSample    `json:"samples"`
+}
+
+// optionSample is one option list for a rule, ajv's verdict on it, and for a refused one, the keyword and the
+// place it was drawn to break.
+type optionSample struct {
+	Rule     string            `json:"rule"`
+	Elements []json.RawMessage `json:"elements"`
+	Keyword  string            `json:"keyword"`
+	Path     string            `json:"path"`
+	EsLint   string            `json:"eslint"`
 }
 
 // corpusDirectory is ESLint's own test rows for core, every one of which ESLint ran with its options.
@@ -33,26 +42,34 @@ const corpusDirectory = "../registry/testdata/eslint-corpus/eslint-10.8.1"
 func TestValidatorAgreesWithAjv(test *testing.T) {
 	test.Parallel()
 
-	data, readError := os.ReadFile(filepath.Join("testdata", "samples.json"))
-	if readError != nil {
-		test.Fatal(readError)
+	paths, partsError := recorded.Parts("testdata", "samples_")
+	if partsError != nil {
+		test.Fatal(partsError)
 	}
-	var samples samplesFile
-	if decodeError := json.Unmarshal(data, &samples); decodeError != nil {
-		test.Fatal(decodeError)
-	}
-	if !equalVersions(samples.GeneratedFrom, GeneratedFrom()) {
-		test.Fatalf(
-			"the samples were drawn from %v and the embedded schemas from %v; regenerate both together",
-			samples.GeneratedFrom,
-			GeneratedFrom(),
-		)
+	var samples []optionSample
+	for _, path := range paths {
+		part, readJsonError := recorded.ReadJson[samplesPart](path)
+		if readJsonError != nil {
+			test.Fatal(readJsonError)
+		}
+		if len(part.Samples) == 0 {
+			test.Fatalf("%s holds no samples", path)
+		}
+		if !equalVersions(part.GeneratedFrom, GeneratedFrom()) {
+			test.Fatalf(
+				"%s's samples were drawn from %v and the embedded schemas from %v; regenerate both together",
+				path,
+				part.GeneratedFrom,
+				GeneratedFrom(),
+			)
+		}
+		samples = append(samples, part.Samples...)
 	}
 
 	var falseRefusals []string
 	var falseAccepts []string
 	accepted, refused := 0, 0
-	for _, sample := range samples.Samples {
+	for _, sample := range samples {
 		schema, found, optionSchemaForError := For(sample.Rule)
 		if optionSchemaForError != nil {
 			test.Fatalf("%s: %v", sample.Rule, optionSchemaForError)
@@ -85,24 +102,14 @@ func TestValidatorAgreesWithAjv(test *testing.T) {
 	}
 
 	corpusRows := 0
-	entries, readDirectoryError := os.ReadDir(corpusDirectory)
-	if readDirectoryError != nil {
-		test.Fatal(readDirectoryError)
+	ruleNames, rulesError := eslint_corpus.Rules(corpusDirectory)
+	if rulesError != nil {
+		test.Fatal(rulesError)
 	}
-	for _, entry := range entries {
-		ruleName, isRows := strings.CutSuffix(entry.Name(), ".json")
-		if !isRows || entry.Name() == "known-gaps.json" {
-			continue
-		}
-		data, readError := os.ReadFile(filepath.Join(corpusDirectory, entry.Name()))
-		if readError != nil {
-			test.Fatal(readError)
-		}
-		var rows []struct {
-			Options []json.RawMessage `json:"options"`
-		}
-		if decodeError := json.Unmarshal(data, &rows); decodeError != nil {
-			test.Fatalf("%s: %v", entry.Name(), decodeError)
+	for _, ruleName := range ruleNames {
+		rows, readRowsError := eslint_corpus.ReadRows(corpusDirectory, ruleName)
+		if readRowsError != nil {
+			test.Fatal(readRowsError)
 		}
 		schema, found, optionSchemaForError := For(ruleName)
 		if optionSchemaForError != nil {
