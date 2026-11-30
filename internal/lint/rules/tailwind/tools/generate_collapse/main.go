@@ -11,14 +11,17 @@
 // The independent theme in tools/generate_descriptor_base/testdata, the generators' own design
 // system, written in this repository to share no `@theme` with any consumer. The public theme under
 // collapse/testdata says of itself that it is never an input to a generated table, so it is the
-// second system the families are checked against rather than the first. Neither directory holds a
-// `node_modules`, so `-resolve-root` names an installed tailwindcss for both:
+// second system the families are checked against rather than the first, and the planted repository's
+// theme the third. No directory holds a `node_modules`, so `-resolve-root` names an installed
+// tailwindcss for each:
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_collapse \
 //	    -entry-point internal/lint/rules/tailwind/tools/generate_descriptor_base/testdata/independent_theme.css \
 //	    -resolve-root <directory holding node_modules/tailwindcss> \
 //	    -verify-invariance-against \
 //	        internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css:<the same directory> \
+//	    -verify-invariance-against \
+//	        internal/lint/rules/tailwind/collapse/testdata/planted_repository/styles/theme.css:<the same directory> \
 //	    [-check]
 //
 // The theme matters to more than the header. A consumer's theme puts its custom variants into
@@ -40,12 +43,20 @@
 // system whose registry matches the first, since two systems that cannot differ cannot detect a
 // table that varies.
 //
-// It holds across the independent and public themes and not across every theme. The planted
-// repository's theme (collapse/testdata/planted_repository/styles) reports the same 45 families and
-// twelve more, all `rounded-*` ones such as `rounded-b + rounded-bl => rounded-b`, because its
-// `--radius-chip` is 0.375rem, the value of Tailwind's own `--radius-md`. Moved to 0.4rem it reports
-// the 45 alone. A theme key that repeats a default's value changes what the canonicalizer collapses,
-// which is why this check fails rather than warns.
+// It once held across the independent and public themes and failed on the planted one, which
+// reported the 45 families of the day and twelve more, all `rounded-*` ones such as
+// `rounded-b + rounded-bl => rounded-b` (#w6pn9wv). The planted theme's `--radius-chip` is 0.375rem,
+// the value of Tailwind's own `--radius-md`, and the twelve were not the theme's. Tailwind absorbs
+// `rounded-bl-md` into `rounded-b-md` on every theme, as it absorbs `pl-4` into `px-4`; the
+// enumeration counted only a pair that invents a third class, and only on the planted theme is the
+// survivor respelled, as `rounded-b-chip`, which sorts first and signs alike. So absorptions are
+// families now, the survivor's root their output, and the three themes agree on 243.
+//
+// Two more things had to hold for that. Pairs are enumerated over the framework's own roots, read
+// from a design system that is `@import 'tailwindcss'` alone: a repository's `@utility` roots absorb
+// like any other, the public theme's `swell-*` absorbs `-swell-*`, and that is the repository's fact.
+// And whether an absorption is a finding is the theme's, so it is not in the table: upstream reports
+// one only where the survivor's spelling is neither input, and the rule asks the run's signatures.
 //
 // `-resolve-root` is what makes those paths work at all. Bare specifiers such as `tailwindcss`
 // used to resolve from the entry point's own directory, which is correct for every repository and
@@ -55,9 +66,9 @@
 // The table it writes is what lets `enforce-canonical-classes` run in Go without a JavaScript runtime
 // at lint time. Tailwind's own collapse logic is a signature-equivalence search over the whole
 // utility registry, eight to ten thousand lines that change every minor release. Porting the search
-// was rejected twice for that reason. Porting its answers is a different proposition: 327 functional
-// roots produce 53,301 pairs, of which 38 collapse, and the families are facts about roots rather
-// than computations per class.
+// was rejected twice for that reason. Porting its answers is a different proposition: the framework's
+// 315 functional roots pair 49,455 ways, of which 243 collapse, and the families are facts about
+// roots rather than computations per class.
 //
 // The generator exists so that staleness is visible instead of silent. Today a Tailwind upgrade can
 // change what collapses and nobody finds out, because the only way to notice is a finding that stops
@@ -617,7 +628,7 @@ func render(result *enumeration) ([]byte, error) {
 //
 // Source: Tailwind %s, enumerated from
 // %s.
-// %d functional roots produced %d candidate pairs, of which %d collapse.
+// %d functional roots, the framework's pairs among them %d, of which %d collapse.
 //
 // Each entry is a fact about roots rather than about classes: %s
 // holds for every value the two roots share, so the table is small and does not grow with the
@@ -625,13 +636,16 @@ func render(result *enumeration) ([]byte, error) {
 // usage, because a table built from observed classes is silently missing every family nobody has
 // written yet.
 //
-// Only CollapseFamilies is claimed invariant. The entry point and the registry size above are this
-// design system's, and a theme that repeats a default's value under a key of its own can collapse
-// more: read the generator's header for the one measured case.
+// Only CollapseFamilies is claimed invariant, and it is enumerated over the framework's own roots so
+// that it can be. The entry point and the registry size above are this design system's. Whether a
+// family's pair is a finding on a given theme is not in the table: an absorption is reported only
+// where the theme spells the survivor apart from both inputs, and enforce-canonical-classes asks the
+// run's signatures that.
 %s
 package tailwind
 
-// CollapseFamily is two utility roots that merge into a third.
+// CollapseFamily is two utility roots that merge into one: a third, `+"`px + py => p`"+`, or one of the
+// two, `+"`px + pl => px`"+`, an absorption, where the survivor already sets everything the other does.
 //
 // The merge only happens when everything except the root already agrees between the two classes:
 // their variants, their importance, and their value. That precondition is the gate's job; this

@@ -7,9 +7,10 @@
  * intersects, then enumerates subsets. Porting that search to Go is eight to ten thousand lines and
  * it changes every Tailwind minor.
  *
- * The search is expensive. Its answers are not. Measured on Tailwind 4.3.3: 327 functional roots
- * yield 53,301 pairs, of which 38 collapse, and the families are value-independent, so
- * `px + py => p` is a fact about roots rather than a computation per class. Go needs the table.
+ * The search is expensive. Its answers are not. Measured on Tailwind 4.3.3: the framework's 315
+ * functional roots yield 49,455 pairs, of which 243 collapse, 44 into a third root and 199 into one
+ * of the two, and the families are value-independent, so `px + py => p` is a fact about roots rather
+ * than a computation per class. Go needs the table.
  *
  * Two properties make the table safe, and both are why this enumerates rather than samples:
  *
@@ -104,32 +105,46 @@ function resolveStylesheet(specifier, directory) {
 const entryDirectory = NodePath.dirname(entryPointPath);
 const tailwindModule = await import(resolveModuleUrl('tailwindcss', projectRoot));
 
+const loadOptions = {
+    base: entryDirectory,
+    loadModule: async function(specifier, base, resourceType) {
+        try {
+            const requireFromBase = NodeModule.createRequire(NodePath.join(base, 'noop.js'));
+            const resolved = requireFromBase.resolve(specifier);
+            const loaded = await import(NodeUrl.pathToFileURL(resolved).href);
+            return { base: NodePath.dirname(resolved), module: loaded.default ?? loaded };
+        }
+        catch {
+            return { base, module: resourceType === 'config' ? {} : () => {} };
+        }
+    },
+    loadStylesheet: async function(specifier, base) {
+        try {
+            const resolved = resolveStylesheet(specifier, base);
+            return { base: NodePath.dirname(resolved), content: NodeFileSystem.readFileSync(resolved, 'utf8') };
+        }
+        catch {
+            return { base: '', content: '' };
+        }
+    },
+};
+
 const designSystem = await tailwindModule.__unstable__loadDesignSystem(
     NodeFileSystem.readFileSync(entryPointPath, 'utf8'),
-    {
-        base: entryDirectory,
-        loadModule: async function(specifier, base, resourceType) {
-            try {
-                const requireFromBase = NodeModule.createRequire(NodePath.join(base, 'noop.js'));
-                const resolved = requireFromBase.resolve(specifier);
-                const loaded = await import(NodeUrl.pathToFileURL(resolved).href);
-                return { base: NodePath.dirname(resolved), module: loaded.default ?? loaded };
-            }
-            catch {
-                return { base, module: resourceType === 'config' ? {} : () => {} };
-            }
-        },
-        loadStylesheet: async function(specifier, base) {
-            try {
-                const resolved = resolveStylesheet(specifier, base);
-                return { base: NodePath.dirname(resolved), content: NodeFileSystem.readFileSync(resolved, 'utf8') };
-            }
-            catch {
-                return { base: '', content: '' };
-            }
-        },
-    },
+    loadOptions,
 );
+
+/*
+ * The framework's own functional roots, from a design system that is Tailwind and nothing else.
+ *
+ * Collapse families are claimed as facts about Tailwind, so they are enumerated over these alone. A
+ * repository's `@utility` roots absorb and are absorbed like any other, the public theme's `swell-*`
+ * absorbs `-swell-*`, and pairing them made the table differ by theme for a reason that is the
+ * repository's rather than the engine's. Their families are not in the table, as none was before
+ * absorptions were counted, and the rule reports no collapse for a repository root.
+ */
+const frameworkSystem = await tailwindModule.__unstable__loadDesignSystem("@import 'tailwindcss';", loadOptions);
+const frameworkRoots = new Set(frameworkSystem.utilities?.keys?.('functional') ?? []);
 
 /*
  * `canonicalizeCandidates` is opt-in and the options are load-bearing.
@@ -512,6 +527,17 @@ function rewritesAlone(className, options) {
     return answer;
 }
 
+// Whether a class compiles at all. canonicalizeCandidates can hand back fewer classes than it was given
+// for reasons other than a merge, and a dropped class that never compiled is not an absorption.
+function compiles(className) {
+    try {
+        return (designSystem.candidatesToCss?.([className]) ?? [null])[0] !== null;
+    }
+    catch {
+        return false;
+    }
+}
+
 /*
  * The output root two classes merge into, or null when they do not merge.
  *
@@ -538,6 +564,25 @@ function collapseOf(rootA, rootB, value, options) {
 
     const inputs = [classA, classB];
     const invented = result.filter((className) => !inputs.includes(className));
+
+    /*
+     * An absorption: one input survives and the other is gone, `px-4 pl-4` into `px-4`, because the
+     * survivor already sets everything the other does at the same value. Neither rewrites alone, so
+     * the drop is the pair's doing. Counted as a family whose output is the survivor's root, which is
+     * the shape `max-w + max-w-screen => max-w` already had.
+     *
+     * A first version counted only an invented third class, so these were invisible on most themes
+     * and visible on a theme that respells the survivor: the planted theme's `--radius-chip` is
+     * `--radius-md`'s value and sorts first, so there `rounded-b-md rounded-bl-md` canonicalizes to
+     * `rounded-b-chip`, a class neither input is. The table then differed by theme, twelve `rounded-*`
+     * families, though what Tailwind does to the pair is the same everywhere and only its spelling of
+     * the survivor is the theme's. Whether a finding exists is the rule's question, asked of the run's
+     * signatures (#w6pn9wv).
+     */
+    if(invented.length === 0) {
+        if(result.length !== 1 || !compiles(classA) || !compiles(classB)) return null;
+        return result[0] === classA ? rootA : rootB;
+    }
     if(invented.length !== 1) return null;
 
     // Both inputs must be load-bearing: removing either one has to stop the collapse happening.
@@ -577,7 +622,9 @@ function firstCollapse(rootA, rootB, options) {
 }
 
 for(let indexA = 0; indexA < roots.length; indexA++) {
+    if(!frameworkRoots.has(roots[indexA])) continue;
     for(let indexB = indexA + 1; indexB < roots.length; indexB++) {
+        if(!frameworkRoots.has(roots[indexB])) continue;
         pairsProbed++;
         const withLogical = firstCollapse(roots[indexA], roots[indexB], canonicalizeOptions);
         const withoutLogical = firstCollapse(roots[indexA], roots[indexB], physicalOnlyOptions);
