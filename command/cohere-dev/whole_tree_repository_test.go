@@ -106,10 +106,12 @@ func TestARepositoryIsReadOnlyAsGitignoreReadsIt(test *testing.T) {
 	}
 }
 
-// A reader that reads the repository is keyed by the content of its config and its info/exclude (#tbhxvrw): an
-// exclude written or a config changed moves its key, while a reader that reads none is keyed without them, and one
-// that reads the repository with none read gets no key.
-func TestAReaderThatReadsTheRepositoryIsKeyedByItsConfigurationAndExclude(test *testing.T) {
+// A reader that reads the repository is keyed by the object format its config names and the content of its
+// info/exclude (#tbhxvrw): an exclude written moves its key, and so does a config whose extensions.objectFormat turns
+// to sha256, while a config that gains a remote and a worktree setting, which gitignore never reads, leaves it where
+// it was. A reader that reads none is keyed without them, and one that reads the repository with none read gets no
+// key.
+func TestAReaderThatReadsTheRepositoryIsKeyedByItsObjectFormatAndExclude(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
 	key := func(reader wholeTreeReader) string {
@@ -135,9 +137,16 @@ func TestAReaderThatReadsTheRepositoryIsKeyedByItsConfigurationAndExclude(test *
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	writeFixtureFile(test, filepath.Join(root, ".git", "config"), string(configuration)+"[core]\n\tignorecase = true\n")
+	writeFixtureFile(test, filepath.Join(root, ".git", "config"), string(configuration)+
+		"[remote \"origin\"]\n\turl = /elsewhere/mirror.git\n[extensions]\n\tworktreeConfig = true\n")
+	if key(repositoryReader()) != excluded {
+		test.Error("a remote and a worktree setting, which gitignore never reads, moved the key of a reader that " +
+			"reads the repository")
+	}
+	writeFixtureFile(test, filepath.Join(root, ".git", "config"), string(configuration)+
+		"[extensions]\n\tobjectFormat = sha256\n")
 	if key(repositoryReader()) == excluded {
-		test.Error("a config changed left the key of a reader that reads the repository where it was")
+		test.Error("an object format turned to sha256 left the key of a reader that reads the repository where it was")
 	}
 	if key(keyedReader) != nothingBase {
 		test.Error("the repository moved the key of a reader that reads none")
