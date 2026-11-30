@@ -11,15 +11,12 @@ import (
 // accessorPairsFile is where the fixtures pretend to live.
 const accessorPairsFile = "/repository/source/AccessorPairs.ts"
 
-// Addressable booleans, because every option on this rule is a pointer.
+// An addressable boolean, because every option on this rule is a pointer.
 //
 // The pointer is not decoration: `setWithoutGet` and `enforceForClassMembers` both default to `true`,
 // so a plain bool field cannot tell "the key was absent" from "the key was written as false", and
 // the zero value would silently invert the rule for anyone configuring it as a bare severity.
-var (
-	accessorPairsTrue  = accessorPairsBoolean(true)
-	accessorPairsFalse = accessorPairsBoolean(false)
-)
+var accessorPairsTrue = accessorPairsBoolean(true)
 
 func accessorPairsBoolean(value bool) *bool {
 	pointed := value
