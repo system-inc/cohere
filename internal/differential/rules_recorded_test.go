@@ -16,10 +16,10 @@ import (
 // the list is the TypeScript one this harness compares) by a local build of 42e5ced5b, as its stderr
 // note said: "504 rules from a local build of 42e5ced5ba9d3306c96459d658e0b0dd86a04b9e".
 //
-// The parse gives 490 names from those 504 lines: NormalizeRuleName merges 14 of them today, nine
+// The parse gives 504 names from those 504 lines, each the line itself: NormalizeRuleName keys a rule
+// by its registered name, plugin included. It gave 490 before (#3yp57wc), merging eight
 // `@typescript-eslint/x` with core `x`, `react/no-deprecated` with `@typescript-eslint/no-deprecated`,
-// and the six `react-hooks/*` rules into one `react-hooks`. That is pinned here as the behavior there
-// is, not as a ruling that it is right.
+// and the six single-word `react-hooks/*` rules into one `react-hooks`.
 func TestARecordedRuleListParses(test *testing.T) {
 	test.Parallel()
 	recording, readError := os.ReadFile(filepath.Join("testdata", "rules_output.txt"))
@@ -30,14 +30,21 @@ func TestARecordedRuleListParses(test *testing.T) {
 	if namesFromRuleLinesError != nil {
 		test.Fatalf("a rule list a real build printed does not parse: %v", namesFromRuleLinesError)
 	}
-	if len(names) != 490 {
-		test.Errorf("the recorded rule list parses to %d names, want 490", len(names))
+	if len(names) != 504 {
+		test.Errorf("the recorded rule list parses to %d names, want 504", len(names))
+	}
+	// A registered name is already the key, so normalizing one must change nothing: a name it changed
+	// could meet another rule's.
+	for line := range strings.Lines(string(recording)) {
+		if registered := strings.TrimSpace(line); registered != "" && NormalizeRuleName(registered) != registered {
+			test.Errorf("the registered rule %s normalizes to %q, want itself", registered, NormalizeRuleName(registered))
+		}
 	}
 	for _, name := range []string{
 		"no-compare-neg-zero",
 		"eqeqeq",
-		"consistency-no-abbreviated-identifier",
-		"react-component-no-forward-ref",
+		"nexus/consistency-no-abbreviated-identifier",
+		"structure/react-component-no-forward-ref",
 	} {
 		if !names[name] {
 			test.Errorf("the recorded rule list does not hold %s", name)
@@ -52,8 +59,8 @@ func TestARecordedRuleListParses(test *testing.T) {
 		if !found {
 			continue
 		}
-		if got := NormalizeRuleName(strings.TrimSpace(line)); got != rule || !names[rule] {
-			test.Errorf("better-tailwindcss/%s parses as %q, want it kept as %q", rule, got, rule)
+		if registered := strings.TrimSpace(line); NormalizeRuleName(registered) != registered || !names[registered] {
+			test.Errorf("better-tailwindcss/%s parses as %q, want it kept whole", rule, NormalizeRuleName(registered))
 		}
 		tailwindRules[rule] = true
 	}
