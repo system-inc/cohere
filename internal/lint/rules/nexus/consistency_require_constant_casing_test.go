@@ -350,56 +350,8 @@ func TestConsistencyRequireConstantCasingFrameworkNames(test *testing.T) {
 	rule_testing.ExpectClean(test, exempt)
 }
 
-// The suggestion has to be a name the rule's own predicates accept, or the reader who takes it gets
-// the same report again. This is the check that catches a converter handing back its own input.
-func TestConsistencyRequireConstantCasingSuggestionsAreAccepted(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		name       string
-		sourceText string
-		wantAccept func(string) bool
-	}{
-		{"snake_case to camelCase", "const user_id = 'x';\n", isCamelCase},
-		{"snake_case to PascalCase", "export const apple_root_ca = 'x';\n", isPascalCase},
-		{"screaming part folded", "const utm_SOURCE = 'x';\n", isCamelCase},
-		{"screaming part folded, exported", "export const utm_SOURCE = 'x';\n", isPascalCase},
-		{"camelCase to PascalCase", "export const numberAbsentPlaceholder = '-';\n", isPascalCase},
-		{"PascalCase to camelCase", "const OrderColumns = [1];\n", isCamelCase},
-		{"leading underscore dropped", "const _order_columns = [1];\n", isCamelCase},
-		{"leading underscore dropped, exported", "export const _order_columns = [1];\n", isPascalCase},
-	}
-
-	for _, testCase := range cases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.Run(test, ConsistencyRequireConstantCasing, constantCasingFile, testCase.sourceText)
-			if len(result.Diagnostics) != 1 {
-				test.Fatalf("want exactly one finding, got %d", len(result.Diagnostics))
-			}
-
-			// The message quotes the suggestion in parentheses, which is where the reader takes it
-			// from, so that is the string this reads back.
-			description := result.Diagnostics[0].Message.Description
-			opening := strings.Index(description, `("`)
-			if opening < 0 {
-				test.Fatalf("no suggestion in message: %s", description)
-			}
-			rest := description[opening+2:]
-			closing := strings.Index(rest, `"`)
-			if closing < 0 {
-				test.Fatalf("unterminated suggestion in message: %s", description)
-			}
-			suggestion := rest[:closing]
-
-			if !testCase.wantAccept(suggestion) {
-				test.Fatalf("suggestion %q is not a casing the rule accepts", suggestion)
-			}
-		})
-	}
-}
-
-// Acceptance is necessary and not sufficient, which is the whole reason this second test exists.
+// The suggestion has to be the exact name a reader can take, not merely one the rule's predicates
+// accept.
 //
 // isCamelCase accepts any letters after the first, so the un-folded "utmSOURCE" passes it while
 // being exactly the shape the folding exists to prevent. A test that only asked "is the suggestion
@@ -422,6 +374,7 @@ func TestConsistencyRequireConstantCasingSuggestionText(test *testing.T) {
 		// A leading underscore is flagged (us05), so the advice drops it.
 		{"leading underscore dropped", "const _order_columns = [1];\n", "orderColumns"},
 		{"leading underscore dropped, exported", "export const _Results = [1];\n", "Results"},
+		{"leading underscore dropped, snake_case exported", "export const _order_columns = [1];\n", "OrderColumns"},
 		{"internal boundaries survive", "export const numberAbsentPlaceholder = '-';\n", "NumberAbsentPlaceholder"},
 		{"internal boundaries survive, lowered", "const OrderColumns = [1];\n", "orderColumns"},
 		// A listed brand keeps its owner's spelling in the advice.
