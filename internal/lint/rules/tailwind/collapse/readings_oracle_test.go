@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"sync"
 	"testing"
 
@@ -232,72 +231,4 @@ func TestReadingsOracleAnswersItsPopulation(test *testing.T) {
 			}
 		})
 	}
-}
-
-// TestReadingsOracleHoldsEveryOldAnswer is the proof the oracle was built on, run while the fixtures it
-// replaces are still here: each of their populations is built again in Go and found in the oracle, and
-// every answer they recorded is the oracle's (#1mcvp3r).
-//
-// The class-order registry and each wave are the same classes in the same order as their fixture
-// recorded, wave 3's under the same registry flag. The descriptor population is the one its generator
-// built before reducing it by reading, which readings.mjs checks against Tailwind's own build of it
-// whenever the oracle is generated, so every case the reduction kept is in it, with more beside. Each old
-// fixture is deleted with the move of its reader onto the oracle, and its half of this test with it.
-func TestReadingsOracleHoldsEveryOldAnswer(test *testing.T) {
-	test.Parallel()
-	expectAnswer := func(test *testing.T, oracle readingsOracle, fixture string, className string,
-		recorded *readingsOracleReading,
-	) {
-		test.Helper()
-		reading, isAsked := oracle.reading(className)
-		switch {
-		case !isAsked:
-			test.Errorf("%s asked about %q and the oracle does not", fixture, className)
-		case recorded == nil && reading != nil:
-			test.Errorf("%s recorded no reading for %q and the oracle reads %v", fixture, className, *reading)
-		case recorded != nil && reading == nil:
-			test.Errorf("%s recorded %v for %q and the oracle reads nothing", fixture, *recorded, className)
-		case recorded != nil && (!slices.Equal(recorded.Order, reading.Order) || recorded.Count != reading.Count):
-			test.Errorf("%s recorded %v for %q and the oracle reads %v", fixture, *recorded, className, *reading)
-		}
-	}
-
-	test.Run("classorder", func(test *testing.T) {
-		test.Parallel()
-		var fixture struct {
-			Systems []struct {
-				Name          string                  `json:"name"`
-				Readings      []readingsOracleReading `json:"readings"`
-				RegistryCases []struct {
-					ClassName    string `json:"className"`
-					ReadingIndex int    `json:"readingIndex"`
-				} `json:"registryCases"`
-			} `json:"systems"`
-		}
-		if decodeError := json.Unmarshal(
-			oracleFixture(test, "classorder_fixtures.json"),
-			&fixture,
-		); decodeError != nil {
-			test.Fatal(decodeError)
-		}
-		for _, system := range fixture.Systems {
-			oracle := loadReadingsOracle(test, system.Name)
-			recordedClasses := make([]string, 0, len(system.RegistryCases))
-			for _, registryCase := range system.RegistryCases {
-				recordedClasses = append(recordedClasses, registryCase.ClassName)
-				var recorded *readingsOracleReading
-				if registryCase.ReadingIndex >= 0 {
-					recorded = &system.Readings[registryCase.ReadingIndex]
-				}
-				expectAnswer(test, oracle, "classorder "+system.Name, registryCase.ClassName, recorded)
-			}
-			if !slices.Equal(oracle.populations.Registry, recordedClasses) {
-				test.Errorf("the registry population on %s is %d classes and classorder recorded %d, "+
-					"or the same in another order", system.Name, len(oracle.populations.Registry), len(recordedClasses))
-				continue
-			}
-			test.Logf("classorder %s: %d registry classes, the same classes in the same order",
-				system.Name, len(oracle.populations.Registry))
-		}
-	})
 }
