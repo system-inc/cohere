@@ -60,10 +60,10 @@ func DecodeStrictVoidReturnOptions(raw []byte) (StrictVoidReturnOptions, error) 
 // That expectation comes from the checker rather than from syntax, which is why this needs types.
 //
 // `getContextualType` is the load-bearing call and it is reachable here, which was established with
-// a compiling probe before this rule was written rather than assumed from a grep. The shim spells
-// checker methods `Checker_getX`, so searching for `GetContextualType` finds nothing and reports a
-// false absence; the control on that same search also returned zero, which is the only reason the
-// absence was not recorded as real.
+// a compiling probe before this rule was written rather than assumed from a grep. The shim then
+// spelled checker methods `Checker_getX` (`CheckerGetX` now), so searching for `GetContextualType`
+// found nothing and reported a false absence; the control on that same search also returned zero,
+// which is the only reason the absence was not recorded as real.
 //
 // # Three findings, and they point at three different things
 //

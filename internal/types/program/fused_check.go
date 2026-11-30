@@ -90,7 +90,7 @@ func semanticDiagnosticsOn(
 		return nil
 	}
 	fileChecker, release := program.GetTypeCheckerForFileExclusive(callerContext, checkerFile)
-	diagnostics := compiler.Program_getSemanticDiagnosticsWithChecker(program, callerContext, fileChecker, sourceFile)
+	diagnostics := compiler.ProgramGetSemanticDiagnosticsWithChecker(program, callerContext, fileChecker, sourceFile)
 	release()
 	return compiler.FilterAndSortDiagnostics(diagnostics)
 }

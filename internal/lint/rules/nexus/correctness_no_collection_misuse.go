@@ -237,7 +237,7 @@ func correctnessNoCollectionMisuseIsLibraryType(
 	part *checker.Type,
 	names map[string]bool,
 ) bool {
-	symbol := checker.Type_symbol(part)
+	symbol := checker.SymbolOfType(part)
 	if symbol == nil {
 		return false
 	}
@@ -271,7 +271,7 @@ func correctnessNoCollectionMisuseIsInOnArray(ruleContext rule.Context, binary *
 		return false
 	}
 	for _, part := range arrays {
-		if !checker.Checker_isArrayOrTupleType(ruleContext.TypeChecker, part) {
+		if !checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, part) {
 			return false
 		}
 	}
@@ -288,7 +288,7 @@ func correctnessNoCollectionMisuseIsInOnArray(ruleContext rule.Context, binary *
 			return false
 		}
 		for _, array := range arrays {
-			if checker.Checker_getPropertyOfType(ruleContext.TypeChecker, array, name) != nil {
+			if checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, array, name) != nil {
 				return false
 			}
 		}
@@ -394,7 +394,7 @@ func correctnessNoCollectionMisuseIsSize(ruleContext rule.Context, expression *a
 	switch access.Name().Text() {
 	case "length":
 		for _, part := range receivers {
-			if !checker.Checker_isArrayOrTupleType(ruleContext.TypeChecker, part) &&
+			if !checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, part) &&
 				!type_checking.IsTypeFlagSet(part, checker.TypeFlagsStringLike) &&
 				!correctnessNoCollectionMisuseIsLibraryType(
 					ruleContext,
@@ -440,7 +440,7 @@ func correctnessNoCollectionMisuseKeyMissesEveryMember(
 				return false
 			}
 			for _, collectionPart := range collections {
-				if checker.Checker_getPropertyOfType(ruleContext.TypeChecker, collectionPart, name) != nil {
+				if checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, collectionPart, name) != nil {
 					return false
 				}
 			}

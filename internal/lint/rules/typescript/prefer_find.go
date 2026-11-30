@@ -105,7 +105,7 @@ var PreferFind = rule.Rule[rule.NoOptions]{
 				// by part. Upstream carries the same comment for the same reason.
 				everyPartIsArray := true
 				for _, intersectionPart := range type_checking.IntersectionTypeParts(unionPart) {
-					if !checker.Checker_isArrayType(ruleContext.TypeChecker, intersectionPart) &&
+					if !checker.CheckerIsArrayType(ruleContext.TypeChecker, intersectionPart) &&
 						!checker.IsTupleType(intersectionPart) {
 						everyPartIsArray = false
 						break

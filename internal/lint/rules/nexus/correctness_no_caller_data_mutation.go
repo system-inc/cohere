@@ -446,7 +446,7 @@ func correctnessNoCallerDataMutationOrigin(
 			for _, argument := range call.Arguments.Nodes {
 				// concat flattens array arguments one level, but also accepts single elements.
 				argumentDepth := depth - 1
-				if checker.Checker_isArrayOrTupleType(
+				if checker.CheckerIsArrayOrTupleType(
 					ruleContext.TypeChecker,
 					ruleContext.TypeChecker.GetTypeAtLocation(argument),
 				) {
@@ -666,7 +666,7 @@ func correctnessNoCallerDataMutationKnownSlots(
 		}
 		slots = append(slots, correctnessNoCallerDataMutationKnownSlots(ruleContext, access.Expression, seen)...)
 		for _, argument := range call.Arguments.Nodes {
-			if checker.Checker_isArrayOrTupleType(
+			if checker.CheckerIsArrayOrTupleType(
 				ruleContext.TypeChecker,
 				ruleContext.TypeChecker.GetTypeAtLocation(argument),
 			) {
@@ -887,16 +887,16 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 	if receiverType == nil {
 		return false
 	}
-	receiverType = checker.Checker_getApparentType(ruleContext.TypeChecker, receiverType)
-	if checker.Checker_isArrayOrTupleType(ruleContext.TypeChecker, receiverType) {
+	receiverType = checker.CheckerGetApparentType(ruleContext.TypeChecker, receiverType)
+	if checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, receiverType) {
 		return true
 	}
-	if alias := checker.Type_alias(receiverType); alias != nil && alias.Symbol() != nil &&
+	if alias := checker.AliasOfType(receiverType); alias != nil && alias.Symbol() != nil &&
 		correctnessNoCallerDataMutationDataShapes[alias.Symbol().Name] &&
 		rule.IsSymbolFromDefaultLibrary(ruleContext.Program, alias.Symbol()) {
 		return true
 	}
-	return rule.IsDeclaredInASourceFile(checker.Type_symbol(receiverType))
+	return rule.IsDeclaredInASourceFile(checker.SymbolOfType(receiverType))
 }
 
 // correctnessNoCallerDataMutationIsWriter says whether a method name resolves to a mutating method of
@@ -930,12 +930,12 @@ func correctnessNoCallerDataMutationIsWriter(ruleContext rule.Context, name *ast
 // It answers with the note key the exemption is counted under: the tagged type's name and the file
 // declaring it, so --coverage can say which type exempted how many writes.
 func correctnessNoCallerDataMutationProcessStateOf(ruleContext rule.Context, parameter *ast.Symbol) (string, bool) {
-	declared := checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, parameter)
+	declared := checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, parameter)
 	if declared == nil {
 		return "", false
 	}
-	candidates := []*ast.Symbol{checker.Type_symbol(declared)}
-	if alias := checker.Type_alias(declared); alias != nil {
+	candidates := []*ast.Symbol{checker.SymbolOfType(declared)}
+	if alias := checker.AliasOfType(declared); alias != nil {
 		candidates = append(candidates, alias.Symbol())
 	}
 	for _, candidate := range candidates {
@@ -1089,12 +1089,12 @@ func correctnessNoCallerDataMutationOverriddenMethods(ruleContext rule.Context, 
 		}
 		seen[container] = true
 		var bases []*checker.Type
-		if declared := checker.Checker_getDeclaredTypeOfSymbol(
+		if declared := checker.CheckerGetDeclaredTypeOfSymbol(
 			ruleContext.TypeChecker,
 			container.Symbol(),
 		); declared != nil &&
-			checker.Type_objectFlags(declared)&(checker.ObjectFlagsInterface|checker.ObjectFlagsClass) != 0 {
-			bases = checker.Checker_getBaseTypes(ruleContext.TypeChecker, declared)
+			checker.ObjectFlagsOfType(declared)&(checker.ObjectFlagsInterface|checker.ObjectFlagsClass) != 0 {
+			bases = checker.CheckerGetBaseTypes(ruleContext.TypeChecker, declared)
 		}
 		for _, implemented := range ast.GetImplementsHeritageClauseElements(container) {
 			if implementedType := ruleContext.TypeChecker.GetTypeAtLocation(
@@ -1104,7 +1104,7 @@ func correctnessNoCallerDataMutationOverriddenMethods(ruleContext rule.Context, 
 			}
 		}
 		for _, base := range bases {
-			member := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, base, name.Text())
+			member := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, base, name.Text())
 			if member == nil {
 				continue
 			}

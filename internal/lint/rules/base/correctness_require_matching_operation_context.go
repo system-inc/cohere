@@ -119,14 +119,14 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 
 				// The base type has to be an operation context. Reported rather than skipped, for
 				// the reason in the doc comment.
-				symbol := checker.Type_symbol(parameterType)
+				symbol := checker.SymbolOfType(parameterType)
 				if symbol == nil || symbol.Name != "GraphQlOperationContext" {
 					ruleContext.ReportNode(parameterNode, buildWrongBaseTypeMessage(
 						ruleContext.TypeChecker.TypeToString(parameterType)))
 					return
 				}
 
-				typeArguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, parameterType)
+				typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, parameterType)
 				if len(typeArguments) == 0 {
 					return
 				}
@@ -144,8 +144,8 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 
 				// Bidirectional assignability. Each direction alone admits a subtype, which is the
 				// case this rule exists to catch.
-				if checker.Checker_isTypeAssignableTo(ruleContext.TypeChecker, parameterGenericType, returnType) &&
-					checker.Checker_isTypeAssignableTo(ruleContext.TypeChecker, returnType, parameterGenericType) {
+				if checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, parameterGenericType, returnType) &&
+					checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, returnType, parameterGenericType) {
 					return
 				}
 
@@ -192,11 +192,11 @@ func methodReturnTypeOf(ruleContext rule.Context, methodDeclaration *ast.Node) *
 	if methodType == nil {
 		return nil
 	}
-	signatures := checker.Checker_getSignaturesOfType(ruleContext.TypeChecker, methodType, checker.SignatureKindCall)
+	signatures := checker.CheckerGetSignaturesOfType(ruleContext.TypeChecker, methodType, checker.SignatureKindCall)
 	if len(signatures) == 0 {
 		return nil
 	}
-	return checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signatures[0])
+	return checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signatures[0])
 }
 
 // unwrapDepthLimit bounds the unwrap loop.
@@ -224,10 +224,10 @@ const unwrapDepthLimit = 64
 func unwrapToElementType(ruleContext rule.Context, subject *checker.Type) *checker.Type {
 	element := subject
 	for depth := 0; element != nil && depth < unwrapDepthLimit; depth++ {
-		symbol := checker.Type_symbol(element)
+		symbol := checker.SymbolOfType(element)
 
 		if symbol != nil && symbol.Name == "Promise" {
-			if typeArguments := checker.Checker_getTypeArguments(
+			if typeArguments := checker.CheckerGetTypeArguments(
 				ruleContext.TypeChecker,
 				element,
 			); len(typeArguments) > 0 {
@@ -245,7 +245,7 @@ func unwrapToElementType(ruleContext rule.Context, subject *checker.Type) *check
 		// Worth stating precisely, because the obvious fixture does not reach here at all: the
 		// checker resolves `Readonly<T[]>` to `ReadonlyArray<T>`, symbol `ReadonlyArray` and no
 		// alias, so the array arm handles it. Only `Readonly<T>` over a non-array keeps the alias.
-		if aliasSymbol := checker.Type_alias(element); aliasSymbol != nil {
+		if aliasSymbol := checker.AliasOfType(element); aliasSymbol != nil {
 			if aliasSymbol.Symbol() != nil && aliasSymbol.Symbol().Name == "Readonly" {
 				if aliasArguments := aliasSymbol.TypeArguments(); len(aliasArguments) > 0 {
 					element = aliasArguments[0]
@@ -269,7 +269,7 @@ func unwrapToElementType(ruleContext rule.Context, subject *checker.Type) *check
 		}
 
 		if symbol != nil && (symbol.Name == "Array" || symbol.Name == "ReadonlyArray") {
-			if typeArguments := checker.Checker_getTypeArguments(
+			if typeArguments := checker.CheckerGetTypeArguments(
 				ruleContext.TypeChecker,
 				element,
 			); len(typeArguments) > 0 {

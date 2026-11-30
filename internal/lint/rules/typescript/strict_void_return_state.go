@@ -33,12 +33,12 @@ func (state *strictVoidReturnState) isVoidReturningFunctionType(subject *checker
 	// exposes the raw checker method, which does not.
 	found := 0
 	for part := range type_checking.UnionTypePartsSequence(subject) {
-		for _, signature := range checker.Checker_getSignaturesOfType(
+		for _, signature := range checker.CheckerGetSignaturesOfType(
 			state.ruleContext.TypeChecker,
 			part,
 			checker.SignatureKindCall,
 		) {
-			returnType := checker.Checker_getReturnTypeOfSignature(state.ruleContext.TypeChecker, signature)
+			returnType := checker.CheckerGetReturnTypeOfSignature(state.ruleContext.TypeChecker, signature)
 			for constituent := range type_checking.UnionTypePartsSequence(returnType) {
 				found++
 				if !type_checking.IsTypeFlagSet(constituent, checker.TypeFlagsVoid) {
@@ -94,7 +94,7 @@ func (state *strictVoidReturnState) checkAgainstBaseTypes(member *ast.Node) bool
 			if baseType == nil {
 				continue
 			}
-			baseMemberSymbol := checker.Checker_getPropertyOfType(
+			baseMemberSymbol := checker.CheckerGetPropertyOfType(
 				state.ruleContext.TypeChecker,
 				baseType,
 				memberSymbol.Name,
@@ -145,7 +145,7 @@ func (state *strictVoidReturnState) reportIfNonVoidFunctionAtProperty(property *
 	if object == nil || object.Kind != ast.KindObjectLiteralExpression {
 		return
 	}
-	objectExpected := checker.Checker_getContextualType(state.ruleContext.TypeChecker, object, 0)
+	objectExpected := checker.CheckerGetContextualType(state.ruleContext.TypeChecker, object, 0)
 	if objectExpected == nil {
 		return
 	}
@@ -155,7 +155,7 @@ func (state *strictVoidReturnState) reportIfNonVoidFunctionAtProperty(property *
 	}
 	var expected *checker.Type
 	for part := range type_checking.UnionTypePartsSequence(objectExpected) {
-		symbol := checker.Checker_getPropertyOfType(state.ruleContext.TypeChecker, part, propertyName)
+		symbol := checker.CheckerGetPropertyOfType(state.ruleContext.TypeChecker, part, propertyName)
 		if symbol == nil {
 			continue
 		}
@@ -176,7 +176,7 @@ func (state *strictVoidReturnState) checkExpression(node *ast.Node) bool {
 	if node == nil || state.ruleContext.TypeChecker == nil {
 		return false
 	}
-	expected := checker.Checker_getContextualType(state.ruleContext.TypeChecker, node, 0)
+	expected := checker.CheckerGetContextualType(state.ruleContext.TypeChecker, node, 0)
 	if expected == nil || !state.isVoidReturningFunctionType(expected) {
 		return false
 	}
@@ -200,7 +200,7 @@ func (state *strictVoidReturnState) allowedReturnFlags() checker.TypeFlags {
 func (state *strictVoidReturnState) isNonVoidFunctionValue(node *ast.Node) bool {
 	allowed := state.allowedReturnFlags()
 
-	actual := checker.Checker_getApparentType(
+	actual := checker.CheckerGetApparentType(
 		state.ruleContext.TypeChecker,
 		state.ruleContext.TypeChecker.GetTypeAtLocation(node),
 	)
@@ -212,12 +212,12 @@ func (state *strictVoidReturnState) isNonVoidFunctionValue(node *ast.Node) bool 
 	acceptable := true
 	sawOne := false
 	for part := range type_checking.UnionTypePartsSequence(actual) {
-		for _, signature := range checker.Checker_getSignaturesOfType(
+		for _, signature := range checker.CheckerGetSignaturesOfType(
 			state.ruleContext.TypeChecker,
 			part,
 			checker.SignatureKindCall,
 		) {
-			returnType := checker.Checker_getReturnTypeOfSignature(state.ruleContext.TypeChecker, signature)
+			returnType := checker.CheckerGetReturnTypeOfSignature(state.ruleContext.TypeChecker, signature)
 			for constituent := range type_checking.UnionTypePartsSequence(returnType) {
 				sawOne = true
 				if !type_checking.IsTypeFlagSet(constituent, allowed) {
@@ -345,7 +345,7 @@ func (state *strictVoidReturnState) checkCall(node *ast.Node) {
 	signatures := []*checker.Signature{}
 	for constituent := range type_checking.UnionTypePartsSequence(calleeType) {
 		signatures = append(signatures,
-			checker.Checker_getSignaturesOfType(state.ruleContext.TypeChecker, constituent, signatureKind)...)
+			checker.CheckerGetSignaturesOfType(state.ruleContext.TypeChecker, constituent, signatureKind)...)
 	}
 
 	for index, argument := range arguments.Nodes {
@@ -355,7 +355,7 @@ func (state *strictVoidReturnState) checkCall(node *ast.Node) {
 
 		expectedReturns := []*checker.Type{}
 		for _, signature := range signatures {
-			parameters := checker.Signature_parameters(signature)
+			parameters := checker.ParametersOfSignature(signature)
 			if index >= len(parameters) {
 				continue
 			}
@@ -364,10 +364,10 @@ func (state *strictVoidReturnState) checkCall(node *ast.Node) {
 				continue
 			}
 			for constituent := range type_checking.UnionTypePartsSequence(parameterType) {
-				for _, parameterSignature := range checker.Checker_getSignaturesOfType(
+				for _, parameterSignature := range checker.CheckerGetSignaturesOfType(
 					state.ruleContext.TypeChecker, constituent, checker.SignatureKindCall) {
 					expectedReturns = append(expectedReturns,
-						checker.Checker_getReturnTypeOfSignature(state.ruleContext.TypeChecker, parameterSignature))
+						checker.CheckerGetReturnTypeOfSignature(state.ruleContext.TypeChecker, parameterSignature))
 				}
 			}
 		}
