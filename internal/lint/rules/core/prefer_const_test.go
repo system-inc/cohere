@@ -10,29 +10,17 @@ import (
 // preferConstFile is where the fixtures pretend to live.
 const preferConstFile = "/repository/source/PreferConst.ts"
 
-// The corpus is oxc's, copied rather than rewritten.
+// ESLint's prefer-const corpus is vendored whole in internal/lint/registry's ESLint corpus, and
+// TestCohereAgreesWithEsLintsCoreCorpus replays it with place, message id and fixed source.
+// TestPreferConstAgreesWithEsLint holds the edges this port's own reading raised, with ESLint's
+// verdict on each.
 //
-// `oxc/crates/oxc_linter/src/rules/eslint/prefer_const.rs` carries five Tester blocks, which the
-// extractor reports and which reading only the last one would silently drop four of:
-//
-//	block 1   75 pass, 65 fail   test_and_snapshot
-//	block 2    3 pass,  0 fail   test, NOT snapshotted   svelte files
-//	block 3    2 pass,  0 fail   test, NOT snapshotted   vue files
-//	block 4    0 pass,  1 fail   test, NOT snapshotted   astro file
-//	block 5   13 pass, 11 fail   test_and_snapshot
-//
-// 93 pass and 77 fail in total, against 98 snapshot diagnostics: several inputs report more than
-// once, so a fixture asserting one finding per input would be wrong and the counts below are
-// stated per case.
-//
-// Blocks 2, 3 and 4 are framework single-file-component sources. Upstream skips `.svelte` and
-// `.vue` entirely in `should_run`, because oxlint parses only their `<script>` block and a binding
-// the template reassigns therefore looks never-reassigned. Our linter is fed TypeScript files and
-// never sees those extensions, so those five cases are not portable and are recorded here rather
-// than transcribed into fixtures that would assert nothing. Block 4's astro case is upstream's own
-// known-wrong entry: it fails on a file oxlint cannot parse as JavaScript.
+// The Fires and StaysSilent tables began as oxc's corpus, the plain and block 5 Tester blocks of
+// `oxc/crates/oxc_linter/src/rules/eslint/prefer_const.rs` (its svelte, vue and astro blocks are not
+// portable: this linter never sees those files). They now hold only the inputs neither of those
+// carries, beside the write categories this port added on its own.
 
-// TestPreferConstFires covers the inputs upstream reports on, with the snapshot's own count.
+// TestPreferConstFires covers the one reporting input of oxc's that ESLint's corpus does not hold.
 func TestPreferConstFires(test *testing.T) {
 	test.Parallel()
 
@@ -41,51 +29,7 @@ func TestPreferConstFires(test *testing.T) {
 		sourceText string
 		findings   int
 	}{
-		// Block 1, the plain shapes.
-		{"an initialized let that is only read", "let x = 1; foo(x);", 1},
-		{"a for-in head nothing writes", "for (let i in [1,2,3]) { foo(i); }", 1},
-		{"a for-of head nothing writes", "for (let x of [1,2,3]) { foo(x); }", 1},
-		{"an uninitialized let with one write", "let x; x = 0;", 1},
-		{"a write inside a switch case", "switch (a) { case 0: let x; x = 0; }", 1},
-		{"the same inside a function expression", "(function() { let x; x = 1; })();", 1},
-		{"an initialized let inside a function", "(function() { let x = 1; foo(x); })();", 1},
-		{"a for-in head inside a function", "(function() { for (let i in [1,2,3]) { foo(i); } })();", 1},
-		{"a for-of head inside a function", "(function() { for (let x of [1,2,3]) { foo(x); } })();", 1},
-
-		// A shadow: only the inner binding is const-able. This is the case that separates node
-		// identity from declaration kind, since both anchors are KindVariableDeclaration.
-		{"an inner shadow while the outer is written", "let x = 0; { let x = 1; foo(x); } x = 0;", 1},
-		{"a let inside a for body", "for (let i = 0; i < 10; ++i) { let x = 1; foo(x); }", 1},
-		// Two findings, not one: the loop head's `i` and the body's `x` are both const-able
-		// and upstream reports both. The count was read off the snapshot at
-		// `eslint_prefer_const.snap` rather than inferred from the input, which is what the
-		// extractor's discrepancy line is warning about.
-		{"a let inside a for-in body", "for (let i in [1,2,3]) { let x = 1; foo(x); }", 2},
-
-		// Destructuring under the default, where one binding is written and the other is not.
-		{"a pattern with one written binding", "let [x = -1, y] = [1,2]; y = 0;", 1},
-		{"an object pattern with one written binding", "let {a: x = -1, b: y} = {a:1,b:2}; y = 0;", 1},
-		{"a whole object pattern nothing writes", "let { foo, bar } = baz;", 2},
-		{"an array pattern with a hole", "const x = [1,2]; let [,y] = x;", 1},
-		{"an array pattern with two holes", "const x = [1,2,3]; let [y,,z] = x;", 2},
-
-		// Multiple declarators in one list. The fix is only offered when the whole list converts.
-		{"two initialized declarators", "let x = 'x', y = 'y';", 2},
-		{"two declarators where one is written", "let x = 'x', y = 'y'; x = 1", 1},
-		{"two lists in sequence", "let x = 1, y = 'y'; let z = 1;", 3},
-		{"two object patterns where one is written", "let { a, b, c} = obj; let { x, y, z} = anotherObj; x = 2;", 5},
-		{"a pattern beside an uninitialized declarator", "let {a, b} = c, d;", 2},
-		{"a pattern beside two uninitialized declarators", "let {a, b, c} = {}, e, f;", 3},
 		{"an initializer that is undefined", "let foo = undefined;", 1},
-
-		// Class static blocks are their own statement list.
-		{"a static block initializer", "class C { static { let a = 1; } }", 1},
-		{"a static block write with no initializer", "class C { static { let a; a = 1; } }", 1},
-		{"a static block pattern", "class C { static { let { a, b } = foo; } }", 2},
-		{"a static block write then a read", "class C { static { let a; a = 0; console.log(a); } }", 1},
-		{"a let inside a static block's if", "class C { static { if (foo) { let a = 1; } } }", 1},
-		{"a static block initializer read later", "class C { static { let a = 1; if (foo) { a; } } }", 1},
-		{"a static block write inside an if", "class C { static { if (foo) { let a; a = 1; } } }", 1},
 	}
 
 	for _, testCase := range cases {
@@ -114,99 +58,12 @@ func TestPreferConstStaysSilent(test *testing.T) {
 		name       string
 		sourceText string
 	}{
-		// Not a `let` at all.
-		{"a var", "var x = 0;"},
-		{"a const", "const x = 0;"},
-		{"a using binding", "using resource = fn();"},
-		{"an await using binding", "await using resource = fn();"},
-
 		// Declared and never written: there is nothing to convert to, since `const` needs a value.
 		{"a bare let with no write", "let x;"},
 
-		// The write categories, one per shape.
-		{"a plain reassignment", "let x = 0; x = 1;"},
+		// A write that reads the binding cannot be the one that initializes it.
 		{"a compound assignment after the write", "let x; x = 0; x += 1;"},
 		{"a self-referential reassignment", "let x; x = 0; x = x + 1;"},
-		{"a prefix update in a for head", "let a; for (;; ++a);"},
-		{"a prefix update inside a call", "let a; for (const x of [1,2,3]) { foo(++a); }"},
-		{"a prefix update inside a function", "let a; function foo() { bar(++a); }"},
-		{"a write in a for-in head", "for (let i in [1,2,3]) { i = 0; }"},
-		{"a write in a for-of head", "for (let x of [1,2,3]) { x = 0; }"},
-		{"a bare for-of target", "let x; for (x of array) { x; }"},
-
-		// Writes the enclosing construct makes conditional or repeated.
-		{"a write in a nested block", "let x; { x = 0; } foo(x);"},
-		{"a write in a nested block then read there", "let x; { x = 0; foo(x); }"},
-		{"a write in a while condition", "let a; while (a = foo());"},
-		{"a write in a do-while condition", "let a; do {} while (a = foo());"},
-		{"a write in a for condition", "let a; for (; a = foo(); );"},
-		{"a write inside an if", "let a; if (true) a = 0; foo(a);"},
-		{"a write inside a for-of body", "let x; for (const a of [1,2,3]) { x = foo(); bar(x); }"},
-		{"a guarded write inside a loop", "let a; for (const x of [1,2,3]) { if (a) {} a = foo(); }"},
-		{"a logical write inside a loop", "let a; for (const x of [1,2,3]) { a = a || foo(); bar(a); }"},
-
-		// Writes from a nested function, which may run any number of times.
-		{"a write from a function declaration", "let a; function foo() { if (a) {} a = bar(); }"},
-		{"a logical write from a function", "let a; function foo() { a = a || bar(); baz(a); }"},
-		{
-			"a deferred write from a function",
-			"let id;\nfunction foo() {\n  if (typeof id !== 'undefined') {\n    return;\n  }\n  id = setInterval(() => {}, 250);\n}\nfoo();\n",
-		},
-		{"a write into a static block from outside", "let a; class C { static { a = 1; } }"},
-
-		// Two writes, where neither can be the initializer.
-		{"two writes in a static block", "class C { static { let a = 1; a = 2; } }"},
-		{"an initializer and two writes", "class C { static { let a; a = 1; a = 2; } }"},
-		{"a conditional write in a static block", "class C { static { let a; if (foo) { a = 1; } } }"},
-		{"an unbraced conditional write in a static block", "class C { static { let a; if (foo) a = 1; } }"},
-		{
-			"a conditional destructuring write in a static block",
-			"class C { static { let a, b; if (foo) { ({ a, b } = foo); } } }",
-		},
-		{"an unbraced conditional destructuring write", "class C { static { let a, b; if (foo) ({ a, b } = foo); } }"},
-
-		// Function shapes that are not conversions.
-		{"a var inside a function", "(function() { var x = 0; })();"},
-		{"a bare let inside a function", "(function() { let x; })();"},
-		{"a write in a nested block inside a function", "(function() { let x; { x = 0; } foo(x); })();"},
-		{"a reassignment inside a function", "(function() { let x = 0; x = 1; })();"},
-		{"a const inside a function", "(function() { const x = 0; })();"},
-		{"a parameter default", "(function(x = 0) { })();"},
-		{"a write in a nested block then read, inside a function", "(function() { let x; { x = 0; foo(x); } })();"},
-		{
-			"a write inside a loop inside a function",
-			"(function() { let x; for (const a of [1,2,3]) { x = foo(); bar(x); } })();",
-		},
-
-		// A classic for head with a written counter.
-		{"a for head whose counter is updated", "for (let i = 0, end = 10; i < end; ++i) {}"},
-		{"the same inside a function", "(function() { for (let i = 0, end = 10; i < end; ++i) {} })();"},
-
-		// Destructuring assignment writes. These are the shapes where a write detector goes short.
-		{"a shorthand destructuring write", "let a; { let b; ({ a, b } = obj); }"},
-		{"an array destructuring write", "let a; { let b; ([ a, b ] = obj); }"},
-		{"a shorthand destructuring write with a var", "var a; { var b; ({ a, b } = obj); }"},
-		{"an array destructuring write with a var", "var a; { var b; ([ a, b ] = obj); }"},
-		{"a shorthand write reaching a parameter", "\n(function (a) {\n  let b;\n  ({ a, b } = obj);\n})();\n"},
-		{"an array write reaching a parameter", "\n(function (a) {\n  let b;\n  ([ a, b ] = obj);\n})();\n"},
-
-		// A destructuring target mixing a member expression with a binding. `const` cannot be
-		// initialized from a pattern that also writes a property, so upstream leaves all of these.
-		{"a member expression beside a binding", "let predicate; [typeNode.returnType, predicate] = foo();"},
-		{"a member expression beside a rest binding", "let predicate; [typeNode.returnType, ...predicate] = foo();"},
-		{"a member expression with a hole", "let predicate; [typeNode.returnType,, predicate] = foo();"},
-		{"a member expression with a default", "let predicate; [typeNode.returnType=5, predicate] = foo();"},
-		{"a nested member expression with a default", "let predicate; [[typeNode.returnType=5], predicate] = foo();"},
-		{"a nested pattern holding both", "let predicate; [[typeNode.returnType, predicate]] = foo();"},
-		{"a binding nested beside a member expression", "let predicate; [typeNode.returnType, [predicate]] = foo();"},
-		{"both nested after a hole", "let predicate; [, [typeNode.returnType, predicate]] = foo();"},
-		{"an object pattern nested after a hole", "let predicate; [, {foo:typeNode.returnType, predicate}] = foo();"},
-		{"an object rest nested after a hole", "let predicate; [, {foo:typeNode.returnType, ...predicate}] = foo();"},
-		{"a property write beside a binding", "let a; const b = {}; ({ a, c: b.c } = func());"},
-
-		// Written after being destructured out.
-		{"an array hole binding written later", "const x = [1,2]; let y; [,y] = x; y = 0;"},
-		{"two hole bindings written later", "const x = [1,2,3]; let y, z; [y,,z] = x; y = 0; z = 0;"},
 
 		// Block 5: shapes upstream added as regressions.
 		{
@@ -250,41 +107,19 @@ func TestPreferConstStaysSilent(test *testing.T) {
 		// `TypeError: Assignment to constant variable`. So the rule reporting these as convertible
 		// proposed a fix that produces code which cannot run.
 		//
-		// The unparenthesized siblings three lines above were always correct, which is what made
+		// The unparenthesized siblings just above were always correct, which is what made
 		// this invisible: every fixture anyone thought to write used the bare form.
 		{"an initialized parenthesized array rest target", "let w = 1; [...(w)] = [];"},
 		{"an initialized parenthesized object rest target", "let w = 1; ({...(w)} = {});"},
 
-		// An assignment that is not the whole of its statement runs only as its expression allows,
-		// and cannot become a declaration where it stands. The `||` and chained shapes reported
-		// before initializingAssignment, because the climb it replaced passed through any binary
-		// expression on the way up to the statement.
-		{"a write a logical or guards", "let x; foo() || (x = 0);"},
-		{"a write a logical and guards", "let x; foo() && (x = 0); bar(x);"},
-		{"a write inside a chained assignment", "let x; y = x = 0;"},
-		{"a write after a comma", "let x; foo(), x = 0;"},
-		{"a write under a label", "let x; label: x = 0;"},
-		{"a write as an argument", "let x; foo(x = 0);"},
-
-		// Destructuring assignments whose pattern cannot become a declaration here.
-		{"a destructuring write in a nested block", "let a; { [a] = xs; }"},
-		{"a destructuring write under an if", "let a; if (c) [a] = xs;"},
-		{"a destructuring write as a value", "let a; const b = [a] = xs;"},
-		{"a destructuring for-of target", "let a; for ({a} of xs) {}"},
-		{"an array destructuring for-of target", "let a; for ([a] of xs) {}"},
-		{"a default inside an array argument", "let a; foo([a = 0]);"},
-		{"a default inside a bare array", "let a; [a = 0];"},
-		// The first three and the import are departures from ESLint, which reads only the pattern's
-		// top level and lets a same-scope `var`, function or import through. Each fails toward
+		// Departures from ESLint, which reads only the pattern's top level and lets a same-scope `var`,
+		// function or import through, and an outer `let` nested below that level. Each fails toward
 		// silence, since the declaration ESLint's finding invites would redeclare the name.
 		{"a pattern writing a var too", "var v; let a; [a, v] = foo();"},
 		{"a pattern writing a function too", "function g() {} let a; [a, g] = foo();"},
 		{"a pattern writing an import too", "import { i } from 'm'; let a; [a, i] = foo();"},
 		{"a nested pattern writing an outer let", "let o; { let a; [[o, a]] = foo(); }"},
-		{"a pattern writing an outer let", "let o; { let a; [o, a] = foo(); }"},
-		{"a pattern writing a lib global", "let a; [a, escape] = xs;"},
-		{"a pattern writing a property in a default", "let a; [a = 0, o.p] = foo();"},
-		{"a pattern whose object rest is a property", "let a; ({a, ...o.p} = obj);"},
+
 		// A departure: ESLint's member test does not descend into an array's rest element, so it
 		// reports `a` here and invites `const [a, ...o.p] = xs`, which does not parse.
 		{"a pattern whose array rest is a property", "let a; [a, ...o.p] = xs;"},
@@ -323,92 +158,6 @@ func TestPreferConstStaysSilent(test *testing.T) {
 				rule_testing.RunTyped(test, PreferConst, preferConstFile, testCase.sourceText))
 		})
 	}
-}
-
-// TestPreferConstDestructuringOption covers the option's two answers on the same inputs.
-//
-// The option surface was read from ESLint's `meta.schema` per the brief rather than from the
-// inventory column: one object, `destructuring: { enum: ["any", "all"] }` and
-// `ignoreReadBeforeAssign: { type: "boolean" }`, `additionalProperties: false`. oxc's config agrees.
-//
-// The cases are upstream's own, and they are the answer to the task's third question: a pattern
-// where only some bindings are reassigned does report under the default, naming just the
-// never-reassigned ones, and reports nothing under "all".
-func TestPreferConstDestructuringOption(test *testing.T) {
-	test.Parallel()
-
-	anyMode := PreferConstOptions{Destructuring: PreferConstDestructuringAny}
-	allMode := PreferConstOptions{Destructuring: PreferConstDestructuringAll}
-
-	test.Run("any reports the unwritten binding of a mixed pattern", func(test *testing.T) {
-		test.Parallel()
-		result := rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let {a = 0, b} = obj; b = 0; foo(a, b);", anyMode)
-		rule_testing.ExpectFindings(test, result, "preferConst")
-		reported := reportedTextOf(test, result, 0)
-		if reported != "a" {
-			test.Fatalf("reported %q, want the unwritten binding \"a\"", reported)
-		}
-	})
-
-	test.Run("all declines the same mixed pattern", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let {a, b} = obj; b = 0;", allMode))
-	})
-
-	test.Run("all declines a mixed pattern written by an update", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let a, b; ({a, b} = obj); b++;", allMode))
-	})
-
-	test.Run("all declines a rest binding that is written", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let { name, ...otherStuff } = obj; otherStuff = {};", allMode))
-	})
-
-	test.Run("any reports the unwritten binding beside a written rest", func(test *testing.T) {
-		test.Parallel()
-		result := rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let { name, ...otherStuff } = obj; otherStuff = {};", anyMode)
-		rule_testing.ExpectFindings(test, result, "preferConst")
-		if reported := reportedTextOf(test, result, 0); reported != "name" {
-			test.Fatalf("reported %q, want \"name\"", reported)
-		}
-	})
-
-	test.Run("all reports a pattern where every binding qualifies", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectFindings(test, rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let {a = 0, b} = obj; foo(a, b);", allMode), "preferConst", "preferConst")
-	})
-
-	test.Run("all reports a nested pattern where every binding qualifies", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectFindings(test, rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let {a: {b, c}} = {a: {b: 1, c: 2}}", allMode), "preferConst", "preferConst")
-	})
-
-	test.Run("any reports the unwritten binding of a nested pattern", func(test *testing.T) {
-		test.Parallel()
-		result := rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let {a: {b, c}} = {a: {b: 1, c: 2}}; b = 3;", anyMode)
-		rule_testing.ExpectFindings(test, result, "preferConst")
-		if reported := reportedTextOf(test, result, 0); reported != "c" {
-			test.Fatalf("reported %q, want \"c\"", reported)
-		}
-	})
-
-	// The default is "any", so an unconfigured run and an explicitly-any run must agree. A mutant
-	// flipping the zero value is otherwise invisible.
-	test.Run("the default matches any", func(test *testing.T) {
-		test.Parallel()
-		source := "let {a = 0, b} = obj; b = 0; foo(a, b);"
-		rule_testing.ExpectFindings(test,
-			rule_testing.RunTyped(test, PreferConst, preferConstFile, source), "preferConst")
-	})
 }
 
 // TestPreferConstIgnoreReadBeforeAssignOption covers the second option.
@@ -595,11 +344,12 @@ func reportedTextOf(test *testing.T, result rule_testing.Result, index int) stri
 	return finding.SourceFile.Text()[finding.Range.Pos():finding.Range.End()]
 }
 
-// TestPreferConstReportsAtTheBinding asserts the span of every finding shape.
+// TestPreferConstReportsAtTheBinding asserts the span of a finding.
 //
 // The finding points at the bound identifier rather than at the `let` keyword or the whole
 // declaration, which is what makes an `eslint-disable-next-line` above the declaration work and
-// what makes a multi-binding pattern's findings distinguishable from each other.
+// what makes a multi-binding pattern's findings distinguishable from each other. The corpus asserts
+// the span of every shape ESLint writes; the comment row is one it does not.
 func TestPreferConstReportsAtTheBinding(test *testing.T) {
 	test.Parallel()
 
@@ -609,15 +359,6 @@ func TestPreferConstReportsAtTheBinding(test *testing.T) {
 		want       []string
 	}{
 		{"a plain binding", "let x = 1; foo(x);", []string{"x"}},
-		{"a binding with a longer name", "let counter = 1; foo(counter);", []string{"counter"}},
-		{"a for-of head", "for (let x of [1,2,3]) { foo(x); }", []string{"x"}},
-		{"a for-in head", "for (let i in [1,2,3]) { foo(i); }", []string{"i"}},
-		{"each binding of a pattern", "let { foo, bar } = baz;", []string{"foo", "bar"}},
-		{"each declarator of a list", "let x = 'x', y = 'y';", []string{"x", "y"}},
-		{"only the unwritten declarator", "let x = 'x', y = 'y'; x = 1", []string{"y"}},
-		{"the inner binding of a shadow", "let x = 0; { let x = 1; foo(x); } x = 0;", []string{"x"}},
-		{"a renamed pattern binding", "let {a: x = -1, b: y} = {a:1,b:2}; y = 0;", []string{"x"}},
-		{"a static block binding", "class C { static { let a = 1; } }", []string{"a"}},
 		// A declaration preceded by a comment. The finding must land on the identifier, not on the
 		// comment: ReportNode anchors on the token rather than on Loc.Pos, and this is the shape
 		// that would otherwise produce an unsuppressable finding.
@@ -640,45 +381,25 @@ func TestPreferConstReportsAtTheBinding(test *testing.T) {
 	}
 }
 
-// TestPreferConstReportsAtTheWrite pins where an uninitialized binding's finding points.
+// TestPreferConstReportsAtTheWrite pins where an uninitialized binding's finding points in the one
+// place the rule departs from ESLint on it.
 //
 // ESLint names the single write, since that is the line that becomes the declaration, and names the
-// declaration instead when something reads the binding before the write. The text alone cannot tell
-// the two apart in `let x; x = 0;`, so these assert offsets, counted off the literal.
+// declaration instead when something reads the binding before the write. The corpus and the edge rows
+// of TestPreferConstAgreesWithEsLint assert those offsets. The one shape they leave out is this
+// departure, so it is asserted here, by offset counted off the literal.
 func TestPreferConstReportsAtTheWrite(test *testing.T) {
 	test.Parallel()
 
-	ignoring := PreferConstOptions{IgnoreReadBeforeAssign: true}
 	cases := []struct {
 		name       string
 		sourceText string
 		options    PreferConstOptions
 		want       []int
 	}{
-		{"the write", "let x; x = 0;", PreferConstOptions{}, []int{7}},
-		{"the write in a switch case", "switch (a) { case 0: let x; x = 0; }", PreferConstOptions{}, []int{28}},
-		{"the write in a static block", "class C { static { let a; a = 1; } }", PreferConstOptions{}, []int{26}},
-		{"the declaration, when a read comes first", "let x; foo(x); x = 0;", PreferConstOptions{}, []int{4}},
-		{
-			"the declaration, when a closure reads first",
-			"let x; function f() { x; } x = 0;",
-			PreferConstOptions{},
-			[]int{4},
-		},
-		{"the write, after a read the write follows", "let x; x = 0; foo(x);", PreferConstOptions{}, []int{7}},
 		// A departure: ESLint leaves this, since a namespace body is not a block it knows, and reports
 		// the initialized `let` in the same place. The write converts here as in any block.
 		{"the write in a namespace", "namespace N { let x; x = 0; }", PreferConstOptions{}, []int{21}},
-
-		// The declaration's own name is not a read. Counting it silenced every uninitialized binding
-		// under the option, and ESLint reports this one.
-		{"the write, under ignoreReadBeforeAssign", "let x; x = 0;", ignoring, []int{7}},
-		{
-			"the write in a function, under ignoreReadBeforeAssign",
-			"(function() { let x; x = 1; })();",
-			ignoring,
-			[]int{21},
-		},
 	}
 
 	for _, testCase := range cases {
@@ -696,13 +417,6 @@ func TestPreferConstReportsAtTheWrite(test *testing.T) {
 			}
 		})
 	}
-
-	// Still read before its write under the option, so still silent there.
-	test.Run("a read before the write, under ignoreReadBeforeAssign", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, PreferConst, preferConstFile,
-			"let x; foo(x); x = 0;", ignoring))
-	})
 }
 
 // TestPreferConstReportsADestructuringWrite covers a binding whose only write is a destructuring
@@ -795,11 +509,6 @@ func TestPreferConstFixesTheKeyword(test *testing.T) {
 		want       string
 	}{
 		{"a plain binding", "let x = 1; foo(x);", "const x = 1; foo(x);\n"},
-		{"a for-of head", "for (let x of [1,2,3]) { foo(x); }", "for (const x of [1,2,3]) { foo(x); }\n"},
-		{"a for-in head", "for (let i in [1,2,3]) { foo(i); }", "for (const i in [1,2,3]) { foo(i); }\n"},
-		{"a whole pattern", "let { foo, bar } = baz;", "const { foo, bar } = baz;\n"},
-		{"a two-declarator list where both convert", "let x = 'x', y = 'y';", "const x = 'x', y = 'y';\n"},
-		{"a static block binding", "class C { static { let a = 1; } }", "class C { static { const a = 1; } }\n"},
 		// The keyword is located by skipping leading trivia rather than by taking the list's Pos,
 		// which sits before the comment. Taking Pos would rewrite "/* note */" into "const note */",
 		// and the span was checked directly rather than inferred from this passing: the fix lands on
