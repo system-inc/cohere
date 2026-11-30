@@ -355,6 +355,14 @@ ended() { echo "$1 $(($(date +%s) - $2))" > "$beside/$3.end"; }
     go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others |
       grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
   fi
+  # The whole tree readers an integrate job found due (macBoxWholeTreeLine), in a go test of their own whose binaries
+  # run through the job's wrapper, with no PATH, so a child a test starts fails rather than reading what no test log
+  # shows, and writing the test log go test writes only without -exec, which the job holds to each reader's key.
+  # Unquoted, so each is its own argument, an import path holding no space or glob.
+  if [ -n "${wholeTreeDue:-}" ]; then
+    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -exec "$wholeTreeExec" $wholeTreeDue |
+      grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
+  fi
   ended "$failed" "$started" tests
 ) > "$beside/tests" 2>&1 &
 besideJob "$!"

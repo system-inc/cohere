@@ -66,6 +66,26 @@ var wholeTreeReaders = []wholeTreeReader{
 			"looks cc up on PATH for cgo, so its test log can't show what decides its verdict and no key could be " +
 			"proven to cover it; it stays in Tests under go's own key (#zwaj870)",
 	},
+	{
+		directory: "internal/go_language/load",
+		reason: "the in-process lister and the census over cohere's own workspace, which judge embedded files and " +
+			"directories by name and type; it stays in Tests until its own unit keys it (#tbhxvrw)",
+	},
+	{
+		directory: "internal/testing/guard",
+		reason: "source guards over the whole module, each reading what it guards; it stays in Tests until its own " +
+			"unit keys it (#a7n5308)",
+	},
+	{
+		directory: "internal/release/cross_compile/windows_tests",
+		reason: "every package's tests type-checked for Windows, which lists ./... from the root; it stays in Tests " +
+			"until its own unit keys it (#grd6pka)",
+	},
+	{
+		directory: "internal/bench_results",
+		reason: "the nightly guard's test lists the repository's root to lay a copy of the checkout for the " +
+			"script it runs (nightly_test.go); it stays in Tests under go's own key until a unit names what it reads",
+	},
 }
 
 // judgesContent reports whether reader's verdict depends on the content of entryPath, a slash-separated path from the
