@@ -303,12 +303,16 @@ public struct FileSet: Equatable, Sendable {
      absolute paths with symlinks resolved, the way the walk spells them. Each is told by structure, never by a
      directory's name:
 
-     - cohere's cache directory, `.cache/cohere`, which holds cohere-swift's own scratch, `Pipeline.scratchPath(for:)`,
-       beside the front door's table, and which every run writes. A repository whose `.gitignore` does not list
-       `.cache` otherwise had every run after the first build name the build's generated sources as Swift files
-       nothing checked (ahraos-macos, 2026-11-06: six under `DerivedSources`) and walk some 9,800 entries of the
-       scratch for them. The whole directory rather than the scratch alone, since the walk's listings are inputs of
-       the run (`RunInputs`), and the table the front door writes there after every run would make the next one miss;
+     - the package's own cache directory, `.cache/cohere` (`CacheDirectory.own(root:)`), which holds cohere-swift's
+       scratch, `Pipeline.scratchPath(for:)`, beside the front door's table, for a run handed no folder: a person's run
+       inside the package, and a run at a repository's root, whose folder is the root's own. A project below a run's
+       root keeps its cache in the root's folder, outside its walk (#f2dnhaz); a nested project's own `.cache/cohere`,
+       written by a run inside it or left from before, is skipped by `isCohereCache`. A repository whose `.gitignore`
+       does not list `.cache` otherwise had every run after
+       the first build name the build's generated sources as Swift files nothing checked (ahraos-macos, 2026-11-06:
+       six under `DerivedSources`) and walk some 9,800 entries of the scratch for them. The whole directory rather than
+       the scratch alone, since the walk's listings are inputs of the run (`RunInputs`), and the table the front door
+       writes there after every run would make the next one miss;
      - SwiftPM's own default scratch, the root's `.build`, only when it holds the cache directory tag SwiftPM
        writes into every scratch (`CACHEDIR.TAG`, with the signature the tag's specification fixes), so a
        `.build` that SwiftPM did not make is walked as before.
@@ -317,7 +321,7 @@ public struct FileSet: Equatable, Sendable {
         var scratches: Set<String> = []
         for member in package.allPackages {
             let root = member.root.resolvingSymlinksInPath()
-            scratches.insert(Pipeline.scratchPath(for: root).deletingLastPathComponent().standardizedFileURL.path)
+            scratches.insert(CacheDirectory.own(root: root).standardizedFileURL.path)
             let swiftPackageScratch = root.appendingPathComponent(".build", isDirectory: true)
             if Self.isTaggedCache(swiftPackageScratch) {
                 scratches.insert(swiftPackageScratch.standardizedFileURL.path)
@@ -328,10 +332,11 @@ public struct FileSet: Equatable, Sendable {
 
     /*
      Whether `directory` is cohere's cache directory for another project below the root: a `.cache/cohere` beside a
-     project definition cohere checks, where the front door keeps that project's table and cohere-swift its scratch
-     (`cacheDirectory` in command/cohere). It is never source, and the run checking that project writes it, so a walk
-     that listed it would name a build's generated sources as files nothing checked and hold a listing every one of
-     that project's runs moves (ahraos-macos's `tools/scroll-probe`).
+     project definition cohere checks. A run from the root keeps that project's cache in the root's folder
+     (#f2dnhaz), but a person's run inside the project still writes its own there, as did every run before, with
+     cohere-swift's scratch in it. It is never source, so a walk that listed it would name a build's generated sources
+     as files nothing checked and hold a listing every one of that project's runs moves (ahraos-macos's
+     `tools/scroll-probe`).
      */
     static func isCohereCache(_ directory: String) -> Bool {
         guard directory.hasSuffix("/.cache/cohere") else { return false }

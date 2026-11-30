@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
@@ -179,6 +180,11 @@ func querySwiftCoverage(
 		return answers
 	}
 
+	// Each query describes its package into the scratch its run keeps, in the project's folder below the run root's,
+	// so it is handed that folder as the run is (cohere_invocation_handed_cache_directory.go).
+	if !invocation.cacheOff {
+		makeRunRootCacheDirectory(root, projects)
+	}
 	var lock sync.Mutex
 	var group sync.WaitGroup
 	querying := make(chan struct{}, projectRunsAtOnce())
@@ -191,7 +197,8 @@ func querySwiftCoverage(
 				binaryPath,
 				directories[index],
 				invocation.cacheOff,
-				invocation.childEnvironment(),
+				append(withoutVariable(invocation.childEnvironment(), cache_directory.Variable),
+					cache_directory.Variable+"="+cache_directory.For(root, project.Directory)),
 			)
 			<-querying
 			answer := coverageAnswer{queryError: queryCoveredPackagesError}
@@ -219,9 +226,9 @@ func querySwiftCoverage(
 // it and whatever SwiftPM command it started, before any project's run has begun.
 //
 // noCache is the run's `--no-cache`, passed on: describing a package writes SwiftPM's cache, which the child
-// keeps in the package's `.cache/cohere/swift` unless it is told the run promised to write nothing, and then in
-// a scratch of its own that it removes. Without it, a `--no-cache` run of several Swift packages left that
-// cache in each of them.
+// keeps in the scratch of the folder it is handed (cache_directory.Variable) unless it is told the run promised to
+// write nothing, and then in a scratch of its own that it removes. Without it, a `--no-cache` run of several Swift
+// packages left that cache in each of them.
 //
 // environment is the run's, which carries the Swift resolution the run published (see swift_toolchain.go).
 func queryCoveredPackages(

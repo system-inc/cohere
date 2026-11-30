@@ -273,28 +273,43 @@ func TestASwiftRecordMayNameItsScratchsPinsAndNothingElseOfTheCache(test *testin
 	test.Parallel()
 	root := "/work/App"
 	roots := []string{root}
-	pins := filepath.Join(cache_directory.Of(root), "swift", "xcode-Package.resolved")
+	cacheDirectories := []string{cache_directory.For(root, ".")}
+	pins := filepath.Join(cache_directory.For(root, "."), "swift", "xcode-Package.resolved")
 	scratch := swiftLanguage.NamedScratch
 	inputs := func(files []string, directories []string) *contractInputsRecord {
 		return &contractInputsRecord{Files: files, Directories: directories}
 	}
 	if reason := contractInputsUnreplayable("cohere-swift", inputs([]string{pins}, []string{root}), roots,
-		scratch); reason != "" {
+		cacheDirectories, scratch); reason != "" {
 		test.Errorf("a record naming the scratch's pins was refused: %s", reason)
 	}
 	refused := []struct {
 		name   string
 		inputs *contractInputsRecord
 	}{
-		{"the table", inputs([]string{filepath.Join(cache_directory.Of(root), "run-0123.gob")}, []string{root})},
+		{"the table", inputs([]string{filepath.Join(cache_directory.For(root, "."), "run-0123.gob")}, []string{root})},
 		{"a directory in the scratch", inputs([]string{pins}, []string{root, filepath.Dir(pins)})},
 	}
 	for _, refusal := range refused {
-		if contractInputsUnreplayable("cohere-swift", refusal.inputs, roots, scratch) == "" {
+		if contractInputsUnreplayable("cohere-swift", refusal.inputs, roots, cacheDirectories, scratch) == "" {
 			test.Errorf("a record naming %s was kept", refusal.name)
 		}
 	}
-	if contractInputsUnreplayable("cohere-go", inputs([]string{pins}, []string{root}), roots, "") == "" {
+	if contractInputsUnreplayable("cohere-go", inputs([]string{pins}, []string{root}), roots, cacheDirectories,
+		"") == "" {
 		test.Error("a child that names no scratch was let name one")
+	}
+
+	// A project one of several keeps its cache in the run root's folder (#f2dnhaz), so the cache the check holds the
+	// record to is that one, not one in the project.
+	handed := []string{cache_directory.For("/work", "App")}
+	handedPins := filepath.Join(handed[0], "swift", "xcode-Package.resolved")
+	if reason := contractInputsUnreplayable("cohere-swift", inputs([]string{handedPins}, []string{root}), roots,
+		handed, scratch); reason != "" {
+		test.Errorf("a record naming the handed scratch's pins was refused: %s", reason)
+	}
+	if contractInputsUnreplayable("cohere-swift", inputs([]string{filepath.Join(handed[0], "run-0123.gob")},
+		[]string{root}), roots, handed, scratch) == "" {
+		test.Error("a record naming the handed folder's table was kept")
 	}
 }

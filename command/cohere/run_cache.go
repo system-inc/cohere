@@ -251,7 +251,7 @@ func beginRunCacheSession(
 	key := keyParts.Key()
 
 	prepareCacheDirectory(invocation, root)
-	directory := cache_directory.Of(root)
+	directory := invocation.cacheDirectory(root)
 	printPreviousNotes(invocation, directory)
 	// The run before this one may still be writing the table after answering its caller, and reading
 	// before its renames would miss what it recorded, or see its run beside the findings before them. So the
@@ -378,7 +378,7 @@ func startRunCacheClock(
 	if !eligible {
 		return
 	}
-	directory := cache_directory.Of(location.Root)
+	directory := invocation.cacheDirectory(location.Root)
 	// A test instrument: a directory no stamp can be taken in, as a cache directory that can't be written is.
 	// See TestARunWhoseClockIsNoStampIsNeverRecorded.
 	if invocation.environmentValue("COHERE_TEST_NO_CLOCK_STAMP") != "" {
@@ -467,11 +467,12 @@ func filesystemStamp(directory string) (time.Time, error) {
 // it must never be is a silent write into tracked space.
 func prepareCacheDirectory(invocation *cohereInvocation, root string) {
 	invocation.prepareCacheDirectoryOnce.Do(func() {
-		if createDirectoryError := cache_directory.Make(cache_directory.Of(root)); createDirectoryError != nil {
+		directory := invocation.cacheDirectory(root)
+		if createDirectoryError := cache_directory.Make(directory); createDirectoryError != nil {
 			fmt.Fprintf(
 				accountOutput(invocation, invocation.streams.errors),
 				"note: the cache directory %s could not be created: %v\n",
-				cache_directory.Of(root),
+				directory,
 				firstLine(createDirectoryError.Error()),
 			)
 			showWarning(invocation)
@@ -486,11 +487,14 @@ func prepareCacheDirectory(invocation *cohereInvocation, root string) {
 		if newGitignoreError != nil {
 			return
 		}
-		projectFromRepository, relativePathError := filepath.Rel(repository, root)
-		if relativePathError != nil {
+		// The directory's own path, which for a project one of several is below the run root's folder rather than
+		// the project's (cohere_invocation_handed_cache_directory.go). One outside the repository is nothing git could
+		// track.
+		directoryFromRepository, relativePathError := filepath.Rel(repository, directory)
+		if relativePathError != nil || !filepath.IsLocal(directoryFromRepository) {
 			return
 		}
-		tablePath := filepath.ToSlash(filepath.Join(projectFromRepository, ".cache", "cohere", "findings.gob"))
+		tablePath := filepath.ToSlash(filepath.Join(directoryFromRepository, "findings.gob"))
 		if ignored, _, ignoredPathError := matcher.IgnoredPath(
 			tablePath,
 			false,
@@ -499,7 +503,7 @@ func prepareCacheDirectory(invocation *cohereInvocation, root string) {
 				accountOutput(invocation, invocation.streams.errors),
 				"note: %s does not ignore .cache/, so cohere's cache in %s would be tracked: add the line `.cache/` to it\n",
 				ignoreFile,
-				cache_directory.Of(root),
+				directory,
 			)
 			showWarning(invocation)
 		}
@@ -526,11 +530,11 @@ func readFormatSection(invocation *cohereInvocation, root string) *program.Forma
 	if invocation.cacheOff {
 		return nil
 	}
-	release, _ := holdTableReadLock(cache_directory.Of(root), tableWriterWait)
+	release, _ := holdTableReadLock(invocation.cacheDirectory(root), tableWriterWait)
 	// Ignored: a table missing or unreadable holds no format record, which is the nil this answers, and costs the
 	// run a format of files already formatted, never a skip; beginRunCache is where a discarded table is said.
 	table, _ := program.ReadCacheTable(
-		cache_directory.Of(root),
+		invocation.cacheDirectory(root),
 		cacheTableIdentity(invocation),
 		program.CacheTableSections{Formatted: true},
 		program.NewPathAnchor(root),
@@ -548,7 +552,7 @@ func writeFormatSection(invocation *cohereInvocation, root string, section *prog
 		return nil
 	}
 	prepareCacheDirectory(invocation, root)
-	directory := cache_directory.Of(root)
+	directory := invocation.cacheDirectory(root)
 	release := holdTableLock(directory)
 	defer release()
 	return program.WriteCacheTable(directory, &program.CacheTable{Formatted: section}, cacheTableIdentity(invocation),
@@ -558,7 +562,7 @@ func writeFormatSection(invocation *cohereInvocation, root string, section *prog
 // dumpCacheTable is `--cache-dump`: what this project's table holds, read by the same build that would use
 // it, so a table this binary would discard says so rather than printing as though it were in use.
 func dumpCacheTable(invocation *cohereInvocation, location projectLocation) error {
-	directory := cache_directory.Of(location.Root)
+	directory := invocation.cacheDirectory(location.Root)
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	table, readCacheTableError := program.ReadCacheTable(
 		directory,
@@ -1200,7 +1204,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 		return
 	}
 	prepareCacheDirectory(invocation, location.Root)
-	directory := cache_directory.Of(location.Root)
+	directory := invocation.cacheDirectory(location.Root)
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	anchor := program.NewPathAnchor(location.Root)
 	// Ignored: a table missing or unreadable reads as empty, so the types section and the shapes start cold and are

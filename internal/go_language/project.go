@@ -91,7 +91,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 	listsEarly := !timed && loads && request.writesNothingBeforeLoad()
 	var listings load.ListingReader
 	if listsEarly && !request.switches["no-cache"] {
-		listings = keptListings{store: cache.Open(workspace.Root, shardStamps)}
+		listings = keptListings{store: cache.Open(request.projectCacheDirectory(), shardStamps)}
 	}
 	early := startEarly(workspace, held, children, system.contexts(), !timed && loads, readsBuilds,
 		request.hostFetchHeld, listsEarly, listings)

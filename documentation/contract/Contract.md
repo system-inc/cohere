@@ -110,6 +110,14 @@ Both feed the child's cache keys, so the front door never passes on a value it d
 from the cohere process that started it: a cohere run from a shell drops any it inherits and asks fresh
 (command/cohere/swift_toolchain.go).
 
+A run keeps one cache folder, at its run root (#f2dnhaz), and hands each project's run its folder there:
+
+- `COHERE_CACHE_DIRECTORY` is the project's cache directory, absolute: `<runRoot>/.cache/cohere` for the root,
+  and `<runRoot>/.cache/cohere/projects/<project>` for a project below it. The child keeps its own cache there,
+  cohere-go's entries and cohere-swift's scratch, and refuses a relative value with exit 2. Without it, the child
+  keeps its cache in `<root>/.cache/cohere`, its own root's. Only a project's run is handed one: a cohere run from a
+  shell drops any it inherits (command/cohere/cohere_invocation_handed_cache_directory.go).
+
 ## Records
 
 Every record has `kind`. Fields not listed are not part of the contract and the front door ignores
@@ -1021,8 +1029,8 @@ no importer can name either, once for each analyzer whose action restores them. 
 package's facts only where a pass above it inherits them, so it counts only the facts of the
 restores it makes, never those of a package it restored that nothing it analyzed imports. The
 record's count is the host's run's alone, so this describes the extra builds' own counts, which the
-record does not carry. The entries live in `<root>/.cache/cohere/go/`, beside the front door's own
-cache. The cache changes no finding and no other field of any record: a run with it and a run under
+record does not carry. The entries live in `go/` in the project's cache directory, `COHERE_CACHE_DIRECTORY` or
+`<root>/.cache/cohere`, beside the front door's own cache. The cache changes no finding and no other field of any record: a run with it and a run under
 `--no-cache` write the same stream but for this field and the elapsed times. Under `--no-cache` the
 child reads and writes no entry, and every count is 0 with `"on":false`. A project with cgo of its
 own is cached the same way, its packages with cgo files keyed on the cgo tool's outputs.

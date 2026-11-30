@@ -357,11 +357,11 @@ func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors(test *testing.
 	// A record naming the cache the run writes is declined, and said beside the table for the next run.
 	testInvocation.runCache = &runCacheSession{
 		invocation:   testInvocation,
-		directory:    test.TempDir(),
+		directory:    cache_directory.For(root, "."),
 		projectRoots: []string{root},
 	}
 	cached := declaring()
-	cached.inputs.Files = append(cached.inputs.Files, filepath.Join(cache_directory.Of(root), "go", "entry"))
+	cached.inputs.Files = append(cached.inputs.Files, filepath.Join(cache_directory.For(root, "."), "go", "entry"))
 	declareGoRunCacheInputs(testInvocation, cached, 0, present)
 	if testInvocation.runCache.declared || !strings.Contains(
 		testInvocation.runCache.declined,
@@ -382,6 +382,7 @@ func TestGoInputsUnreplayableRefusesWhatWouldNeverReplay(test *testing.T) {
 	test.Parallel()
 	root := "/work/module"
 	roots := []string{root, "/private/work/module"}
+	cacheDirectories := []string{cache_directory.For(root, "."), cache_directory.For("/private/work/module", ".")}
 	cases := []struct {
 		name   string
 		inputs contractInputsRecord
@@ -406,7 +407,7 @@ func TestGoInputsUnreplayableRefusesWhatWouldNeverReplay(test *testing.T) {
 		}, "a directory above the root"},
 	}
 	for _, testCase := range cases {
-		reason := contractInputsUnreplayable("cohere-go", &testCase.inputs, roots, "")
+		reason := contractInputsUnreplayable("cohere-go", &testCase.inputs, roots, cacheDirectories, "")
 		wrong := reason != ""
 		if testCase.reason != "" {
 			wrong = !strings.Contains(reason, testCase.reason)

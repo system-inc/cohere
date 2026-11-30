@@ -40,7 +40,7 @@ func TestEveryProjectRunThatKeepsACacheHasItsDirectoryBeforeAnyRunStarts(test *t
 	}
 	makeProjectCacheDirectories(testInvocation, root, launches)
 	for directory, want := range map[string]bool{".": true, "swift": true, "web": false, "timed": false} {
-		_, statError := os.Stat(cache_directory.Of(filepath.Join(root, directory)))
+		_, statError := os.Stat(cache_directory.For(root, directory))
 		if made := statError == nil; made != want {
 			test.Errorf("%s's cache directory made %t, want %t", directory, made, want)
 		}

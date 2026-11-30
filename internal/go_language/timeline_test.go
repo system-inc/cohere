@@ -380,7 +380,7 @@ func TestARunWithoutTheTimelineReadsNoClock(test *testing.T) {
 // run made no store.
 func storeListing(test *testing.T, root string) []string {
 	test.Helper()
-	store := cache_directory.Of(root)
+	store := cache_directory.For(root, ".")
 	var listing []string
 	if _, statError := os.Stat(store); os.IsNotExist(statError) {
 		return nil
@@ -503,7 +503,7 @@ func TestTheTimelineChangesNothingAboutTheRun(test *testing.T) {
 	root := copyFixture(test, filepath.Join("testdata", "other-builds"))
 	mapped := comparedRun{name: "with it", stream: strings.Join(otherBuildsRun(test, root, 2, nil, "--timeline"), "\n"),
 		store: storeListing(test, root)}
-	if removeError := os.RemoveAll(cache_directory.Of(root)); removeError != nil {
+	if removeError := os.RemoveAll(cache_directory.For(root, ".")); removeError != nil {
 		test.Fatal(removeError)
 	}
 	plain := comparedRun{name: "without --timeline", stream: strings.Join(otherBuildsRun(test, root, 2, nil), "\n"),
@@ -577,7 +577,7 @@ func TestTheBuildsOrderMovesOnlyTheSplitOfTheirShardReads(test *testing.T) {
 		test.Helper()
 		_, stream := runOverConfigured(test, root, exitFindings, buildFirst(test, first), "--no-fix")
 		run := comparedRun{name: name, stream: stream, store: storeListing(test, root)}
-		if removeError := os.RemoveAll(cache_directory.Of(root)); removeError != nil {
+		if removeError := os.RemoveAll(cache_directory.For(root, ".")); removeError != nil {
 			test.Fatal(removeError)
 		}
 		return run

@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
@@ -23,7 +24,7 @@ func laterClock() time.Time {
 
 // runStore is the project's store at root as a new run opens it, holding shard stamps of its own judged by clock.
 func runStore(root string, clock func() time.Time) *cache.Store {
-	return cache.Open(root, cache.NewShardStamps(clock))
+	return cache.Open(cache_directory.For(root, "."), cache.NewShardStamps(clock))
 }
 
 // projectShard is the directory of key's shard in the store Open keeps under root.
@@ -118,7 +119,7 @@ func TestAKeyThePackDoesNotHoldIsReadFromTheStore(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	// packed shares stored's shard, which the store holds, so the shard has a stamp the pack can hold.
 	packed, stored, absent := cache.Key{0x02, 0x01}, cache.Key{0x02}, cache.Key{0x03}
 	if putError := store.Put(stored, []byte("the store's record")); putError != nil {
@@ -182,7 +183,7 @@ func TestAKeyWrittenAgainSinceThePackIsReadFromTheStore(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x07}
 	if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 		test.Fatal(putError)
@@ -244,7 +245,7 @@ func TestARacyShardIsNeverServed(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x0B}
 	if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 		test.Fatal(putError)
@@ -308,7 +309,7 @@ func TestAPackServesAShardOnlyOnceItsStampIsTwoSecondsBehindTheClock(test *testi
 		{behind: 2 * time.Second, served: 1},
 	} {
 		root := test.TempDir()
-		store := cache.Open(root, nil)
+		store := cache.Open(cache_directory.For(root, "."), nil)
 		key := cache.Key{0x13}
 		if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 			test.Fatal(putError)
@@ -358,7 +359,7 @@ func TestAShortRecordThePackServedIsCheckedAndPackedAgain(test *testing.T) {
 	writeFiles(test, root, unimportedFiles)
 	rules := []rule.Rule{houseRule(markedAnalyzer)}
 	storeDirectory := test.TempDir()
-	store := cache.Open(storeDirectory, nil)
+	store := cache.Open(cache_directory.For(storeDirectory, "."), nil)
 	// The first run packs what it wrote, the second what it read, by stamps taken before its reads.
 	runPackedSession(test, root, storeDirectory, rules)
 	settled := runPackedSession(test, root, storeDirectory, rules)
@@ -428,7 +429,7 @@ func keysApartFrom(shard byte, count int) []cache.Key {
 func aliasedStore(test *testing.T, root string) (store *cache.Store, alias cache.Key, target cache.Key,
 	second cache.Key) {
 	test.Helper()
-	store = cache.Open(root, nil)
+	store = cache.Open(cache_directory.For(root, "."), nil)
 	// The session's alias table is the one of its context, which packedSession leaves empty.
 	keys := keysApartFrom(cache.ShardOf(newAliasTable(store, cache.Context{}).key), 3)
 	alias, target, second = keys[0], keys[1], keys[2]
@@ -558,7 +559,7 @@ func TestAWriteBetweenAReadAndTheSaveIsReadFromTheStoreNextRun(test *testing.T) 
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x0D}
 	if putError := store.Put(key, []byte("the record the run read")); putError != nil {
 		test.Fatal(putError)
@@ -646,7 +647,7 @@ func TestAKeyTheRunWritesIsNeverStampedAfterItsWrite(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x0E}
 	session := packedSession(runStore(root, laterClock))
 	if putError := session.putRecord(session.caching.Store, key,
@@ -675,7 +676,7 @@ func TestAShardTheRunWroteAfterReadingItsStampIsNeverRecorded(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x11}
 	if putError := store.Put(key, []byte("the record the run read")); putError != nil {
 		test.Fatal(putError)
@@ -720,7 +721,7 @@ func TestARecordTheRunWroteAgainIsNeverServedOldOnAReload(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x0F}
 	if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 		test.Fatal(putError)
@@ -764,7 +765,7 @@ func TestAKeyThePackHeldStaleIsServedOnAReloadAsTheRunReadIt(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x12}
 	if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 		test.Fatal(putError)
@@ -802,7 +803,7 @@ func TestAPackOfAnotherIdentityIsRemovedAtTheSave(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x10}
 	if putError := store.Put(key, []byte("a record")); putError != nil {
 		test.Fatal(putError)
@@ -858,7 +859,7 @@ func TestARunAfterAnotherExecutablesReadsItsWholePack(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x11}
 	if putError := store.Put(key, []byte("a record")); putError != nil {
 		test.Fatal(putError)
@@ -924,7 +925,7 @@ func TestARunMarksTheProjectsPackItReadUsed(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x13}
 	if putError := store.Put(key, []byte("a record")); putError != nil {
 		test.Fatal(putError)

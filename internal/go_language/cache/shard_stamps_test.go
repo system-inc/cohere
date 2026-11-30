@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/cache_directory"
 )
 
 // A shard's stamp moves with every change the store makes to a file of it, a Put of new bytes under a key it holds
@@ -82,10 +84,10 @@ func TestAStoreOfTheRunMarksAShardItChangesMoved(test *testing.T) {
 
 	root := test.TempDir()
 	run := NewShardStamps(nil)
-	reading := Open(root, run)
-	writing := Open(root, run)
+	reading := Open(cache_directory.For(root, "."), run)
+	writing := Open(cache_directory.For(root, "."), run)
 	elsewhere := Open(test.TempDir(), run)
-	notOfTheRun := Open(root, NewShardStamps(nil))
+	notOfTheRun := Open(cache_directory.For(root, "."), NewShardStamps(nil))
 	written, damaged, early := sampleKey, Key{0x12}, Key{0x34}
 	for _, key := range []Key{written, damaged, early} {
 		if putError := writing.Put(key, []byte("before the run read its stamp")); putError != nil {
@@ -216,11 +218,14 @@ func TestARunSweepsEachStoreOfOtherIdentitiesPacksOnce(test *testing.T) {
 
 	root := test.TempDir()
 	run := NewShardStamps(nil)
-	first := Open(root, run)
+	first := Open(cache_directory.For(root, "."), run)
 	if !swept(first) {
 		test.Error("the run's first ask left another executable's pack")
 	}
-	for name, store := range map[string]*Store{"the same store": first, "another store of the run": Open(root, run)} {
+	for name, store := range map[string]*Store{
+		"the same store":           first,
+		"another store of the run": Open(cache_directory.For(root, "."), run),
+	} {
 		if swept(store) {
 			test.Errorf("%s swept the directory again", name)
 		}
@@ -232,10 +237,10 @@ func TestARunSweepsEachStoreOfOtherIdentitiesPacksOnce(test *testing.T) {
 	if swept(elsewhere) {
 		test.Error("the run swept another directory twice")
 	}
-	if !swept(Open(root, NewShardStamps(nil))) {
+	if !swept(Open(cache_directory.For(root, "."), NewShardStamps(nil))) {
 		test.Error("another run's first ask left another executable's pack")
 	}
-	unstamped := Open(root, nil)
+	unstamped := Open(cache_directory.For(root, "."), nil)
 	for ask := range 2 {
 		if !swept(unstamped) {
 			test.Errorf("a store holding no stamps left another executable's pack at its ask %d", ask+1)
