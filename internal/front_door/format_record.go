@@ -131,7 +131,8 @@ func formatRecordKey(invocation *cohereInvocation, root string) (string, error) 
 	if identity := invocation.provenance.FormatterIdentity; identity != "" {
 		return "formatter " + identity, nil
 	}
-	return program.RunCacheKey(invocation.executable, nil, program.NewPathAnchor(root).Resolved(), "format-record")
+	return program.RunCacheKeyRunning(invocation.executable, invocation.runningExecutable, nil,
+		program.NewPathAnchor(root).Resolved(), "format-record")
 }
 
 // unformatted returns the files whose current bytes are not on record as formatted under the options

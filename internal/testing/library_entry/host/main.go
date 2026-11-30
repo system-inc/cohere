@@ -17,7 +17,16 @@ import (
 	"github.com/system-inc/cohere"
 )
 
+// variant is a value a test stamps into the binary with `-ldflags -X`, so two builds of this program differ in their
+// bytes and nothing else. It is printed by `host variant`.
+var variant = "none"
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "variant" {
+		// Ignored: standard output is the only place to say it.
+		_, _ = os.Stdout.WriteString(variant + "\n")
+		return
+	}
 	if os.Getenv("HOST_APPLY_MEMORY_POLICY") != "" {
 		cohere.ApplyMemoryPolicy()
 	}
