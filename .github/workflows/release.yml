@@ -21,21 +21,22 @@
 # SHA256SUMS the launcher checks before it runs a binary, every file is attested, and npm publishes with
 # provenance. Each check is shown here refusing a file with one byte flipped before anything publishes.
 #
-# A release is a tag, by Kirk's ruling of 2026-11-03: pushing `v0.2.0` on a commit that is on main
-# releases 0.2.0, and nothing else publishes. A merge to main never does, since main moves many times a
-# day and an npm version is permanent. A tag with a prerelease suffix, `v0.2.0-rc.1`, is a full rehearsal
-# that publishes nothing, and so is the button (workflow_dispatch), which takes the version to stamp.
+# A release is every merge to main that changes a shipped binary, by Kirk's design of 2026-11-30 (#4dhh2hn). The
+# first job asks `cohere-dev binaries-changed` whether any binary's inputs moved since the last `v0.2.*` tag, and with
+# none moved the run ends in seconds, publishing nothing. Otherwise it releases 0.2.N, where N is the highest pull
+# request number on main's first-parent history. N only goes up, so a push whose N is no higher than the last
+# tag's publishes nothing and says so. The suite isn't run again: System Loom's integrate check judged this exact
+# commit before the queue merged it, and the plan refuses a commit that check didn't pass. A pushed tag still
+# releases its version, a tag with a prerelease suffix (`v0.2.0-rc.1`) is a full rehearsal that publishes
+# nothing, and so is the button (workflow_dispatch), which takes the version to stamp.
 #
-# How npm is reached depends on whether the NPM_TOKEN secret exists. With it, the packages publish
-# directly, with provenance: that is the first release, 0.1.0, since npm can only trust a workflow for
-# packages that already exist. Without it, the packages are staged over trusted publishing (OIDC), with no
-# stored key, and each goes live only when a maintainer approves it on npm with 2FA, which no token and no
-# agent can do. Until then the GitHub release waits as a draft, and consumer.yml, run after the approvals,
-# proves the install from the registry and publishes it (CONTRIBUTING.md, "Releasing").
+# npm is reached through trusted publishing alone: no stored key, no staging and no approval, since Kirk wants a
+# release automatic. npm trusts this workflow for the seven packages and signs each with provenance from this run.
 name: release
 
 on:
     push:
+        branches: [main]
         tags: ['v*']
     workflow_dispatch:
         inputs:
@@ -44,37 +45,114 @@ on:
                 required: true
                 type: string
 
-# A release writes to the registry, so two of them running at once could interleave and publish a
-# half-matched set. Concurrency is serialized rather than cancelled: cancelling a release mid-publish
-# is worse than making the second one wait.
-concurrency:
-    group: release
-    cancel-in-progress: false
+# Two releases at once never race. The build and the publish each serialize in a group of their own rather than the
+# whole workflow, because a workflow-wide group would hold every push to main, the many that change no binary too,
+# and GitHub cancels a run waiting in a group when a newer one arrives: a push that changed nothing would cancel the
+# release waiting ahead of it. Within a group, a newer release waiting replaces an older one waiting, which loses
+# nothing, since the gate compares with the last tag and the newer run carries every change the older one did.
+# Neither group cancels a run in progress: cancelling a release mid-publish is worse than making the next one wait.
 
 jobs:
-    # What this run is: the version, whether it publishes, and the Go it builds with. A pushed tag names the
-    # version and publishes unless it carries a prerelease suffix; the button names the version and never
-    # publishes. The Go is the one the version's CHANGELOG.md section names, refused unless it is the newest
-    # patch of its minor (#v68jygt), so the notes and the binary cannot disagree. Every job below reads all
-    # three from here, so there is one answer for the whole run.
-    plan:
+    # Whether this run releases anything. A push to main releases only when a shipped binary's inputs moved since the
+    # last `v0.2.*` tag (#5dzpmgm); a pushed tag and the button always build, since they name the version themselves.
+    # Built bytes aren't compared, since the Swift builds aren't reproducible: the inputs are, as Measure's skip
+    # compares them. The checkout holds the tags and the compiler, which the inputs' package list reads.
+    changed:
         runs-on: ubuntu-latest
-        timeout-minutes: 5
+        timeout-minutes: 15
         permissions:
             contents: read
         outputs:
-            version: ${{ steps.plan.outputs.version }}
-            publish: ${{ steps.plan.outputs.publish }}
-            go-version: ${{ steps.go.outputs.version }}
+            changed: ${{ steps.gate.outputs.changed }}
         steps:
             - uses: actions/checkout@v4
+              if: github.event_name == 'push' && github.ref_type == 'branch'
+              with:
+                  submodules: true
+                  fetch-depth: 0
+
+            - uses: actions/setup-go@v5
+              if: github.event_name == 'push' && github.ref_type == 'branch'
+              with:
+                  go-version-file: go.mod
+                  cache: false
+
+            - id: gate
+              run: |
+                  if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF_TYPE" != "branch" ]; then
+                      echo "a $GITHUB_EVENT_NAME of $GITHUB_REF_NAME names its version, so it builds"
+                      echo "changed=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  # A failure of the command fails the run rather than reading as unchanged: a gate that can't
+                  # answer never skips a release silently.
+                  answer=$(go run ./command/cohere-dev binaries-changed)
+                  printf '%s\n' "$answer"
+                  verdict=$(printf '%s\n' "$answer" | tail -n 1)
+                  case "$verdict" in
+                      "binaries unchanged")
+                          echo "changed=false" >> "$GITHUB_OUTPUT"
+                          ;;
+                      "binaries changed: "?*)
+                          echo "changed=true" >> "$GITHUB_OUTPUT"
+                          ;;
+                      *)
+                          echo "binaries-changed ended on \"$verdict\", which says neither, so nothing is released"
+                          exit 1
+                          ;;
+                  esac
+
+    # What this run is: the version, whether it publishes, whether it goes on at all, and the Go it builds with. A
+    # push to main releases 0.2.N and publishes; a pushed tag names the version and publishes unless it carries a
+    # prerelease suffix; the button names the version and never publishes. The Go is the one the version's
+    # CHANGELOG.md section names, refused unless it is the newest patch of its minor (#v68jygt), so the notes and
+    # the binary cannot disagree. Every job below reads these from here, so there is one answer for the whole run.
+    plan:
+        needs: changed
+        if: needs.changed.outputs.changed == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        # checks: read for the integrate check run on this commit.
+        permissions:
+            contents: read
+            checks: read
+        outputs:
+            version: ${{ steps.plan.outputs.version }}
+            publish: ${{ steps.plan.outputs.publish }}
+            proceed: ${{ steps.plan.outputs.proceed }}
+            go-version: ${{ steps.go.outputs.version }}
+        steps:
+            # The whole first-parent history and the tags, which N and the last release are read from.
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
 
             - id: plan
               env:
                   GH_TOKEN: ${{ github.token }}
                   DISPATCHED_VERSION: ${{ inputs.version }}
               run: |
-                  if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+                  proceed=true
+                  if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "branch" ]; then
+                      # N is the highest pull request number merged into main, read from the queue's merge
+                      # commits on the first-parent line, so a commit a pull request brought along never counts.
+                      number=$(git log --first-parent --format=%s HEAD |
+                          sed -n 's/^Merge pull request #\([0-9][0-9]*\) .*/\1/p' | sort -n | tail -n 1)
+                      if [ -z "$number" ]; then
+                          echo "main's first-parent history holds no merged pull request, so there is no N to release"
+                          exit 1
+                      fi
+                      version=0.2.$number
+                      last=$(git tag --list 'v0.2.*' | sed -n 's/^v0\.2\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)
+                      if [ -n "$last" ] && [ "$number" -le "$last" ]; then
+                          # The queue merges out of number order, so a push can bring no higher N than the last
+                          # release. Its changes ship with the next release whose N is higher, which the gate
+                          # compares with the same tag.
+                          echo "cohere $version is no higher than the last release, v0.2.$last, so this run publishes nothing"
+                          proceed=false
+                      fi
+                      publish=true
+                  elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
                       version=${GITHUB_REF_NAME#v}
                       # A release ships what main holds. A tag on a commit main doesn't contain, from a branch
                       # or from history rewritten since, is refused before anything builds.
@@ -91,13 +169,35 @@ jobs:
                       version=$DISPATCHED_VERSION
                       publish=false
                   fi
-                  echo "version=$version" >> "$GITHUB_OUTPUT"
-                  echo "publish=$publish" >> "$GITHUB_OUTPUT"
+                  {
+                      echo "version=$version"
+                      echo "publish=$publish"
+                      echo "proceed=$proceed"
+                  } >> "$GITHUB_OUTPUT"
                   echo "cohere $version, publish: $publish"
+
+            # The suite is not run again (#xf57an5). System Loom's integrate check ran gofmt, vet, every test, the
+            # docs data and cohere itself on this exact commit, the merge the queue then made main's tip, so a
+            # release builds only what that check passed. The check run is read by its name and its app together,
+            # since a workflow could name a check run integrate too, and the newest one decides, so a rerun that
+            # failed after one that passed is a refusal.
+            - name: Refuse a commit System Loom's integrate check did not pass
+              if: steps.plan.outputs.proceed == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=integrate&per_page=100" \
+                      --jq '[.check_runs[] | select(.app.slug == "system-loom")] | sort_by(.started_at) | last | .conclusion // "none"')
+                  if [ "$conclusion" != "success" ]; then
+                      echo "System Loom's integrate check on $GITHUB_SHA concluded $conclusion, not success, so it is not released"
+                      exit 1
+                  fi
+                  echo "System Loom's integrate check passed $GITHUB_SHA"
 
             # A released cohere lists Go packages in process only for a user whose go is the exact patch it
             # was built with (#10jd42n), so the build is never left to whichever patch a runner has cached.
             - id: go
+              if: steps.plan.outputs.proceed == 'true'
               run: |
                   go=$(.github/scripts/release-go-version.sh "${{ steps.plan.outputs.version }}")
                   echo "version=$go" >> "$GITHUB_OUTPUT"
@@ -105,6 +205,10 @@ jobs:
 
     release:
         needs: plan
+        if: needs.plan.outputs.proceed == 'true'
+        concurrency:
+            group: release-build
+            cancel-in-progress: false
         # macos-26 for Xcode 26 and Swift 6.3, the oldest stable toolchain cohere-swift's Package.swift
         # (tools 6.2) builds with. Never the xcode-27 preview image: a release is not built on a beta.
         runs-on: macos-26
@@ -155,76 +259,16 @@ jobs:
 
             # The launcher is proven with Node in "Prove the launcher runs an intact install and refuses every
             # tamper", below, against the packages this job stages, and the provenance proof calls the npm that
-            # ships with it, so both are the Node and npm the publish job uses rather than the image's. 24,
-            # the version the repository is developed on: the regexp tests' oracle compiles RegExp
-            # modifiers like `(?i:...)`, which Node 22 rejects as an invalid group, so on 22 they fail on
-            # the oracle rather than on cohere (dry run 39276248388). The clean-machine and Windows jobs
-            # stay on 22, the oldest Node a consumer is likely to run cohere's launcher with.
+            # ships with it, so both are the Node and npm the publish job uses rather than the image's: 24, the
+            # version the repository is developed on. The clean-machine and Windows jobs stay on 22, the oldest
+            # Node a consumer is likely to run cohere's launcher with.
             - uses: actions/setup-node@v4
               with:
                   node-version: 24
 
-            - name: Check the module before building anything
-              # A release is not the place to discover a formatting or vet failure. These are the
-              # same checks the repository is gated by, run first so a bad tree never reaches the
-              # signing keys.
-              # The cross-compile guard only type-checks the targets here, as it does locally. The build
-              # proof is "Stage every platform package", which builds all six right after and fails the
-              # job on any that does not build, so building them inside a test as well cost the runner
-              # 600 seconds for nothing (dry run 37238149770).
-              run: |
-                  # Prove the check looked at something before trusting that it found nothing.
-                  #
-                  # The original `test -z "$(gofmt -l ...)"` accepted a typo'd or renamed path: the
-                  # error goes to stderr, so the captured string is empty and `test -z` passes over
-                  # a tree nobody examined.
-                  #
-                  # The mechanism is worth stating exactly, because the obvious explanation is
-                  # wrong. `gofmt` does report the failure — it exits 2 — and `$(...)` preserves
-                  # that status. The defect is that `test -z` never consults it: it tests the
-                  # captured text, and the text is empty. So the fix is to read the status that was
-                  # there all along, not to pattern-match the message.
-                  # The paths are the module's real ones. `./cmd` became `./command` on 08-27 and
-                  # `./tools` is gone, and from then until this was corrected every release failed
-                  # here. That was the guard working, but it was also the only thing that ran.
-                  # `./modules` is the shelf of modules other repositories pin by tag, each with a
-                  # go.mod of its own (#gcdfx7v).
-                  if ! formatted=$(gofmt -l ./command ./internal ./modules); then
-                      echo "gofmt could not read a path it was given (exit above)"
-                      exit 1
-                  fi
-
-                  # And the population is asserted separately, because a readable path that holds no
-                  # Go files is a different failure: gofmt exits 0 with nothing to say, which is
-                  # indistinguishable from a formatted tree.
-                  examined=$(find ./command ./internal ./modules -name '*.go' | wc -l)
-                  echo "gofmt examined $examined Go files (must be > 0)"
-                  if [ "$examined" -eq 0 ]; then
-                      echo "no Go files found, so a clean result here would mean nothing"
-                      exit 1
-                  fi
-
-                  if [ -n "$formatted" ]; then
-                      echo "unformatted files:"
-                      echo "$formatted"
-                      exit 1
-                  fi
-
-                  # The shelf's modules by their import path: `./modules/...` matches no package, since
-                  # a relative pattern stops at a go.mod of its own even with go.work in use, and go
-                  # only warns on a pattern that matches nothing (#gcdfx7v).
-                  go vet ./command/... ./internal/... github.com/system-inc/cohere/modules/...
-                  # Go's default is 10 minutes per package, and on the runner five packages passed it in
-                  # dry run 37238149770 (the slowest, command/cohere, takes 4.5 minutes on a 16-core
-                  # desk machine). 30 minutes is room for a three-core runner, and still a ceiling.
-                  go test -timeout 30m ./command/... ./internal/... github.com/system-inc/cohere/modules/...
-
-                  # The website's data, checked against the lint tests themselves. -check recaptures every
-                  # example by rerunning ./internal/lint/... with capture on, which the run above can't
-                  # stand in for, because capture changes what the tests record (#d7vx76v). Measured on the
-                  # desk machine at load 151: 85 seconds, 2.6 GB peak resident. GOFLAGS carries the same
-                  # per-package ceiling into the go test it runs, and only go test takes -timeout.
-                  GOFLAGS=-timeout=30m go run ./internal/documentation_data/tools/generate -check
+            # No module check here: gofmt, vet, the whole suite and the docs data were judged on this commit by
+            # System Loom's integrate check, which the plan requires passed (#xf57an5). Running them again cost about
+            # 30 minutes of a runner and proved nothing new about the same tree.
 
             - name: Import the signing certificate
               # Skipped when the secret is absent, so a fork or a contributor without credentials
@@ -698,15 +742,17 @@ jobs:
         # After every proof, so a package one of them refused is never on the registry.
         needs: [plan, release, swift-on-intel, windows, clean-machine]
         if: ${{ needs.plan.outputs.publish == 'true' }}
+        # One publish at a time, beside the build's own group (see the top of this file).
+        concurrency:
+            group: release-publish
+            cancel-in-progress: false
         runs-on: ubuntu-latest
         timeout-minutes: 15
         # id-token for trusted publishing and npm's provenance, which sign with this run's identity;
-        # contents: write to create the GitHub release that carries SHA256SUMS.
+        # contents: write to create the tag and the GitHub release that carries SHA256SUMS.
         permissions:
             contents: write
             id-token: write
-        outputs:
-            mode: ${{ steps.npm.outputs.mode }}
 
         steps:
             - uses: actions/download-artifact@v4
@@ -718,14 +764,42 @@ jobs:
               with:
                   node-version: 24
 
-            - name: Publish to npm, directly or staged
+            - name: Refuse a version that already exists
+              # Read again here, not only in the plan: a release that finished while this one built may have taken
+              # the version, or a higher one. A push to main brings no tag of its own, so its version must have
+              # none yet and be higher than every `v0.2.*` tag; a pushed tag must have no release yet. A published
+              # release is never deleted or edited.
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  VERSION: ${{ needs.plan.outputs.version }}
+              run: |
+                  if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+                      echo "a GitHub release v$VERSION already exists, so nothing is published"
+                      exit 1
+                  fi
+                  if [ "$GITHUB_REF_TYPE" = "branch" ]; then
+                      tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.2." --jq '.[].ref')
+                      if printf '%s\n' "$tags" | grep -qx "refs/tags/v$VERSION"; then
+                          echo "the tag v$VERSION already exists, so nothing is published"
+                          exit 1
+                      fi
+                      number=${VERSION#0.2.}
+                      last=$(printf '%s\n' "$tags" | sed -n 's|^refs/tags/v0\.2\.\([0-9][0-9]*\)$|\1|p' | sort -n | tail -n 1)
+                      if [ -n "$last" ] && [ "$number" -le "$last" ]; then
+                          echo "v0.2.$last was released while this run built, and $VERSION is no higher, so nothing is published"
+                          exit 1
+                      fi
+                  fi
+                  echo "v$VERSION is free"
+
+            - name: Publish to npm through trusted publishing
               # The platform packages go first: the dispatcher depends on them, so publishing it first opens a
               # window where an install resolves a dispatcher whose binaries do not exist yet. Every path
               # starts with ./ because npm reads `dist/cohere` as the GitHub repository dist/cohere, which in a
-              # dry run published six packages and then failed the seventh.
-              id: npm
-              env:
-                  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+              # dry run published six packages and then failed the seventh. No token is set, so npm authenticates
+              # with this run's identity, which npm's trusted publisher settings for each package name; that needs
+              # npm 11.5.1 or later, so the bundled npm is replaced when older. --provenance links each version to
+              # this run and commit.
               run: |
                   tar -xf cohere-dist.tar
                   packages=()
@@ -736,63 +810,39 @@ jobs:
                   done
                   packages+=(./dist/cohere)
 
-                  if [ -n "$NODE_AUTH_TOKEN" ]; then
-                      # The first release, before npm can trust this workflow for packages that don't exist
-                      # yet. --provenance links each version to this run and commit.
-                      echo "mode=direct" >> "$GITHUB_OUTPUT"
-                      echo "//registry.npmjs.org/:_authToken=$NODE_AUTH_TOKEN" > ~/.npmrc
-                      for package in "${packages[@]}"; do
-                          npm publish "$package" --access public --provenance
-                      done
-                      exit 0
-                  fi
-
-                  # No stored key: trusted publishing stages each package, and a maintainer approves it on npm
-                  # with 2FA. Staging needs npm 11.15.0 or later, so the bundled npm is replaced when older.
-                  echo "mode=staged" >> "$GITHUB_OUTPUT"
                   npm install --global npm@11 > /dev/null
-                  if ! node -e 'const [a, b] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && b >= 15) ? 0 : 1)' "$(npm --version)"; then
-                      echo "npm $(npm --version) cannot stage; staging needs 11.15.0 or later"
+                  if ! node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)"; then
+                      echo "npm $(npm --version) cannot publish through trusted publishing, which needs 11.5.1 or later"
                       exit 1
                   fi
-                  # --provenance as the direct path passes it: npm 11.21's `stage publish` takes it, and the
-                  # first staged release checks the approved versions carry it.
                   for package in "${packages[@]}"; do
-                      npm stage publish "$package" --access public --provenance
+                      npm publish "$package" --access public --provenance
                   done
-                  {
-                      echo "### cohere ${{ needs.plan.outputs.version }} is staged on npm"
-                      echo
-                      echo "Approve each of the ${#packages[@]} packages at npmjs.com (Staged Packages, Approve) or with \`npm stage approve <id>\`, which asks for 2FA. Then run \`gh workflow run consumer.yml -f version=${{ needs.plan.outputs.version }}\`, which proves the install from the registry and publishes the draft GitHub release."
-                  } >> "$GITHUB_STEP_SUMMARY"
 
-            - name: Create the GitHub release, carrying SHA256SUMS
-              # After npm, so a release page never points at packages that failed to publish. Staged packages
-              # aren't installable until they are approved, so then the release waits as a draft, which
-              # consumer.yml publishes once the registry serves them. The checksums here and the ones inside
-              # @system-inc/cohere are one file, held equal by the release job, so a reader can check an
-              # install against a copy that did not come through npm.
+            - name: Create the tag and the GitHub release, carrying SHA256SUMS
+              # After npm, so a release page never points at packages that failed to publish. A push to main makes
+              # its tag here, on the commit it built; a pushed tag is checked to be the one this run built. The
+              # checksums here and the ones inside @system-inc/cohere are one file, held equal by the release job,
+              # so a reader can check an install against a copy that did not come through npm.
               env:
                   GH_TOKEN: ${{ github.token }}
                   VERSION: ${{ needs.plan.outputs.version }}
-                  MODE: ${{ steps.npm.outputs.mode }}
               run: |
-                  draft=()
-                  if [ "$MODE" = "staged" ]; then
-                      draft=(--draft)
+                  if [ "$GITHUB_REF_TYPE" = "branch" ]; then
+                      tag=(--target "$GITHUB_SHA")
+                  else
+                      tag=(--verify-tag)
                   fi
-                  gh release create "v$VERSION" dist/SHA256SUMS "${draft[@]}" \
+                  gh release create "v$VERSION" dist/SHA256SUMS "${tag[@]}" \
                       --repo "$GITHUB_REPOSITORY" \
-                      --verify-tag \
                       --title "cohere $VERSION" \
                       --notes "Install with \`npm install --save-dev @system-inc/cohere@$VERSION\`. What changed is in CHANGELOG.md, and how to verify what you installed is under \"Verifying a release\" in README.md."
 
     # A consumer's CI, installing what the registry now serves: npm and pnpm on fresh macOS, Linux and
-    # Windows runners with no Go and no checkout, each gating a project with `cohere --no-fix`. Straight
-    # after a direct publish; after a staged one it waits for the approvals, and is run by hand then.
+    # Windows runners with no Go and no checkout, each gating a project with `cohere --no-fix`, straight after the
+    # publish.
     consumer:
         needs: [plan, publish]
-        if: ${{ needs.publish.outputs.mode == 'direct' }}
         permissions:
             contents: write
         uses: ./.github/workflows/consumer.yml
