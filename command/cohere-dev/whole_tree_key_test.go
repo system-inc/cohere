@@ -162,14 +162,25 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	}
 }
 
-// A judges pattern that matches no path of the tree gives no key, so its reader runs in Tests and says why.
-func TestAJudgesPatternMatchingNothingGivesNoKey(test *testing.T) {
+// A judges pattern that matches no path of the tree gives no key, and neither does an empty binary, which names no
+// build, so the reader runs in Tests and says why.
+func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 	test.Parallel()
 	_, listing := committedTree(test, keyedTree)
-	reader := keyedReader
-	reader.judges = append(slices.Clone(reader.judges), "nowhere/**")
-	if key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "" }, "b", "r"); keyError == nil {
-		test.Errorf("a pattern matching nothing keyed %s", key)
+	matchingNothing := keyedReader
+	matchingNothing.judges = append(slices.Clone(matchingNothing.judges), "nowhere/**")
+	for name, keyed := range map[string]struct {
+		reader wholeTreeReader
+		binary string
+	}{
+		"a pattern matching nothing": {matchingNothing, "b"},
+		"no binary":                  {keyedReader, ""},
+		"a blank binary":             {keyedReader, " "},
+	} {
+		if key, _, keyError := wholeTreeKey(listing, keyed.reader, func(string) string { return "" }, keyed.binary,
+			"r"); keyError == nil {
+			test.Errorf("%s keyed %s", name, key)
+		}
 	}
 }
 
