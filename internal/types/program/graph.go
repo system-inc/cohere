@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -213,7 +215,29 @@ func (graph *Graph) verifyProjectFiles(inspect func(string) rootState) (rootsVer
 		}
 	}
 	sort.Strings(missing)
-	return classifyMissingRoots(missing, inspect), missing
+	// The compiler's own extensions, the tsconfig's sourceExtensions with them, so a root the program left out
+	// for its extension is told apart from one it loaded under another spelling.
+	supported := slices.Concat(tsoptions.GetSupportedExtensions(
+		graph.Configuration.CompilerOptions(),
+		graph.Configuration.ExtraExtensions(),
+	)...)
+	return classifyMissingRoots(missing, func(fileName string) rootState {
+		state := inspect(fileName)
+		if state == rootReadable && !hasExtensionIn(fileName, supported) {
+			return rootUnsupported
+		}
+		return state
+	}), missing
+}
+
+// hasExtensionIn reports whether a file name ends in one of extensions, compared without case, since a
+// case-insensitive disk takes `.TS` as `.ts` and the guard must never call a file unsupported that the
+// program would load.
+func hasExtensionIn(fileName string, extensions []string) bool {
+	lowered := strings.ToLower(fileName)
+	return slices.ContainsFunc(extensions, func(extension string) bool {
+		return strings.HasSuffix(lowered, strings.ToLower(extension))
+	})
 }
 
 /*
