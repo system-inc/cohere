@@ -1,0 +1,14 @@
+{
+ "part": 29,
+ "parts": 29,
+ "continues": ["cases"],
+ "value": {
+  "cases": [
+   {"className":"tone--translate-full/50","candidateKind":"functional","root":"tone-","valueKind":"named","value":"translate-full","valueDataType":null,"fraction":"translate-full/50","modifierKind":"named","modifier":"50","reading":null},
+   {"className":"tone--translate-full/[0.5]","candidateKind":"functional","root":"tone-","valueKind":"named","value":"translate-full","valueDataType":null,"fraction":null,"modifierKind":"arbitrary","modifier":"0.5","reading":null},
+   {"className":"tone--translate-full/[var(--a)]","candidateKind":"functional","root":"tone-","valueKind":"named","value":"translate-full","valueDataType":null,"fraction":null,"modifierKind":"arbitrary","modifier":"var(--a)","reading":null},
+   {"className":"tone--translate-full/none","candidateKind":"functional","root":"tone-","valueKind":"named","value":"translate-full","valueDataType":null,"fraction":"translate-full/none","modifierKind":"named","modifier":"none","reading":null},
+   {"className":"tone-/50","candidateKind":"functional","root":"tone-","valueKind":null,"value":null,"valueDataType":null,"fraction":null,"modifierKind":"named","modifier":"50","reading":null}
+  ]
+ }
+}
