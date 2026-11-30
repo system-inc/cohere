@@ -169,27 +169,43 @@ func readRepositoryIndex(marker string, isDirectory bool) (*trackedIndex, string
 	return index, indexPath, nil
 }
 
-// objectFormatOf is the size of the repository's object names, in bytes, which every index entry and the index's
-// checksum are sized by: SHA-1's unless the repository's config sets extensions.objectFormat. The config is the
-// common directory's, which a worktree's git directory names in its `commondir` file.
-func objectFormatOf(gitDirectory string) (int, error) {
+// ObjectFormat is the object format of the repository whose git directory is gitDirectory, as its index is read:
+// the extensions.objectFormat its config sets, and "sha1" when the config sets none or there is no config. The config
+// is the common directory's, which a worktree's git directory names in its `commondir` file. It is the one thing the
+// index reader takes from the config, so it is exported for a key that stands on what gitignore reads (cohere-dev's
+// whole tree readers, #tbhxvrw): a key that held the whole config would move with a remote or a worktree setting the
+// reader never sees. An error wraps ErrNoIndex and says the config couldn't be read.
+func ObjectFormat(gitDirectory string) (string, error) {
 	configurationPath := filepath.Join(commonDirectoryOf(gitDirectory), "config")
 	configuration, readError := os.ReadFile(configurationPath)
 	if errors.Is(readError, fs.ErrNotExist) {
-		return sha1.Size, nil
+		return "sha1", nil
 	}
 	if readError != nil {
-		return 0, fmt.Errorf("%w: reading %s for the repository's object format: %w", ErrNoIndex, configurationPath,
+		return "", fmt.Errorf("%w: reading %s for the repository's object format: %w", ErrNoIndex, configurationPath,
 			readError)
 	}
-	switch format := configurationObjectFormat(configuration); format {
-	case "", "sha1":
+	if format := configurationObjectFormat(configuration); format != "" {
+		return format, nil
+	}
+	return "sha1", nil
+}
+
+// objectFormatOf is the size of the repository's object names, in bytes, which every index entry and the index's
+// checksum are sized by, from its object format (ObjectFormat).
+func objectFormatOf(gitDirectory string) (int, error) {
+	format, formatError := ObjectFormat(gitDirectory)
+	if formatError != nil {
+		return 0, formatError
+	}
+	switch format {
+	case "sha1":
 		return sha1.Size, nil
 	case "sha256":
 		return sha256.Size, nil
 	default:
 		return 0, fmt.Errorf("%w: %s names the object format %q, which git writes no index in", ErrNoIndex,
-			configurationPath, format)
+			filepath.Join(commonDirectoryOf(gitDirectory), "config"), format)
 	}
 }
 

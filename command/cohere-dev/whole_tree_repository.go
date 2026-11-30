@@ -23,21 +23,23 @@ import (
 //   - `<git directory>/commondir`, which names the directory a worktree shares with its main checkout;
 //   - `<git directory>/index`, the tracked paths, vouched by the condition a skip is decided under: a laid tree that
 //     is its `HEAD` alone, whose index tracks exactly `HEAD`'s paths, which the names part keys;
-//   - `<common directory>/config`, read for the object format, and `<common directory>/info/exclude`, an ignore file
-//     of the repository's own, each keyed by its content (wholeTreeKey), absent or not.
+//   - `<common directory>/config`, of which gitignore reads the object format alone, keyed by that value
+//     (gitignore.ObjectFormat), so a remote or a worktree setting moves no key;
+//   - `<common directory>/info/exclude`, an ignore file of the repository's own, keyed by its content, absent or not
+//     (wholeTreeKey).
 //
 // Each path comes from gitignore's own resolution (gitignore.IndexFile, gitignore.ExcludeFileOf), so the list can't
 // drift from what gitignore reads.
 
 // wholeTreeRepository is the repository of a laid tree as gitignore reads it: the `.git` marker and whether it is a
-// worktree's file, the git directory and the common directory it resolves to, and the sha256 of the common directory's
-// config and info/exclude, `absent` for one the repository lacks.
+// worktree's file, the git directory and the common directory it resolves to, the object format its config names as
+// gitignore reads it (gitignore.ObjectFormat), and the sha256 of its info/exclude, `absent` when it has none.
 type wholeTreeRepository struct {
 	marker          string
 	markerIsFile    bool
 	gitDirectory    string
 	commonDirectory string
-	configuration   string
+	objectFormat    string
 	exclude         string
 }
 
@@ -56,23 +58,20 @@ func readWholeTreeRepository(root string) (*wholeTreeRepository, error) {
 	repository := &wholeTreeRepository{marker: marker, markerIsFile: !information.IsDir(),
 		gitDirectory:    filepath.Dir(gitignore.IndexFile(marker, information.IsDir())),
 		commonDirectory: filepath.Dir(filepath.Dir(excludePath))}
-	for _, part := range []struct {
-		path   string
-		digest *string
-	}{
-		{filepath.Join(repository.commonDirectory, "config"), &repository.configuration},
-		{excludePath, &repository.exclude},
-	} {
-		contents, readError := os.ReadFile(part.path)
-		switch {
-		case errors.Is(readError, fs.ErrNotExist):
-			*part.digest = "absent"
-		case readError != nil:
-			return nil, fmt.Errorf("the tree's repository: %w", readError)
-		default:
-			hash := sha256.Sum256(contents)
-			*part.digest = hex.EncodeToString(hash[:])
-		}
+	objectFormat, formatError := gitignore.ObjectFormat(repository.gitDirectory)
+	if formatError != nil {
+		return nil, fmt.Errorf("the tree's repository: %w", formatError)
+	}
+	repository.objectFormat = objectFormat
+	contents, readError := os.ReadFile(excludePath)
+	switch {
+	case errors.Is(readError, fs.ErrNotExist):
+		repository.exclude = "absent"
+	case readError != nil:
+		return nil, fmt.Errorf("the tree's repository: %w", readError)
+	default:
+		hash := sha256.Sum256(contents)
+		repository.exclude = hex.EncodeToString(hash[:])
 	}
 	return repository, nil
 }

@@ -41,9 +41,10 @@ import (
 //     settings are the go part's, with `GOGCCFLAGS` taken out there (poolMovedVariables), since go reports a build
 //     directory of its own in it each run, and its rest follows `CC` and `GOARCH`, which this part and the settings
 //     hold.
-//   - repository: for a reader that reads the repository, the sha256 of its config and of its info/exclude, which
-//     gitignore reads by content (wholeTreeRepository), from repository. The index it reads the names part keys under
-//     the `HEAD`-match a skip is decided under.
+//   - repository: for a reader that reads the repository, the object format its config names, the one value
+//     gitignore reads there (gitignore.ObjectFormat), and the sha256 of its info/exclude, which gitignore reads by
+//     content (wholeTreeRepository), from repository. The index it reads the names part keys under the `HEAD`-match
+//     a skip is decided under.
 //
 // A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
 // reader that judges nothing there either reads what its key can't see or names what it no longer reads, and so is an
@@ -144,7 +145,7 @@ func wholeTreeKey(
 		}
 		inputs = append(
 			inputs,
-			"repository configuration "+repository.configuration,
+			"repository object format "+repository.objectFormat,
 			"repository exclude "+repository.exclude,
 		)
 	}
