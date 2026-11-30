@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
-	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
 // stagedHash names the binary writeFrozenModule stages, so the announcement can be read for it.
@@ -24,9 +23,26 @@ const stagedHash = "0123456789abcdef"
 // stagedBinaryName is the staged binary's file name, as the launcher names a build from that hash.
 var stagedBinaryName = fmt.Sprintf("cohere-%s-%s-%s", runtime.GOOS, runtime.GOARCH, stagedHash)
 
-// writeFrozenModule writes a cohere module whose binary cache holds one binary, a script that writes a line to
-// stdout and then one to stderr, and returns the module's root. A dispatcher run there with --frozen announces
-// that script and runs it.
+// stagedCohereVariable tells this test binary, run as the binary writeFrozenModule stages, to play that cohere.
+const stagedCohereVariable = "COHERE_DISPATCH_STAGED_COHERE"
+
+// init plays the staged cohere when stagedCohereVariable asks: a line to stdout and then one to stderr, and exit 0.
+// The dispatcher runs the staged binary with its own arguments, which name no test, so the part is played here,
+// before the test binary reads its flags, and the test starts no process but its own.
+func init() {
+	if os.Getenv(stagedCohereVariable) != "1" {
+		return
+	}
+	// Ignored: a line that never arrived is missing from what the test reads the dispatcher delivered, which fails it.
+	_, _ = fmt.Fprintln(os.Stdout, "the stub cohere on stdout")
+	_, _ = fmt.Fprintln(os.Stderr, "the stub cohere on stderr") // Ignored: as the line above.
+	os.Exit(0)
+}
+
+// writeFrozenModule writes a cohere module whose binary cache holds one binary, a link to this test binary, which
+// plays the staged cohere under stagedCohereVariable, and returns the module's root. A dispatcher run there with
+// --frozen announces that binary and runs it. A link is written rather than a copy, so no file is open for writing
+// while another test forks.
 func writeFrozenModule(test *testing.T) string {
 	root := test.TempDir()
 	module := []byte("module github.com/system-inc/cohere\n")
@@ -37,13 +53,12 @@ func writeFrozenModule(test *testing.T) string {
 	if createDirectoryError := os.MkdirAll(binaries, 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
-	stub := "#!/bin/sh\necho 'the stub cohere on stdout'\necho 'the stub cohere on stderr' >&2\n"
-	if writeError := executable_testing.WriteFile(
-		filepath.Join(binaries, stagedBinaryName),
-		[]byte(stub),
-		0o755,
-	); writeError != nil {
-		test.Fatal(writeError)
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	if linkError := os.Symlink(executable, filepath.Join(binaries, stagedBinaryName)); linkError != nil {
+		test.Fatal(linkError)
 	}
 	return root
 }
@@ -72,7 +87,8 @@ func TestTheFrozenAnnouncementArrivesWholeBeforeCohereSpeaks(test *testing.T) {
 			test.Parallel()
 			command := exec.Command(dispatcher, "--frozen")
 			command.Dir = writeFrozenModule(test)
-			command.Env = append(os.Environ(), "COHERE_BINARY=", "CI=", "COHERE_WAIT="+mode.wait)
+			command.Env = append(os.Environ(), "COHERE_BINARY=", "CI=", "COHERE_WAIT="+mode.wait,
+				stagedCohereVariable+"=1")
 			var output bytes.Buffer
 			command.Stdout, command.Stderr = &output, &output
 			if runError := command.Run(); runError != nil {
@@ -116,6 +132,10 @@ func (stream *panicOnce) Write(data []byte) (int, error) {
 func TestAPanicDeliversWhatWasWrittenBeforeIt(test *testing.T) {
 	test.Parallel()
 	if os.Getenv(panicChildVariable) == "1" {
+		// Ignored: Setenv fails only for a name holding "=" or a NUL, and this one holds neither. The child is a
+		// process of its own, so the staged binary the dispatcher would exec, had it not panicked, plays the staged
+		// cohere and exits cleanly, rather than this test binary running every test again.
+		_ = os.Setenv(stagedCohereVariable, "1")
 		fmt.Fprintln(streams.Errors, panicMarker)
 		streams.Output = bufio.NewWriter(&panicOnce{})
 		fmt.Fprintln(streams.Output, "held in the buffer until the exec")

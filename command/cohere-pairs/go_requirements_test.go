@@ -1,35 +1,79 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// standInGo is a go for the offline check to run: it runs go1.27.0, has every toolchain but go1.27.9, writing each one
-// it is asked for to the file `COHERE_PAIRS_TEST_TOOLCHAINS` names, and its module cache holds example.com/present and
-// not example.com/absent, reported as go mod download -json reports a module it cannot fetch under `GOPROXY=off`.
-const standInGo = `#!/bin/sh
-case "$1 $2" in
-"env GOVERSION") echo go1.27.0 ;;
-"version ")
-	echo "$GOTOOLCHAIN" >> "$COHERE_PAIRS_TEST_TOOLCHAINS"
-	if [ "$GOTOOLCHAIN" = go1.27.9 ]; then
-		echo "go: downloading go1.27.9: module lookup disabled by GOPROXY=off" >&2
-		exit 1
-	fi
-	echo "go version $GOTOOLCHAIN" ;;
-"mod download")
-	echo '{"Path":"example.com/present","Version":"v1.0.0"}'
-	echo '{"Path":"example.com/absent","Version":"v0.3.0","Error":"module lookup disabled by GOPROXY=off"}'
-	exit 1 ;;
-*) echo "the stand-in go was asked for $*" >&2; exit 2 ;;
-esac
-`
+// standInGoVariable tells this test binary, run as the go offlineChecked hands the offline check, to play standInGo.
+const standInGoVariable = "COHERE_PAIRS_STAND_IN_GO"
+
+// init plays standInGo when standInGoVariable asks. The offline check runs its go with go's own arguments, which name
+// no test, so the part is played here, before the test binary reads its flags, and the test starts no process but its
+// own.
+func init() {
+	if os.Getenv(standInGoVariable) != "1" {
+		return
+	}
+	output, standardError, exitCode := standInGo(os.Args[1:])
+	// Ignored: what never arrived is an answer the offline check reads as missing, which fails the test.
+	_, _ = os.Stdout.WriteString(output)
+	_, _ = os.Stderr.WriteString(standardError) // Ignored: as the line above.
+	os.Exit(exitCode)
+}
+
+// standInGo is a go for the offline check to run, returning what it writes to stdout and to stderr and its exit code:
+// it runs go1.27.0, has every toolchain but go1.27.9, writing each one it is asked for to the file
+// `COHERE_PAIRS_TEST_TOOLCHAINS` names, and its module cache holds example.com/present and not example.com/absent,
+// reported as go mod download -json reports a module it cannot fetch under `GOPROXY=off`. It reads its first two
+// arguments alone, and an argument missing as empty.
+func standInGo(arguments []string) (string, string, int) {
+	first, second := "", ""
+	if len(arguments) > 0 {
+		first = arguments[0]
+	}
+	if len(arguments) > 1 {
+		second = arguments[1]
+	}
+	switch first + " " + second {
+	case "env GOVERSION":
+		return "go1.27.0\n", "", 0
+	case "version ":
+		toolchain := os.Getenv("GOTOOLCHAIN")
+		standardError := ""
+		if recordError := appendLine(os.Getenv("COHERE_PAIRS_TEST_TOOLCHAINS"), toolchain); recordError != nil {
+			// A toolchain that could not be recorded is said and passed over, and the test reads it as never asked.
+			standardError = recordError.Error() + "\n"
+		}
+		if toolchain == "go1.27.9" {
+			return "", standardError + "go: downloading go1.27.9: module lookup disabled by GOPROXY=off\n", 1
+		}
+		return "go version " + toolchain + "\n", standardError, 0
+	case "mod download":
+		modules := `{"Path":"example.com/present","Version":"v1.0.0"}` + "\n" +
+			`{"Path":"example.com/absent","Version":"v0.3.0","Error":"module lookup disabled by GOPROXY=off"}` + "\n"
+		return modules, "", 1
+	}
+	return "", "the stand-in go was asked for " + strings.Join(arguments, " ") + "\n", 2
+}
+
+// appendLine appends line and a newline to the file at path, creating it when it is not there yet.
+func appendLine(path string, line string) error {
+	file, openError := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if openError != nil {
+		return openError
+	}
+	if _, writeError := fmt.Fprintln(file, line); writeError != nil {
+		// Ignored: the write already failed, and that is the error returned.
+		_ = file.Close()
+		return writeError
+	}
+	return file.Close()
+}
 
 // sideSource makes a side's source as far as the offline check reads it: its go.mod, and, when tableFile is not empty,
 // the release file that lists its standard library table's versions with tableFile's contents, as a side from before
@@ -59,16 +103,21 @@ func listing(versions string) string {
 		"\"\n\n\tstandardLibraryTableCgoValues = \"1,0\"\n)\n"
 }
 
-// offlineChecked is checkOffline over sides and one corpus with the stand-in go: its refusal, what it said, and every
-// toolchain it asked the go for, sorted.
+// offlineChecked is checkOffline over sides and one corpus with the stand-in go, a link named go to this test binary,
+// which plays standInGo: its refusal, what it said, and every toolchain it asked the go for, sorted.
 func offlineChecked(test *testing.T, sides ...goDirectory) (string, string, []string) {
 	test.Helper()
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
 	goBinary := filepath.Join(test.TempDir(), "go")
-	if writeError := executable_testing.WriteFile(goBinary, []byte(standInGo), 0o755); writeError != nil {
-		test.Fatal(writeError)
+	if linkError := os.Symlink(executable, goBinary); linkError != nil {
+		test.Fatal(linkError)
 	}
 	asked := filepath.Join(test.TempDir(), "toolchains")
-	environment := append(offlineGoEnvironment(os.Environ()), "COHERE_PAIRS_TEST_TOOLCHAINS="+asked)
+	environment := append(offlineGoEnvironment(os.Environ()), standInGoVariable+"=1",
+		"COHERE_PAIRS_TEST_TOOLCHAINS="+asked)
 	said := &strings.Builder{}
 	offlineError := checkOffline(goBinary, environment, test.TempDir(), sides,
 		[]goDirectory{{label: "corpus loom", path: test.TempDir()}}, progress{writer: said})
