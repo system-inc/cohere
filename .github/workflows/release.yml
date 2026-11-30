@@ -557,11 +557,13 @@ jobs:
                   cp .github/scripts/check-swift-packages.sh "$script"
                   bash "$script" "$GITHUB_WORKSPACE" darwin-x64:--no-fix
 
-            # The Go engine reads the standard library from the Go installation it finds. The sparse checkout
-            # holds go.mod, since cone mode always keeps the root's files.
+            # The Go engine reads the standard library from the Go installation it finds, and it is the Go
+            # the binary was built with, as the plan read it from CHANGELOG.md: only that exact release lists
+            # packages in the engine's own process. go.mod's `go 1.27` would take setup-go's newest 1.27
+            # patch, which can lag go.dev's, and prove the `go list` fallback instead (#v68jygt).
             - uses: actions/setup-go@v5
               with:
-                  go-version-file: go.mod
+                  go-version: ${{ needs.plan.outputs.go-version }}
                   cache: false
 
             - name: Prove the x64 package's Go engine natively, and its system store
@@ -677,11 +679,13 @@ jobs:
               run: bash .github/scripts/check-launcher.sh
 
             # After the check with no Go, so that step's PATH is as it was. The Go engine reads the standard
-            # library from the Go installation it finds, and the sparse checkout holds go.mod, since cone mode
-            # always keeps the root's files.
+            # library from the Go installation it finds, and it is the Go the binary was built with, as the
+            # plan read it from CHANGELOG.md: only that exact release lists packages in the engine's own
+            # process. go.mod's `go 1.27` would take setup-go's newest 1.27 patch, which can lag go.dev's,
+            # and prove the `go list` fallback instead (#v68jygt).
             - uses: actions/setup-go@v5
               with:
-                  go-version-file: go.mod
+                  go-version: ${{ needs.plan.outputs.go-version }}
                   cache: false
 
             - name: Prove the package's Go engine natively, and its system store
