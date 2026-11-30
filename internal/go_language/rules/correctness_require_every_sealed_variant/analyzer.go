@@ -13,10 +13,14 @@
 // a variant's value or pointer type covers it, and a case naming an interface covers every variant that implements
 // that interface. nil is never asked for.
 //
-// A switch is asked only for what it can write. A type of another package that embeds a variant implements the
-// interface too, and an unexported variant of another package is one, as go/types' *object is a types.Object, but the
-// switching package can write neither in a case, so the rule never asks for them: naming every variant it asks for is
-// always possible by naming alone.
+// A switch is asked only for variants the sealing package declares, each named as that package writes it. A type of
+// another package that embeds a variant implements the interface too, and is never asked for, even when it is
+// exported and a case could name it: the rule reads the sealing package's scope alone, so a switch that leaves such a
+// type out falls silent rather than flagged. An unexported variant of another package, as go/types' *object is a
+// types.Object, is never asked for, since no case there can name it. A variant a test file declares is asked only of a
+// switch in a test file, since the package's ordinary files are checked in its test build too and can never name it.
+// A variant of an `internal/` package the switching package may not import is asked for all the same, and the
+// switch's way out is a default.
 //
 // Unknown falls to silence. A generic interface is left alone, and so is one a generic type of its package may
 // implement, since whether an instance does cannot be read off the type. So is an interface sealed by two packages,
@@ -31,6 +35,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
 	"github.com/system-inc/cohere/policy"
@@ -75,19 +80,27 @@ func judgeSwitch(context *rule.Context, node ast.Node, _ []ast.Node) {
 		return
 	}
 	// The variants are every type the sealing package declares that implements the interface. Read off another
-	// package, that is a read of its whole scope, which no recorded read names: a build where a file only it compiles
-	// declares another variant would judge the switch otherwise, so no build may restore this package over it.
+	// package, that is a read of its scope, which an extra build where a file only it compiles declares another
+	// variant would answer otherwise, so the answer is recorded with the question that asks it again there.
 	if reads := context.Reads(); sealing != context.Package && reads != nil {
-		reads.MarkNever("its rule " + context.RuleName() + " reads every type " + sealing.Path() + " declares, " +
-			"which no read names")
+		name := sealed.Obj().Name()
+		reads.AddLookup(build_reads.Lookup{Query: build_reads.QueryVariants, Path: sealing.Path(), Name: name,
+			Found: true, Text: variantsAnswer(sealing, name), Rule: context.RuleName(),
+			Reask: func(declaring *types.Package) string { return variantsAnswer(declaring, name) }})
 	}
 	variants, judged := sealingPackagesByLoad.Load(context.FileSet).Of(sealing).variantsOf(sealed)
 	if !judged {
 		return
 	}
 	caseTypes := caseTypesOf(context, typeSwitch)
+	switchInTest := inTestFile(context.FileSet, typeSwitch.Switch)
 	missing := []string{}
 	for _, each := range variants {
+		// A variant a test file declares exists only in the package's test build, where a switch of an ordinary file
+		// is checked too but can never name it, so only a switch of a test file is asked for it.
+		if !switchInTest && inTestFile(context.FileSet, each.declared.Pos()) {
+			continue
+		}
 		if each.isNameableIn(context.Package) && !each.coveredBy(caseTypes) {
 			missing = append(missing, "`"+each.written()+"`")
 		}
@@ -180,6 +193,12 @@ func sealedInOwnModule(context *rule.Context, sealing *types.Package) bool {
 	}
 	sealingModule, sealingKnown := context.ModuleOf(sealing)
 	return sealingKnown && sealingModule == ownModule
+}
+
+// inTestFile is whether position lies in a test file, one whose name ends in _test.go, as the file it was parsed from
+// names it, not a `//line` directive's.
+func inTestFile(fileSet *token.FileSet, position token.Pos) bool {
+	return strings.HasSuffix(fileSet.PositionFor(position, false).Filename, "_test.go")
 }
 
 // caseTypesOf are the types the case clauses of typeSwitch name, a `nil` left out, since nil is no variant.

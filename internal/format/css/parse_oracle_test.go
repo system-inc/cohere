@@ -466,7 +466,7 @@ func withoutKey(value json_value.Value, key string) json_value.Value {
 			result[index] = withoutKey(child, key)
 		}
 		return result
-	default:
+	case json_value.Boolean, json_value.Null, json_value.Number, json_value.String:
 		// Only an object or an array holds keys, so every JSON scalar comes back as it is.
 	}
 	return value
@@ -489,7 +489,7 @@ func countNullEndOffsets(value json_value.Value) int {
 		for _, child := range typed {
 			count += countNullEndOffsets(child)
 		}
-	default:
+	case json_value.Boolean, json_value.Null, json_value.Number, json_value.String:
 		// Only an object or an array holds a source, so a JSON scalar counts none.
 	}
 	return count
@@ -550,7 +550,7 @@ func firstGlueDifference(want json_value.Value, got json_value.Value, path strin
 			}
 		}
 		return ""
-	default:
+	case json_value.Boolean, json_value.Null, json_value.Number, json_value.String:
 		// Every JSON scalar is a leaf, compared below by the text glueLeafText gives it.
 	}
 	if glueLeafText(want) != glueLeafText(got) {

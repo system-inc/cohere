@@ -2102,39 +2102,44 @@ func analysisModuleFromPackagesModule(mod *packages.Module) *analysis.Module {
 }
 
 // cohere: moduleLookup is Options.Modules' answer for a pass on root: the
-// path of the module each package of root's import closure belongs to, root
-// included, empty for one in no module, keyed by its types, which a pass's
-// types name it by and which the run never lets go of. The closure is walked
-// the first time a rule asks, once for the pass, so a pass no rule asks of
-// walks nothing. A package's module is the one go list placed it in, which
-// every build of a load reads alike: they list against one go.mod and go.work.
+// path of the module a package of root's import closure belongs to, root
+// included, empty for one in no module, found by its types, which a pass's
+// types name it by and which the run never lets go of. Each ask searches the
+// closure breadth first from root and stops at the package asked, almost
+// always root or a direct import, and keeps the answer for the pass, since a
+// walk of the whole closure on every pass that asks cost the run more than
+// the rule's own judging. A package's module is the one go list placed it in,
+// which every build of a load reads alike: they list against one go.mod and
+// go.work.
 func moduleLookup(root *packages.Package) rule.ModuleLookup {
-	var walked sync.Once
-	var modules map[*types.Package]string
+	var mutex sync.Mutex
+	found := map[*types.Package]string{}
 	return func(declaring *types.Package) (string, bool) {
-		walked.Do(func() {
-			modules = map[*types.Package]string{}
-			visited := map[*packages.Package]bool{}
-			var walk func(current *packages.Package)
-			walk = func(current *packages.Package) {
-				if visited[current] {
-					return
+		mutex.Lock()
+		defer mutex.Unlock()
+		if modulePath, known := found[declaring]; known {
+			return modulePath, true
+		}
+		visited := map[*packages.Package]bool{root: true}
+		queue := []*packages.Package{root}
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+			if current.Types == declaring {
+				modulePath := ""
+				if current.Module != nil {
+					modulePath = current.Module.Path
 				}
-				visited[current] = true
-				if current.Types != nil {
-					modulePath := ""
-					if current.Module != nil {
-						modulePath = current.Module.Path
-					}
-					modules[current.Types] = modulePath
-				}
-				for _, imported := range current.Imports {
-					walk(imported)
+				found[declaring] = modulePath
+				return modulePath, true
+			}
+			for _, imported := range current.Imports {
+				if !visited[imported] {
+					visited[imported] = true
+					queue = append(queue, imported)
 				}
 			}
-			walk(root)
-		})
-		modulePath, known := modules[declaring]
-		return modulePath, known
+		}
+		return "", false
 	}
 }

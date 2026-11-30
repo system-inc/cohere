@@ -255,6 +255,8 @@ func (judged verdict) buildFactHolds(
 //   - Scope asks the build's package at the lookup's path for the name.
 //   - Closure asks the build's import closure, from the package's imports, as the rule asked (ClosureInterface).
 //   - PackageName asks whether a package of that closure has the name, as the rule's walk does.
+//   - Variants hands the build's package at the lookup's path to the asking rule's own question (Lookup.Reask), and
+//     holds when it writes the host's answer.
 //   - Interface and Method answer by the subject, the package's own method, which is the host's in the build, and by
 //     the closure's type names with a method of the name that a rule could let fix the subject's, as the rules index
 //     them (countedCandidates), judged by the one bit their rules read of them (methodLookupHolds), or, where that bit
@@ -282,6 +284,17 @@ func (judged verdict) lookupHolds(lookup build_reads.Lookup, restoring Restoring
 		})
 	case build_reads.QueryPackageName:
 		return packageNameHolds(name, lookup.Found, roots, lookup.Name)
+	case build_reads.QueryVariants:
+		declaring := judged.closure(lookup.Path)
+		switch {
+		case declaring == nil:
+			return false, name + ": the build has no package " + lookup.Path
+		case lookup.Reask == nil:
+			return false, name + ": it names no question to ask again"
+		case lookup.Reask(declaring) != lookup.Text:
+			return false, name + ": its variants differ in the build"
+		}
+		return true, ""
 	case build_reads.QueryInterface, build_reads.QueryMethod:
 		if lookup.Subject == nil || lookup.Subject.Pkg() == nil {
 			return false, name + ": it has no subject to find the host's closure by"
