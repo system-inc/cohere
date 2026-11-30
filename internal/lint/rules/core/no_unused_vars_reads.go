@@ -534,9 +534,10 @@ func isDiscardedSequenceOperandRead(identifier *ast.Node) bool {
 //
 // The loop escape belongs to the assignment form alone, the read on the right of `a = a + 1`.
 // ESLint's `isReadForItself` (no-unused-vars.js:643) takes a discarded `a++` and a discarded
-// `a += 1` as self-reads with no loop test at all, and keeps `isInLoop` for `getRhsNode` (:536),
-// which is where `a = a + 1` is judged. So `while (more()) { count++; }` reports `count` upstream,
-// and `for (let extra = 0n, scale = 1n; more(scale); extra++, scale *= 58n) {}` reports `extra`.
+// `a += 1`, though never a logical `a ??= b`, as self-reads with no loop test at all, and keeps
+// `isInLoop` for `getRhsNode` (:536), which is where `a = a + 1` is judged. So
+// `while (more()) { count++; }` reports `count` upstream, and
+// `for (let extra = 0n, scale = 1n; more(scale); extra++, scale *= 58n) {}` reports `extra`.
 func isSelfReassignmentRead(identifier *ast.Node, declaringScope *ast.Node) bool {
 	name := identifier.Text()
 
@@ -601,7 +602,15 @@ func isSelfReassignmentRead(identifier *ast.Node, declaringScope *ast.Node) bool
 			}
 			// The reference is the target itself, `a += 1`: a self-update like `a++`, so a loop does
 			// not rescue it. See the doc comment for upstream's split.
+			//
+			// A logical assignment is the exception, in a loop or out of one. `isReadForItself`
+			// excludes `isLogicalAssignmentOperator`, because `a ??= make()` reads `a` to decide
+			// whether to evaluate `make()` at all, so the read changes what runs. ESLint keeps
+			// `let created = null; for (...) { created ??= make(order); }` clean, and so does this.
 			if target == identifier {
+				if ast.IsLogicalOrCoalescingAssignmentOperator(binary.OperatorToken.Kind) {
+					return false
+				}
 				return enclosingVariableScope(identifier) == declaringScope && isDiscardedResult(parent)
 			}
 			// Upstream compares the reference's variable scope against the binding's declaring
