@@ -17,9 +17,10 @@ import (
 //	✗ ☠️ 0.8s • 1 finding • 3 cohered (480 rules • 3 checked • 3,923 cached)
 
 // styleFor is the style for a stream: color only on a terminal, and never under NO_COLOR, whose
-// convention is that any value, empty included, turns color off.
-func styleFor(stream *os.File) textStyle {
-	if _, set := os.LookupEnv("NO_COLOR"); set {
+// convention is that any value, empty included, turns color off. noColor is whether the run's environment
+// names NO_COLOR at all.
+func styleFor(stream *os.File, noColor bool) textStyle {
+	if noColor {
 		return textStyle{}
 	}
 	information, statError := stream.Stat()

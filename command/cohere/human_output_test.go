@@ -81,29 +81,26 @@ func TestFindingLine(test *testing.T) {
 	}
 }
 
-// TestStyleForHonorsNoColor sets NO_COLOR empty, which the convention counts as set.
-// Not parallel: it sets NO_COLOR with test.Setenv, which a parallel test may not
+// TestStyleForHonorsNoColor is a run whose environment names NO_COLOR, empty included, which the convention counts as
+// set.
 func TestStyleForHonorsNoColor(test *testing.T) {
-	test.Setenv("NO_COLOR", "")
-	if style := styleFor(nil); style.color {
+	test.Parallel()
+	if style := styleFor(nil, true); style.color {
 		test.Error("NO_COLOR is set and the style still colors")
 	}
 }
 
-// TestStyleForAFileIsPlain is output going to a file, as a log or a pipe would take it: no color.
-// Not parallel: it sets and unsets NO_COLOR in the process environment, which a parallel test may not
+// TestStyleForAFileIsPlain is output going to a file, as a log or a pipe would take it: no color, with NO_COLOR
+// unset in the run's environment.
 func TestStyleForAFileIsPlain(test *testing.T) {
-	// Set first so the test restores whatever the environment held, then unset.
-	test.Setenv("NO_COLOR", "")
-	// Ignored: Unsetenv fails only for a name holding "=" or a NUL, and NO_COLOR holds neither.
-	_ = os.Unsetenv("NO_COLOR")
+	test.Parallel()
 	file, temporaryFileError := os.CreateTemp(test.TempDir(), "output")
 	if temporaryFileError != nil {
 		test.Fatal(temporaryFileError)
 	}
 	// Ignored: only asked whether it is a terminal, and never written.
 	defer file.Close()
-	if style := styleFor(file); style.color {
+	if style := styleFor(file, false); style.color {
 		test.Error("output to a file is styled for a terminal")
 	}
 }
