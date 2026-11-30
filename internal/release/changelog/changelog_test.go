@@ -116,15 +116,18 @@ func TestRequireBump(test *testing.T) {
 		{"2.0.0", "1.9.9", Patch, false},
 		{"1.0.0", "1.1", Patch, false},
 		{"1.0.0", "v1.1.0", Patch, false},
-		// Below 1.0.0 the minor is the breaking slot.
+		// Below 1.0.0 the version is Kirk's numbering, 0.2.N by pull request, so any later version is allowed
+		// whatever the sets did, and nothing else.
 		{"0.1.0", "0.1.1", Patch, true},
-		{"0.1.0", "0.1.1", Minor, false},
-		{"0.1.0", "0.1.1", Major, false},
-		{"0.1.0", "0.2.0", Minor, true},
-		{"0.1.0", "0.2.0", Major, true},
+		{"0.1.0", "0.1.1", Minor, true},
+		{"0.1.0", "0.1.1", Major, true},
+		{"0.2.37", "0.2.393", Minor, true},
+		{"0.1.1", "0.2.393", Major, true},
 		{"0.3.2", "1.0.0", Major, true},
 		{"0.2.0", "0.1.9", Patch, false},
 		{"0.1.4", "0.1.4", Patch, false},
+		{"0.2.393", "0.2.393", Minor, false},
+		{"0.2.393", "0.2.375", Patch, false},
 	} {
 		requireBumpError := RequireBump(testCase.previous, testCase.next, testCase.bump)
 		if (requireBumpError == nil) != testCase.allowed {
@@ -136,22 +139,6 @@ func TestRequireBump(test *testing.T) {
 				requireBumpError == nil,
 				requireBumpError,
 			)
-		}
-	}
-}
-
-// Below 1.0.0 a refused patch names the next minor as the fix, never a major: a major would leave 0.x
-// over a change semver puts in the minor.
-func TestRequireBumpBelowOneNamesTheMinor(test *testing.T) {
-	test.Parallel()
-	for _, bump := range []Bump{Minor, Major} {
-		requireBumpError := RequireBump("0.1.0", "0.1.1", bump)
-		if requireBumpError == nil {
-			test.Fatalf("0.1.0 -> 0.1.1 at %s was allowed", bump)
-		}
-		if !strings.Contains(requireBumpError.Error(), "next minor") ||
-			strings.Contains(requireBumpError.Error(), "needs a major") {
-			test.Errorf("0.1.0 -> 0.1.1 at %s was refused without naming the next minor: %v", bump, requireBumpError)
 		}
 	}
 }
