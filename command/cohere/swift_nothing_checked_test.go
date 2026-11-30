@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
+	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
 // realSwiftBinary is the child built from this checkout's swift_language/, resolved once for the test binary as a
@@ -50,9 +51,12 @@ func swiftTestCacheDirectory() (string, error) {
 	return filepath.Join(ownCache, "cohere", "test-swift"), nil
 }
 
-// builtSwiftBinary is the path of the child a development cohere would run, built from this checkout's sources.
+// builtSwiftBinary is the path of the child a development cohere would run, built from this checkout's sources. Each
+// test that asks for it builds and runs with the real toolchain, so each is keyed on it (needs.SwiftToolchain).
 func builtSwiftBinary(test *testing.T) string {
 	test.Helper()
+	needs.Tool(test, "swift", "the real cohere-swift is built and run with the Swift toolchain")
+	needs.SwiftToolchain(test)
 	realSwiftBinary.once.Do(func() {
 		moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectory()
 		if findModuleDirectoryError != nil {

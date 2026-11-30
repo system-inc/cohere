@@ -11,9 +11,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
 // The machine's budget for heavy Go work (#qhg0ntb).
@@ -364,6 +366,18 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 	}
 }
 
+// testSwiftToolchain is the Swift toolchain budgetEnvironment hands the tests, asked once per cohere-dev process, since
+// every command of a run is started under the same one. A variable so a test can ask a stand-in swift instead.
+var testSwiftToolchain = sync.OnceValue(swiftToolchainOnPath)
+
+// swiftToolchainOnPath is the toolchain the path's `swift` names, as needs.SwiftToolchainVariable carries it, or
+// empty when no swift answers.
+func swiftToolchainOnPath() string {
+	// Ignored: a swift that doesn't answer is reported by the test that needs it, which asks it again itself.
+	toolchain, _ := needs.InstalledSwiftToolchain()
+	return toolchain
+}
+
 // budgetEnvironment is the environment a token's run starts its commands in: Go held to the token's packages
 // and threads, the caller's other `GOFLAGS` kept, -trimpath always, and the token named, so a command started
 // beneath it runs in this share rather than taking another.
@@ -374,17 +388,23 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 // cache (2026-11-05). The machine's go env sets it, but setting `GOFLAGS` here overrides that file, so this
 // run dropped it until it was written in (#system_cohere_tools).
 //
+// The Swift toolchain goes in too, as needs.SwiftToolchainVariable, which a test that builds cohere-swift reads
+// (needs.SwiftToolchain) so go keys its result on the toolchain: go never sees the `swift --version` it starts, so
+// after an Xcode update it replayed passes the old toolchain earned (#z31hzmy). One the caller had is replaced, so a
+// value left in a shell never names another toolchain, and with no swift answering there is none, since those tests
+// skip there.
+//
 // One cost, found by @system_cohere_go on 2026-11-05: under -trimpath the cache key for a main-module package
 // leaves out its directory, so a cgo translation cached from one worktree comes back in another carrying the
 // first one's `//line` paths, which may name files that are gone. cohere has no cgo outside fixtures. A
 // package that adds some should be tested with -trimpath=false, as cohere-go's load does.
 func budgetEnvironment(base []string, token int, shape poolShape) []string {
-	environment := make([]string, 0, len(base)+3)
+	environment := make([]string, 0, len(base)+4)
 	flags := []string{}
 	for _, variable := range base {
 		name, value, _ := strings.Cut(variable, "=")
 		switch name {
-		case "GOMAXPROCS", heldTokenVariable, coresVariable:
+		case "GOMAXPROCS", heldTokenVariable, coresVariable, needs.SwiftToolchainVariable:
 			continue
 		case "GOFLAGS":
 			for _, flag := range strings.Fields(value) {
@@ -400,8 +420,12 @@ func budgetEnvironment(base []string, token int, shape poolShape) []string {
 		flags = append(flags, trimpathFlag)
 	}
 	flags = append(flags, "-p="+strconv.Itoa(shape.packages))
-	return append(environment, "GOFLAGS="+strings.Join(flags, " "), "GOMAXPROCS="+strconv.Itoa(shape.threads),
+	environment = append(environment, "GOFLAGS="+strings.Join(flags, " "), "GOMAXPROCS="+strconv.Itoa(shape.threads),
 		heldTokenVariable+"="+strconv.Itoa(token), coresVariable+"="+strconv.Itoa(shape.packages*shape.threads))
+	if toolchain := testSwiftToolchain(); toolchain != "" {
+		environment = append(environment, needs.SwiftToolchainVariable+"="+toolchain)
+	}
+	return environment
 }
 
 // status prints the pool: its shape, who holds each token, and who waits in line, oldest first.
