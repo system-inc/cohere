@@ -19,6 +19,8 @@ import "fmt"
 // expression the rule reports, which moves with the code and survives edits elsewhere in the file.
 type AcknowledgedDifference struct {
 	File string
+	// Rule is the rule as NormalizeRuleName keys it, its plugin included (`nexus/consistency-no-enum`),
+	// since an entry matches a difference's rule exactly.
 	Rule string
 	// Side is which gate is expected to report it alone.
 	Side Side
