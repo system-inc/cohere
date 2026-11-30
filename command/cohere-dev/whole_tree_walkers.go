@@ -12,8 +12,9 @@ import (
 // tree when its test opens root, the repository's root, as a directory: go's test cache then keys it on every
 // root-level file's size and time, and an edit to a document at the root reruns it, which is what wholeTreeReaders
 // exists to name. So a package not on the list whose log opens root is refused, and so is a listed reader whose log
-// no longer does. A package that left no log, its test
-// replayed from go's cache, says nothing either way.
+// no longer does. A package that left no log, its test replayed from go's cache, says nothing either way. A test that
+// resolves its root, as the census does (#hd5bsqh), opens it by its real path, and a tree laid under macOS's /var or
+// /tmp is reached through a link to /private (J-t7es39m), so an open of root's real path is an open of root.
 //
 // reads is testReads' logs by import path, readers the list, and directoryOf the directory of an import path of our
 // own modules, slash separated from root, which a log's relative paths are read from.
@@ -23,6 +24,11 @@ func wholeTreeWalkersUnlisted(
 	readers []wholeTreeReader,
 	directoryOf func(importPath string) (string, bool),
 ) []string {
+	targets := []string{filepath.Clean(root)}
+	// A root that doesn't resolve has only its own spelling, which the job's reads of it would already have failed on.
+	if real, realError := filepath.EvalSymlinks(root); realError == nil && real != targets[0] {
+		targets = append(targets, real)
+	}
 	var said []string
 	for _, importPath := range slices.Sorted(maps.Keys(reads)) {
 		directory, ours := directoryOf(importPath)
@@ -30,7 +36,7 @@ func wholeTreeWalkersUnlisted(
 			continue
 		}
 		index := slices.IndexFunc(readers, func(reader wholeTreeReader) bool { return reader.directory == directory })
-		walks := opensDirectory(root, directory, reads[importPath], root)
+		walks := opensDirectory(root, directory, reads[importPath], targets)
 		switch {
 		case walks && index < 0:
 			said = append(said, directory+" opens the repository's root, so an edit to any file there reruns it: "+
@@ -44,8 +50,9 @@ func wholeTreeWalkersUnlisted(
 	return said
 }
 
-// opensDirectory reports whether log, a test's lines read from directory, slash separated from root, opens target.
-func opensDirectory(root string, directory string, log []string, target string) bool {
+// opensDirectory reports whether log, a test's lines read from directory, slash separated from root, opens any of
+// targets, each a clean absolute path.
+func opensDirectory(root string, directory string, log []string, targets []string) bool {
 	start := filepath.Join(root, filepath.FromSlash(directory))
 	working := start
 	for _, line := range log {
@@ -59,7 +66,7 @@ func opensDirectory(root string, directory string, log []string, target string) 
 		case "chdir":
 			working = absoluteFrom(working, value)
 		case "open":
-			if absoluteFrom(working, value) == filepath.Clean(target) {
+			if slices.Contains(targets, absoluteFrom(working, value)) {
 				return true
 			}
 		}
