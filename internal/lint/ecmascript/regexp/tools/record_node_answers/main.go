@@ -6,15 +6,17 @@
 //	go run ./internal/lint/ecmascript/regexp/tools/record_node_answers [-check]
 //
 // Run from the repository root, with a Node whose process.versions.unicode is the tables' Unicode version. It
-// writes two files under internal/lint/ecmascript/regexp/testdata:
+// writes under internal/lint/ecmascript/regexp/testdata:
 //
-//   - node_property_members.txt, Node's membership answers for a sample of code points per property spelling,
-//     which TestUnicodePropertiesMatchNode checks the in-repo tables and the compiled escapes against;
+//   - node_property_members_1.txt and on, Node's membership answers for a sample of code points per property
+//     spelling, in numbered parts of at most partLimit bytes, which TestUnicodePropertiesMatchNode reads in
+//     order as one recording and checks the in-repo tables and the compiled escapes against;
 //   - node_property_syntax.json, whether Node accepts each property escape fixture and what it matches, which
 //     TestUnicodePropertySyntaxMatchesNode replays.
 //
-// -check regenerates and fails when either committed file disagrees. Like every other generator here, nothing
-// runs it automatically: Node is required to produce the files and never to use them.
+// -check regenerates and fails when a committed file disagrees, or a part is left past the ones the recording
+// splits into. Like every other generator here, nothing runs it automatically: Node is required to produce the
+// files and never to use them.
 package main
 
 import (
@@ -27,7 +29,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -37,6 +41,13 @@ import (
 
 // command is how a file this writes says it was made, so its header names the way to remake it.
 const command = "go run ./internal/lint/ecmascript/regexp/tools/record_node_answers"
+
+// partLimit is the most bytes one part of the membership recording is written in, under the 51,200 cohere's
+// guard allows any testdata file, with room left for a spelling's line to grow.
+const partLimit = 45_000
+
+// memberPartName is a membership part's file name under testdata, its number in the one group.
+var memberPartName = regexp.MustCompile(`^node_property_members_([1-9][0-9]*)\.txt$`)
 
 //go:embed ask.mjs
 var askScript string
@@ -256,14 +267,40 @@ func main() {
 		fmt.Fprintln(os.Stderr, recordError)
 		os.Exit(1)
 	}
-	outputs := []struct {
+	type output struct {
 		path     string
 		contents []byte
-	}{
-		{filepath.Join(testdata, "node_property_members.txt"), members},
-		{filepath.Join(testdata, "node_property_syntax.json"), syntax},
+	}
+	outputs := make([]output, 0, len(members)+1)
+	for index, part := range members {
+		outputs = append(outputs, output{memberPartPath(testdata, index+1), part})
+	}
+	outputs = append(outputs, output{filepath.Join(testdata, "node_property_syntax.json"), syntax})
+	past, pastError := memberPartsPast(testdata, len(members))
+	if pastError != nil {
+		// Ignored: the process exits on the next line, so a failed write to stderr has nowhere left to go.
+		fmt.Fprintln(os.Stderr, pastError)
+		os.Exit(1)
 	}
 	stale := false
+	for _, path := range past {
+		if *check {
+			// Ignored: the exit code says it whether or not this lands.
+			fmt.Fprintf(
+				os.Stderr,
+				"%s is past the %d parts the recording splits into now. Re-run without -check.\n",
+				path,
+				len(members),
+			)
+			stale = true
+			continue
+		}
+		if removeError := os.Remove(path); removeError != nil {
+			// Ignored: the process exits on the next line, so a failed write to stderr has nowhere left to go.
+			fmt.Fprintln(os.Stderr, removeError)
+			os.Exit(1)
+		}
+	}
 	for _, output := range outputs {
 		if *check {
 			committed, readError := os.ReadFile(output.path)
@@ -294,8 +331,72 @@ func main() {
 	}
 }
 
-// record asks Node and renders both files.
-func record() ([]byte, []byte, error) {
+// memberPartPath is the path of the membership recording's part numbered number.
+func memberPartPath(testdata string, number int) string {
+	return filepath.Join(testdata, fmt.Sprintf("node_property_members_%d.txt", number))
+}
+
+// memberPartsPast is the path of every membership part in testdata numbered past count, which a longer
+// recording left there and this one no longer writes.
+func memberPartsPast(testdata string, count int) ([]string, error) {
+	entries, readDirectoryError := os.ReadDir(testdata)
+	if readDirectoryError != nil {
+		return nil, readDirectoryError
+	}
+	var past []string
+	for _, entry := range entries {
+		match := memberPartName.FindStringSubmatch(entry.Name())
+		if match == nil {
+			continue
+		}
+		// Ignored: the pattern admits only digits, so the number always parses.
+		if number, _ := strconv.Atoi(match[1]); number > count {
+			past = append(past, filepath.Join(testdata, entry.Name()))
+		}
+	}
+	return past, nil
+}
+
+// memberParts cuts the membership recording's lines, one per spelling, into parts of at most partLimit bytes.
+// Each part is the header, which says which part it is of how many, then a run of whole lines in order, so the
+// test reads the parts back as one recording and refuses one missing or out of place.
+func memberParts(header func(part int, parts int) string, lines []string) ([][]byte, error) {
+	// The header at its widest, numbered with as many digits as the lines could ever need, so a run never
+	// outgrows its part once the numbers are known.
+	headerLength := len(header(len(lines), len(lines)))
+	var runs [][]string
+	var run []string
+	size := headerLength
+	for _, line := range lines {
+		if headerLength+len(line) > partLimit {
+			spelling, _, _ := strings.Cut(line, " ")
+			return nil, fmt.Errorf("the line for %s is too long for a part of %d bytes", spelling, partLimit)
+		}
+		if size+len(line) > partLimit {
+			runs = append(runs, run)
+			run = nil
+			size = headerLength
+		}
+		run = append(run, line)
+		size += len(line)
+	}
+	if len(run) > 0 {
+		runs = append(runs, run)
+	}
+	parts := make([][]byte, len(runs))
+	for index, partLines := range runs {
+		var part bytes.Buffer
+		part.WriteString(header(index+1, len(runs)))
+		for _, line := range partLines {
+			part.WriteString(line)
+		}
+		parts[index] = part.Bytes()
+	}
+	return parts, nil
+}
+
+// record asks Node and renders the membership recording's parts and the syntax recording.
+func record() ([][]byte, []byte, error) {
 	names := unicode_properties.Names()
 	groups := foldGroups()
 	questions := make([]propertyQuestion, len(names))
@@ -336,25 +437,30 @@ func record() ([]byte, []byte, error) {
 		)
 	}
 
-	var members bytes.Buffer
-	fmt.Fprintf(&members, `# Node's RegExp on a sample of code points for every property spelling cohere accepts.
+	header := func(part int, parts int) string {
+		return fmt.Sprintf(`# Node's RegExp on a sample of code points for every property spelling cohere accepts.
 # Do not edit by hand. Recorded by: %s
 # node: %s
 # unicode: %s
+# part: %d of %d
 #
 # One line per spelling: the spelling, then each code point asked about, as <hex>:<digit>. The digit adds 1 when
 # \p{spelling} matches the code point under u, 2 when \p{spelling} matches it under iu, and 4 when \P{spelling}
 # matches it under iu. A spelling Node refuses is followed by refused. The test derives the other nine profiles
 # from these three, and the recorder checked Node's own answers for all twelve agree. How the sample is chosen
-# is said at sample in the recorder.
-`, command, answered.Node, answered.Unicode)
+# is said at sample in the recorder. The parts are one recording, read in order, cut to keep each under 50 KB.
+`, command, answered.Node, answered.Unicode, part, parts)
+	}
+	lines := make([]string, 0, len(answered.Properties))
 	for index, answer := range answered.Properties {
 		if answer.Name != questions[index].Name {
 			return nil, nil, fmt.Errorf("node answered %q where %q was asked", answer.Name, questions[index].Name)
 		}
-		members.WriteString(answer.Name)
+		var line strings.Builder
+		line.WriteString(answer.Name)
 		if !answer.Accepted {
-			members.WriteString(" refused\n")
+			line.WriteString(" refused\n")
+			lines = append(lines, line.String())
 			continue
 		}
 		for pointIndex, point := range questions[index].Points {
@@ -372,9 +478,14 @@ func record() ([]byte, []byte, error) {
 					digit |= 1 << bit
 				}
 			}
-			fmt.Fprintf(&members, " %x:%d", point, digit)
+			fmt.Fprintf(&line, " %x:%d", point, digit)
 		}
-		members.WriteByte('\n')
+		line.WriteByte('\n')
+		lines = append(lines, line.String())
+	}
+	members, partsError := memberParts(header, lines)
+	if partsError != nil {
+		return nil, nil, partsError
 	}
 
 	type recordedFixture struct {
@@ -414,5 +525,5 @@ func record() ([]byte, []byte, error) {
 	}{command, answered.Node, answered.Unicode, syntaxSubjects, fixtures}); encodeError != nil {
 		return nil, nil, encodeError
 	}
-	return members.Bytes(), syntax.Bytes(), nil
+	return members, syntax.Bytes(), nil
 }

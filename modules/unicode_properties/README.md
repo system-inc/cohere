@@ -64,8 +64,9 @@ it automatically. The committed recordings, in `internal/lint/ecmascript/regexp/
 were made with Node v24.14.1 on Unicode 17.0, and each names the Node and the command
 in its header. Regenerate them whenever the tables change.
 
-`node_property_members.txt` holds, for each of the 1,715 accepted spellings, Node's
-answers for a sample of 10 to 27 code points: both ends of the code point domain,
+`node_property_members_1.txt` and on hold, for each of the 1,715 accepted spellings,
+in parts of at most 45,000 bytes read in order as one recording, Node's answers for
+a sample of 10 to 27 code points: both ends of the code point domain,
 both sides of each surrogate boundary, the micro sign and Greek mu; both edges of
 the first, middle and last intervals and the code point just outside each; every
 member of up to two case-fold groups the property splits, or else one it holds
@@ -75,7 +76,8 @@ three answers: `\p` under `u`, `\p` under `iu`, and `\P` under `iu`. The recorde
 Node all 12 profiles (p/P, outside/inside/negated class, u/iu) and refuses to write
 unless the other nine follow from those three, as ECMAScript says they must.
 
-`TestUnicodePropertiesMatchNode` reads it. It requires the recorded spellings to be the
+`TestUnicodePropertiesMatchNode` reads it, refusing a part missing or numbered out of
+place. It requires the recorded spellings to be the
 generated names and the independently pinned accepted-name fixture, then for each spelling
 checks the table's membership against the `\p` under `u` answer, and each of the 12
 compiled profiles against the answer the three imply: 33,408 code points and 400,896
