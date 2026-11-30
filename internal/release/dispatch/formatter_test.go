@@ -1,6 +1,8 @@
 package dispatch
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -16,7 +18,7 @@ func TestFormatterIdentityMovesWithEveryInputAndNotWithOrder(test *testing.T) {
 	inputs := []FormatterInput{
 		{Name: "github.com/system-inc/cohere/internal/format/native/native.go", Sum: strings.Repeat("a", 64)},
 		{Name: "github.com/microsoft/TypeScript/tsc/internal/parser/parser.go", Sum: strings.Repeat("b", 64)},
-		{Name: FormatterPassLoop, Sum: strings.Repeat("c", 64)},
+		{Name: FormatterPassLoops()[0], Sum: strings.Repeat("c", 64)},
 	}
 	base := hashFormatterInputs("go1.27.0 darwin arm64", inputs)
 
@@ -41,5 +43,41 @@ func TestFormatterIdentityMovesWithEveryInputAndNotWithOrder(test *testing.T) {
 	}
 	if hashFormatterInputs("go1.27.0 darwin arm64", inputs[:2]) == base {
 		test.Fatal("dropping an input did not move the identity")
+	}
+}
+
+// A launcher is compiled once and builds trees from before and after the run moved from command/cohere to
+// internal/front_door, so one build of this code must find the pass loop in either, name it by the path it stood at,
+// and refuse a tree holding neither. Dropping either path from FormatterPassLoops fails here.
+func TestFormatterPassLoopIsFoundInATreeFromBeforeAndAfterTheMove(test *testing.T) {
+	test.Parallel()
+
+	for _, layout := range []struct {
+		name string
+		path string
+	}{
+		{"after the move", "internal/front_door/format.go"},
+		{"before the move", "command/cohere/format.go"},
+	} {
+		root := test.TempDir()
+		fixture := filepath.Join(root, filepath.FromSlash(layout.path))
+		if makeError := os.MkdirAll(filepath.Dir(fixture), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(fixture, []byte("package pass\n"), 0o600); writeError != nil {
+			test.Fatal(writeError)
+		}
+		input, passLoopError := formatterPassLoopIn(root)
+		if passLoopError != nil {
+			test.Errorf("a tree %s has no pass loop found: %v", layout.name, passLoopError)
+			continue
+		}
+		if input.Name != layout.path || len(input.Sum) != 64 {
+			test.Errorf("a tree %s names its pass loop %q with sum %q, want %q", layout.name, input.Name, input.Sum,
+				layout.path)
+		}
+	}
+	if _, passLoopError := formatterPassLoopIn(test.TempDir()); passLoopError == nil {
+		test.Error("a tree holding no pass loop was accepted")
 	}
 }
