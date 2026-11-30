@@ -34,10 +34,12 @@ const (
 // else can. A reader that starts go runs with `CGO_ENABLED` at what its go answered under the build's whole `PATH`,
 // which the job writes as `<binary>.cgo` (wholeTreeCgoName), so its go child never decides cgo's default by looking
 // cc up. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed after
-// (wholeTreeTemporaryName), the one place outside the tree any reader may read.
-// It asks for its test log where go test would have asked for one without -exec, beside go's binary, where testReads
-// reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm and env are found on the wrapper's own `PATH`, go
-// test's. The word `BINARIES` stands for the folder.
+// (wholeTreeTemporaryName), the one place outside the tree any reader may read. Every `GIT_` variable it inherits is
+// unset first, `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` among them, so none
+// steers which index a reader's git reads or what configuration it takes past the script's seal (#tbhxvrw). It asks
+// for its test log where go test would have asked for one without -exec, beside go's binary, where testReads reads
+// each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the wrapper's own `PATH`, go test's.
+// The word `BINARIES` stands for the folder.
 const wholeTreeWrapper = `#!/bin/sh
 log="$(dirname "$1")/testlog.txt"; shift
 keyed="BINARIES/$(printf '%s' "$PWD" | sha256sum | cut -c1-16).test"
@@ -51,6 +53,7 @@ child=""
 if [ -e "$keyed.path" ]; then child=$(cat "$keyed.path") || exit 1; fi
 cgo=""
 if [ -e "$keyed.cgo" ]; then cgo="CGO_ENABLED=$(cat "$keyed.cgo")" || exit 1; fi
+for variable in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$variable"; done
 temporary="$keyed.tmp"
 rm -rf "$temporary" && mkdir "$temporary" || { echo "cohere-dev: no temporary root at $temporary" >&2; exit 1; }
 env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" ${cgo:+"$cgo"} "$keyed" -test.testlogfile="$log" "$@"
@@ -332,7 +335,7 @@ func (job *integrateJobRun) wholeTreeTools(reader wholeTreeReader) map[string]st
 	keyed := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(reader))
 	tools := map[string]string{}
 	if reader.startsGit != "" && job.wholeTreeGit != nil {
-		tools[filepath.Join(keyed+wholeTreeGitName, "git")] = job.wholeTreeGit.script
+		tools[filepath.Join(keyed+wholeTreeGitName, "git")] = job.wholeTreeGit.script(reader.gitArguments)
 	}
 	if reader.startsCc != "" && job.wholeTreeCc != nil {
 		tools[filepath.Join(keyed+wholeTreeCcName, filepath.Base(job.wholeTreeCc.name))] = job.wholeTreeCc.script
