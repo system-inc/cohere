@@ -101,6 +101,9 @@ func GetParsedCommandLineOfConfigFile(configFileName tspath.RootedFilePath, opti
 //go:linkname GetParsedCommandLineOfConfigFilePath github.com/microsoft/TypeScript/tsc/internal/tsoptions.GetParsedCommandLineOfConfigFilePath
 func GetParsedCommandLineOfConfigFilePath(configFileName tspath.RootedFilePath, path tspath.PathKey, options *core.CompilerOptions, optionsRaw *collections.OrderedMap[string, any], fs vfs.FS, extendedConfigCache tsoptions.ExtendedConfigCache) (*tsoptions.ParsedCommandLine, []*ast.Diagnostic)
 
+//go:linkname GetSupportedExtensions github.com/microsoft/TypeScript/tsc/internal/tsoptions.GetSupportedExtensions
+func GetSupportedExtensions(compilerOptions *core.CompilerOptions, extraExtensions []string) [][]string
+
 //go:linkname GetSupportedExtensionsWithJsonIfResolveJsonModule github.com/microsoft/TypeScript/tsc/internal/tsoptions.GetSupportedExtensionsWithJsonIfResolveJsonModule
 func GetSupportedExtensionsWithJsonIfResolveJsonModule(compilerOptions *core.CompilerOptions, supportedExtensions [][]string) [][]string
 
