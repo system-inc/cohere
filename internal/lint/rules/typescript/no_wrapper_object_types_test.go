@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/lint/testing"
@@ -8,9 +10,38 @@ import (
 
 const wrapperObjectFile = "/repository/source/Thing.ts"
 
+// wrapperObjectScriptTsConfiguration is the typed harness's project with TypeScript's own module detection
+// rather than `force`, so a file with no import or export is a script, as upstream's tester parses this
+// rule's rows.
+const wrapperObjectScriptTsConfiguration = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "auto",
+		"types": []
+	},
+	"include": ["**/*.ts"]
+}`
+
+// runWrapperObjectTypesAsAScript runs the rule typed on a fixture its program reads as a script.
+func runWrapperObjectTypesAsAScript(test *testing.T, sourceText string) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesWithSetup(test, NoWrapperObjectTypes,
+		map[string]string{wrapperObjectFile: sourceText}, wrapperObjectFile, func(directory string) {
+			path := filepath.Join(directory, "tsconfig.json")
+			if writeError := os.WriteFile(path, []byte(wrapperObjectScriptTsConfiguration), 0o644); writeError != nil {
+				test.Fatalf("writing the script tsconfig: %v", writeError)
+			}
+		})
+}
+
 // The fixtures below are seeded from oxc's own pass and fail vectors rather than invented, which is
 // the discipline that found a shipped false positive in this package. A porter's fixtures encode the
 // porter's beliefs; the upstream corpus is the only source of cases independent of them.
+//
+// Every fixture runs typed, since the shadow guard asks the checker; through the untyped harness the
+// rule declines every file and each clean fixture would pass having proven nothing.
 
 func TestNoWrapperObjectTypesFires(test *testing.T) {
 	test.Parallel()
@@ -41,7 +72,7 @@ func TestNoWrapperObjectTypesFires(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(
 				test,
-				rule_testing.Run(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText),
+				rule_testing.RunTyped(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText),
 				"bannedWrapperObjectType",
 			)
 		})
@@ -57,8 +88,96 @@ func TestNoWrapperObjectTypesReportsEachWrapper(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectFindings(test,
-		rule_testing.Run(test, NoWrapperObjectTypes, wrapperObjectFile, "export type MyType = Number & String;\n"),
+		rule_testing.RunTyped(test, NoWrapperObjectTypes, wrapperObjectFile, "export type MyType = Number & String;\n"),
 		"bannedWrapperObjectType", "bannedWrapperObjectType")
+}
+
+// TestNoWrapperObjectTypesReadsShadowsByScope pins that a shadow reaches only the references its scope
+// holds, so the global name beside it still reports, and on the line it is written.
+//
+// A shadow guard collecting names across the whole file goes silent on all of these, which is the
+// direction that hides findings rather than inventing them, and so the one a clean fixture never
+// catches. Each row and its line is typescript-eslint 8.71.0's answer, replayed through its rule.
+func TestNoWrapperObjectTypesReadsShadowsByScope(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+		wantLine   int
+	}{
+		{"another alias's global", "export type Box<Symbol> = Symbol;\nexport type Other = Symbol;\n", 2},
+		{
+			"outside the function whose type parameter it is",
+			"export function identity<String>(value: String): String {\n    return value;\n}\nexport let other: String;\n",
+			4,
+		},
+		{"outside the block that declares it", "{\n    type Number = 0 | 1;\n}\nexport let value: Number;\n", 4},
+		{
+			"outside the namespace that declares it",
+			"namespace Space {\n    export interface Number {\n        tag: string;\n    }\n}\nexport let value: Number;\n",
+			6,
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "bannedWrapperObjectType")
+			if _, line, _ := result.Diagnostics[0].Location(); line != testCase.wantLine {
+				test.Fatalf("expected the finding on line %d, got line %d", testCase.wantLine, line)
+			}
+		})
+	}
+}
+
+// TestNoWrapperObjectTypesReadsAScriptsGlobals pins the script's top level as the global scope upstream
+// reads it as.
+//
+// There `type Number = 0 | 1` duplicates lib's `Number`, and the checker resolves the annotation to
+// lib's, so asking it alone reported typescript-eslint 8.71.0's own row 69f28152ebf6, the first case
+// here verbatim. A declaration in a block is still a block's, which the last case holds. Each answer is
+// 8.71.0's, replayed through its rule with a script's source type.
+func TestNoWrapperObjectTypesReadsAScriptsGlobals(test *testing.T) {
+	test.Parallel()
+
+	clean := []struct {
+		name       string
+		sourceText string
+	}{
+		{"typescript-eslint's script alias row", "\ntype Number = 0 | 1;\nlet value: Number;\n    "},
+		{"an enum", "enum Number {\n    A,\n}\nlet value: Number;\n"},
+		{"a class", "class Number {}\nlet value: Number;\n"},
+		{
+			"a reference in a function",
+			"type String = \"a\";\nfunction make() {\n    let value: String;\n    return value;\n}\n",
+		},
+		{
+			"typescript-eslint's type parameter row",
+			"\ntype T<Symbol> = Symbol;\ntype U<UU> = UU extends T<infer Function> ? Function : never;\n    ",
+		},
+	}
+	for _, testCase := range clean {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runWrapperObjectTypesAsAScript(test, testCase.sourceText))
+		})
+	}
+
+	fires := []struct {
+		name       string
+		sourceText string
+	}{
+		{"no declaration", "let value: Number;\n"},
+		{"a declaration in a block", "{\n    type Number = 0 | 1;\n}\nlet value: Number;\n"},
+	}
+	for _, testCase := range fires {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, runWrapperObjectTypesAsAScript(test, testCase.sourceText),
+				"bannedWrapperObjectType")
+		})
+	}
 }
 
 // TestNoWrapperObjectTypesFixesToThePrimitive proves what the fix actually writes.
@@ -91,7 +210,7 @@ func TestNoWrapperObjectTypesFixesToThePrimitive(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFixedSource(test,
-				rule_testing.Run(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText),
+				rule_testing.RunTyped(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText),
 				testCase.wantSource)
 		})
 	}
@@ -104,7 +223,7 @@ func TestNoWrapperObjectTypesFixesToThePrimitive(test *testing.T) {
 func TestNoWrapperObjectTypesOffersNoFixForImplements(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.Run(
+	result := rule_testing.RunTyped(
 		test,
 		NoWrapperObjectTypes,
 		wrapperObjectFile,
@@ -154,13 +273,35 @@ func TestNoWrapperObjectTypesStaysSilent(test *testing.T) {
 		// A near-miss name that is not one of the six.
 		{"a similarly-cased non-wrapper", "export let value: Never;\n"},
 		{"a qualified name", "export let value: Foo.Number;\n"},
+		// A type parameter shadows as a declaration does, `infer` included. The first is
+		// typescript-eslint 8.71.0's own row 16c270efcd89 verbatim, which a shadow walk counting only
+		// interfaces, aliases, classes and enums reported; every row here replayed clean through
+		// 8.71.0's rule.
+		{
+			"typescript-eslint's type parameter row",
+			"\ntype T<Symbol> = Symbol;\ntype U<UU> = UU extends T<infer Function> ? Function : never;\n    ",
+		},
+		{"a type parameter of an alias", "export type Box<Symbol> = Symbol;\n"},
+		{
+			"an infer declaration",
+			"export type Unwrap<Value> = Value extends Array<infer Number> ? Number : never;\n",
+		},
+		{
+			"a type parameter of a function",
+			"export function identity<String>(value: String): String {\n    return value;\n}\n",
+		},
+		{"a type parameter of a class", "export class Holder<Boolean> {\n    held?: Boolean;\n}\n"},
+		{"a type parameter of an interface", "export interface Wrapper<Object> {\n    held: Object;\n}\n"},
+		{"a mapped type's key", "export type Mapped = { [Number in \"a\" | \"b\"]: Number };\n"},
+		// An import is a declaration of this file too, wherever it points.
+		{"an imported name", "import { Number } from \"./elsewhere\";\nexport let value: Number;\n"},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(
 				test,
-				rule_testing.Run(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText),
+				rule_testing.RunTyped(test, NoWrapperObjectTypes, wrapperObjectFile, testCase.sourceText),
 			)
 		})
 	}
