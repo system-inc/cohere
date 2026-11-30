@@ -137,28 +137,35 @@ func TestTheModuleCacheIsReadOnlyForPinnedVersions(test *testing.T) {
 
 // Outside the tree a test reads only under the roots its reader is given, by root and never by name (#a7n5308): its
 // own temporary root, whatever it starts, and for a reader that starts go that go's root, its build cache and its
-// pinned module versions. A reader that starts nothing reads none of a go's, and every other path outside is refused.
+// pinned module versions. By name it reads only the null device, which holds nothing, and its own keyed binary, whose
+// sha256 its key holds. A reader that starts nothing reads none of a go's, and every other path outside is refused, a
+// file beside its binary among them.
 func TestOutsideTheTreeOnlyTheGivenRootsAreRead(test *testing.T) {
 	test.Parallel()
 	base := resolvedTemporary(test)
 	child := &wholeTreeGo{root: filepath.Join(base, "go"), modules: filepath.Join(base, "modules"),
 		cache: filepath.Join(base, "cache")}
 	pins := modulePins{"golang.org/x/tools": {"v0.50.0": true}}
-	temporary := filepath.Join(base, "run.tmp")
-	startsGo := wholeTreeOutside{temporary: temporary, child: child, pins: pins}
-	startsNothing := wholeTreeOutside{temporary: temporary}
+	binary := filepath.Join(base, "binaries", "0123.test")
+	temporary := binary + wholeTreeTemporaryName
+	startsGo := wholeTreeOutside{temporary: temporary, binary: binary, child: child, pins: pins}
+	startsNothing := wholeTreeOutside{temporary: temporary, binary: binary}
 	for _, read := range []struct {
 		path               string
 		goReads, otherRead bool
 	}{
 		{filepath.Join(temporary, "fixture", "a.go"), true, true},
+		{os.DevNull, true, true},
+		{binary, true, true},
+		{filepath.Join(base, "binaries", "4567.test"), false, false},
+		{binary + ".sum", false, false},
 		{filepath.Join(child.root, "src", "fmt", "print.go"), true, false},
 		{filepath.Join(child.cache, "00", "0011-d"), true, false},
 		{filepath.Join(child.modules, "golang.org", "x", "tools@v0.50.0", "a.go"), true, false},
 		{filepath.Join(child.modules, "golang.org", "x", "tools@v0.49.0", "a.go"), false, false},
 		{filepath.Join(base, "elsewhere", "secret"), false, false},
 		{"/etc/hosts", false, false},
-		{base + "/run.tmpx/a", false, false},
+		{temporary + "x/a", false, false},
 	} {
 		if got := startsGo.vouched(read.path, false) == ""; got != read.goReads {
 			test.Errorf("a reader that starts go reading %s: vouched %t, want %t", read.path, got, read.goReads)
@@ -166,6 +173,50 @@ func TestOutsideTheTreeOnlyTheGivenRootsAreRead(test *testing.T) {
 		if got := startsNothing.vouched(read.path, false) == ""; got != read.otherRead {
 			test.Errorf("a reader that starts nothing reading %s: vouched %t, want %t", read.path, got,
 				read.otherRead)
+		}
+	}
+}
+
+// filepath.EvalSymlinks stats each directory on the way down to a path it resolves, so a test that resolves its
+// temporary root or its go's root stats each of their parents (#a7n5308). A stat of a directory strictly on the way
+// from the file system's root to the temporary root, or for a reader that starts go to its go's root, is vouched; an
+// open of one is refused, since it lists the directory, and so is a stat beside the way, or on the way to a root the
+// reader isn't given.
+func TestAStatOnTheWayToARootIsVouchedAndNothingBesideIt(test *testing.T) {
+	test.Parallel()
+	base := resolvedTemporary(test)
+	temporary := filepath.Join(base, "binaries", "0123.test.tmp")
+	child := &wholeTreeGo{root: filepath.Join(base, "toolchains", "go1", "libexec"),
+		modules: filepath.Join(base, "caches", "modules"), cache: filepath.Join(base, "caches", "build")}
+	startsGo := wholeTreeOutside{temporary: temporary, child: child}
+	startsNothing := wholeTreeOutside{temporary: temporary}
+	for _, read := range []struct {
+		path               string
+		stat               bool
+		goReads, otherRead bool
+	}{
+		{"/", true, true, true},
+		{base, true, true, true},
+		{filepath.Join(base, "binaries"), true, true, true},
+		{filepath.Join(base, "toolchains"), true, true, false},
+		{filepath.Join(base, "toolchains", "go1"), true, true, false},
+		{"/", false, false, false},
+		{base, false, false, false},
+		{filepath.Join(base, "binaries"), false, false, false},
+		{filepath.Join(base, "toolchains", "go1"), false, false, false},
+		{filepath.Join(base, "beside"), true, false, false},
+		{filepath.Join(base, "binaries", "4567.test.tmp"), true, false, false},
+		{filepath.Join(base, "toolchains", "go2"), true, false, false},
+		{filepath.Join(base, "toolchains", "go1", "libexec2"), true, false, false},
+		{filepath.Join(base, "caches"), true, false, false},
+	} {
+		if got := startsGo.vouched(read.path, read.stat) == ""; got != read.goReads {
+			test.Errorf("a reader that starts go, a stat %t of %s: vouched %t, want %t", read.stat, read.path, got,
+				read.goReads)
+		}
+		if got := startsNothing.vouched(read.path, read.stat) == ""; got != read.otherRead {
+			test.Errorf("a reader that starts nothing, a stat %t of %s: vouched %t, want %t", read.stat, read.path,
+				got, read.otherRead)
 		}
 	}
 }
@@ -491,6 +542,70 @@ func TestAReaderThatStartsGoIsKeyedOnWhatItsGoReads(test *testing.T) {
 		if name == "native/native.c" && key(edited, startsNothing) != nothingBase {
 			test.Error("an edit to a C file moved the key of a reader that starts no go and judges none")
 		}
+	}
+}
+
+// A reader that starts go is keyed on every gitlink's commit, since its go child reads a submodule's go.mod and
+// sources through go.work, which no test log shows (#a7n5308): a submodule pinned at another commit moves its key,
+// whatever its patterns judge, while a reader that starts none and judges no gitlink keys only that the gitlink is
+// there.
+func TestAReaderThatStartsGoIsKeyedOnEveryGitlink(test *testing.T) {
+	test.Parallel()
+	startsGo := keyedReader
+	startsGo.startsGo = "a fixture that lists its packages"
+	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	key := func(reader wholeTreeReader, commit string) string {
+		test.Helper()
+		_, listing := committedTreeWith(test, keyedTree, nil, map[string]string{"vendor/library": commit})
+		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
+			nil, func(string) bool { return false })
+		if keyError != nil {
+			test.Fatal(keyError)
+		}
+		return key
+	}
+	pinned, moved := strings.Repeat("5", 40), strings.Repeat("6", 40)
+	if key(startsGo, pinned) == key(startsGo, moved) {
+		test.Error("a submodule pinned at another commit left the key of a reader that starts go where it was")
+	}
+	if key(keyedReader, pinned) != key(keyedReader, moved) {
+		test.Error("a submodule pinned at another commit moved the key of a reader that starts none and judges none")
+	}
+}
+
+// A submodule whose gitlink a reader judges is judged whole, so its go.sum files pin module versions as the tree's
+// own do (#a7n5308), read at the commit its gitlink pins; one the reader doesn't judge pins nothing.
+func TestAJudgedSubmodulesGoSumPinsItsModules(test *testing.T) {
+	test.Parallel()
+	repository, git := gitlinkRepository(test)
+	library := test.TempDir()
+	git(library, "init", "-q", "-b", "main")
+	writeFixtureFile(test, filepath.Join(library, "tsc", "go.sum"), "github.com/zeebo/xxh3 v1.1.0 h1:a=\n")
+	writeFixtureFile(test, filepath.Join(library, "go.work.sum"), "example.com/worked v1.0.0/go.mod h1:b=\n")
+	git(library, "add", "-A")
+	git(library, "commit", "-q", "-m", "the library")
+	git(repository, "-c", "protocol.file.allow=always", "submodule", "add", "-q", library, "library")
+	git(repository, "commit", "-q", "-m", "pin library")
+	// After the pin, so the pinned commit's go.sum is what's read, not the one on disk.
+	writeFixtureFile(test, filepath.Join(repository, "library", "tsc", "go.sum"),
+		"example.com/unpinned v9.0.0 h1:c=\n")
+	listing, listError := readTreeListing(repository, "HEAD")
+	if listError != nil {
+		test.Fatal(listError)
+	}
+	judging := keyedReader
+	judging.judges = []string{"**/*.go", "library"}
+	pins, pinsError := judgedModulePins(repository, listing, judging)
+	if pinsError != nil {
+		test.Fatal(pinsError)
+	}
+	if !pins["github.com/zeebo/xxh3"]["v1.1.0"] || pins["example.com/worked"] == nil ||
+		pins["example.com/unpinned"] != nil {
+		test.Errorf("the judged submodule pinned %v", pins)
+	}
+	unjudged, unjudgedError := judgedModulePins(repository, listing, keyedReader)
+	if unjudgedError != nil || len(unjudged) != 0 {
+		test.Errorf("a submodule the reader doesn't judge pinned %v (%v)", unjudged, unjudgedError)
 	}
 }
 

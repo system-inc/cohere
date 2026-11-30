@@ -15,7 +15,8 @@ type wholeTreeReader struct {
 	keyed bool
 	// judges are the paths whose contents its test reads as it runs, each a pattern of slash-separated segments
 	// path.Match reads, `**` standing for any number of them, and each matching some path of the tree. What its build
-	// reads, an embedded file among it, the key holds through the test binary's hash (wholeTreeKey).
+	// reads, an embedded file among it, the key holds through the test binary's hash (wholeTreeKey). A pattern that
+	// matches a submodule's gitlink judges the submodule whole, by the commit its gitlink pins.
 	judges []string
 	// statedByName are the paths, patterns as judges' are, whose stat the names part covers: a test that asks only
 	// whether one exists and of what kind, never its size or time, which the reader's reason says, since a test log
@@ -110,8 +111,25 @@ var wholeTreeReaders = []wholeTreeReader{
 	},
 	{
 		directory: "internal/testing/guard",
-		reason: "source guards over the whole module, each reading what it guards; it stays in Tests until its own " +
-			"unit keys it (#a7n5308)",
+		keyed:     true,
+		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
+			"TypeScript"},
+		statedByName: []string{"TypeScript"},
+		environment: []string{"PWD", "TMPDIR", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64",
+			"GOARM64", "GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED", "COHERE_LISTED_DIRECTORIES_CHILD"},
+		startsGo: "its guards run go list and go build to read what the module's packages and binaries link",
+		reason: "source guards over the whole module, each reading the Go files and module files it guards, and the " +
+			"packages it loads in its own process through go.work, the TypeScript submodule's among them, which its " +
+			"gitlink keys (#a7n5308)",
+	},
+	{
+		directory:   "internal/testing/guard/environment_variables",
+		keyed:       true,
+		judges:      []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
+		environment: []string{"PWD"},
+		reason: "every `COHERE_` variable a test sets must be read by a source of ours, so every Go file and every " +
+			"script, Swift file and editor extension its walk reads is the corpus; an extension its walk comes to " +
+			"read that no pattern judges is refused by the proof (#a7n5308)",
 	},
 	{
 		directory: "internal/release/cross_compile/windows_tests",
