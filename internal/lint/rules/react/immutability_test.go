@@ -269,6 +269,37 @@ function Component(props) {
 `,
 			messages: []string{"immutableValue"},
 		},
+		// A frozen value reached through an alias inside a callback (#n6p74sr). The direct write,
+		// `props.x = 1` in a callback, always reported; a local bound to the prop, a cast of it, a
+		// local bound to one of its members, and a local bound to state each lost the value until
+		// the closure walk followed `StoreLocal` and `TypeCastExpression` as upstream's `Assign`
+		// effects do. All five measured reporting on React 7.1.1, against
+		// `s_local_object_aliased_inside_a_callback`, the same alias on a value the closure owns.
+		{
+			name:     "f_prop_aliased_inside_a_callback",
+			source:   "function Component(props: any) {\n  const f = () => {\n    const p = props;\n    p.x = 1;\n  };\n  return <div onClick={f} />;\n}\n",
+			messages: []string{"immutableValue"},
+		},
+		{
+			name:     "f_prop_cast_inside_a_callback",
+			source:   "function Component(props: any) {\n  const f = () => {\n    (props as any).x = 1;\n  };\n  return <div onClick={f} />;\n}\n",
+			messages: []string{"immutableValue"},
+		},
+		{
+			name:     "f_prop_cast_into_an_alias_inside_a_callback",
+			source:   "function Component(props: any) {\n  const f = () => {\n    const p = props as any;\n    p.x = 1;\n  };\n  return <div onClick={f} />;\n}\n",
+			messages: []string{"immutableValue"},
+		},
+		{
+			name:     "f_prop_member_aliased_inside_a_callback",
+			source:   "function Component(props: any) {\n  const f = () => {\n    const inner = props.a;\n    inner.x = 1;\n  };\n  return <div onClick={f} />;\n}\n",
+			messages: []string{"immutableValue"},
+		},
+		{
+			name:     "f_state_aliased_inside_a_callback",
+			source:   "import {useState} from 'react';\nfunction Component() {\n  const [state] = useState({x: 0});\n  const f = () => {\n    const t = state;\n    t.x = 1;\n  };\n  return <div onClick={f} />;\n}\n",
+			messages: []string{"immutableValue"},
+		},
 		{
 			name: "f_useMemo_dependency_array",
 			source: `function Component(props) {
@@ -494,6 +525,12 @@ function Component(props) {
 }
 `,
 		},
+		{
+			// The twin of the aliased-prop fires cases: the same alias inside a callback, on an object
+			// the callback created, so nothing frozen is reached (#n6p74sr).
+			name:   "s_local_object_aliased_inside_a_callback",
+			source: "function Component() {\n  const f = () => {\n    const o = {x: 0};\n    const p = o;\n    p.x = 1;\n  };\n  return <div onClick={f} />;\n}\n",
+		},
 	}
 
 	for _, testCase := range cases {
@@ -553,6 +590,23 @@ func TestImmutabilitySpans(test *testing.T) {
 			// underlines the element, which is a narrower-to-wider divergence recorded here rather
 			// than silently matched. See the rule's report.
 			expected: []string{"local", "<div onClick={cb} />"},
+		},
+		{
+			// React underlines the alias written, not the prop it holds (#n6p74sr).
+			name:     "a write through an alias inside a callback underlines the alias",
+			source:   "function Component(props: any) {\n  const f = () => {\n    const p = props;\n    p.x = 1;\n  };\n  return <div onClick={f} />;\n}\n",
+			expected: []string{"p"},
+		},
+		{
+			// Through a cast React underlines the cast, parentheses excluded, during render as well.
+			name:     "a write through a cast during render underlines the cast",
+			source:   "function Component(props: any) {\n  (props as any).x = 1;\n  return <div />;\n}\n",
+			expected: []string{"props as any"},
+		},
+		{
+			name:     "a write through a cast inside a callback underlines the cast",
+			source:   "function Component(props: any) {\n  const f = () => {\n    (props as any).x = 1;\n  };\n  return <div onClick={f} />;\n}\n",
+			expected: []string{"props as any"},
 		},
 		{
 			name:     "a write inside a callback reports inside the callback",
@@ -822,4 +876,46 @@ it('own local', () => {
 		test.Fatal("the top-level control reports nothing, so the comparison proves nothing")
 	}
 	rule_testing.ExpectFindings(test, nested, topLevel.MessageIds()...)
+}
+
+// TestImmutabilityExemptsARefReachedThroughAnAliasInACallback pins the ref exemption on the paths the
+// closure walk follows since it learned aliases and casts (#n6p74sr).
+//
+// Upstream types a ref, and anything read off one, as mutable, and the type crosses an alias and a
+// cast. Every source below is silent on React 7.1.1, measured on the exact string with `'react'` for
+// `"./react"`, while the same shapes on a prop report in TestImmutabilityFires. These run against the
+// React stub, because the ref is recognized by its type and the plain harness has none: there even
+// `ref.current = 1` in a callback reports, which is the harness rather than the rule.
+func TestImmutabilityExemptsARefReachedThroughAnAliasInACallback(test *testing.T) {
+	test.Parallel()
+
+	writes := []struct {
+		name  string
+		write string
+	}{
+		{name: "the ref written directly", write: "    ref.current = 1;\n"},
+		{name: "the ref aliased", write: "    const r = ref;\n    r.current = 1;\n"},
+		{name: "the ref cast into an alias", write: "    const r = ref as any;\n    r.current = 1;\n"},
+		{name: "the ref cast at the write", write: "    (ref as any).current = 1;\n"},
+		{name: "a member of current, aliased", write: "    const r = ref.current;\n    r.x = 1;\n"},
+		{name: "a member of current, cast at the write", write: "    (ref.current as any).x = 1;\n"},
+		{name: "a member of current, cast into an alias", write: "    const r = ref.current as any;\n    r.x = 1;\n"},
+		{
+			name:  "a member of current read off an alias",
+			write: "    const r = ref;\n    const c = r.current;\n    c.x = 1;\n",
+		},
+	}
+	for _, testCase := range writes {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			source := "import {useRef} from \"./react\";\n" +
+				"function Component() {\n  const ref = useRef<any>({x: 0});\n  const f = () => {\n" +
+				testCase.write + "  };\n  return <div onClick={f} />;\n}\n"
+			result := rule_testing.RunTypedFiles(test, Immutability, map[string]string{
+				"react.d.ts":    reactStub,
+				"component.tsx": source,
+			}, "component.tsx")
+			rule_testing.ExpectClean(test, result)
+		})
+	}
 }
