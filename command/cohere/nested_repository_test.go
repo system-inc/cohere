@@ -196,10 +196,13 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 		check("a check before either repository keeps a cache", 4, drifted...)
 	}
 	for _, repository := range []string{library, inner} {
-		if _, statError := os.Stat(cache_directory.Of(repository)); !errors.Is(statError, os.ErrNotExist) {
+		if _, statError := os.Stat(cache_directory.For(repository, ".")); !errors.Is(statError, os.ErrNotExist) {
 			test.Fatalf("a check that only reads %s made its cache directory (%v)", repository, statError)
 		}
-		if createDirectoryError := os.MkdirAll(cache_directory.Of(repository), 0o755); createDirectoryError != nil {
+		if createDirectoryError := os.MkdirAll(
+			cache_directory.For(repository, "."),
+			0o755,
+		); createDirectoryError != nil {
 			test.Fatal(createDirectoryError)
 		}
 	}
@@ -301,7 +304,7 @@ func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	test.Parallel()
 	root := nestedTree(test)
 	library := filepath.Join(root, "library")
-	if createDirectoryError := os.MkdirAll(cache_directory.Of(library), 0o755); createDirectoryError != nil {
+	if createDirectoryError := os.MkdirAll(cache_directory.For(library, "."), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
 	formatter := prettierLike()
@@ -497,10 +500,12 @@ func TestAFreshClonesLibrariesGetTheirCacheAtStartup(test *testing.T) {
 	}
 
 	prepareNestedCacheDirectories(root)
-	if information, statError := os.Stat(cache_directory.Of(library)); statError != nil || !information.IsDir() {
+	if information, statError := os.Stat(cache_directory.For(library, ".")); statError != nil || !information.IsDir() {
 		test.Fatalf("the library, whose .gitignore ignores .cache, has no cache after the run's start (%v)", statError)
 	}
-	if contents, readError := os.ReadFile(filepath.Join(cache_directory.Of(inner), ".gitignore")); readError != nil ||
+	if contents, readError := os.ReadFile(
+		filepath.Join(cache_directory.For(inner, "."), ".gitignore"),
+	); readError != nil ||
 		string(contents) != cache_directory.IgnoreFileContents {
 		test.Fatalf("the inner library, whose rules say nothing of .cache, has no cache ignoring itself: %q (%v)",
 			contents, readError)

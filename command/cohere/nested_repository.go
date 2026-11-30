@@ -117,7 +117,9 @@ func nestedFormatRecord(invocation *cohereInvocation, repositoryRoot string) *fo
 	if invocation.cacheOff {
 		return formatRecordOff(invocation, "the cache is off (--no-cache)")
 	}
-	if information, statError := os.Stat(cache_directory.Of(repositoryRoot)); statError != nil || !information.IsDir() {
+	if information, statError := os.Stat(
+		cache_directory.For(repositoryRoot, "."),
+	); statError != nil || !information.IsDir() {
 		return formatRecordOff(invocation, "no cohere cache is kept in "+repositoryRoot)
 	}
 	return loadFormatRecord(invocation, repositoryRoot)
@@ -153,7 +155,7 @@ func prepareNestedCacheDirectories(root string) {
 			pending = append(pending, inner...)
 		}
 		// Ignored: a directory that could not be made costs this library what it cost before, a whole check.
-		_ = cache_directory.Make(cache_directory.Of(repositoryRoot))
+		_ = cache_directory.Make(cache_directory.For(repositoryRoot, "."))
 	}
 }
 

@@ -52,7 +52,7 @@ func untracked(test *testing.T, root string) []string {
 func TestACacheDirectoryItMadeIgnoresItself(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	directory := Of(root)
+	directory := For(root, ".")
 	if makeError := Make(directory); makeError != nil {
 		test.Fatal(makeError)
 	}
@@ -89,7 +89,7 @@ func TestACacheDirectoryItMadeIgnoresItself(test *testing.T) {
 // there already, as an older cohere made it, is left as it is, even with no file of its own.
 func TestADirectoryThatWasThereGetsNoIgnoreFile(test *testing.T) {
 	test.Parallel()
-	directory := Of(test.TempDir())
+	directory := For(test.TempDir(), ".")
 	if createDirectoryError := os.MkdirAll(directory, 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
@@ -121,7 +121,7 @@ func TestTheIgnoreFileIsNeverWrittenOverOneThatIsThere(test *testing.T) {
 // TestAFileWhereTheDirectoryGoesIsAnError: a file at the cache directory's path is said, not taken for the directory.
 func TestAFileWhereTheDirectoryGoesIsAnError(test *testing.T) {
 	test.Parallel()
-	directory := Of(test.TempDir())
+	directory := For(test.TempDir(), ".")
 	if createDirectoryError := os.MkdirAll(filepath.Dir(directory), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
@@ -147,5 +147,63 @@ func TestCohereSwiftWritesTheSameBytes(test *testing.T) {
 	want := "static let ignoreFileContents = " + strconv.Quote(IgnoreFileContents) + "\n"
 	if !strings.Contains(string(source), want) {
 		test.Errorf("CacheDirectory.swift does not hold %q", want)
+	}
+}
+
+// TestEveryProjectsCacheIsInTheRunRootsFolder: the root keeps `.cache/cohere`, and every other project its path from
+// the root under `projects/`, so the run's caches are one folder (#f2dnhaz).
+func TestEveryProjectsCacheIsInTheRunRootsFolder(test *testing.T) {
+	test.Parallel()
+	runRoot := filepath.Join(string(filepath.Separator), "work", "repository")
+	for _, row := range []struct {
+		project string
+		want    string
+	}{
+		{".", filepath.Join(runRoot, ".cache", "cohere")},
+		{"swift_language", filepath.Join(runRoot, ".cache", "cohere", "projects", "swift_language")},
+		{
+			"tools/scroll-probe/App",
+			filepath.Join(runRoot, ".cache", "cohere", "projects", "tools", "scroll-probe", "App"),
+		},
+		{"tools/./probe/", filepath.Join(runRoot, ".cache", "cohere", "projects", "tools", "probe")},
+	} {
+		if got := For(runRoot, row.project); got != row.want {
+			test.Errorf("For(%s, %q) is %s, want %s", runRoot, row.project, got, row.want)
+		}
+	}
+}
+
+// TestAProjectOutsideTheRunRootIsRefused: a project that would name a folder outside the run root's is no path
+// discovery gives, and For refuses it rather than name one.
+func TestAProjectOutsideTheRunRootIsRefused(test *testing.T) {
+	test.Parallel()
+	for _, project := range []string{"..", "../elsewhere", "tools/../../elsewhere", "/work/elsewhere", ""} {
+		test.Run(project, func(test *testing.T) {
+			test.Parallel()
+			defer func() {
+				if recover() == nil {
+					test.Errorf("For took the project %q", project)
+				}
+			}()
+			For(test.TempDir(), project)
+		})
+	}
+}
+
+// TestAHandedDirectoryIsUsedAndARunWithoutOneIsItsOwnRoot: a directory a parent handed is the run's, a run handed none
+// keeps its own root's, and a relative one is refused, never read against a working directory.
+func TestAHandedDirectoryIsUsedAndARunWithoutOneIsItsOwnRoot(test *testing.T) {
+	test.Parallel()
+	root := filepath.Join(string(filepath.Separator), "work", "repository", "swift_language")
+	handed := filepath.Join(string(filepath.Separator), "work", "repository", ".cache", "cohere", "projects",
+		"swift_language")
+	if got, handedError := Handed(root, handed); handedError != nil || got != handed {
+		test.Errorf("Handed(%s, %s) is %s (%v), want the handed directory", root, handed, got, handedError)
+	}
+	if got, handedError := Handed(root, ""); handedError != nil || got != For(root, ".") {
+		test.Errorf("Handed(%s, \"\") is %s (%v), want the root's own %s", root, got, handedError, For(root, "."))
+	}
+	if got, handedError := Handed(root, filepath.Join(".cache", "cohere")); handedError == nil {
+		test.Errorf("Handed took a relative directory, as %s", got)
 	}
 }

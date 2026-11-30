@@ -2,10 +2,10 @@ import Foundation
 
 /*
  What cohere-swift's build scratch keeps that nothing reads any more, removed after a build succeeds. One project
- has one scratch (`<root>/.cache/cohere/swift`), so the scratch itself never multiplies; what grows is inside it.
- The rule is Kirk's, the one the release cache keeps (#ve5gps3, bc85c90): keep what is current and anything used
- within the last hour, re-check right before removing, and remove one named file at a time, a directory only once
- its files are gone.
+ has one scratch (`Pipeline.scratchPath(for:)`, `swift` in its cache directory), so the scratch itself never
+ multiplies; what grows is inside it. The rule is Kirk's, the one the release cache keeps (#ve5gps3, bc85c90): keep
+ what is current and anything used within the last hour, re-check right before removing, and remove one named file
+ at a time, a directory only once its files are gone.
 
  - The index store's records. A compile writes its file's record under a name made from the record's content and
    points the file's unit at it, so every edit that changes what a file declares or references leaves the old

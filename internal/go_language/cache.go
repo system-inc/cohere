@@ -42,24 +42,24 @@ type standardLibrarySource struct {
 // says.
 var errorOverlaid = errors.New("the go flags name an overlay (-overlay), whose files no system cache key holds")
 
-// lintCache is the per-package findings cache the lint phase reads and writes, at the root's `.cache/cohere/go`, beside
-// the front door's own cache in `.cache/cohere`, with the standard library's entries in the system cache's store,
-// system, when the run keeps one (#syscache). Under `--no-cache` it reads and writes no store: it is nil, or, when the
-// run keeps a system cache, a Caching with the system cache alone, since the standard library's entries are of cohere
-// and the Go installation and nothing of the project's tree. Under `--no-system-cache` the standard library is keyed
-// and stored as any other package, as it is when the run keeps no system cache. A run judging each build's dependence
-// reads the system cache as any other run does: the standard library it restores is judged on a graph of its own
-// (buildDependenceGraph, #ss4t5g6). It is nil with an error when what every key shares cannot be read, which the run
-// says on stderr and runs without it. environment is what the load the cache serves runs under, the workspace's own for
-// the host's build and with an extra build's target after it for that build, and goEnvironment is go env's answer the
-// load reads there, so the build context every key shares is the one of the build the load is of, read from the go env
-// the load asked rather than from one of its own (#4rpt1jh), and so each build reads its own context's standard-library
-// entries. A build whose go flags name an overlay keeps no system cache, and says why (overlaidGoFlags). goEnvironment
-// is nil only for a host whose census judged no file, which asked go env nothing; then it is read here, recorded in
-// children, the run's account of the go commands it starts (see load.Children). The project's store holds stamps, the
-// run's shard stamps, as the system cache's does, so a write by any session of the run marks the shard it changes moved
-// for every build's pack (cache.Open). identify is cohere-go's identity (pipeline.executableIdentity), asked only of a
-// run that keeps a cache.
+// lintCache is the per-package findings cache the lint phase reads and writes, at `go` in the project's cache
+// directory (invocation.projectCacheDirectory), beside the front door's own cache there, with the standard library's
+// entries in the system cache's store, system, when the run keeps one (#syscache). Under `--no-cache` it reads and
+// writes no store: it is nil, or, when the run keeps a system cache, a Caching with the system cache alone, since the
+// standard library's entries are of cohere and the Go installation and nothing of the project's tree. Under
+// `--no-system-cache` the standard library is keyed and stored as any other package, as it is when the run keeps no
+// system cache. A run judging each build's dependence reads the system cache as any other run does: the standard
+// library it restores is judged on a graph of its own (buildDependenceGraph, #ss4t5g6). It is nil with an error when
+// what every key shares cannot be read, which the run says on stderr and runs without it. environment is what the load
+// the cache serves runs under, the workspace's own for the host's build and with an extra build's target after it for
+// that build, and goEnvironment is go env's answer the load reads there, so the build context every key shares is the
+// one of the build the load is of, read from the go env the load asked rather than from one of its own (#4rpt1jh), and
+// so each build reads its own context's standard-library entries. A build whose go flags name an overlay keeps no
+// system cache, and says why (overlaidGoFlags). goEnvironment is nil only for a host whose census judged no file, which
+// asked go env nothing; then it is read here, recorded in children, the run's account of the go commands it starts
+// (see load.Children). The project's store holds stamps, the run's shard stamps, as the system cache's does, so a
+// write by any session of the run marks the shard it changes moved for every build's pack (cache.Open). identify is
+// cohere-go's identity (pipeline.executableIdentity), asked only of a run that keeps a cache.
 func lintCache(
 	request invocation,
 	workspace project.Workspace,
@@ -118,7 +118,7 @@ func lintCache(
 		return &check.Caching{StandardLibrary: standardLibrary, CgoToolchain: cgoToolchain(values)}, nil
 	}
 	return &check.Caching{
-		Store:           cache.Open(workspace.Root, stamps),
+		Store:           cache.Open(request.projectCacheDirectory(), stamps),
 		ExtraInputs:     newStaticcheckConfigurationInputs().inputs,
 		Context:         projectCacheContext(identity, values, enabled),
 		StandardLibrary: standardLibrary,

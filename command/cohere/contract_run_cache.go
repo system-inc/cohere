@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/types/program"
 )
 
 // The run cache's half every language that declares its inputs shares, Go's (go_run_cache.go) and Swift's
@@ -46,10 +46,13 @@ func declareContractRunCacheInputs(
 		session.note("the run cache did not record this run: " + unnameable)
 		return false
 	}
+	// The cache directory as the run spells it and resolved, as the roots are: a child names a path either way.
+	cacheAnchor := program.NewPathAnchor(session.directory)
 	if reason := contractInputsUnreplayable(
 		run.language.programName(),
 		run.inputs,
 		session.projectRoots,
+		[]string{cacheAnchor.Root(), cacheAnchor.Resolved()},
 		run.language.NamedScratch,
 	); reason != "" {
 		// Said, and kept for the next run, since a record like this would never replay and nothing else would say
@@ -82,22 +85,28 @@ func declareFileOrAbsent(invocation *cohereInvocation, path string) {
 	}
 }
 
-// contractInputsUnreplayable is why an inputs record could never be replayed, empty when it can: a path inside a root's
-// cache directory, which this run writes after its record is taken (the table, and any cache of the child's kept
-// beside it), or a listed directory above a root, whose listing moves with everything beside the project. Each would
-// make every later run a miss, so the record is refused rather than kept, and the child's record is what needs
-// mending. program names it in the reason, "cohere-go".
+// contractInputsUnreplayable is why an inputs record could never be replayed, empty when it can: a path inside the
+// run's cache directory, cacheDirectories as the run spells it and resolved, which this run writes after its record is
+// taken (the table, and any cache of the child's kept beside it), or a listed directory above a root, whose listing
+// moves with everything beside the project. Each would make every later run a miss, so the record is refused rather
+// than kept, and the child's record is what needs mending. program names it in the reason, "cohere-go".
 //
 // scratch, when not empty, is the directory in the cache directory where the child keeps a scratch of its own whose
 // files its record may name (contractLanguage.NamedScratch): the front door writes nothing there, and the child writes
 // such a file only while a run of it reads it anew, a run the clock then keeps from being recorded.
-func contractInputsUnreplayable(program string, inputs *contractInputsRecord, roots []string, scratch string) string {
+func contractInputsUnreplayable(
+	program string,
+	inputs *contractInputsRecord,
+	roots []string,
+	cacheDirectories []string,
+	scratch string,
+) string {
 	for _, paths := range [][]string{inputs.Files, inputs.Directories, inputs.Absent} {
 		for _, path := range paths {
-			for _, root := range roots {
+			for _, directory := range cacheDirectories {
 				named := scratch != "" && !slices.Contains(inputs.Directories, path) &&
-					pathWithin(path, filepath.Join(cache_directory.Of(root), scratch))
-				if pathWithin(path, cache_directory.Of(root)) && !named {
+					pathWithin(path, filepath.Join(directory, scratch))
+				if pathWithin(path, directory) && !named {
 					return fmt.Sprintf("%s named %s, inside the cache directory the run writes, so "+
 						"no later run could replay it", program, path)
 				}

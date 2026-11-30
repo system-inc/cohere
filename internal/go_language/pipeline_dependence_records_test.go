@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/contract"
@@ -443,7 +444,7 @@ func TestABuildDependenceRunRefusesADeclarationsRecord(test *testing.T) {
 	if len(planted) == 0 {
 		test.Fatal("the census run wrote no declarations record")
 	}
-	store := cache.Open(root, nil)
+	store := cache.Open(cache_directory.For(root, "."), nil)
 	for _, key := range planted {
 		record, isStored := store.Get(check.DeclarationsRecordKey(key))
 		if !isStored {

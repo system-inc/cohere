@@ -13,7 +13,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
-	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/duplicate_functions"
 	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/lint/ecmascript/canonical_function_hash"
@@ -279,7 +278,7 @@ func readDuplicatesSection(invocation *cohereInvocation, location projectLocatio
 		return empty
 	}
 	prepareCacheDirectory(invocation, location.Root)
-	directory := cache_directory.Of(location.Root)
+	directory := invocation.cacheDirectory(location.Root)
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	anchor := program.NewPathAnchor(location.Root)
 	// Ignored: a table missing or unreadable reads as empty, and the section is written whole after the hash.
@@ -334,7 +333,7 @@ func writeDuplicatesSection(
 		}
 		section.Entries[name] = entry
 	}
-	directory := cache_directory.Of(location.Root)
+	directory := invocation.cacheDirectory(location.Root)
 	release := holdTableLock(directory)
 	defer release()
 	table := program.NewCacheTable()

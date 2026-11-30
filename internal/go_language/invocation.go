@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/timeline"
 )
@@ -19,6 +20,11 @@ type invocation struct {
 
 	// lintConfiguration is the settings file `--lint-config` named, absolute, or empty for the one beside the root.
 	lintConfiguration string
+
+	// handedCacheDirectory is the folder the front door handed the run in cache_directory.Variable, read and checked as
+	// the run starts (runOverlapping), never from the command line, and empty for a run handed none, a test's among
+	// them. See projectCacheDirectory.
+	handedCacheDirectory string
 
 	// switches holds every switch named, by name, with the value it was given.
 	switches map[string]bool
@@ -74,6 +80,16 @@ var timelineRefusals = map[mode]string{
 	modeRulesEnabled: "lists the rules the settings turn on",
 	modeVersion:      "prints the version",
 	modeStdin:        "is the editor's save, which prints one file's text",
+}
+
+// projectCacheDirectory is the project's cache directory, where its store lives (cache.Open): the folder the front
+// door handed the run, in the run root's (#f2dnhaz), and for a run handed none the root's own, since such a run is its
+// own run root.
+func (request invocation) projectCacheDirectory() string {
+	if request.handedCacheDirectory != "" {
+		return request.handedCacheDirectory
+	}
+	return cache_directory.For(request.root, ".")
 }
 
 // check refuses what each flag allows alone but the command line does not allow as a whole.

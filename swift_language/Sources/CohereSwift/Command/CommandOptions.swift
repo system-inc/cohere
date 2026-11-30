@@ -159,6 +159,10 @@ public struct CommandOptions: Equatable, Sendable {
                     "the front door speaks contract \(contract) and cohere-swift speaks contract \(ProgramVersion.contract), so nothing was checked"
             )
         }
+        /* The folder the front door hands in the environment is no flag, but a bad one is refused here too, before any record. */
+        if let refusal = CacheDirectory.refusal() {
+            throw UsageFailure(description: refusal)
+        }
         return options
     }
 }

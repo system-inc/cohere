@@ -10,6 +10,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/packages"
 
+	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
@@ -62,7 +63,7 @@ func cachingAt(directory string, rules []rule.Rule) *Caching {
 	}
 	slices.Sort(names)
 	return &Caching{
-		Store: cache.Open(directory, nil),
+		Store: cache.Open(cache_directory.For(directory, "."), nil),
 		Context: cache.Context{
 			FormatVersion:      CacheFormatVersion,
 			ExecutableIdentity: "check tests",

@@ -199,7 +199,8 @@ func TestProjectChildrenAtOnceShareTheRunsHalf(test *testing.T) {
 	} {
 		shares := projectMemoryShares(each.kinds, each.runsAtOnce)
 		environment := projectChildEnvironment(append([]string{"HOME=/nowhere"}, each.inherited...),
-			discoveredProject{Kind: each.kinds[each.child]}, "child", "", "", "", shares[each.child])
+			discoveredProject{Kind: each.kinds[each.child]}, "child", "", "", "", shares[each.child],
+			"/nowhere/.cache/cohere")
 		lookupEnvironment := func(name string) (string, bool) {
 			for _, entry := range environment {
 				if value, found := strings.CutPrefix(entry, name+"="); found {
