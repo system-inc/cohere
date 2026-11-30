@@ -1,26 +1,9 @@
 package tailwind
 
 import (
-	"encoding/json"
 	"sort"
 	"testing"
 )
-
-type wave3Fixture struct {
-	EntryPoint string `json:"entryPoint"`
-	RootCount  int    `json:"rootCount"`
-	CaseCount  int    `json:"caseCount"`
-	Answered   int    `json:"answered"`
-	Cases      []struct {
-		Root         string `json:"root"`
-		ClassName    string `json:"className"`
-		FromRegistry bool   `json:"fromRegistry"`
-		Reading      *struct {
-			Order []int `json:"order"`
-			Count int   `json:"count"`
-		} `json:"reading"`
-	} `json:"cases"`
-}
 
 // TestWave3RootsAreAlreadyAnsweredByTheDescriptorTable is the measurement that ended wave 3.
 //
@@ -39,18 +22,19 @@ type wave3Fixture struct {
 // function of its type, this is where it shows up, and the answer then is a new table rather than a
 // wider descriptor.
 //
-// Run on the public theme's oracle (#f598zk0), against the design system it records.
+// Tailwind's readings are the public theme's readings oracle (#1mcvp3r), compared over the design system
+// it records.
 func TestWave3RootsAreAlreadyAnsweredByTheDescriptorTable(test *testing.T) {
 	test.Parallel()
-	forEachOracleCopy(test, "wave3_fixtures.json", func(test *testing.T, fixtureName string) {
-		fixture := loadWave3Fixture(test, fixtureName)
-		expectWave3RootsAnswered(test, fixture, oracleSystem(test, fixture.EntryPoint))
-	})
+	// 4,690 cases: every one wave 3's roots and suffixes made when they were moved into Go, which guards the
+	// population against a shortened shape list.
+	fixture := loadReadingsWave(test, "wave3", 4690)
+	expectWave3RootsAnswered(test, fixture, oracleSystem(test, fixture.EntryPoint))
 }
 
-// expectWave3RootsAnswered compares one wave-3 oracle with the descriptor table over the design system
-// it was captured from.
-func expectWave3RootsAnswered(test *testing.T, fixture wave3Fixture, system *LoadedDesignSystem) {
+// expectWave3RootsAnswered compares wave 3's readings with the descriptor table over the design system
+// they were recorded on.
+func expectWave3RootsAnswered(test *testing.T, fixture readingsWave, system *LoadedDesignSystem) {
 	test.Helper()
 	table := NewTable(system)
 
@@ -189,23 +173,6 @@ func lookupClass(test *testing.T, system *LoadedDesignSystem, table *Table, clas
 		return Reading{}, false
 	}
 	return table.Lookup(&candidates[0])
-}
-
-func loadWave3Fixture(test *testing.T, name string) wave3Fixture {
-	test.Helper()
-	var fixture wave3Fixture
-	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
-		test.Fatalf("parse %s: %v", name, decodeError)
-	}
-	if fixture.CaseCount == 0 || fixture.Answered == 0 {
-		test.Fatalf(
-			"%s carries %d cases and %d answered; a comparison over it would pass by comparing nothing",
-			name,
-			fixture.CaseCount,
-			fixture.Answered,
-		)
-	}
-	return fixture
 }
 
 // TestNamespacePrecedenceIsUnobservableInThisCorpus records why one mutation cannot be caught here.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -14,39 +15,27 @@ import (
 
 // The Tier 2 differential, run.
 //
-// `classorder_differential.go` is the instrument; this file loads the fixture, wires the live Go
-// path into it, plants the controls, and asserts. Everything here is prefixed `classOrder` because
-// three other components are being written into this package concurrently and two agents in one
-// evening independently defined a helper called `describeCandidate`, which blocked the whole
-// package's tests. A name collision in a test file is a compile error for everybody.
+// `classorder_differential.go` is the instrument; this file loads the fixture, wires the live Go path into
+// it, plants the controls, and asserts. Both halves of each population are the readings oracle's
+// (#1mcvp3r): the classes ReadingsRegistryPopulation and ReadingsCorpusPopulation build, the corpus read
+// from the repository's own tree, and Tailwind's answers for them. The fixture keeps what only it records,
+// the registration tables the parser is handed and the tables the Go side looks up. Everything here is
+// prefixed `classOrder` because three other components are being written into this package concurrently and
+// two agents in one evening independently defined a helper called `describeCandidate`, which blocked the
+// whole package's tests. A name collision in a test file is a compile error for everybody.
 
 // classOrderFixture is the whole committed fixture.
 type classOrderFixture struct {
-	TailwindVersion string `json:"tailwindVersion"`
-	GroundTruth     string `json:"groundTruth"`
-	Divergence      struct {
-		SharedClasses     int `json:"sharedClasses"`
-		DivergentReadings int `json:"divergentReadings"`
-		UniqueToOneSystem int `json:"uniqueToOneSystem"`
-	} `json:"divergence"`
-	Systems []classOrderSystem `json:"systems"`
+	TailwindVersion string             `json:"tailwindVersion"`
+	GroundTruth     string             `json:"groundTruth"`
+	Systems         []classOrderSystem `json:"systems"`
 }
 
 type classOrderSystem struct {
-	Name               string   `json:"name"`
-	EntryPoint         string   `json:"entryPoint"`
-	TailwindVersion    string   `json:"tailwindVersion"`
-	CorpusRoot         string   `json:"corpusRoot"`
-	CorpusNullExamples []string `json:"corpusNullExamples"`
-	Counts             struct {
-		RegistryClasses      int `json:"registryClasses"`
-		CorpusOccurrences    int `json:"corpusOccurrences"`
-		CorpusClasses        int `json:"corpusClasses"`
-		RegistryNullReadings int `json:"registryNullReadings"`
-		CorpusNullReadings   int `json:"corpusNullReadings"`
-		DistinctReadings     int `json:"distinctReadings"`
-	} `json:"counts"`
-	Registration struct {
+	Name            string `json:"name"`
+	EntryPoint      string `json:"entryPoint"`
+	TailwindVersion string `json:"tailwindVersion"`
+	Registration    struct {
 		Prefix       string              `json:"prefix"`
 		UtilityRoots map[string][]string `json:"utilityRoots"`
 		VariantRoots map[string]struct {
@@ -55,26 +44,14 @@ type classOrderSystem struct {
 			CompoundsWith int    `json:"compoundsWith"`
 		} `json:"variantRoots"`
 	} `json:"registration"`
-	Readings []struct {
-		Order []int `json:"order"`
-		Count int   `json:"count"`
-	} `json:"readings"`
-	RegistryCases []classOrderCase `json:"registryCases"`
-	CorpusCases   []classOrderCase `json:"corpusCases"`
 	// DescriptorTable and Context are the two per-repository halves of the lookup table, captured by
-	// the extractors this fixture's generator orchestrates.
-	DescriptorTable extractedTableFile   `json:"descriptorTable"`
-	Context         extractedContextFile `json:"context"`
-}
-
-// classOrderCase is one class and an index into the system's interned readings.
-//
-// `readingIndex` of -1 is Tailwind declining, and it is deliberately a value in the same column as
-// every other answer rather than an absent field. This harness exists to refuse to score silence as
-// agreement, and spelling silence as missing data would be a poor start.
-type classOrderCase struct {
-	ClassName    string `json:"className"`
-	ReadingIndex int    `json:"readingIndex"`
+	// the extractors this fixture's generator orchestrates. A system whose halves are fixtures of their
+	// own names them in DescriptorTableFixture and ContextFixture instead, and classOrderLoadFixture
+	// reads them into these two, so there is one copy of the public theme's table.
+	DescriptorTable        extractedTableFile   `json:"descriptorTable"`
+	Context                extractedContextFile `json:"context"`
+	DescriptorTableFixture string               `json:"descriptorTableFixture"`
+	ContextFixture         string               `json:"contextFixture"`
 }
 
 var (
@@ -95,6 +72,18 @@ func classOrderLoadFixture(test *testing.T) *classOrderFixture {
 		classOrderFixtureValue = &classOrderFixture{}
 		if decodeError := json.Unmarshal(contents, classOrderFixtureValue); decodeError != nil {
 			classOrderFixtureError = fmt.Errorf("parse %s: %w", path, decodeError)
+			return
+		}
+		for index := range classOrderFixtureValue.Systems {
+			system := &classOrderFixtureValue.Systems[index]
+			if system.DescriptorTableFixture == "" {
+				continue
+			}
+			system.DescriptorTable, system.Context, classOrderFixtureError = readTestTableFiles(
+				system.DescriptorTableFixture, system.ContextFixture)
+			if classOrderFixtureError != nil {
+				return
+			}
 		}
 	})
 	if classOrderFixtureError != nil {
@@ -103,23 +92,91 @@ func classOrderLoadFixture(test *testing.T) *classOrderFixture {
 	return classOrderFixtureValue
 }
 
-// classOrderCases turns one fixture system into the harness's population.
-func classOrderCases(system *classOrderSystem) SystemCases {
-	cases := make([]ClassCase, 0, len(system.RegistryCases)+len(system.CorpusCases))
-	appendCases := func(source []classOrderCase, population string) {
-		for _, entry := range source {
-			aCase := ClassCase{ClassName: entry.ClassName, Population: population}
-			if entry.ReadingIndex >= 0 {
-				reading := system.Readings[entry.ReadingIndex]
+// classOrderRegistryClasses is how many classes each system's registry population holds: every one
+// ReadingsRegistryPopulation built when the registry's answers moved into the readings oracle, which
+// guards the population against a shortened class list or a lost modifier probe.
+var classOrderRegistryClasses = map[string]int{"public": 54305, "planted": 55377}
+
+// classOrderCorpusClasses is how many distinct classes each system's corpus holds: what
+// ReadingsCorpusPopulation read from the tree when the corpus moved into the readings oracle, the same
+// classes the fixture had harvested, which guards the scan against a skipped file type or a lost class.
+var classOrderCorpusClasses = map[string]int{"public": 4972, "planted": 4756}
+
+// classOrderCases turns one fixture system into the harness's population from its theme's readings
+// oracle: the registry, then the corpus. A class Tailwind compiles to nothing is a case with no answer,
+// never a missing case, because this harness exists to refuse to score silence as agreement.
+func classOrderCases(test *testing.T, system *classOrderSystem) SystemCases {
+	test.Helper()
+	oracle := loadReadingsOracle(test, system.Name)
+	registry := oracle.populations.Registry
+	if len(registry) != classOrderRegistryClasses[system.Name] {
+		test.Fatalf("%s: the registry population holds %d classes and held %d when its answers moved into the "+
+			"readings oracle; a smaller registry asks Tailwind a smaller question",
+			system.Name, len(registry), classOrderRegistryClasses[system.Name])
+	}
+	corpus := oracle.populations.Corpus
+	if len(corpus) != classOrderCorpusClasses[system.Name] {
+		test.Fatalf("%s: the corpus population holds %d classes and held %d when its answers moved into the "+
+			"readings oracle; a smaller corpus asks Tailwind a smaller question",
+			system.Name, len(corpus), classOrderCorpusClasses[system.Name])
+	}
+	cases := make([]ClassCase, 0, len(registry)+len(corpus))
+	for _, population := range []struct {
+		name    string
+		classes []string
+	}{{PopulationRegistry, registry}, {PopulationCorpus, corpus}} {
+		for _, className := range population.classes {
+			aCase := ClassCase{ClassName: className, Population: population.name}
+			if reading, _ := oracle.reading(className); reading != nil {
 				aCase.TailwindReading = Reading{Order: reading.Order, Count: reading.Count}
 				aCase.TailwindAnswered = true
 			}
 			cases = append(cases, aCase)
 		}
 	}
-	appendCases(system.RegistryCases, PopulationRegistry)
-	appendCases(system.CorpusCases, PopulationCorpus)
 	return SystemCases{SystemName: system.Name, Cases: cases}
+}
+
+// classOrderDivergence is how the two systems' registries differ, from their readings oracles: the classes
+// both hold, how many of those read differently, and how many only one holds.
+//
+// The claim this whole port rests on is that a table generated from one repository is wrong for another,
+// and this is where it is measured. It is mostly membership: a token in one theme's `@theme` or a root in
+// its `@utility` is what makes a class exist at all. So the divergence must not be empty, `f7d1d8d`'s
+// discipline: an assertion that fails if the claim ever becomes trivially true.
+func classOrderDivergence(test *testing.T, fixture *classOrderFixture) SystemDivergence {
+	test.Helper()
+	if len(fixture.Systems) != 2 {
+		test.Fatalf("the fixture measures %d design systems, and the divergence is between two", len(fixture.Systems))
+	}
+	left := loadReadingsOracle(test, fixture.Systems[0].Name)
+	right := loadReadingsOracle(test, fixture.Systems[1].Name)
+	divergence := SystemDivergence{}
+	inRight := make(map[string]bool, len(right.populations.Registry))
+	for _, className := range right.populations.Registry {
+		inRight[className] = true
+	}
+	for _, className := range left.populations.Registry {
+		if !inRight[className] {
+			divergence.UniqueToOneSystem++
+			continue
+		}
+		divergence.SharedRegistryClasses++
+		leftReading, _ := left.reading(className)
+		rightReading, _ := right.reading(className)
+		if (leftReading == nil) != (rightReading == nil) || leftReading != nil &&
+			(!slices.Equal(leftReading.Order, rightReading.Order) || leftReading.Count != rightReading.Count) {
+			divergence.DivergentReadings++
+		}
+	}
+	divergence.UniqueToOneSystem += len(right.populations.Registry) - divergence.SharedRegistryClasses
+	if divergence.UniqueToOneSystem == 0 && divergence.DivergentReadings == 0 {
+		test.Fatal("the two design systems no longer diverge at all, so this differential no longer demonstrates " +
+			"that a per-repository table is required")
+	}
+	test.Logf("design systems: %d shared registry classes, %d read differently, %d present in only one",
+		divergence.SharedRegistryClasses, divergence.DivergentReadings, divergence.UniqueToOneSystem)
+	return divergence
 }
 
 // classOrderDesignSystem answers the parser's four questions from the tables Tailwind reported.
@@ -180,99 +237,17 @@ func (designSystem *classOrderDesignSystem) VariantCompoundsWith(parent string, 
 	return parentInfo.CompoundsWith&childCompounds != 0
 }
 
-// classOrderTable builds one design system's lookup table from its half of the fixture.
-//
-// It reuses `extractedTableFile`, `extractedContextFile` and the four reading helpers that
-// `descriptor_table_test.go` declares at package scope, so there is one definition of how a measured
-// bucket becomes a `Reading` and this file cannot drift from it. What it does not reuse is
-// `loadTestTable`, which reads two fixed paths off disk and therefore only ever builds one table.
-// This tier needs one table per design system out of one fixture, so the assembly is here and the
-// decoding is shared.
+// classOrderTable builds one design system's lookup table from its half of the fixture, through
+// buildTestTable, the one definition of how a measured bucket becomes a `Reading`.
 func classOrderTable(test *testing.T, system *classOrderSystem) *Table {
 	test.Helper()
-
-	tableFile, contextFile := &system.DescriptorTable, &system.Context
-
-	if len(tableFile.Roots) == 0 || len(contextFile.Namespaces) == 0 {
+	if len(system.DescriptorTable.Roots) == 0 || len(system.Context.Namespaces) == 0 {
 		// An empty half builds a table that declines everything, which reads downstream as a port
 		// that stopped answering rather than as a fixture that lost a field.
 		test.Fatalf("%s: the fixture carries %d descriptor roots and %d namespaces; a table cannot be built from that",
-			system.Name, len(tableFile.Roots), len(contextFile.Namespaces))
+			system.Name, len(system.DescriptorTable.Roots), len(system.Context.Namespaces))
 	}
-
-	perDeclaration := make(map[string]bool, len(contextFile.PerDeclarationRoots))
-	for _, root := range contextFile.PerDeclarationRoots {
-		perDeclaration[root] = true
-	}
-
-	table := &Table{
-		TailwindVersion: tableFile.TailwindVersion,
-		Descriptors:     make(map[string]*Descriptor, len(tableFile.Roots)),
-		Statics:         make(map[string]Reading, len(tableFile.Statics)),
-		Namespaces:      contextFile.Namespaces,
-		KeysByNamespace: make(map[string]map[string]bool, len(contextFile.KeysByNamespace)),
-		PropertyOrder:   make(map[string]int, len(contextFile.PropertyOrder)),
-	}
-
-	for namespace, keys := range contextFile.KeysByNamespace {
-		set := make(map[string]bool, len(keys))
-		for _, key := range keys {
-			set[key] = true
-		}
-		table.KeysByNamespace[namespace] = set
-	}
-	for index, property := range contextFile.PropertyOrder {
-		table.PropertyOrder[property] = index
-	}
-	// The unlisted statics first, so the registry's own measurement wins any collision. `order-none`
-	// is the one on this design system: a class an author can write that `getClassList()` never
-	// advertised, so a table without it declines a class Tailwind reads.
-	for name, value := range contextFile.UnlistedStatics {
-		if value == nil {
-			continue
-		}
-		table.Statics[name] = Reading{Order: value.Order, Count: value.Count}
-	}
-	for name, value := range tableFile.Statics {
-		if value == nil {
-			continue
-		}
-		table.Statics[name] = Reading{Order: value.Order, Count: value.Count}
-	}
-
-	for index := range tableFile.Roots {
-		entry := &tableFile.Roots[index]
-		descriptor := &Descriptor{
-			Root:           entry.Root,
-			PerDeclaration: perDeclaration[entry.Root],
-			ByLiteral:      readingMap(entry.ReadingByLiteral),
-			Absent: AxisReadings{
-				ByType:      typeReadingMap(entry.ReadingByType, entry.Fallback),
-				ByNamespace: readingMap(entry.ReadingByNamespace),
-				Fallback:    readingOrZero(entry.Fallback),
-				Empty:       readingPointer(entry.Empty),
-			},
-			Alpha: AxisReadings{
-				ByType:      typeReadingMap(entry.ReadingByTypeWithModifier, entry.FallbackWithModifier),
-				ByNamespace: readingMap(entry.ReadingByNamespaceWithModifier),
-				Fallback:    readingOrZero(entry.FallbackWithModifier),
-				Empty:       readingPointer(entry.EmptyWithModifier),
-			},
-			Themed: AxisReadings{
-				ByType:      typeReadingMap(entry.ReadingByTypeWithThemedModifier, entry.FallbackWithThemedModifier),
-				ByNamespace: readingMap(entry.ReadingByNamespaceWithThemedModifier),
-				Fallback:    readingOrZero(entry.FallbackWithThemedModifier),
-				Empty:       readingPointer(entry.EmptyWithThemedModifier),
-			},
-		}
-		// The order is carried verbatim, never sorted. See TestTypeListOrderIsCarriedNotSorted.
-		for _, typeName := range entry.TypeList {
-			descriptor.TypeList = append(descriptor.TypeList, DataType(typeName))
-		}
-		table.Descriptors[entry.Root] = descriptor
-	}
-
-	return table
+	return buildTestTable(&system.DescriptorTable, &system.Context)
 }
 
 // The two mechanisms this tier found on its first run, and the tasks that own them.
@@ -460,12 +435,13 @@ func classOrderControls() []Control {
 func TestClassOrderDifferential(test *testing.T) {
 	test.Parallel()
 	fixture := classOrderLoadFixture(test)
+	divergence := classOrderDivergence(test, fixture)
 
 	systems := make([]SystemCases, 0, len(fixture.Systems))
 	sources := make([]*classOrderLiveSource, 0, len(fixture.Systems))
 	for index := range fixture.Systems {
 		system := &fixture.Systems[index]
-		systems = append(systems, classOrderCases(system))
+		systems = append(systems, classOrderCases(test, system))
 		sources = append(sources, &classOrderLiveSource{
 			name:         "ParseCandidate + Table.Lookup",
 			table:        classOrderTable(test, system),
@@ -480,11 +456,7 @@ func TestClassOrderDifferential(test *testing.T) {
 		report := Compare(
 			fixture.TailwindVersion,
 			systems[index:index+1],
-			SystemDivergence{
-				SharedRegistryClasses: fixture.Divergence.SharedClasses,
-				DivergentReadings:     fixture.Divergence.DivergentReadings,
-				UniqueToOneSystem:     fixture.Divergence.UniqueToOneSystem,
-			},
+			divergence,
 			sources[index],
 			classOrderControls(),
 		)
@@ -598,15 +570,15 @@ func classOrderAssertReport(test *testing.T, fixture *classOrderFixture, source 
 		test.Errorf("%s: control %q did not fire: %s", population.SystemName, result.Control.Name, result.Detail)
 	}
 
-	// The fixture's own counts, asserted against what the run actually walked. A fixture that
-	// silently lost a population is the failure this catches, and it is invisible in a rate.
-	if population.RegistryClasses != system.Counts.RegistryClasses {
-		test.Errorf("%s: walked %d registry classes, fixture recorded %d",
-			population.SystemName, population.RegistryClasses, system.Counts.RegistryClasses)
+	// The populations' own counts, asserted against what the run actually walked. A population that
+	// silently lost classes is the failure this catches, and it is invisible in a rate.
+	if population.RegistryClasses != classOrderRegistryClasses[population.SystemName] {
+		test.Errorf("%s: walked %d registry classes, and the registry population holds %d",
+			population.SystemName, population.RegistryClasses, classOrderRegistryClasses[population.SystemName])
 	}
-	if population.CorpusClasses != system.Counts.CorpusClasses {
-		test.Errorf("%s: walked %d corpus classes, fixture recorded %d",
-			population.SystemName, population.CorpusClasses, system.Counts.CorpusClasses)
+	if population.CorpusClasses != classOrderCorpusClasses[population.SystemName] {
+		test.Errorf("%s: walked %d corpus classes, and the corpus population holds %d",
+			population.SystemName, population.CorpusClasses, classOrderCorpusClasses[population.SystemName])
 	}
 
 	// Printed on success, because a suite that compared twelve answers and one that compared a
@@ -804,7 +776,7 @@ func TestClassOrderAcknowledgementsAreStillEarned(test *testing.T) {
 			perDeclaration[root] = true
 		}
 
-		for _, aCase := range classOrderCases(system).Cases {
+		for _, aCase := range classOrderCases(test, system).Cases {
 			goReading, goAnswered := source.Reading(aCase.ClassName)
 			switch classify(aCase, goReading, goAnswered) {
 			case OutcomeDisagreed:

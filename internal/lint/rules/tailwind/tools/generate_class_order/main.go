@@ -1,6 +1,7 @@
-// Command generate_class_order captures the Tier 2 differential fixture: `{order, count}` for
-// every class in every design system, as the shipped Tailwind computes it, together with the
-// per-repository tables the Go side needs to answer the same question.
+// Command generate_class_order captures the Tier 2 differential fixture: the per-repository tables the
+// Go side needs to answer `{order, count}` for a class name. The classes, each design system's registry
+// and its corpus, and Tailwind's answers for them are the readings oracle's, which
+// tools/generate_readings records (#1mcvp3r).
 //
 // Usage:
 //
@@ -12,24 +13,25 @@
 // -output directory, collapse/testdata/classorder_fixtures by default, which the tests read back through
 // recorded.Join.
 //
-// Run from the repository root, where systems.json's paths are relative to. The committed fixture is
-// made on the two themes it names, the public theme with its corpus in public_repository and the
-// planted theme with its corpus in planted_repository, both written in cohere. Node has no tailwindcss
-// of its own here, so -resolve-root names any directory whose node_modules holds tailwindcss 4.3.3,
-// which records nothing of its own in the output:
+// Run from the repository root, where systems.json's paths are relative to. The committed fixture is made
+// on the two themes it names, the public theme with its corpus in public_repository and the planted theme
+// with its corpus in planted_repository, both written in cohere. Each corpus is read by the readings
+// oracle; this command hands its root to the descriptor extractor, whose own floor reads it. Node has no
+// tailwindcss of its own here, so -resolve-root names any directory whose node_modules holds tailwindcss
+// 4.3.3, which records nothing of its own in the output:
 //
 //	go run ./command/cohere-dev exec -- go run ./internal/lint/rules/tailwind/tools/generate_class_order \
 //	    -resolve-root $R
 //
 // # Why this tool exists next to six that look like it
 //
-// Each landed component has a `generate_*` of its own and each captures that component's inputs
-// and outputs. This one captures neither: it captures a *class name* and Tailwind's answer, and
-// nothing about the path between them. That is the whole distinction. A component fixture supplies a
-// value the JavaScript side has already decoded, which is correct for testing the component and
-// steps over the seam between components. `segment` is the recorded precedent: verified only
-// through `InferDataType`, which launders its errors, so mutations to it changed nothing any test
-// could see. A seam reachable only through a fixture that has already crossed it has the same hole.
+// Each landed component has a `generate_*` of its own and each captures that component's inputs and
+// outputs. This one captures neither: the differential it serves starts from a *class name* and ends at
+// Tailwind's answer, and nothing about the path between them. That is the whole distinction. A component
+// fixture supplies a value the JavaScript side has already decoded, which is correct for testing the
+// component and steps over the seam between components. `segment` is the recorded precedent: verified only
+// through `InferDataType`, which launders its errors, so mutations to it changed nothing any test could
+// see. A seam reachable only through a fixture that has already crossed it has the same hole.
 //
 // # One fixture, three scripts, two design systems
 //
@@ -39,16 +41,19 @@
 //   - `generate_descriptors/extract.mjs --json` writes the descriptor table, the readings.
 //   - `generate_descriptor_table/context.mjs` writes the namespaces, the namespace keys, the
 //     property order and the per-declaration roots.
-//   - `enumerate.mjs`, here, writes the populations and the registration tables `ParseCandidate`
-//     asks about.
+//   - `enumerate.mjs`, here, writes the registration tables `ParseCandidate` asks about.
 //
 // This command runs all three per system and folds them into one file. It does not reimplement the
 // first two. Copying their logic would create a second definition of the descriptor table that
 // drifts from the first, and the drift would surface here as a differential finding pointing at the
 // Go port, which is the most expensive possible way to discover a copy-paste.
 //
+// A system whose tables are already committed as fixtures of their own, the public theme's
+// descriptor_table_public and descriptor_context_public, names them instead of carrying a second
+// copy, and this command checks that what the extractors write now is what those files hold.
+//
 // The table is per repository by construction (`keysByNamespace` is keyed on that repository's own
-// `@theme`), so the fixture carries one per system rather than one shared. That is the defect the
+// `@theme`), so the fixture has one per system rather than one shared. That is the defect the
 // whole port exists to fix, and a fixture that carried a single table would reproduce it inside the
 // instrument built to detect it.
 //
@@ -56,7 +61,7 @@
 //
 // Regenerates and fails when any committed part differs from what the document splits into now, or a
 // part is left past them, so a Tailwind upgrade that changes any
-// reading shows up as a failing gate rather than a silent behaviour change. Like every other
+// table shows up as a failing gate rather than a silent behaviour change. Like every other
 // `generate_*`, nothing invokes it automatically; it is a manual gate.
 //
 // Node is required to produce the fixture and never to use it.
@@ -78,7 +83,7 @@ func main() {
 	systems := flag.String(
 		"systems",
 		"",
-		"path to a JSON array of {name, path, corpusRoot} naming the design systems to measure, path a stylesheet and corpusRoot the tree its corpus is harvested from, each absolute or relative to the working directory (default: systems.json next to this command, which names the public and planted themes and their generated trees relative to the repository root)",
+		"path to a JSON array of {name, path, corpusRoot} naming the design systems to measure, path a stylesheet and corpusRoot the tree the descriptor extractor's corpus floor scans, each absolute or relative to the working directory (default: systems.json next to this command, which names the public and planted themes and their generated trees relative to the repository root)",
 	)
 	output := flag.String(
 		"output",
@@ -136,35 +141,15 @@ func main() {
 	}
 
 	// Printed per system rather than totalled. Two numbers that differ say more than one number that
-	// does not, and the per-repository difference is the measurement this whole port argues from.
+	// does not, and the per-repository difference is the measurement this whole port argues from. That
+	// the two systems still diverge is asserted by TestClassOrderDifferential, over the readings oracles.
 	// Ignored: what it reports is already written, and a summary that cannot reach the terminal changes none of it.
 	fmt.Fprintf(os.Stderr, "wrote %s (%.1f MB in %d parts): tailwind %s, %d design systems\n",
 		*output, float64(len(generated))/(1024*1024), len(parts), summary.TailwindVersion, len(summary.Systems))
 	for _, system := range summary.Systems {
 		// Ignored: the rest of the same summary, which changes nothing already written.
-		fmt.Fprintf(os.Stderr,
-			"  %s: %d registry classes (%d Tailwind nulls), %d corpus classes (%d Tailwind nulls), %d distinct readings, %d utility roots\n",
-			system.Name,
-			system.Counts.RegistryClasses, system.Counts.RegistryNullReadings,
-			system.Counts.CorpusClasses, system.Counts.CorpusNullReadings,
-			system.Counts.DistinctReadings, len(system.Registration.UtilityRoots),
-		)
-	}
-	// Ignored: the rest of the same summary, which changes nothing already written.
-	fmt.Fprintf(os.Stderr,
-		"  design systems: %d shared registry classes, %d read differently, %d present in only one\n",
-		summary.Divergence.SharedClasses, summary.Divergence.DivergentReadings, summary.Divergence.UniqueToOneSystem,
-	)
-
-	// The claim this fixture exists to keep honest, checked at generation time as well as in the
-	// suite. `f7d1d8d`'s discipline: an assertion that fails if the claim ever becomes trivially
-	// true. If the two systems ever agreed on membership *and* on every reading, the fixture would
-	// still be green and would have stopped saying anything.
-	if summary.Divergence.UniqueToOneSystem == 0 && summary.Divergence.DivergentReadings == 0 {
-		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-		fmt.Fprintln(os.Stderr,
-			"  the two design systems no longer diverge at all, so this fixture no longer demonstrates that a per-repository table is required")
-		os.Exit(4)
+		fmt.Fprintf(os.Stderr, "  %s: %d utility roots, %d variant roots\n",
+			system.Name, len(system.Registration.UtilityRoots), len(system.Registration.VariantRoots))
 	}
 }
 
@@ -172,10 +157,16 @@ func main() {
 type systemDefinition struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
-	// CorpusRoot is the tree the corpus is harvested from. Given rather than derived, because the
-	// derived one is four directories up from the stylesheet, which is right for a repository's
-	// `app/_theme/styles/theme.css` and arbitrary for a theme under testdata. Empty derives it.
+	// CorpusRoot is the tree the descriptor extractor's corpus floor scans, the corpus the readings
+	// oracle reads for the same theme. Given rather than derived, because the derived one is four
+	// directories up from the stylesheet, which is right for a repository's `app/_theme/styles/theme.css`
+	// and arbitrary for a theme under testdata. Empty derives it.
 	CorpusRoot string `json:"corpusRoot,omitempty"`
+	// DescriptorTable and Context, when given, are the system's tables already committed as fixtures of
+	// their own, parts under a directory and one file, relative to the repository root. The system then
+	// names them rather than carrying a copy, once the extractors are checked to write what they hold.
+	DescriptorTable string `json:"descriptorTable,omitempty"`
+	Context         string `json:"context,omitempty"`
 }
 
 // fixture is the file this command writes.
@@ -187,43 +178,21 @@ type fixture struct {
 	// GroundTruth names the API the readings came from, so a reader knows the answers are
 	// `compileAstNodes` and not the weaker public `getClassOrder`.
 	GroundTruth string          `json:"groundTruth"`
-	Divergence  divergenceBlock `json:"divergence"`
 	Systems     []fixtureSystem `json:"systems"`
 }
 
-type divergenceBlock struct {
-	SharedClasses      int               `json:"sharedClasses"`
-	DivergentReadings  int               `json:"divergentReadings"`
-	UniqueToOneSystem  int               `json:"uniqueToOneSystem"`
-	ReadingExamples    []json.RawMessage `json:"readingExamples"`
-	MembershipExamples []json.RawMessage `json:"membershipExamples"`
-}
-
 type fixtureSystem struct {
-	Name               string          `json:"name"`
-	EntryPoint         string          `json:"entryPoint"`
-	TailwindVersion    string          `json:"tailwindVersion"`
-	CorpusRoot         string          `json:"corpusRoot"`
-	Counts             fixtureCounts   `json:"counts"`
-	CorpusNullExamples []string        `json:"corpusNullExamples"`
-	Registration       registration    `json:"registration"`
-	PublicOrder        json.RawMessage `json:"publicOrder"`
-	Readings           json.RawMessage `json:"readings"`
-	RegistryCases      json.RawMessage `json:"registryCases"`
-	CorpusCases        json.RawMessage `json:"corpusCases"`
+	Name            string       `json:"name"`
+	EntryPoint      string       `json:"entryPoint"`
+	TailwindVersion string       `json:"tailwindVersion"`
+	Registration    registration `json:"registration"`
 	// DescriptorTable and Context are the per-repository halves, produced by the two extractors this
-	// command orchestrates rather than reimplements.
-	DescriptorTable json.RawMessage `json:"descriptorTable"`
-	Context         json.RawMessage `json:"context"`
-}
-
-type fixtureCounts struct {
-	RegistryClasses      int `json:"registryClasses"`
-	CorpusOccurrences    int `json:"corpusOccurrences"`
-	CorpusClasses        int `json:"corpusClasses"`
-	RegistryNullReadings int `json:"registryNullReadings"`
-	CorpusNullReadings   int `json:"corpusNullReadings"`
-	DistinctReadings     int `json:"distinctReadings"`
+	// command orchestrates rather than reimplements, for a system whose tables are not fixtures of their
+	// own. DescriptorTableFixture and ContextFixture name those fixtures for a system whose are.
+	DescriptorTable        json.RawMessage `json:"descriptorTable,omitempty"`
+	Context                json.RawMessage `json:"context,omitempty"`
+	DescriptorTableFixture string          `json:"descriptorTableFixture,omitempty"`
+	ContextFixture         string          `json:"contextFixture,omitempty"`
 }
 
 type registration struct {
@@ -255,8 +224,8 @@ func build(toolDirectory, systemsPath, resolveRoot string) ([]byte, fixture, err
 		)
 	}
 
-	// The populations, the registration tables and the cross-system divergence, in one pass so that
-	// both systems are read from the same process and cannot drift between two.
+	// The registration tables, in one pass so that both systems are read from the same process and
+	// cannot drift between two.
 	var resolveRootArguments []string
 	if resolveRoot != "" {
 		resolveRootArguments = []string{"--resolve-root", resolveRoot}
@@ -298,8 +267,9 @@ func build(toolDirectory, systemsPath, resolveRoot string) ([]byte, fixture, err
 
 		descriptorTablePath := filepath.Join(os.TempDir(), "classorder-table-"+system.Name+".json")
 		extractArguments := append([]string{system.EntryPoint, "--json", descriptorTablePath}, resolveRootArguments...)
-		// The same corpus enumerate.mjs harvested, so the extractor's own corpus floor reads the tree
-		// this fixture records rather than whatever lies four directories above the stylesheet.
+		// The corpus the readings oracle reads for this theme, so the extractor's own corpus floor, its
+		// refusal to describe a design system whose scan found under 100 classes, reads that tree rather
+		// than whatever lies four directories above the stylesheet.
 		if definitions[index].CorpusRoot != "" {
 			extractArguments = append(extractArguments, "--corpus-root", definitions[index].CorpusRoot)
 		}
@@ -316,8 +286,6 @@ func build(toolDirectory, systemsPath, resolveRoot string) ([]byte, fixture, err
 		if removeError := os.Remove(descriptorTablePath); removeError != nil {
 			return nil, fixture{}, fmt.Errorf("remove %s: %w", descriptorTablePath, removeError)
 		}
-		system.DescriptorTable = json.RawMessage(descriptorTable)
-
 		context, runNodeError := runNode(
 			filepath.Join(toolsDirectory, "generate_descriptor_table", "context.mjs"),
 			append([]string{system.EntryPoint}, resolveRootArguments...)...,
@@ -325,7 +293,37 @@ func build(toolDirectory, systemsPath, resolveRoot string) ([]byte, fixture, err
 		if runNodeError != nil {
 			return nil, fixture{}, fmt.Errorf("context for %s: %w", system.Name, runNodeError)
 		}
-		system.Context = json.RawMessage(context)
+
+		if definitions[index].DescriptorTable == "" {
+			system.DescriptorTable = json.RawMessage(descriptorTable)
+			system.Context = json.RawMessage(context)
+			continue
+		}
+		committedTable, joinError := recorded.Join(definitions[index].DescriptorTable)
+		if joinError != nil {
+			return nil, fixture{}, fmt.Errorf("read %s: %w", definitions[index].DescriptorTable, joinError)
+		}
+		committedContext, readContextError := os.ReadFile(definitions[index].Context)
+		if readContextError != nil {
+			return nil, fixture{}, fmt.Errorf("read %s: %w", definitions[index].Context, readContextError)
+		}
+		for _, pair := range []struct{ name, committed, extracted string }{
+			{definitions[index].DescriptorTable, string(committedTable), string(descriptorTable)},
+			{definitions[index].Context, string(committedContext), string(context)},
+		} {
+			same, compareError := sameJson(pair.committed, pair.extracted)
+			if compareError != nil {
+				return nil, fixture{}, fmt.Errorf("compare %s with the extractors' output: %w", pair.name, compareError)
+			}
+			if !same {
+				return nil, fixture{}, fmt.Errorf(
+					"%s is not what the extractors write for %s now; regenerate it as "+
+						"collapse/oracle_systems_test.go says, then this fixture",
+					pair.name, system.Name)
+			}
+		}
+		system.DescriptorTableFixture = filepath.Base(definitions[index].DescriptorTable) + ".json"
+		system.ContextFixture = filepath.Base(definitions[index].Context)
 	}
 
 	// Re-marshalled rather than passed through, so the committed fixture has one canonical shape and
@@ -335,6 +333,19 @@ func build(toolDirectory, systemsPath, resolveRoot string) ([]byte, fixture, err
 		return nil, fixture{}, fmt.Errorf("encode fixture: %w", encodeError)
 	}
 	return append(encoded, '\n'), built, nil
+}
+
+// sameJson reports whether two JSON documents hold the same value, whatever their spacing and key order.
+func sameJson(left string, right string) (bool, error) {
+	leftCanonical, leftError := recorded.CanonicalJson(json.RawMessage(left))
+	if leftError != nil {
+		return false, leftError
+	}
+	rightCanonical, rightError := recorded.CanonicalJson(json.RawMessage(right))
+	if rightError != nil {
+		return false, rightError
+	}
+	return leftCanonical == rightCanonical, nil
 }
 
 // runNode executes one script and returns its stdout, with stderr carried into the error.

@@ -1,0 +1,240 @@
+package tailwind
+
+import (
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/lint/rules/tailwind/vendored"
+	"github.com/system-inc/cohere/internal/testing/recorded"
+	"github.com/system-inc/cohere/internal/testing/repository"
+)
+
+// The readings oracle: Tailwind's reading, `{order, count}`, for every class of the populations a theme's
+// tests ask about, recorded once per theme by tools/generate_readings (#1mcvp3r). It records no class
+// name. A test builds the population again with BuildReadingsPopulations, checks the digest, and pairs
+// each answer with its class by place.
+
+// readingsOracleThemes are the themes a readings oracle is recorded for, each kept as parts under
+// testdata/readings_<theme>.
+var readingsOracleThemes = []string{"public", "planted"}
+
+// readingsOracleReading is one reading as the oracle records it.
+type readingsOracleReading struct {
+	Order []int `json:"order"`
+	Count int   `json:"count"`
+}
+
+// readingsOracleDocument is a theme's oracle as recorded.
+type readingsOracleDocument struct {
+	TailwindVersion string                  `json:"tailwindVersion"`
+	GroundTruth     string                  `json:"groundTruth"`
+	EntryPoint      string                  `json:"entryPoint"`
+	CorpusRoot      string                  `json:"corpusRoot"`
+	Populations     []string                `json:"populations"`
+	Classes         int                     `json:"classes"`
+	ClassesSha256   string                  `json:"classesSha256"`
+	Readings        []readingsOracleReading `json:"readings"`
+	Answers         [][2]int                `json:"answers"`
+}
+
+// readingsOracle is a theme's oracle paired with the populations it answers.
+type readingsOracle struct {
+	document    readingsOracleDocument
+	populations ReadingsPopulations
+	// answers holds each class's index into document.Readings, -1 for a class Tailwind compiles to nothing.
+	answers map[string]int
+}
+
+// reading is Tailwind's reading of a class, nil when Tailwind compiles it to nothing, and whether the
+// oracle asked about it at all.
+func (oracle readingsOracle) reading(className string) (*readingsOracleReading, bool) {
+	index, isAsked := oracle.answers[className]
+	if !isAsked || index < 0 {
+		return nil, isAsked
+	}
+	return &oracle.document.Readings[index], true
+}
+
+// readingsOracles are the oracles, each loaded once for the whole package. Not per test: pairing an oracle
+// builds its theme's every population, the public descriptor population alone 64,151 classes parsed twice,
+// and a dozen tests read the public oracle. What is shared is read-only once built, and each test still
+// loads the design system it compares on through oracleSystem.
+var readingsOracles = map[string]func() (readingsOracle, error){
+	"public":  sync.OnceValues(func() (readingsOracle, error) { return pairReadingsOracle("public") }),
+	"planted": sync.OnceValues(func() (readingsOracle, error) { return pairReadingsOracle("planted") }),
+}
+
+// loadReadingsOracle is a theme's oracle, failing the test when it does not pair with its population.
+func loadReadingsOracle(test *testing.T, theme string) readingsOracle {
+	test.Helper()
+	load, hasOracle := readingsOracles[theme]
+	if !hasOracle {
+		test.Fatalf("no readings oracle is recorded for %s", theme)
+	}
+	oracle, loadError := load()
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	return oracle
+}
+
+// pairReadingsOracle reads a theme's oracle, builds its populations again over the design system it was
+// recorded on, and pairs the two, refusing unless the populations are the ones the answers are for.
+func pairReadingsOracle(theme string) (readingsOracle, error) {
+	contents, joinError := recorded.Join(filepath.Join("testdata", "readings_"+theme))
+	if joinError != nil {
+		return readingsOracle{}, fmt.Errorf("read readings_%s: %w", theme, joinError)
+	}
+	var document readingsOracleDocument
+	if decodeError := json.Unmarshal(contents, &document); decodeError != nil {
+		return readingsOracle{}, fmt.Errorf("decode readings_%s: %w", theme, decodeError)
+	}
+	if document.TailwindVersion != vendored.TailwindVersion {
+		return readingsOracle{}, fmt.Errorf("readings_%s was recorded from Tailwind %s and this port targets %s",
+			theme, document.TailwindVersion, vendored.TailwindVersion)
+	}
+	root, rootError := repository.Root()
+	if rootError != nil {
+		return readingsOracle{}, rootError
+	}
+	packageRoot, packageRootError := vendored.TailwindPackageRoot()
+	if packageRootError != nil {
+		return readingsOracle{}, packageRootError
+	}
+	system, loadError := LoadDesignSystem(LoadOptions{
+		EntryPoint:          filepath.Join(root, filepath.FromSlash(document.EntryPoint)),
+		TailwindPackageRoot: packageRoot,
+	})
+	if loadError != nil {
+		return readingsOracle{}, fmt.Errorf("readings_%s: load %s: %w", theme, document.EntryPoint, loadError)
+	}
+	// A theme with no corpus records none, and its populations then cannot hold one.
+	corpusRoot := ""
+	if document.CorpusRoot != "" {
+		corpusRoot = filepath.Join(root, filepath.FromSlash(document.CorpusRoot))
+	}
+	populations, populationError := BuildReadingsPopulations(system, document.Populations, corpusRoot)
+	if populationError != nil {
+		return readingsOracle{}, fmt.Errorf("readings_%s: %w", theme, populationError)
+	}
+	classes := populations.Union
+	if len(classes) != document.Classes || ReadingsPopulationSha256(classes) != document.ClassesSha256 {
+		return readingsOracle{}, fmt.Errorf(
+			"readings_%s answers %d classes digesting to %s, and its populations %v build %d digesting to %s: "+
+				"regenerate it with tools/generate_readings",
+			theme, document.Classes, document.ClassesSha256, document.Populations, len(classes),
+			ReadingsPopulationSha256(classes))
+	}
+
+	answers := make(map[string]int, len(classes))
+	place := 0
+	for _, run := range document.Answers {
+		index, length := run[0], run[1]
+		if index < -1 || index >= len(document.Readings) || length < 1 {
+			return readingsOracle{}, fmt.Errorf("readings_%s holds the run %v, which names no reading", theme, run)
+		}
+		for ; length > 0; length-- {
+			if place >= len(classes) {
+				return readingsOracle{}, fmt.Errorf("readings_%s answers more than its %d classes", theme, len(classes))
+			}
+			answers[classes[place]] = index
+			place++
+		}
+	}
+	if place != len(classes) {
+		return readingsOracle{}, fmt.Errorf("readings_%s answers %d of its %d classes", theme, place, len(classes))
+	}
+	return readingsOracle{document: document, populations: populations, answers: answers}, nil
+}
+
+// readingsWave is a wave's cases from the public oracle, each with Tailwind's reading, in the shape the
+// wave tests compare.
+type readingsWave struct {
+	EntryPoint string
+	RootCount  int
+	CaseCount  int
+	Answered   int
+	Cases      []readingsWaveCase
+}
+
+// readingsWaveCase is one class a wave asks about, under its root, with Tailwind's reading of it.
+type readingsWaveCase struct {
+	Root         string
+	ClassName    string
+	FromRegistry bool
+	Reading      *readingsOracleReading
+}
+
+// loadReadingsWave is the named wave over the public theme. cases is how many the wave holds, the guard
+// against a shortened shape list: ReadingsWaves is now the only place a wave's roots and suffixes are
+// written, so a list that lost an entry would otherwise pass as a smaller comparison.
+func loadReadingsWave(test *testing.T, name string, cases int) readingsWave {
+	test.Helper()
+	oracle := loadReadingsOracle(test, "public")
+	built, isBuilt := oracle.populations.Waves[name]
+	if !isBuilt {
+		test.Fatalf("the public readings oracle answers no %s", name)
+	}
+	if len(built) != cases {
+		test.Fatalf("%s holds %d cases and its roots and suffixes made %d when they were moved into Go; "+
+			"a shortened shape list asks Tailwind a smaller question", name, len(built), cases)
+	}
+
+	wave := readingsWave{EntryPoint: oracle.document.EntryPoint, CaseCount: len(built)}
+	roots := map[string]bool{}
+	for _, waveCase := range built {
+		reading, isAsked := oracle.reading(waveCase.ClassName)
+		if !isAsked {
+			test.Fatalf("%s asks about %q and the oracle does not", name, waveCase.ClassName)
+		}
+		if reading != nil {
+			wave.Answered++
+		}
+		roots[waveCase.Root] = true
+		wave.Cases = append(wave.Cases, readingsWaveCase{
+			Root:         waveCase.Root,
+			ClassName:    waveCase.ClassName,
+			FromRegistry: waveCase.FromRegistry,
+			Reading:      reading,
+		})
+	}
+	wave.RootCount = len(roots)
+	if wave.Answered == 0 || wave.Answered == wave.CaseCount {
+		test.Fatalf("%s has %d of %d cases answered, so one side of the comparison is empty",
+			name, wave.Answered, wave.CaseCount)
+	}
+	return wave
+}
+
+// TestReadingsOracleAnswersItsPopulation holds each theme's oracle to the population its tests build: the
+// same classes by digest, every one answered, and both answers a differential needs present, readings
+// and classes Tailwind compiles to nothing.
+func TestReadingsOracleAnswersItsPopulation(test *testing.T) {
+	test.Parallel()
+	for _, theme := range readingsOracleThemes {
+		test.Run(theme, func(test *testing.T) {
+			test.Parallel()
+			oracle := loadReadingsOracle(test, theme)
+			nulls := 0
+			for _, className := range oracle.populations.Union {
+				if reading, _ := oracle.reading(className); reading == nil {
+					nulls++
+				}
+			}
+			test.Logf("readings_%s: %v, %d classes, %d compile to nothing, %d distinct readings in %d runs",
+				theme, oracle.document.Populations, len(oracle.populations.Union), nulls,
+				len(oracle.document.Readings), len(oracle.document.Answers))
+			if nulls == 0 || nulls == len(oracle.populations.Union) {
+				test.Errorf(
+					"readings_%s has %d classes compiling to nothing of %d, so one side of the differential is empty",
+					theme,
+					nulls,
+					len(oracle.populations.Union),
+				)
+			}
+		})
+	}
+}

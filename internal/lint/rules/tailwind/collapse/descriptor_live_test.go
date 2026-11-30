@@ -12,12 +12,12 @@ import (
 // A constructor that composes two halves can be self-consistent and wrong: the halves can agree with
 // each other and disagree with Tailwind, which is the failure the whole descriptor slice is tested
 // against rather than around. So the contract test builds a table with NewTable from a real design
-// system and scores it against Tailwind's own readings in the fixture corpus, case for case, under
-// the same rules descriptor_test.go uses for the measured table.
+// system and scores it against Tailwind's own readings over the descriptor population, case for case,
+// under the same rules descriptor_test.go uses for the measured table.
 //
 // Measured on two consumer repositories when it was written: 6,808 of 6,808 scored cases on one and
-// 6,806 of 6,806 on the other. It now runs on the public theme's oracle, which every machine has
-// (#f598zk0, #5wj23dd).
+// 6,806 of 6,806 on the other. It now runs on the public theme's readings oracle, which every machine
+// has (#f598zk0, #5wj23dd), over the whole descriptor population: 58,544 of 58,544 (#1mcvp3r).
 
 // liveTableForOracle is the design system an oracle records, by the entry point its fixture names, with
 // the table NewTable builds from it.
@@ -42,14 +42,12 @@ func liveTableForOracle(test *testing.T, entryPoint string) (*LoadedDesignSystem
 // this constructor is that its checked-in half was measured to be a fact about the framework.
 // Tailwind is the only thing that can refuse it.
 //
-// Run on the public theme's oracle (#f598zk0), against the design system it records.
+// Run on the public theme's readings oracle (#1mcvp3r), against the design system it records.
 func TestLiveTableAgreesWithTailwindOverTheFixtureCorpus(test *testing.T) {
 	test.Parallel()
-	forEachOracleCopy(test, "descriptor_fixtures.json", func(test *testing.T, fixtureName string) {
-		fixtures := loadDescriptorFixtures(test, fixtureName)
-		_, live := liveTableForOracle(test, fixtures.EntryPoint)
-		expectLiveTableAgreesWithTailwind(test, fixtures, live)
-	})
+	fixtures := loadDescriptorFixtures(test)
+	_, live := liveTableForOracle(test, fixtures.EntryPoint)
+	expectLiveTableAgreesWithTailwind(test, fixtures, live)
 }
 
 // expectLiveTableAgreesWithTailwind scores one live table against Tailwind's readings in one oracle.
@@ -66,19 +64,18 @@ func expectLiveTableAgreesWithTailwind(test *testing.T, fixtures *descriptorFixt
 
 	agreed, mismatched, declined, withoutReading := 0, 0, 0, 0
 	for _, one := range fixtures.Cases {
-		candidate := one.parsed()
-		got, answered := live.Lookup(candidate)
+		got, answered := live.Lookup(one.Candidate)
 		if !answered {
 			declined++
 			// A decline is only free where the model states it cannot answer. Anywhere else it is
 			// the failure that blocked #4q5dsn3: a rule going silent and scoring as agreement.
 			if one.Reading != nil {
-				descriptor, found := live.Descriptors[one.Root]
+				descriptor, found := live.Descriptors[one.root()]
 				if !found || !descriptor.PerDeclaration {
 					mismatched++
 					if mismatched <= 20 {
 						test.Errorf("%s: the live table declined but Tailwind read %v#%d",
-							one.ClassName, one.Reading.Order, one.Reading.Count)
+							one.describe(), one.Reading.Order, one.Reading.Count)
 					}
 				}
 			}
@@ -94,9 +91,8 @@ func expectLiveTableAgreesWithTailwind(test *testing.T, fixtures *descriptorFixt
 		if !got.Equal(want) {
 			mismatched++
 			if mismatched <= 20 {
-				test.Errorf("%s (root %q, %s %q, modifier %s %q): the live table read %v#%d, Tailwind said %v#%d",
-					one.ClassName, one.Root, one.ValueKind, one.Value, one.ModifierKind, one.ModifierValue,
-					got.Order, got.Count, want.Order, want.Count)
+				test.Errorf("%s: the live table read %v#%d, Tailwind said %v#%d",
+					one.describe(), got.Order, got.Count, want.Order, want.Count)
 			}
 			continue
 		}
@@ -112,12 +108,12 @@ func expectLiveTableAgreesWithTailwind(test *testing.T, fixtures *descriptorFixt
 	test.Logf("  %d lookups declined", declined)
 
 	// Volume assertions, in the extractor's spirit: a suite that agreed on everything because it
-	// tested almost nothing reports the same green line as one that did the work. The floor sits just
-	// under the 7,151 cases the live table scores on the public theme's corpus.
+	// tested almost nothing reports the same green line as one that did the work. The floor is the
+	// 58,544 cases the live table scores over the descriptor population, every one an agreement.
 	if withoutReading > len(fixtures.Cases)/2 {
 		test.Errorf("%d of %d cases had no reading; the corpus is mostly unscored", withoutReading, len(fixtures.Cases))
 	}
-	if agreed < 7000 {
+	if agreed < 58544 {
 		test.Errorf("only %d agreements; the corpus is too small for the number to mean anything", agreed)
 	}
 }
@@ -238,25 +234,19 @@ func TestLiveTableBaseHalfCarriesNoRepositoryTokens(test *testing.T) {
 //
 // Without this, "the evaluator picks it up" is a claim in a comment. A comment cannot fail.
 //
-// Run on the public theme's oracle (#f598zk0): its fixtures, its measured table and its live table come from
+// Run on the public theme (#f598zk0): its readings oracle, its measured table and its live table come from
 // one design system.
 func TestLiveTableDeclinesOnlyWhereTheEvaluatorAnswers(test *testing.T) {
 	test.Parallel()
-	forEachOracleCopy(test, "descriptor_fixtures.json", func(test *testing.T, fixtureName string) {
-		fixtures := loadDescriptorFixtures(test, fixtureName)
-		// The measured table is read from the same copy as the fixtures, so the two never come from
-		// different design systems.
-		tableName := oracleSibling(test, fixtureName, "descriptor_table.json")
-		measured, loadTestTableError := loadTestTable(
-			tableName,
-			oracleSibling(test, fixtureName, "descriptor_context.json"),
-		)
-		if loadTestTableError != nil {
-			test.Fatalf("building the measured table from %s: %v", tableName, loadTestTableError)
-		}
-		system, live := liveTableForOracle(test, fixtures.EntryPoint)
-		expectLiveTableDeclinesOnlyWhereTheEvaluatorAnswers(test, fixtures, measured, system, live)
-	})
+	fixtures := loadDescriptorFixtures(test)
+	// The measured table is the public theme's, the theme the readings oracle records, so the two never
+	// come from different design systems.
+	measured, loadTestTableError := loadTestTable("descriptor_table_public.json", "descriptor_context_public.json")
+	if loadTestTableError != nil {
+		test.Fatalf("building the measured table from descriptor_table_public.json: %v", loadTestTableError)
+	}
+	system, live := liveTableForOracle(test, fixtures.EntryPoint)
+	expectLiveTableDeclinesOnlyWhereTheEvaluatorAnswers(test, fixtures, measured, system, live)
 }
 
 // expectLiveTableDeclinesOnlyWhereTheEvaluatorAnswers checks every case one live table declines and its
@@ -277,7 +267,7 @@ func expectLiveTableDeclinesOnlyWhereTheEvaluatorAnswers(
 
 	moved, recovered, unscored := 0, 0, 0
 	for _, one := range fixtures.Cases {
-		candidate := one.parsed()
+		candidate := one.Candidate
 		if _, liveAnswered := live.Lookup(candidate); liveAnswered {
 			continue
 		}

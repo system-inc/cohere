@@ -1,53 +1,40 @@
 package tailwind
 
 import (
-	"encoding/json"
 	"sort"
 	"strings"
 	"testing"
 )
-
-type wave2bFixture struct {
-	EntryPoint string `json:"entryPoint"`
-	RootCount  int    `json:"rootCount"`
-	CaseCount  int    `json:"caseCount"`
-	Answered   int    `json:"answered"`
-	Rejected   int    `json:"rejected"`
-	Cases      []struct {
-		Root      string `json:"root"`
-		ClassName string `json:"className"`
-		Reading   *struct {
-			Order []int `json:"order"`
-			Count int   `json:"count"`
-		} `json:"reading"`
-	} `json:"cases"`
-}
 
 // TestFrameworkMultiDeclarationUtilitiesMatchTailwind is the wave-2b acceptance test.
 //
 // Scored as a lattice for the same reason wave 1 is: mutual silence is counted apart from agreement,
 // because a table that stopped answering scores perfectly on any comparison that folds the two.
 //
-// Each wave runs on the public theme's oracle (#f598zk0), against the design system it records.
+// Each wave's readings are the public theme's readings oracle (#1mcvp3r), compared over the design system
+// it records.
 func TestFrameworkMultiDeclarationUtilitiesMatchTailwind(test *testing.T) {
 	test.Parallel()
-	for _, name := range []string{
-		"wave2b_fixtures.json",
-		"wave2c_fixtures.json",
-		"wave4_fixtures.json",
-		"wave5_fixtures.json",
+	// Each count is every case the wave's roots and suffixes made when they were moved into Go, which
+	// guards the population against a shortened shape list.
+	for _, wave := range []struct {
+		name  string
+		cases int
+	}{
+		{name: "wave2b", cases: 423},
+		{name: "wave2c", cases: 459},
+		{name: "wave4", cases: 2965},
+		{name: "wave5", cases: 5248},
 	} {
-		test.Run(name, func(test *testing.T) {
+		test.Run(wave.name, func(test *testing.T) {
 			test.Parallel()
-			forEachOracleCopy(test, name, func(test *testing.T, fixtureName string) {
-				fixture := loadWave2bFixture(test, fixtureName)
-				runMultiDeclarationComparison(test, fixture, oracleSystem(test, fixture.EntryPoint))
-			})
+			fixture := loadReadingsWave(test, wave.name, wave.cases)
+			runMultiDeclarationComparison(test, fixture, oracleSystem(test, fixture.EntryPoint))
 		})
 	}
 }
 
-func runMultiDeclarationComparison(test *testing.T, fixture wave2bFixture, system *LoadedDesignSystem) {
+func runMultiDeclarationComparison(test *testing.T, fixture readingsWave, system *LoadedDesignSystem) {
 
 	var agreed int
 	var bothDeclined int
@@ -217,21 +204,4 @@ func TestFrameworkMultiDeclarationLiteralReadingsBeatTheTheme(test *testing.T) {
 			reading.Count,
 		)
 	}
-}
-
-func loadWave2bFixture(test *testing.T, name string) wave2bFixture {
-	test.Helper()
-	var fixture wave2bFixture
-	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
-		test.Fatalf("parse %s: %v", name, decodeError)
-	}
-	if fixture.CaseCount == 0 || fixture.Answered == 0 {
-		test.Fatalf(
-			"%s carries %d cases and %d answered; a comparison over it would pass by comparing nothing",
-			name,
-			fixture.CaseCount,
-			fixture.Answered,
-		)
-	}
-	return fixture
 }
