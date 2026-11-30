@@ -59,7 +59,8 @@ type integrateJobFixture struct {
 // `(cached)`, and then, unless one failed, a passing -race run of each race token's package. With `tests.grows` it
 // writes an entry at the path it names, as a run that compiles grows the cache. With `tests.wait`, the tests write
 // `tests.started` and wait for `tests.go`, so a test can stop the job while its tests run. With `tests.work` a
-// directory, it copies it into the script's testWork, as go test -work leaves its work directories there (testReads).
+// directory, it copies it into the script's testWork, as go test -work leaves its work directories there (testReads);
+// its plain run names go-build1 as its work directory either way, as go test -work does first.
 const integrateJobShell = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 staged="$replies/stdin.$$"
@@ -92,6 +93,7 @@ echo "` + boxModulesMarker + `the box's laid set at /opt/loom-tools/gomod-cohere
 cached=$(cat "$replies/tests.cached" 2>/dev/null || true)
 [ ! -e "$replies/tests.grows" ] || echo entry > "$(cat "$replies/tests.grows")"
 echo "` + boxMarker + `$commit on $INTEGRATE_JOB_PLATFORM"
+printf '%s\n' '{"ImportPath":"","Action":"build-output","Output":"` + workDirectoryPrefix + `/stand-in/go-build1\n"}'
 races="$3"
 shift 3
 failed=0

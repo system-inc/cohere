@@ -237,9 +237,10 @@ func TestAChangeOfTheStampIsNamedAsTheCause(test *testing.T) {
 	}
 }
 
-// A -race binary's log is left out of the reads, its work directory's importcfg.link linking runtime/race, and the
-// plain run's is read by the package its main names.
-func TestTheTestLogsOfTheRaceRunAreLeftOut(test *testing.T) {
+// Each go test's logs are read by the work directory it kept, each by the package its main names, a -race binary's as
+// a plain one's, so two runs of one package, a shard and another or the plain run and the -race run, are two logs;
+// and a work directory whose tests all replayed is there, holding none.
+func TestTheTestLogsAreReadByTheirWorkDirectory(test *testing.T) {
 	test.Parallel()
 	work := test.TempDir()
 	for directory, configuration := range map[string]string{
@@ -249,15 +250,24 @@ func TestTheTestLogsOfTheRaceRunAreLeftOut(test *testing.T) {
 		writeFixtureFile(test, filepath.Join(work, directory, "importcfg.link"), configuration)
 		writeFixtureFile(test, filepath.Join(work, directory, "testlog.txt"), "# test log\nopen "+directory+"\n")
 	}
+	writeFixtureFile(test, filepath.Join(work, "go-build3", "b001", "importcfg.link"),
+		"packagefile example.com/m/a.test=/x\n")
 	reads, readsError := testReads(work)
 	if readsError != nil {
 		test.Fatal(readsError)
 	}
-	if want := []string{
-		testLogHeader,
-		"open go-build1/b001",
-	}; len(reads) != 1 || !slices.Equal(reads["example.com/m/a"],
-		want) {
-		test.Errorf("the reads are %q, want a's plain log alone, %q", reads, want)
+	for directory, want := range map[string][]string{
+		"go-build1": {testLogHeader, "open go-build1/b001"},
+		"go-build2": {testLogHeader, "open go-build2/b001"},
+	} {
+		if said := reads[directory]["example.com/m/a"]; len(reads[directory]) != 1 || !slices.Equal(said, want) {
+			test.Errorf("%s's reads are %q, want a's log alone, %q", directory, reads[directory], want)
+		}
+	}
+	if held, there := reads["go-build3"]; !there || len(held) != 0 {
+		test.Errorf("a work directory with no log reads as %q, there %t, want it there and empty", held, there)
+	}
+	if missing, missingError := testReads(filepath.Join(work, "missing")); missingError != nil || len(missing) != 0 {
+		test.Errorf("a work folder that isn't there reads as %q (%v), want none", missing, missingError)
 	}
 }
