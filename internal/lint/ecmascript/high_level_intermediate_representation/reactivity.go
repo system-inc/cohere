@@ -366,6 +366,8 @@ func (state *reactivity) visitBlock(block *BasicBlock, controlled map[static_sin
 			if state.isHookCallee(value.Property.Identifier) {
 				hasReactiveInput = true
 			}
+		default:
+			// Only a call or a method call can call a hook; every other kind is reactive by its operands alone.
 		}
 
 		if hasReactiveInput {
@@ -1029,6 +1031,8 @@ func (state *reactivity) applyToPlaces(function *Function, isOutermost bool) {
 				state.propagateToNested(function.Functions[value.Function], value.Captures)
 			case *ObjectMethod:
 				state.propagateToNested(function.Functions[value.Function], nil)
+			default:
+				// Only function expressions and object methods hold a nested function to carry the set into.
 			}
 		}
 		EachTerminalPlacePointer(block.Terminal, func(place *Place, role PlaceRole) {

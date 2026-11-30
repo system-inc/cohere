@@ -263,6 +263,9 @@ func EachTerminalPlace(terminal Terminal, visit func(place Place, role PlaceRole
 		if typed.HandlerBinding != nil {
 			visit(*typed.HandlerBinding, PlaceRoleDefine)
 		}
+	case *Goto, *Label, *Logical, *Optional, *Sequence, *Ternary, *Scope, *MaybeThrow,
+		*While, *DoWhile, *For, *ForIn, *ForOf, *Unreachable, *Unsupported:
+		// No places: these name only blocks, or a scope by id, never a value they read.
 	}
 }
 

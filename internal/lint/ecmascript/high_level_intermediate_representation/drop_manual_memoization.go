@@ -352,6 +352,8 @@ func recogniseManualMemoCall(instruction *Instruction, sidemap *manualMemoSidema
 			return ManualMemoKindNone, 0
 		}
 		return sidemap.manualMemos[value.Property.Identifier], sidemap.calleeAnchor(value.Property.Identifier)
+	default:
+		// Only a call or a method call can invoke `useMemo` or `useCallback`; any other kind is no memo call.
 	}
 	return ManualMemoKindNone, 0
 }
@@ -384,6 +386,8 @@ func extractManualMemoArguments(
 		arguments = value.Arguments
 	case *MethodCall:
 		arguments = value.Arguments
+	default:
+		// Only a recognised call reaches here; any other kind has no arguments and is refused just below.
 	}
 	if len(arguments) == 0 || arguments[0].Spread {
 		return extractedMemoArguments{}, false
@@ -534,6 +538,9 @@ func collectManualMemoTemporaries(function *Function, instruction *Instruction, 
 			!isNamedBinding(function, instructionValue.LValue.Identifier) {
 			sidemap.deps[instructionValue.LValue.Identifier] = source
 		}
+
+	default:
+		// Every other kind neither names a memo hook nor starts or extends a dependency path.
 	}
 }
 

@@ -68,6 +68,8 @@ func hasReadOnlyClosureEffectsForCaptures(
 					return false
 				}
 			}
+		default:
+			// Every other kind is judged by its freeze effects below and the alias graph's mutation count.
 		}
 		for _, effect := range effects.Get(instruction.Id) {
 			if effect.Kind == mutation_aliasing.AliasingEffectFreeze {
@@ -110,6 +112,8 @@ func hasReadOnlyClosureEffects(function *Function, seen map[*Function]bool) bool
 			); nested != nil && !hasReadOnlyClosureEffects(nested, seen) {
 				return false
 			}
+		default:
+			// Every other kind is judged by its mutation and freeze effects, which the loop below checks.
 		}
 		for _, effect := range effects.Get(instruction.Id) {
 			if effect.Kind.IsMutation() || effect.Kind == mutation_aliasing.AliasingEffectFreeze {
@@ -154,6 +158,8 @@ func referenceDerivedValues(function *Function) map[static_single_assignment.Ide
 					mark(shape.Object.Identifier, instruction.LValue.Identifier)
 				case *ComputedLoad:
 					mark(shape.Object.Identifier, instruction.LValue.Identifier)
+				default:
+					// Only local loads, local stores and property reads carry a ref on; no other kind marks its result.
 				}
 			}
 		}

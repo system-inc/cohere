@@ -34,6 +34,8 @@ func printLiteral(path *Path, options *Options) Doc {
 		return concatIn(path, doc.Text("false"))
 	case nil:
 		return concatIn(path, doc.Text("null"))
+	case estree.Integer, *estree.Node, estree.Nodes, estree.Record, *estree.Regex, *estree.TemplateValue, estree.Values:
+		// A Literal's value is never one of these, so they fall to the invariant below.
 	}
 	// Invariant: estree builds a Literal's value as a number, string, boolean or null, or sets regex or bigint
 	// above, as upstream's printLiteral assumes.

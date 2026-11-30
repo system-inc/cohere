@@ -322,6 +322,8 @@ func arrayLength(value estree.Value) int {
 		return len(typed)
 	case estree.Values:
 		return len(typed)
+	default:
+		// Only nodes and values are groups or nodes arrays; every other kind counts as 0, as said above.
 	}
 	return 0
 }

@@ -40,6 +40,8 @@ func sourceColumn(test *testing.T, node *estree.Node, edge string) (int, bool) {
 		if math.IsNaN(float64(column)) {
 			return 0, true
 		}
+	default:
+		// Only an Integer or a NaN Number is a column, so every other kind fails the test below.
 	}
 	test.Fatalf("%s source %s column %#v, want an Integer or NaN", node.Type(), edge, edgePosition["column"])
 	return 0, false

@@ -710,6 +710,9 @@ func jsStringOf(value estree.Value) string {
 			return "true"
 		}
 		return "false"
+	case estree.Integer, *estree.Node, estree.Nodes, estree.Number, estree.Record, *estree.Regex,
+		*estree.TemplateValue, estree.Values:
+		// A selector node's value is a string or undefined, so no other kind reaches here to be written.
 	}
 	return ""
 }

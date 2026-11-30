@@ -47,6 +47,8 @@ func (merger *scopeMerger) mergeBlock(block ReactiveBlock) ReactiveBlock {
 			}
 		case *ReactiveTerminalStatement:
 			merger.mergeTerminalBlocks(shape)
+		case *ReactiveInstructionStatement:
+			// An instruction holds no nested block, so it is kept as it stands.
 		}
 		rebuilt = append(rebuilt, statement)
 	}
@@ -224,5 +226,7 @@ func (merger *scopeMerger) mergeTerminalBlocks(statement *ReactiveTerminalStatem
 	case *ReactiveTry:
 		shape.Block = merger.mergeBlock(shape.Block)
 		shape.Handler = merger.mergeBlock(shape.Handler)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// Break, continue, return and throw hold no block to descend into.
 	}
 }

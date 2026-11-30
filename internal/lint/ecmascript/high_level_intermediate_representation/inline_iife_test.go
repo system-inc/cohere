@@ -140,6 +140,8 @@ func TestInlineRemovesTheCallAndEveryReturnOfTheInlinedBody(test *testing.T) {
 						test.Errorf("a FunctionExpression survives in block %d; its value is dead "+
 							"but range inference still sees a closure over the captures",
 							block.Id)
+					default:
+						// Only the call and its closure are the IIFE; any other value is the spliced body's own.
 					}
 				}
 			}
@@ -480,6 +482,8 @@ func TestInlineDeclinesADroppedMemoCallback(test *testing.T) {
 				calls++
 			case *FinishMemoize:
 				finishes++
+			default:
+				// Only the memo's surviving call and its closing marker are counted here.
 			}
 		}
 	}
@@ -535,6 +539,8 @@ func TestInlineFindsAMemoCallbackAcrossBlocks(test *testing.T) {
 				if len(value.Arguments) == 0 {
 					calls[value.Callee.Identifier] = block.Id
 				}
+			default:
+				// Only the callback's definition and its rewritten call place the two ends being compared.
 			}
 		}
 	}

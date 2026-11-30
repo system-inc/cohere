@@ -150,6 +150,8 @@ func convertOffsets(tree treeValue, offsets []int) {
 		for _, value := range typed {
 			convertOffsets(value, offsets)
 		}
+	case treeString, treeNumber, treeBoolean, treeNull:
+		// A string, a number, a boolean or null holds no offset to convert.
 	}
 }
 
@@ -277,6 +279,8 @@ func normalizeUpstream(tree treeValue) {
 		for _, value := range typed {
 			normalizeUpstream(value)
 		}
+	case treeString, treeNumber, treeBoolean, treeNull:
+		// A string, a number, a boolean or null holds no front matter node to normalize.
 	}
 }
 

@@ -62,6 +62,8 @@ func isPresent(value estree.Value) bool {
 		return typed != nil
 	case estree.Values:
 		return typed != nil
+	default:
+		// Only an array is truthy while empty; IsTruthy reads every other kind as JavaScript does.
 	}
 	return estree.IsTruthy(value)
 }
@@ -135,6 +137,8 @@ func sourceStartLine(node *estree.Node) (int, bool) {
 		return int(line), true
 	case estree.Number:
 		return int(line), true
+	default:
+		// Only an integer or a number is a line; any other kind reads as line 0 of a source that is there.
 	}
 	return 0, true
 }

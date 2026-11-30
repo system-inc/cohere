@@ -199,6 +199,9 @@ func parseNestedValue(node *estree.Node, walk valueRootWalk, options *parseOptio
 			for _, element := range child {
 				parseNestedValue(element, walk, options)
 			}
+		case estree.Boolean, estree.Integer, estree.Number, estree.Record, *estree.Regex, estree.String,
+			*estree.TemplateValue, estree.Values:
+			// A scalar and the value parser's raws and source hold no node, and it builds no mixed list.
 		}
 		if key == "nodes" {
 			if !(node.Is("atword") && len(node.List("nodes")) == 0) {

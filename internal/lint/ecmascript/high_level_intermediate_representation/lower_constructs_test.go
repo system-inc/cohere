@@ -146,6 +146,8 @@ func requireComputedObjectMember(test *testing.T, functions []*Function) {
 					computed++
 				}
 			}
+		default:
+			// Only an object method and an object literal's properties carry the member key this checks.
 		}
 	})
 	if methods != 1 || computed != 1 {

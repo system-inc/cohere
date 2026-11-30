@@ -1024,6 +1024,9 @@ func effectsForInstruction(function *Function, producers *calleeProducers, instr
 			lvalue,
 		))
 		return out
+
+	case *UnsupportedNode:
+		// An unsupported construct holds no place, so it has no operand to give an effect.
 	}
 
 	return nil
@@ -1309,6 +1312,8 @@ func lookupSignature(
 		origin = call.CalleeOrigin
 	case *MethodCall:
 		origin = call.CalleeOrigin
+	default:
+		// Only a call or a method call records its callee's import; any other kind has no origin to read.
 	}
 	if origin.Module == "react" && origin.Export == "useState" {
 		return effectSignature{
@@ -1688,6 +1693,8 @@ func nestedFunctionHeldBy(function *Function, id static_single_assignment.Identi
 				if id, ok := held[instructionValue.Place.Identifier]; ok {
 					held[instruction.LValue.Identifier] = id
 				}
+			default:
+				// Only these make a function or carry one along a local chain; the rest hold none to follow.
 			}
 		}
 	}

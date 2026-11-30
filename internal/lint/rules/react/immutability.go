@@ -691,6 +691,8 @@ func immutabilityCollectAliases(function *high_level_intermediate_representation
 				state.alias(instruction.LValue.Identifier, instructionValue.Value.Identifier)
 			case *high_level_intermediate_representation.LoadGlobal:
 				state.names[instruction.LValue.Identifier] = instructionValue.Name
+			default:
+				// Only loads, stores and casts alias and only a global load names; every other kind makes a new value.
 			}
 		}
 	}

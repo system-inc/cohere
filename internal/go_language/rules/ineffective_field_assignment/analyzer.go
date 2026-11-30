@@ -132,6 +132,8 @@ func accessesOf(
 					writes[referrer.Field] = append(writes[referrer.Field], access)
 				case *intermediate_representation.Load:
 					reads[referrer.Field] = append(reads[referrer.Field], access)
+				default:
+					// Any other use of the field's address is passed over, since an escape would put local on the heap.
 				}
 			}
 		case *intermediate_representation.Store:

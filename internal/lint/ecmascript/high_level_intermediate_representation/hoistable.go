@@ -440,6 +440,8 @@ func maybeNonNullInInstruction(value InstructionValue,
 	case *ComputedLoad:
 		resolved, ok := temporaries[shape.Object.Identifier]
 		return resolved, ok
+	default:
+		// Only these three dereference a value; any other kind proves nothing about a value being non-null.
 	}
 	return ReactiveScopeDependency{}, false
 }
