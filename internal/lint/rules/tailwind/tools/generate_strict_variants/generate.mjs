@@ -1,5 +1,5 @@
 /*
- * Write the goldens strict class order is held to, testdata/strict_variants.json: for each class, the variants
+ * Write the goldens strict class order is held to, testdata/strict_variants/: for each class, the variants
  * upstream groups it by.
  *
  * eslint-plugin-better-tailwindcss 4.7.0's strict order groups a class list by each class's variants, read by its
@@ -33,9 +33,10 @@
  *       internal/lint/rules/tailwind/collapse/testdata/public_repository/source \
  *       internal/lint/rules/tailwind/collapse/testdata/planted_repository/source \
  *       [--resolve-root <dir holding node_modules/tailwindcss>] \
- *       > internal/lint/rules/tailwind/testdata/strict_variants.json
+ *       | go run ./internal/lint/rules/tailwind/tools/fixture_parts internal/lint/rules/tailwind/testdata/strict_variants
  *
- * Writes the file to stdout and its counts to stderr.
+ * Writes the document to stdout and its counts to stderr; fixture_parts keeps the document as plain parts
+ * under 50 KB (#7nf1r8v), and given -check fails unless the committed parts are what it splits into now.
  */
 
 import * as NodeFileSystem from 'node:fs';
