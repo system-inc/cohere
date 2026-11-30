@@ -6,8 +6,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/program_path"
 )
 
 // ReleaseBuildFlags strip the symbol table and `DWARF` from the binary.
@@ -141,7 +144,12 @@ func build(paths Paths, packagePath string, binaryPath string, inputs Inputs) er
 	}
 
 	const packagingPath = "github.com/system-inc/cohere/internal/release/packaging"
-	formatter, formatterIdentityError := FormatterIdentity(paths.ModuleDirectory, inputs.GoVersion, nil)
+	formatter, formatterIdentityError := FormatterIdentity(
+		paths.environment,
+		paths.ModuleDirectory,
+		inputs.GoVersion,
+		nil,
+	)
 	if formatterIdentityError != nil {
 		return formatterIdentityError
 	}
@@ -169,14 +177,19 @@ func build(paths Paths, packagePath string, binaryPath string, inputs Inputs) er
 	}
 	arguments = append(arguments, "-o", binaryPath, packagePath)
 
-	command := exec.Command("go", arguments...)
-	command.Dir = paths.ModuleDirectory
-	command.Env = append(os.Environ(),
+	buildEnvironment := append(slices.Clone(baseEnvironment(paths.environment)),
 		// Nothing here needs cgo, and disabling it keeps the build from depending on a C toolchain
 		// that a fresh machine may not have. It costs the shared cache little: only packages that use
 		// cgo compile differently, measured at 46 MB beside a plain build's 3.2 GB (#3kr3x59).
 		"CGO_ENABLED=0",
 	)
+	goPath, lookGoError := program_path.InEnvironment(buildEnvironment, "go")
+	if lookGoError != nil {
+		return fmt.Errorf("building cohere: %w", lookGoError)
+	}
+	command := exec.Command(goPath, arguments...)
+	command.Dir = paths.ModuleDirectory
+	command.Env = buildEnvironment
 	command.Stderr = os.Stderr
 
 	if runError := command.Run(); runError != nil {

@@ -81,7 +81,9 @@ func readSwiftVersionOutput(invocation *cohereInvocation) (string, error) {
 	if inherited := invocation.environmentValue(swiftVersionOutputVariable); inherited != "" {
 		return inherited, nil
 	}
-	output, swiftVersionOutputError := dispatch.SwiftVersionOutput()
+	output, swiftVersionOutputError := dispatch.SwiftVersionOutput(
+		dispatch.Run{Environment: invocation.childEnvironment()},
+	)
 	if swiftVersionOutputError != nil {
 		return "", swiftVersionOutputError
 	}
