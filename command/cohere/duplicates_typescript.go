@@ -283,8 +283,12 @@ func readDuplicatesSection(invocation *cohereInvocation, location projectLocatio
 	release, _ := holdTableReadLock(directory, tableWriterWait)
 	anchor := program.NewPathAnchor(location.Root)
 	// Ignored: a table missing or unreadable reads as empty, and the section is written whole after the hash.
-	table, _ := program.ReadCacheTable(directory, cacheTableIdentity(), program.CacheTableSections{Duplicates: true},
-		anchor)
+	table, _ := program.ReadCacheTable(
+		directory,
+		cacheTableIdentity(invocation),
+		program.CacheTableSections{Duplicates: true},
+		anchor,
+	)
 	release()
 	if table.Duplicates == nil || table.Duplicates.Key != duplicatesSectionKey(location) ||
 		table.Duplicates.Entries == nil {
@@ -335,7 +339,7 @@ func writeDuplicatesSection(
 	defer release()
 	table := program.NewCacheTable()
 	table.Duplicates = section
-	if writeError := program.WriteCacheTable(directory, table, cacheTableIdentity(),
+	if writeError := program.WriteCacheTable(directory, table, cacheTableIdentity(invocation),
 		program.CacheTableSections{Duplicates: true}, program.NewPathAnchor(location.Root)); writeError != nil {
 		cacheNote(invocation, directory, fmt.Sprintf("the duplicates section could not be written: %v",
 			firstLine(writeError.Error())))

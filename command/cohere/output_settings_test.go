@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os/exec"
 	"strings"
 	"testing"
 )
@@ -12,7 +11,6 @@ import (
 // not know, and the block in a file another extends, are refused by name.
 func TestTheOutputSettingIsHonored(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	run := func(settings map[string]string) (string, int) {
 		test.Helper()
 		root := test.TempDir()
@@ -21,14 +19,8 @@ func TestTheOutputSettingIsHonored(test *testing.T) {
 			files[name] = contents
 		}
 		writeTree(test, root, files)
-		// The default view, so not runCohere, which asks for --verbose.
-		command := exec.Command(binary, "--no-fix", "--no-format", "--no-cache")
-		command.Dir = root
-		output, outputError := command.CombinedOutput()
-		if exitError, isExit := outputError.(*exec.ExitError); isExit {
-			return string(output), childExitCode(test, exitError)
-		}
-		return string(output), 0
+		// The default view, so not runCohereInProcess, which asks for --verbose.
+		return runInProcess(test, root, nil, "--no-fix", "--no-format", "--no-cache")
 	}
 	footerOf := func(output string) string {
 		for _, line := range strings.Split(output, "\n") {

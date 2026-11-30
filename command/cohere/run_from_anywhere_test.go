@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/types/program"
 )
@@ -153,6 +155,158 @@ func runCohereWithEnvironment(
 		test.Fatalf("running cohere: %v\n%s", outputError, output)
 	}
 	return string(output), childExitCode(test, exitError)
+}
+
+// runCohereInProcess is runCohere through the seam rather than the binary: the same arguments, under --verbose
+// unless the test asked for a view, and the same combined output and exit code, with the run in this process.
+func runCohereInProcess(test *testing.T, directory string, arguments ...string) (string, int) {
+	test.Helper()
+	return runInProcess(test, directory, nil, verboseArguments(arguments)...)
+}
+
+// runInProcess runs cohere in this process through runRequest, with arguments exactly as given, in directory, with
+// environment over the test's own, each "NAME=value". Its output and errors go to one file, as a binary's do to the
+// one pipe CombinedOutput gives both, so the two read back interleaved as a person sees them. The run starts no
+// child (inProcessRun).
+func runInProcess(
+	test *testing.T,
+	directory string,
+	environment []string,
+	arguments ...string,
+) (string, int) {
+	test.Helper()
+	return runInProcessAs(test, inProcessRun{}, directory, environment, arguments...)
+}
+
+// inProcessRun is what a test's run in process is beyond its directory, environment and arguments: the build it runs
+// as, the stamps a linker would have written into a binary built for the test, this test binary's when it names
+// none; and the cohere it starts as its children, none when it names none. A run that starts none is keyed on this
+// test binary and fails loudly where it would start a child, cohere-go or a project's run, rather than starting the
+// test binary: a root with Go or several projects names a built cohere (buildCohere).
+type inProcessRun struct {
+	provenance release.Provenance
+	children   string
+}
+
+// runInProcessAs is runInProcess as run names, its build and its children.
+func runInProcessAs(
+	test *testing.T,
+	run inProcessRun,
+	directory string,
+	environment []string,
+	arguments ...string,
+) (string, int) {
+	test.Helper()
+	combined, createError := os.CreateTemp(test.TempDir(), "output")
+	if createError != nil {
+		test.Fatal(createError)
+	}
+	exitCode := runRequestForTest(test, run, directory, environment, combined, combined, arguments)
+	return readForTest(test, combined.Name()), exitCode
+}
+
+// runInProcessApart is runInProcess with the run's output and errors kept apart, for a test about which stream
+// carries what.
+func runInProcessApart(
+	test *testing.T,
+	directory string,
+	environment []string,
+	arguments ...string,
+) (string, string, int) {
+	test.Helper()
+	files := test.TempDir()
+	output, createError := os.CreateTemp(files, "output")
+	if createError != nil {
+		test.Fatal(createError)
+	}
+	errorsFile, createError := os.CreateTemp(files, "errors")
+	if createError != nil {
+		test.Fatal(createError)
+	}
+	exitCode := runRequestForTest(test, inProcessRun{}, directory, environment, output, errorsFile, arguments)
+	return readForTest(test, output.Name()), readForTest(test, errorsFile.Name()), exitCode
+}
+
+// inProcessHomes is each test's own home for its runs in process, made on its first run and kept for the rest, so a
+// test's later run finds what its earlier ones left there and no other test's.
+var inProcessHomes = struct {
+	sync.Mutex
+	byTest map[*testing.T]string
+}{byTest: map[*testing.T]string{}}
+
+// inProcessHome is test's own home (inProcessHomes).
+func inProcessHome(test *testing.T) string {
+	test.Helper()
+	inProcessHomes.Lock()
+	defer inProcessHomes.Unlock()
+	if home, isMade := inProcessHomes.byTest[test]; isMade {
+		return home
+	}
+	home := test.TempDir()
+	inProcessHomes.byTest[test] = home
+	test.Cleanup(func() {
+		inProcessHomes.Lock()
+		defer inProcessHomes.Unlock()
+		delete(inProcessHomes.byTest, test)
+	})
+	return home
+}
+
+// runRequestForTest runs one request in this process as run names and closes the run's output and errors, which may
+// be one file, before returning its exit code. The request is the test's own: directory, a home of the test's own
+// (inProcessHome), and environment, where a later "NAME=value" wins over the process's, as it does in a child's.
+func runRequestForTest(
+	test *testing.T,
+	run inProcessRun,
+	directory string,
+	environment []string,
+	output *os.File,
+	errorsFile *os.File,
+	arguments []string,
+) int {
+	test.Helper()
+	names := []string{"HOME", "XDG_CACHE_HOME"}
+	for _, variable := range environment {
+		name, _, _ := strings.Cut(variable, "=")
+		names = append(names, name)
+	}
+	input, openError := os.Open(os.DevNull)
+	if openError != nil {
+		test.Fatal(openError)
+	}
+	// Ignored: read from, never written, and the run is over by the close.
+	defer input.Close()
+	request := cohereRequest{
+		arguments: append([]string{"cohere"}, arguments...),
+		environment: append(
+			withoutVariables(os.Environ(), names...),
+			append([]string{"HOME=" + inProcessHome(test), "XDG_CACHE_HOME="}, environment...)...,
+		),
+		workingDirectory: directory,
+		// Keyed on the test binary it runs in, which it must never start as a child.
+		executable: testInvocation.executable,
+		executableError: errors.New("a test's run in process starts no cohere child, and this run would: " +
+			"hand it a built cohere (inProcessRun.children)"),
+		input:      input,
+		output:     output,
+		errors:     errorsFile,
+		started:    time.Now(),
+		provenance: run.provenance,
+	}
+	if run.children != "" {
+		request.executable, request.executableError = run.children, nil
+	}
+	exitCode := runRequest(request)
+	files := []*os.File{output}
+	if errorsFile != output {
+		files = append(files, errorsFile)
+	}
+	for _, file := range files {
+		if closeError := file.Close(); closeError != nil {
+			test.Fatal(closeError)
+		}
+	}
+	return exitCode
 }
 
 // TestCohereRunsFromAnywhere holds the behaviors of the command a caller sees from a shell:

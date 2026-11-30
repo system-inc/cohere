@@ -125,7 +125,7 @@ func TestALoneRunPaysAlmostNothingToWait(test *testing.T) {
 // the CPU in parallel can starve
 func TestAReaderNeverSeesOneWritersRunBesideAnothersFindings(test *testing.T) {
 	directory := test.TempDir()
-	identity := cacheTableIdentity()
+	identity := cacheTableIdentity(testInvocation)
 	const writes = 60
 	marker := func(index int) string { return fmt.Sprintf("write %d", index) }
 
