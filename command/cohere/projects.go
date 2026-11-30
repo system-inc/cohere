@@ -735,22 +735,42 @@ type projectLaunch struct {
 
 // makeProjectCacheDirectories makes the cache directory of every project whose run keeps a run cache, before any
 // project's run starts (#d46ks7h). Each run makes its own as it starts, and a project's directory can be one another
-// project's run reads: a Swift package below a Go module is a directory the Go census lists, so the Swift run's
-// `.cache` appearing there mid-run made the Go run refuse to record, as it should, and a fresh tree's first two runs
-// were both cold. Made here, every such directory is settled before any run reads it. Only where the project's own run
-// would make it: a run the cache is off for, or whose arguments no run cache admits, makes none, and neither does
-// this. A directory that can't be made is the project's run's to say, which tries again.
+// project's run reads: the Swift run's `.cache` appearing mid-run in a package below a Go module, a directory the Go
+// census lists, made the Go run refuse to record, as it should, and a fresh tree's first two runs were both cold. Each
+// is in the run root's folder now (cohere_invocation_handed_cache_directory.go), where no census looks, and made here
+// all the same, so every one is settled before any run reads it. Only where the project's own run would make it: a run
+// the cache is off for, or whose arguments no run cache admits, makes none, and neither does this. A directory that
+// can't be made is the project's run's to say, which tries again.
 func makeProjectCacheDirectories(invocation *cohereInvocation, root string, launches []projectLaunch) {
 	if invocation.cacheOff {
 		return
 	}
+	projects := make([]discoveredProject, 0, len(launches))
+	for _, launch := range launches {
+		projects = append(projects, launch.project)
+	}
+	makeRunRootCacheDirectory(root, projects)
 	for _, launch := range launches {
 		if !runCacheAdmits(runCacheArguments(launch.arguments, true)) {
 			continue
 		}
 		// Ignored: the project's run makes it again as it starts, and says so when it can't.
-		_ = cache_directory.Make(cache_directory.Of(filepath.Join(root, filepath.FromSlash(launch.project.Directory))))
+		_ = cache_directory.Make(cache_directory.For(root, launch.project.Directory))
 	}
+}
+
+// makeRunRootCacheDirectory makes the run root's cache directory through cache_directory.Make, when any of projects is
+// below the root, before that project's run or query is handed its folder in it. A project's folder is made with every
+// parent it needs, and a parent made that way holds no ignore file, so the root's own table, written there next, would
+// show as untracked in a repository whose rules say nothing of `.cache/`. Whatever a run's arguments, since a run no
+// run cache admits still keeps a content pack or a scratch there. The caller skips it under `--no-cache`, where no run
+// writes one.
+func makeRunRootCacheDirectory(root string, projects []discoveredProject) {
+	if !slices.ContainsFunc(projects, func(project discoveredProject) bool { return project.Directory != "." }) {
+		return
+	}
+	// Ignored: a root's folder that can't be made is said by the first run that writes there.
+	_ = cache_directory.Make(cache_directory.For(root, "."))
 }
 
 // failRunProjects says why the projects could not be run at all: as a failure line, and under `--json` as a
@@ -833,6 +853,7 @@ func projectHoldsMemoryShare(kind projectKind) bool {
 
 // projectChildEnvironment is the environment runProject starts a project's child with: environment, this process's,
 // with what this run tells the child set and what it must not inherit taken out, each argument as runProject's.
+// cacheDirectory is the project's folder below the run root's (cohere_invocation_handed_cache_directory.go).
 func projectChildEnvironment(
 	environment []string,
 	project discoveredProject,
@@ -841,11 +862,13 @@ func projectChildEnvironment(
 	openPath string,
 	summaryPath string,
 	memoryShare int,
+	cacheDirectory string,
 ) []string {
 	// The verdict descriptor is this run's: a child's verdict reaches this process as its exit code, and
 	// only the merged one may answer the caller.
 	child := append(withoutVariable(withoutVariable(environment, VerdictVariable), projectYieldVariable),
 		projectKindVariable+"="+string(project.Kind), projectLabelVariable+"="+label, runDepthVariable+"=1")
+	child = append(withoutVariable(child, cache_directory.Variable), cache_directory.Variable+"="+cacheDirectory)
 	if yieldFile != "" {
 		child = append(child, projectYieldVariable+"="+yieldFile)
 	}
@@ -902,7 +925,8 @@ func runProject(
 	// started: the section's heading already says which project it is.
 	placeChild(
 		child,
-		projectChildEnvironment(environment, project, label, yieldFile, openPath, summaryPath, memoryShare),
+		projectChildEnvironment(environment, project, label, yieldFile, openPath, summaryPath, memoryShare,
+			cache_directory.For(root, project.Directory)),
 		directory,
 	)
 	var output bytes.Buffer

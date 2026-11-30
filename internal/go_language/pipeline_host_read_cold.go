@@ -65,8 +65,8 @@ func (pipeline *pipeline) buildPacksMissing() bool {
 	}
 	// The rules the settings turn off are named for the lint record alone; no key holds them.
 	enabled, _ := pipeline.enabledRules()
-	// The store each build's session opens (lintCache): the project's, at the same root, under the run's stamps.
-	store := cache.Open(pipeline.described.workspace.Root, pipeline.shardStamps)
+	// The store each build's session opens (lintCache): the project's, in the same directory, under the run's stamps.
+	store := cache.Open(pipeline.request.projectCacheDirectory(), pipeline.shardStamps)
 	for _, extra := range extras {
 		goEnvironment := pipeline.buildGoEnvironments[extra.String()].answer()
 		if goEnvironment == nil {

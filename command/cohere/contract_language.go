@@ -105,11 +105,12 @@ var swiftLanguage = contractLanguage{
 	},
 	NotSourceReasons: map[string]bool{"a package manifest": true},
 	// A Swift run's cache is the run cache's table, which replays a verdict with nothing changed (beginSwiftRunCache),
-	// beside the child's own scratch in the package's .cache, so the sentence says the flag reaches both.
+	// beside the child's own scratch in the package's cache directory, so the sentence says the flag reaches both.
 	CacheOffDetail: "nothing was read from or written to this package's cache: no recorded run was replayed and " +
 		"this one was not recorded, and the child described and built the package in a scratch of its own and " +
 		"removed it",
-	// Pipeline.scratchPath in swift_language/Sources/CohereSwift/Pipeline/Pipeline.swift: `.cache/cohere/swift`.
+	// Pipeline.scratchPath in swift_language/Sources/CohereSwift/Pipeline/Pipeline.swift: `swift` in the package's
+	// cache directory.
 	NamedScratch: "swift",
 }
 

@@ -253,7 +253,7 @@ func TestARecordFromAnotherCohereSaysNothing(test *testing.T) {
 
 	// An unreadable table is the same answer, never an error.
 	if writeError := os.WriteFile(
-		filepath.Join(cache_directory.Of(fixture.root), "format.gob"),
+		filepath.Join(cache_directory.For(fixture.root, "."), "format.gob"),
 		[]byte("not a cache table"),
 		0o644,
 	); writeError != nil {

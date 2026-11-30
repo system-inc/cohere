@@ -1352,15 +1352,17 @@ public struct Pipeline {
     }
 
     /*
-     Where SwiftPM writes when cohere-swift runs it: the project's own `.cache/cohere/swift`, beside the dispatcher's
-     table (#wb3xz1h), so deleting that one folder is always a correct answer and a worktree gets its own. It is
-     never `.build`, so a run never takes the developer's lock. SwiftPM's walks skip hidden directories, and the
-     file set's walk skips this scratch by its path (`FileSet.buildScratches`), whatever the project's
-     `.gitignore` says, so nothing here is ever read as source. `--no-fix` writes no source file; this cache is cohere's.
+     Where SwiftPM writes when cohere-swift runs it: `swift` in the project's cache directory (`CacheDirectory.of`),
+     beside the dispatcher's table (#wb3xz1h). That is the project's folder below the run root's when the front door
+     handed one, so a run's every scratch is in one folder that deleting is always a correct answer for (#f2dnhaz), and
+     the package's own `.cache/cohere` for a run handed none; a worktree gets its own either way. It is never `.build`,
+     so a run never takes the developer's lock. A handed folder is outside the package below the root, and the package's
+     own is skipped by the file set's walk by its path (`FileSet.buildScratches`), whatever the project's `.gitignore`
+     says, so nothing here is ever read as source. `--no-fix` writes no source file; this cache is cohere's.
      */
     /*
-     This run's scratch: its own under `--no-cache`, the package's otherwise, whose parent is made first through
-     `CacheDirectory.make`, so the run that creates the project's `.cache/cohere` leaves it ignoring itself.
+     This run's scratch: its own under `--no-cache`, the project's otherwise, whose parent is made first through
+     `CacheDirectory.make`, so the run that creates the project's cache directory leaves it ignoring itself.
      */
     private func runScratch(for root: URL) -> URL {
         if let freshScratch {
@@ -1376,8 +1378,11 @@ public struct Pipeline {
         return scratch
     }
 
-    public static func scratchPath(for root: URL) -> URL {
-        CacheDirectory.of(root: root).appendingPathComponent("swift", isDirectory: true)
+    public static func scratchPath(
+        for root: URL,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+    ) -> URL {
+        CacheDirectory.of(root: root, environment: environment).appendingPathComponent("swift", isDirectory: true)
     }
 
     static func milliseconds(since start: Date) -> Int {

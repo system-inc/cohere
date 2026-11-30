@@ -772,7 +772,7 @@ func TestAGoRunUnderNoCacheNeitherReplaysNorRecords(test *testing.T) {
 // line, so a run that wrote any of them reads differently. The lock is left out: taking it writes nothing.
 func cacheDirectoryState(test *testing.T, root string) string {
 	test.Helper()
-	entries, readError := os.ReadDir(cache_directory.Of(root))
+	entries, readError := os.ReadDir(cache_directory.For(root, "."))
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -838,7 +838,7 @@ func TestAnUnchangedGoModuleReplays(test *testing.T) {
 func goChildCacheEntries(test *testing.T, root string) int {
 	test.Helper()
 	entries := 0
-	walkError := filepath.WalkDir(filepath.Join(cache_directory.Of(root), "go"),
+	walkError := filepath.WalkDir(filepath.Join(cache_directory.For(root, "."), "go"),
 		func(path string, entry os.DirEntry, pathError error) error {
 			if pathError != nil {
 				return pathError

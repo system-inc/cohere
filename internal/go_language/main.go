@@ -19,6 +19,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/format"
@@ -164,6 +165,17 @@ func runOverlapping(
 				request.stdinPath, readError))
 		}
 		request.buffer = buffer
+	}
+	// The folder the front door handed this run for its project's cache (invocation.projectCacheDirectory), read once
+	// before anything is, as the variables the pipeline reads below are, and a relative one refused before the first
+	// record, as a front door's bug. Read here rather than as the command line is, so a test that builds its request
+	// from arguments alone keeps the root's own.
+	if handed := os.Getenv(cache_directory.Variable); handed != "" {
+		cacheDirectory, handedError := cache_directory.Handed(request.root, handed)
+		if handedError != nil {
+			return refuse(standardError, handedError)
+		}
+		request.handedCacheDirectory = cacheDirectory
 	}
 	// Begun before the settings, go env and go list, so the run's first key finds cohere-go's identity hashed, or
 	// nearly, rather than hashing it there, between the listing and the type check (cache.StartExecutableIdentity).

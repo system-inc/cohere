@@ -46,8 +46,9 @@
 # uninstalls cohere (#68ejz73).
 /.build/
 
-# Local caches: the graph snapshot and the rebuild cache at the root, and cohere-swift's build
-# scratch in swift_language/.cache, written when cohere-swift checks itself
+# Local caches: the graph snapshot and the launcher's rebuild cache at the root, which the launcher makes
+# without an ignore file of its own. cohere's own cache, every project's in the root's .cache/cohere,
+# ignores itself; a .cache an older cohere left in a project below is covered here too.
 .cache/
 
 # Operating systems and editors
