@@ -114,9 +114,10 @@ var wholeTreeReaders = []wholeTreeReader{
 			"unit keys it (#a7n5308)",
 	},
 	{
-		directory: "internal/release/cross_compile/windows_tests",
-		reason: "every package's tests type-checked for Windows, which lists ./... from the root; it stays in Tests " +
-			"until its own unit keys it (#grd6pka)",
+		directory: "internal/testing/guard/environment_variables",
+		reason: "it holds that every COHERE_ variable a test sets is read somewhere, and a script, Swift or an " +
+			"editor extension reading one counts, so it reads every source language by design; it stays in Tests " +
+			"under go's own key, where an edit to any file reruns this package alone (#a7n5308)",
 	},
 	{
 		directory: "internal/bench_results",
