@@ -122,10 +122,14 @@ function candidateNamespaces(theme) {
  * `entries` carries insertion order, not a sorted key list, because insertion order is observable:
  * `keysInNamespaces` and `namespace()` both return values in it, and a Go port backed by a plain
  * map would return a different order on every run while passing any test that sorted first.
+ *
+ * An entry and an option query name their CSS variable `variable`, not `key`: a JSON pair shaped
+ * `"key":"--breakpoint-2xl"` reads to gitleaks' generic-api-key rule as a credential, and the fixture
+ * is scanned like any other file in this public repository.
  */
 function serializeTheme(theme) {
     const entries = [...theme.entries()].map(([key, value]) => ({
-        key,
+        variable: key,
         value: value.value,
         options: value.options,
     }));
@@ -163,9 +167,9 @@ function serializeTheme(theme) {
         });
     }
 
-    for(const { key } of entries) {
-        const subVariableIndex = key.indexOf('--', 2);
-        const withoutSubVariable = subVariableIndex === -1 ? key : key.slice(0, subVariableIndex);
+    for(const { variable } of entries) {
+        const subVariableIndex = variable.indexOf('--', 2);
+        const withoutSubVariable = subVariableIndex === -1 ? variable : variable.slice(0, subVariableIndex);
         const parts = withoutSubVariable.slice(2).split('-');
         // Ask under every split point, so `--color-red-500` is asked as `--color` + `red-500` and
         // as `--color-red` + `500`, and the ignored-key map is exercised from both sides.
@@ -216,14 +220,14 @@ function serializeTheme(theme) {
      * read the options bitfield, and the bitfield is what decides whether `resolve` returns a
      * `var()` or the literal value.
      */
-    const optionQueries = entries.map(({ key }) => ({
-        key,
-        get: theme.get([key]),
-        hasDefault: theme.hasDefault(key),
-        options: theme.getOptions(key),
+    const optionQueries = entries.map(({ variable }) => ({
+        variable,
+        get: theme.get([variable]),
+        hasDefault: theme.hasDefault(variable),
+        options: theme.getOptions(variable),
     }));
     optionQueries.push({
-        key: '--does-not-exist',
+        variable: '--does-not-exist',
         get: theme.get(['--does-not-exist']),
         hasDefault: theme.hasDefault('--does-not-exist'),
         options: theme.getOptions('--does-not-exist'),
