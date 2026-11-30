@@ -139,6 +139,14 @@ func (job *integrateJobRun) wholeTree(
 			delete(candidates, importPath)
 		}
 	}
+	// What a go child reads in the tree, for the readers that start one; a tree whose packages can't be read leaves
+	// childReads nil, which keys no reader that starts go (wholeTreeKey).
+	var childReads func(string) bool
+	if graph, graphError := readImportGraph(listing, job.tree); graphError == nil {
+		childReads = goChildReads(graph)
+	} else {
+		job.say("whole tree packages not read, so a reader that starts go runs in Tests: %v", graphError)
+	}
 	store := integrateJobReplay{directory: job.replayDirectory(), by: job.merge}
 	kept, due := []string{}, []dueWholeTreeReader{}
 	for _, importPath := range packages {
@@ -150,7 +158,7 @@ func (job *integrateJobRun) wholeTree(
 		}
 		key, inputs, keyError := wholeTreeKey(listing, reader, func(name string) string {
 			return job.wholeTreeValue(reader, name)
-		}, binary, wholeTreeRunner, job.wholeTreeGo)
+		}, binary, wholeTreeRunner, job.wholeTreeGo, childReads)
 		if keyError != nil {
 			job.say("whole tree %s runs in Tests: %v", reader.directory, keyError)
 			kept = append(kept, importPath)
@@ -356,7 +364,12 @@ func (job *integrateJobRun) proveWholeTree(
 				return fmt.Errorf("the go.sum files %s judges couldn't be read to prove its reads: %w",
 					each.reader.directory, pinsError)
 			}
-			allowed.child, allowed.pins = job.wholeTreeGo, pins
+			graph, graphError := readImportGraph(listing, job.tree)
+			if graphError != nil {
+				return fmt.Errorf("the packages %s's go reads couldn't be read to prove its reads: %w",
+					each.reader.directory, graphError)
+			}
+			allowed.child, allowed.pins, allowed.childReads = job.wholeTreeGo, pins, goChildReads(graph)
 		}
 		outside := wholeTreeReadsOutside(job.tree, listing, each.reader, allowed, log)
 		for _, read := range outside {

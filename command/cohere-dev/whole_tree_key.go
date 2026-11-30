@@ -27,7 +27,8 @@ import (
 //   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
 //     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
 //     entry's size and time as go's test cache reads a listing.
-//   - contents: the object of every path the reader judges by content, which its test reads as it runs.
+//   - contents: the object of every path the reader judges by content, which its test reads as it runs, and for a
+//     reader that starts go every path its go child reads (goChildReads), by construction.
 //   - environment: each variable the reader declares, by the value its test will read, from value.
 //   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
 //     each with what the pool's load moves taken out (wholeTreeGo), from child.
@@ -42,10 +43,16 @@ func wholeTreeKey(
 	binary string,
 	runner string,
 	child *wholeTreeGo,
+	childReads func(entryPath string) bool,
 ) (string, []string, error) {
 	// A key with no binary vouches for no build, whatever its caller knows of why it has none.
 	if strings.TrimSpace(binary) == "" {
 		return "", nil, errors.New("it has no built binary to key on")
+	}
+	// A reader that starts go is keyed on what its go child reads, which no test log shows; with no reading of the
+	// tree's packages to say what that is, it gets no key.
+	if reader.startsGo != "" && childReads == nil {
+		return "", nil, errors.New("it starts go, and what its go reads in the tree couldn't be read")
 	}
 	names, contents := sha256.New(), sha256.New()
 	judged, matched := 0, map[string]bool{}
@@ -55,10 +62,13 @@ func wholeTreeKey(
 			continue
 		}
 		fmt.Fprintf(names, "%s %s\x00", listing.modes[entryPath], entryPath)
-		if pattern, isJudged := reader.judgedBy(entryPath); isJudged {
+		pattern, isJudged := reader.judgedBy(entryPath)
+		if isJudged {
+			matched[pattern] = true
+		}
+		if isJudged || (reader.startsGo != "" && childReads(entryPath)) {
 			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
 			judged++
-			matched[pattern] = true
 		}
 	}
 	for _, pattern := range reader.judges {
@@ -202,6 +212,9 @@ func treeReadUnvouched(
 		return "on the disk and not in the tree, so no part of the key names it"
 	}
 	if _, isJudged := reader.judgedBy(entryPath); isJudged {
+		return ""
+	}
+	if outside.childReads != nil && outside.childReads(entryPath) {
 		return ""
 	}
 	if stat && slices.ContainsFunc(reader.statedByName, func(pattern string) bool {

@@ -28,9 +28,8 @@ type wholeTreeReader struct {
 	// startsGo is why its test starts go, empty when it starts no child. Then the wrapper's `PATH` is the `bin` of the
 	// toolchain that built its keyed binary and nothing else, its key holds that go's root, settings and `GO` and
 	// `CGO_` variables, and its test may read under that go's root, its build cache, and the module versions a go.sum
-	// it judges pins (wholeTreeOutside). Its judges cover what the go child reads in the tree, its `.go`, embedded,
-	// go.mod, go.sum, go.work and go.work.sum files, which no test log shows: the one place a key stands on our
-	// reading of go rather than on what a log proves, which its reason says.
+	// it judges pins (wholeTreeOutside). What the go child reads in the tree, which no test log shows, its key holds by
+	// construction (goChildReads): the one place a key stands on our reading of go rather than on what a log proves.
 	startsGo string
 	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
 	reason string
