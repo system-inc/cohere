@@ -543,9 +543,10 @@ func sourceSnapshot(test *testing.T) string {
 	for _, name := range []string{"go.mod", "go.sum", "go.work", "go.work.sum"} {
 		copySnapshotFile(test, filepath.Join(moduleRoot, name), filepath.Join(snapshot, name))
 	}
-	// Every directory holding source go builds: the module's own, and every module go.work names, read from go.work
-	// itself so a module added there is never one the snapshot names and cannot find (#wy3dbnz).
-	directories := []string{"command", "internal", "policy"}
+	// Every directory holding source go builds: the root module's own, found by walking the root so a new top-level
+	// package is never one the snapshot leaves out (#530x61y), and every module go.work names, read from go.work itself
+	// so a module added there is never one the snapshot names and cannot find (#wy3dbnz).
+	directories := rootModuleDirectories(test, moduleRoot)
 	for _, directory := range goWorkModuleDirectories(test, filepath.Join(moduleRoot, "go.work")) {
 		if !slices.Contains(directories, directory) {
 			directories = append(directories, directory)
@@ -586,10 +587,51 @@ func sourceSnapshot(test *testing.T) string {
 	return snapshot
 }
 
+// rootModuleDirectories is each top-level directory of moduleRoot holding a package `./command/cohere` builds, asked of
+// `go list -deps`: Go's own answer to which directories the build reads, testdata, `_` and `.` directories and other
+// modules left out by Go's rules, and a new top-level package counted the moment cohere imports one. TypeScript is the
+// snapshot's link, so it is not named here.
+//
+// It was a hand-kept list, and a new top-level package was missing from it: unicodeproperties failed the landing gate
+// with "no required module provides package" (#7zm085y). Walking the tree instead opened every directory of every
+// top-level directory with no Go in it, documentation and swift_language among them, and Go's test cache keys on every
+// listing a test opens, so an edit to a markdown file reran this test. A listing go reads in a process of its own keys
+// nothing (#530x61y).
+func rootModuleDirectories(test *testing.T, moduleRoot string) []string {
+	test.Helper()
+	// What go list reads is read in a process of its own, so it is recorded here, in the test's, as a build of the same
+	// package would read it: every directory and source file cohere builds joins the cache key, and an edit to one is a
+	// miss (#4p82x8d). A markdown file is no input to the build, so an edit to one still is not.
+	build_inputs.Record(test, moduleRoot, "./command/cohere")
+	list := exec.Command("go", "list", "-deps", "-f", "{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}",
+		"./command/cohere")
+	list.Dir = moduleRoot
+	output, listError := list.CombinedOutput()
+	if listError != nil {
+		test.Fatalf("listing what ./command/cohere builds: %v\n%s", listError, output)
+	}
+	var directories []string
+	for line := range strings.Lines(string(output)) {
+		relative, relativePathError := filepath.Rel(moduleRoot, strings.TrimSpace(line))
+		if strings.TrimSpace(line) == "" || relativePathError != nil {
+			continue
+		}
+		top, _, _ := strings.Cut(filepath.ToSlash(relative), "/")
+		if top != "." && top != ".." && top != "TypeScript" && !slices.Contains(directories, top) {
+			directories = append(directories, top)
+		}
+	}
+	if len(directories) == 0 {
+		test.Fatalf("go list names no package of %s that ./command/cohere builds:\n%s", moduleRoot, output)
+	}
+	slices.Sort(directories)
+	return directories
+}
+
 // goWorkModuleDirectories is the top directory of every module go.work's use block names beside the
-// root, the root itself and TypeScript left out: the root's source is copied by name, and TypeScript is
-// linked, not copied. A use line is read as go.work's own grammar has it, one path to a line inside the
-// block, a // comment ignored.
+// root, the root itself and TypeScript left out: the root module's directories are rootModuleDirectories',
+// and TypeScript is linked, not copied. A use line is read as go.work's own grammar has it, one path to a
+// line inside the block, a // comment ignored.
 func goWorkModuleDirectories(test *testing.T, goWork string) []string {
 	test.Helper()
 	contents, readError := os.ReadFile(goWork)
@@ -630,5 +672,25 @@ func copySnapshotFile(test *testing.T, source string, destination string) {
 	}
 	if writeError := os.WriteFile(destination, contents, 0o644); writeError != nil {
 		test.Fatal(writeError)
+	}
+}
+
+// rootModuleDirectories finds a new top-level package the moment cohere imports one, with nothing to keep in step: a
+// planted `fresh` package that `command/cohere` imports is found beside `command`, while `unused`, a package nothing
+// imports, and `documentation`, with no Go at all, are not. Fails if the directories are kept by hand again, or are
+// read from the tree rather than from what the build imports.
+func TestTheSnapshotFindsEveryTopLevelPackageOfTheRootModule(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"go.mod":                    "module example.com/root\n\ngo 1.25\n",
+		"command/cohere/main.go":    "package main\n\nimport _ \"example.com/root/fresh\"\n\nfunc main() {}\n",
+		"fresh/fresh.go":            "package fresh\n",
+		"unused/unused.go":          "package unused\n",
+		"documentation/contract.md": "notes\n",
+		"fresh/testdata/sample.go":  "package sample\n",
+	})
+	if got, want := rootModuleDirectories(test, root), []string{"command", "fresh"}; !slices.Equal(got, want) {
+		test.Fatalf("the root module's directories are %v, want %v", got, want)
 	}
 }
