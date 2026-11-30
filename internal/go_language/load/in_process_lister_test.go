@@ -245,10 +245,12 @@ func TestInProcessListingDoubtsWhatItDoesNotCarry(test *testing.T) {
 			"go.mod": module,
 			"a.go":   "package a\n\nimport _ \"embed\"\n\n//go:embed missing.txt\nvar missing string\n",
 		}, nil, "matches no file"},
+		// cgo is named on, since -race needs it and go turns it off by default where no C compiler is on `PATH`, and
+		// then go list -m fails before the lister doubts: the doubt is the flag's, whatever the machine holds.
 		{
 			"FlagBeyondTheLister",
 			map[string]string{"go.mod": module, "a.go": "package a\n"},
-			[]string{"GOFLAGS=-race"},
+			[]string{"GOFLAGS=-race", "CGO_ENABLED=1"},
 			"GOFLAGS holds -race",
 		},
 		{"NotParsing", map[string]string{"go.mod": module, "a.go": "packge a\n"}, nil, "expected 'package'"},
