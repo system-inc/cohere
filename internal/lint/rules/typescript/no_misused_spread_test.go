@@ -287,7 +287,8 @@ func TestNoMisusedSpreadStaysSilent(test *testing.T) {
 }
 
 // TestNoMisusedSpreadFires is upstream's invalid list, with the ids it records per case and, where
-// upstream records them, the span a finding covers and the output of a suggested repair.
+// upstream records them, the span a finding covers and the output of a suggested repair. The last
+// row is not upstream's and says why at its line.
 //
 // Upstream invalid 0 through 13 are absent: they are the string branch, which cohere drops on
 // purpose, and they sit in TestNoMisusedSpreadLeavesStringSpreadAlone as must-stay-silent rows.
@@ -786,6 +787,18 @@ func TestNoMisusedSpreadFires(test *testing.T) {
 			wantSpans:        []string{"{...promise}"},
 			wantSuggestionId: "addAwait",
 			wantOutput:       "\nconst promise = new Promise(() => {});\n\nconst o = <div {...await promise} />;\n      ",
+		},
+		{
+			// Not upstream's: its corpus spreads a type parameter into an object only where it is
+			// constrained to a Promise, which reading the parameter and reading its constraint judge
+			// alike. Constrained to number[], the cascade must read the constraint, as upstream's
+			// getConstrainedTypeAtLocation does, or the array arm misses it and the iterable arm
+			// answers noIterableSpreadInObject instead. Replayed through the installed 8.73.0 build.
+			name:       "a type parameter read through its constraint",
+			fileName:   "file.ts",
+			sourceText: "function f<T extends number[]>(t: T) {\n  return { ...t };\n}",
+			wantIds:    []string{"noArraySpreadInObject"},
+			wantSpans:  []string{"...t"},
 		},
 	}
 	for _, testCase := range cases {
