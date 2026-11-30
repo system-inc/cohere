@@ -1,6 +1,6 @@
 {
  "part": 1,
- "parts": 23,
+ "parts": 8,
  "value": {
   "tailwindVersion": "4.3.3",
   "groundTruth": "compileAstNodes",
@@ -9,9 +9,6 @@
     "name": "public",
     "entryPoint": "internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css",
     "tailwindVersion": "4.3.3",
-    "corpusRoot": "internal/lint/rules/tailwind/collapse/testdata/public_repository/source",
-    "counts": {"corpusOccurrences":6104,"corpusClasses":4972,"corpusNullReadings":8,"distinctReadings":336},
-    "corpusNullExamples": ["any-pointer-fine:edge--7","drift-inline-huge","drift-up-huge","edge--7","in-range:shadow--4","invalid:drift-up-huge","marker:drift-inline-huge","shadow--4"],
     "registration": {
      "prefix": "",
      "utilityRoots": {
@@ -1324,30 +1321,44 @@
       "xl": {"kind":"static","compounds":1,"compoundsWith":0}
      }
     },
-    "readings": [
-     {"order":[80],"count":1},
-     {"order":[45],"count":1},
-     {"order":[297],"count":1},
-     {"order":[],"count":1},
-     {"order":[188],"count":1},
-     {"order":[83],"count":1},
-     {"order":[61,63],"count":2},
-     {"order":[209,244,248,257],"count":5},
-     {"order":[209,225,228,230,257],"count":5},
-     {"order":[209,236,242,257],"count":5},
-     {"order":[209,210,211,230,257],"count":5},
-     {"order":[315],"count":1},
-     {"order":[11],"count":1},
-     {"order":[319],"count":1},
-     {"order":[90],"count":1},
-     {"order":[108],"count":1},
-     {"order":[131],"count":4},
-     {"order":[198],"count":1},
-     {"order":[310],"count":1},
-     {"order":[262],"count":1},
-     {"order":[117],"count":1},
-     {"order":[254],"count":1}
-    ]
+    "descriptorTableFixture": "descriptor_table_public.json",
+    "contextFixture": "descriptor_context_public.json"
+   },
+   {
+    "name": "planted",
+    "entryPoint": "internal/lint/rules/tailwind/collapse/testdata/planted_repository/styles/theme.css",
+    "tailwindVersion": "4.3.3",
+    "registration": {
+     "prefix": "",
+     "utilityRoots": {
+      "-backdrop-hue-rotate": ["functional"],
+      "-bg-conic": ["functional"],
+      "-bg-linear": ["functional"],
+      "-bottom": ["functional"],
+      "-bottom-full": ["static"],
+      "-bottom-px": ["static"],
+      "-col": ["functional"],
+      "-col-end": ["functional"],
+      "-col-start": ["functional"],
+      "-end": ["functional"],
+      "-end-full": ["static"],
+      "-end-px": ["static"],
+      "-hue-rotate": ["functional"],
+      "-indent": ["functional"],
+      "-indent-px": ["static"],
+      "-inset": ["functional"],
+      "-inset-be": ["functional"],
+      "-inset-be-full": ["static"],
+      "-inset-be-px": ["static"],
+      "-inset-bs": ["functional"],
+      "-inset-bs-full": ["static"],
+      "-inset-bs-px": ["static"],
+      "-inset-e": ["functional"],
+      "-inset-e-full": ["static"],
+      "-inset-e-px": ["static"],
+      "-inset-full": ["static"]
+     }
+    }
    }
   ]
  }

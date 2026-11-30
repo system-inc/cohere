@@ -1,42 +1,33 @@
 /*
- * The engine side of the Tier 2 differential: `{order, count}` for every class, on every design
- * system, as the shipped Tailwind computes it.
+ * The parser's half of the Tier 2 differential: the registration tables `ParseCandidate` is handed, on
+ * every design system, as the shipped Tailwind registers them.
  *
- * This is not another component fixture. Six components already carry their own engine-verified
- * corpora and each of those hands Go a value it has already decoded: `descriptor_fixtures.json`
- * supplies a parsed `{kind, root, value, modifier}` and asks only whether `Table.Lookup` maps it to
- * the right reading. That is the right shape for testing a lookup and it cannot see the seam. A
- * class is a *string*, and turning the string into the candidate is `ParseCandidate`'s job, so a
- * suite that starts from a candidate has tested both halves and never the join between them.
+ * The differential starts from a class *string* and ends at `{order, count}`, because turning the string
+ * into a candidate is `ParseCandidate`'s job, and a suite that starts from a candidate already decoded has
+ * tested both halves and never the join between them. `segment` is the recorded precedent: verified only
+ * through `InferDataType`, which launders its errors, so mutations to it changed nothing observable.
  *
- * `segment` is the recorded precedent: it was verified exclusively through `InferDataType`, which
- * launders its errors, and mutations to it changed nothing observable. A component reachable only
- * through its caller is not tested, and neither is a *seam* reachable only through a fixture that
- * has already crossed it.
- *
- * So this file captures the one thing no component fixture can: the class name, and the answer.
- * What happens in between is entirely the Go side's problem, which is the point.
- *
- * The registry's answers are no longer here. They are the readings oracle's (tools/generate_readings),
- * which asks Tailwind about the registry once per theme, and the cross-system divergence is computed
- * from the two oracles by the test (#1mcvp3r). This file keeps what only it records: each repository's
- * corpus and the registration tables the Go parser is handed.
+ * The classes and Tailwind's answers are not here. They are the readings oracle's
+ * (tools/generate_readings), which asks Tailwind about the registry and each repository's corpus once per
+ * theme, the corpus read from the repository's own tree rather than copied out of it, and the
+ * cross-system divergence is computed from the two oracles by the test (#1mcvp3r). This file keeps what
+ * only it records: the answers to the parser's questions, per repository.
  *
  * Usage:
  *
  *   node internal/lint/rules/tailwind/tools/generate_class_order/enumerate.mjs <systems.json> [--resolve-root <dir>]
  *
- * Each entry of systems.json is `{name, path, corpusRoot}`: the stylesheet, and the tree its corpus is
- * harvested from, both relative to the working directory. `--resolve-root` names a directory whose
- * node_modules holds tailwindcss, for a theme with no install above it.
+ * Each entry of systems.json names a design system, `name`, and its stylesheet, `path`, relative to the
+ * working directory; the rest of an entry is for the extractors generate_class_order also runs.
+ * `--resolve-root` names a directory whose node_modules holds tailwindcss, for a theme with no install
+ * above it.
  *
  * Writes the fixture to stdout and its progress to stderr.
  */
 
 import * as NodeFileSystem from 'node:fs';
 import * as NodePath from 'node:path';
-import { locate, recordBeside } from '../corpus.mjs';
-import { loadDesignSystem, readingOf } from '../generate_descriptors/loader.mjs';
+import { loadDesignSystem } from '../generate_descriptors/loader.mjs';
 
 const systemsArgument = process.argv[2];
 if(!systemsArgument) {
@@ -53,65 +44,6 @@ if(!Array.isArray(systemDefinitions) || systemDefinitions.length < 2) {
     // a harness that can only see one of them cannot observe the defect it exists to catch.
     process.stderr.write('enumerate.mjs: at least two design systems are required; one is not a population\n');
     process.exit(2);
-}
-
-/*
- * The corpus: the classes the repository actually writes.
- *
- * Carried alongside the registry, whose answers the readings oracle holds, because they are different
- * populations and only one of them contains the case this harness was built to refuse to score. The registry has
- * no null readings by construction, every entry in it being a class the engine advertised. The
- * corpus does: 8 of 4,972 distinct classes on the public theme return null, and those are precisely where a
- * differential that reads silence as agreement would be blind.
- *
- * Scanned the same way `generate_descriptors/extract.mjs` scans, so the two populations are
- * comparable and the null figure this harness asserts against is the same figure that one measured.
- */
-function scanCorpus(entryPoint, corpusRootArgument) {
-    // Named when given, since a theme under testdata keeps its corpus beside it rather than four
-    // directories up. Otherwise `<repo>/app/_theme/styles/theme.css` -> `<repo>`.
-    const corpusRoot = corpusRootArgument
-        ? locate(corpusRootArgument).path
-        : NodePath.dirname(NodePath.dirname(NodePath.dirname(NodePath.dirname(entryPoint))));
-    const distinctClasses = new Set();
-    let occurrences = 0;
-
-    function scanDirectory(directory, depth) {
-        if(depth > 8) return;
-        let entries;
-        try {
-            entries = NodeFileSystem.readdirSync(directory, { withFileTypes: true });
-        }
-        catch {
-            return;
-        }
-        for(const entry of entries) {
-            if(entry.name.startsWith('.') || entry.name === 'node_modules') continue;
-            const fullPath = NodePath.join(directory, entry.name);
-            if(entry.isDirectory()) {
-                scanDirectory(fullPath, depth + 1);
-                continue;
-            }
-            if(!entry.name.endsWith('.tsx') && !entry.name.endsWith('.ts')) continue;
-            let contents;
-            try {
-                contents = NodeFileSystem.readFileSync(fullPath, 'utf8');
-            }
-            catch {
-                continue;
-            }
-            for(const match of contents.matchAll(/className="([^"]*)"/g)) {
-                for(const className of match[1].split(/\s+/)) {
-                    if(className.length === 0) continue;
-                    occurrences++;
-                    distinctClasses.add(className);
-                }
-            }
-        }
-    }
-
-    scanDirectory(corpusRoot, 0);
-    return { corpusRoot, occurrences, classNames: Array.from(distinctClasses).sort() };
 }
 
 /*
@@ -179,66 +111,16 @@ function registrationTables(designSystem) {
 const systems = [];
 for(const definition of systemDefinitions) {
     process.stderr.write(`enumerate.mjs: loading ${definition.name}\n`);
-    const { designSystem, tailwindVersion, entryPoint, recordedEntryPoint } = await loadDesignSystem(
+    const { designSystem, tailwindVersion, recordedEntryPoint } = await loadDesignSystem(
         definition.path,
         resolveRootArgument,
-    );
-
-    const corpus = scanCorpus(entryPoint, definition.corpusRoot);
-
-    /*
-     * The corpus cases, with their readings interned.
-     *
-     * Each distinct reading is written once and each case holds an index into them. A null reading gets
-     * an index too, rather than a missing field: `readingIndex: -1` is the engine having no answer, and
-     * it is a value in the same column as every other answer instead of an absence a reader has to
-     * notice. This harness exists to refuse to score silence as agreement, and it would be a poor start
-     * to spell silence as a field that is not there.
-     */
-    const readingKeys = new Map();
-    const readings = [];
-    function internReading(reading) {
-        if(reading === null) return -1;
-        const key = `[${reading.order.join(',')}]#${reading.count}`;
-        const existing = readingKeys.get(key);
-        if(existing !== undefined) return existing;
-        const index = readings.length;
-        readings.push({ order: reading.order, count: reading.count });
-        readingKeys.set(key, index);
-        return index;
-    }
-
-    const corpusCases = [];
-    let corpusNullCount = 0;
-    const corpusNullExamples = [];
-    for(const className of corpus.classNames) {
-        const reading = readingOf(designSystem, className);
-        if(reading === null) {
-            corpusNullCount++;
-            if(corpusNullExamples.length < 25) corpusNullExamples.push(className);
-        }
-        corpusCases.push({ className, readingIndex: internReading(reading) });
-    }
-
-    process.stderr.write(
-        `  ${definition.name}: ${corpus.classNames.length} corpus, ${corpusNullCount} corpus nulls\n`,
     );
 
     systems.push({
         name: definition.name,
         entryPoint: recordedEntryPoint,
         tailwindVersion,
-        corpusRoot: recordBeside(definition.path, corpus.corpusRoot),
-        counts: {
-            corpusOccurrences: corpus.occurrences,
-            corpusClasses: corpus.classNames.length,
-            corpusNullReadings: corpusNullCount,
-            distinctReadings: readings.length,
-        },
-        corpusNullExamples,
         registration: registrationTables(designSystem),
-        readings,
-        corpusCases,
     });
 }
 
