@@ -2,12 +2,12 @@ package tailwind
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/lint/testing"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // TestStrictVariantsMatchUpstream holds the variants strict order groups each class by against
@@ -18,7 +18,8 @@ import (
 //	const variants = parsed?.variants?.map((variant) => designSystem.printVariant(variant)).reverse()
 //	    ?? className.match(/^(.*):/)?.[1]?.split(':') ?? [];
 //
-// tools/generate_strict_variants runs it on the planted theme into testdata/strict_variants.json, over
+// tools/generate_strict_variants runs it on the planted theme into testdata/strict_variants/, plain parts
+// under 50 KB read through recorded.Join (#7nf1r8v), over
 // every variant-bearing class in the two generated trees, collapse/testdata/public_repository and
 // collapse/testdata/planted_repository, and 58 edge cases no tree writes (arbitrary selectors,
 // `&:is(…)`, named groups, container queries, the `(--x)` shorthand, and strings that do not parse).
@@ -39,9 +40,9 @@ func TestStrictVariantsMatchUpstream(test *testing.T) {
 func expectStrictVariantsMatchUpstream(test *testing.T, designSystem DesignSystemResult) {
 	test.Helper()
 
-	data, readError := os.ReadFile(filepath.Join("testdata", "strict_variants.json"))
-	if readError != nil {
-		test.Fatal(readError)
+	data, joinError := recorded.Join(filepath.Join("testdata", "strict_variants"))
+	if joinError != nil {
+		test.Fatal(joinError)
 	}
 	var file struct {
 		Classes []struct {
