@@ -323,6 +323,8 @@ func reportSetStateInEffects(ruleContext rule.Context, function *high_level_inte
 	// Value to the Place that made it a setter. Upstream's `setStateFunctions`, keyed the same way.
 	// Single-assignment form is what lets this be one entry per value rather than per binding.
 	setStateFunctions := map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place{}
+	// The setters a cast hid from the checker; see setStateCastSetters.
+	castSetters := setStateCastSetters{}
 
 	for _, block := range function.Blocks {
 		for _, instructionId := range block.Instructions {
@@ -331,6 +333,7 @@ func reportSetStateInEffects(ruleContext rule.Context, function *high_level_inte
 				continue
 			}
 			target := instruction.LValue.Identifier
+			castSetters.step(ruleContext, function, instruction)
 
 			switch instructionValue := instruction.Value.(type) {
 			// Reads and writes carry setter-ness along, which is what makes an alias chain of any
@@ -380,7 +383,7 @@ func reportSetStateInEffects(ruleContext rule.Context, function *high_level_inte
 			// fidelity, and the fixture that would "cover" it is in the silent test asserting the
 			// observable behaviour both versions share.
 			case *high_level_intermediate_representation.FunctionExpression:
-				if !anyOperandIsSetter(ruleContext, function, instructionValue, setStateFunctions) {
+				if !anyOperandIsSetter(ruleContext, function, instructionValue, setStateFunctions, castSetters) {
 					continue
 				}
 				nested := setStateInEffectNestedFunction(function, instructionValue)
@@ -396,6 +399,7 @@ func reportSetStateInEffects(ruleContext rule.Context, function *high_level_inte
 					ruleContext,
 					nested,
 					translateAcrossCaptures(instructionValue, nested, setStateFunctions),
+					translateAcrossCaptures(instructionValue, nested, castSetters),
 				); found {
 					setStateFunctions[target] = callee
 				}
@@ -492,6 +496,7 @@ func findSetStateCall(
 	ruleContext rule.Context,
 	function *high_level_intermediate_representation.Function,
 	setStateFunctions map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place,
+	castSetters setStateCastSetters,
 ) (high_level_intermediate_representation.Place, bool) {
 	if function == nil {
 		return high_level_intermediate_representation.Place{}, false
@@ -534,6 +539,7 @@ func findSetStateCall(
 				continue
 			}
 			target := instruction.LValue.Identifier
+			castSetters.step(ruleContext, function, instruction)
 
 			// `ref.current` is the canonical ref read. Upstream special-cases exactly this shape,
 			// keying on the property name and the object being ref-typed.
@@ -637,7 +643,7 @@ func findSetStateCall(
 					local[target] = origin
 				}
 			case *high_level_intermediate_representation.CallExpression:
-				if !isSetterPlace(ruleContext, function, instructionValue.Callee, local) {
+				if !isSetterPlace(ruleContext, function, instructionValue.Callee, local, castSetters) {
 					continue
 				}
 				// The value-taint half of the ref exemption: a setter fed a ref-derived value is
@@ -766,12 +772,15 @@ func instructionReadsRefDerived(
 //
 // The lengths are compared rather than assumed equal: a partially lowered function is exactly the
 // input a linter is handed, and a mismatched pair would otherwise index out of range.
-func translateAcrossCaptures(
+//
+// Generic over what the map holds, because two facts cross the same edge: the setter map, whose
+// values are the Places findings point at, and the cast setters, which are a set.
+func translateAcrossCaptures[Fact any, Facts ~map[static_single_assignment.IdentifierId]Fact](
 	value *high_level_intermediate_representation.FunctionExpression,
 	nested *high_level_intermediate_representation.Function,
-	outer map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place,
-) map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place {
-	inner := map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place{}
+	outer Facts,
+) Facts {
+	inner := Facts{}
 	if value == nil || nested == nil {
 		return inner
 	}
@@ -873,12 +882,13 @@ func anyOperandIsSetter(
 	function *high_level_intermediate_representation.Function,
 	value *high_level_intermediate_representation.FunctionExpression,
 	setStateFunctions map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place,
+	castSetters setStateCastSetters,
 ) bool {
 	for _, capture := range value.Captures {
 		if _, known := setStateFunctions[capture.Identifier]; known {
 			return true
 		}
-		if isSetterTyped(ruleContext, function, capture) {
+		if castSetters[capture.Identifier] || isSetterTyped(ruleContext, function, capture) {
 			return true
 		}
 	}
@@ -899,17 +909,19 @@ func anyOperandIsSetter(
 	return false
 }
 
-// isSetterPlace reports whether a callee is a setter, by type or by the propagation map.
+// isSetterPlace reports whether a callee is a setter, by type, by a cast that hid the type, or by the
+// propagation map.
 func isSetterPlace(
 	ruleContext rule.Context,
 	function *high_level_intermediate_representation.Function,
 	place high_level_intermediate_representation.Place,
 	known map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place,
+	castSetters setStateCastSetters,
 ) bool {
 	if _, ok := known[place.Identifier]; ok {
 		return true
 	}
-	return isSetterTyped(ruleContext, function, place)
+	return castSetters[place.Identifier] || isSetterTyped(ruleContext, function, place)
 }
 
 // setStateTypeAliasName is the alias `@types/react` puts on a `useState` setter.
