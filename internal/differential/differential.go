@@ -56,7 +56,9 @@ var gateRuleSpellings = map[string]string{
 
 // reactHooksRules are eslint-plugin-react-hooks' rules, the ones oxlint files under react. Listed
 // rather than derived because a gate that prints two plugins under one name cannot be told apart by
-// the name's shape. Each is registered in cohere as `react-hooks/<name>`.
+// the name's shape. Each is registered in cohere as `react-hooks/<name>`, and
+// TestTheReactHooksRulesAreTheOnesCohereRegisters holds the list to the registry both ways, since a
+// rule missing here reads as not-ported without a sound.
 var reactHooksRules = map[string]bool{
 	"config":                       true,
 	"error-boundaries":             true,
