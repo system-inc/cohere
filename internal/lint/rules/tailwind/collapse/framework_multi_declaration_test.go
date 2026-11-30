@@ -39,6 +39,7 @@ func TestFrameworkMultiDeclarationUtilitiesMatchTailwind(test *testing.T) {
 		cases int
 	}{
 		{name: "wave2b", cases: 423},
+		{name: "wave2c", cases: 459},
 	} {
 		test.Run(wave.name, func(test *testing.T) {
 			test.Parallel()
@@ -47,7 +48,6 @@ func TestFrameworkMultiDeclarationUtilitiesMatchTailwind(test *testing.T) {
 		})
 	}
 	for _, name := range []string{
-		"wave2c_fixtures.json",
 		"wave4_fixtures.json",
 		"wave5_fixtures.json",
 	} {

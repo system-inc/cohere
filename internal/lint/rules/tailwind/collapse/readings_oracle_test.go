@@ -325,7 +325,7 @@ func TestReadingsOracleHoldsEveryOldAnswer(test *testing.T) {
 
 	// The waves whose fixtures are still here; each leaves this list with its fixture.
 	for _, wave := range ReadingsWaves {
-		if !slices.Contains([]string{"wave2c", "wave3", "wave4", "wave5"}, wave.Name) {
+		if !slices.Contains([]string{"wave3", "wave4", "wave5"}, wave.Name) {
 			continue
 		}
 		test.Run(wave.Name, func(test *testing.T) {
