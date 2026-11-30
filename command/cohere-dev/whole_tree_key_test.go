@@ -1,0 +1,306 @@
+//go:build unix
+
+package main
+
+import (
+	"cmp"
+	"maps"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// committedTree commits files, each made executable when its name ends in .sh and executables holds it, into a
+// repository of its own, and returns its root and the listing of its `HEAD`: a laid tree as the integrate job's is,
+// its working tree what `HEAD` holds.
+func committedTree(test *testing.T, files map[string]string, executables ...string) (string, *treeListing) {
+	test.Helper()
+	return committedTreeWith(test, files, executables, nil)
+}
+
+// committedTreeWith is committedTree with a gitlink at each path of gitlinks, pinned at its commit, as a submodule's
+// is recorded with no checkout.
+func committedTreeWith(
+	test *testing.T,
+	files map[string]string,
+	executables []string,
+	gitlinks map[string]string,
+) (string, *treeListing) {
+	test.Helper()
+	root := resolvedTemporary(test)
+	git := func(arguments ...string) {
+		test.Helper()
+		command := exec.Command("git", arguments...)
+		command.Dir = root
+		command.Env = append(os.Environ(), "GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com", "GIT_CONFIG_GLOBAL=/dev/null",
+			"GIT_CONFIG_NOSYSTEM=1")
+		if output, runError := command.CombinedOutput(); runError != nil {
+			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), runError, output)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	for name, contents := range files {
+		mode := os.FileMode(0o644)
+		if slices.Contains(executables, name) {
+			mode = 0o755
+		}
+		writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(name)), contents)
+		if chmodError := os.Chmod(filepath.Join(root, filepath.FromSlash(name)), mode); chmodError != nil {
+			test.Fatal(chmodError)
+		}
+	}
+	git("add", "-A")
+	for gitlink, commit := range gitlinks {
+		git("update-index", "--add", "--cacheinfo", "160000,"+commit+","+gitlink)
+	}
+	git("commit", "-q", "-m", "tree")
+	listing, listError := readTreeListing(root, "HEAD")
+	if listError != nil {
+		test.Fatal(listError)
+	}
+	return root, listing
+}
+
+// resolvedTemporary is a temporary directory by its real path, so a path a log names under it reads as under it.
+func resolvedTemporary(test *testing.T) string {
+	test.Helper()
+	resolved, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	return resolved
+}
+
+// keyedTree is a tree a reader of internal/reader judges: Go files, a module, a document, a script, and a data file
+// the reader's own judges name.
+var keyedTree = map[string]string{
+	"go.mod":                            "module example.com/keyed\n\ngo 1.27\n",
+	"top.go":                            "package top\n",
+	"internal/reader/reader_test.go":    "package reader\n",
+	"documentation/guide.md":            "# guide\n",
+	"scripts/run.sh":                    "#!/bin/sh\necho run\n",
+	"internal/reader/testdata/data.txt": "data\n",
+}
+
+var keyedReader = wholeTreeReader{
+	directory:   "internal/reader",
+	keyed:       true,
+	judges:      []string{"internal/reader/testdata/**"},
+	environment: []string{"PWD"},
+	reason:      "a fixture",
+}
+
+// A reader's key moves with what it judges and with no other change (#zwaj870): an edit to a document or a script
+// leaves it, and an edit to a Go file, to a file its judges name, a file added or a mode changed anywhere, a variable
+// it reads, or the toolchain each moves it.
+func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
+	test.Parallel()
+	value := func(name string) string { return "/the/" + name }
+	key := func(test *testing.T, files map[string]string, executables []string, value func(string) string,
+		toolchain string) string {
+		test.Helper()
+		_, listing := committedTree(test, files, executables...)
+		keyed, _ := wholeTreeKey(listing, keyedReader, value, toolchain)
+		return keyed
+	}
+	base := key(test, keyedTree, nil, value, "go1.27.4")
+	edited := func(name string, contents string) map[string]string {
+		files := maps.Clone(keyedTree)
+		files[name] = contents
+		return files
+	}
+	for _, change := range []struct {
+		name        string
+		files       map[string]string
+		executables []string
+		value       func(string) string
+		toolchain   string
+		moves       bool
+	}{
+		{name: "a document edited", files: edited("documentation/guide.md", "# a better guide\n")},
+		{name: "a script edited", files: edited("scripts/run.sh", "#!/bin/sh\necho ran\n")},
+		{name: "a Go file edited", files: edited("top.go", "package top\n\n// Top is.\n"), moves: true},
+		{name: "go.mod edited", files: edited("go.mod", "module example.com/keyed\n\ngo 1.28\n"), moves: true},
+		{name: "a file its judges name edited", files: edited("internal/reader/testdata/data.txt", "more\n"),
+			moves: true},
+		{name: "a document added", files: edited("documentation/new.md", "# new\n"), moves: true},
+		{name: "a script made executable", files: keyedTree, executables: []string{"scripts/run.sh"}, moves: true},
+		{name: "a variable it reads", files: keyedTree,
+			value: func(name string) string { return "/another/" + name }, moves: true},
+		{name: "another toolchain", files: keyedTree, toolchain: "go1.27.5", moves: true},
+	} {
+		test.Run(change.name, func(test *testing.T) {
+			test.Parallel()
+			changed := key(test, change.files, change.executables, valueOr(change.value, value),
+				cmp.Or(change.toolchain, "go1.27.4"))
+			if moved := changed != base; moved != change.moves {
+				test.Errorf("the key moved: %t, want %t", moved, change.moves)
+			}
+		})
+	}
+}
+
+// valueOr is given, or fallback when given is nil.
+func valueOr(given func(string) string, fallback func(string) string) func(string) string {
+	if given == nil {
+		return fallback
+	}
+	return given
+}
+
+// The proof holds a test's log to its key (#zwaj870): each read its key vouches for passes, and each it can't is
+// refused, so a key that misses what its test reads never records a pass.
+func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
+	test.Parallel()
+	root, listing := committedTree(test, keyedTree)
+	stated := keyedReader
+	stated.statedByName = []string{"documentation/**"}
+	for _, read := range []struct {
+		name    string
+		reader  wholeTreeReader
+		log     []string
+		refused bool
+	}{
+		{name: "a variable it declares", log: []string{"getenv PWD"}},
+		{name: "a variable it doesn't", log: []string{"getenv HOME"}, refused: true},
+		{name: "the root's listing", log: []string{"open ../.."}},
+		{name: "a directory's listing", log: []string{"open ../../documentation"}},
+		{name: "a Go file", log: []string{"open ../../top.go"}},
+		{name: "a file its judges name", log: []string{"open testdata/data.txt"}},
+		{name: "a document it doesn't judge", log: []string{"open ../../documentation/guide.md"}, refused: true},
+		{name: "a stat of a document", log: []string{"stat ../../documentation/guide.md"}, refused: true},
+		{name: "a stat it states by name", reader: stated, log: []string{"stat ../../documentation/guide.md"}},
+		{name: "an open of a path it states by name", reader: stated,
+			log: []string{"open ../../documentation/guide.md"}, refused: true},
+		{name: "an absence", log: []string{"stat ../../internal/go.work"}},
+		{name: "a path the disk holds and the tree doesn't", log: []string{"stat ../../.git"}, refused: true},
+		{name: "outside the tree", log: []string{"open /etc/hosts"}, refused: true},
+		{name: "a chdir followed", log: []string{"chdir ../..", "open documentation/guide.md"}, refused: true},
+		{name: "a chdir followed to a judged file", log: []string{"chdir ../..", "open top.go"}},
+		{name: "a kind of read no key names", log: []string{"exec /bin/sh"}, refused: true},
+	} {
+		test.Run(read.name, func(test *testing.T) {
+			test.Parallel()
+			reader := read.reader
+			if reader.directory == "" {
+				reader = keyedReader
+			}
+			outside := wholeTreeReadsOutside(root, listing, reader, append([]string{testLogHeader}, read.log...))
+			if refused := len(outside) > 0; refused != read.refused {
+				test.Errorf("refused %t, want %t: %q", refused, read.refused, outside)
+			}
+		})
+	}
+}
+
+// A read inside a submodule is refused, since its gitlink's commit is all the tree says of what it holds, while a
+// read of a directory of the tree named like one is not.
+func TestAReadInsideASubmoduleIsRefused(test *testing.T) {
+	test.Parallel()
+	root, listing := committedTreeWith(test, keyedTree, nil,
+		map[string]string{"vendor/library": strings.Repeat("5", 40)})
+	for _, read := range []struct {
+		line    string
+		refused bool
+	}{
+		{"open ../../vendor/library/answer.go", true},
+		{"stat ../../vendor/library/go.mod", true},
+		{"stat ../../vendor/go.work", false},
+	} {
+		outside := wholeTreeReadsOutside(root, listing, keyedReader, []string{read.line})
+		if refused := len(outside) > 0; refused != read.refused {
+			test.Errorf("%s: refused %t, want %t: %q", read.line, refused, read.refused, outside)
+		}
+	}
+}
+
+// A package whose test opens the repository's root is on the list, and a keyed reader whose test ran still opens it
+// (#zwaj870): one off the list is refused, and so is a keyed one that stopped walking, while a reader kept in Tests
+// and a package that never opens the root say nothing.
+func TestAWalkerOffTheListIsRefused(test *testing.T) {
+	test.Parallel()
+	root := resolvedTemporary(test)
+	readers := []wholeTreeReader{
+		{directory: "keyed", keyed: true, reason: "a fixture"},
+		{directory: "kept", reason: "a fixture"},
+	}
+	directoryOf := func(importPath string) (string, bool) {
+		return strings.CutPrefix(importPath, "example.com/")
+	}
+	for _, log := range []struct {
+		name    string
+		reads   map[string][]string
+		refused int
+	}{
+		{name: "a listed walker", reads: map[string][]string{"example.com/keyed": {"open .."}}},
+		{name: "an unlisted walker", reads: map[string][]string{"example.com/other": {"stat ../go.work", "open .."}},
+			refused: 1},
+		{name: "an unlisted walker after a chdir", reads: map[string][]string{"example.com/other": {"chdir ..",
+			"open ."}}, refused: 1},
+		{name: "a keyed reader that stopped walking", reads: map[string][]string{"example.com/keyed": {"open a.go"}},
+			refused: 1},
+		{name: "a reader kept in Tests that stopped walking", reads: map[string][]string{"example.com/kept": {}}},
+		{name: "a package that never opens the root", reads: map[string][]string{"example.com/other": {
+			"open ../go.work"}}},
+		{name: "a package of another module", reads: map[string][]string{"golang.org/x/other": {"open /"}}},
+	} {
+		test.Run(log.name, func(test *testing.T) {
+			test.Parallel()
+			if said := wholeTreeWalkersUnlisted(root, log.reads, readers, directoryOf); len(said) != log.refused {
+				test.Errorf("said %q, want %d refusals", said, log.refused)
+			}
+		})
+	}
+}
+
+// Every entry of the list is a test package of the repository that says why it reads the whole tree, once, and a
+// keyed one's patterns are each one path.Match can read.
+func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
+	test.Parallel()
+	seen := map[string]bool{}
+	for _, reader := range wholeTreeReaders {
+		if strings.TrimSpace(reader.reason) == "" || seen[reader.directory] {
+			test.Errorf("%s: says no why, or is listed twice", reader.directory)
+		}
+		seen[reader.directory] = true
+		tests, globError := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(reader.directory), "*_test.go"))
+		if globError != nil || len(tests) == 0 {
+			test.Errorf("%s holds no test: %v", reader.directory, globError)
+		}
+		for _, pattern := range slices.Concat(reader.judges, reader.statedByName) {
+			for segment := range strings.SplitSeq(pattern, "/") {
+				if _, matchError := path.Match(segment, ""); matchError != nil {
+					test.Errorf("%s: the pattern %q doesn't read: %v", reader.directory, pattern, matchError)
+				}
+			}
+		}
+	}
+}
+
+// A pattern's segments match by path.Match, and `**` stands for any number of them.
+func TestATreePatternMatchesBySegment(test *testing.T) {
+	test.Parallel()
+	for _, pattern := range []struct {
+		pattern, path string
+		matches       bool
+	}{
+		{"**/*.go", "top.go", true},
+		{"**/*.go", "internal/a/b.go", true},
+		{"**/*.go", "internal/a/b.go.txt", false},
+		{"go.work", "go.work", true},
+		{"go.work", "internal/go.work", false},
+		{"**/go.work", "internal/go.work", true},
+		{"internal/reader/testdata/**", "internal/reader/testdata/a/b.txt", true},
+		{"internal/reader/testdata/**", "internal/reader/other.txt", false},
+		{"[", "[", false},
+	} {
+		if matches := matchesTreePattern(pattern.pattern, pattern.path); matches != pattern.matches {
+			test.Errorf("%q against %q matched %t, want %t", pattern.pattern, pattern.path, matches, pattern.matches)
+		}
+	}
+}
