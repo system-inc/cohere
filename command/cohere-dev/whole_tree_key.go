@@ -16,53 +16,61 @@ import (
 	"github.com/system-inc/cohere/internal/git_tree"
 )
 
-// wholeTreeBuild is what every keyed reader is keyed on by content beside its own judges: the Go files and the module
-// and workspace files its test binary is built from. It is broader than any one test's build, so a key is never short
-// of one, and each of the readers judges every Go file anyway.
-var wholeTreeBuild = []string{"**/*.go", "**/go.mod", "**/go.sum", "go.work", "go.work.sum"}
-
 // wholeTreeKey is a keyed reader's key at listing, the laid tree's `HEAD`, and the inputs it reads as, for the
-// integrate job's replay store (#zwaj870). It is four parts, each one input:
+// integrate job's replay store (#zwaj870), or why it has none. Each part is one input:
 //
+//   - reader: its directory, so two readers never share a key.
+//   - binary: the sha256 of the test binary that will run, built by go test -c under the run's own go, flags and
+//     environment (wholeTreeBinaries), which holds every input of its build: each Go file and embedded file it links,
+//     each module version go.work picks, the submodules' pins among them, the toolchain and its flags.
+//   - run: how the binary is run, runner, its flags and its wrapper, so a change to either reruns it.
 //   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
 //     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
 //     entry's size and time as go's test cache reads a listing.
-//   - contents: the object of every path the reader judges by content (wholeTreeBuild and its judges), so an edit to
-//     one moves it.
+//   - contents: the object of every path the reader judges by content, which its test reads as it runs.
 //   - environment: each variable the reader declares, by the value its test will read, from value.
-//   - toolchain: what the test binary is built with, as the caller read it.
 //
-// A document or a script edited moves no part. A path inside a submodule is no path of listing's, and its gitlink's
-// commit decides it, which the contents part holds when the gitlink is judged.
+// A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
+// reader that judges nothing there either reads what its key can't see or names what it no longer reads.
 func wholeTreeKey(
 	listing *treeListing,
 	reader wholeTreeReader,
 	value func(name string) string,
-	toolchain string,
-) (string, []string) {
+	binary string,
+	runner string,
+) (string, []string, error) {
 	names, contents := sha256.New(), sha256.New()
-	judged := 0
+	judged, matched := 0, map[string]bool{}
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
 		// The commit itself, which listing keeps under the empty path, is what every part already says of the tree.
 		if entryPath == "" {
 			continue
 		}
 		fmt.Fprintf(names, "%s %s\x00", listing.modes[entryPath], entryPath)
-		if reader.judgesContent(entryPath) {
+		if pattern, isJudged := reader.judgedBy(entryPath); isJudged {
 			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
 			judged++
+			matched[pattern] = true
 		}
 	}
+	for _, pattern := range reader.judges {
+		if !matched[pattern] {
+			return "", nil, fmt.Errorf("its judges pattern %q matches no path of the tree", pattern)
+		}
+	}
+	runHash := sha256.Sum256([]byte(runner))
 	inputs := []string{
+		"reader " + reader.directory,
+		"binary " + binary,
+		"run " + hex.EncodeToString(runHash[:]),
 		"names " + hex.EncodeToString(names.Sum(nil)),
 		fmt.Sprintf("contents %s, %d files", hex.EncodeToString(contents.Sum(nil)), judged),
-		"toolchain " + toolchain,
 	}
 	for _, name := range reader.environment {
 		inputs = append(inputs, "environment "+name+"="+value(name))
 	}
 	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
-	return hex.EncodeToString(hash[:]), inputs
+	return hex.EncodeToString(hash[:]), inputs, nil
 }
 
 // matchesTreePattern reports whether entryPath matches pattern, both slash separated: each segment by path.Match, and
@@ -105,10 +113,16 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 // Anything outside root, a path the disk holds and the tree doesn't, a path inside a submodule, or a file of the tree
 // reader doesn't judge, is not.
 func wholeTreeReadsOutside(root string, listing *treeListing, reader wholeTreeReader, log []string) []string {
-	working := filepath.Join(root, filepath.FromSlash(reader.directory))
+	start := filepath.Join(root, filepath.FromSlash(reader.directory))
+	working := start
 	var outside []string
 	for _, line := range log {
-		if line == "" || strings.HasPrefix(line, "#") {
+		// Each log of a package testReads joins starts at its directory again, a log a process.
+		if line == testLogHeader {
+			working = start
+			continue
+		}
+		if line == "" {
 			continue
 		}
 		kind, value, _ := strings.Cut(line, " ")
@@ -155,7 +169,7 @@ func treeReadUnvouched(root string, listing *treeListing, reader wholeTreeReader
 		}
 		return "on the disk and not in the tree, so no part of the key names it"
 	}
-	if reader.judgesContent(entryPath) {
+	if _, isJudged := reader.judgedBy(entryPath); isJudged {
 		return ""
 	}
 	if stat && slices.ContainsFunc(reader.statedByName, func(pattern string) bool {
