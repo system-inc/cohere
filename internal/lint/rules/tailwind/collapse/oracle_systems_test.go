@@ -27,17 +27,13 @@ import (
 //	P=internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css
 //	D=internal/lint/rules/tailwind/collapse/testdata
 //	T=internal/lint/rules/tailwind/tools
-//	for w in wave1 wave2b wave2c wave3 wave4 wave5; do
-//	    node $T/generate_functional/$w.mjs $P --resolve-root $R | go run ./$T/fixture_parts $D/${w}_fixtures_public
-//	done
-//	node $T/generate_descriptor_table/fixtures.mjs $P --resolve-root $R \
-//	    | go run ./$T/fixture_parts $D/descriptor_fixtures_public
 //	node $T/generate_descriptors/extract.mjs $P --json $TMPDIR/descriptor_table.json --resolve-root $R \
 //	    --no-corpus > /dev/null
 //	go run ./$T/fixture_parts $D/descriptor_table_public < $TMPDIR/descriptor_table.json
 //	node $T/generate_descriptor_table/context.mjs $P --resolve-root $R > $D/descriptor_context_public.json
 //	node $T/generate_utility/enumerate.mjs $P --resolve-root $R | go run ./$T/fixture_parts $D/utility_fixtures_public
 //	node $T/generate_functional/enumerate.mjs $P --resolve-root $R > $D/functional_fixtures_public.json
+//	go run ./command/cohere-dev exec -- go run ./$T/generate_readings -resolve-root $R
 var oracleCopies = []struct {
 	name   string
 	suffix string

@@ -89,22 +89,36 @@ type extractedContextFile struct {
 }
 
 // loadTestTable is the Table the measured table named tableName and its context named contextName make.
-// The table is kept as plain parts under testdata/<tableName less .json>/ (#7nf1r8v), joined through
-// recorded.Join; the context is small enough to stay one file.
 func loadTestTable(tableName, contextName string) (*Table, error) {
+	tableFile, contextFile, readError := readTestTableFiles(tableName, contextName)
+	if readError != nil {
+		return nil, readError
+	}
+	return buildTestTable(&tableFile, &contextFile), nil
+}
+
+// readTestTableFiles reads the measured table named tableName and its context named contextName. The table
+// is kept as plain parts under testdata/<tableName less .json>/ (#7nf1r8v), joined through recorded.Join;
+// the context is small enough to stay one file.
+func readTestTableFiles(tableName, contextName string) (extractedTableFile, extractedContextFile, error) {
 	var tableFile extractedTableFile
+	var contextFile extractedContextFile
 	tableJson, joinError := recorded.Join(filepath.Join("testdata", strings.TrimSuffix(tableName, ".json")))
 	if joinError != nil {
-		return nil, joinError
+		return tableFile, contextFile, joinError
 	}
 	if unmarshalError := json.Unmarshal(tableJson, &tableFile); unmarshalError != nil {
-		return nil, fmt.Errorf("%s: %w", tableName, unmarshalError)
+		return tableFile, contextFile, fmt.Errorf("%s: %w", tableName, unmarshalError)
 	}
-	var contextFile extractedContextFile
 	if readJsonError := readJson(filepath.Join("testdata", contextName), &contextFile); readJsonError != nil {
-		return nil, readJsonError
+		return tableFile, contextFile, readJsonError
 	}
+	return tableFile, contextFile, nil
+}
 
+// buildTestTable is the Table a measured table and its context make, the one definition of how a measured
+// bucket becomes a Reading, which the class-order differential builds its per-system tables with too.
+func buildTestTable(tableFile *extractedTableFile, contextFile *extractedContextFile) *Table {
 	perDeclaration := make(map[string]bool, len(contextFile.PerDeclarationRoots))
 	for _, root := range contextFile.PerDeclarationRoots {
 		perDeclaration[root] = true
@@ -175,7 +189,7 @@ func loadTestTable(tableName, contextName string) (*Table, error) {
 		table.Descriptors[entry.Root] = descriptor
 	}
 
-	return table, nil
+	return table
 }
 
 // readingMap keeps every entry, because a miss in a namespace map continues the bare-value

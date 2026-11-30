@@ -6,9 +6,10 @@
 //
 // # What a component fixture cannot reach
 //
-// `descriptor_fixtures_public` hands the Go side a value that has already been decoded: a
+// `descriptor_fixtures_public` handed the Go side a value that had already been decoded: a
 // `{kind, root, value, modifier}` the JavaScript extractor parsed, with the question "does Lookup
-// map this to the right reading". That tests the lookup exactly, and it steps over the seam. A class
+// map this to the right reading". That tested the lookup exactly, and it stepped over the seam; the
+// descriptor tests now parse each class themselves, from the readings oracle (#1mcvp3r). A class
 // is a *string*. Turning the string into a candidate is `ParseCandidate`'s job, and a suite that
 // begins from a candidate has tested both halves while never testing the join.
 //
