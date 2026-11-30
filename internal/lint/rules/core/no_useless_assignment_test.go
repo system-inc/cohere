@@ -7,67 +7,22 @@ import (
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
-// Corpus imported verbatim from oxc's inline Tester block from its inline Tester block
-// -dump, then written by a script rather than by hand. The brief requires the bytes on disk
-// to equal the bytes upstream, and three porters have now found their own reading pass over
-// escape sequences insufficient, so a checker compares them mechanically below.
+// Corpus imported verbatim from oxc's inline Tester block, then written by a script rather than by
+// hand. Its 71 pass and 43 fail inputs are mostly ESLint's own, and the vendored ESLint corpus holds
+// those: TestCohereAgreesWithEsLintsCoreCorpus in internal/lint/registry replays all of them and
+// compares each finding's place and message id against eslint 10.8.1, a stronger check than the
+// counts asserted here. What stays below is what that replay cannot see: the JSX inputs, which it
+// skips because it parses as .ts; the rule's one known gap, which it records rather than asserts; and
+// the inputs no ESLint row holds. One plain pair of ESLint rows stays too, as the docs' examples.
 //
-// The corpus is 71 pass and 43 fail inputs producing 54 diagnostics. Nine inputs report more
-// than once, so a fixture asserting one finding per input would be wrong on nine of them.
-// Recovering which nine took work and is written up in the rule file.
-//
-// Every case runs as .tsx because oxc's snapshot names no_useless_assignment.tsx, and the
-// last nine fail inputs are JSX that would not parse otherwise.
+// Every case runs as .tsx because oxc's snapshot names no_useless_assignment.tsx, and the JSX
+// inputs would not parse otherwise.
 
-// noUselessAssignmentUpstreamPass is every case upstream asserts reports nothing.
+// noUselessAssignmentUpstreamPass is every case upstream asserts reports nothing that the ESLint
+// corpus does not already replay. The first is the exception, the corpus's plainest clean row, kept as
+// the docs' clean example.
 var noUselessAssignmentUpstreamPass = []string{
-	"let v = 'used';\n                    console.log(v);\n                    v = 'used-2'\n                    console.log(v);",
-	"function foo() {\n                        let v = 'used';\n                        console.log(v);\n                        v = 'used-2';\n                        console.log(v);\n                    }",
-	"function foo() {\n                        let v = 'used';\n                        if (condition) {\n                            v = 'used-2';\n                            console.log(v);\n                            return\n                        }\n                        console.log(v);\n                    }",
-	"function foo() {\n                        let v = 'used';\n                        if (condition) {\n                            console.log(v);\n                        } else {\n                            v = 'used-2';\n                            console.log(v);\n                        }\n                    }",
-	"function foo() {\n                        let v = 'used';\n                        if (condition) {\n                            //\n                        } else {\n                            v = 'used-2';\n                        }\n                        console.log(v);\n                    }",
-	"var foo = function () {\n                        let v = 'used';\n                        console.log(v);\n                        v = 'used-2'\n                        console.log(v);\n                    }",
-	"var foo = () => {\n                        let v = 'used';\n                        console.log(v);\n                        v = 'used-2'\n                        console.log(v);\n                    }",
-	"class foo {\n                        static {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'used-2'\n                            console.log(v);\n                        }\n                    }",
-	"function foo () {\n                        let v = 'used';\n                        for (let i = 0; i < 10; i++) {\n                            console.log(v);\n                            v = 'used in next iteration';\n                        }\n                    }",
-	"function foo () {\n                        let i = 0;\n                        i++;\n                        i++;\n                        console.log(i);\n                    }",
-	"export let foo = 'used';\n                    console.log(foo);\n                    foo = 'unused like but exported';",
-	"export function foo () {};\n                    console.log(foo);\n                    foo = 'unused like but exported';",
-	"export class foo {};\n                    console.log(foo);\n                    foo = 'unused like but exported';",
-	"export default function foo () {};\n                    console.log(foo);\n                    foo = 'unused like but exported';",
-	"export default class foo {};\n                    console.log(foo);\n                    foo = 'unused like but exported';",
-	"let foo = 'used';\n                    export { foo };\n                    console.log(foo);\n                    foo = 'unused like but exported';",
-	"function foo () {};\n                    export { foo };\n                    console.log(foo);\n                    foo = 'unused like but exported';",
-	"class foo {};\n                    export { foo };\n                    console.log(foo);\n                    foo = 'unused like but exported';",
-	"v = 'used';\n                    console.log(v);\n                    v = 'unused'",
 	"let v = 'used variable';",
-	"function foo() {\n                        return;\n\n                        const x = 1;\n                        if (y) {\n                            bar(x);\n                        }\n                    }",
-	"function foo() {\n                        const x = 1;\n                        console.log(x);\n                        return;\n\n                        x = 'Foo'\n                    }",
-	"function foo() {\n                        let a = 42;\n                        console.log(a);\n                        a++;\n                        console.log(a);\n                    }",
-	"function foo() {\n                        let a = 42;\n                        console.log(a);\n                        a--;\n                        console.log(a);\n                    }",
-	"function foo() {\n                        let a = 42;\n                        console.log(a);\n                        a = 10;\n                        a = a + 1;\n                        console.log(a);\n                    }",
-	"function foo() {\n                        let a = 42;\n                        console.log(a);\n                        a = 10;\n                        if (cond) {\n                            a = a + 1;\n                        } else {\n                            a = 2 + a;\n                        }\n                        console.log(a);\n                    }",
-	"function foo() {\n                        let a = 'used', b = 'used', c = 'used', d = 'used';\n                        console.log(a, b, c, d);\n                        ({ a, arr: [b, c, ...d] } = fn());\n                        console.log(a, b, c, d);\n                    }",
-	"function foo() {\n                        let a = 'used', b = 'used', c = 'used';\n                        console.log(a, b, c);\n                        ({ a = 'unused', foo: b, ...c } = fn());\n                        console.log(a, b, c);\n                    }",
-	"function foo() {\n                        let a = {};\n                        console.log(a);\n                        a.b = 'unused like, but maybe used in setter';\n                    }",
-	"function foo() {\n                        let a = { b: 42 };\n                        console.log(a);\n                        a.b++;\n                    }",
-	"function foo () {\n                        let v = 'used';\n                        console.log(v);\n                        function bar() {\n                            v = 'used in outer scope';\n                        }\n                        bar();\n                        console.log(v);\n                    }",
-	"function foo () {\n                        let v = 'used';\n                        console.log(v);\n                        setTimeout(() => console.log(v), 1);\n                        v = 'used in other scope';\n                    }",
-	"function foo () {\n                        let v = 'used';\n                        console.log(v);\n                        for (let i = 0; i < 10; i++) {\n                            if (condition) {\n                                v = 'maybe used';\n                                continue;\n                            }\n                            console.log(v);\n                        }\n                    }",
-	"/* globals foo */\n                    const bk = foo;\n                    foo = 42;\n                    try {\n                        // process\n                    } finally {\n                        foo = bk;\n                    }",
-	"\n                        const bk = console;\n                        console = { log () {} };\n                        try {\n                            // process\n                        } finally {\n                            console = bk;\n                        }",
-	"let message = 'init';\n                    try {\n                        const result = call();\n                        message = result.message;\n                    } catch (e) {\n                        // ignore\n                    }\n                    console.log(message)",
-	"let message = 'init';\n                    try {\n                        message = call().message;\n                    } catch (e) {\n                        // ignore\n                    }\n                    console.log(message)",
-	"let v = 'init';\n                    try {\n                        v = callA();\n                        try {\n                            v = callB();\n                        } catch (e) {\n                            // ignore\n                        }\n                    } catch (e) {\n                        // ignore\n                    }\n                    console.log(v)",
-	"let v = 'init';\n                    try {\n                        try {\n                            v = callA();\n                        } catch (e) {\n                            // ignore\n                        }\n                    } catch (e) {\n                        // ignore\n                    }\n                    console.log(v)",
-	"let a;\n                    try {\n                        foo();\n                    } finally {\n                        a = 5;\n                    }\n                    console.log(a);",
-	"const obj = { a: 5 };\n                    const { a, b = a } = obj;\n                    console.log(b); // 5",
-	"const arr = [6];\n                    const [c, d = c] = arr;\n                    console.log(d); // 6",
-	"const obj = { a: 1 };\n                    let {\n                        a,\n                        b = (a = 2)\n                    } = obj;\n                    console.log(a, b);",
-	"let { a, b: {c = a} = {} } = obj;\n                    console.log(c);",
-	"function foo(){\n                        let bar;\n                        try {\n                            bar = 2;\n                            unsafeFn();\n                            return { error: undefined };\n                        } catch {\n                            return { bar };\n                        }\n                    }\n                    function unsafeFn() {\n                        throw new Error();\n                    }",
-	"function foo(){\n                        let bar, baz;\n                        try {\n                            bar = 2;\n                            unsafeFn();\n                            return { error: undefined };\n                        } catch {\n                           baz = bar;\n                        }\n                        return baz;\n                    }\n                    function unsafeFn() {\n                        throw new Error();\n                    }",
-	"function foo(){\n                        let bar;\n                        try {\n                            bar = 2;\n                            unsafeFn();\n                            bar = 4;\n                        } catch {\n                           // handle error\n                        }\n                        return bar;\n                    }\n                    function unsafeFn() {\n                        throw new Error();\n                    }",
 	"\n                            function App() {\n                                const A = \"\";\n                                return <A/>;\n                            }\n                        ",
 	"\n                            function App() {\n                                let A = \"\";\n                                foo(A);\n                                A = \"A\";\n                                return <A/>;\n                            }\n                        ",
 	"\n                            function App() {\n                                let A = \"a\";\n                                foo(A);\n                                return <A/>;\n                            }\n                        ",
@@ -94,138 +49,16 @@ var noUselessAssignmentUpstreamPass = []string{
 	"function collectIds(ids: readonly string[], forward: boolean): string[] {\n  const collected: string[] = [];\n  const startIndex = forward ? 0 : ids.length - 1;\n\n  for (\n    let index = startIndex;\n    forward ? index < ids.length : index >= 0;\n    forward ? index++ : index--\n  ) {\n    collected.push(ids[index]!);\n  }\n\n  return collected;\n}",
 }
 
-// noUselessAssignmentUpstreamFail pairs each failing input with the number of diagnostics
-// upstream's snapshot records against it.
+// noUselessAssignmentUpstreamFail pairs each failing input the ESLint corpus does not already replay
+// with the number of diagnostics upstream's snapshot records against it. The first is the exception,
+// the corpus's plainest firing row, kept as the docs' firing example. The second is the rule's one
+// known gap against ESLint, which reports twice there where oxc's snapshot and this port report once.
 var noUselessAssignmentUpstreamFail = []struct {
 	source string
 	count  int
 }{
 	{
 		source: "let v = 'used';\n                        console.log(v);\n                        v = 'unused'",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'unused';\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            if (condition) {\n                                v = 'unused';\n                                return\n                            }\n                            console.log(v);\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            if (condition) {\n                                console.log(v);\n                            } else {\n                                v = 'unused';\n                            }\n                        }",
-		count:  1,
-	},
-	{
-		source: "var foo = function () {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'unused'\n                        }",
-		count:  1,
-	},
-	{
-		source: "var foo = () => {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'unused'\n                        }",
-		count:  1,
-	},
-	{
-		source: "class foo {\n                            static {\n                                let v = 'used';\n                                console.log(v);\n                                v = 'unused'\n                            }\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v = 'unused';\n                            if (condition) {\n                                v = 'used';\n                                console.log(v);\n                                return\n                            }\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'unused';\n                            v = 'unused';\n                        }",
-		count:  2,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'unused';\n                            v = 'used';\n                            console.log(v);\n                            v = 'used';\n                            console.log(v);\n                        }",
-		count:  1,
-	},
-	{
-		source: "\n                        let v;\n                        v = 'unused';\n                        if (foo) {\n                            v = 'used';\n                        } else {\n                            v = 'used';\n                        }\n                        console.log(v);",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'unused';\n                            v = 'unused';\n                            v = 'used';\n                            console.log(v);\n                        }",
-		count:  2,
-	},
-	{
-		source: "function foo() {\n                            let v = 'unused';\n                            if (condition) {\n                                if (condition2) {\n                                    v = 'used-2';\n                                } else {\n                                    v = 'used-3';\n                                }\n                            } else {\n                                v = 'used-4';\n                            }\n                            console.log(v);\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v;\n                            if (condition) {\n                                v = 'unused';\n                            } else {\n                                //\n                            }\n                            if (condition2) {\n                                v = 'used-1';\n                            } else {\n                                v = 'used-2';\n                            }\n                            console.log(v);\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            if (condition) {\n                                v = 'unused';\n                                v = 'unused';\n                                v = 'used';\n                            }\n                            console.log(v);\n                        }",
-		count:  2,
-	},
-	{
-		source: "function foo() {\n                            let a = 42;\n                            console.log(a);\n                            a++;\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let a = 42;\n                            console.log(a);\n                            a--;\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let a = 'used', b = 'used', c = 'used', d = 'used';\n                            console.log(a, b, c, d);\n                            ({ a, arr: [b, c,, ...d] } = fn());\n                            console.log(c);\n                        }",
-		count:  3,
-	},
-	{
-		source: "function foo() {\n                            let a = 'used', b = 'used', c = 'used';\n                            console.log(a, b, c);\n                            ({ a = 'unused', foo: b, ...c } = fn());\n                        }",
-		count:  3,
-	},
-	{
-		source: "function foo () {\n                            let v = 'used';\n                            console.log(v);\n                            setTimeout(() => v = 42, 1);\n                            v = 'unused and variable is only updated in other scopes';\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            if (condition) {\n                                let v = 'used';\n                                console.log(v);\n                                v = 'unused';\n                            }\n                            console.log(v);\n                            v = 'unused';\n                        }",
-		count:  2,
-	},
-	{
-		source: "function foo() {\n                            let v = 'used';\n                            if (condition) {\n                                console.log(v);\n                                v = 'unused';\n                            } else {\n                                v = 'unused';\n                            }\n                        }",
-		count:  2,
-	},
-	{
-		source: "function foo () {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'unused';\n                            return;\n                            console.log(v);\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo () {\n                            let v = 'used';\n                            console.log(v);\n                            v = 'unused';\n                            throw new Error();\n                            console.log(v);\n                        }",
-		count:  1,
-	},
-	{
-		source: "function foo () {\n                            let v = 'used';\n                            console.log(v);\n                            for (let i = 0; i < 10; i++) {\n                                v = 'unused';\n                                continue;\n                                console.log(v);\n                            }\n                        }\n                        function bar () {\n                            let v = 'used';\n                            console.log(v);\n                            for (let i = 0; i < 10; i++) {\n                                v = 'unused';\n                                break;\n                                console.log(v);\n                            }\n                        }",
-		count:  2,
-	},
-	{
-		source: "function foo () {\n                            let v = 'used';\n                            console.log(v);\n                            for (let i = 0; i < 10; i++) {\n                                if (condition) {\n                                    v = 'unused';\n                                    break;\n                                }\n                                console.log(v);\n                            }\n                        }",
-		count:  1,
-	},
-	{
-		source: "let message = 'unused';\n                        try {\n                            const result = call();\n                            message = result.message;\n                        } catch (e) {\n                            message = 'used';\n                        }\n                        console.log(message)",
-		count:  1,
-	},
-	{
-		source: "let message = 'unused';\n                        try {\n                            message = 'used';\n                            console.log(message)\n                        } catch (e) {\n                        }",
-		count:  1,
-	},
-	{
-		source: "let message = 'unused';\n                        try {\n                            message = call();\n                        } catch (e) {\n                            message = 'used';\n                        }\n                        console.log(message)",
-		count:  1,
-	},
-	{
-		source: "let v = 'unused';\n                        try {\n                            v = callA();\n                            try {\n                                v = callB();\n                            } catch (e) {\n                                // ignore\n                            }\n                        } catch (e) {\n                            v = 'used';\n                        }\n                        console.log(v)",
-		count:  1,
-	},
-	{
-		source: "\n                        var x = 1; // used\n                        x = x + 1; // unused\n                        x = 5; // used\n                        f(x);",
-		count:  1,
-	},
-	{
-		source: "\n                        var x = 1; // used\n                        x = // used\n                            x++; // unused\n                        f(x);",
 		count:  1,
 	},
 	{
@@ -278,53 +111,8 @@ var noUselessAssignmentUpstreamFail = []struct {
 // last nine upstream fail inputs are JSX and do not parse as .ts.
 const noUselessAssignmentFile = "/repository/source/Component.tsx"
 
-// TestNoUselessAssignmentSurvey measures this port against the whole imported corpus and prints the
-// gap rather than hiding it.
-//
-// This is deliberately a report and not an assertion, because this port covers a stated subset of
-// what upstream reports and pinning the full corpus green would mean either claiming coverage it
-// does not have or deleting the cases that show the boundary. The two assertions that follow are
-// the contract; this one is the map. It fails only on a false positive, which is the direction that
-// costs a reader trust.
-func TestNoUselessAssignmentSurvey(test *testing.T) {
-	test.Parallel()
-
-	falsePositives := 0
-	for index, source := range noUselessAssignmentUpstreamPass {
-		result := rule_testing.RunTyped(test, NoUselessAssignment, noUselessAssignmentFile, source)
-		if len(result.Diagnostics) != 0 {
-			falsePositives++
-			test.Errorf("clean upstream case %d reported %d findings; upstream reports none\n%s",
-				index, len(result.Diagnostics), source)
-		}
-	}
-
-	caught, expected := 0, 0
-	for _, entry := range noUselessAssignmentUpstreamFail {
-		result := rule_testing.RunTyped(test, NoUselessAssignment, noUselessAssignmentFile, entry.source)
-		expected += entry.count
-		if len(result.Diagnostics) > entry.count {
-			test.Errorf("failing upstream case reported %d findings against upstream's %d, which is a "+
-				"false positive on an input upstream already bounds\n%s",
-				len(result.Diagnostics), entry.count, entry.source)
-		}
-		caught += len(result.Diagnostics)
-	}
-	test.Logf("upstream corpus: %d/%d diagnostics reproduced, %d false positives on %d clean cases",
-		caught, expected, falsePositives, len(noUselessAssignmentUpstreamPass))
-}
-
-// TestNoUselessAssignmentFires pins every one of upstream's 43 failing inputs, at upstream's own
-// per-input diagnostic count.
-//
-// It used to carry a hand-listed subset of 27 indices, because the inverted implementation matched
-// only those. The liveness pass matches all of them, so the list is gone and the loop runs the whole
-// corpus: an exception list that is empty is better deleted than kept at zero length, and a later
-// regression now fails on the input it broke rather than slipping through an index nobody updated.
-//
-// Read from the imported corpus rather than retyped, so the assertion and the survey cannot drift,
-// and the expected count is the same snapshot-derived number the survey uses. This is stronger than
-// the survey's "does not exceed": it is a claim of exact agreement on every input.
+// TestNoUselessAssignmentFires pins each kept failing input at upstream's own per-input diagnostic
+// count, a claim of exact agreement on every one.
 func TestNoUselessAssignmentFires(test *testing.T) {
 	test.Parallel()
 
@@ -342,12 +130,11 @@ func TestNoUselessAssignmentFires(test *testing.T) {
 	}
 }
 
-// TestNoUselessAssignmentStaysSilent pins every clean case upstream carries.
+// TestNoUselessAssignmentStaysSilent pins each kept clean case.
 //
-// These are the cases that catch this port rather than confirm it. Four exist only to pin the
-// captured-read guard, three only to pin the try-block guard, three only the self-referential
-// right-hand side, and several the exported-binding guard, and every one of them reported a finding
-// at some point while this was being written.
+// These are the cases that catch this port rather than confirm it: the JSX rows, which carry the
+// try-block, destructuring and self-referential guards in a component, and inputs no ESLint row
+// writes.
 func TestNoUselessAssignmentStaysSilent(test *testing.T) {
 	test.Parallel()
 
@@ -450,52 +237,61 @@ func TestNoUselessAssignmentNeedsTheTypedHarness(test *testing.T) {
 	}
 }
 
-// TestNoUselessAssignmentBoundary states in executable form what this port does not cover.
+// TestNoUselessAssignmentBoundary pins the shapes the inverted implementation declined and the
+// liveness pass recovered.
 //
-// Upstream reports every case below and this port does not. They are here so the boundary is a
-// measured, failing-loudly-if-it-moves fact rather than a sentence in a doc comment, and so that a
-// later porter extending the rule sees immediately which of these they have picked up. Each is a
-// silent miss, never a wrong report, which is the direction a partial port should miss in.
+// Upstream reports every case below. They are here so the recovery is a measured,
+// failing-loudly-if-it-moves fact rather than a sentence in a doc comment, with the reason each one
+// came back beside it.
 func TestNoUselessAssignmentBoundary(test *testing.T) {
 	test.Parallel()
 
 	recovered := []struct {
-		name  string
-		why   string
-		index int
+		name   string
+		why    string
+		source string
+		count  int
 	}{
 		{
 			"an update expression",
 			"the graph emits a real store for the increment, judged before the load half puts the bit back",
-			15,
+			"function foo() {\n                            let a = 42;\n                            console.log(a);\n                            a++;\n                        }",
+			1,
 		},
 		{
 			"a destructuring assignment target",
 			"the graph places a pattern element's write where it happens, so no flow node has to line up",
-			17,
+			"function foo() {\n                            let a = 'used', b = 'used', c = 'used', d = 'used';\n                            console.log(a, b, c, d);\n                            ({ a, arr: [b, c,, ...d] } = fn());\n                            console.log(c);\n                        }",
+			3,
 		},
 		{
 			"a write inside a try block",
 			"still never reported itself, but it now kills the earlier write it overwrites",
-			26,
+			"let message = 'unused';\n                        try {\n                            const result = call();\n                            message = result.message;\n                        } catch (e) {\n                            message = 'used';\n                        }\n                        console.log(message)",
+			1,
 		},
 		{
 			"a self-referential write chain",
 			"the graph emits the right-hand read before the store, so no reordering is needed",
-			30,
+			"\n                        var x = 1; // used\n                        x = x + 1; // unused\n                        x = 5; // used\n                        f(x);",
+			1,
 		},
-		{"a destructuring declarator", "the declarator is reached by walking up through the binding pattern", 33},
+		{
+			"a destructuring declarator",
+			"the declarator is reached by walking up through the binding pattern",
+			"const arr = [1, 2];\n                        let [\n                            a,\n                            b\n                        ] = arr;\n                        a = 3\n                        console.log(a, b);",
+			1,
+		},
 	}
 
 	for _, entry := range recovered {
 		test.Run(entry.name, func(test *testing.T) {
 			test.Parallel()
-			imported := noUselessAssignmentUpstreamFail[entry.index]
-			result := rule_testing.RunTyped(test, NoUselessAssignment, noUselessAssignmentFile, imported.source)
-			if len(result.Diagnostics) != imported.count {
+			result := rule_testing.RunTyped(test, NoUselessAssignment, noUselessAssignmentFile, entry.source)
+			if len(result.Diagnostics) != entry.count {
 				test.Fatalf("got %d findings, want upstream's %d; this shape was declined by the "+
 					"inverted implementation and is recovered because %s",
-					len(result.Diagnostics), imported.count, entry.why)
+					len(result.Diagnostics), entry.count, entry.why)
 			}
 		})
 	}
