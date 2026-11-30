@@ -1494,7 +1494,15 @@ func TestArrayTypeWrapsAReadonlyRewriteOnlyWhenItHasTo(test *testing.T) {
 // is the string keyword and is simple. Ours produces a real node that would answer false without
 // the skip, turning a clean case into a reported one.
 //
-// Every field is what the installed 8.67.0 build produced for that exact input.
+// The simple list: `object` is a keyword on it and `null` is reached through its literal-type arm,
+// and the imported corpus writes neither under `array-simple`. Dropping `object` survived every row,
+// and `null` was a missed finding: typescript-go wraps a type-position null in a literal type, so a
+// bare-keyword arm never matched it. `Array<null>` and `Array<object>` report only while their
+// element counts as simple.
+//
+// Every field is what the installed 8.67.0 build produced for that exact input; the `null` and
+// `object` rows were replayed through the installed 8.73.0 build, which reports each with the
+// suffix repair written here.
 func TestArrayTypeJudgesSimplicityTheWayUpstreamDoes(test *testing.T) {
 	test.Parallel()
 
@@ -1539,6 +1547,20 @@ func TestArrayTypeJudgesSimplicityTheWayUpstreamDoes(test *testing.T) {
 			wantIds:       []string{"errorStringGeneric"},
 			wantFixed:     "let x: Array<string>;",
 			reason:        "and the repair drops the parentheses, anchoring inside them rather than around",
+		},
+		{
+			configuration: "{\"default\": \"array-simple\"}",
+			sourceText:    "let x: Array<null>;",
+			wantIds:       []string{"errorStringArraySimple"},
+			wantFixed:     "let x: null[];",
+			reason:        "null is a simple keyword, so its generic spelling reports",
+		},
+		{
+			configuration: "{\"default\": \"array-simple\"}",
+			sourceText:    "let x: Array<object>;",
+			wantIds:       []string{"errorStringArraySimple"},
+			wantFixed:     "let x: object[];",
+			reason:        "and so is object",
 		},
 	}
 	for index, testCase := range cases {
