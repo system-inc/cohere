@@ -119,10 +119,10 @@ func run() error {
 
 // configuredRuleNames is every rule the lint config switches on.
 //
-// The config keys carry their plugin prefix (`nexus/consistency-no-enum`) and cohere reports bare
-// names, so both are normalized to the same form here. Skipping that would make every configured
-// rule look unconfigured, and every real disagreement would then be filed as not-configured and
-// silently excused.
+// The config keys rules in the gate's dialect (`typescript/no-explicit-any`) and cohere names them its
+// own way (`@typescript-eslint/no-explicit-any`), so each key is normalized to cohere's spelling here.
+// Skipping that would make every configured rule look unconfigured, and every real disagreement would
+// then be filed as not-configured and silently excused.
 //
 // Rules set to off are excluded rather than counted, because a rule the config turned off ran over
 // no files, which is exactly what not-configured means.
@@ -255,7 +255,7 @@ func defaultControls() []differential.Control {
 			"// Removed automatically when the run finishes. If you are reading this in a working\n" +
 			"// tree, a differential run was interrupted and this file is safe to delete.\n" +
 			"export enum PlantedControlOrder {\n    First = 'First',\n}\n",
-		Rule: "consistency-no-enum",
+		Rule: "nexus/consistency-no-enum",
 		// Both gates implement and enable this rule, so both must see it. Expecting it shared is
 		// the claim being tested; expecting it one-sided would be testing a divergence that does
 		// not exist.
@@ -285,7 +285,7 @@ import { PlantedTarget } from '../../target/PlantedTarget';
 
 export const PlantedUse = PlantedTarget;
 `,
-		Rule:         "import-require-path-alias",
+		Rule:         "nexus/import-require-path-alias",
 		ExpectedSide: differential.SideCohere,
 	}, {
 		// The target of the planted import. It exists so the import resolves and so the rule has an
@@ -348,7 +348,7 @@ export function PlantedEffect(properties: { label: string }) {
     return seen;
 }
 `,
-		Rule:         "exhaustive-deps",
+		Rule:         "react-hooks/exhaustive-deps",
 		ExpectedSide: differential.SideGate,
 	}}
 }
@@ -410,7 +410,7 @@ func checkControlsAreLintable(
 	controls []differential.Control,
 	extraVerifyRules []string,
 ) error {
-	// The rules supplied to cohere alone, reduced to bare names. A control naming one of these is
+	// The rules supplied to cohere alone, spelled as the harness keys them. A control naming one of these is
 	// enabled for cohere's run even though the tree's own config says nothing about it, so the
 	// check below has to know about them or it rejects exactly the directional control it should
 	// be admitting. The ignore check still applies to them: an ignored path is ignored by both
@@ -440,7 +440,7 @@ func checkControlsAreLintable(
 		// The rule has to be enabled for that specific path, not merely present in the config: an
 		// override can scope a rule off for exactly the directory a control was written to, and
 		// that override is invisible from the base rule list.
-		if !resolved.Enabled(pluginQualified(lintConfiguration, control.Rule)) && !suppliedToVerify[control.Rule] {
+		if !resolved.Enabled(configurationKeyFor(lintConfiguration, control.Rule)) && !suppliedToVerify[control.Rule] {
 			return fmt.Errorf(
 				"control %q expects rule %s to fire at %s, but the lint config does not enable it there, so the control would miss for a reason unrelated to the harness",
 				control.Name, control.Rule, control.RelativePath,
@@ -450,22 +450,21 @@ func checkControlsAreLintable(
 	return nil
 }
 
-// pluginQualified finds the config's own spelling of a bare rule name.
+// configurationKeyFor finds the config's own spelling of a rule a control names.
 //
-// The config keys rules as `plugin/rule-name` and a control names the bare rule, so a direct lookup
-// would miss every time and this guard would reject every control. Searching for the key whose
-// normalized form matches keeps the control declarations free of plugin prefixes, which is the
-// right place for that knowledge to live: a rule that moves between plugins should not break a
-// control that never mentioned one.
+// A control names its rule as the harness keys it, cohere's spelling, and the gate's config may spell
+// the same rule its own way (`react/exhaustive-deps` for `react-hooks/exhaustive-deps`), so a direct
+// lookup would miss and this guard would reject the control. Searching for the key whose normalized
+// form matches keeps each control naming its rule once, in the spelling its findings are keyed by.
 //
-// Returning the bare name when nothing matches is deliberate. It makes Enabled report unconfigured,
-// which is the correct answer for a rule the config genuinely does not mention, and it keeps this
-// helper from being the thing that decides a control is valid.
-func pluginQualified(lintConfiguration *configuration.Configuration, bareRuleName string) string {
+// Returning the name unchanged when nothing matches is deliberate. It makes Enabled report
+// unconfigured, which is the correct answer for a rule the config genuinely does not mention, and it
+// keeps this helper from being the thing that decides a control is valid.
+func configurationKeyFor(lintConfiguration *configuration.Configuration, ruleName string) string {
 	for name := range lintConfiguration.Rules {
-		if differential.NormalizeRuleName(name) == bareRuleName {
+		if differential.NormalizeRuleName(name) == ruleName {
 			return name
 		}
 	}
-	return bareRuleName
+	return ruleName
 }
