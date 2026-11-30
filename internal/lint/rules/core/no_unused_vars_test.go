@@ -474,6 +474,58 @@ func TestNoUnusedVariablesDiscardedReads(test *testing.T) {
 	}
 }
 
+// TestNoUnusedVariablesSelfUpdateInsideALoop pins that a loop rescues only the assignment form.
+//
+// ESLint's `isReadForItself` takes a discarded `a++` or `a += 1` as a read for itself with no loop
+// test, and only `a = a + 1` keeps the loop escape. Every want here is ESLint 10.15's own answer,
+// replayed through its Linter on these sources: the reporting rows all report one binding, and the
+// clean rows are the boundaries around them, a counter read after its loop, the assignment form, an
+// update whose value escapes into a call, and a bare `for` incrementor, which upstream's notion of a
+// discarded expression does not reach.
+func TestNoUnusedVariablesSelfUpdateInsideALoop(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name   string
+		source string
+		want   int
+	}{
+		{"postfix update in a for incrementor sequence",
+			"export function f(more) { for (let extra = 0n, scale = 1n; more(scale); extra++, scale *= 58n) {} }", 1},
+		{"postfix update in a while body",
+			"export function f(more) { let count = 0; while (more()) { count++; } }", 1},
+		{"prefix update in a while body",
+			"export function f(more) { let count = 0; while (more()) { ++count; } }", 1},
+		{"compound assignment in a while body",
+			"export function f(more) { let count = 0; while (more()) { count += 1; } }", 1},
+		{"update on the discarded side of a sequence",
+			"export function f(more) { let count = 0; while (more()) { (count++, more()); } }", 1},
+		{"update before a comma in a for incrementor",
+			"export function f() { for (let index = 0;; index++, 0) {} }", 1},
+
+		{"control, the counter is read after the loop",
+			"export function f(more) { let count = 0; while (more()) { count++; } return count; }", 0},
+		{"control, the assignment form keeps the loop escape",
+			"export function f(more) { let count = 0; while (more()) { count = count + 1; } }", 0},
+		{"control, the update escapes into a call",
+			"export function f(more) { let count = 0; while (more()) { more(count++); } }", 0},
+		{"control, a bare for incrementor is not a discarded expression upstream",
+			"export function f() { for (let index = 0;; index++) {} }", 0},
+		{"control, a bare compound for incrementor",
+			"export function f() { for (let index = 0;; index += 1) {} }", 0},
+		{"control, the update is the value a for incrementor sequence yields",
+			"export function f() { for (let index = 0;; 0, index++) {} }", 0},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoUnusedVariables, "a.ts", testCase.source)
+			if len(result.Diagnostics) != testCase.want {
+				test.Errorf("want %d findings, got %d", testCase.want, len(result.Diagnostics))
+			}
+		})
+	}
+}
+
 // TestNoUnusedVariablesTypePositionsThatNameWithoutReading pins the type-level shapes where a binding is
 // mentioned without being used.
 func TestNoUnusedVariablesTypePositionsThatNameWithoutReading(test *testing.T) {
