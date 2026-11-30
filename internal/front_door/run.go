@@ -1,3 +1,6 @@
+// Package front_door is cohere's run: type-checks, lints, fixes, and formats a TypeScript codebase in one process,
+// over one AST, against one type graph. The binary in command/cohere reads the process and hands RunRequest a Request;
+// everything else a run does lives here.
 package front_door
 
 import (
@@ -22,10 +25,16 @@ import (
 	"github.com/system-inc/cohere/internal/unused_exports"
 )
 
-// ProcessStart is stamped before anything else runs, so the phase line can say how much of the run
-// its own numbers explain. Package-level because it is stamped at initialization, before the binary's main can hand
-// anything down, and it has exactly one writer, there. The binary's main hands it to its Request as Started.
-var ProcessStart = time.Now()
+// processStart is stamped before anything else runs, so the phase line can say how much of the run its own numbers
+// explain. Package-level because it is stamped at initialization, before the binary's main can hand anything down,
+// and it has exactly one writer, there; ProcessStart is the only way out of it.
+var processStart = time.Now()
+
+// ProcessStart is when this process's initialization stamped its start, which the binary's main hands to its Request
+// as Started.
+func ProcessStart() time.Time {
+	return processStart
+}
 
 // Mutates: invocation the run is what fills its own state, from its flags on
 func run(invocation *cohereInvocation) (runEnd, error) {
