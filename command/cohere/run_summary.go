@@ -18,6 +18,14 @@ type runFinding struct {
 	Message   string `json:"message"`
 }
 
+// typeScriptSummaryLanguage and formatSummaryLanguage are runSummary.Language for the run in this process: the
+// TypeScript pipeline's, and the format project's of a root no TypeScript project holds. An engine's run names its
+// own (contractLanguage.Name).
+const (
+	typeScriptSummaryLanguage = "TypeScript"
+	formatSummaryLanguage     = "Format"
+)
+
 // runSummary is everything a finished run can say about itself, gathered in one place so every way of
 // printing it reads the same facts: the footer a default run ends with, the full account under
 // `--verbose`, and whatever comes next. Rendering is kept out of it, and each renderer is thin.
@@ -28,6 +36,11 @@ type runFinding struct {
 type runSummary struct {
 	// Label is the project's path in a repository with several. Empty for a project checked on its own.
 	Label string
+
+	// Language is what the run checked, as `--json` names it: TypeScript, Go or Swift, or Format for the format
+	// project of a root no TypeScript project holds (#q5bqgkx). Empty for a summary no project's run made, the folder
+	// check's and the combined footer's.
+	Language string
 
 	// FormatProject is whether this is the format project of a root no TypeScript project holds, which has no
 	// program, so the type check and the lint rules it never runs are no gap in it.

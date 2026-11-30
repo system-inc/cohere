@@ -107,6 +107,7 @@ type summaryJson struct {
 	Kind          string      `json:"kind"`
 	SchemaVersion int         `json:"schemaVersion"`
 	Label         string      `json:"label,omitempty"`
+	Language      string      `json:"language,omitempty"`
 	Verdict       string      `json:"verdict"`
 	Seconds       float64     `json:"seconds"`
 	GraphSeconds  float64     `json:"graphSeconds"`
@@ -212,6 +213,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		Kind:                        "summary",
 		SchemaVersion:               outputSchemaVersion,
 		Label:                       summary.Label,
+		Language:                    summary.Language,
 		Verdict:                     verdict,
 		Seconds:                     summary.Total.Seconds(),
 		GraphSeconds:                summary.Graph.Seconds(),

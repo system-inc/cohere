@@ -196,7 +196,10 @@ type contractLintRecord struct {
 	RulesScopedOff       map[string]int `json:"rulesScopedOff"`
 	RulesNotConfigured   []string       `json:"rulesNotConfigured"`
 	ConfigNote           string         `json:"configNote"`
-	Crashes              []struct {
+	// FilesReplayed is, of FilesWalked, the files the child's cache answered for, additive within contract 3: always
+	// sent by cohere-swift and cohere-go since #q5bqgkx, and nil from a child before them, which says nothing of it.
+	FilesReplayed *int `json:"filesReplayed"`
+	Crashes       []struct {
 		File  string `json:"file"`
 		Error string `json:"error"`
 	} `json:"crashes"`
@@ -513,6 +516,8 @@ func (run *contractRun) acceptProvenance(record *contractProvenanceRecord) error
 	if run.provenance != nil {
 		return fmt.Errorf("a second provenance record")
 	}
+	// The child's first record, so a run that ends before any phase still names what it checked.
+	run.invocation.summary.Language = run.language.Name
 	// Checked here as well as by the child against `--contract`, because the flag and the record are
 	// two independent ways for the versions to disagree, and the contract asks for both.
 	if record.Contract == nil || *record.Contract != contractVersion {
@@ -1059,6 +1064,16 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 	}
 	run.invocation.summary.Rules = record.RulesRun
 	run.invocation.summary.FilesInScope, run.invocation.summary.FilesChecked = record.FilesWalked, record.FilesWalked
+	// The files the child's cache answered for, which no rule ran on this run, split from the checked ones as a
+	// TypeScript run's are (#q5bqgkx). A child that says nothing of it leaves every walked file checked.
+	if record.FilesReplayed != nil {
+		replayed := *record.FilesReplayed
+		if replayed < 0 || replayed > record.FilesWalked {
+			return fmt.Errorf("the lint record replays %d files of the %d it walked", replayed, record.FilesWalked)
+		}
+		run.invocation.summary.FilesCached, run.invocation.summary.Cache.FilesReplayed = replayed, replayed
+		run.invocation.summary.FilesChecked -= replayed
+	}
 	run.invocation.summary.Nodes = record.NodesVisited
 	run.invocation.summary.Gaps.CrashedFiles += len(record.Crashes)
 

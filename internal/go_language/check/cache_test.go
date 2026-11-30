@@ -82,11 +82,11 @@ func runCached(test *testing.T, analyzed []*packages.Package, caching *Caching, 
 	return result
 }
 
-// withoutTimesOrCache is result with what may differ between a cold and a warm run left out: the time it took and
-// what the cache did.
+// withoutTimesOrCache is result with what may differ between a cold and a warm run left out: the time it took, what
+// the cache did and the files it answered for (#q5bqgkx).
 func withoutTimesOrCache(result *Result) Result {
 	compared := *result
-	compared.Elapsed, compared.Cache = 0, CacheCounts{}
+	compared.Elapsed, compared.Cache, compared.FilesReplayed = 0, CacheCounts{}, 0
 	return compared
 }
 
