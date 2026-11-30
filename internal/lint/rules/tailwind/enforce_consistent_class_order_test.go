@@ -540,8 +540,7 @@ func TestClassOrderVariantDimensions(test *testing.T) {
 // The evidence is Tailwind's own, from `class-order/stacked-against-single` and
 // `class-order/stacked-between-singles` in variant_fixtures.json: `group-hover:disabled:flex` (mask 5)
 // precedes `dark:flex` (mask 8), and in a four-class list it lands third rather than last. That is
-// the same divergence `#nr3wtj1` filed and `TestDepthFirstDisagreesWithTailwindOnTheCorpus` measured
-// at 15 pairs of 4,265.
+// the same divergence `#nr3wtj1` filed, at 15 pairs of 4,265 on the consumer corpus of the time.
 //
 // The first case is kept, with its reason corrected: `group-hover:` does precede
 // `group-hover:disabled:`, not because it is shorter but because the two share the `group-hover` bit

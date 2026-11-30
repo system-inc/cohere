@@ -353,11 +353,11 @@ func classOrderLiveCorpusLists(test *testing.T) map[string][]classOrderLiveList 
 // TestClassOrderLiveMatchesTailwindOverTheCorpus is the acceptance test for the swap.
 //
 // The shipped depth-first rule disagreed with Tailwind on 15 of 4,265 separable pairs across 7
-// class lists of the consumer corpus, measured by `TestDepthFirstDisagreesWithTailwindOnTheCorpus` in
-// `internal/tailwind`. After the swap that must be zero, and it must be zero over a population that did
-// not shrink, which is what the placed-class floors below are for. Measured per repository, since the
-// planted theme's own variants, breakpoints and `@utility` roots are what a rule reading the framework
-// alone gets wrong, and a population that held in total could hide one repository's half going quiet.
+// class lists of the consumer corpus, the number `#nr3wtj1` filed. After the swap that must be zero,
+// and it must be zero over a population that did not shrink, which is what the placed-class floors
+// below are for. Measured per repository, since the planted theme's own variants, breakpoints and
+// `@utility` roots are what a rule reading the framework alone gets wrong, and a population that held
+// in total could hide one repository's half going quiet.
 func TestClassOrderLiveMatchesTailwindOverTheCorpus(test *testing.T) {
 	test.Parallel()
 	byRepository := classOrderLiveCorpusLists(test)
