@@ -1,9 +1,6 @@
 {
  "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
  "answers": {
-  "16daea04f64f3ecc": {"error": "da851ff1d9296f24:207"},
-  "3baf66f6ce4026e7": {"error": "da851ff1d9296f24:207"},
-  "7002fe8f06a224c5": {"error": "b4531d99fa781a3b:197"},
-  "ca83c7084bf4dbf6": {"error": "7811f42dff19e9b3:205"}
+  "7002fe8f06a224c5": {"error": "b4531d99fa781a3b:197"}
  }
 }
