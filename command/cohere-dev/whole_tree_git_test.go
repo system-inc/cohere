@@ -143,7 +143,7 @@ func writeExecutableFixture(test *testing.T, path string, contents string) {
 // keyed without it. One that starts git with no git said, or allowing it no invocation, gets no key.
 func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	test.Parallel()
-	_, listing := committedTree(test, keyedTree)
+	root, listing := committedTree(test, keyedTree)
 	startsGit := keyedReader
 	startsGit.startsGit = "a fixture that reads a workspace's gitlinks"
 	startsGit.gitArguments = gitlinkListing
@@ -151,6 +151,7 @@ func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	key := func(reader wholeTreeReader, with *wholeTreeGit) string {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(
+			root,
 			listing,
 			reader,
 			func(string) string { return "v" },
@@ -185,15 +186,15 @@ func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	}
 	allowingNone := startsGit
 	allowingNone.gitArguments = nil
-	if key, _, keyError := wholeTreeKey(listing, allowingNone, func(string) string { return "v" }, "b", "r", nil, git,
-		nil, nil, nil); keyError == nil {
+	if key, _, keyError := wholeTreeKey(root, listing, allowingNone, func(string) string { return "v" }, "b", "r", nil,
+		git, nil, nil, nil); keyError == nil {
 		test.Errorf("a reader that starts git and allows it nothing keyed %s", key)
 	}
 	if key(keyedReader, git) != key(keyedReader, &wholeTreeGit{path: "/another/bin/git", version: "git version 1"}) {
 		test.Error("the git moved the key of a reader that starts none")
 	}
-	if key, _, keyError := wholeTreeKey(listing, startsGit, func(string) string { return "v" }, "b", "r", nil, nil,
-		nil, nil, nil); keyError == nil {
+	if key, _, keyError := wholeTreeKey(root, listing, startsGit, func(string) string { return "v" }, "b", "r", nil,
+		nil, nil, nil, nil); keyError == nil {
 		test.Errorf("a reader that starts git with no git said keyed %s", key)
 	}
 }

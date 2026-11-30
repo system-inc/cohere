@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
@@ -117,8 +119,8 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	base := keyed{reader: keyedReader, value: value, binary: "b1", runner: "r1"}
 	key := func(test *testing.T, files map[string]string, executables []string, with keyed) string {
 		test.Helper()
-		_, listing := committedTree(test, files, executables...)
-		key, _, keyError := wholeTreeKey(listing, with.reader, with.value, with.binary, with.runner, nil, nil,
+		root, listing := committedTree(test, files, executables...)
+		key, _, keyError := wholeTreeKey(root, listing, with.reader, with.value, with.binary, with.runner, nil, nil,
 			nil, nil, nil)
 		if keyError != nil {
 			test.Fatal(keyError)
@@ -172,11 +174,135 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	}
 }
 
+// headerTree is a tree of Go files a reader judges by their go/build headers (#11p0bcc): a plain file, one that
+// imports "embed", which readGoInfo reads whole, one that imports "C" below its cgo preamble, never built, only read,
+// and a fixture under testdata, which tests read whole.
+var headerTree = map[string]string{
+	"go.mod": "module example.com/headers\n\ngo 1.27\n",
+	"plain/plain.go": "package plain\n\nimport \"strings\"\n\nvar Separator = \",\"\n\n// Upper is upper.\n" +
+		"func Upper(text string) string {\n\treturn strings.ToUpper(text)\n}\n",
+	"embedding/embedding.go": "package embedding\n\nimport _ \"embed\"\n\n//go:embed data.txt\nvar data string\n\n" +
+		"func Data() string {\n\treturn data\n}\n",
+	"native/native.go": "package native\n\n/*\nstatic int answer(void) { return 42; }\n*/\nimport \"C\"\n\n" +
+		"func Answer() int {\n\treturn int(C.answer())\n}\n",
+	"plain/testdata/fixture.go": "package fixture\n\nfunc Fixture() int {\n\treturn 1\n}\n",
+}
+
+// A reader that judges Go files by their headers is keyed on each one's header span (#11p0bcc): an edit to a
+// function's body or to a comment past the span leaves its key, and an edit to the header, a build constraint, the
+// package clause or a cgo preamble, an edit anywhere in a file that imports "embed" or below testdata, and the same
+// body edit for a reader that judges the file whole each move it. The same holds for a reader whose go child alone
+// reads the files.
+func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
+	test.Parallel()
+	judging := wholeTreeReader{directory: "plain", keyed: true, judges: []string{"**/*.go"},
+		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
+	startsGo := wholeTreeReader{directory: "plain", keyed: true, judges: []string{"go.mod"},
+		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"},
+		startsGo: "a fixture that lists its packages", reason: "a fixture"}
+	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	key := func(test *testing.T, files map[string]string, reader wholeTreeReader) (string, []string) {
+		test.Helper()
+		root, listing := committedTree(test, files)
+		key, inputs, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r",
+			child, nil, nil, nil, func(entryPath string) bool { return strings.HasSuffix(entryPath, ".go") })
+		if keyError != nil {
+			test.Fatal(keyError)
+		}
+		return key, inputs
+	}
+	// edited is headerTree with old replaced by new in name, which must hold old, so no edit is quietly none.
+	edited := func(test *testing.T, name string, old string, new string) map[string]string {
+		test.Helper()
+		if !strings.Contains(headerTree[name], old) {
+			test.Fatalf("%s holds no %q", name, old)
+		}
+		files := maps.Clone(headerTree)
+		files[name] = strings.Replace(files[name], old, new, 1)
+		return files
+	}
+	for _, reader := range []wholeTreeReader{judging, startsGo} {
+		whole := reader
+		whole.judgesGoHeaders = nil
+		for _, change := range []struct {
+			name           string
+			file, old, new string
+			reader         wholeTreeReader
+			moves          bool
+		}{
+			{name: "a body edited", file: "plain/plain.go", old: "ToUpper", new: "ToLower", reader: reader},
+			{name: "a comment past the span edited", file: "plain/plain.go", old: "Upper is upper",
+				new: "Upper is louder", reader: reader},
+			{name: "an import added", file: "plain/plain.go", old: "import \"strings\"",
+				new: "import (\n\t\"strings\"\n\t\"unicode\"\n)", reader: reader, moves: true},
+			{name: "a build constraint added", file: "plain/plain.go", old: "package plain",
+				new: "//go:build unix\n\npackage plain", reader: reader, moves: true},
+			{name: "the package clause renamed", file: "plain/plain.go", old: "package plain", new: "package flat",
+				reader: reader, moves: true},
+			{name: "the cgo preamble edited", file: "native/native.go", old: "return 42", new: "return 43",
+				reader: reader, moves: true},
+			{name: "a body edited in a file that imports embed", file: "embedding/embedding.go", old: "return data",
+				new: "return data + data", reader: reader, moves: true},
+			{name: "a body edited below testdata", file: "plain/testdata/fixture.go", old: "return 1",
+				new: "return 2", reader: reader, moves: true},
+			{name: "a body edited, judged whole", file: "plain/plain.go", old: "ToUpper", new: "ToLower",
+				reader: whole, moves: true},
+		} {
+			test.Run(fmt.Sprintf("%s, starting go %t", change.name, reader.startsGo != ""), func(test *testing.T) {
+				test.Parallel()
+				base, _ := key(test, headerTree, change.reader)
+				moved, _ := key(test, edited(test, change.file, change.old, change.new), change.reader)
+				if (moved != base) != change.moves {
+					test.Errorf("the key moved: %t, want %t", moved != base, change.moves)
+				}
+			})
+		}
+		// The rule a span is cut by is an input of its own, with the files keyed by their headers counted: the plain,
+		// embedding and cgo files, and never the fixture. A reader that judges no header names no rule.
+		_, inputs := key(test, headerTree, reader)
+		if version := fmt.Sprintf("go headers version %d, 3 files", build.HeaderSpanVersion); !slices.Contains(inputs,
+			version) {
+			test.Errorf("starting go %t: the inputs %q hold no %q", reader.startsGo != "", inputs, version)
+		}
+		_, inputs = key(test, headerTree, whole)
+		if slices.ContainsFunc(inputs, func(input string) bool { return strings.HasPrefix(input, "go headers") }) {
+			test.Errorf("starting go %t: a reader judging no header names a rule: %q", reader.startsGo != "", inputs)
+		}
+	}
+}
+
+// A judgesGoHeaders pattern that keys no header gives no key, one matching no Go file or only fixtures under
+// testdata, and neither does a header the laid tree no longer holds to read.
+func TestAGoHeaderKeyWithNothingToReadIsRefused(test *testing.T) {
+	test.Parallel()
+	root, listing := committedTree(test, headerTree)
+	reader := wholeTreeReader{directory: "plain", keyed: true, judges: []string{"**/*.go"},
+		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
+	for name, patterns := range map[string][]string{
+		"a pattern matching no Go file":    {"**/*.go", "nowhere/**/*.go"},
+		"a pattern matching only fixtures": {"**/testdata/*.go"},
+	} {
+		with := reader
+		with.judgesGoHeaders = patterns
+		if key, _, keyError := wholeTreeKey(root, listing, with, func(string) string { return "" }, "b", "r", nil,
+			nil, nil, nil, nil); keyError == nil {
+			test.Errorf("%s keyed %s", name, key)
+		}
+	}
+	if removeError := os.Remove(filepath.Join(root, "plain", "plain.go")); removeError != nil {
+		test.Fatal(removeError)
+	}
+	if key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "" }, "b", "r", nil, nil,
+		nil, nil, nil); keyError == nil {
+		test.Errorf("a header the laid tree doesn't hold keyed %s", key)
+	}
+}
+
 // A judges pattern that matches no path of the tree gives no key, and neither does an empty binary, which names no
 // build, so the reader runs in Tests and says why.
 func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 	test.Parallel()
-	_, listing := committedTree(test, keyedTree)
+	root, listing := committedTree(test, keyedTree)
 	matchingNothing := keyedReader
 	matchingNothing.judges = append(slices.Clone(matchingNothing.judges), "nowhere/**")
 	for name, keyed := range map[string]struct {
@@ -187,8 +313,8 @@ func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 		"no binary":                  {keyedReader, ""},
 		"a blank binary":             {keyedReader, " "},
 	} {
-		if key, _, keyError := wholeTreeKey(listing, keyed.reader, func(string) string { return "" }, keyed.binary,
-			"r", nil, nil, nil, nil, nil); keyError == nil {
+		if key, _, keyError := wholeTreeKey(root, listing, keyed.reader, func(string) string { return "" },
+			keyed.binary, "r", nil, nil, nil, nil, nil); keyError == nil {
 			test.Errorf("%s keyed %s", name, key)
 		}
 	}
@@ -372,7 +498,7 @@ func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 		if globError != nil || len(tests) == 0 {
 			test.Errorf("%s holds no test: %v", reader.directory, globError)
 		}
-		for _, pattern := range slices.Concat(reader.judges, reader.statedByName) {
+		for _, pattern := range slices.Concat(reader.judges, reader.judgesGoHeaders, reader.statedByName) {
 			for segment := range strings.SplitSeq(pattern, "/") {
 				if _, matchError := path.Match(segment, ""); matchError != nil {
 					test.Errorf("%s: the pattern %q doesn't read: %v", reader.directory, pattern, matchError)
