@@ -17,6 +17,8 @@ import (
 // the process's command line, environment, working directory, executable and standard files, and exits with the code
 // RunRequest returns, which went through the run's own finishing, since os.Exit runs no deferred call.
 func main() {
+	// The collector and memory limit are the process's, set here as the binary starts and never by importing a run.
+	front_door.ApplyMemoryPolicy()
 	// The dispatcher's verdict descriptor, taken first, whatever this process goes on to be: marked close-on-exec, and
 	// its variable unset in the process's environment, so no process this one starts, cohere-go's children and the
 	// tools dispatch runs among them, holds the descriptor or finds the variable naming it. main is the process's
