@@ -97,33 +97,34 @@ const (
 // the state that carries it, and it is why `combineBranches` is a real join rather than an `&&`.
 //
 // The second thing that did not transfer is the exit rule. `getter-return` treats every exit alike,
-// because a `throw` and a `return x` both mean the getter did not fall off its end. Here they are
-// the same as each other but different from a bare `return`, and the difference is the whole of two
-// corpus pairs. A `throw` or a `return <expression>` is an *acceptable* exit: the constructor never
-// completes normally, so the missing `super()` on that path cannot be observed, and upstream drops
-// the path from the merge. A bare `return;` is not acceptable: it completes the constructor and
-// yields an object whose `this` was never bound. Upstream's `is_acceptable_exit` reads exactly
-// `Throw | Return(NotImplicitUndefined)`, and ESLint reaches the same place from the other
-// direction with a `ReturnStatement` handler whose comment says a returned argument is a substitute
-// for `super()`. Both are reproduced by `acceptableExit`.
+// because a `throw` and a `return x` both mean the getter did not fall off its end. Here the three
+// exits are three different facts, and ESLint's decision is what names them. ESLint judges the
+// paths that *return*: nothing when every one of them called `super()`, `missingSome` when at
+// least one did, `missingAll` when none did (eslint/lib/rules/constructor-super.js:253-266). A
+// `throw` is not a returning path, so it drops out of the judgment. A `return <expression>` is a
+// returning path that counts as having called, because ESLint's `ReturnStatement` handler marks a
+// returned argument as a substitute for `super()` (constructor-super.js:430-449). A bare `return;`
+// is a returning path whose answer is whatever ran before it. `superFlow` carries the paths that
+// already returned in two flags beside the state of the paths still running, and
+// `checkConstructableSuperPaths` reads the three the way ESLint does (#vnx13nb).
 //
 // # Where the two upstreams disagree, and which one is reproduced
 //
 // The corpus was run through the real ESLint rule rather than read, and the two implementations
 // agree on *whether* every one of the 87 inputs fires. They disagree on the message id for six of
-// the 43 fail inputs, all involving a loop or a short circuit. The verdicts reproduced here are
-// oxc's, because oxc's snapshot is the artifact that pins this port and choosing otherwise would
-// make the imported corpus unable to check it.
+// the 43 fail inputs, all involving a loop or a short circuit. For the loops the verdicts
+// reproduced here are oxc's, because oxc's snapshot is the artifact that pins this port.
 //
-// One of those six is an oxc defect rather than a judgment call, and it is reproduced knowingly.
-// `class A extends B { constructor() { a && super(); } }` reports `missingAll` upstream and
-// `missingSome` in ESLint, and ESLint is right: the `super()` is reachable whenever `a` is truthy,
-// so it is on some paths rather than none. Oxc lands on `missingAll` because its control flow graph
-// does not record the short-circuited right operand at all, so its `super_call_counts` map comes
-// back empty and the first branch of its match fires. The finding is correct and only its wording
-// is wrong, which is why it is reproduced rather than quietly improved on.
+// For the short circuit they are ESLint's. `class A extends B { constructor() { a && super(); } }`
+// reports `missingAll` in oxc and `missingSome` in ESLint, and ESLint is right: the `super()` runs
+// whenever `a` is truthy, so it is on some paths rather than none, and `missingAll`'s description
+// ("never calls `super()`") would be false. Oxc lands there because its control flow graph does not
+// record the short-circuited right operand at all, so its call map comes back empty. ESLint's code
+// path analysis forks at every `&&`, `||`, `??`, their assignment forms, a conditional and an
+// optional chain, wherever in an expression they sit, and `superFlowOfExpression` forks at the same
+// places.
 //
-// # The classifier is ESLint's, and that is the one deliberate divergence
+// # The classifier is ESLint's too
 //
 // Deciding whether `extends <expression>` names something constructable is a separate question from
 // the path analysis, and the two upstreams solve it in opposite directions. Oxc writes a blacklist:
@@ -178,9 +179,7 @@ func checkConstructorSuper(ruleContext rule.Context, constructor *ast.Node) {
 		superClass = heritage.Expression()
 	}
 
-	// Collect first, judge second. Both the `badSuper` branch and the `duplicate` branch need the
-	// list of calls, and the path analysis needs to know whether the list is empty, so gathering
-	// once is cheaper than three walks and keeps the three answers reading the same tree.
+	// Collect first, judge second. The `badSuper` branch reports each call, so it needs the list.
 	calls := collectSuperCalls(body.AsNode())
 
 	switch classifySuperClass(superClass) {
@@ -226,7 +225,7 @@ func checkConstructorSuper(ruleContext rule.Context, constructor *ast.Node) {
 		return
 
 	case superClassConstructable:
-		checkConstructableSuperPaths(ruleContext, constructor, body.AsNode(), calls)
+		checkConstructableSuperPaths(ruleContext, constructor, body.AsNode())
 	}
 }
 
@@ -236,33 +235,26 @@ func checkConstructableSuperPaths(
 	ruleContext rule.Context,
 	constructor *ast.Node,
 	body *ast.Node,
-	calls []*ast.Node,
 ) {
-	if len(calls) == 0 {
-		// Nothing to be on some paths rather than others.
-		reportMissingSuper(ruleContext, constructor, "missingAll")
-		return
-	}
+	flow := superFlowOfStatement(body, superNever)
 
-	flow := superFlowOfStatement(body)
-
-	// A `super()` written after an unconditional exit is in the source but on no path, so the
-	// constructor has none and the finding is `missingAll` rather than `missingSome`.
-	// `constructor() { return; super(); }` is upstream's case and it reports `missingAll` even
-	// though a `super()` token is right there.
+	// ESLint's decision, over the paths that return (constructor-super.js:253-266). The paths
+	// still running at the closing brace return there, so they join the ones that left early.
 	//
-	// The short-circuit cases land here too and that is upstream's defect, reproduced knowingly:
-	// `a && super()` yields `superNever` because a short circuit establishes nothing, so it reads
-	// as no path having a call. See the note on the rule.
-	switch {
-	case flow.calls == superNever:
-		reportMissingSuper(ruleContext, constructor, "missingAll")
-	case flow.calls == superSometimes || flow.escapedWithoutCalling:
-		// `escapedWithoutCalling` is the second way to reach `missingSome`, and it is the one a
-		// state lattice alone cannot express. `if (a) return; super();` comes out `superAlways`,
-		// because the live path really does call it, and it is still `missingSome` because the
-		// path that returned early is finished and never did.
-		reportMissingSuper(ruleContext, constructor, "missingSome")
+	// A body that only throws has no returning path, so it is clean, as in ESLint: every one of
+	// none called. `constructor() { return a; }` is clean for the other reason, its one path
+	// returning a substitute for `super()`. A `super()` written after an unconditional exit is on
+	// no path, so `constructor() { return; super(); }` is `missingAll` though the token is there.
+	everyPathCalls := (flow.exits || flow.calls == superAlways) && !flow.returnedWithoutCalling
+	if !everyPathCalls {
+		messageId := "missingAll"
+		// The two flags are what a state lattice alone cannot express. `if (a) return; super();`
+		// comes out `superAlways`, because the running path really does call it, and is still
+		// `missingSome`, because the path that returned early is finished and never did.
+		if (!flow.exits && flow.calls != superNever) || flow.returnedHavingCalled {
+			messageId = "missingSome"
+		}
+		reportMissingSuper(ruleContext, constructor, messageId)
 	}
 
 	// Duplicate detection is a separate walk from the path analysis and has to be, because the two
@@ -467,80 +459,96 @@ func isSuperCall(node *ast.Node) bool {
 	return callee != nil && callee.Kind == ast.KindSuperKeyword
 }
 
-// superFlow is what one statement establishes: how much it calls, and whether control leaves.
+// superFlow is what one statement establishes, given what had run before it: how much the paths
+// still running have called, whether any is still running, and what the paths that returned inside
+// it had called.
 type superFlow struct {
+	// calls is the state of the paths that continue past this statement, counting what ran before
+	// it. When exits is true no path continues, and calls is the state the last one left with.
 	calls superState
 	// exits is true when control cannot continue past this statement.
 	exits bool
-	// acceptableExit distinguishes an exit that excuses a missing `super()` from one that does not.
-	//
-	// A `throw` or a `return <expression>` excuses it, because the constructor never completes
-	// normally, so no caller ever holds the object whose `this` was never bound. A bare `return;`
-	// does not, because it completes and yields exactly that object. Upstream's
-	// `is_acceptable_exit` is `Throw | Return(NotImplicitUndefined)` and ESLint's `ReturnStatement`
-	// handler marks a returned argument as a substitute for `super()`, which is the same rule
-	// reached from the other side.
-	//
-	// Only meaningful when exits is true.
-	acceptableExit bool
-	// escapedWithoutCalling records that some path already left the constructor without calling
-	// `super()` and without an excuse for it.
+	// returnedWithoutCalling records that some path returned from the constructor without calling
+	// `super()` and without a returned value to stand in for it.
 	//
 	// It has to be carried separately from `calls` because it is a fact about a path that is
-	// already over, and `combineSequential` deliberately lets a later `superAlways` absorb an
-	// earlier state. That absorption is right for live paths and wrong for finished ones, and this
-	// is the flag that keeps them apart. `if (a) return; super();` is the whole reason it exists.
-	escapedWithoutCalling bool
+	// already over, and a later `super()` on the running paths cannot reach it. That is the whole
+	// of `if (a) return; super();`, which is `missingSome` though its running path calls.
+	returnedWithoutCalling bool
+	// returnedHavingCalled records that some path returned after calling `super()`, or returned a
+	// value, which ESLint counts the same (constructor-super.js:440-449).
+	//
+	// The mirror of the flag above, and it is what makes `if (a) return b;` `missingSome` rather
+	// than `missingAll`: the path still running never calls, and the one that returned counts as
+	// having called.
+	returnedHavingCalled bool
 }
 
 // superFlowOfStatement is the must-analysis, and the direction of its uncertainty is what makes the
 // port correct.
 //
-// Anything it cannot prove answers `superNever`, so an unrecognised construct is treated as not
+// `entry` is what had run on the paths reaching the statement. Threading it through is what lets a
+// bare `return;` know whether it returned before or after the call: `super(); if (a) return;` is
+// clean, and the same `return` is `missingSome` with the call written after it.
+//
+// Anything it cannot prove adds nothing to `entry`, so an unrecognised construct is treated as not
 // calling `super()` and the rule reports. For a rule about a guaranteed runtime crash that is the
 // right bias, and it is upstream's too.
-func superFlowOfStatement(node *ast.Node) superFlow {
+func superFlowOfStatement(node *ast.Node, entry superState) superFlow {
 	if node == nil {
 		// An absent else arm, or an absent loop body. Establishes nothing and exits nothing, which
 		// is what makes `if (a) super();` come out `superSometimes` without a special case.
-		return superFlow{calls: superNever}
+		return superFlow{calls: entry}
 	}
 
 	switch node.Kind {
 	case ast.KindBlock:
-		return superFlowOfStatements(node.AsBlock().Statements.Nodes)
+		return superFlowOfStatements(node.AsBlock().Statements.Nodes, entry)
 
 	case ast.KindReturnStatement:
-		if node.AsReturnStatement().Expression != nil {
-			// A returned object replaces the one `super()` would have bound, so upstream treats
-			// this path as excused. `class A extends B { constructor() { if (true) return a;
+		expression := node.AsReturnStatement().Expression
+		if expression != nil {
+			// A returned object replaces the one `super()` would have bound, so ESLint counts the
+			// path as having called. `class A extends B { constructor() { if (true) return a;
 			// super(); } }` is a pass case and this line is why.
-			return superFlow{calls: superNever, exits: true, acceptableExit: true}
+			return superFlow{calls: superAlways, exits: true, returnedHavingCalled: true}
 		}
-		// A bare `return;` yields the unbound `this`, which is the defect itself.
-		// `constructor() { if (a) return; super(); }` is `missingSome`.
-		return superFlow{calls: superNever, exits: true}
+		// A bare `return;` yields `this` as it stands, unbound when nothing called `super()`.
+		// `constructor() { if (a) return; super(); }` is `missingSome`, and
+		// `constructor() { super(); if (a) return; }` is clean.
+		return superFlow{
+			calls:                  entry,
+			exits:                  true,
+			returnedWithoutCalling: entry != superAlways,
+			returnedHavingCalled:   entry != superNever,
+		}
 
 	case ast.KindThrowStatement:
-		return superFlow{calls: superNever, exits: true, acceptableExit: true}
+		// Not a returning path, so it is judged neither way. `if (a) throw Error(); super();` is
+		// clean, and so is a body that does nothing but throw.
+		return superFlow{
+			calls: combineSequential(entry, superFlowOfExpression(node.AsThrowStatement().Expression)),
+			exits: true,
+		}
 
 	case ast.KindIfStatement:
 		statement := node.AsIfStatement()
-		thenFlow := superFlowOfStatement(statement.ThenStatement)
-		elseFlow := superFlowOfStatement(statement.ElseStatement)
+		tested := combineSequential(entry, superFlowOfExpression(statement.Expression))
+		thenFlow := superFlowOfStatement(statement.ThenStatement, tested)
+		elseFlow := superFlowOfStatement(statement.ElseStatement, tested)
 		return combineBranches(thenFlow, elseFlow)
 
 	case ast.KindTryStatement:
-		return superFlowOfTry(node.AsTryStatement())
+		return superFlowOfTry(node.AsTryStatement(), entry)
 
 	case ast.KindSwitchStatement:
-		return superFlowOfSwitch(node.AsSwitchStatement())
+		return superFlowOfSwitch(node.AsSwitchStatement(), entry)
 
 	case ast.KindLabeledStatement:
 		// A label does not change what its statement establishes. A `break label` out of it would
 		// reach the end of the labelled statement, which is already the fall-through path the
 		// analysis models.
-		return superFlowOfStatement(node.AsLabeledStatement().Statement)
+		return superFlowOfStatement(node.AsLabeledStatement().Statement, entry)
 
 	case ast.KindWhileStatement, ast.KindDoStatement, ast.KindForStatement,
 		ast.KindForInStatement, ast.KindForOfStatement:
@@ -565,18 +573,15 @@ func superFlowOfStatement(node *ast.Node) superFlow {
 		// sound and it would also make the imported corpus disagree with the port, which is the one
 		// thing the corpus is for.
 		if len(collectSuperCalls(node)) > 0 {
-			return superFlow{calls: superSometimes}
+			return superFlow{calls: combineSequential(entry, superSometimes)}
 		}
-		return superFlow{calls: superNever}
-
-	case ast.KindExpressionStatement:
-		return superFlowOfExpression(node.AsExpressionStatement().Expression)
+		return superFlow{calls: entry}
 	}
 
-	// Variable statements, empty statements, debugger, and everything else. A `super()` cannot
-	// appear in one in a position that would establish anything: `var c = () => super()` puts it
-	// inside an arrow, which does not count, and there is no other shape.
-	return superFlow{calls: superNever}
+	// Expression statements, variable statements, empty statements, debugger, and everything else
+	// run their expressions in order and fall through. A declaration of a function or class is a
+	// separate evaluation context, so the expression walk adds nothing for it.
+	return superFlow{calls: combineSequential(entry, superFlowOfExpression(node))}
 }
 
 // superFlowOfStatements walks a statement list in source order, stopping at the first exit.
@@ -585,26 +590,26 @@ func superFlowOfStatement(node *ast.Node) superFlow {
 // `missingAll` upstream even though the source plainly contains a `super()`, because the call is
 // unreachable. Walking past the return would find it and report `missingSome`, which is the wrong
 // finding for the right reason.
-func superFlowOfStatements(statements []*ast.Node) superFlow {
-	result := superFlow{calls: superNever}
+func superFlowOfStatements(statements []*ast.Node, entry superState) superFlow {
+	result := superFlow{calls: entry}
 	for _, statement := range statements {
 		if result.exits {
 			break
 		}
-		flow := superFlowOfStatement(statement)
-		result.calls = combineSequential(result.calls, flow.calls)
+		flow := superFlowOfStatement(statement, result.calls)
+		result.calls = flow.calls
 		result.exits = flow.exits
-		result.acceptableExit = flow.acceptableExit
-		result.escapedWithoutCalling = result.escapedWithoutCalling || flow.escapedWithoutCalling
+		result.returnedWithoutCalling = result.returnedWithoutCalling || flow.returnedWithoutCalling
+		result.returnedHavingCalled = result.returnedHavingCalled || flow.returnedHavingCalled
 	}
 	return result
 }
 
-// combineSequential joins what two statements establish when the second runs after the first.
+// combineSequential joins what two evaluations establish when the second runs after the first.
 //
 // `superAlways` absorbs everything, because a second call does not un-call the first, and the
 // second call being a duplicate is the other walk's business. `superSometimes` is sticky in the
-// other direction: once some path has a call and some path does not, a later statement that
+// other direction: once some path has a call and some path does not, a later evaluation that
 // establishes nothing leaves it that way.
 func combineSequential(before superState, after superState) superState {
 	if before == superAlways || after == superAlways {
@@ -616,56 +621,36 @@ func combineSequential(before superState, after superState) superState {
 	return superNever
 }
 
-// combineBranches joins two arms of a conditional, dropping an arm that exits acceptably.
+// combineBranches joins two arms of a conditional, dropping an arm that exits.
 //
-// Dropping is the sharp part and it is what separates two upstream cases that differ by one word:
+// An arm that exits has no path continuing past the conditional, so only the other arm's state
+// reaches what follows. What the exiting arm's returns had called is already in its two flags, and
+// those carry through either way. That is what separates two upstream cases that differ by one word:
 //
 //	constructor() { if (a) throw Error(); super(); }   clean
 //	constructor() { if (a) return; super(); }          missingSome
 //
-// The `throw` arm never completes the constructor, so there is no execution in which an object with
-// an unbound `this` escapes, and upstream drops the path from its merge entirely. The bare `return`
-// arm does complete it, so the path stays in the merge as one with no call, and merging that with
-// the other arm's call yields `superSometimes`.
+// The `throw` arm is no returning path at all. The bare `return` arm is one that never called, and
+// its flag outlives the `super()` after the `if`.
 func combineBranches(first superFlow, second superFlow) superFlow {
-	firstDropped := first.exits && first.acceptableExit
-	secondDropped := second.exits && second.acceptableExit
-
-	var calls superState
-	switch {
-	case firstDropped && secondDropped:
-		// Both arms leave without completing, so the conditional as a whole does too and there is
-		// no surviving path to have an opinion about.
-		return superFlow{calls: superNever, exits: true, acceptableExit: true}
-	case firstDropped:
-		calls = second.calls
-	case secondDropped:
-		calls = first.calls
-	default:
-		calls = mergeStates(first.calls, second.calls)
-	}
-
-	return superFlow{
-		calls: calls,
+	merged := superFlow{
 		// The conditional as a whole exits only when both arms do. An `if` with no else has an
-		// absent arm whose flow is the zero value, so this comes out false without a special case.
-		exits:          first.exits && second.exits,
-		acceptableExit: first.exits && second.exits && first.acceptableExit && second.acceptableExit,
-		// An arm that left the constructor without calling and without an excuse is a path that is
-		// already finished and already wrong, and nothing written after the conditional can fix it.
-		// `constructor() { if (a) return; super(); }` is `missingSome` for exactly this reason: the
-		// `super()` after the `if` is real and does run on the other path, so the conditional's own
-		// merge is `superAlways` by the time it reaches it, and without this flag the trailing call
-		// would make the whole body come out clean.
-		//
-		// The matched pair is `if (a) throw Error(); super();`, which is clean. Both arms exit; the
-		// difference is only whether the exit was acceptable, which is the same distinction
-		// `acceptableExit` draws one line above and the reason it is recorded rather than folded
-		// into `exits`.
-		escapedWithoutCalling: first.escapedWithoutCalling || second.escapedWithoutCalling ||
-			(first.exits && !first.acceptableExit && first.calls != superAlways) ||
-			(second.exits && !second.acceptableExit && second.calls != superAlways),
+		// absent arm that falls through, so this comes out false without a special case.
+		exits:                  first.exits && second.exits,
+		returnedWithoutCalling: first.returnedWithoutCalling || second.returnedWithoutCalling,
+		returnedHavingCalled:   first.returnedHavingCalled || second.returnedHavingCalled,
 	}
+	switch {
+	case first.exits && second.exits:
+		merged.calls = mergeStates(first.calls, second.calls)
+	case first.exits:
+		merged.calls = second.calls
+	case second.exits:
+		merged.calls = first.calls
+	default:
+		merged.calls = mergeStates(first.calls, second.calls)
+	}
+	return merged
 }
 
 // mergeStates is the join: what two alternative paths establish together.
@@ -690,27 +675,27 @@ func mergeStates(first superState, second superState) superState {
 // still unbound. Upstream reaches the same conclusion from its control flow graph by routing
 // explicit error edges from the *pre-transfer* state of the block, which is the same statement in
 // different words: nothing the try body achieved can be assumed on the exception path.
-func superFlowOfTry(statement *ast.TryStatement) superFlow {
+func superFlowOfTry(statement *ast.TryStatement, entry superState) superFlow {
 	// A finally that calls `super()` wins outright, because it runs on the normal path and the
 	// exception path both.
 	if statement.FinallyBlock != nil {
-		finallyFlow := superFlowOfStatement(statement.FinallyBlock.AsNode())
+		finallyFlow := superFlowOfStatement(statement.FinallyBlock.AsNode(), superNever)
 		if finallyFlow.calls == superAlways {
 			return finallyFlow
 		}
 	}
 
-	tryFlow := superFlowOfStatement(statement.TryBlock.AsNode())
+	tryFlow := superFlowOfStatement(statement.TryBlock.AsNode(), entry)
 	if statement.CatchClause == nil {
 		// No catch, so the only way out of the try block is through it.
 		return tryFlow
 	}
 
-	catchFlow := superFlowOfStatement(statement.CatchClause.AsCatchClause().Block.AsNode())
 	// The catch runs from the state at the try's *entry*, never from its exit, because an exception
 	// can arrive from anywhere in the body including from inside `super()` itself. So the two
 	// alternatives being merged are "the try completed" and "the catch ran instead", and the second
 	// is credited only with what the catch itself establishes.
+	catchFlow := superFlowOfStatement(statement.CatchClause.AsCatchClause().Block.AsNode(), entry)
 	return combineBranches(tryFlow, catchFlow)
 }
 
@@ -725,31 +710,21 @@ func superFlowOfTry(statement *ast.TryStatement) superFlow {
 // Fallthrough is what makes this more than a loop over clauses. An empty clause is not a path out:
 // `case 0: case 1: super();` runs the same statements for both, so the empty `case 0` calls by way
 // of its successor. Only a trailing empty clause genuinely falls out of the switch.
-func superFlowOfSwitch(statement *ast.SwitchStatement) superFlow {
+//
+// A clause's returns are judged from the state the scrutinee left, and their flags carry out of the
+// switch, so `super(); switch (a) { case 0: return; default: f(); }` is clean.
+func superFlowOfSwitch(statement *ast.SwitchStatement, entry superState) superFlow {
+	scrutinized := combineSequential(entry, superFlowOfExpression(statement.Expression))
 	clauses := statement.CaseBlock.AsCaseBlock().Clauses.Nodes
 
+	result := superFlow{calls: scrutinized}
 	hasDefault := false
-	for _, clause := range clauses {
-		if clause.Kind == ast.KindDefaultClause {
-			hasDefault = true
-			break
-		}
-	}
-	if !hasDefault {
-		// The scrutinee may match nothing and fall straight out, so no path is guaranteed. But a
-		// clause holding a call still means *some* execution called it, and that is a different
-		// finding: `switch (a) { case 0: super(); }` is `missingSome` rather than `missingAll`.
-		// The same asymmetry as a loop, for the same reason, and pinned by the same kind of
-		// matched pair: this against `switch (a) { case 0: break; }`, which holds no call at all.
-		if len(collectSuperCalls(statement.AsNode())) > 0 {
-			return superFlow{calls: superSometimes}
-		}
-		return superFlow{calls: superNever}
-	}
-
 	everyClauseCalls := true
 	anyClauseCalls := false
 	for index, clause := range clauses {
+		if clause.Kind == ast.KindDefaultClause {
+			hasDefault = true
+		}
 		statements := clause.AsCaseOrDefaultClause().Statements.Nodes
 		if len(statements) == 0 {
 			if index == len(clauses)-1 {
@@ -758,7 +733,9 @@ func superFlowOfSwitch(statement *ast.SwitchStatement) superFlow {
 			}
 			continue
 		}
-		flow := superFlowOfStatements(statements)
+		flow := superFlowOfStatements(statements, scrutinized)
+		result.returnedWithoutCalling = result.returnedWithoutCalling || flow.returnedWithoutCalling
+		result.returnedHavingCalled = result.returnedHavingCalled || flow.returnedHavingCalled
 		if flow.calls == superAlways {
 			anyClauseCalls = true
 		} else {
@@ -770,68 +747,112 @@ func superFlowOfSwitch(statement *ast.SwitchStatement) superFlow {
 	}
 
 	switch {
+	case !hasDefault:
+		// The scrutinee may match nothing and fall straight out, so no path is guaranteed. But a
+		// clause holding a call still means *some* execution called it, and that is a different
+		// finding: `switch (a) { case 0: super(); }` is `missingSome` rather than `missingAll`.
+		// The same asymmetry as a loop, for the same reason, and pinned by the same kind of
+		// matched pair: this against `switch (a) { case 0: break; }`, which holds no call at all.
+		if anyClauseCalls {
+			result.calls = mergeStates(scrutinized, superAlways)
+		}
 	case everyClauseCalls:
-		return superFlow{calls: superAlways}
+		result.calls = superAlways
 	case anyClauseCalls:
-		return superFlow{calls: superSometimes}
+		result.calls = superSometimes
 	}
-	return superFlow{calls: superNever}
+	return result
 }
 
-// superFlowOfExpression handles the expression statements that can establish a call.
+// superFlowOfExpression answers how much evaluating an expression calls `super()`.
 //
-// Three shapes and they are three different answers, which is why this is not one recursive walk.
-func superFlowOfExpression(node *ast.Node) superFlow {
-	if node == nil {
-		return superFlow{calls: superNever}
+// Evaluation order is the whole walk. Most expressions run every operand, so their operands join in
+// sequence. Four shapes run an operand only on some paths, and those are where ESLint's code path
+// analysis forks: the right operand of `&&`, `||`, `??` and their assignment forms, the two arms of
+// a conditional, and whatever follows the `?.` of an optional chain. Each joins its conditional part
+// with the path that skipped it, so `a && super()` is `superSometimes`, which is `missingSome`, and
+// `a ? super() : super()` is `superAlways`, which is clean.
+//
+// A `super()` anywhere else in an expression runs whenever the expression does, so `x = super()`,
+// `foo(super())` and `var x = super()` all call it, as ESLint reads them.
+func superFlowOfExpression(node *ast.Node) superState {
+	if node == nil || isSeparateEvaluationContext(node) {
+		// A function, arrow or class written here runs later, if ever.
+		return superNever
 	}
 
 	switch node.Kind {
-	case ast.KindParenthesizedExpression:
-		return superFlowOfExpression(node.AsParenthesizedExpression().Expression)
-
 	case ast.KindCallExpression:
 		if isSuperCall(node) {
-			return superFlow{calls: superAlways}
+			return superAlways
+		}
+		call := node.AsCallExpression()
+		if ast.IsOptionalChain(node) {
+			// `a?.(super())` and `a?.b(super())`: the arguments are skipped when the chain's
+			// object is nullish. A call that is not part of a chain, `x.f(super())?.y` among
+			// them, runs its arguments whenever it runs.
+			return combineSequential(
+				superFlowOfExpression(call.Expression),
+				mergeStates(superNever, superFlowOfNodes(call.Arguments)),
+			)
+		}
+
+	case ast.KindElementAccessExpression:
+		if ast.IsOptionalChain(node) {
+			// `a?.[super()]`, the same skip as an optional call's arguments.
+			access := node.AsElementAccessExpression()
+			return combineSequential(
+				superFlowOfExpression(access.Expression),
+				mergeStates(superNever, superFlowOfExpression(access.ArgumentExpression)),
+			)
 		}
 
 	case ast.KindConditionalExpression:
 		// `a ? super() : super()` is a pass case and `a ? super() : b` is not, so the two branches
-		// merge exactly as an `if` does. Nothing here exits, so `combineBranches` degenerates to
-		// its merge.
+		// merge exactly as an `if` does.
 		conditional := node.AsConditionalExpression()
-		return combineBranches(
-			superFlowOfExpression(conditional.WhenTrue),
-			superFlowOfExpression(conditional.WhenFalse),
+		return combineSequential(
+			superFlowOfExpression(conditional.Condition),
+			mergeStates(
+				superFlowOfExpression(conditional.WhenTrue),
+				superFlowOfExpression(conditional.WhenFalse),
+			),
 		)
 
 	case ast.KindBinaryExpression:
 		binary := node.AsBinaryExpression()
-		if binary.OperatorToken != nil && binary.OperatorToken.Kind == ast.KindCommaToken {
-			// A sequence runs both, so either establishing a call establishes one.
-			return superFlow{calls: combineSequential(
-				superFlowOfExpression(binary.Left).calls,
-				superFlowOfExpression(binary.Right).calls,
-			)}
-		}
 		if shortCircuitsRightOperand(binary.OperatorToken) {
 			// Only the *right* operand short circuits. The left one always evaluates, which is
-			// what separates upstream's two logical cases: `super() || super();` reports one
-			// `duplicate` and nothing else, because the left call is guaranteed, while
-			// `a && super();` reports `missingAll`, because the guaranteed operand holds no call
-			// and the conditional one establishes nothing.
-			//
-			// That pair is also where oxc and ESLint part company. ESLint models the short circuit
-			// as a real branch and reports `missingSome` for `a && super();`, which is the better
-			// finding: the call is reachable whenever `a` is truthy, so it is on some paths rather
-			// than none. Oxc's control flow graph does not record the short-circuited operand at
-			// all, so its call map comes back empty and it reports `missingAll`. Oxc's verdict is
-			// the one reproduced, because its snapshot is what pins this port.
-			return superFlow{calls: superFlowOfExpression(binary.Left).calls}
+			// what separates upstream's two logical cases: `super() || super();` calls on every
+			// path, and its right operand is the other walk's `duplicate`, while `a && super();`
+			// calls only when `a` is truthy and is `missingSome`.
+			return combineSequential(
+				superFlowOfExpression(binary.Left),
+				mergeStates(superNever, superFlowOfExpression(binary.Right)),
+			)
 		}
 	}
 
-	return superFlow{calls: superNever}
+	// Every operand runs, in order. Parentheses, sequences, assignments, arguments, initializers,
+	// templates and literals all land here.
+	calls := superNever
+	node.ForEachChild(func(child *ast.Node) bool {
+		calls = combineSequential(calls, superFlowOfExpression(child))
+		return false
+	})
+	return calls
+}
+
+// superFlowOfNodes joins a list of operands that all run, such as a call's arguments.
+func superFlowOfNodes(nodes *ast.NodeList) superState {
+	calls := superNever
+	if nodes == nil {
+		return calls
+	}
+	for _, node := range nodes.Nodes {
+		calls = combineSequential(calls, superFlowOfExpression(node))
+	}
+	return calls
 }
 
 // shortCircuitsRightOperand answers whether an operator may skip its right operand.
@@ -900,7 +921,7 @@ func clauseBreaksOut(statements []*ast.Node) bool {
 		if statement.Kind == ast.KindBreakStatement {
 			return true
 		}
-		if superFlowOfStatement(statement).exits {
+		if superFlowOfStatement(statement, superNever).exits {
 			return true
 		}
 	}
@@ -912,7 +933,7 @@ func clauseBreaksOut(statements []*ast.Node) bool {
 // A thin wrapper over the path analysis so the duplicate walk asks the same question one way
 // instead of growing its own second opinion about what an exit is.
 func statementExits(node *ast.Node) bool {
-	return superFlowOfStatement(node).exits
+	return superFlowOfStatement(node, superNever).exits
 }
 
 // bodyReturnsAValue answers whether any `return <expression>` appears in a constructor body.
