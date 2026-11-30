@@ -1,7 +1,5 @@
 package main
 
-import "slices"
-
 // wholeTreeReader is a test package that reads cohere's whole tree on purpose (#best3w6, #zwaj870): a census that
 // judges every Go file of the repository, which go's test cache can only key on every directory it lists, each
 // entry's size, mode and modification time among it (cmd/go's hashOpen), so an edit to a script or a document reruns
@@ -15,8 +13,9 @@ type wholeTreeReader struct {
 	directory string
 	// keyed is whether the integrate job keys it by what it judges; false keeps it in Tests under go's own key.
 	keyed bool
-	// judges are the paths its verdict depends on beyond the build every reader is keyed on (wholeTreeBuild), each a
-	// pattern of slash-separated segments path.Match reads, `**` standing for any number of them.
+	// judges are the paths whose contents its test reads as it runs, each a pattern of slash-separated segments
+	// path.Match reads, `**` standing for any number of them, and each matching some path of the tree. What its build
+	// reads, an embedded file among it, the key holds through the test binary's hash (wholeTreeKey).
 	judges []string
 	// statedByName are the paths, patterns as judges' are, whose stat the names part covers: a test that asks only
 	// whether one exists and of what kind, never its size or time, which the reader's reason says, since a test log
@@ -28,14 +27,15 @@ type wholeTreeReader struct {
 	reason string
 }
 
-// wholeTreeReaders is every test package that walks cohere's tree from its root, which the guard holds to the tree
-// (TestEveryPackageThatWalksTheWholeTreeIsAWholeTreeReader). Each reads `PWD` because filepath.Abs does, its walk's
-// root being a path relative to the package's directory.
+// wholeTreeReaders is every test package that walks cohere's tree from its root, which the integrate job holds to the
+// tests' logs (wholeTreeWalkersUnlisted) and cohere's own test to the tree
+// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy). Each keyed one reads `PWD` because filepath.Abs does, its
+// walk's root being a path relative to the package's directory.
 var wholeTreeReaders = []wholeTreeReader{
 	{
 		directory:   "internal/go_language/format/repository_corpus",
 		keyed:       true,
-		judges:      []string{"**/go.work"},
+		judges:      []string{"**/*.go", "**/go.work"},
 		environment: []string{"PWD"},
 		reason: "the repository is gofmt's corpus: every Go file is formatted and held to go/format.Source, and the " +
 			"workspace's go.work, with each directory's own go.work probed, decides how a file is read",
@@ -43,19 +43,21 @@ var wholeTreeReaders = []wholeTreeReader{
 	{
 		directory:   "internal/go_language/generated_markers_repository",
 		keyed:       true,
+		judges:      []string{"**/*.go"},
 		environment: []string{"PWD"},
 		reason:      "every Go file's generated marker is read as staticcheck reads it, the repository being the corpus",
 	},
 	{
 		directory:   "internal/go_language/fact_resolver/hold_answers_callers",
 		keyed:       true,
+		judges:      []string{"**/*.go"},
 		environment: []string{"PWD"},
 		reason:      "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
 	},
 	{
 		directory:   "internal/go_language/copied/every_copy",
 		keyed:       true,
-		judges:      []string{"internal/go_language/copied/upstream_text/testdata/upstream/**"},
+		judges:      []string{"**/*.go", "internal/go_language/copied/upstream_text/testdata/upstream/**"},
 		environment: []string{"PWD"},
 		reason: "every Go file is read for the copy marker, and each marked copy is held to upstream's recorded text " +
 			"outside its marked changes",
@@ -88,13 +90,13 @@ var wholeTreeReaders = []wholeTreeReader{
 	},
 }
 
-// judgesContent reports whether reader's verdict depends on the content of entryPath, a slash-separated path from the
-// repository's root: one wholeTreeBuild or its judges match.
-func (reader wholeTreeReader) judgesContent(entryPath string) bool {
-	for _, pattern := range slices.Concat(wholeTreeBuild, reader.judges) {
+// judgedBy is the first of reader's judges that matches entryPath, a slash-separated path from the repository's root,
+// and whether one does: a path whose content its test reads as it runs.
+func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
+	for _, pattern := range reader.judges {
 		if matchesTreePattern(pattern, entryPath) {
-			return true
+			return pattern, true
 		}
 	}
-	return false
+	return "", false
 }

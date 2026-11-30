@@ -202,6 +202,15 @@ const boxModulesMarker = "cohere-dev-gate: modules "
 // show without moving every test's key, since go test keys every test on `GODEBUG` too.
 const boxEnvironmentMarker = "cohere-dev-gate: environment "
 
+// wholeTreeTestLine is the go test of the due whole tree readers (macBoxWholeTreeLine), each one's binary run through
+// the integrate job's wrapper (wholeTreeWrapper), which every reader's key holds as how it runs (wholeTreeRunner).
+const wholeTreeTestLine = `go test $countFlag -timeout ` + sharedBoxTestTimeout +
+	` -json -exec "$wholeTreeExec" $wholeTreeDue`
+
+// boxWholeTreeBinaryMarker opens each line of a build of the whole tree readers (macBoxWholeTreeLine): a reader's
+// import path, the sha256 of the test binary built for it, and that binary's path.
+const boxWholeTreeBinaryMarker = "cohere-dev-gate: whole tree binary "
+
 // boxEnvironmentPaths are the variables boxEnvironmentMarker's lines say the value of: paths, which hold no secret
 // and are what moves when a job is laid somewhere else.
 const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCACHE"
@@ -298,6 +307,21 @@ if [ -n "${integrateJob:-}" ]; then
     echo "` + boxEnvironmentMarker + `$name $said"
   done
 fi
+# A build of the whole tree readers alone (macBoxWholeTreeLine): each one's test binary built here, under the go, the
+# flags and the environment its run will have, by go test -c, beside its sha256, which the line says, and then the
+# script ends, testing nothing. The integrate job keys each reader by that binary, which holds every input of its
+# build, an embedded file and a module version go.work picks among them, and its wrapper runs that one file.
+if [ -n "${wholeTreeBuild:-}" ]; then
+  for package in "$@"; do
+    directory=$(go list -f '{{.Dir}}' "$package") || refuse "go list found no whole tree reader $package"
+    binary="$wholeTreeBuild/$(printf '%s' "$directory" | sha256sum | cut -c1-16).test"
+    go test -c -o "$binary" "$package" || refuse "the whole tree reader $package didn't build"
+    sum=$(sha256sum "$binary" | cut -c1-64)
+    printf '%s\n' "$sum" > "$binary.sum"
+    echo "` + boxWholeTreeBinaryMarker + `$package $sum $binary"
+  done
+  exit 0
+fi
 # The packages of the shard table among the arguments run apart from the rest, each in shards (sharedBoxShards).
 ` + boxShardTableLine + `
 # tabled says whether a package is a row of the shard table, its import path the row's first word.
@@ -360,7 +384,7 @@ ended() { echo "$1 $(($(date +%s) - $2))" > "$beside/$3.end"; }
   # shows, and writing the test log go test writes only without -exec, which the job holds to each reader's key.
   # Unquoted, so each is its own argument, an import path holding no space or glob.
   if [ -n "${wholeTreeDue:-}" ]; then
-    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -exec "$wholeTreeExec" $wholeTreeDue |
+    ` + wholeTreeTestLine + ` |
       grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
   fi
   ended "$failed" "$started" tests

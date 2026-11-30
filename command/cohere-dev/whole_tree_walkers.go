@@ -11,8 +11,8 @@ import (
 // says the list is stale, each said as a reason, empty when the logs and the list agree. A package reads the whole
 // tree when its test opens root, the repository's root, as a directory: go's test cache then keys it on every
 // root-level file's size and time, and an edit to a document at the root reruns it, which is what wholeTreeReaders
-// exists to name. So a package not on the list whose log opens root is refused, and so is a keyed reader whose log
-// no longer does, since its key would then vouch for reads it no longer makes. A package that left no log, its test
+// exists to name. So a package not on the list whose log opens root is refused, and so is a listed reader whose log
+// no longer does. A package that left no log, its test
 // replayed from go's cache, says nothing either way.
 //
 // reads is testReads' logs by import path, readers the list, and directoryOf the directory of an import path of our
@@ -35,9 +35,10 @@ func wholeTreeWalkersUnlisted(
 		case walks && index < 0:
 			said = append(said, directory+" opens the repository's root, so an edit to any file there reruns it: "+
 				"name it in wholeTreeReaders with why it reads the whole tree")
-		case !walks && index >= 0 && readers[index].keyed:
-			said = append(said, directory+" is a keyed whole tree reader whose test no longer opens the repository's "+
-				"root: take it off wholeTreeReaders, since its key would vouch for reads it no longer makes")
+		case !walks && index >= 0:
+			said = append(said, directory+" is a whole tree reader whose test no longer opens the repository's "+
+				"root: take it off wholeTreeReaders, since a keyed one's key would vouch for reads it no longer makes "+
+				"and a list that names what isn't so is no list")
 		}
 	}
 	return said
@@ -45,8 +46,14 @@ func wholeTreeWalkersUnlisted(
 
 // opensDirectory reports whether log, a test's lines read from directory, slash separated from root, opens target.
 func opensDirectory(root string, directory string, log []string, target string) bool {
-	working := filepath.Join(root, filepath.FromSlash(directory))
+	start := filepath.Join(root, filepath.FromSlash(directory))
+	working := start
 	for _, line := range log {
+		// Each log of a package testReads joins starts at its directory again, a log a process.
+		if line == testLogHeader {
+			working = start
+			continue
+		}
 		kind, value, _ := strings.Cut(line, " ")
 		switch kind {
 		case "chdir":
