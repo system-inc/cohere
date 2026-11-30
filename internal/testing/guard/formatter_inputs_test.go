@@ -46,7 +46,7 @@ func TestFormatterInputsCoverWhatCanChangeTheOutput(test *testing.T) {
 		{"the printers", "github.com/system-inc/cohere/internal/format/native/"},
 		{"the options they resolve", "github.com/system-inc/cohere/internal/format/format_options/"},
 		{"the parser they parse with", "github.com/microsoft/TypeScript/tsc/"},
-		{"the pass loop", dispatch.FormatterPassLoop},
+		{"the pass loop", dispatch.FormatterPassLoops()[0]},
 	} {
 		present := false
 		for name := range names {

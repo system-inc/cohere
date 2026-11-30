@@ -19,7 +19,7 @@ import (
 // executable, standing in directory, with variables over the test process's environment, each `NAME=value`. A test
 // that hands a run a variable or a directory this way sets nothing of the process's.
 func testInvocationIn(directory string, variables ...string) *cohereInvocation {
-	invocation := newCohereInvocation(testInvocation.streams, nil, os.Environ(), ProcessStart)
+	invocation := newCohereInvocation(testInvocation.streams, nil, os.Environ(), processStart)
 	for _, variable := range variables {
 		name, value, _ := strings.Cut(variable, "=")
 		invocation.setEnvironment(name, value)

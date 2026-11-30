@@ -72,7 +72,7 @@ func TestAProgramBuildIsRecordedAndLeftOutOfTheCheck(test *testing.T) {
 			}
 			builds := builtPrograms(testInvocation)
 			run := swiftContractRun(testInvocation, bufio.NewWriter(os.Stdout), contractModeCheck, projectLocation{})
-			offset := run.report.processStart.Sub(ProcessStart)
+			offset := run.report.processStart.Sub(processStart)
 			if !resolve.built {
 				if len(builds) != 0 || offset != 0 {
 					test.Errorf("a resolve that built nothing recorded %+v and moved the check's start by %s",
