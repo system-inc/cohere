@@ -1,7 +1,7 @@
 {
  "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
  "answers": {
-  "3a0c83d057e3fdcb6a141d580f4c0cd59fdaf1bbf558a834a064a804d160cbe2": {"output": "6d684bffe18e109e:803"},
-  "5586902abeeeed0cc77a42ff573a5dde2bf9254c911c707bd13eb5ed5a628106": {"output": "6d684bffe18e109e:803"}
+  "3a0c83d057e3fdcb": {"output": "6d684bffe18e109e:803"},
+  "5586902abeeeed0c": {"output": "6d684bffe18e109e:803"}
  }
 }

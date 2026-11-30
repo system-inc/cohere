@@ -27,6 +27,7 @@
 package oracle_testing
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -62,13 +63,15 @@ type record struct {
 }
 
 // Golden is one test's recorded answers. Its answers are only read, so tests running in parallel share it
-// freely; what each asks for is kept under mutex, so the golden can say at the end what nothing asked for.
+// freely; what each asks for is kept under mutex, so the golden can say at the end what nothing asked for, and
+// whether anything asked for an answer it does not hold.
 type Golden struct {
-	test    testing.TB
-	path    string
-	answers map[string]Answer
-	mutex   sync.Mutex
-	asked   map[string]bool
+	test       testing.TB
+	path       string
+	answers    map[string]Answer
+	mutex      sync.Mutex
+	asked      map[string]bool
+	unrecorded bool
 }
 
 // Open reads the golden named name under testdata/oracle, whole or in parts, which must be stamped with
@@ -238,19 +241,28 @@ func readParts(directory string, digest string) (map[string]Answer, error) {
 
 // decode is the golden file at path, refused when it is stamped with any digest but digest. A field it does not
 // declare is refused too, so a misspelled parts fails rather than reading as a whole golden, and so is an answer
-// that is not one fingerprint, so a golden still holding the fork's text fails rather than matching nothing.
+// that is not one fingerprint, so a golden still holding the fork's text fails rather than matching nothing. A
+// key the file answers twice is refused as a collision (see Key).
 func decode(path string, digest string) (record, error) {
 	var contents record
-	file, openError := os.Open(path)
-	if openError != nil {
-		return contents, fmt.Errorf("%s holds no recorded oracle answers (%w)", path, openError)
+	text, readError := os.ReadFile(path)
+	if readError != nil {
+		return contents, fmt.Errorf("%s holds no recorded oracle answers (%w)", path, readError)
 	}
-	// Ignored: the golden is only read, so a failed close loses nothing already decoded.
-	defer file.Close()
-	decoder := json.NewDecoder(file)
+	decoder := json.NewDecoder(bytes.NewReader(text))
 	decoder.DisallowUnknownFields()
 	if decodeError := decoder.Decode(&contents); decodeError != nil {
 		return contents, fmt.Errorf("%s is not a golden: %w", path, decodeError)
+	}
+	switch repeated, repeatedError := repeatedAnswer(text); {
+	case repeatedError != nil:
+		return contents, fmt.Errorf("%s is not a golden: %w", path, repeatedError)
+	case repeated != "":
+		return contents, fmt.Errorf(
+			"%s answers %s twice, so two inputs share that key: a collision, which a longer key would part",
+			path,
+			repeated,
+		)
 	}
 	if contents.Digest != digest {
 		return contents, fmt.Errorf(
@@ -268,14 +280,60 @@ func decode(path string, digest string) (record, error) {
 	return contents, nil
 }
 
+// repeatedAnswer is the first key that text, a golden file, answers twice, or "". encoding/json keeps the last
+// of two equal keys, so a decode alone would read a collision as one answer.
+func repeatedAnswer(text []byte) (string, error) {
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	if _, openError := decoder.Token(); openError != nil {
+		return "", openError
+	}
+	for decoder.More() {
+		field, fieldError := decoder.Token()
+		if fieldError != nil {
+			return "", fieldError
+		}
+		if field != "answers" {
+			var skipped json.RawMessage
+			if skipError := decoder.Decode(&skipped); skipError != nil {
+				return "", skipError
+			}
+			continue
+		}
+		if _, braceError := decoder.Token(); braceError != nil {
+			return "", braceError
+		}
+		answered := map[string]bool{}
+		for decoder.More() {
+			keyToken, keyError := decoder.Token()
+			if keyError != nil {
+				return "", keyError
+			}
+			// Ignored: inside an object the decoder hands back each name as a string, so the assertion holds.
+			key, _ := keyToken.(string)
+			if answered[key] {
+				return key, nil
+			}
+			answered[key] = true
+			var skipped json.RawMessage
+			if skipError := decoder.Decode(&skipped); skipError != nil {
+				return "", skipError
+			}
+		}
+		return "", nil
+	}
+	return "", nil
+}
+
 // Key is an answer's key: every input it depends on, each prefixed with its length so no two inputs can
-// run together into the same key.
+// run together into the same key, hashed with SHA-256 and kept to its first 16 hex digits. 64 bits leave a
+// golden of a few thousand answers a chance of a collision near one in 10^12, and halve what each answer costs
+// a golden; a collision is two answers under one key, which reading a golden refuses.
 func Key(parts ...string) string {
 	hash := sha256.New()
 	for _, part := range parts {
 		fmt.Fprintf(hash, "%d\x00%s\x00", len(part), part)
 	}
-	return hex.EncodeToString(hash.Sum(nil))
+	return hex.EncodeToString(hash.Sum(nil)[:8])
 }
 
 // Answer is the recorded answer for key. An answer the golden never recorded fails the test and is the zero
@@ -289,6 +347,9 @@ func (golden *Golden) Answer(key string) Answer {
 				"recorded, and the bundles that recorded it are gone",
 			golden.path,
 		)
+		golden.mutex.Lock()
+		golden.unrecorded = true
+		golden.mutex.Unlock()
 		return Answer{}
 	}
 	golden.mutex.Lock()
@@ -298,15 +359,17 @@ func (golden *Golden) Answer(key string) Answer {
 }
 
 // requireEveryAnswerAsked fails the test for each answer the golden holds that nothing asked for: the fixture
-// it was recorded for is gone or changed, so the answer compares against nothing. Only a whole clean run judges
-// it. A test that failed or skipped may have stopped before asking, and a run filtered to some subtests (a
-// pattern for test.run or test.skip naming one, with a slash) leaves the others' answers unasked.
+// it was recorded for is gone or changed, so the answer compares against nothing. Only a whole run judges it. A
+// test that failed or skipped may have stopped before asking, and a run filtered to some subtests (a pattern for
+// test.run or test.skip naming one, with a slash) leaves the others' answers unasked. A test this golden failed
+// itself, by an ask it holds no answer for, is judged anyway: a fixture changed since it was recorded asks under
+// a key the golden lacks and leaves its old answer unasked, and the two failures together name both keys.
 func (golden *Golden) requireEveryAnswerAsked() {
-	if golden.test.Failed() || golden.test.Skipped() || filteredToSubtests() {
-		return
-	}
 	golden.mutex.Lock()
 	defer golden.mutex.Unlock()
+	if golden.test.Failed() && !golden.unrecorded || golden.test.Skipped() || filteredToSubtests() {
+		return
+	}
 	var unasked []string
 	for key := range golden.answers {
 		if !golden.asked[key] {
