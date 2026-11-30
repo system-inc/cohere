@@ -28,7 +28,7 @@ import (
 //	D=internal/lint/rules/tailwind/collapse/testdata
 //	T=internal/lint/rules/tailwind/tools
 //	for w in wave1 wave2b wave2c wave3 wave4 wave5; do
-//	    node $T/generate_functional/$w.mjs $P --resolve-root $R > $D/${w}_fixtures_public.json
+//	    node $T/generate_functional/$w.mjs $P --resolve-root $R | go run ./$T/fixture_parts $D/${w}_fixtures_public
 //	done
 //	node $T/generate_descriptor_table/fixtures.mjs $P --resolve-root $R > $D/descriptor_fixtures_public.json
 //	node $T/generate_descriptors/extract.mjs $P --json $D/descriptor_table_public.json --resolve-root $R \
