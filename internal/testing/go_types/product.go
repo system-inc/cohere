@@ -4,29 +4,26 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
+	"sync"
 
 	"github.com/system-inc/cohere/modules/go_listing"
 )
 
 // A Product is the export data of every package a set of tests reads that is outside the module it
 // inspects: the standard library, the TypeScript checker and its shims, the modules they need. Export data
-// comes only from compiling, so a product is built once where building is allowed (Workshop, or the first
-// test of a local `go test`) and found by key everywhere else; a test that reads it never builds it.
+// comes only from compiling, so a test process builds each product once, the first time a test asks for it,
+// and every other test of the process reads that build.
 //
-// It lives in adamic's build cache, as a product of adamic's internal/buildcache does, so Loom carries it
-// from Workshop to a runner the same way: a directory named by its key under ADAMIC_BUILD_CACHE_DIR (or the
-// user cache directory's adamic-build), its description beside it as <key>.inputs, and a census line in
-// ADAMIC_BUILD_LOG when that is set.
+// It lives in a directory of the process's own under os.TempDir, named by its key, and RemoveProducts
+// removes it once the tests have run (#aceh84x). So a test reads nothing a machine or another process left
+// behind: no user cache directory, no build cache shared between runs, and no environment variable naming one.
 //
 // The key is a hash of what changes the export data and nothing else (#t37sw0f): the Go release, the target
 // platform, `GOEXPERIMENT`, and for each package its import path and the files go list selects for it, by name
@@ -36,11 +33,8 @@ import (
 // pointed at the tree, so a tree keys the same on every machine that has it. Build tags, CGO_ENABLED and a
 // GOAMD64 level change export data only by changing which files go list selects, and those files are keyed.
 type Product struct {
-	// Name names it in the census line, its description and every message.
+	// Name names it in its description and every message.
 	Name string
-
-	// Test is the TestProduct_ test that builds it, named when a reader cannot find it.
-	Test string
 
 	// Directory is where go list runs: the root of the module the tests inspect.
 	Directory string
@@ -53,21 +47,9 @@ type Product struct {
 	Environment []string
 }
 
-// productFormat changes whenever what a product holds or how it is keyed does, retiring every older one.
-const productFormat = "cohere gotypes product v1"
-
-// manifestName is the product's own index: each package's import path to its export data file.
-const manifestName = "manifest.json"
-
-type manifest struct {
-	Name     string
-	Packages map[string]string
-}
-
-// productState is everything Find and Build compute before they look in the cache.
+// productState is everything Find computes before it builds: the listing and what the product keyed.
 type productState struct {
 	key, description string
-	cache            string
 	listed           *listing
 	exported         map[string]bool
 }
@@ -100,11 +82,7 @@ func (product Product) state() (*productState, error) {
 	if productKeyError != nil {
 		return nil, productKeyError
 	}
-	cache, cacheDirectoryError := cacheDirectory()
-	if cacheDirectoryError != nil {
-		return nil, cacheDirectoryError
-	}
-	return &productState{key: key, description: description, cache: cache, listed: listed, exported: exported}, nil
+	return &productState{key: key, description: description, listed: listed, exported: exported}, nil
 }
 
 // productKey is the product's key and its description, one line per keyed fact, from a listing: a pure
@@ -133,7 +111,6 @@ func productKey(
 			environment["GOEXPERIMENT"],
 		),
 	}
-	field(hash, "format", productFormat)
 	field(hash, "name", product.Name)
 	field(hash, "go", environment["GOVERSION"])
 	field(hash, "target", environment["GOOS"]+"/"+environment["GOARCH"])
@@ -228,196 +205,101 @@ func productKey(
 	return hex.EncodeToString(hash.Sum(nil)), strings.Join(lines, "\n") + "\n", nil
 }
 
-// cacheDirectory is adamic's build cache: ADAMIC_BUILD_CACHE_DIR, or the user cache directory's adamic-build.
-func cacheDirectory() (string, error) {
-	directory := os.Getenv("ADAMIC_BUILD_CACHE_DIR")
-	if directory == "" {
-		user, userCacheDirectoryError := os.UserCacheDir()
-		if userCacheDirectoryError != nil {
-			return "", userCacheDirectoryError
-		}
-		directory = filepath.Join(user, "adamic-build")
-	}
-	return directory, os.MkdirAll(directory, 0o755)
+// products is this process's products: the directory they are built in, made the first time one is built, and each
+// product's build by key, so tests that ask for one at once build it once.
+var products = struct {
+	sync.Mutex
+	directory string
+	byKey     map[string]*builtProduct
+}{byKey: map[string]*builtProduct{}}
+
+// builtProduct is one product's build in this process. A build that failed fails every test that asks, with the same
+// error: one test cannot fail another, so the build records it and each caller reports it.
+type builtProduct struct {
+	once       sync.Once
+	exports    *Exports
+	buildError error
 }
 
-// Find returns the product from the build cache, and never builds it: building compiles. A product that is
-// not there fails by name, with its key, its description, and any product of the same name the cache holds
-// under another key and the first fact the two keyed differently.
+// productsDirectory is the directory this process builds its products in, made the first time it is asked for.
+func productsDirectory() (string, error) {
+	products.Lock()
+	defer products.Unlock()
+	if products.directory == "" {
+		directory, makeProductsDirectoryError := makeProductsDirectory()
+		if makeProductsDirectoryError != nil {
+			return "", makeProductsDirectoryError
+		}
+		products.directory = directory
+	}
+	return products.directory, nil
+}
+
+// makeProductsDirectory makes a directory of this process's own under os.TempDir, which a test runner hands each run
+// fresh. It reads no other environment: never the user cache directory, nor adamic's build cache, nor a variable
+// naming either, since what another process or the machine put there is not this test's to read (#aceh84x).
+func makeProductsDirectory() (string, error) {
+	return os.MkdirTemp(os.TempDir(), "cohere-go-types-products-")
+}
+
+// RemoveProducts removes the directory this process built its products in, and everything in it. A TestMain of a
+// package whose tests read a product calls it once they have run, since a plain `go test` on a developer's machine
+// has a temporary directory that outlives the process, and a product is large. A process that built none removes
+// nothing.
+func RemoveProducts() error {
+	products.Lock()
+	defer products.Unlock()
+	if products.directory == "" {
+		return nil
+	}
+	removeError := os.RemoveAll(products.directory)
+	products.directory, products.byKey = "", map[string]*builtProduct{}
+	return removeError
+}
+
+// Find returns the product, built the first time this process asks for it: the first test that asks pays the
+// build, and every other test of the process, at once or later, reads that one.
 func (product Product) Find() (*Exports, error) {
-	started := time.Now()
 	state, stateError := product.state()
 	if stateError != nil {
 		return nil, stateError
 	}
-	exports, openError := open(product, state)
-	if errors.Is(openError, fs.ErrNotExist) {
-		// The description's first lines say what was keyed; one line per package follows, which otherKeys
-		// compares against any product of this name the cache does hold.
+	products.Lock()
+	built := products.byKey[state.key]
+	if built == nil {
+		built = &builtProduct{}
+		products.byKey[state.key] = built
+	}
+	products.Unlock()
+	built.once.Do(func() { built.exports, built.buildError = product.build(state) })
+	return built.exports, built.buildError
+}
+
+// build compiles the product into a directory named by its key in this process's products directory. A build that
+// fails says what it keyed, the description's first lines, so a failure on another Go release or platform says so.
+func (product Product) build(state *productState) (*Exports, error) {
+	directory, productsDirectoryError := productsDirectory()
+	if productsDirectoryError != nil {
+		return nil, productsDirectoryError
+	}
+	files, compileError := product.compile(state, filepath.Join(directory, state.key))
+	if compileError != nil {
 		lines := strings.SplitAfterN(state.description, "\n", 4)
 		return nil, fmt.Errorf(
-			"the %s product %s is not in %s: it is the export data of the %d packages outside the module "+
-				"that %s import, and a test that reads it never builds it, since building compiles. "+
-				"%s builds it: on Workshop before the tests run, and locally as the first test of a plain "+
-				"`go test` of its package.%s\nIt keyed:\n%s",
+			"%w\nThe %s product %s keyed:\n%s",
+			compileError,
 			product.Name,
 			state.key[:12],
-			state.cache,
-			len(state.exported),
-			strings.Join(product.Patterns, " "),
-			product.Test,
-			otherKeys(product, state),
 			strings.Join(lines[:min(3, len(lines))], ""),
 		)
 	}
-	if openError != nil {
-		return nil, openError
-	}
-	record(product, state.key, "hit", started)
-	return exports, nil
-}
-
-// otherKeys names each product of the same name the cache holds under another key, with the first line its
-// description and this one's differ on: a key a runner computed differently from Workshop's, named.
-func otherKeys(product Product, state *productState) string {
-	descriptions, globError := filepath.Glob(filepath.Join(state.cache, "*.inputs"))
-	if globError != nil {
-		return ""
-	}
-	wanted := strings.Split(state.description, "\n")
-	var found []string
-	for _, path := range descriptions {
-		content, readError := os.ReadFile(path)
-		if readError != nil {
-			continue
-		}
-		lines := strings.Split(string(content), "\n")
-		if lines[0] != wanted[0] {
-			continue
-		}
-		key := strings.TrimSuffix(filepath.Base(path), ".inputs")
-		difference := "the same description"
-		for index := 0; index < len(lines) || index < len(wanted); index++ {
-			theirs, ours := "", ""
-			if index < len(lines) {
-				theirs = lines[index]
-			}
-			if index < len(wanted) {
-				ours = wanted[index]
-			}
-			if theirs != ours {
-				difference = fmt.Sprintf("%q where this tree has %q", theirs, ours)
-				break
-			}
-		}
-		found = append(
-			found,
-			fmt.Sprintf("\nThe cache holds it under %s instead, which keyed %s.", key[:min(12, len(key))], difference),
-		)
-	}
-	return strings.Join(found, "")
-}
-
-// open reads a product's manifest and checks every file it names is there.
-func open(product Product, state *productState) (*Exports, error) {
-	directory := filepath.Join(state.cache, state.key)
-	content, readError := os.ReadFile(filepath.Join(directory, manifestName))
-	if readError != nil {
-		return nil, readError
-	}
-	var read manifest
-	if decodeError := json.Unmarshal(content, &read); decodeError != nil {
-		return nil, fmt.Errorf("the %s product %s's manifest: %w", product.Name, state.key[:12], decodeError)
-	}
-	exports := &Exports{name: product.Name, key: state.key, patterns: product.Patterns, files: map[string]string{}}
-	for path, file := range read.Packages {
-		absolute := filepath.Join(directory, filepath.FromSlash(file))
-		if _, statError := os.Stat(absolute); statError != nil {
-			return nil, fmt.Errorf(
-				"the %s product %s names %s for %s, and it is not there: the product is incomplete: %w",
-				product.Name,
-				state.key[:12],
-				file,
-				path,
-				statError,
-			)
-		}
-		exports.files[path] = absolute
-	}
-	for path := range state.exported {
-		if path != "unsafe" && exports.files[path] == "" {
-			return nil, fmt.Errorf(
-				"the %s product %s holds no export data for %s, which its key covers: the product is incomplete",
-				product.Name,
-				state.key[:12],
-				path,
-			)
-		}
-	}
-	return exports, nil
-}
-
-// Build builds the product if the cache does not hold it, and returns it: for its TestProduct_ test, run
-// where building is allowed. ADAMIC_BUILD_CACHE=off builds it again even when the cache holds it, and
-// replaces it, the uncached proof mode adamic's buildcache has.
-func (product Product) Build() (*Exports, error) {
-	started := time.Now()
-	state, stateError := product.state()
-	if stateError != nil {
-		return nil, stateError
-	}
-	uncached := os.Getenv("ADAMIC_BUILD_CACHE") == "off"
-	if !uncached {
-		if exports, openError := open(product, state); openError == nil {
-			record(product, state.key, "hit", started)
-			return exports, nil
-		}
-	}
-	scratch, temporaryDirectoryError := os.MkdirTemp(state.cache, ".building-"+state.key[:12]+"-")
-	if temporaryDirectoryError != nil {
-		return nil, temporaryDirectoryError
-	}
-	// Ignored: a scratch directory left behind is only space in the cache, under a name no key reads, and the
-	// build's outcome stands either way.
-	defer os.RemoveAll(scratch)
-	if compileError := product.compile(state, scratch); compileError != nil {
-		return nil, compileError
-	}
-	if writeError := os.WriteFile(
-		filepath.Join(state.cache, state.key+".inputs"),
-		[]byte(state.description),
-		0o644,
-	); writeError != nil {
-		return nil, writeError
-	}
-	destination := filepath.Join(state.cache, state.key)
-	if uncached {
-		if _, statError := os.Stat(destination); statError == nil {
-			retired := scratch + "-retired"
-			if renameError := os.Rename(destination, retired); renameError != nil {
-				return nil, renameError
-			}
-			// Ignored: the retired product is out of the key's place already, so leaving it behind costs only space.
-			defer os.RemoveAll(retired)
-		}
-	}
-	// The product appears whole, by one rename. A builder that lost the race to another finds the winner's.
-	if renameError := os.Rename(scratch, destination); renameError != nil {
-		if _, statError := os.Stat(filepath.Join(destination, manifestName)); statError != nil {
-			return nil, renameError
-		}
-	}
-	exports, openError := open(product, state)
-	if openError != nil {
-		return nil, openError
-	}
-	record(product, state.key, "miss", started)
-	return exports, nil
+	return &Exports{name: product.Name, key: state.key, patterns: product.Patterns, files: files}, nil
 }
 
 // compile has go list compile the export data of every package the product holds, and copies each file
-// into directory with the manifest naming them. It is the only thing here that compiles.
-func (product Product) compile(state *productState, directory string) error {
+// into directory, returning each package's import path to the file it holds. It is the only thing here that
+// compiles.
+func (product Product) compile(state *productState, directory string) (map[string]string, error) {
 	// The packages the source packages import from outside, and any named package outside: with -deps they
 	// reach every package the product holds and none of the source module's, so nothing of it is compiled.
 	frontier := map[string]bool{}
@@ -447,19 +329,24 @@ func (product Product) compile(state *productState, directory string) error {
 		append([]string{"list", "-export", "-trimpath", "-deps", "-json=ImportPath,Export,Error"}, patterns...)...,
 	)
 	if goCommandError != nil {
-		return fmt.Errorf("building the %s product: %w", product.Name, goCommandError)
+		return nil, fmt.Errorf("building the %s product: %w", product.Name, goCommandError)
 	}
 	compiled, decodeError := go_listing.Decode(output)
 	if decodeError != nil {
-		return decodeError
+		return nil, decodeError
 	}
 	exportFiles := map[string]string{}
 	for _, listed := range compiled {
 		if listed.Error != nil {
-			return fmt.Errorf("building the %s product: %s: %s", product.Name, listed.ImportPath, listed.Error.Message)
+			return nil, fmt.Errorf(
+				"building the %s product: %s: %s",
+				product.Name,
+				listed.ImportPath,
+				listed.Error.Message,
+			)
 		}
 		if !state.exported[listed.ImportPath] {
-			return fmt.Errorf(
+			return nil, fmt.Errorf(
 				"building the %s product, go list reached %s, which the key does not cover",
 				product.Name,
 				listed.ImportPath,
@@ -474,21 +361,25 @@ func (product Product) compile(state *productState, directory string) error {
 		}
 	}
 	sort.Strings(paths)
-	written := manifest{Name: product.Name, Packages: map[string]string{}}
-	if createDirectoryError := os.MkdirAll(filepath.Join(directory, "exports"), 0o755); createDirectoryError != nil {
-		return createDirectoryError
+	files := map[string]string{}
+	if createDirectoryError := os.MkdirAll(directory, 0o755); createDirectoryError != nil {
+		return nil, createDirectoryError
 	}
 	for index, path := range paths {
 		if exportFiles[path] == "" {
-			return fmt.Errorf("building the %s product, go list compiled no export data for %s", product.Name, path)
+			return nil, fmt.Errorf(
+				"building the %s product, go list compiled no export data for %s",
+				product.Name,
+				path,
+			)
 		}
 		content, readError := os.ReadFile(exportFiles[path])
 		if readError != nil {
-			return readError
+			return nil, readError
 		}
 		var exportDataOnlyError error
 		if content, exportDataOnlyError = exportDataOnly(content); exportDataOnlyError != nil {
-			return fmt.Errorf(
+			return nil, fmt.Errorf(
 				"building the %s product, %s's export file %s: %w",
 				product.Name,
 				path,
@@ -496,21 +387,13 @@ func (product Product) compile(state *productState, directory string) error {
 				exportDataOnlyError,
 			)
 		}
-		name := fmt.Sprintf("exports/%04d.a", index)
-		if writeError := os.WriteFile(
-			filepath.Join(directory, filepath.FromSlash(name)),
-			content,
-			0o644,
-		); writeError != nil {
-			return writeError
+		file := filepath.Join(directory, fmt.Sprintf("%04d.a", index))
+		if writeError := os.WriteFile(file, content, 0o644); writeError != nil {
+			return nil, writeError
 		}
-		written.Packages[path] = name
+		files[path] = file
 	}
-	encoded, encodeError := json.MarshalIndent(written, "", "\t")
-	if encodeError != nil {
-		return encodeError
-	}
-	return os.WriteFile(filepath.Join(directory, manifestName), append(encoded, '\n'), 0o644)
+	return files, nil
 }
 
 // exportDataOnly is a compiled package's archive cut to its export data: the archive's `__.PKGDEF` member,
@@ -543,30 +426,4 @@ func exportDataOnly(archive []byte) ([]byte, error) {
 		offset += headerSize + size + size&1
 	}
 	return nil, errors.New("it holds no __.PKGDEF member")
-}
-
-// record writes the census line adamic's buildcache writes for each product it uses, 'build <name> <key12>
-// hit|miss <seconds>', to ADAMIC_BUILD_LOG when that is set: Loom's builder reads it to know which products
-// a product test made, and carries those to the runners.
-func record(product Product, key, outcome string, started time.Time) {
-	path := os.Getenv("ADAMIC_BUILD_LOG")
-	if path == "" {
-		return
-	}
-	file, openError := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if openError != nil {
-		return
-	}
-	// Ignored: the census line is best effort, as the open above is. record has no caller to hand a failure to,
-	// and the build it counts succeeded either way.
-	defer file.Close()
-	// Ignored: a census line that does not land is lost the same best-effort way the open above loses one.
-	fmt.Fprintf(
-		file,
-		"build %s %s %s %.2f\n",
-		strings.ReplaceAll("go types "+product.Name, " ", "_"),
-		key[:12],
-		outcome,
-		time.Since(started).Seconds(),
-	)
 }
