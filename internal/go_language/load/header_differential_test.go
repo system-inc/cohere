@@ -53,6 +53,86 @@ var headerReaders = map[string]string{
 	positionReader: "none: unreached on cohere's tree",
 }
 
+// The import paths treeCallees names functions of.
+const (
+	loadPackagePath    = "github.com/system-inc/cohere/internal/go_language/load"
+	copiedPackagePath  = "github.com/system-inc/cohere/internal/go_language/load/build"
+	projectPackagePath = "github.com/system-inc/cohere/internal/go_language/project"
+)
+
+// treeCallees are every function outside load's test files that a function of them reaching cohere's tree calls or
+// takes as a value, by types.Func's full name, each with the header reader it reaches or why it reads no Go file of
+// the tree, which the guard of load's tests holds them to
+// (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
+var treeCallees = map[string]string{
+	loadPackagePath + ".listInProcess": "its listing reads each directory through " + goBuildReader +
+		", or through " + copyReader + " when its reads are shared",
+	"(*" + loadPackagePath + ".inProcessLister).list": "it reads each directory through " + goBuildReader +
+		", or through " + copyReader + " when its reads are shared",
+	"(*" + loadPackagePath + ".inProcessLister).readDirectory": "it reads a directory through " + goBuildReader +
+		", or through " + copyReader + " when its reads are shared",
+	"(*go/build.Context).ImportDir":     "it is " + goBuildReader + " of one directory",
+	loadPackagePath + ".listWithGoList": "it runs " + goListReader,
+	projectPackagePath + ".BuildsFor":   "it reads each census file through its reader, " + buildsReader,
+	loadPackagePath + ".newInProcessLister": "no Go file: it asks go for the build list and the build context, and " +
+		"reads the main modules' go.mod and go.work, and its listing reads (list)",
+	loadPackagePath + ".ReadGoEnvironment":                   "no Go file: it asks go env, and reads the go env file",
+	loadPackagePath + ".NewSharedReads":                      "no Go file: it makes an empty table",
+	"(*" + loadPackagePath + ".SharedReads).HeadersUnshared": "no Go file: it reads the table",
+	"(*" + loadPackagePath + ".GoEnvironment).Target":        "no Go file: it reads go env's answer",
+	loadPackagePath + ".sortedKeys":                          "no Go file: it sorts a set",
+	loadPackagePath + ".packageDirectories":                  "no Go file: it walks directories by name and type",
+	"(*" + copiedPackagePath + ".Headers).Parsed":            "no Go file: it reads a count",
+	copiedPackagePath + ".HeaderSpan":                        "no Go file: it reads the bytes it is given",
+	projectPackagePath + ".ReadWorkspace": "no Go file: it reads go.work, the modules' go.mod " +
+		"and the gitlinks",
+	projectPackagePath + ".TakeCensus": "no Go file: it walks the modules by name, reading the go.mod and ignore " +
+		"files",
+	projectPackagePath + ".ReadPorts":                    "no Go file: it asks go tool dist list",
+	projectPackagePath + ".HostBuild":                    "no Go file: it reads the build context it is given",
+	"(" + projectPackagePath + ".Workspace).Environment": "no Go file: it reads the workspace",
+	"(" + projectPackagePath + ".Workspace).Patterns":    "no Go file: it reads the workspace",
+	"(" + projectPackagePath + ".Build).Environment":     "no Go file: it reads the build",
+	"(" + projectPackagePath + ".Build).String":          "no Go file: it reads the build",
+	"path/filepath.Abs": "no Go file: it joins a path onto the working " +
+		"directory, which rule one bounds",
+	"path/filepath.Join":      "no Go file: it joins names",
+	"path/filepath.FromSlash": "no Go file: it rewrites a name",
+	"path/filepath.WalkDir":   "no Go file: it reads directories by name and type",
+	"os.WriteFile": "no Go file: it writes a fixture or the " +
+		"differential's truncation",
+	"os.MkdirAll":                "no Go file: it makes a fixture's directory",
+	"path/filepath.Dir":          "no Go file: it trims a name",
+	"(io/fs.DirEntry).IsDir":     "no Go file: it reads a walked entry's type",
+	"(io/fs.DirEntry).Name":      "no Go file: it reads a walked entry's name",
+	"(io/fs.DirEntry).Type":      "no Go file: it reads a walked entry's type",
+	"(io/fs.FileMode).IsRegular": "no Go file: it reads a mode",
+	loadPackagePath + ".predictedContextKey": "no Go file: it keys a build context by the host's go env answer, " +
+		"the go env file and the go binary",
+	loadPackagePath + ".ownContextKey": "no Go file: it keys a build context by its go env answer, the go env file " +
+		"and the go binary",
+	loadPackagePath + ".modulesSharedWith": "no Go file: it compares two go env answers",
+}
+
+// treePairs are each function of load's test files that reaches cohere's tree and calls a function outside them no
+// other may, `caller -> callee`, with why (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
+var treePairs = map[string]string{
+	"truncateCoheresGoFiles -> os.ReadFile": "the header differential's own read: every Go file is read whole to " +
+		"cut it at its span, and a reader past the span reads the tail in place of the body, which is red where " +
+		"the two read differently (the guard's doc says where they may not)",
+	"coheresBuildsReadBy -> os.ReadFile": "it reads CohereSettings.json, no Go file",
+	"coheresBuilds -> os.ReadFile": "it hands os.ReadFile to " + buildsReader + " as its reader, which parses " +
+		"each file's header alone",
+}
+
+// treeAbsolutes are the functions of load's test files but coheresRoot that may make a relative path absolute, each
+// with why (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
+var treeAbsolutes = map[string]string{
+	"TestEveryBuildsListingIsItsOwnWithTheRunsTablesShared": "a cgo fixture in go_language's testdata",
+	"TestOnlyTheSameAnswerAndPatternsTakeTheEarlyListing":   "its own temporary directory's vendored workspace",
+	"TestAFailedEarlyListingIsNeverTaken":                   "its own temporary directory's vendored workspace",
+}
+
 // headerTail is what follows each truncated file's header span in place of its body: an import of "C", which every
 // reader of a Go file records as cgo. A reader stops at the span's last byte, the first of the first declaration, so
 // it never reaches the tail; a span one byte short ends before that byte, and the reader reads the tail's import as
@@ -84,10 +164,7 @@ type headerTruncation struct {
 // to read. Counts of what was compared are logged and required, so a differential that compares nothing fails.
 func TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders(test *testing.T) {
 	test.Parallel()
-	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
-	if absoluteError != nil {
-		test.Fatal(absoluteError)
-	}
+	root := coheresRoot(test)
 	workspace, workspaceError := project.ReadWorkspace(root)
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
@@ -208,13 +285,14 @@ func (truncation *headerTruncation) held(files map[string][]byte, served *sync.M
 }
 
 // reader is files as BuildsFor's reader. Every file BuildsFor asks is a census file, a Go file of the tree, so one the
-// truncation did not read is a walk that missed it, and fails.
+// truncation did not read is a walk that missed it, and fails. It is read from the disk on neither side, so the guard
+// of load's tests finds no read here (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
 func (truncation *headerTruncation) reader(test *testing.T, files map[string][]byte) func(string) ([]byte, error) {
 	return func(file string) ([]byte, error) {
 		contents, inTree := files[file]
 		if !inTree {
 			test.Errorf("%s read %s, which the truncation never read", buildsReader, file)
-			return os.ReadFile(file)
+			return nil, fmt.Errorf("%s is no file the truncation read", file)
 		}
 		return contents, nil
 	}
