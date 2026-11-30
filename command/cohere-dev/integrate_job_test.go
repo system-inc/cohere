@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
@@ -60,7 +61,8 @@ type integrateJobFixture struct {
 // `(cached)`, and then, unless one failed, a passing -race run of each race token's package. With `tests.grows` it
 // writes an entry at the path it names, as a run that compiles grows the cache. With `tests.wait`, the tests write
 // `tests.started` and wait for `tests.go`, so a test can stop the job while its tests run. With `tests.work` a
-// directory, it copies it into the script's testWork, as go test -work leaves its work directories there (testReads).
+// directory, it copies it into the script's testWork, as go test -work leaves its work directories there (testReads);
+// its plain run names go-build1 as its work directory either way, as go test -work does first.
 const integrateJobShell = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 staged="$replies/stdin.$$"
@@ -93,6 +95,7 @@ echo "` + boxModulesMarker + `the box's laid set at /opt/loom-tools/gomod-cohere
 cached=$(cat "$replies/tests.cached" 2>/dev/null || true)
 [ ! -e "$replies/tests.grows" ] || echo entry > "$(cat "$replies/tests.grows")"
 echo "` + boxMarker + `$commit on $INTEGRATE_JOB_PLATFORM"
+printf '%s\n' '{"ImportPath":"","Action":"build-output","Output":"` + workDirectoryPrefix + `/stand-in/go-build1\n"}'
 races="$3"
 shift 3
 failed=0
@@ -1799,7 +1802,10 @@ func accountSteps(errors string) []string {
 
 // An integrate job named no pool home hangs its pool from the job's own home, never the account's home in the system's
 // user database, which in Shackler's sandbox is /var/empty, where the job can make nothing (J-5xseq90). The fixture
-// names none here, as Loom's runner names none.
+// names none here, as Loom's runner names none, so the job's own run takes its token from that pool. Its pool's look at
+// the Go cache is stamped as taken a minute ago, as privatePool stamps every other test's: a fresh pool is due a look,
+// and the run's end would start the trim apart, which outlives the job and was still writing the pool when the test's
+// cleanup removed it (J-s7f854a, #nxycmsy). So the job claims no look, leaving the stamp as it was.
 func TestAnIntegrateJobsPoolHangsFromItsOwnHome(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -1812,13 +1818,25 @@ func TestAnIntegrateJobsPoolHangsFromItsOwnHome(test *testing.T) {
 			fixture.environment = append(fixture.environment, variable)
 		}
 	}
+	pool := filepath.Join(userCacheDirectoryIn(fixture.home), "cohere", "test-slots")
+	if createDirectoryError := os.MkdirAll(pool, 0o755); createDirectoryError != nil {
+		test.Fatal(createDirectoryError)
+	}
+	started := time.Now()
+	if !claimCacheLook(pool, started.Add(-time.Minute)) {
+		test.Fatalf("the job's pool %s couldn't stamp its look at the Go cache", pool)
+	}
 	ran := fixture.integrateJob(merge)
 	if ran.exit != 0 || ran.integrated == "" {
 		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
-	pool := filepath.Join(userCacheDirectoryIn(fixture.home), "cohere", "test-slots")
-	if information, statError := os.Stat(pool); statError != nil || !information.IsDir() {
-		test.Errorf("the integrate job's pool isn't under its home at %s: %v", pool, statError)
+	if _, statError := os.Stat(filepath.Join(pool, "queue")); statError != nil {
+		test.Errorf("the integrate job's run took no token from the pool under its home at %s: %v", pool, statError)
+	}
+	stamp, stampError := os.Stat(filepath.Join(pool, "gocache.checked"))
+	if stampError != nil || !stamp.ModTime().Before(started) {
+		test.Errorf("the integrate job claimed a look at the Go cache (%v), which starts a trim that outlives it",
+			stampError)
 	}
 }
 

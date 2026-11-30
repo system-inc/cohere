@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
@@ -27,17 +30,41 @@ func gitCallKey(directory string, arguments ...string) string {
 	return directory + ": " + strings.Join(arguments, " ")
 }
 
-// errorReporter is what recordedGit fails a test through: a *testing.T, or a stand-in that proves the failure.
+// errorReporter is what recordedGit fails a test through: a *testing.T, or a stand-in that proves the failure. Cleanup
+// is where it checks, once the test is done, that every answer it holds was asked for.
 type errorReporter interface {
 	Errorf(format string, arguments ...any)
+	Cleanup(cleanup func())
+}
+
+// checkEveryAnswerAsked fails the test on each recorded answer git was never asked for, asked counting the calls to
+// each key. An answer nothing asks for is a call the test can't tell was made, so code that stopped making it would
+// still pass.
+func checkEveryAnswerAsked(test errorReporter, answers map[string]gitAnswer, asked map[string]int) {
+	for _, key := range slices.Sorted(maps.Keys(answers)) {
+		if asked[key] == 0 {
+			test.Errorf("git was never asked %q, which the test recorded an answer for", key)
+		}
+	}
 }
 
 // recordedGit answers each call from answers, keyed by gitCallKey, as gitOutput would: the output, and an error naming
 // the exit when it isn't 0. A call it holds no answer for fails the test, so a test reads no git it didn't record and
-// starts none.
+// starts none, and so does an answer never asked for (checkEveryAnswerAsked), once the test is done.
 func recordedGit(test errorReporter, answers map[string]gitAnswer) gitReader {
+	// asked counts the calls to each key, for the check at cleanup; the reader may be called from several goroutines.
+	var askedLock sync.Mutex
+	asked := map[string]int{}
+	test.Cleanup(func() {
+		askedLock.Lock()
+		defer askedLock.Unlock()
+		checkEveryAnswerAsked(test, answers, asked)
+	})
 	return func(directory string, arguments ...string) (string, error) {
 		key := gitCallKey(directory, arguments...)
+		askedLock.Lock()
+		asked[key]++
+		askedLock.Unlock()
 		answer, recorded := answers[key]
 		if !recorded {
 			// Errorf, not Fatalf: the reader may be called from a goroutine of the code under test.
@@ -53,25 +80,62 @@ func recordedGit(test errorReporter, answers map[string]gitAnswer) gitReader {
 
 // recordedGitOnPath writes answers as a git in bin, for a test that runs a built cohere-dev as a child with bin first
 // on its PATH. It answers each call from answers, keyed by gitCallKey with the child's working directory, symlinks
-// resolved, and refuses any other call with exit 2, saying so on standard error, so the child starts no real git.
+// resolved, and refuses any other call with exit 2, saying so on standard error, so the child starts no real git. Once
+// the test is done, an answer never asked for fails it too (checkEveryAnswerAsked).
 func recordedGitOnPath(test *testing.T, bin string, answers map[string]gitAnswer) {
 	test.Helper()
-	var script strings.Builder
-	script.WriteString("#!/bin/sh\ncase \"$(pwd -P): $*\" in\n")
-	for _, key := range slices.Sorted(maps.Keys(answers)) {
-		answer := answers[key]
-		fmt.Fprintf(&script, "%s) printf '%%s\\n' %s; exit %d ;;\n", shellQuoted(key), shellQuoted(answer.output),
-			answer.exit)
-	}
-	script.WriteString("esac\necho \"the recorded git has no answer for: $(pwd -P): $*\" >&2\nexit 2\n")
-	if writeError := executable_testing.WriteFile(filepath.Join(bin, "git"), []byte(script.String()),
-		0o755); writeError != nil {
+	if writeError := writeRecordedGit(bin, answers); writeError != nil {
 		test.Fatal(writeError)
 	}
+	test.Cleanup(func() { checkEveryAnswerAsked(test, answers, askedOnPath(test, bin, answers)) })
+}
+
+// askedName is the file in bin where the git writeRecordedGit writes there logs each call it answers, as the index of
+// its key among answers' keys sorted, one a line.
+const askedName = "asked"
+
+// writeRecordedGit writes answers as a git in bin, as recordedGitOnPath describes, with an empty log of the calls it
+// answers beside it.
+func writeRecordedGit(bin string, answers map[string]gitAnswer) error {
+	asked := shellQuoted(filepath.Join(bin, askedName))
+	var script strings.Builder
+	script.WriteString("#!/bin/sh\ncase \"$(pwd -P): $*\" in\n")
+	for index, key := range slices.Sorted(maps.Keys(answers)) {
+		answer := answers[key]
+		fmt.Fprintf(&script, "%s) echo %d >> %s; printf '%%s\\n' %s; exit %d ;;\n", shellQuoted(key), index, asked,
+			shellQuoted(answer.output), answer.exit)
+	}
+	script.WriteString("esac\necho \"the recorded git has no answer for: $(pwd -P): $*\" >&2\nexit 2\n")
+	if writeError := os.WriteFile(filepath.Join(bin, askedName), nil, 0o644); writeError != nil {
+		return writeError
+	}
+	return executable_testing.WriteFile(filepath.Join(bin, "git"), []byte(script.String()), 0o755)
+}
+
+// askedOnPath is how many times the git writeRecordedGit wrote in bin was asked each of answers' keys, read from its
+// log.
+func askedOnPath(test errorReporter, bin string, answers map[string]gitAnswer) map[string]int {
+	keys := slices.Sorted(maps.Keys(answers))
+	asked := map[string]int{}
+	log, readError := os.ReadFile(filepath.Join(bin, askedName))
+	if readError != nil {
+		test.Errorf("reading which calls the recorded git answered: %v", readError)
+		return asked
+	}
+	for _, line := range strings.Fields(string(log)) {
+		index, parseError := strconv.Atoi(line)
+		if parseError != nil || index < 0 || index >= len(keys) {
+			test.Errorf("the recorded git's log of the calls it answered holds %q, which names no key", line)
+			continue
+		}
+		asked[keys[index]]++
+	}
+	return asked
 }
 
 // The recorded git answers what it holds, its exit an error as gitOutput's would be, and fails the test on a call it
-// holds no answer for, naming it; the one on the PATH does the same from a child's working directory.
+// holds no answer for, naming it, and on an answer never asked for; the one on the PATH does the same from a child's
+// working directory.
 func TestARecordedGitAnswersOnlyWhatItHolds(test *testing.T) {
 	test.Parallel()
 	answers := map[string]gitAnswer{
@@ -92,6 +156,14 @@ func TestARecordedGitAnswersOnlyWhatItHolds(test *testing.T) {
 			`git was asked "/b: rev-parse HEAD", which the test recorded no answer for`,
 		}) {
 		test.Errorf("a call with no recorded answer read %v, and said %q", gitError, unrecorded.said)
+	}
+	saidBefore := len(unrecorded.said)
+	unrecorded.cleanUp()
+	if !slices.Equal(unrecorded.said[saidBefore:], []string{
+		`git was never asked "/a: ls-tree HEAD -- it's", which the test recorded an answer for`,
+		`git was never asked "/a: rev-parse HEAD", which the test recorded an answer for`,
+	}) {
+		test.Errorf("answers never asked for said %q", unrecorded.said[saidBefore:])
 	}
 	bin, directory := test.TempDir(), test.TempDir()
 	resolved, resolveError := filepath.EvalSymlinks(directory)
@@ -123,13 +195,47 @@ func TestARecordedGitAnswersOnlyWhatItHolds(test *testing.T) {
 				runError, row.output, row.exit)
 		}
 	}
+	// The PATH's check at cleanup, on a git of its own asked for one of its two answers.
+	unaskedBin := test.TempDir()
+	unaskedAnswers := map[string]gitAnswer{
+		gitCallKey(resolved, "rev-parse", "HEAD"):            {output: "0123"},
+		gitCallKey(resolved, "rev-parse", "--short", "HEAD"): {output: "012"},
+	}
+	if writeError := writeRecordedGit(unaskedBin, unaskedAnswers); writeError != nil {
+		test.Fatal(writeError)
+	}
+	command := exec.Command(filepath.Join(unaskedBin, "git"), "rev-parse", "--short", "HEAD")
+	command.Dir = directory
+	if output, runError := command.CombinedOutput(); runError != nil || string(output) != "012\n" {
+		test.Fatalf("the git on the PATH answered %q, %v", output, runError)
+	}
+	unaskedOnPath := &reportedErrors{}
+	checkEveryAnswerAsked(unaskedOnPath, unaskedAnswers, askedOnPath(unaskedOnPath, unaskedBin, unaskedAnswers))
+	if !slices.Equal(unaskedOnPath.said, []string{
+		`git was never asked "` + resolved + `: rev-parse HEAD", which the test recorded an answer for`,
+	}) {
+		test.Errorf("an answer never asked for on the PATH said %q", unaskedOnPath.said)
+	}
 }
 
-// reportedErrors stands in for a test, keeping what recordedGit says when it fails one.
+// reportedErrors stands in for a test, keeping what recordedGit says when it fails one, and the cleanups it registers,
+// which cleanUp runs.
 type reportedErrors struct {
-	said []string
+	said     []string
+	cleanups []func()
 }
 
 func (reported *reportedErrors) Errorf(format string, arguments ...any) {
 	reported.said = append(reported.said, fmt.Sprintf(format, arguments...))
+}
+
+func (reported *reportedErrors) Cleanup(cleanup func()) {
+	reported.cleanups = append(reported.cleanups, cleanup)
+}
+
+// cleanUp runs the cleanups registered, last first, as a test does when it ends.
+func (reported *reportedErrors) cleanUp() {
+	for _, cleanup := range slices.Backward(reported.cleanups) {
+		cleanup()
+	}
 }

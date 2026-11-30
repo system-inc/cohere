@@ -13,13 +13,15 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
 // spawnerVariable makes this test binary the planted spawner: a process that starts sleeps until it is
 // refused, recording each one's pid, so the run that bounds it can be judged by what it started.
 const spawnerVariable = "COHERE_DEV_BOUNDED_SPAWNER"
+
+// groupLeaderVariable makes this test binary a bounded command that writes its pid and its process group to the
+// file named, read in its own process: Shackler's sandbox refuses ps, which is setuid, so no shell can ask it.
+const groupLeaderVariable = "COHERE_DEV_BOUNDED_GROUP_LEADER"
 
 // spawnerCeiling is the most sleeps the spawner starts. A bound that fails lets it start them all, a number
 // the machine carries, so the proof can fail without forking the machine to death.
@@ -29,16 +31,22 @@ const spawnerCeiling = 400
 // left when it ends (#fp1td9e). The planted spawner starts sleeps as fast as it can; bounded to a margin of 32, its
 // group is stopped once it holds more than 32, the run says so and exits with the margin's code, and every sleep it
 // started is gone with its group. The account's own count never enters it, so a busy account can't move it: on
-// Home a margin taken against the account's total let all 400 sleeps start (#acdf5mc).
+// Home a margin taken against the account's total let all 400 sleeps start (#acdf5mc). On Linux it runs only where
+// a user scope can be made, since there the kernel's task limit holds the margin and a watchdog alone falls behind
+// (#pvey02a).
 func TestABoundedRunStartsNoMoreThanItsMargin(test *testing.T) {
 	test.Parallel()
 	if pids := os.Getenv(spawnerVariable); pids != "" {
 		spawn(pids)
 		return
 	}
-	needs.Platform(test, "darwin", "on a loaded Linux box a watchdog that looks every 10ms sees the group too late "+
-		"to hold it near its margin: on Home (64 cores, 3,139 threads) the spawner started 116 sleeps under 32 before "+
-		"it was stopped, and only the account's limit, 16 times the margin, holds there (#fp1td9e)")
+	if kernelScopes {
+		if _, refusal := userScope(os.Getenv("PATH")); refusal != "" {
+			test.Skipf("on Linux only a user scope's task limit holds a bounded run near its margin, since a "+
+				"loaded box outruns the watchdog (116 sleeps under 32 on Home, #pvey02a), and this box can make "+
+				"none: %s", refusal)
+		}
+	}
 	if os.Getuid() == 0 {
 		test.Skip("the kernel holds root to no process limit, so a bounded run as root is refused")
 	}
@@ -72,12 +80,19 @@ func TestABoundedRunStartsNoMoreThanItsMargin(test *testing.T) {
 		test.Errorf("the bounded spawner ended with %v, want exit %d with the margin named:\n%s",
 			runError, marginExitCode, output)
 	}
+	if kernelScopes && !strings.Contains(string(output), "bounded by a kernel limit") {
+		test.Errorf("the bounded spawner ran outside a user scope on a box that can make one:\n%s", output)
+	}
+	if kernelScopes && strings.Contains(string(output), "could not be read") {
+		test.Errorf("the bounded spawner's scope could not say what the kernel refused it:\n%s", output)
+	}
 	if len(started) >= spawnerCeiling {
 		test.Fatalf("the spawner started all %d sleeps under a margin of 32, so the run was not bounded",
 			spawnerCeiling)
 	}
-	// The watchdog looks every 10ms, and the spawner starts a sleep about every millisecond, so it may pass the
-	// margin by what it starts between two looks.
+	// On macOS the watchdog looks every 10ms, and the spawner starts a sleep about every millisecond, so it may pass
+	// the margin by what it starts between two looks. On Linux the kernel refuses the fork past the scope's task
+	// limit, the margin and one more plus the spawner's own threads (scopeTasks), which its sleeps use what is left of.
 	if len(started) > 32+64 {
 		test.Errorf("the spawner started %d sleeps under a margin of 32", len(started))
 	}
@@ -91,6 +106,77 @@ func TestABoundedRunStartsNoMoreThanItsMargin(test *testing.T) {
 		test.Fatal(countError)
 	}
 	test.Logf("this account has %d %s after the run", after, processNoun)
+}
+
+// A bounded run that can make no user scope, with no systemd-run on its path or one that fails, as on a box with no
+// user manager, says in one line that a watchdog alone bounds it, and still runs its command bounded, leading a
+// process group of its own (#pvey02a). A quiet fallback would claim a kernel limit the run does not have. A default
+// margin narrows to 512 processes, saying so, and a margin given stands.
+func TestABoundedRunWithNoUserScopeSaysAWatchdogAloneBoundsIt(test *testing.T) {
+	test.Parallel()
+	if report := os.Getenv(groupLeaderVariable); report != "" {
+		group, groupError := syscall.Getpgid(0)
+		if groupError != nil {
+			test.Fatal(groupError)
+		}
+		said := fmt.Sprintf("%d %d", os.Getpid(), group)
+		if writeError := os.WriteFile(report, []byte(said), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		return
+	}
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	failing := test.TempDir()
+	standIn := filepath.Join(failing, systemdRunName)
+	script := "#!/bin/sh\necho 'Failed to connect to user scope bus via local transport: No medium found' >&2\nexit 1\n"
+	if writeError := os.WriteFile(standIn, []byte(script), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	refused := standIn + " could not make a user scope: exit status 1: Failed to connect to user scope bus"
+	narrowed := "; its margin is the default 512 processes"
+	for _, row := range []struct {
+		path        string
+		reason      string
+		margin      int
+		marginGiven bool
+		// held is the margin the watchdog holds: a margin given stands, and Linux's wider default, sized in
+		// tasks for a kernel to hold, narrows to macOS's 512 processes.
+		held int
+	}{
+		{test.TempDir(), "systemd-run is not on the path", 8, true, 8},
+		{failing, refused, 8, true, 8},
+		{failing, refused, 4096, false, 512},
+	} {
+		limit := &bound{margin: row.margin, marginGiven: row.marginGiven, deadline: time.Minute}
+		limit.until = time.Now().Add(limit.deadline)
+		said := &strings.Builder{}
+		limit.askScope(row.path, said)
+		if !strings.HasPrefix(said.String(), "cohere-dev: bounded by a watchdog alone: "+row.reason) {
+			test.Errorf("with %s on the path the run said %q, want the watchdog alone named with %q",
+				row.path, said.String(), row.reason)
+		}
+		if limit.margin != row.held || strings.Contains(said.String(), narrowed) != (row.held != row.margin) {
+			test.Errorf("a margin of %d, given %t, with no scope is held at %d and said %q; want %d, said if narrowed",
+				row.margin, row.marginGiven, limit.margin, said.String(), row.held)
+		}
+		if limit.scope != "" {
+			test.Errorf("with %s on the path the run kept %s as its scope", row.path, limit.scope)
+		}
+		ran := filepath.Join(row.path, "ran")
+		// The command, this test binary run again, leads a group of its own, as only a bounded run's does, and says
+		// its pid and group, read in its own process.
+		code := runAttached(limit, row.path, append(os.Environ(), groupLeaderVariable+"="+ran), executable,
+			[]string{"-test.run=^TestABoundedRunWithNoUserScopeSaysAWatchdogAloneBoundsIt$"})
+		reported, readError := os.ReadFile(ran)
+		fields := strings.Fields(string(reported))
+		if code != 0 || readError != nil || len(fields) != 2 || fields[0] != fields[1] {
+			test.Errorf("with %s on the path the bounded command ended %d and said pid and group %q (%v), want 0 "+
+				"and a command leading its own group", row.path, code, reported, readError)
+		}
+	}
 }
 
 // spawn is the planted spawner: it starts sleeps, writing each pid to the file as it goes, until a start is

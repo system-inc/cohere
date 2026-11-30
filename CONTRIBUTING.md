@@ -89,13 +89,22 @@ arrival order and names who holds them; `cohere-dev status` shows the pool and t
 nothing more is held back: its packages and `t.Parallel` tests use the whole share.
 
 A mutant or probe in code that starts processes runs bounded: `cohere-dev test --bounded <package>`, or
-`cohere-dev exec --bounded -- <command>` (#fp1td9e). The run's process group may hold 512 processes at
-once (`--bounded-margin`), counted by a watchdog that stops the group the moment it holds more, behind a
+`cohere-dev exec --bounded -- <command>` (#fp1td9e). On macOS the run's process group may hold 512
+processes at once (`--bounded-margin`), counted by a watchdog that stops the group the moment it holds more, behind a
 wider account-wide backstop; and its whole process group is stopped after 15 minutes
 (`--bounded-deadline`) and whenever its command ends. A review mutant with a guard removed forked its own
 binary about 7,700 times on 2026-11-10 and filled the machine's process table (#excff9x). A fixed `ulimit -u`
 is the wrong recipe: the kernel counts every process the account owns, about 900 on Kirk's Mac, so a limit
 of 512 refuses every fork.
+
+On Linux the watchdog alone falls behind a loaded box (116 sleeps under a margin of 32 on Home), so there a
+bounded run's command runs in a systemd user scope of its own, and the kernel holds the group's tasks,
+threads included, refusing forks and threads past the margin, one more, and the command's own threads
+(#pvey02a). So on Linux the margin is counted in tasks, and its default is 4096, provisional until the peak
+of `cohere-dev test --bounded ./command/cohere` is measured on Home; a `--bounded-margin` given is used as
+given on both platforms. When the run ends it names every task the kernel refused, so a Go process that died
+on "failed to create new OS thread" is explained. A box that can make no user scope, one with no user manager,
+is bounded by the watchdog alone, and the run says so in one line.
 
 A measurement holds the machine quiet with `cohere-dev quiet on --for <duration> --through <name> <why>`, and
 releases it with `cohere-dev quiet off` (#1rh8dav). While the window is open no test, build, vet or exec

@@ -223,9 +223,11 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 		// previous is the last passed gate's skip count; its zero value is a count of 0.
 		previous previousSkips
 		raced    bool
-		lands    bool
-		inBody   []string
-		refusal  []string
+		// ended is how the run ended, empty for a run that exited 0.
+		ended   string
+		lands   bool
+		inBody  []string
+		refusal []string
 	}{
 		{
 			// An opt-in skip is no gate's test, named as opt-in and never as run nowhere, and an opt-in subtest beside
@@ -312,6 +314,21 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 				"WARNING: DATA RACE", "edit.plantedWriter()"},
 		},
 		{
+			// A refusal said in the -race half, as a -race shard's job says one, is the run's refusal, never a run
+			// that ended with no test failing (#zhkwys7).
+			name: "the box's -race run refuses",
+			box: func(commit string) string {
+				return boxMarker + commit + " on linux/amd64\n" +
+					`{"Action":"pass","Package":"example.com/fixture/alpha"}` + "\n" +
+					boxRaceMarker + "\n" +
+					sharedBoxRefusedMarker + "the -race shard's toolchain is not the pinned one\n"
+			},
+			raced: true,
+			ended: "exit status 1",
+			refusal: []string{"the stand-in refused to test this landing, so nothing landed: its -race run: " +
+				"the -race shard's toolchain is not the pinned one"},
+		},
+		{
 			name: "the box passes, and says nothing of its race run",
 			box: func(commit string) string {
 				return boxMarker + commit + " on linux/amd64\n" +
@@ -375,6 +392,9 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 			var runError error
 			if strings.Contains(testCase.name, "unreachable") {
 				runError = errors.New("exit status 255")
+			}
+			if testCase.ended != "" {
+				runError = errors.New(testCase.ended)
 			}
 			output := []byte(strings.ReplaceAll(testCase.box("COMMIT"), "COMMIT", commit))
 			code, where := 1, ""
