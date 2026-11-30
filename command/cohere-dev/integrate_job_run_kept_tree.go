@@ -138,12 +138,19 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 	}
 	settled := make([]layTimes, len(checkouts))
 	doubts := make([]string, len(checkouts))
+	hashed := make([]string, len(checkouts))
 	var settling sync.WaitGroup
 	for index, checkout := range checkouts {
-		settling.Go(func() { doubts[index] = settleWorkingFiles(&settled[index], checkout) })
+		settling.Go(func() { doubts[index], hashed[index] = settleWorkingFiles(&settled[index], checkout) })
 	}
 	settling.Wait()
 	times.join(settled...)
+	// Said here, once both are settled, so the two checkouts' lines never interleave (#qwm3wc2's measurement).
+	for _, line := range hashed {
+		if line != "" {
+			job.say("%s", line)
+		}
+	}
 	for _, doubt := range doubts {
 		if doubt != "" {
 			return "", doubt
@@ -270,8 +277,10 @@ func (job *integrateJobRun) placeWorkingFiles(times *layTimes, checkout keptChec
 
 // settleWorkingFiles moves the files placed in checkout onto its commit: the commit read into a fresh index and every
 // file hashed against it, then the checkout forced and everything untracked cleaned, what it passes over spared. Each
-// part's seconds are kept in times. It returns the doubt the tree is laid afresh for, or nothing.
-func settleWorkingFiles(times *layTimes, checkout keptCheckout) string {
+// part's seconds are kept in times. It returns the doubt the tree is laid afresh for, or nothing, and the line of the
+// parallel hash measured between the index and the hash parts (keptTreeParallelHash), or nothing when there was none.
+func settleWorkingFiles(times *layTimes, checkout keptCheckout) (string, string) {
+	hashed := ""
 	cleaned := []string{"clean", "-q", "-f", "-f", "-d", "-x"}
 	for _, spared := range checkout.passed {
 		cleaned = append(cleaned, "-e", spared)
@@ -295,10 +304,15 @@ func settleWorkingFiles(times *layTimes, checkout keptCheckout) string {
 			}
 			return nil
 		}); partError != nil {
-			return fmt.Sprintf("its %s%s failed: %v", checkout.label, part.name, partError)
+			return fmt.Sprintf("its %s%s failed: %v", checkout.label, part.name, partError), hashed
+		}
+		// A temporary measurement for #qwm3wc2, outside times, so the hash part's seconds stay comparable with past
+		// jobs': the same files hashed in parallel, against the blobs git's refresh is about to hash them against.
+		if part.name == "index" {
+			hashed = keptTreeParallelHash(checkout)
 		}
 	}
-	return ""
+	return "", hashed
 }
 
 // stampLaidTrees stamps each laid tree by content (stampTreeTimes) and returns the tracked paths that differed from
