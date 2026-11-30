@@ -32,8 +32,9 @@ func TestRuleIsAWellFormedHouseRule(test *testing.T) {
 // fully named, and on a switch over any, an unnamed interface, an interface with only exported methods, a generic
 // interface, an interface with a generic type among its candidates, an interface sealed by two packages, an
 // expression switch, an interface sealed by a package of another module nested under this module's path, and one
-// sealed by the standard library. The fixtures are a module in a workspace beside that nested one, since a package's
-// module decides whether its switches are judged.
+// sealed by the standard library. withtest's test file declares a variant, asked of its own switch and never of the
+// ordinary file's, which is checked in the test build too and can never name it. The fixtures are a module in a
+// workspace beside that nested one, since a package's module decides whether its switches are judged.
 func TestAnalyzer(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(
@@ -43,6 +44,7 @@ func TestAnalyzer(test *testing.T) {
 		"example.com/sealedswitch/flagged",
 		"example.com/sealedswitch/allowed",
 		"example.com/sealedswitch/lookalike",
+		"example.com/sealedswitch/withtest",
 	)
 }
 

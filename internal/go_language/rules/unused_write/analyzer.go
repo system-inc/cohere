@@ -122,7 +122,10 @@ func Check(context *rule.Context, function *intermediate_representation.Function
 				Message: fmt.Sprintf("unused write to field %s", dead.literalField.Name()),
 			})
 		default:
-			// A write's address is only ever a field address, an index address or nil, as appendWrites makes it.
+			// Invariant: a write's address is a field address, an index address or nil. appendWrites is the only
+			// place that sets one, from a store through a field or an index address, and every other write leaves
+			// it nil.
+			panic(fmt.Sprintf("unused_write: a write's address is a %T", address))
 		}
 	}
 }

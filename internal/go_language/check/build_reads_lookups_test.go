@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"go/types"
 	"slices"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_abbreviated_identifier"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_any"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_uppercase_initialism"
+	"github.com/system-inc/cohere/internal/go_language/rules/correctness_require_every_sealed_variant"
 	"github.com/system-inc/cohere/internal/go_language/rules/deprecated_use"
 	"github.com/system-inc/cohere/internal/go_language/rules/vet/errors_as"
 )
@@ -149,6 +151,67 @@ func TestARulesLookupsOfOtherPackagesAreRecordedHitAndMiss(test *testing.T) {
 	for query, wanted := range expected {
 		if got := lookupLines(reads, query); !slices.Equal(got, wanted) {
 			test.Errorf("want user's %s lookups\n%q\ngot\n%q", query, wanted, got)
+		}
+	}
+}
+
+// variantFiles are a module whose package user switches over base's sealed Shape, naming both its variants.
+var variantFiles = map[string]string{
+	"go.mod": "module example.com/variants\n\ngo 1.21\n",
+	"base/base.go": "package base\n\n// Shape is sealed.\ntype Shape interface{ shape() }\n\n" +
+		"// Circle is a Shape.\ntype Circle struct{}\n\nfunc (Circle) shape() {}\n\n" +
+		"// Square is a Shape on its pointer.\ntype Square struct{}\n\nfunc (*Square) shape() {}\n",
+	"user/user.go": "package user\n\nimport \"example.com/variants/base\"\n\n" +
+		"// Name names value's kind.\nfunc Name(value base.Shape) string {\n\tswitch value.(type) {\n" +
+		"\tcase base.Circle:\n\t\treturn \"circle\"\n\tcase *base.Square:\n\t\treturn \"square\"\n\t}\n" +
+		"\treturn \"\"\n}\n",
+}
+
+// The sealed-variant rule's read of another package's variants is recorded as a Variants lookup with its answer and
+// the question that asks it again, which answers base as the host's answer says, so an extra build restores user
+// while base declares the same variants there, and the package is never marked unrestorable over it (#jqmhr86).
+func TestTheSealedVariantRulesReadOfAnotherPackageIsRecordedAndAskedAgain(test *testing.T) {
+	test.Parallel()
+
+	directory := test.TempDir()
+	writeFiles(test, directory, variantFiles)
+	loaded := loadRecordingAt(test, directory)
+	if len(loaded.Diagnostics) > 0 {
+		test.Fatalf("the fixture loaded with diagnostics: %+v", loaded.Diagnostics)
+	}
+	enabled := []rule.Rule{registeredRule(test, correctness_require_every_sealed_variant.Analyzer)}
+	result, runError := Run(loaded.Packages, enabled, Options{Reads: loaded.Reads})
+	if runError != nil {
+		test.Fatal(runError)
+	}
+	result.ReadWalks.Wait()
+	if len(result.Crashes) > 0 {
+		test.Fatalf("the rule crashed: %+v", result.Crashes)
+	}
+	var reads *build_reads.Reads
+	var base *types.Package
+	for _, analyzed := range loaded.Packages {
+		switch analyzed.PkgPath {
+		case "example.com/variants/user":
+			reads = result.Reads[analyzed]
+		case "example.com/variants/base":
+			base = analyzed.Types
+		}
+	}
+	if reads == nil || base == nil {
+		test.Fatal("the result holds no reads of user, or the load no base")
+	}
+	if never := reads.Never(); never != "" {
+		test.Errorf("user is marked never restorable: %s", never)
+	}
+	wanted := []string{`example.com/variants/base Shape - found=true - "variants: Circle, *Square" ` +
+		correctness_require_every_sealed_variant.Name + " instantiates=false"}
+	if got := lookupLines(reads, build_reads.QueryVariants); !slices.Equal(got, wanted) {
+		test.Fatalf("want user's Variants lookups\n%q\ngot\n%q", wanted, got)
+	}
+	for _, lookup := range reads.Lookups() {
+		if lookup.Query == build_reads.QueryVariants && (lookup.Reask == nil || lookup.Reask(base) != lookup.Text) {
+			test.Errorf("the lookup's question asked again of base does not answer %q", lookup.Text)
 		}
 	}
 }

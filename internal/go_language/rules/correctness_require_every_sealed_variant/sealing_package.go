@@ -2,6 +2,7 @@ package correctness_require_every_sealed_variant
 
 import (
 	"go/types"
+	"strings"
 	"sync"
 
 	"github.com/system-inc/cohere/internal/go_language/rules/load_memo"
@@ -96,4 +97,28 @@ func hasEveryMethod(generic *types.Named, interfaceType *types.Interface) bool {
 		}
 	}
 	return true
+}
+
+// variantsAnswer is what a switch over declaring's interface name reads of declaring, written so two builds that
+// would judge such a switch alike write it alike: the variants as the rule names them, each as its package writes it,
+// in their names' order, or why there are none to judge. A switch in another package asks only for exported variants
+// and never for one a test file declares, which the package it imports holds none of, so the names say all it reads.
+func variantsAnswer(declaring *types.Package, name string) string {
+	typeName, isTypeName := declaring.Scope().Lookup(name).(*types.TypeName)
+	if !isTypeName {
+		return "no type " + name
+	}
+	sealed, sealing := sealedInterface(typeName.Type())
+	if sealed == nil || sealing != declaring {
+		return name + " is no interface sealed here"
+	}
+	variants, judged := sealingPackageOf(declaring).variantsOf(sealed)
+	if !judged {
+		return "unjudged: a generic type may implement it"
+	}
+	written := make([]string, 0, len(variants))
+	for _, each := range variants {
+		written = append(written, each.written())
+	}
+	return "variants: " + strings.Join(written, ", ")
 }
