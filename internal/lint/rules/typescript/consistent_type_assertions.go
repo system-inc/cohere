@@ -132,8 +132,8 @@ func consistentTypeAssertionsLiteralSettingOf(
 // # `as const` is exempt everywhere, and the two exemptions are different
 //
 // The style check exempts it only under `never`, so `<const>x` still reports under `as`. The literal
-// checks exempt it through a type test that also lets a qualified name through, so `Foo.const` is not
-// treated as the const assertion it resembles. Both are upstream's and both are reproduced.
+// checks exempt it through a type test that matches only the bare name, so a qualified `Foo.const` is
+// not treated as the const assertion it resembles. Both are upstream's and both are reproduced.
 //
 // # The fixer reasons about precedence, which is where a naive text swap breaks
 //
@@ -221,9 +221,9 @@ func assertedExpressionPrecedence(expression *ast.Node) ast.OperatorPrecedence {
 // parentPrecedenceOf is upstream's parent-side `getOperatorPrecedence` call.
 //
 // A binary parent contributes its operator, and a `new` parent contributes whether it was written
-// with arguments, which changes how tightly it binds. Both are upstream's and both are passed
-// through rather than defaulted, because defaulting either produces a wrong parenthesization on a
-// shape the corpus records.
+// with arguments, which changes how tightly it binds. Both are upstream's. The operator is
+// load-bearing: defaulting it produces a wrong parenthesization on a shape the corpus records. The
+// `new` flag cannot change an answer for this rule; the comment at its line says why.
 func parentPrecedenceOf(node *ast.Node) ast.OperatorPrecedence {
 	parent := node.Parent
 	if parent == nil {
@@ -252,6 +252,12 @@ func parentPrecedenceOf(node *ast.Node) ast.OperatorPrecedence {
 		}
 	}
 
+	// Upstream passes the flag, and it is carried for that reason alone: no input reaches it. An
+	// angle-bracket assertion is a unary expression, which the grammar does not allow as the callee
+	// of `new` (`new <Foo>Generic()` is a parse error, measured on the installed 8.73.0 build), so it
+	// reaches that position only inside parentheses, and the parenthesized early return in
+	// buildAsExpressionText answers first. As an argument its `new` has arguments, so the flag stays
+	// none. A mutant setting it to none in both cases survives every fixture for that reason.
 	flags := ast.OperatorPrecedenceFlagsNone
 	if parent.Kind == ast.KindNewExpression {
 		arguments := parent.AsNewExpression().Arguments
@@ -310,6 +316,11 @@ func isAssertionInParameterPosition(node *ast.Node) bool {
 		return true
 	case ast.KindParameter:
 		// Upstream's AssignmentPattern, which our parser spells as a parameter carrying a default.
+		//
+		// The initializer test cannot change an answer, and a mutant answering true here survives
+		// every fixture for that reason. A parameter's only expression child is its initializer: its
+		// name is a binding, its annotation a type, and a decorator's expression has the decorator as
+		// its parent rather than the parameter. It is kept because it states which child is meant.
 		return parent.AsParameterDeclaration().Initializer == node
 	case ast.KindBindingElement:
 		return parent.AsBindingElement().Initializer == node
@@ -327,28 +338,20 @@ func isAssertionInParameterPosition(node *ast.Node) bool {
 // isCheckableAssertionType is upstream's `checkType`.
 //
 // `any` and `unknown` are exempt because asserting a literal into either says nothing an annotation
-// would say better. `as const` is exempt, unless the name is qualified, which is upstream's carve-out
-// for a type that merely ends in the word.
+// would say better. `as const` is exempt, and only the bare name is, so a type that merely ends in the
+// word is checked.
 func isCheckableAssertionType(typeNode *ast.Node) bool {
 	switch typeNode.Kind {
 	case ast.KindAnyKeyword, ast.KindUnknownKeyword:
 		return false
 	case ast.KindTypeReference:
-		if !isConstTypeNode(typeNode) {
-			return true
-		}
-		// Upstream's carve-out for a qualified name that ends in the word `const`, and it appears to
-		// be unreachable. `isConstTypeNode` above already requires the whole type name be a bare
-		// identifier spelled `const`, so a qualified name never reaches here; and reaching it by
-		// widening that test is not possible either, because `const` is a reserved word that cannot
-		// name a namespace member. Measured: `{} as Foo.const` is a parse error, while `{} as N.T`
-		// reports through the branch above rather than this one.
-		//
-		// A mutation replacing this line with a bare false survives every fixture, which is what
-		// prompted the check. It is kept because it is upstream's and because the unreachability
-		// belongs to the grammar rather than to this rule: a future TypeScript that allowed the name
-		// would make this line the only thing standing between the rule and a false positive.
-		return typeNode.AsTypeReferenceNode().TypeName.Kind == ast.KindQualifiedName
+		// Upstream writes `!isConst(node) || node.typeName.type === TSQualifiedName`, and the second
+		// half is dead there and was dead here: it is asked only when `isConst` is true, which
+		// requires the type name be a bare identifier, so the name is never qualified at that point.
+		// That is logic rather than grammar, so the half is dropped rather than carried. A qualified
+		// `Foo.const` parses, measured on the installed 8.73.0 build, and is checked through the
+		// first half because it is not the bare name; the fixtures pin it reporting.
+		return !isConstTypeNode(typeNode)
 	}
 	return true
 }
