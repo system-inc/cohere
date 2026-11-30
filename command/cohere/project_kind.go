@@ -36,3 +36,21 @@ func (kind projectKind) label() string {
 	}
 	return string(kind)
 }
+
+// summaryLanguage is the language a run of kind names in its `--json` summary (runSummary.Language): the words its own
+// run's summary says, so a summary this run writes for a project's run that never finished says the same, and a reader
+// that tells the format-only run from a project's by it, as the integrate job's report does, never counts a crashed
+// format run as a project (the Go Square's should on #377).
+func (kind projectKind) summaryLanguage() string {
+	switch kind {
+	case projectKindTypeScriptProgram:
+		return typeScriptSummaryLanguage
+	case projectKindSwiftPackage:
+		return swiftLanguage.Name
+	case projectKindGoModule:
+		return goLanguage("").Name
+	case projectKindFolder:
+		return formatSummaryLanguage
+	}
+	return ""
+}
