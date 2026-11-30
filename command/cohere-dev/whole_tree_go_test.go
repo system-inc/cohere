@@ -160,10 +160,10 @@ func TestOutsideTheTreeOnlyTheGivenRootsAreRead(test *testing.T) {
 		{"/etc/hosts", false, false},
 		{base + "/run.tmpx/a", false, false},
 	} {
-		if got := startsGo.vouched(read.path) == ""; got != read.goReads {
+		if got := startsGo.vouched(read.path, false) == ""; got != read.goReads {
 			test.Errorf("a reader that starts go reading %s: vouched %t, want %t", read.path, got, read.goReads)
 		}
-		if got := startsNothing.vouched(read.path) == ""; got != read.otherRead {
+		if got := startsNothing.vouched(read.path, false) == ""; got != read.otherRead {
 			test.Errorf("a reader that starts nothing reading %s: vouched %t, want %t", read.path, got,
 				read.otherRead)
 		}
@@ -209,19 +209,22 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 	}
 }
 
-// The wrapper runs a keyed binary with exactly the `PATH` its reader is given, its go's bin or nothing, the
-// `CGO_ENABLED` a reader that starts go is held at over the one the environment holds (#tbhxvrw), and a temporary root
-// of its own in `TMPDIR` and `GOTMPDIR`, made fresh for the run and removed after, and hands back its exit (#a7n5308).
+// The wrapper runs a keyed binary with no inherited `GIT_` variable, so none steers a reader's git, and with exactly
+// the `PATH` its reader is given, its go's bin or nothing, the `CGO_ENABLED` a reader that starts go is held at over
+// the one the environment holds (#tbhxvrw), and a temporary root of its own in `TMPDIR` and `GOTMPDIR`, made fresh
+// for the run and removed after, and hands back its exit (#a7n5308).
 func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 	test.Parallel()
 	needsTools(test, "sh", "sha256sum")
 	binaries, directory := resolvedTemporary(test), resolvedTemporary(test)
 	keyed := keyedBinary(binaries, directory)
 	report := filepath.Join(resolvedTemporary(test), "report")
-	// The keyed binary stands in for a test: it says its PATH, its temporary root, its CGO_ENABLED and whether that
-	// root exists, and leaves a file there, as a test's t.TempDir does.
+	// The keyed binary stands in for a test: it says its PATH, its temporary root, its CGO_ENABLED, the git variables
+	// it was handed, and whether that root exists, and leaves a file there, as a test's t.TempDir does.
 	body := "#!/bin/sh\nprintf '%s\\n%s\\n%s\\n%s\\n' \"$PATH\" \"$TMPDIR\" \"$GOTMPDIR\" \"$CGO_ENABLED\" > '" +
-		report + "'\n" +
+		report + "'\nprintf '%s %s %s %s %s\\n' \"${GIT_DIR-unset}\" \"${GIT_INDEX_FILE-unset}\" " +
+		"\"${GIT_CONFIG_COUNT-unset}\" \"${GIT_CONFIG_PARAMETERS-unset}\" \"${GITHUB_ACTIONS-unset}\" >> '" + report +
+		"'\n" +
 		"[ -d \"$TMPDIR\" ] && : > \"$TMPDIR/left\" || exit 9\nexit 3\n"
 	writeFixtureFile(test, keyed, body)
 	if chmodError := os.Chmod(keyed, 0o755); chmodError != nil {
@@ -256,8 +259,11 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 		}
 		run := exec.Command(wrapper, filepath.Join(resolvedTemporary(test), "the.test"), "-test.v")
 		run.Dir = directory
-		// The environment's own CGO_ENABLED, which a reader held at another runs past.
-		run.Env = append(os.Environ(), "PWD="+directory, "TMPDIR=/somewhere/else", "CGO_ENABLED=0")
+		// The environment's own CGO_ENABLED, which a reader held at another runs past, and git variables that would
+		// steer a reader's git, which no reader is handed; a variable merely named like one is kept.
+		run.Env = append(os.Environ(), "PWD="+directory, "TMPDIR=/somewhere/else", "CGO_ENABLED=0",
+			"GIT_DIR=/elsewhere/.git", "GIT_INDEX_FILE=/elsewhere/index", "GIT_CONFIG_COUNT=1",
+			"GIT_CONFIG_PARAMETERS='core.bare=true'", "GITHUB_ACTIONS=kept")
 		output, runError := run.CombinedOutput()
 		var exited *exec.ExitError
 		if !errors.As(runError, &exited) || exited.ExitCode() != 3 {
@@ -272,8 +278,17 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 		if cgo == "" {
 			cgo = "0"
 		}
-		if want := row.path + "\n" + temporary + "\n" + temporary + "\n" + cgo + "\n"; string(said) != want {
-			test.Errorf("%s ran with PATH, TMPDIR, GOTMPDIR and CGO_ENABLED\n%s\nwant\n%s", row.name, said, want)
+		if want := row.path +
+			"\n" +
+			temporary +
+			"\n" +
+			temporary +
+			"\n" +
+			cgo +
+			"\nunset unset unset unset kept\n"; string(
+			said) != want {
+			test.Errorf("%s ran with PATH, TMPDIR, GOTMPDIR, CGO_ENABLED and git variables\n%s\nwant\n%s", row.name,
+				said, want)
 		}
 		if _, statError := os.Stat(temporary); !errors.Is(statError, os.ErrNotExist) {
 			test.Errorf("%s: its temporary root %s was left after the run (%v)", row.name, temporary, statError)

@@ -1,20 +1,20 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"os"
 	"strings"
 )
 
 // A whole tree reader whose tests build cgo fixtures (#tbhxvrw): its go child runs cc, which reads C headers no test
 // log shows, so the key stands on cc itself and, on a Mac, the SDK it compiles against. The build of the readers says
 // the cc its go finds (boxWholeTreeCcMarker), and the wrapper's `PATH` names a directory of the job's own holding one
-// script, named as go looks it up, that runs that cc (wholeTreeToolScript): never cc's own directory, which on a Mac
+// script, named as go looks it up, that runs that cc (wholeTreeToolRun): never cc's own directory, which on a Mac
 // is the Command Line Tools' bin, git and python3 beside it. On a Mac the build names the real cc xcrun finds, never
 // /usr/bin's stand-in, and the script runs it with `DEVELOPER_DIR` and `SDKROOT` held at what the key names, so the
-// SDK cc compiles against is the one keyed, whatever its default would have been.
+// SDK cc compiles against is the one keyed, whatever its default would have been. Off darwin the key holds the
+// driver alone, its path and its bytes, and none of what it reads beside them: libc's headers, cc1 and binutils, so a
+// headers package updated under an unchanged driver moves nothing. That stands while the integrate job runs only on
+// darwin (macBoxScript); a job elsewhere needs an identity for those headers before it keys a reader that runs cc.
 
 // boxWholeTreeCcMarker opens each line a build of the whole tree readers says of the cc its go runs: `name` followed
 // by what `go env CC` answers, `path` by where `command -v` finds that name, or on darwin `xcrun --find`, `system` by
@@ -68,15 +68,14 @@ func readWholeTreeCc(output []byte, standIns string) (*wholeTreeCc, error) {
 	if resolveError != nil {
 		return nil, fmt.Errorf("its CC %s: %w", cc.name, resolveError)
 	}
-	contents, readError := os.ReadFile(resolved)
-	if readError != nil {
-		return nil, fmt.Errorf("the cc at %s doesn't read: %w", resolved, readError)
+	digest, digestError := wholeTreeToolDigest(resolved)
+	if digestError != nil {
+		return nil, digestError
 	}
-	digest := sha256.Sum256(contents)
-	script, scriptError := wholeTreeToolScript(resolved, variables)
-	if scriptError != nil {
-		return nil, scriptError
+	run, runError := wholeTreeToolRun(resolved, variables)
+	if runError != nil {
+		return nil, runError
 	}
-	cc.path, cc.digest, cc.script = resolved, hex.EncodeToString(digest[:]), script
+	cc.path, cc.digest, cc.script = resolved, digest, "#!/bin/sh\n"+run
 	return cc, nil
 }

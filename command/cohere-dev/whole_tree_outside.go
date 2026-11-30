@@ -13,8 +13,9 @@ import (
 // versioned stores, so their listings are no input a key holds. What these allow is the test's own reads, the ones its
 // log shows: a pin names what the test may read in the module cache, and can't limit what its go child reads there,
 // which no log shows and the go.sum it judges pins by hash. For a reader that starts git or runs cc, it allows each
-// script the job wrote for it, by name, the stat that finding one on `PATH` makes (integrateJobRun.wholeTreeTools),
-// and never the real tool beside its neighbors.
+// script the job wrote for it, by name, and a stat of any name in a directory the job made for one, which is finding a
+// tool on `PATH` walking each directory in turn (integrateJobRun.wholeTreeTools), and never the real tool beside its
+// neighbors.
 type wholeTreeOutside struct {
 	temporary string
 	child     *wholeTreeGo
@@ -27,13 +28,21 @@ type wholeTreeOutside struct {
 	childReads func(entryPath string) bool
 }
 
-// vouched is why outside's roots don't cover absolute, a path outside the tree, empty when they do.
-func (outside wholeTreeOutside) vouched(absolute string) string {
+// vouched is why outside's roots don't cover absolute, a path outside the tree, read by a stat when stat is set, empty
+// when they do.
+func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
 	if outside.temporary != "" && withinDirectory(absolute, outside.temporary) {
 		return ""
 	}
 	if slices.ContainsFunc(outside.tools, func(tool string) bool {
 		return resolvedPath(absolute) == resolvedPath(tool)
+	}) {
+		return ""
+	}
+	// A directory the job made holds its one script and nothing else, so a stat of any name there, LookPath asking
+	// each `PATH` directory for git and cc in turn, says only that the name is or isn't that script.
+	if stat && slices.ContainsFunc(outside.tools, func(tool string) bool {
+		return resolvedPath(filepath.Dir(absolute)) == resolvedPath(filepath.Dir(tool))
 	}) {
 		return ""
 	}

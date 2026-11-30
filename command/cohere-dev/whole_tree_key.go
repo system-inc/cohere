@@ -32,8 +32,8 @@ import (
 //   - environment: each variable the reader declares, by the value its test will read, from value.
 //   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
 //     each with what the pool's load moves taken out (wholeTreeGo), from child.
-//   - git: for a reader that starts git, that git's real path, its `git --version` and the sha256 of the script its
-//     `PATH` finds it as (wholeTreeGit), from git.
+//   - git: for a reader that starts git, that git's real path, its `git --version`, the sha256 of its bytes and of
+//     the script its `PATH` finds it as, which carries the invocations it allows (wholeTreeGit), from git.
 //   - cc: for a reader whose go child runs cc, that cc's name, real path, the sha256 of its bytes and of its script,
 //     and on darwin the developer directory and the SDK's path and version (wholeTreeCc), from cc. Its `CGO_`
 //     settings are the go part's, with `GOGCCFLAGS` taken out there (poolMovedVariables), since go reports a build
@@ -109,8 +109,12 @@ func wholeTreeKey(
 		if git == nil {
 			return "", nil, errors.New("it starts git, and the build of the readers said no git")
 		}
-		inputs = append(inputs, "git path "+git.path, "git version "+git.version, "git script "+
-			textDigest(git.script))
+		// A git that may run nothing would be a script refusing every call, which no reader starts git to have.
+		if len(reader.gitArguments) == 0 {
+			return "", nil, errors.New("it starts git, and allows it no invocation")
+		}
+		inputs = append(inputs, "git path "+git.path, "git version "+git.version, "git digest "+git.digest,
+			"git script "+textDigest(git.script(reader.gitArguments)))
 	}
 	if reader.startsCc != "" {
 		// cc runs as go's child, under the `CGO_` settings the go part keys, so a reader that says it starts no go
@@ -231,7 +235,7 @@ func treeReadUnvouched(
 ) string {
 	relative, relativeError := filepath.Rel(root, absolute)
 	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return outside.vouched(absolute)
+		return outside.vouched(absolute, stat)
 	}
 	entryPath := filepath.ToSlash(relative)
 	if entryPath == "." || listing.holdsBelow(entryPath) || listing.modes[entryPath] == git_tree.ModeTree {
