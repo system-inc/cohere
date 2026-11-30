@@ -1381,7 +1381,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	if readsError != nil {
 		job.say("why tests the test logs at %s are unread: %v", testWork, readsError)
 	}
-	job.sayWhy(output, gated.listing.packages, moved, testEnvironment(output),
+	job.sayWhy(output, gated.listing.packages, gated.races, moved, testEnvironment(output),
 		gateEnvironment(share("the test binaries")), reads)
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, gated.races)
 	for _, step := range verdict.steps {
