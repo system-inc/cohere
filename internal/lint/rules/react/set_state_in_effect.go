@@ -323,8 +323,10 @@ func reportSetStateInEffects(ruleContext rule.Context, function *high_level_inte
 	// Value to the Place that made it a setter. Upstream's `setStateFunctions`, keyed the same way.
 	// Single-assignment form is what lets this be one entry per value rather than per binding.
 	setStateFunctions := map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place{}
-	// The setters a cast hid from the checker; see setStateCastSetters.
+	// The setters a cast hid from the checker, and the values holding a ref's `current`; see
+	// setStateCastSetters and setStateReferenceValues.
 	castSetters := setStateCastSetters{}
+	referenceValues := setStateReferenceValues{}
 
 	for _, block := range function.Blocks {
 		for _, instructionId := range block.Instructions {
@@ -334,6 +336,7 @@ func reportSetStateInEffects(ruleContext rule.Context, function *high_level_inte
 			}
 			target := instruction.LValue.Identifier
 			castSetters.step(ruleContext, function, instruction)
+			referenceValues.step(ruleContext, function, instruction)
 
 			switch instructionValue := instruction.Value.(type) {
 			// Reads and writes carry setter-ness along, which is what makes an alias chain of any
@@ -400,6 +403,7 @@ func reportSetStateInEffects(ruleContext rule.Context, function *high_level_inte
 					nested,
 					translateAcrossCaptures(instructionValue, nested, setStateFunctions),
 					translateAcrossCaptures(instructionValue, nested, castSetters),
+					translateAcrossCaptures(instructionValue, nested, referenceValues),
 				); found {
 					setStateFunctions[target] = callee
 				}
@@ -497,12 +501,19 @@ func findSetStateCall(
 	function *high_level_intermediate_representation.Function,
 	setStateFunctions map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place,
 	castSetters setStateCastSetters,
+	referenceValues setStateReferenceValues,
 ) (high_level_intermediate_representation.Place, bool) {
 	if function == nil {
 		return high_level_intermediate_representation.Place{}, false
 	}
 
+	// Seeded with the ref values this function captured, which upstream reads off their type: a
+	// `const value = ref.current` written during render is a ref value inside the effect too, and
+	// `setState(value)` there is exempt, measured on React 7.1.1 (#n6p74sr).
 	referenceDerived := map[static_single_assignment.IdentifierId]bool{}
+	for id := range referenceValues {
+		referenceDerived[id] = true
+	}
 	local := map[static_single_assignment.IdentifierId]high_level_intermediate_representation.Place{}
 	for id, place := range setStateFunctions {
 		local[id] = place
@@ -672,85 +683,29 @@ func findSetStateCall(
 // instructionReadsRefDerived reports whether any operand of this instruction is ref-derived.
 //
 // Upstream reaches this through `eachInstructionValueOperand`, a generic operand iterator over its
-// whole instruction set. This handles the shapes a ref value can actually flow through in the
-// corpus and in the probes, and declines the rest rather than pretending to be exhaustive. Naming
-// the covered set explicitly is deliberate: a silent default that answered "no operands" for an
-// unhandled instruction would drop the exemption and produce a false positive, which is the
-// direction that costs a user rather than the direction that costs a finding.
+// whole instruction set, and this asks the representation's own, `EachPlace`, for every place an
+// instruction reads rather than what it defines.
+//
+// It named the covered kinds once, eleven of them, and declined the rest. Each declined kind that
+// carries an operand dropped the exemption, the false-positive direction, and measured on React
+// 7.1.1 every one of these is silent while this rule reported it: `setState(ref.current as
+// number)`, `setState([ref.current])`, `setState({value: ref.current})`, a template of
+// `ref.current`, `await ref.current`, `new Date(ref.current)`, and a branch on a cast or a template
+// of a ref (#n6p74sr). A list cannot keep up with the instruction set; the visitor is kept with it.
 func instructionReadsRefDerived(
 	instruction *high_level_intermediate_representation.Instruction,
 	isDerived func(high_level_intermediate_representation.Place) bool,
 ) bool {
-	switch instructionValue := instruction.Value.(type) {
-	case *high_level_intermediate_representation.LoadLocal:
-		return isDerived(instructionValue.Place)
-	case *high_level_intermediate_representation.StoreLocal:
-		return isDerived(instructionValue.Value)
-	case *high_level_intermediate_representation.PropertyLoad:
-		return isDerived(instructionValue.Object)
-	case *high_level_intermediate_representation.Destructure:
-		return isDerived(instructionValue.Value)
-	case *high_level_intermediate_representation.ComputedLoad:
-		return isDerived(instructionValue.Object) || isDerived(instructionValue.Property)
-	case *high_level_intermediate_representation.BinaryExpression:
-		return isDerived(instructionValue.Left) || isDerived(instructionValue.Right)
-	case *high_level_intermediate_representation.UnaryExpression:
-		return isDerived(instructionValue.Value)
-	case *high_level_intermediate_representation.CallExpression:
-		if isDerived(instructionValue.Callee) {
-			return true
+	reads := false
+	high_level_intermediate_representation.EachPlace(instruction.Value, func(
+		place high_level_intermediate_representation.Place,
+		role high_level_intermediate_representation.PlaceRole,
+	) {
+		if !reads && role != high_level_intermediate_representation.PlaceRoleDefine && isDerived(place) {
+			reads = true
 		}
-		for _, argument := range instructionValue.Arguments {
-			if isDerived(argument.Place) {
-				return true
-			}
-		}
-	case *high_level_intermediate_representation.MethodCall:
-		if isDerived(instructionValue.Receiver) || isDerived(instructionValue.Property) {
-			return true
-		}
-		for _, argument := range instructionValue.Arguments {
-			if isDerived(argument.Place) {
-				return true
-			}
-		}
-	case *high_level_intermediate_representation.ArrayExpression,
-		*high_level_intermediate_representation.Await,
-		*high_level_intermediate_representation.ComputedDelete,
-		*high_level_intermediate_representation.ComputedStore,
-		*high_level_intermediate_representation.Debugger,
-		*high_level_intermediate_representation.DeclareContext,
-		*high_level_intermediate_representation.DeclareLocal,
-		*high_level_intermediate_representation.FinishMemoize,
-		*high_level_intermediate_representation.FunctionExpression,
-		*high_level_intermediate_representation.GetIterator,
-		*high_level_intermediate_representation.IteratorNext,
-		*high_level_intermediate_representation.JsxExpression,
-		*high_level_intermediate_representation.JsxFragment,
-		*high_level_intermediate_representation.JsxText,
-		*high_level_intermediate_representation.LoadContext,
-		*high_level_intermediate_representation.LoadGlobal,
-		*high_level_intermediate_representation.MetaProperty,
-		*high_level_intermediate_representation.NewExpression,
-		*high_level_intermediate_representation.NextPropertyOf,
-		*high_level_intermediate_representation.ObjectExpression,
-		*high_level_intermediate_representation.ObjectMethod,
-		*high_level_intermediate_representation.PostfixUpdate,
-		*high_level_intermediate_representation.PrefixUpdate,
-		*high_level_intermediate_representation.Primitive,
-		*high_level_intermediate_representation.PropertyDelete,
-		*high_level_intermediate_representation.PropertyStore,
-		*high_level_intermediate_representation.RegExpLiteral,
-		*high_level_intermediate_representation.StartMemoize,
-		*high_level_intermediate_representation.StoreContext,
-		*high_level_intermediate_representation.StoreGlobal,
-		*high_level_intermediate_representation.TaggedTemplateExpression,
-		*high_level_intermediate_representation.TemplateLiteral,
-		*high_level_intermediate_representation.TypeCastExpression,
-		*high_level_intermediate_representation.UnsupportedNode:
-		// No ref value has been seen flowing through these shapes, so each declines until one is measured.
-	}
-	return false
+	})
+	return reads
 }
 
 // translateAcrossCaptures rewrites a setter map from one function's value space into a nested
@@ -773,8 +728,8 @@ func instructionReadsRefDerived(
 // The lengths are compared rather than assumed equal: a partially lowered function is exactly the
 // input a linter is handed, and a mismatched pair would otherwise index out of range.
 //
-// Generic over what the map holds, because two facts cross the same edge: the setter map, whose
-// values are the Places findings point at, and the cast setters, which are a set.
+// Generic over what the map holds, because three facts cross the same edge: the setter map, whose
+// values are the Places findings point at, and the cast setters and the ref values, which are sets.
 func translateAcrossCaptures[Fact any, Facts ~map[static_single_assignment.IdentifierId]Fact](
 	value *high_level_intermediate_representation.FunctionExpression,
 	nested *high_level_intermediate_representation.Function,
