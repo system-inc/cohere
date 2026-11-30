@@ -60,6 +60,7 @@ var GetNameMapFromList = tsoptions.GetNameMapFromList
 var GetOptionsSyntaxByArrayElementValue = tsoptions.GetOptionsSyntaxByArrayElementValue
 var GetParsedCommandLineOfConfigFile = tsoptions.GetParsedCommandLineOfConfigFile
 var GetParsedCommandLineOfConfigFilePath = tsoptions.GetParsedCommandLineOfConfigFilePath
+var GetSupportedExtensions = tsoptions.GetSupportedExtensions
 var GetSupportedExtensionsWithJsonIfResolveJsonModule = tsoptions.GetSupportedExtensionsWithJsonIfResolveJsonModule
 var GetTsConfigPropArrayElementValue = tsoptions.GetTsConfigPropArrayElementValue
 var LibFilesSet = tsoptions.LibFilesSet

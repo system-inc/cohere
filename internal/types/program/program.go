@@ -111,6 +111,10 @@ const (
 	rootAbsent rootState = iota
 	rootUnreadable
 	rootReadable
+
+	// rootUnsupported: it exists and reads, and its extension is none the compiler takes as source, so the
+	// program leaves it out on purpose: Adamic's `.a` in a tsconfig without `"sourceExtensions": [".a"]`.
+	rootUnsupported
 )
 
 // rootsVerdict is what a build's unloaded roots mean.
@@ -125,6 +129,11 @@ const (
 
 	// rootsUnreadable: a missing root exists but cannot be read.
 	rootsUnreadable
+
+	// rootsUnsupported: a missing root exists and reads, and the compiler takes no file of its extension
+	// as source, so the config named a file the program was never going to hold. Genesis's five `.a` files
+	// read as the casing defect below until this was told apart (#d0m9ewb).
+	rootsUnsupported
 
 	// rootsUnmatched: a missing root exists and is readable, so the program loaded it under a path the
 	// config's name does not canonicalize to. This is the casing defect the original guard was for.
@@ -168,6 +177,8 @@ func Build(options Options) (*Graph, error) {
 		return nil, fmt.Errorf("program: %d of the files %s named exist but could not be read, so the "+
 			"program left them out: %s. Linting the rest would silently skip them",
 			len(missing), graph.ConfigFileName, describeRoots(missing))
+	case rootsUnsupported:
+		return nil, errors.New(unsupportedRootsMessage(graph.ConfigFileName, missing))
 	case rootsUnmatched:
 		return nil, errors.New(
 			projectFilesMismatchMessage(len(graph.Configuration.FileNames()), len(graph.projectFiles)),
@@ -182,7 +193,8 @@ func Build(options Options) (*Graph, error) {
 //
 // A pure function of what the disk says, so every verdict is tested directly. The order is the order
 // of seriousness: one readable root that did not match is a real defect however many others vanished,
-// so it wins over a moved tree, and an unreadable root wins over one that vanished.
+// so it wins over everything. A root of an extension the compiler doesn't take is the config's to fix,
+// and wins over an unreadable root and a moved tree, and an unreadable root wins over one that vanished.
 func classifyMissingRoots(missing []string, inspect func(string) rootState) rootsVerdict {
 	if len(missing) == 0 {
 		return rootsComplete
@@ -192,8 +204,10 @@ func classifyMissingRoots(missing []string, inspect func(string) rootState) root
 		switch inspect(fileName) {
 		case rootReadable:
 			return rootsUnmatched
+		case rootUnsupported:
+			verdict = rootsUnsupported
 		case rootUnreadable:
-			verdict = rootsUnreadable
+			verdict = max(verdict, rootsUnreadable)
 		}
 	}
 	return verdict
@@ -433,6 +447,17 @@ func buildOnce(options Options) (*Graph, error) {
 		contentPack:    options.ContentPack,
 		readIdentities: identities,
 	}, nil
+}
+
+// unsupportedRootsMessage says which named files the compiler takes as no source, and how a tsconfig makes it
+// take them. It never says casing: on 2026-11-30 Genesis's five `.a` files read "named 5, 0 matched, a
+// path-canonicalization mismatch", which sent two readers to look at casing that was fine.
+func unsupportedRootsMessage(configurationFileName string, missing []string) string {
+	return fmt.Sprintf("program: %d of the files %s named have an extension the compiler doesn't take as "+
+		"source, so the program left them out: %s. TypeScript's and JavaScript's own extensions are source "+
+		"under the right options; any other, such as Adamic's .a, is source only when the tsconfig names it, "+
+		"as in \"sourceExtensions\": [\".a\"]. Linting the rest would silently skip them",
+		len(missing), configurationFileName, describeRoots(missing))
 }
 
 // projectFilesMismatchMessage says what went wrong and where to look.
