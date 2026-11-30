@@ -276,6 +276,10 @@ func ReadingsDescriptorPopulation(list []ClassListEntry, system DesignSystem) []
 type ReadingsWaveCase struct {
 	Root      string `json:"root"`
 	ClassName string `json:"className"`
+	// FromRegistry is whether the class list offers the class under this root, rather than a suffix or a
+	// negative inventing it. A table answering an invented class Tailwind declines costs nothing; one
+	// answering a listed class Tailwind declines is a reading made up.
+	FromRegistry bool `json:"fromRegistry"`
 }
 
 // ReadingsWavePopulation is a wave's cases: for each root in order, the class list's classes that parse
@@ -296,8 +300,10 @@ func ReadingsWavePopulation(wave ReadingsWave, list []ClassListEntry, system Des
 	var cases []ReadingsWaveCase
 	for _, root := range wave.Roots {
 		names := newReadingsSet()
+		listed := map[string]bool{}
 		for _, className := range registryByRoot[root] {
 			names.add(className)
+			listed[className] = true
 		}
 		for _, suffix := range wave.Suffixes {
 			names.add(root + suffix)
@@ -306,21 +312,33 @@ func ReadingsWavePopulation(wave ReadingsWave, list []ClassListEntry, system Des
 			names.add("-" + root + negative)
 		}
 		for _, className := range names.classes {
-			cases = append(cases, ReadingsWaveCase{Root: root, ClassName: className})
+			cases = append(cases, ReadingsWaveCase{Root: root, ClassName: className, FromRegistry: listed[className]})
 		}
 	}
 	return cases
 }
 
-// ReadingsPopulation is the union of the named populations over a design system, in the order of
-// ReadingsPopulationNames: the classes a readings oracle for it answers, each once.
-func ReadingsPopulation(system *LoadedDesignSystem, names []string) ([]string, error) {
+// ReadingsPopulations are the named populations built over one design system, and their union.
+type ReadingsPopulations struct {
+	// Registry and Descriptor are those populations, nil when not asked for.
+	Registry   []string
+	Descriptor []string
+	// Waves are each wave asked for, by name.
+	Waves map[string][]ReadingsWaveCase
+	// Union is every class of them, each once, in the order of ReadingsPopulationNames: a class keeps the
+	// place of the first population that holds it. It is what a readings oracle answers.
+	Union []string
+}
+
+// BuildReadingsPopulations builds the named populations over a design system, and their union.
+func BuildReadingsPopulations(system *LoadedDesignSystem, names []string) (ReadingsPopulations, error) {
 	list := ClassListInUpstreamOrder(BuildClassList(system))
 	wanted := make(map[string]bool, len(names))
 	for _, name := range names {
 		wanted[name] = true
 	}
 
+	populations := ReadingsPopulations{Waves: map[string][]ReadingsWaveCase{}}
 	union := newReadingsSet()
 	for _, name := range ReadingsPopulationNames {
 		if !wanted[name] {
@@ -329,24 +347,29 @@ func ReadingsPopulation(system *LoadedDesignSystem, names []string) ([]string, e
 		delete(wanted, name)
 		switch name {
 		case "registry":
-			union.addAll(ReadingsRegistryPopulation(list))
+			populations.Registry = ReadingsRegistryPopulation(list)
+			union.addAll(populations.Registry)
 		case "descriptor":
-			union.addAll(ReadingsDescriptorPopulation(list, system))
+			populations.Descriptor = ReadingsDescriptorPopulation(list, system)
+			union.addAll(populations.Descriptor)
 		default:
 			for _, wave := range ReadingsWaves {
 				if wave.Name != name {
 					continue
 				}
-				for _, waveCase := range ReadingsWavePopulation(wave, list, system) {
+				populations.Waves[name] = ReadingsWavePopulation(wave, list, system)
+				for _, waveCase := range populations.Waves[name] {
 					union.add(waveCase.ClassName)
 				}
 			}
 		}
 	}
 	for name := range wanted {
-		return nil, fmt.Errorf("%q is no readings population; the populations are %v", name, ReadingsPopulationNames)
+		return ReadingsPopulations{}, fmt.Errorf(
+			"%q is no readings population; the populations are %v", name, ReadingsPopulationNames)
 	}
-	return union.classes, nil
+	populations.Union = union.classes
+	return populations, nil
 }
 
 // ReadingsPopulationSha256 is the digest a readings oracle records of the classes it answers: the
