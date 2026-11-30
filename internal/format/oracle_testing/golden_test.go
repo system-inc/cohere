@@ -226,6 +226,36 @@ func TestKeysDoNotRunTogether(test *testing.T) {
 	if first != second {
 		test.Fatal("one input has two keys")
 	}
+	if len(first) != 16 {
+		test.Fatalf("a key is %d hex digits, not 16: %s", len(first), first)
+	}
+}
+
+// TestAGoldenAnsweringAKeyTwiceIsRefused: two inputs whose keys are one are a collision, which encoding/json would
+// read as the last answer alone, so a golden file naming a key twice is refused, while one naming each once reads.
+func TestAGoldenAnsweringAKeyTwiceIsRefused(test *testing.T) {
+	test.Parallel()
+	answer := fmt.Sprintf(`{"output": %q}`, recorded.Fingerprint("x"))
+	for name, testCase := range map[string]struct {
+		answers string
+		want    string
+	}{
+		"a key twice":   {`"a": ` + answer + `, "b": ` + answer + `, "a": ` + answer, "answers a twice"},
+		"each key once": {`"a": ` + answer + `, "b": ` + answer, ""},
+	} {
+		base := filepath.Join(test.TempDir(), "golden")
+		text := `{"digest": "embedded", "answers": {` + testCase.answers + `}}`
+		if writeError := os.WriteFile(base+".json", []byte(text), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		_, _, readError := read(base, "embedded")
+		switch {
+		case testCase.want == "" && readError != nil:
+			test.Errorf("%s: refused: %v", name, readError)
+		case testCase.want != "" && (readError == nil || !strings.Contains(readError.Error(), testCase.want)):
+			test.Errorf("%s: want an error naming %q, got %v", name, testCase.want, readError)
+		}
+	}
 }
 
 // recordingTest is a testing.TB whose errors are kept rather than failing the test that holds it, so a
@@ -237,6 +267,11 @@ type recordingTest struct {
 
 func (recording *recordingTest) Errorf(format string, arguments ...any) {
 	recording.errors = append(recording.errors, fmt.Sprintf(format, arguments...))
+}
+
+// Failed says an error was kept, as a test that reported one has failed.
+func (recording *recordingTest) Failed() bool {
+	return len(recording.errors) > 0 || recording.TB.Failed()
 }
 
 // TestAnAnswerIsWhatWasRecorded: a recorded output agrees with that text and no other, a recorded refusal is a
@@ -327,6 +362,8 @@ func TestAnAnswerNothingAskedForFailsTheTest(test *testing.T) {
 	}{
 		{"one of two asked", []string{"asked"}, 1},
 		{"both asked", []string{"asked", "unasked"}, 0},
+		// A changed fixture: its new key is unrecorded and its old answer unasked, and both are named.
+		{"one asked under a changed key", []string{"asked", "changed"}, 2},
 	} {
 		recording := &recordingTest{}
 		// Not parallel: the subtest must have ended, its cleanup and all, when Run returns, so the errors its
@@ -335,7 +372,7 @@ func TestAnAnswerNothingAskedForFailsTheTest(test *testing.T) {
 			recording.TB = subtest
 			golden := open(recording, base)
 			for _, ask := range testCase.ask {
-				if answer := golden.Answer(Key(ask)); !answer.Is(ask) {
+				if answer := golden.Answer(Key(ask)); !answer.Is(ask) && ask != "changed" {
 					subtest.Fatalf("%s answered %v", ask, answer)
 				}
 			}
@@ -343,13 +380,15 @@ func TestAnAnswerNothingAskedForFailsTheTest(test *testing.T) {
 		if len(recording.errors) != testCase.want {
 			test.Errorf("%s: the golden failed the test %d times: %v", testCase.name, len(recording.errors),
 				recording.errors)
+			continue
 		}
-		if testCase.want == 1 && (!strings.Contains(recording.errors[0], Key("unasked")) ||
-			!strings.Contains(recording.errors[0], base+".json")) {
+		// The unasked answer is the last failure, after any ask the golden held no answer for.
+		if last := len(recording.errors) - 1; last >= 0 && (!strings.Contains(recording.errors[last], Key("unasked")) ||
+			!strings.Contains(recording.errors[last], base+".json")) {
 			test.Errorf(
 				"%s: the failure names neither the answer nor the golden: %s",
 				testCase.name,
-				recording.errors[0],
+				recording.errors[last],
 			)
 		}
 	}
