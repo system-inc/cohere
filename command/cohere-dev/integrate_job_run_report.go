@@ -37,14 +37,14 @@ import (
 //
 // Schema 2 adds steps, each step's seconds, race, the -race run's packages run and replayed, and measured, how the
 // measure ended (Measured, MainsBinary or NotQuiet), and its packages are the plain run's alone (the should on #121).
-// Zach's reader takes either schema, so the job says 2 (system_cohere, #rfthhkg).
+// Zach's reader takes it as well as schema 1 (system_cohere, #rfthhkg).
 //
 // Schema 3 adds machine, what the job ran on, read at its start (readReportMachine), for the machine line on the pull
-// request's comment (Kirk's ask, #2s5ymaj). The job says 2 until Loom's API says Zach's reader takes 3, and then the
-// constant below is the one change.
+// request's comment (Kirk's ask, #2s5ymaj). Zach's reader has taken it since loom d20504c4 (Nov 30), so the job says 3
+// (#kj8m9x4).
 
 // integrateJobReportSchema is the schema the report says.
-const integrateJobReportSchema = 2
+const integrateJobReportSchema = 3
 
 // reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost).
 const reportBytesMost = 16 * 1024
