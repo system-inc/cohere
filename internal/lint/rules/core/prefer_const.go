@@ -481,9 +481,14 @@ func readsBeforePosition(ruleContext rule.Context, boundName *ast.Node, anchor *
 
 // isWriteOnly reports whether an occurrence writes without first reading.
 //
-// `x = 0` qualifies; `x += 1` and `x++` do not, because they read the binding to compute the value
-// they store. That distinction is what keeps `let x; x = 0; x += 1;` and `let a; for (const x of
-// [1,2,3]) { foo(++a); }` clean, and it is upstream's `is_write() && !is_read()`.
+// `x = 0` qualifies; `x += 1` does not, because it reads the binding to compute the value it stores.
+// That distinction is what keeps `let x; x += 1;` clean, and it is upstream's `is_write() &&
+// !is_read()`.
+//
+// An update such as `++x` or `x--` reads too, and falls to the default's false with every other
+// shape that is not an assignment. It has no arm of its own because one could never be observed:
+// initializingAssignment finds no assignment above an update, so `let a; for (const x of [1,2,3]) {
+// foo(++a); }` stays clean whatever this answers, and an arm answering true survived every test.
 //
 // A destructuring target is write-only: `({a} = obj)` stores into `a` without reading it. The
 // default in `({a = 0} = obj)` is a read of the *source*, not of `a`, so it stays write-only, and
@@ -495,10 +500,6 @@ func isWriteOnly(identifier *ast.Node) bool {
 			binary := parent.AsBinaryExpression()
 			return binary.OperatorToken != nil &&
 				binary.OperatorToken.Kind == ast.KindEqualsToken
-
-		case ast.KindPrefixUnaryExpression, ast.KindPostfixUnaryExpression:
-			// `++x` and `x--` read before they write.
-			return false
 
 		case ast.KindForInStatement, ast.KindForOfStatement:
 			return true
