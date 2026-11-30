@@ -16,6 +16,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/cgo_testing"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // stalePatterns are what the tests list of the stale workspace: a's packages, which import dep.
@@ -334,9 +335,7 @@ func TestASideCopyAnswersAsTheTreeDoesFromEveryWorkingDirectory(test *testing.T)
 	} {
 		workspace, environment := writeStaleWorkspace(test, sideWorkspaceFiles, each.changed)
 		link := filepath.Join(test.TempDir(), "link")
-		if linkError := os.Symlink(workspace, link); linkError != nil {
-			test.Fatal(linkError)
-		}
+		temporary_links.Make(test, workspace, link)
 		goEnvironment := goEnvironmentOf(test, workspace, environment)
 		for name, working := range map[string]struct {
 			directory string
