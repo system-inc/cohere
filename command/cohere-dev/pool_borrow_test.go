@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
@@ -42,11 +41,7 @@ func TestALoneRunBorrowsAllButOneFreeToken(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("tokens are a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	// A go that logs its share as it starts, and holds the first run until the test releases it.
 	bin := test.TempDir()
 	log := filepath.Join(bin, "log")
