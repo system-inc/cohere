@@ -7,6 +7,24 @@
    {
     "theme": {
      "resolutions": [
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-300"],"resolve":"var(--color-yellow-300)","resolveValue":"oklch(90.5% 0.182 98.111)"},
+      {"candidateValue":"yellow-400","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-400)","resolveValue":"oklch(85.2% 0.199 91.936)"},
+      {"candidateValue":"400","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-400)","resolveValue":"oklch(85.2% 0.199 91.936)"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-400"],"resolve":"var(--color-yellow-400)","resolveValue":"oklch(85.2% 0.199 91.936)"},
+      {"candidateValue":"yellow-500","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-500)","resolveValue":"oklch(79.5% 0.184 86.047)"},
+      {"candidateValue":"500","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-500)","resolveValue":"oklch(79.5% 0.184 86.047)"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-500"],"resolve":"var(--color-yellow-500)","resolveValue":"oklch(79.5% 0.184 86.047)"},
+      {"candidateValue":"yellow-600","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-600)","resolveValue":"oklch(68.1% 0.162 75.834)"},
+      {"candidateValue":"600","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-600)","resolveValue":"oklch(68.1% 0.162 75.834)"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-600"],"resolve":"var(--color-yellow-600)","resolveValue":"oklch(68.1% 0.162 75.834)"},
+      {"candidateValue":"yellow-700","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-700)","resolveValue":"oklch(55.4% 0.135 66.442)"},
+      {"candidateValue":"700","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-700)","resolveValue":"oklch(55.4% 0.135 66.442)"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-700"],"resolve":"var(--color-yellow-700)","resolveValue":"oklch(55.4% 0.135 66.442)"},
+      {"candidateValue":"yellow-800","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-800)","resolveValue":"oklch(47.6% 0.114 61.907)"},
+      {"candidateValue":"800","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-800)","resolveValue":"oklch(47.6% 0.114 61.907)"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-800"],"resolve":"var(--color-yellow-800)","resolveValue":"oklch(47.6% 0.114 61.907)"},
+      {"candidateValue":"yellow-900","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-900)","resolveValue":"oklch(42.1% 0.095 57.708)"},
+      {"candidateValue":"900","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-900)","resolveValue":"oklch(42.1% 0.095 57.708)"},
       {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-900"],"resolve":"var(--color-yellow-900)","resolveValue":"oklch(42.1% 0.095 57.708)"},
       {"candidateValue":"yellow-950","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-950)","resolveValue":"oklch(28.6% 0.066 53.813)"},
       {"candidateValue":"950","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-950)","resolveValue":"oklch(28.6% 0.066 53.813)"},
@@ -274,25 +292,7 @@
       {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-indigo-900"],"resolve":"var(--color-indigo-900)","resolveValue":"oklch(35.9% 0.144 278.697)"},
       {"candidateValue":"indigo-950","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-indigo-950)","resolveValue":"oklch(25.7% 0.09 281.288)"},
       {"candidateValue":"950","candidateValueIsNull":false,"themeKeys":["--color-indigo"],"resolve":"var(--color-indigo-950)","resolveValue":"oklch(25.7% 0.09 281.288)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-indigo-950"],"resolve":"var(--color-indigo-950)","resolveValue":"oklch(25.7% 0.09 281.288)"},
-      {"candidateValue":"violet-50","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-violet-50)","resolveValue":"oklch(96.9% 0.016 293.756)"},
-      {"candidateValue":"50","candidateValueIsNull":false,"themeKeys":["--color-violet"],"resolve":"var(--color-violet-50)","resolveValue":"oklch(96.9% 0.016 293.756)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-violet-50"],"resolve":"var(--color-violet-50)","resolveValue":"oklch(96.9% 0.016 293.756)"},
-      {"candidateValue":"violet-100","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-violet-100)","resolveValue":"oklch(94.3% 0.029 294.588)"},
-      {"candidateValue":"100","candidateValueIsNull":false,"themeKeys":["--color-violet"],"resolve":"var(--color-violet-100)","resolveValue":"oklch(94.3% 0.029 294.588)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-violet-100"],"resolve":"var(--color-violet-100)","resolveValue":"oklch(94.3% 0.029 294.588)"},
-      {"candidateValue":"violet-200","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-violet-200)","resolveValue":"oklch(89.4% 0.057 293.283)"},
-      {"candidateValue":"200","candidateValueIsNull":false,"themeKeys":["--color-violet"],"resolve":"var(--color-violet-200)","resolveValue":"oklch(89.4% 0.057 293.283)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-violet-200"],"resolve":"var(--color-violet-200)","resolveValue":"oklch(89.4% 0.057 293.283)"},
-      {"candidateValue":"violet-300","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-violet-300)","resolveValue":"oklch(81.1% 0.111 293.571)"},
-      {"candidateValue":"300","candidateValueIsNull":false,"themeKeys":["--color-violet"],"resolve":"var(--color-violet-300)","resolveValue":"oklch(81.1% 0.111 293.571)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-violet-300"],"resolve":"var(--color-violet-300)","resolveValue":"oklch(81.1% 0.111 293.571)"},
-      {"candidateValue":"violet-400","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-violet-400)","resolveValue":"oklch(70.2% 0.183 293.541)"},
-      {"candidateValue":"400","candidateValueIsNull":false,"themeKeys":["--color-violet"],"resolve":"var(--color-violet-400)","resolveValue":"oklch(70.2% 0.183 293.541)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-violet-400"],"resolve":"var(--color-violet-400)","resolveValue":"oklch(70.2% 0.183 293.541)"},
-      {"candidateValue":"violet-500","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-violet-500)","resolveValue":"oklch(60.6% 0.25 292.717)"},
-      {"candidateValue":"500","candidateValueIsNull":false,"themeKeys":["--color-violet"],"resolve":"var(--color-violet-500)","resolveValue":"oklch(60.6% 0.25 292.717)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-violet-500"],"resolve":"var(--color-violet-500)","resolveValue":"oklch(60.6% 0.25 292.717)"}
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-indigo-950"],"resolve":"var(--color-indigo-950)","resolveValue":"oklch(25.7% 0.09 281.288)"}
      ]
     }
    }
