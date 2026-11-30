@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sync"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // pickedListingFiles are a module whose listing on linux names a directory its listing on freebsd does not, and
@@ -67,16 +69,20 @@ func TestSharedHooksImportEveryDirectoryAsGoBuildsOwn(test *testing.T) {
 		"tree/package/linked.go": filepath.Join(root, "tree", "elsewhere", "real.go"),
 		// A link to a directory named like a Go file, which go/build leaves out.
 		"tree/package/directory.go": filepath.Join(root, "tree", "package", "directory"),
-		// The tree, the toolchain's source and a `GOPATH` as reached through links.
-		"view":      filepath.Join(root, "tree"),
-		"errors":    filepath.Join(toolchainSource, "errors"),
-		"toolchain": toolchainRoot,
-		"gopath":    filepath.Join(root, "path"),
+		// The tree and a `GOPATH` as reached through links.
+		"view":   filepath.Join(root, "tree"),
+		"gopath": filepath.Join(root, "path"),
 	}
 	for name, target := range links {
-		if linkError := os.Symlink(target, filepath.Join(root, filepath.FromSlash(name))); linkError != nil {
-			test.Fatal(linkError)
-		}
+		temporary_links.Make(test, target, filepath.Join(root, filepath.FromSlash(name)))
+	}
+	// The toolchain's source as reached through links, into the toolchain's root, which Make refuses.
+	toolchainLinks := map[string]string{
+		"errors":    filepath.Join(toolchainSource, "errors"),
+		"toolchain": toolchainRoot,
+	}
+	for name, target := range toolchainLinks {
+		temporary_links.MakeIntoGoRoot(test, target, filepath.Join(root, name))
 	}
 	directories := []string{
 		filepath.Join(root, "tree", "package"),
