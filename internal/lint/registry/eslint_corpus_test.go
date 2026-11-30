@@ -4,15 +4,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/lint/eslint_corpus"
 	"github.com/system-inc/cohere/internal/lint/rule"
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
@@ -22,10 +23,12 @@ import (
  * (#jjfa7qb). Each rule's authority is whoever wrote it, not whichever reimplementation we ported from,
  * and these rows are what ESLint's authors believe each rule does.
  *
- * The rows are vendored in testdata/eslint-corpus/eslint-10.8.1, one file per rule, each with ESLint's
- * verdict recorded when it was extracted (internal/lint/tools/eslint_corpus/extract.mjs, which nothing
- * runs). Every row runs as a module named Case.ts in both linters. A row agrees when cohere reports
- * findings at the same places ESLint does: the same start and end offsets, not only the same text.
+ * The rows are vendored in testdata/eslint-corpus/eslint-10.8.1, one file per rule or, for a rule whose
+ * rows outgrow a file, numbered parts, each row with ESLint's verdict recorded when it was extracted
+ * (internal/lint/tools/eslint_corpus/extract.mjs, which nothing runs), and read through
+ * internal/lint/eslint_corpus. Every row runs as a module named Case.ts in both linters. A row agrees
+ * when cohere reports findings at the same places ESLint does: the same start and end offsets, not only
+ * the same text.
  *
  * Every row that does not agree is listed in known-gaps.json under its rule, with the way it disagrees,
  * and the list is held exactly: an unlisted disagreement fails, a listed one that now disagrees
@@ -46,17 +49,8 @@ const (
 	eslintCorpusRowCount = 18588
 )
 
-// eslintCorpusRow is one vendored row: the code, its options, and ESLint's verdict as message id and offsets
-type eslintCorpusRow struct {
-	Code        string            `json:"code"`
-	Options     []json.RawMessage `json:"options"`
-	UsesGlobals bool              `json:"usesGlobals"`
-	Skipped     string            `json:"skipped"`
-	EsLint      []eslintFinding   `json:"eslint"`
-}
-
-// key names a row by its code and options, so the gaps list survives a re-extract that reorders rows
-func (row eslintCorpusRow) key() string {
+// corpusRowKey names a row by its code and options, so the gaps list survives a re-extract that reorders rows
+func corpusRowKey(row eslint_corpus.Row) string {
 	// Ignored: the options were decoded from the corpus file as raw JSON, so encoding them again cannot fail.
 	options, _ := json.Marshal(row.Options)
 	sum := sha256.Sum256([]byte(row.Code + "\x00" + string(options)))
@@ -121,7 +115,7 @@ func utf16ToByteOffsets(code string) []int {
 }
 
 // corpusVerdict replays one row through the rule and says how cohere's answer compares with ESLint's
-func corpusVerdict(test *testing.T, registration rule.Entry, row eslintCorpusRow) string {
+func corpusVerdict(test *testing.T, registration rule.Entry, row eslint_corpus.Row) string {
 	bound, problem := bindCorpusOptions(registration, row.Options)
 	if problem != "" {
 		return "options"
@@ -131,7 +125,7 @@ func corpusVerdict(test *testing.T, registration rule.Entry, row eslintCorpusRow
 	ran := false
 	// Not parallel: the verdict reads result and ran as soon as Run returns, and a parallel subtest would
 	// not have run by then. The rules' own subtests are what run side by side.
-	test.Run(row.key(), func(test *testing.T) {
+	test.Run(corpusRowKey(row), func(test *testing.T) {
 		result = rule_testing.RunTypedVerbatimBound(test, bound, "Case.ts", row.Code)
 		ran = true
 	})
@@ -161,7 +155,7 @@ func corpusVerdict(test *testing.T, registration rule.Entry, row eslintCorpusRow
 	byteOffset := utf16ToByteOffsets(code)
 	expected := make([]string, 0, len(row.EsLint))
 	for _, finding := range row.EsLint {
-		start, end := finding.start, finding.end
+		start, end := finding.Start, finding.End
 		if firstLineEnd >= 0 {
 			if start >= firstLineEnd {
 				start--
@@ -248,17 +242,16 @@ func TestCohereAgreesWithEsLintsCoreCorpus(test *testing.T) {
 		test.Fatalf("reading %s: %v", eslintCorpusGapsFile, decodeError)
 	}
 
-	corpus := map[string][]eslintCorpusRow{}
+	corpus := map[string][]eslint_corpus.Row{}
 	rowCount := 0
 	for _, name := range coreRules {
-		text, readError := os.ReadFile(filepath.Join(eslintCorpusDirectory, name+".json"))
-		if readError != nil {
+		rows, readRowsError := eslint_corpus.ReadRows(eslintCorpusDirectory, name)
+		if errors.Is(readRowsError, eslint_corpus.ErrNoRows) {
 			test.Errorf("%s has no vendored ESLint rows: re-extract with internal/lint/tools/eslint_corpus", name)
 			continue
 		}
-		var rows []eslintCorpusRow
-		if decodeError := json.Unmarshal(text, &rows); decodeError != nil {
-			test.Fatalf("reading %s's rows: %v", name, decodeError)
+		if readRowsError != nil {
+			test.Fatalf("reading %s's rows: %v", name, readRowsError)
 		}
 		corpus[name] = rows
 		rowCount += len(rows)
@@ -291,7 +284,7 @@ func TestCohereAgreesWithEsLintsCoreCorpus(test *testing.T) {
 						continue
 					}
 					if verdict := corpusVerdict(test, registrations[name], row); verdict != "agree" {
-						gaps[row.key()] = verdict
+						gaps[corpusRowKey(row)] = verdict
 					}
 				}
 				mutex.Lock()
@@ -396,9 +389,9 @@ func TestCorpusVerdictComparesPlaces(test *testing.T) {
 		{"behind a mark, a later line, another place", "\ufefflet x;\nx = 0;", 1, 8, "span"},
 	}
 	for _, testCase := range cases {
-		row := eslintCorpusRow{
+		row := eslint_corpus.Row{
 			Code:   testCase.code,
-			EsLint: []eslintFinding{{start: testCase.start, end: testCase.start + 1}},
+			EsLint: []eslint_corpus.Finding{{Start: testCase.start, End: testCase.start + 1}},
 		}
 		if verdict := corpusVerdict(test, probe(testCase.occurrence), row); verdict != testCase.want {
 			test.Errorf("%s: the verdict is %q, want %q", testCase.name, verdict, testCase.want)

@@ -8,7 +8,10 @@
  *
  * `--eslint-home` is any directory whose node_modules resolves `eslint` and `@typescript-eslint/parser`.
  * The tool reads the installed ESLint's version, fetches that tag's tests from GitHub once into
- * `--cache` (default: the system's temporary directory), and writes `<out>/<rule>.json` per rule.
+ * `--cache` (default: the system's temporary directory), and writes `<out>/<rule>.json` per rule, or,
+ * for a rule whose rows outgrow the 51,200 bytes the landing gate allows a file under testdata, the
+ * rows in parts under 50 KB as `<out>/<rule>/rows_<n>.json` (#1mcvp3r). internal/lint/eslint_corpus
+ * reads either.
  *
  * This is a regeneration tool, and nothing runs it. The rows it writes are committed, pinned to the
  * tag, and `TestCohereAgreesWithEsLintsCoreCorpus` replays the committed rows: a measurement that had
@@ -37,11 +40,22 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmdirSync,
+    unlinkSync,
+    writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import * as NodeOperatingSystem from 'node:os';
 import * as NodePath from 'node:path';
 import { parseArgs } from 'node:util';
+
+import { fileLimit, partLimit, partTexts, removePartsPast, writeParts } from '../recorded_parts.mjs';
 
 const { values: argumentValues } = parseArgs({
     options: {
@@ -188,6 +202,56 @@ function eslintVerdict(ruleName, row, base) {
     };
 }
 
+// The longest line a row may take and still fit in a part, with room for the part's frame around it
+const rowLimit = partLimit - 1_000;
+
+// rowLine is a vendored row as its line, escaped to ASCII, because several unicode rules test lone
+// surrogates on purpose
+function rowLine(vendored) {
+    return JSON.stringify(vendored).replace(
+        /[\u007f-\uffff]/gu,
+        (character) => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'),
+    );
+}
+
+// codePieces is code as text with each run of one character past a thousand written as a repeat, which
+// internal/lint/eslint_corpus joins back. Only a row too long for a part is written this way: prefer-template's
+// performance row is a million backslashes, as upstream builds it with `"\\".repeat(1_000_000)`.
+function codePieces(code) {
+    const pieces = [];
+    let at = 0;
+    for(const run of code.matchAll(/([\s\S])\1{999,}/gu)) {
+        if(run.index > at) pieces.push(code.slice(at, run.index));
+        pieces.push({ repeat: run[1], count: run[0].length / run[1].length });
+        at = run.index + run[0].length;
+    }
+    if(at < code.length) pieces.push(code.slice(at));
+    return pieces;
+}
+
+// writeRows writes a rule's rows, one to a line, as one file when it fits and as parts when it does not,
+// and removes the other form, so the corpus holds one reading of each rule and nothing older
+function writeRows(ruleName, lines) {
+    const file = NodePath.join(argumentValues.out, `${ruleName}.json`);
+    const partsDirectory = NodePath.join(argumentValues.out, ruleName);
+    const whole = '[\n' + lines.join(',\n') + '\n]\n';
+    if(Buffer.byteLength(whole) <= fileLimit) {
+        writeFileSync(file, whole);
+        removePartsPast(partsDirectory, 'rows_', 0);
+        if(existsSync(partsDirectory) && readdirSync(partsDirectory).length === 0) rmdirSync(partsDirectory);
+        return;
+    }
+    writeParts(
+        partsDirectory,
+        'rows_',
+        partTexts(lines, (part, parts) => ({
+            opening: `{"part": ${part}, "parts": ${parts}, "rows": [\n`,
+            closing: '\n]}\n',
+        })),
+    );
+    if(existsSync(file)) unlinkSync(file);
+}
+
 mkdirSync(argumentValues.out, { recursive: true });
 const summary = { eslintVersion, rules: 0, rows: 0, replayed: 0, skipped: 0, unreadable: [] };
 for(const ruleName of ruleNames) {
@@ -226,17 +290,16 @@ for(const ruleName of ruleNames) {
                     ]);
                     summary.replayed += 1;
                 }
-                // Escaped to ASCII, because several unicode rules test lone surrogates on purpose
-                lines.push(
-                    JSON.stringify(vendored).replace(
-                        /[\u007f-\uffff]/gu,
-                        (character) => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'),
-                    ),
-                );
+                let line = rowLine(vendored);
+                if(Buffer.byteLength(line) > rowLimit) {
+                    const { code, ...rest } = vendored;
+                    line = rowLine({ codePieces: codePieces(code), ...rest });
+                }
+                lines.push(line);
             }
         }
     }
-    writeFileSync(NodePath.join(argumentValues.out, `${ruleName}.json`), '[\n' + lines.join(',\n') + '\n]\n');
+    writeRows(ruleName, lines);
     summary.rules += 1;
     summary.rows += lines.length;
 }
