@@ -1,8 +1,6 @@
 package tailwind
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"flag"
 	"os"
 	"path/filepath"
@@ -82,13 +80,6 @@ func rootAnswerLines(table *Table, system *LoadedDesignSystem, root string) []st
 		}
 	}
 	return lines
-}
-
-// answerDigest is the first 16 hex digits of the SHA-256 of lines, one to a line. 64 bits keeps the recorded set
-// small while leaving a chance collision out of reach for a few hundred roots.
-func answerDigest(lines []string) string {
-	sum := sha256.Sum256([]byte(strings.Join(lines, "\n") + "\n"))
-	return hex.EncodeToString(sum[:8])
 }
 
 // recordedDigests reads the recorded set, a root or wholeListKey, a tab and its digest on each line.
