@@ -636,7 +636,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 		round(time.Since(invocation.started)),
 		len(stored.Inputs),
 	)
-	fmt.Fprintf(account, "  %s\n", activeMemoryPolicy.line())
+	fmt.Fprintf(account, "  %s\n", memoryLine())
 
 	// The footer is this replay's, rendered from the recorded run's summary: its findings and its counts,
 	// with this run's time, nothing checked fresh, every file answered by the cache and nothing rewritten.

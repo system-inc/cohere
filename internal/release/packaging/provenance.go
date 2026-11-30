@@ -60,6 +60,10 @@ type Provenance struct {
 	// as on a local `go build` that picked command/cohere/default.pgo up by Go's default.
 	ProfileDigest string
 
+	// Module is cohere's module as the host that embeds it was built with it, `path version sum`, and empty for a
+	// binary built from cohere's own module, whose commit and tree state are its build's.
+	Module string
+
 	// Platform is the operating system and architecture this binary was built for, as "os/arch".
 	//
 	// It is read from the runtime rather than stamped, because the runtime cannot be wrong about it
@@ -93,6 +97,9 @@ func (provenance Provenance) String() string {
 	// still does not say which commit produced it and a bug report quoting both is easier to chase.
 	if provenance.SelfCommit != "" {
 		lines = append(lines, "  commit:         "+ShortCommit(provenance.SelfCommit))
+	}
+	if provenance.Module != "" {
+		lines = append(lines, "  module:         "+provenance.Module+" (embedded in another program)")
 	}
 	// Printed only when true, because "built from a clean tree" is the ordinary case and a line
 	// asserting it on every release would be noise that hides the one time it matters.

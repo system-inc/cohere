@@ -34,7 +34,7 @@ func runContractBinary(
 	standardError io.Writer,
 ) (int, error) {
 	interrupts := make(chan os.Signal, 1)
-	signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	notifyForwardedSignals(interrupts)
 	defer signal.Stop(interrupts)
 	return runContractBinaryUntil(invocation, binaryPath, arguments, run, standardError, interrupts)
 }
@@ -136,7 +136,7 @@ func runContractForText(
 	standardError io.Writer,
 ) (text []byte, exitCode int, ended string, runError error) {
 	interrupts := make(chan os.Signal, 1)
-	signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	notifyForwardedSignals(interrupts)
 	defer signal.Stop(interrupts)
 
 	command := exec.Command(binaryPath, arguments...)
