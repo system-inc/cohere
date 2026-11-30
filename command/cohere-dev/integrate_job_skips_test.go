@@ -3,10 +3,13 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
 // A gate's skip count is kept for the next job only once the whole job passes (#fqq150p): a job whose tests pass and
@@ -20,6 +23,17 @@ func TestAnIntegrateJobKeepsItsSkipCountOnlyOnceItPassesWhole(test *testing.T) {
 	before := gateSkips{Skipped: 7, Merge: strings.Repeat("5", 40)}
 	if keepError := keepGateSkips(cache, before); keepError != nil {
 		test.Fatal(keepError)
+	}
+	// The fixture's go fails go vet when INTEGRATE_JOB_VET_FAILS is set, so the checks refuse after the tests pass;
+	// every other call goes to the fixture's own stand-in, moved aside.
+	standIn := filepath.Join(filepath.Dir(fixture.log), "go")
+	if renameError := os.Rename(standIn, standIn+"-fixture"); renameError != nil {
+		test.Fatal(renameError)
+	}
+	vetFails := "#!/bin/sh\n[ \"$1\" = vet ] && [ -n \"${INTEGRATE_JOB_VET_FAILS:-}\" ] && exit 1\nexec " +
+		shellQuoted(standIn+"-fixture") + " \"$@\"\n"
+	if writeError := executable_testing.WriteFile(standIn, []byte(vetFails), 0o755); writeError != nil {
+		test.Fatal(writeError)
 	}
 	merge := fixture.merged()
 	refused := fixture.integrateJob(merge, integrateJobCacheVariable+"="+cache, "INTEGRATE_JOB_VET_FAILS=1")
