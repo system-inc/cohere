@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 
-	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -23,7 +22,7 @@ func openContentPack(invocation *cohereInvocation, root string) *program.Content
 	}
 	// Created before anything is read, for the reason prepareCacheDirectory gives.
 	prepareCacheDirectory(invocation, root)
-	pack, openContentPackError := program.OpenContentPack(cache_directory.Of(root))
+	pack, openContentPackError := program.OpenContentPack(invocation.cacheDirectory(root))
 	if openContentPackError != nil {
 		// A fact about this invocation, never about the tree, so a replay never says it again.
 		printInvocation(
@@ -63,7 +62,7 @@ func saveContentPack(invocation *cohereInvocation) {
 		return
 	}
 	invocation.contentPack = nil
-	directory := cache_directory.Of(invocation.contentPackRoot)
+	directory := invocation.cacheDirectory(invocation.contentPackRoot)
 	if _, _, damaged := pack.Counts(); damaged > 0 {
 		cacheNote(invocation, directory, fmt.Sprintf(
 			"%d files in the content pack failed their checksum or bounds and were read from disk; the pack is rewritten without them",

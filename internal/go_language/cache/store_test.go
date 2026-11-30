@@ -21,7 +21,7 @@ func TestAnEntryPutIsGotBack(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := Open(root, nil)
+	store := Open(cache_directory.For(root, "."), nil)
 	if _, found := store.Get(sampleKey); found {
 		test.Fatal("an empty store had an entry")
 	}
@@ -146,7 +146,7 @@ func TestAPutThatCannotWriteIsAnError(test *testing.T) {
 	if writeError := os.WriteFile(filepath.Join(root, ".cache"), nil, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	store := Open(root, nil)
+	store := Open(cache_directory.For(root, "."), nil)
 	if putError := store.Put(sampleKey, []byte("entry")); putError == nil {
 		test.Error("a Put under a file succeeded")
 	}
@@ -191,7 +191,7 @@ func TestAShardDirectoryRemovedUnderTheStoreIsMadeAgain(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := Open(root, nil)
+	store := Open(cache_directory.For(root, "."), nil)
 	if putError := store.Put(sampleKey, []byte("first")); putError != nil {
 		test.Fatal(putError)
 	}
@@ -215,11 +215,11 @@ func TestAStoreThatMakesTheCacheDirectoryLeavesItIgnoringItself(test *testing.T)
 	test.Parallel()
 
 	root := test.TempDir()
-	store := Open(root, nil)
+	store := Open(cache_directory.For(root, "."), nil)
 	if putError := store.Put(sampleKey, []byte("first")); putError != nil {
 		test.Fatal(putError)
 	}
-	ignoreFile := filepath.Join(cache_directory.Of(root), ".gitignore")
+	ignoreFile := filepath.Join(cache_directory.For(root, "."), ".gitignore")
 	if contents, readError := os.ReadFile(ignoreFile); readError != nil ||
 		string(contents) != cache_directory.IgnoreFileContents {
 		test.Fatalf("the store made the cache directory without its ignore file: %q (%v)", contents, readError)
@@ -236,13 +236,15 @@ func TestAStoreThatMakesTheCacheDirectoryLeavesItIgnoringItself(test *testing.T)
 	}
 
 	existing := test.TempDir()
-	if createDirectoryError := os.MkdirAll(cache_directory.Of(existing), 0o755); createDirectoryError != nil {
+	if createDirectoryError := os.MkdirAll(cache_directory.For(existing, "."), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
-	if putError := Open(existing, nil).Put(sampleKey, []byte("entry")); putError != nil {
+	if putError := Open(cache_directory.For(existing, "."), nil).Put(sampleKey, []byte("entry")); putError != nil {
 		test.Fatal(putError)
 	}
-	if _, statError := os.Lstat(filepath.Join(cache_directory.Of(existing), ".gitignore")); !os.IsNotExist(statError) {
+	if _, statError := os.Lstat(
+		filepath.Join(cache_directory.For(existing, "."), ".gitignore"),
+	); !os.IsNotExist(statError) {
 		test.Errorf("the store wrote an ignore file in a cache directory it did not make (%v)", statError)
 	}
 }

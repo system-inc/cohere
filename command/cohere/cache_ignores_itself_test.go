@@ -187,7 +187,7 @@ func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 			if exitCode != 0 {
 				test.Fatalf("exit %d from a clean fixture:\n%s", exitCode, output)
 			}
-			if _, statError := os.Stat(filepath.Join(cache_directory.Of(root), fixture.kept)); statError != nil {
+			if _, statError := os.Stat(filepath.Join(cache_directory.For(root, "."), fixture.kept)); statError != nil {
 				test.Fatalf("the run kept no %s in its cache, so a clean status proves nothing (%v):\n%s",
 					fixture.kept, statError, output)
 			}
@@ -199,7 +199,9 @@ func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 				test.Errorf("a cache that ignores itself was said to be tracked:\n%s", output)
 			}
 
-			if removeError := os.Remove(filepath.Join(cache_directory.Of(root), ".gitignore")); removeError != nil {
+			if removeError := os.Remove(
+				filepath.Join(cache_directory.For(root, "."), ".gitignore"),
+			); removeError != nil {
 				test.Fatal(removeError)
 			}
 			if untracked := statusPaths(test, root); !slices.ContainsFunc(untracked, func(path string) bool {
