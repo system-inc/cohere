@@ -9,6 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -298,6 +301,19 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 		test.Errorf("the second job's tests didn't find the moved tree on its stamp, %q unsaid:\n%s", want,
 			ran.errors)
 	}
+	// The parallel hash measured for #qwm3wc2 finds changed.txt and rewritten.txt mismatched and added.txt, which the
+	// last job never had, unread, and counts every blob of the merge but its links.
+	files := 0
+	for _, entry := range strings.Split(fixture.git(fixture.repository, "ls-tree", "-r", next), "\n") {
+		if fields := strings.Fields(entry); len(fields) == 4 && fields[1] == "blob" && fields[0] != "120000" {
+			files++
+		}
+	}
+	hashed := regexp.MustCompile(regexp.QuoteMeta(integrateJobMarker) + `kept tree parallel hash \d+\.\ds, ` +
+		strconv.Itoa(files) + ` files, 2 mismatched, 1 unread, ` + strconv.Itoa(runtime.NumCPU()) + ` workers\n`)
+	if !hashed.MatchString(ran.errors) {
+		test.Errorf("the second job didn't say its parallel hash as %s:\n%s", hashed, ran.errors)
+	}
 	checkTreeIsCommit(test, fixture.environment, tree, fixture.repository, next)
 	for _, path := range leftovers {
 		if _, statError := os.Lstat(filepath.Join(tree, path)); !errors.Is(statError, fs.ErrNotExist) {
@@ -508,6 +524,12 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 		shortCommit(mainPin); !strings.Contains(ran.errors, want) {
 		test.Fatalf("the second job didn't move the tree with its TypeScript at its pin, %q unsaid:\n%s", want,
 			ran.errors)
+	}
+	// TypeScript's parallel hash, measured for #qwm3wc2, is told apart from cohere's: its two files kept at the pin.
+	hashed := regexp.MustCompile(regexp.QuoteMeta(integrateJobMarker) + `kept tree TypeScript parallel hash ` +
+		`\d+\.\ds, 2 files, 0 mismatched, 0 unread, ` + strconv.Itoa(runtime.NumCPU()) + ` workers\n`)
+	if !hashed.MatchString(ran.errors) {
+		test.Errorf("the second job didn't say TypeScript's parallel hash as %s:\n%s", hashed, ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, typeScript, source, mainPin)
 	if after := statusOf(test, filepath.Join(typeScript, "library", "index.ts")); after != index {
