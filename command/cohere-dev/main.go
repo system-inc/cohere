@@ -87,7 +87,9 @@ func usage() int {
 		"[packages]\n"+
 		"       cohere-dev build|vet [--full-priority] [bounded] [go flags] [packages]\n"+
 		"       cohere-dev exec [--full-priority] [bounded] -- <command> [arguments]\n"+
-		"         bounded: --bounded, --bounded-margin <processes> (512), --bounded-deadline <duration> (15m)\n"+
+		fmt.Sprintf("         bounded: --bounded, --bounded-margin <%s> (%d), --bounded-deadline <duration> (15m)\n",
+			marginNoun, platformBoundedMargin)+
+		"           on Linux the kernel holds the group's tasks, threads included, where a user scope can be made\n"+
 		"       cohere-dev measure [<commit>]   the landing's measurement on Shackler alone, landing nothing\n"+
 		"       cohere-dev integrate-job --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       cohere-dev integrate-job --fill --task <id>   main's tip judged as laid, filling the cache, measuring "+
