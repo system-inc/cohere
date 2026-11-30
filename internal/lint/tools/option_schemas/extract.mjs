@@ -5,7 +5,7 @@
  *     node internal/lint/tools/option_schemas/extract.mjs \
  *         --home <directory> [--home <directory> ...] \
  *         --schemas internal/lint/option_schema/schemas.json \
- *         --samples internal/lint/option_schema/testdata/samples.json
+ *         --samples internal/lint/option_schema/testdata
  *
  * Each `--home` is a directory whose node_modules resolves some of the plugins. A package is taken from
  * the first home that has it, so ahra serves ESLint and every plugin but boundaries, which only
@@ -13,14 +13,15 @@
  * an ESLint plugin or ESLint core.
  *
  * This is a regeneration tool, and nothing runs it. Its two outputs are committed. schemas.json is
- * embedded in the binary and is what OptionsRegistry.Decode validates against; samples.json is test data,
- * and `TestValidatorAgreesWithAjv` replays it. Regenerating for a new plugin version is a deliberate act:
+ * embedded in the binary and is what OptionsRegistry.Decode validates against; the samples are test data,
+ * written into `--samples` as samples_<n>.json, parts under 50 KB that internal/testing/recorded's Parts
+ * reads (#1mcvp3r), and `TestValidatorAgreesWithAjv` replays them. Regenerating for a new plugin version is a deliberate act:
  * the file records the version of every package it read, and `TestSchemasCoverEveryPortedRule` refuses a
  * file that is missing a ported rule or holds one cohere no longer registers.
  *
  * Run it from cohere's root. schemas.json ends in the house format, which the format check at cohere's root
  * holds it to: it is written one rule per line and then rewritten by format_house, the command beside the
- * one helper every generator writes through (#4wjhppw). samples.json is test data, which the check never reads.
+ * one helper every generator writes through (#4wjhppw). The samples are test data, which the check never reads.
  *
  * # What "as ESLint normalizes it" means
  *
@@ -55,6 +56,8 @@ import { createRequire } from 'node:module';
 import * as NodePath from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+
+import { partTexts, writeParts } from '../recorded_parts.mjs';
 
 const { values: argumentValues } = parseArgs({
     options: {
@@ -457,10 +460,17 @@ writeFileSync(
 execFileSync('go', ['run', './internal/format/native/tools/format_house', argumentValues.schemas], {
     stdio: 'inherit',
 });
+// One sample per line, every part naming the versions it was drawn from
 const sampleLines = samples.map((sample) => `        ${JSON.stringify(sample)}`);
-writeFileSync(
+writeParts(
     argumentValues.samples,
-    `{\n    "generatedFrom": ${JSON.stringify(sortedVersions)},\n    "samples": [\n${sampleLines.join(',\n')}\n    ]\n}\n`,
+    'samples_',
+    partTexts(sampleLines, (part, parts) => ({
+        opening:
+            `{\n    "part": ${part},\n    "parts": ${parts},\n` +
+            `    "generatedFrom": ${JSON.stringify(sortedVersions)},\n    "samples": [\n`,
+        closing: '\n    ]\n}\n',
+    })),
 );
 
 const counts = { accepts: 0, refuses: 0 };
