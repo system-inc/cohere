@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/git_tree"
 )
 
 // wholeTreeJobFixture is a laid tree holding a keyed reader's package, one kept in Tests, and another package, with a
@@ -191,6 +193,39 @@ func TestTheWholeTreeListFailsClosed(test *testing.T) {
 		if keptError != nil || !slices.Contains(kept, fixture.corpus) || len(due) != 0 {
 			test.Errorf("%s: kept %q, ran %v apart (%v), want the reader in the module's go test", name, kept, due,
 				keptError)
+		}
+	}
+}
+
+// A submodule is asked its own status, its ignored files included, since the superproject's never reports an ignored
+// file inside one (#a7n5308, #tbhxvrw): a submodule that says nothing keeps the readers keyable, and one holding an
+// ignored file, or whose status fails, keeps them in Tests and is named. Only gitlinks are asked, so a file or a
+// directory of the tree starts no git.
+func TestASubmoduleHoldingAnIgnoredFileBlocksASkip(test *testing.T) {
+	test.Parallel()
+	listing := &treeListing{modes: map[string]git_tree.Mode{
+		"go.mod":     git_tree.ModeRegular,
+		"internal":   git_tree.ModeTree,
+		"TypeScript": git_tree.ModeGitlink,
+		"vendor/lib": git_tree.ModeGitlink,
+	}}
+	status := []string{"status", "--porcelain", "--ignored", "--untracked-files=all"}
+	answers := func(typeScript gitAnswer) map[string]gitAnswer {
+		return map[string]gitAnswer{
+			gitCallKey(filepath.Join("/tree", "TypeScript"), status...):    typeScript,
+			gitCallKey(filepath.Join("/tree", "vendor", "lib"), status...): {},
+		}
+	}
+	if why := submodulesNotClean(recordedGit(test, answers(gitAnswer{})), "/tree", listing); why != "" {
+		test.Errorf("clean submodules read as %q", why)
+	}
+	for name, answer := range map[string]gitAnswer{
+		"an ignored file": {output: "!! tsc/built/out.js"},
+		"a failed status": {exit: 128},
+	} {
+		why := submodulesNotClean(recordedGit(test, answers(answer)), "/tree", listing)
+		if !strings.Contains(why, "the submodule TypeScript") {
+			test.Errorf("a submodule with %s read as %q, want it named", name, why)
 		}
 	}
 }

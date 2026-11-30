@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/system-inc/cohere/internal/git_tree"
 )
 
 // wholeTreeStep is the replay store's step a keyed reader's pass is filed under, one folder for every reader.
@@ -142,6 +144,10 @@ func (job *integrateJobRun) wholeTree(
 			statusError, firstLine(dirty))
 		return packages, nil, macBoxWholeTreeLine, nil
 	}
+	if why := submodulesNotClean(gitOutput, job.tree, listing); why != "" {
+		job.say("whole tree readers not keyed, so each runs in Tests: %s", why)
+		return packages, nil, macBoxWholeTreeLine, nil
+	}
 	binaries, buildError := build(slices.Sorted(maps.Keys(candidates)))
 	if buildError != nil {
 		job.say("whole tree readers not keyed, so each runs in Tests: their binaries didn't build: %v", buildError)
@@ -207,6 +213,26 @@ func (job *integrateJobRun) wholeTree(
 	}
 	return kept, due, "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
 		shellQuoted(wrapper) + `; wholeTreeBuild=""`, nil
+}
+
+// submodulesNotClean is why a submodule of listing, the laid tree's `HEAD`, holds anything its commit doesn't, empty
+// when none does. The superproject's status reports a submodule off its pin or with a tracked or untracked change in
+// it, but never an ignored file inside it, and a reader that judges a gitlink, or starts go and so keys every gitlink,
+// has each read inside that submodule vouched by its commit alone (#a7n5308, #tbhxvrw). So each submodule's own
+// status, its ignored files included, must say nothing.
+func submodulesNotClean(git gitReader, tree string, listing *treeListing) string {
+	for _, entryPath := range slices.Sorted(maps.Keys(listing.modes)) {
+		if listing.modes[entryPath] != git_tree.ModeGitlink {
+			continue
+		}
+		dirty, statusError := git(filepath.Join(tree, filepath.FromSlash(entryPath)), "status", "--porcelain",
+			"--ignored", "--untracked-files=all")
+		if statusError != nil || strings.TrimSpace(dirty) != "" {
+			return fmt.Sprintf("the submodule %s holds what its commit doesn't (%v): %s", entryPath, statusError,
+				firstLine(dirty))
+		}
+	}
+	return ""
 }
 
 // wholeTreeBinaries is the folder a job builds its keyed readers' test binaries into, made empty for each job.
