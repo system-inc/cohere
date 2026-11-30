@@ -18,6 +18,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/process_reading"
 )
@@ -403,6 +404,10 @@ func TestABudgetHoldsGoToTheTokensThreads(test *testing.T) {
 		2,
 		poolShape{tokens: 4, packages: 3, threads: 5},
 	)
+	// The Swift toolchain is this machine's, and TestABudgetHandsTheTestsTheSwiftToolchain's.
+	environment = slices.DeleteFunc(environment, func(variable string) bool {
+		return strings.HasPrefix(variable, needs.SwiftToolchainVariable+"=")
+	})
 	want := []string{
 		"HOME=/home",
 		"GOFLAGS=-trimpath -buildvcs=false -p=3",
@@ -418,6 +423,49 @@ func TestABudgetHoldsGoToTheTokensThreads(test *testing.T) {
 	bare := budgetEnvironment([]string{"HOME=/home"}, 1, poolShape{tokens: 4, packages: 2, threads: 2})
 	if !slices.Contains(bare, "GOFLAGS=-trimpath -p=2") {
 		test.Errorf("a run from a shell with no GOFLAGS has %q, want -trimpath in it", bare)
+	}
+}
+
+// A token's run hands its commands the Swift toolchain the path's swift names, its words joined by single spaces, as
+// needs.SwiftToolchainVariable, so a test that builds cohere-swift is keyed on it (#z31hzmy), in place of one the
+// caller had. Where no swift answers it hands none, and drops the caller's.
+// Not parallel: it swaps testSwiftToolchain, which every budget in this process reads, and sets PATH with test.Setenv.
+func TestABudgetHandsTheTestsTheSwiftToolchain(test *testing.T) {
+	kept := testSwiftToolchain
+	test.Cleanup(func() { testSwiftToolchain = kept })
+	// Asked anew each time, of the path this test sets, rather than once for the process.
+	testSwiftToolchain = swiftToolchainOnPath
+	tools := test.TempDir()
+	if writeError := executable_testing.WriteFile(filepath.Join(tools, "swift"), []byte("#!/bin/sh\n"+
+		"[ \"$1\" = --version ] || exit 1\necho 'Apple Swift version 9.9  (swiftlang-9.9.9.9.9)'\n"+
+		"echo 'Target: arm64-apple-macosx99.0'\n"), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	for _, row := range []struct {
+		name string
+		path string
+		want []string
+	}{
+		{
+			name: "a swift on the path",
+			path: tools,
+			want: []string{needs.SwiftToolchainVariable +
+				"=Apple Swift version 9.9 (swiftlang-9.9.9.9.9) Target: arm64-apple-macosx99.0"},
+		},
+		{name: "no swift", path: test.TempDir(), want: []string{}},
+	} {
+		test.Setenv("PATH", row.path)
+		environment := budgetEnvironment(
+			[]string{"HOME=/home", needs.SwiftToolchainVariable + "=Apple Swift version 1.0"},
+			1,
+			poolShape{tokens: 4, packages: 2, threads: 2},
+		)
+		handed := slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
+			return !strings.HasPrefix(variable, needs.SwiftToolchainVariable+"=")
+		})
+		if !slices.Equal(handed, row.want) {
+			test.Errorf("%s: the budget hands the tests %q, want %q", row.name, handed, row.want)
+		}
 	}
 }
 
