@@ -70,6 +70,16 @@ func TestRecordOpensTheFilesABuildConstraintLeavesOut(test *testing.T) {
 			opened,
 		)
 	}
+	// Files is the same recording, so it names the four files Record opened, the statted directory and the missing
+	// go.sum left out.
+	var names []string
+	for _, file := range Files(test, OutsideModule(test, module), ".") {
+		names = append(names, filepath.Base(file))
+	}
+	slices.Sort(names)
+	if want := []string{"asm_plan9.s", "go.mod", "lib.go", "other.go"}; !slices.Equal(names, want) {
+		test.Errorf("Files named %v, want %v", names, want)
+	}
 }
 
 // recordChildVariable, set, makes TestRecordStatsAPackagesDirectoryAndOpensItsFiles a child that records the module
