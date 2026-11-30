@@ -1,6 +1,8 @@
 package registry
 
 import (
+	"fmt"
+	"os"
 	"sync"
 	"testing"
 
@@ -9,11 +11,10 @@ import (
 
 // ruleTypes is the export data of every package outside cohere that the option walks import: the standard
 // library, the TypeScript checker and its shims, the modules they need. The walks read cohere's own packages
-// from source and these from this product, which is built where building is allowed and never here: a walk
-// that compiled ran `go list -export`, which a runner of prebuilt tests refuses (#qnnnkbf).
+// from source and these from this product, which the first walk that asks builds in this process's own
+// temporary directory, and TestMain removes once the tests have run (#aceh84x).
 var ruleTypes = go_types.Product{
 	Name:      "lint rules",
-	Test:      "TestProduct_RuleTypes (internal/lint/registry)",
 	Directory: "../../..",
 	Patterns: []string{
 		"./internal/lint/rules/...",
@@ -22,14 +23,16 @@ var ruleTypes = go_types.Product{
 	},
 }
 
-// Not parallel: it builds the product the option walks read, so it finishes before they resume. A runner of
-// prebuilt tests skips it and finds the product Workshop built.
-func TestProduct_RuleTypes(test *testing.T) {
-	exports, buildError := ruleTypes.Build()
-	if buildError != nil {
-		test.Fatal(buildError)
+// TestMain removes the lint rules types product once the tests have run, since a plain `go test` has a
+// temporary directory that outlives the process.
+func TestMain(suite *testing.M) {
+	code := suite.Run()
+	if removeProductsError := go_types.RemoveProducts(); removeProductsError != nil {
+		// Ignored: the exit code below says the run failed whether or not this line reaches standard error.
+		fmt.Fprintln(os.Stderr, removeProductsError)
+		code = max(code, 1)
 	}
-	test.Logf("the lint rules types product is %s", exports.Key()[:12])
+	os.Exit(code)
 }
 
 // ruleExports is ruleTypes found once per test binary.
