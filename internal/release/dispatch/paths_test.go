@@ -13,8 +13,9 @@ import (
 // the recorded git answers from, and the process's names none, so a git given the process's environment, as one with
 // no Env of its own is, answers nothing and the test fails.
 //
-// Not parallel: it puts the recorded git first on the process's PATH, which exec.Command searches for git whatever
-// the child's own environment says, and blanks the process's replay variable.
+// Not parallel: it puts the recorded git first on the process's PATH, which is also the run's here since the run's
+// environment is the process's with the replay added, so this proves the environment git is given and not where it is
+// found (TestAskingSwiftItsVersionAsksTheSwiftTheRunsEnvironmentNames), and blanks the process's replay variable.
 func TestTheGitPathsStartsIsGivenTheRunsEnvironment(test *testing.T) {
 	directory := test.TempDir()
 	replay := newGitReplay(test, map[string]string{directory: "<directory>"})

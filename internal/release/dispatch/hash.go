@@ -71,7 +71,7 @@ func CollectInputs(paths Paths, packagePath string, buildFlags []string) (Inputs
 
 // goEnvironment identifies the toolchain: version, operating system, architecture.
 func goEnvironment(runEnvironment []string, moduleDirectory string) (string, error) {
-	toolEnvironment := baseEnvironment(runEnvironment)
+	toolEnvironment := environmentIn(moduleDirectory, baseEnvironment(runEnvironment))
 	goPath, lookGoError := program_path.InEnvironment(toolEnvironment, "go")
 	if lookGoError != nil {
 		return "", fmt.Errorf("reading the Go toolchain version: %w", lookGoError)
@@ -107,7 +107,7 @@ func listSourceFiles(runEnvironment []string, moduleDirectory string, packagePat
 		`{{range .EmbedFiles}}{{$directory}}/{{.}}{{"\n"}}{{end}}` +
 		`{{end}}`
 
-	toolEnvironment := baseEnvironment(runEnvironment)
+	toolEnvironment := environmentIn(moduleDirectory, baseEnvironment(runEnvironment))
 	goPath, lookGoError := program_path.InEnvironment(toolEnvironment, "go")
 	if lookGoError != nil {
 		return nil, fmt.Errorf("listing build inputs for %s: %w", packagePath, lookGoError)
