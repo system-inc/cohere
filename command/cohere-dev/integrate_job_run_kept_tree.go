@@ -141,7 +141,14 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 	hashed := make([]string, len(checkouts))
 	var settling sync.WaitGroup
 	for index, checkout := range checkouts {
-		settling.Go(func() { doubts[index], hashed[index] = settleWorkingFiles(&settled[index], checkout) })
+		settling.Go(func() {
+			doubts[index], hashed[index] = settleWorkingFiles(
+				gitCombined,
+				keptTreeParallelHash,
+				&settled[index],
+				checkout,
+			)
+		})
 	}
 	settling.Wait()
 	times.join(settled...)
@@ -276,10 +283,17 @@ func (job *integrateJobRun) placeWorkingFiles(times *layTimes, checkout keptChec
 }
 
 // settleWorkingFiles moves the files placed in checkout onto its commit: the commit read into a fresh index and every
-// file hashed against it, then the checkout forced and everything untracked cleaned, what it passes over spared. Each
-// part's seconds are kept in times. It returns the doubt the tree is laid afresh for, or nothing, and the line of the
-// parallel hash measured between the index and the hash parts (keptTreeParallelHash), or nothing when there was none.
-func settleWorkingFiles(times *layTimes, checkout keptCheckout) (string, string) {
+// file hashed against it, then the checkout forced and everything untracked cleaned, what it passes over spared, each
+// part run by git: gitCombined in a run, and recorded answers in a test (recordedGit), starting none. Each part's
+// seconds are kept in times. It returns the doubt the tree is laid afresh for, or nothing, and the line of the parallel
+// hash measure takes between the index and the hash parts (keptTreeParallelHash in a run), or nothing when there was
+// none.
+func settleWorkingFiles(
+	git gitReader,
+	measure func(keptCheckout) string,
+	times *layTimes,
+	checkout keptCheckout,
+) (string, string) {
 	hashed := ""
 	cleaned := []string{"clean", "-q", "-f", "-f", "-d", "-x"}
 	for _, spared := range checkout.passed {
@@ -299,7 +313,7 @@ func settleWorkingFiles(times *layTimes, checkout keptCheckout) (string, string)
 		{"clean", cleaned},
 	} {
 		if partError := times.timed(checkout.label+part.name, func() error {
-			if output, gitError := gitCombined(checkout.place, part.arguments...); gitError != nil {
+			if output, gitError := git(checkout.place, part.arguments...); gitError != nil {
 				return fmt.Errorf("%w: %s", gitError, output)
 			}
 			return nil
@@ -309,7 +323,7 @@ func settleWorkingFiles(times *layTimes, checkout keptCheckout) (string, string)
 		// A temporary measurement for #qwm3wc2, outside times, so the hash part's seconds stay comparable with past
 		// jobs': the same files hashed in parallel, against the blobs git's refresh is about to hash them against.
 		if part.name == "index" {
-			hashed = keptTreeParallelHash(checkout)
+			hashed = measure(checkout)
 		}
 	}
 	return "", hashed
