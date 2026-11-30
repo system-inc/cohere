@@ -779,15 +779,27 @@ func enclosingStatementList(node *ast.Node) *ast.Node {
 
 // letKeywordToConst builds the repair that rewrites the list's `let` keyword.
 //
-// The span is the keyword alone rather than the whole declaration. oxc replaces the entire
-// declaration span deliberately, so that an overlapping fix from another rule conflicts and only
-// one lands; our fix pass resolves overlaps itself, so the narrow span is both correct and easier to
-// read in a diff.
+// The edit is the keyword alone, and the fix retains the whole declaration, writing the rest back
+// unchanged, as upstream's FixTracker does (prefer-const.js:527-532 at 10.8.1). This port first kept
+// the narrow span, on the reasoning that the fix pass resolves overlaps itself. It resolves only
+// overlaps it can see, and the keyword alone overlaps nothing: no-undef-init removing ` = undefined`
+// from `let total = undefined;` in the same pass left `const total;`, which parses and does not
+// compile (eslint/eslint#13899, #sxkq7wk). Each fix was sound against a declaration the other was
+// changing. Retained, the declaration takes one fix per pass, and a declaration nested inside another's
+// initializer waits for the outer one, as ESLint's one pass leaves it.
 //
-// The keyword is located by scanning forward from the list's start for the three characters, rather
-// than assuming offset zero. A list's `Pos()` sits before leading trivia, so `/* c */ let x = 1`
-// would otherwise rewrite the comment.
+// What is retained is ESLint's VariableDeclaration: the variable statement, its semicolon included,
+// or the list alone in a loop head. A statement's export or declare modifier is retained too, which
+// only widens the claim by a word.
+//
+// The keyword is located from the list's first token rather than assumed at offset zero. A list's
+// `Pos()` sits before leading trivia, so `/* c */ let x = 1` would otherwise rewrite the comment.
 func letKeywordToConst(ruleContext rule.Context, list *ast.Node) rule.Fix {
 	keyword := rule.TokenRange(ruleContext.SourceFile, list)
-	return rule.ReplaceRange(core.NewTextRange(keyword.Pos(), keyword.Pos()+len("let")), "const")
+	declaration := list
+	if list.Parent != nil && list.Parent.Kind == ast.KindVariableStatement {
+		declaration = list.Parent
+	}
+	return ruleContext.RetainRange(rule.TokenRange(ruleContext.SourceFile, declaration),
+		rule.ReplaceRange(core.NewTextRange(keyword.Pos(), keyword.Pos()+len("let")), "const"))
 }
