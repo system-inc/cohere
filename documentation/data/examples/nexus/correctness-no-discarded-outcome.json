@@ -2,7 +2,7 @@
     "rule": "nexus/correctness-no-discarded-outcome",
     "firing": {
         "file": "/repository/source/save/Save.ts",
-        "source": "import { writeJsonFile } from '../structured-text/json/JsonFile';\nimport { writeJsonFile as writeNexusJsonFile } from '../../libraries/structure/libraries/nexus/source/structured-text/json/JsonFile';\nexport function save(path: string) {\n    writeJsonFile(path, {}, 'lookalike');\n    writeNexusJsonFile(path, {}, 'nexus');\n}\n",
+        "source": "import { writeJsonFile } from '../structured-text/json/JsonFile';\nimport { writeJsonFile as writeNexusJsonFile } from '../../vendor/nexus/source/structured-text/json/JsonFile';\nexport function save(path: string) {\n    writeJsonFile(path, {}, 'lookalike');\n    writeNexusJsonFile(path, {}, 'nexus');\n}\n",
         "findings": [
             {
                 "line": 5,
@@ -15,8 +15,8 @@
         ]
     },
     "clean": {
-        "file": "/repository/modules/meta/CorrectnessNoDiscardedOutcome.ts",
-        "source": "import { parseJson } from '../../libraries/structure/libraries/nexus/source/structured-text/json/Json';\nimport { parseJsonc } from '../../libraries/structure/libraries/nexus/source/structured-text/json/Jsonc';\nimport {\n    readJsonFile,\n    writeJsonFile,\n    type JsonFileReadOutcomeType,\n    type JsonFileWriteOutcomeType,\n} from '../../libraries/structure/libraries/nexus/source/structured-text/json/JsonFile';\nimport { readPackageJson } from '../../libraries/structure/libraries/nexus/source/system/PackageJson';\ndeclare const console: { warn(message: string): void };\ndeclare const statePath: string;\ndeclare const state: { lastSeen: Record<string, string> };\ndeclare const text: string;\ndeclare const flag: boolean;\ndeclare const items: string[];\ndeclare function use(value: unknown): void;\nexport function warn() {\n    console.warn('nothing to save');\n}\n"
+        "file": "/repository/modules/station/CorrectnessNoDiscardedOutcome.ts",
+        "source": "import { parseJson } from '../../vendor/nexus/source/structured-text/json/Json';\nimport { parseJsonc } from '../../vendor/nexus/source/structured-text/json/Jsonc';\nimport {\n    readJsonFile,\n    writeJsonFile,\n    type JsonFileReadOutcomeType,\n    type JsonFileWriteOutcomeType,\n} from '../../vendor/nexus/source/structured-text/json/JsonFile';\nimport { readPackageJson } from '../../vendor/nexus/source/system/PackageJson';\ndeclare const console: { warn(message: string): void };\ndeclare const statePath: string;\ndeclare const state: { lastReadingAt: Record<string, string> };\ndeclare const text: string;\ndeclare const flag: boolean;\ndeclare const items: string[];\ndeclare function use(value: unknown): void;\nexport function warn() {\n    console.warn('nothing to save');\n}\n"
     },
     "assertedMessageIds": ["outcomeDiscarded"]
 }
