@@ -185,6 +185,17 @@ func TestSetStateInEffectFires(test *testing.T) {
 			name:   "setterCastToItsOwnSignatureReports",
 			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  const set = setState as (value: number) => void;\n  useEffect(() => {\n    set(1);\n  });\n  return state;\n}\n",
 		},
+		// The controls for the captured ref values in the silent list (#n6p74sr): arithmetic during
+		// render makes a primitive rather than a ref value, and `current` off something that is not
+		// a ref is not a ref read. Both report on React 7.1.1.
+		{
+			name:   "refValueComputedDuringRenderReports",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  const value = ref.current + 1;\n  useEffect(() => {\n    setState(value);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "currentOffANonRefReports",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component(props: any) {\n  const [state, setState] = useState<any>(0);\n  const value = props.current;\n  useEffect(() => {\n    setState(value);\n  }, []);\n  return state;\n}\n",
+		},
 		{
 			name:   "setterLaunderedThroughACustomHookIsAKnownDivergence",
 			source: "import {useEffect, useState} from \"./react\";\nfunction useThing() {\n  const [value, setValue] = useState(0);\n  return [value, setValue] as const;\n}\nfunction Component() {\n  const [value, setValue] = useThing();\n  useEffect(() => {\n    setValue(1);\n  });\n  return value;\n}\n",
@@ -315,6 +326,75 @@ func TestSetStateInEffectStaysSilent(test *testing.T) {
 		{
 			name:   "setterReassignedIntoACapturedBinding",
 			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  let f: any = null;\n  f = setState;\n  useEffect(() => {\n    f(1);\n  });\n  return state;\n}\n",
+		},
+		// Measured: clean, each one. The ref exemption reads every operand an instruction has, as
+		// upstream's `eachInstructionValueOperand` does, so a ref value passed through a cast, an
+		// array, an object, a template, an `await` or a constructor stays ref-derived, and so does a
+		// branch on a cast or a template of one. This rule named eleven instruction kinds and
+		// reported all nine of these until it asked the representation's own visitor (#n6p74sr).
+		{
+			name:   "refReadThroughACast",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(() => {\n    setState(ref.current as number);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refCastBeforeItsRead",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(() => {\n    setState((ref as any).current);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refReadIntoAnArray",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(() => {\n    setState([ref.current]);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refReadIntoAnObject",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(() => {\n    setState({value: ref.current});\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refReadIntoATemplate",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(() => {\n    setState(`${ref.current}`);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refReadThroughAwait",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef<any>(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(async () => {\n    setState(await ref.current);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refReadIntoAConstructor",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(() => {\n    setState(new Date(ref.current));\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "branchOnACastRef",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef<any>(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(() => {\n    if (ref.current as boolean) {\n      setState(1);\n    }\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "branchOnATemplateOfARef",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef<any>(0);\n  const [state, setState] = useState<any>(0);\n  useEffect(() => {\n    if (`${ref.current}` === 'a') {\n      setState(1);\n    }\n  }, []);\n  return state;\n}\n",
+		},
+		// Measured: clean, each one. A ref's `current` read during render is a ref value inside the
+		// effect that captures it, cast or aliased first, a member of it, arithmetic on it inside the
+		// effect, or a branch on it, because upstream carries the ref-value type into the closure.
+		// Its twins `refValueComputedDuringRenderReports` and `currentOffANonRefReports` report.
+		{
+			name:   "refValueReadDuringRenderAndCaptured",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  const value = ref.current;\n  useEffect(() => {\n    setState(value);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refValueCastDuringRenderAndCaptured",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  const value = ref.current as number;\n  useEffect(() => {\n    setState(value);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refValueAliasedDuringRenderAndCaptured",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  const value = ref.current;\n  const alias = value;\n  useEffect(() => {\n    setState(alias);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "refMemberReadDuringRenderAndCaptured",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef<any>(null);\n  const [state, setState] = useState<any>(0);\n  const height = ref.current.height;\n  useEffect(() => {\n    setState(height);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "capturedRefValueComputedInsideTheEffect",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  const value = ref.current;\n  useEffect(() => {\n    setState(value + 1);\n  }, []);\n  return state;\n}\n",
+		},
+		{
+			name:   "branchOnACapturedRefValue",
+			source: "import {useEffect, useRef, useState} from \"./react\";\nfunction Component() {\n  const ref = useRef(0);\n  const [state, setState] = useState<any>(0);\n  const value = ref.current;\n  useEffect(() => {\n    if (value) {\n      setState(1);\n    }\n  }, []);\n  return state;\n}\n",
 		},
 		{
 			name:   "effectWithNoArgumentsIsClean",
