@@ -218,7 +218,7 @@ func correctnessNoNullishStrippingAssertionCouldBeNullish(
 		return true
 	}
 	if type_checking.IsTypeFlagSet(candidate, checker.TypeFlagsInstantiable) {
-		constraint := checker.Checker_getBaseConstraintOfType(typeChecker, candidate)
+		constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, candidate)
 		if constraint == nil || constraint == candidate {
 			return true
 		}

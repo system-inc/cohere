@@ -235,7 +235,7 @@ func couldBeNullish(typeChecker *checker.Checker, candidate *checker.Type) bool 
 	}
 
 	if type_checking.IsTypeFlagSet(candidate, checker.TypeFlagsTypeParameter) {
-		constraint := checker.Checker_getBaseConstraintOfType(typeChecker, candidate)
+		constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, candidate)
 		if constraint == nil {
 			return true
 		}

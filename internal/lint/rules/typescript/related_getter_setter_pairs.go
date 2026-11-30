@@ -294,7 +294,7 @@ var RelatedGetterSetterPairs = rule.Rule[rule.NoOptions]{
 				// The callers this verdict was taken over are the four container listeners at the
 				// bottom of this file, and nothing else calls into here. Adding a caller that can
 				// reach this line with a node the checker has never seen voids the verdict.
-				if shimchecker.Checker_isTypeAssignableTo(ruleContext.TypeChecker, getterType, setterType) {
+				if shimchecker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, getterType, setterType) {
 					continue
 				}
 				// The getter's return type, unwrapped past parentheses. TSESTree has no

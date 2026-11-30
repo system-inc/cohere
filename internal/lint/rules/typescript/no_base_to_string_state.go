@@ -117,7 +117,7 @@ func (state *noBaseToStringState) collectJoinCertainty(
 	if checker.IsTupleType(subjectType) {
 		return state.collectTupleCertainty(subjectType, visited)
 	}
-	if checker.Checker_isArrayType(state.ruleContext.TypeChecker, subjectType) {
+	if checker.CheckerIsArrayType(state.ruleContext.TypeChecker, subjectType) {
 		return state.collectArrayCertainty(subjectType, visited)
 	}
 	return noBaseToStringAlways
@@ -132,7 +132,7 @@ func (state *noBaseToStringState) collectTupleCertainty(
 	visited []*checker.Type,
 ) noBaseToStringUsefulness {
 	sawSometimes := false
-	for _, argument := range checker.Checker_getTypeArguments(state.ruleContext.TypeChecker, subjectType) {
+	for _, argument := range checker.CheckerGetTypeArguments(state.ruleContext.TypeChecker, subjectType) {
 		switch state.collectToStringCertainty(argument, visited) {
 		case noBaseToStringNever:
 			return noBaseToStringNever
@@ -177,7 +177,7 @@ func (state *noBaseToStringState) collectToStringCertainty(
 	}
 
 	if type_checking.IsTypeParameter(subjectType) {
-		constraint := checker.Checker_getBaseConstraintOfType(state.ruleContext.TypeChecker, subjectType)
+		constraint := checker.CheckerGetBaseConstraintOfType(state.ruleContext.TypeChecker, subjectType)
 		if constraint != nil {
 			return state.collectToStringCertainty(constraint, visited)
 		}
@@ -226,7 +226,7 @@ func (state *noBaseToStringState) collectToStringCertainty(
 	if checker.IsTupleType(subjectType) {
 		return state.collectTupleCertainty(subjectType, append(visited, subjectType))
 	}
-	if checker.Checker_isArrayType(state.ruleContext.TypeChecker, subjectType) {
+	if checker.CheckerIsArrayType(state.ruleContext.TypeChecker, subjectType) {
 		return state.collectArrayCertainty(subjectType, append(visited, subjectType))
 	}
 
@@ -235,7 +235,7 @@ func (state *noBaseToStringState) collectToStringCertainty(
 		// No coercion method at all, which covers `any` and `unknown`. Only `unknown` is reportable,
 		// and only under the option.
 		if state.settings.CheckUnknown &&
-			checker.Type_flags(subjectType) == checker.TypeFlagsUnknown {
+			checker.FlagsOfType(subjectType) == checker.TypeFlagsUnknown {
 			return noBaseToStringSometimes
 		}
 		return noBaseToStringAlways
@@ -293,7 +293,7 @@ func (state *noBaseToStringState) matchesTypeOrBaseType(
 
 // baseTypesOf reaches a class's bases, including through a generic instantiation.
 //
-// `Checker_getBaseTypes` answers nothing for an instantiated generic: measured, `Boom` reports one
+// `CheckerGetBaseTypes` answers nothing for an instantiated generic: measured, `Boom` reports one
 // base and walks to `Error`, while `Boom<number>` and `Boom<T>` report zero and the walk stops
 // immediately. Upstream never sees this because its `getBaseTypes` resolves through the reference
 // itself, so the whole heritage chain is available to it for free.
@@ -309,11 +309,11 @@ func (state *noBaseToStringState) baseTypesOf(subjectType *checker.Type) []*chec
 			target = referenced
 		}
 	}
-	if checker.Type_objectFlags(target)&
+	if checker.ObjectFlagsOfType(target)&
 		(checker.ObjectFlagsInterface|checker.ObjectFlagsClass) == 0 {
 		return nil
 	}
-	return checker.Checker_getBaseTypes(state.ruleContext.TypeChecker, target)
+	return checker.CheckerGetBaseTypes(state.ruleContext.TypeChecker, target)
 }
 
 // isToStringLikeFromObject is upstream's `isToStringLikeFromObject`.
@@ -322,7 +322,7 @@ func (state *noBaseToStringState) baseTypesOf(subjectType *checker.Type) []*chec
 // `any` or `unknown`. The second return says whether the first is meaningful.
 func (state *noBaseToStringState) isToStringLikeFromObject(subjectType *checker.Type) (bool, bool) {
 	// An explicit [Symbol.toPrimitive] is by construction user-defined, so nothing else matters.
-	for _, property := range checker.Checker_getPropertiesOfType(state.ruleContext.TypeChecker, subjectType) {
+	for _, property := range checker.CheckerGetPropertiesOfType(state.ruleContext.TypeChecker, subjectType) {
 		if property.ValueDeclaration != nil &&
 			state.isSymbolToPrimitiveMethod(property.ValueDeclaration) {
 			return false, true
@@ -331,7 +331,7 @@ func (state *noBaseToStringState) isToStringLikeFromObject(subjectType *checker.
 
 	foundFallbackOnObject := false
 	for _, propertyName := range []string{"toLocaleString", "toString", "valueOf"} {
-		candidate := checker.Checker_getPropertyOfType(state.ruleContext.TypeChecker, subjectType, propertyName)
+		candidate := checker.CheckerGetPropertyOfType(state.ruleContext.TypeChecker, subjectType, propertyName)
 		if candidate == nil || len(candidate.Declarations) == 0 {
 			continue
 		}

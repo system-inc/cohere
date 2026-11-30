@@ -682,8 +682,8 @@ func reportConsistentTypeExportsStar(
 	// value; `getPropertyOfType` answers nil for a name that reached this module through a
 	// type-only star re-export. A name present in the first and absent from the second is therefore
 	// type-only, and a name present in both is a real exported value.
-	for _, property := range shimchecker.Checker_getPropertiesOfType(ruleContext.TypeChecker, moduleType) {
-		if shimchecker.Checker_getPropertyOfType(ruleContext.TypeChecker, moduleType, property.Name) != nil {
+	for _, property := range shimchecker.CheckerGetPropertiesOfType(ruleContext.TypeChecker, moduleType) {
+		if shimchecker.CheckerGetPropertyOfType(ruleContext.TypeChecker, moduleType, property.Name) != nil {
 			return
 		}
 	}

@@ -718,7 +718,7 @@ func requireAwaitSatisfiesPromiseContract(ruleContext rule.Context, node *ast.No
 		return requireAwaitTypesDemandPromise(ruleContext, node, declared, substitutions)
 	}
 
-	contextualType := checker.Checker_getContextualType(ruleContext.TypeChecker, node, checker.ContextFlagsNone)
+	contextualType := checker.CheckerGetContextualType(ruleContext.TypeChecker, node, checker.ContextFlagsNone)
 	if contextualType == nil {
 		// A class method has no contextual type of its own; its contract comes from whatever the
 		// class implements or extends. Without this, an adapter satisfying an interface whose
@@ -750,7 +750,7 @@ func requireAwaitTypesDemandPromise(
 	for _, part := range requireAwaitExpandTypes(types, substitutions) {
 		for _, signature := range type_checking.GetCallSignatures(ruleContext.TypeChecker, part) {
 			sawSignature = true
-			returnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature)
+			returnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature)
 
 			// Split the return type, not the function type. A position declared
 			// `T | Promise<T>` offers one signature whose return is a union, and the author may
@@ -1002,7 +1002,7 @@ func requireAwaitDemandFromGenericCall(
 		return nil, nil, false
 	}
 
-	resolved := checker.Checker_getResolvedSignature(ruleContext.TypeChecker, call, nil, checker.CheckModeNormal)
+	resolved := checker.CheckerGetResolvedSignature(ruleContext.TypeChecker, call, nil, checker.CheckModeNormal)
 	if resolved == nil {
 		return nil, nil, false
 	}
@@ -1036,17 +1036,17 @@ func requireAwaitDemandFromGenericCall(
 func requireAwaitParameterTypeAt(ruleContext rule.Context, signature *checker.Signature, index int) *checker.Type {
 	parameters := signature.Parameters()
 	if signature.HasRestParameter() && index >= len(parameters)-1 {
-		restType := checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, parameters[len(parameters)-1])
-		return checker.Checker_getIndexTypeOfType(
+		restType := checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, parameters[len(parameters)-1])
+		return checker.CheckerGetIndexTypeOfType(
 			ruleContext.TypeChecker,
 			restType,
-			checker.Checker_numberType(ruleContext.TypeChecker),
+			checker.NumberTypeOfChecker(ruleContext.TypeChecker),
 		)
 	}
 	if index >= len(parameters) {
 		return nil
 	}
-	return checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, parameters[index])
+	return checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, parameters[index])
 }
 
 // requireAwaitTypeParameterStandIns finds, for each of the declared signature's type parameters,
@@ -1078,17 +1078,17 @@ func requireAwaitTypeParameterStandIns(
 		if declared.HasRestParameter() && index >= len(declaredParameters)-1 {
 			continue
 		}
-		declaredType := checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, declaredParameters[index])
+		declaredType := checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, declaredParameters[index])
 		if !isTypeParameter(declaredType) {
 			continue
 		}
-		resolvedType := checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, resolvedParameters[index])
+		resolvedType := checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, resolvedParameters[index])
 		substitutions[declaredType] = append(substitutions[declaredType], resolvedType)
 	}
 
-	declaredReturn := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, declared)
+	declaredReturn := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, declared)
 	if isTypeParameter(declaredReturn) {
-		if positionType := checker.Checker_getContextualType(
+		if positionType := checker.CheckerGetContextualType(
 			ruleContext.TypeChecker,
 			call,
 			checker.ContextFlagsNone,
@@ -1113,40 +1113,40 @@ func requireAwaitApplyContextStep(
 	for _, part := range types {
 		switch step.kind {
 		case requireAwaitStepProperty:
-			if property := checker.Checker_getPropertyOfType(
+			if property := checker.CheckerGetPropertyOfType(
 				ruleContext.TypeChecker,
 				part,
 				step.name,
 			); property != nil {
-				next = append(next, checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, property))
+				next = append(next, checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, property))
 				continue
 			}
-			if indexed := checker.Checker_getIndexTypeOfType(
+			if indexed := checker.CheckerGetIndexTypeOfType(
 				ruleContext.TypeChecker,
 				part,
-				checker.Checker_stringType(ruleContext.TypeChecker),
+				checker.StringTypeOfChecker(ruleContext.TypeChecker),
 			); indexed != nil {
 				next = append(next, indexed)
 			}
 		case requireAwaitStepElement:
-			if checker.Checker_isArrayOrTupleType(ruleContext.TypeChecker, part) &&
-				!checker.Checker_isArrayType(ruleContext.TypeChecker, part) {
-				elements := checker.Checker_getTypeArguments(ruleContext.TypeChecker, part)
+			if checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, part) &&
+				!checker.CheckerIsArrayType(ruleContext.TypeChecker, part) {
+				elements := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, part)
 				if step.index < len(elements) {
 					next = append(next, elements[step.index])
 				}
 				continue
 			}
-			if indexed := checker.Checker_getIndexTypeOfType(
+			if indexed := checker.CheckerGetIndexTypeOfType(
 				ruleContext.TypeChecker,
 				part,
-				checker.Checker_numberType(ruleContext.TypeChecker),
+				checker.NumberTypeOfChecker(ruleContext.TypeChecker),
 			); indexed != nil {
 				next = append(next, indexed)
 			}
 		case requireAwaitStepReturn:
 			for _, signature := range type_checking.GetCallSignatures(ruleContext.TypeChecker, part) {
-				next = append(next, checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature))
+				next = append(next, checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature))
 			}
 		}
 	}
@@ -1183,7 +1183,7 @@ func requireAwaitHeritageMemberType(ruleContext rule.Context, node *ast.Node) *c
 			if heritageType == nil {
 				continue
 			}
-			member := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, heritageType, name.Text())
+			member := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, heritageType, name.Text())
 			if member == nil {
 				continue
 			}

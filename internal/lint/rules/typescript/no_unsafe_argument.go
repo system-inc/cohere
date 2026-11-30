@@ -222,7 +222,7 @@ func checkUnsafeSpreadArgument(
 	case checker.IsTupleType(spreadType):
 		// A tuple spreads across several parameters, so each member is judged separately and the
 		// finding is repeated on the same span once per unsafe member.
-		for _, memberType := range checker.Checker_getTypeArguments(ruleContext.TypeChecker, spreadType) {
+		for _, memberType := range checker.CheckerGetTypeArguments(ruleContext.TypeChecker, spreadType) {
 			parameterType := signature.nextParameterType()
 			if parameterType == nil {
 				continue
@@ -248,7 +248,7 @@ func checkUnsafeSpreadArgument(
 		// A tuple whose target carries a variable element ends in a rest, so everything after it
 		// is absorbed and no later argument gets its own parameter.
 		if target := spreadType.TargetTupleType(); target != nil &&
-			checker.TupleType_combinedFlags(target)&checker.ElementFlagsVariable != 0 {
+			checker.CombinedFlagsOfTupleType(target)&checker.ElementFlagsVariable != 0 {
 			signature.consumeRemainingArguments()
 		}
 	}
@@ -271,8 +271,8 @@ func describeUnsafeArgumentType(ruleContext rule.Context, subjectType *checker.T
 // in exactly one place: an array of the error type renders as the bare word `error`, so the message
 // reads "Unsafe spread of an error array type" rather than naming the array.
 func describeUnsafeSpreadType(ruleContext rule.Context, subjectType *checker.Type) string {
-	if checker.Checker_isArrayType(ruleContext.TypeChecker, subjectType) {
-		typeArguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, subjectType)
+	if checker.CheckerIsArrayType(ruleContext.TypeChecker, subjectType) {
+		typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, subjectType)
 		if len(typeArguments) > 0 && type_checking.IsIntrinsicErrorType(typeArguments[0]) {
 			return "error"
 		}
@@ -310,7 +310,7 @@ func newUnsafeArgumentSignature(ruleContext rule.Context, node *ast.Node) *unsaf
 	}
 
 	signature := &unsafeArgumentSignature{restKind: restKindNone}
-	for index, parameter := range checker.Signature_parameters(resolved) {
+	for index, parameter := range checker.ParametersOfSignature(resolved) {
 		parameterType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(parameter, node)
 		if parameterType == nil {
 			continue
@@ -328,7 +328,7 @@ func newUnsafeArgumentSignature(ruleContext rule.Context, node *ast.Node) *unsaf
 			continue
 		}
 
-		constrained := checker.Checker_getBaseConstraintOfType(ruleContext.TypeChecker, parameterType)
+		constrained := checker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, parameterType)
 		if constrained == nil {
 			constrained = parameterType
 		}
@@ -336,7 +336,7 @@ func newUnsafeArgumentSignature(ruleContext rule.Context, node *ast.Node) *unsaf
 		switch {
 		case checker.IsTupleType(constrained):
 			signature.restKind = restKindTuple
-			signature.restTypeArguments = checker.Checker_getTypeArguments(ruleContext.TypeChecker, constrained)
+			signature.restTypeArguments = checker.CheckerGetTypeArguments(ruleContext.TypeChecker, constrained)
 		default:
 			// The shelf already answers exactly this question, wrapping the two-argument
 			// index lookup with the checker's number type. Upstream spells it

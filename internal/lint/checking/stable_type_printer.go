@@ -46,7 +46,7 @@ func (printer *stableTypePrinter) print(subjectType *checker.Type, depth int) st
 	printer.stack = append(printer.stack, subjectType)
 	defer func() { printer.stack = printer.stack[:len(printer.stack)-1] }()
 
-	if checker.Checker_isArrayType(printer.typeChecker, subjectType) {
+	if checker.CheckerIsArrayType(printer.typeChecker, subjectType) {
 		arguments := printer.typeChecker.GetTypeArguments(subjectType)
 		element := "unknown"
 		if len(arguments) > 0 {
@@ -275,7 +275,7 @@ func (printer *stableTypePrinter) member(property *ast.Symbol, depth int) string
 	if property.Flags&ast.SymbolFlagsOptional != 0 {
 		name += "?"
 	}
-	propertyType := checker.Checker_getNonMissingTypeOfSymbol(printer.typeChecker, property)
+	propertyType := checker.CheckerGetNonMissingTypeOfSymbol(printer.typeChecker, property)
 	if property.Flags&ast.SymbolFlagsMethod != 0 {
 		if signatures := printer.typeChecker.GetSignaturesOfType(
 			propertyType,
@@ -285,7 +285,7 @@ func (printer *stableTypePrinter) member(property *ast.Symbol, depth int) string
 		}
 	}
 	text := name + ": " + printer.print(propertyType, depth+1)
-	if checker.Checker_isReadonlySymbol(printer.typeChecker, property) {
+	if checker.CheckerIsReadonlySymbol(printer.typeChecker, property) {
 		text = "readonly " + text
 	}
 	return text

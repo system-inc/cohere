@@ -38,7 +38,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				return false, false
 			}
 			same := pair.Source.Flags()&checker.TypeFlagsIndexedAccess != 0 &&
-				checker.Checker_isTypeIdenticalTo(ruleContext.TypeChecker, pair.Source, pair.Target)
+				checker.CheckerIsTypeIdenticalTo(ruleContext.TypeChecker, pair.Source, pair.Target)
 			return !same, false
 		}
 		return walker.Listeners(func(site flow.Site) {
@@ -53,7 +53,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 			if !wrong {
 				return
 			}
-			constraint := checker.Checker_getBaseConstraintOfType(ruleContext.TypeChecker, found.Target)
+			constraint := checker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, found.Target)
 			constraintText := "unknown"
 			if constraint != nil {
 				constraintText = type_checking.StableTypeText(ruleContext.TypeChecker, constraint)
@@ -91,7 +91,7 @@ func readsIndexedAccess(typeChecker *checker.Checker, node *ast.Node, target *ch
 		receiver = property.Expression
 	case ast.KindElementAccessExpression:
 		element := unwrapped.AsElementAccessExpression()
-		if !checker.Checker_isTypeIdenticalTo(
+		if !checker.CheckerIsTypeIdenticalTo(
 			typeChecker,
 			typeChecker.GetTypeAtLocation(element.ArgumentExpression),
 			access.IndexType(),
@@ -102,7 +102,7 @@ func readsIndexedAccess(typeChecker *checker.Checker, node *ast.Node, target *ch
 	default:
 		return false
 	}
-	return checker.Checker_isTypeIdenticalTo(
+	return checker.CheckerIsTypeIdenticalTo(
 		typeChecker,
 		typeChecker.GetTypeAtLocation(receiver),
 		access.ObjectType(),
@@ -129,7 +129,7 @@ func projectsIndexedAccess(typeChecker *checker.Checker, source, target *checker
 		}
 		walked = access.ObjectType()
 	}
-	return checker.Checker_isTypeIdenticalTo(typeChecker, source, walked)
+	return checker.CheckerIsTypeIdenticalTo(typeChecker, source, walked)
 }
 
 // An inferred function returning source.value has a number return type in tsgo,
@@ -144,13 +144,13 @@ func returnsIndexedAccess(typeChecker *checker.Checker, source, target *checker.
 		if step.Kind != flow.StepProperty {
 			return false
 		}
-		property := checker.Checker_getPropertyOfType(typeChecker, walked, step.Name)
+		property := checker.CheckerGetPropertyOfType(typeChecker, walked, step.Name)
 		if property == nil {
 			return false
 		}
-		walked = checker.Checker_getTypeOfSymbol(typeChecker, property)
+		walked = checker.CheckerGetTypeOfSymbol(typeChecker, property)
 	}
-	signatures := checker.Checker_getSignaturesOfType(typeChecker, walked, checker.SignatureKindCall)
+	signatures := checker.CheckerGetSignaturesOfType(typeChecker, walked, checker.SignatureKindCall)
 	if len(signatures) != 1 {
 		return false
 	}
@@ -164,7 +164,7 @@ func returnsIndexedAccess(typeChecker *checker.Checker, source, target *checker.
 		}
 		own := typeChecker.GetTypeAtLocation(expression)
 		return own != nil && (own.Flags()&checker.TypeFlagsNever != 0 ||
-			checker.Checker_isTypeIdenticalTo(typeChecker, own, target) ||
+			checker.CheckerIsTypeIdenticalTo(typeChecker, own, target) ||
 			readsIndexedAccess(typeChecker, expression, target))
 	}
 	// An expression-bodied arrow has exactly one return: its body expression.

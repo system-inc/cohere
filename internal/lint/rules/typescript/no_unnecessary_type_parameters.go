@@ -717,8 +717,8 @@ func collectTypeParameterUsageCounts(
 
 // isTypeReferenceType is `tsutils.isTypeReference`: an object type carrying the Reference flag.
 func isTypeReferenceType(subject *checker.Type) bool {
-	return checker.Type_flags(subject)&checker.TypeFlagsObject != 0 &&
-		checker.Type_objectFlags(subject)&checker.ObjectFlagsReference != 0
+	return checker.FlagsOfType(subject)&checker.TypeFlagsObject != 0 &&
+		checker.ObjectFlagsOfType(subject)&checker.ObjectFlagsReference != 0
 }
 
 func buildSoleTypeParameterMessage(name string, uses string, descriptor string) rule.Message {

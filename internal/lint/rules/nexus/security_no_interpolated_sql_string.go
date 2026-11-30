@@ -306,7 +306,7 @@ func securityNoInterpolatedSqlStringCanHoldText(typeChecker *checker.Checker, va
 				}
 			}
 		case flags&checker.TypeFlagsInstantiable != 0:
-			constraint := checker.Checker_getBaseConstraintOfType(typeChecker, part)
+			constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, part)
 			if constraint == nil ||
 				constraint == part ||
 				securityNoInterpolatedSqlStringCanHoldText(typeChecker, constraint, depth+1) {
@@ -467,7 +467,7 @@ func securityNoInterpolatedSqlStringPartCanHoldQuote(typeChecker *checker.Checke
 	case flags&checker.TypeFlagsInstantiable != 0:
 		// A type parameter, an indexed access or a conditional prints whatever its constraint
 		// allows, and with no constraint it is as open as `unknown`.
-		constraint := checker.Checker_getBaseConstraintOfType(typeChecker, part)
+		constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, part)
 		if constraint == nil || constraint == part {
 			return true
 		}
