@@ -1,6 +1,11 @@
 package lookalike
 
-import "sealed"
+import (
+	"go/ast"
+
+	"example.com/sealedswitch/other/othersealed"
+	"example.com/sealedswitch/sealed"
+)
 
 // shape is sealed by its unexported method.
 type shape interface {
@@ -142,6 +147,26 @@ func overATwiceSealedInterface(value twiceSealed) bool {
 func expressionSwitch(value shape, first shape) bool {
 	switch value {
 	case first:
+		return true
+	}
+	return false
+}
+
+// overAnotherModulesSealedInterface switches over othersealed's Value and names one of its two variants. othersealed's
+// path is below this module's, but its own go.mod places it in another module, whose sum types the rule leaves to it.
+func overAnotherModulesSealedInterface(value othersealed.Value) bool {
+	switch value.(type) {
+	case othersealed.Number:
+		return true
+	}
+	return false
+}
+
+// overTheStandardLibrarysSealedInterface switches over go/ast's Expr, sealed by its unexported method, in the standard
+// library, which is no module of this one's.
+func overTheStandardLibrarysSealedInterface(expression ast.Expr) bool {
+	switch expression.(type) {
+	case *ast.Ident:
 		return true
 	}
 	return false
