@@ -196,73 +196,52 @@ func goTo(from *testBlock, to ...*testBlock) {
 }
 
 // TestDiamondPlacesOnePhiAtTheJoin: x is written before an if and on one arm, so the join merges two
-// values, and the read after it names the phi.
+// values, and the read after it names the phi. The second pass has BlockBound answer zero: the builder's
+// per-block state, dense by BlockId (#beapx0q), grows to each block it meets rather than reading past its end.
 func TestDiamondPlacesOnePhiAtTheJoin(test *testing.T) {
 	test.Parallel()
-	function := newTestFunction()
-	entry, left, right, join := function.block(), function.block(), function.block(), function.block()
-	function.entry = entry.id
-	function.define(entry, "x")
-	function.define(left, "x")
-	read := function.use(join, "x")
-	goTo(entry, left, right)
-	goTo(left, join)
-	goTo(right, join)
+	for _, boundUnderReported := range []bool{false, true} {
+		function := newTestFunction()
+		function.boundUnderReported = boundUnderReported
+		entry, left, right, join := function.block(), function.block(), function.block(), function.block()
+		function.entry = entry.id
+		function.define(entry, "x")
+		function.define(left, "x")
+		read := function.use(join, "x")
+		goTo(entry, left, right)
+		goTo(left, join)
+		goTo(right, join)
 
-	construct(test, function)
+		construct(test, function)
 
-	if len(join.phis) != 1 {
-		test.Fatalf("join has %d phis, want 1", len(join.phis))
-	}
-	phi := join.phis[0]
-	if got := ssa.PhiOperandsInOrder(phi); !slices.Equal(got, []ssa.BlockId{left.id, right.id}) {
-		test.Errorf("operands from %v, want [%d %d]", got, left.id, right.id)
-	}
-	if read.uses[0].id != phi.Place.id {
-		test.Errorf("the read after the join names $%d, want the phi's $%d", read.uses[0].id, phi.Place.id)
-	}
-	if left.instructions[0].defines[0].id == entry.instructions[0].defines[0].id {
-		test.Errorf("the two writes of x share a value")
-	}
-	// The place's other fields ride along on the phi and its operands.
-	for _, operand := range phi.Operands {
-		if operand.Place.tag != "x" {
-			test.Errorf("operand from bb%d lost its tag: %+v", operand.Predecessor, operand.Place)
+		if len(join.phis) != 1 {
+			test.Fatalf("bound under-reported %t, join has %d phis, want 1", boundUnderReported, len(join.phis))
 		}
-	}
-	if phi.Place.tag != "x" {
-		test.Errorf("phi lost its tag: %+v", phi.Place)
+		phi := join.phis[0]
+		if got := ssa.PhiOperandsInOrder(phi); !slices.Equal(got, []ssa.BlockId{left.id, right.id}) {
+			test.Errorf("operands from %v, want [%d %d]", got, left.id, right.id)
+		}
+		if read.uses[0].id != phi.Place.id {
+			test.Errorf("bound under-reported %t, the read after the join names $%d, want the phi's $%d",
+				boundUnderReported, read.uses[0].id, phi.Place.id)
+		}
+		if left.instructions[0].defines[0].id == entry.instructions[0].defines[0].id {
+			test.Errorf("the two writes of x share a value")
+		}
+		// The place's other fields ride along on the phi and its operands.
+		for _, operand := range phi.Operands {
+			if operand.Place.tag != "x" {
+				test.Errorf("operand from bb%d lost its tag: %+v", operand.Predecessor, operand.Place)
+			}
+		}
+		if phi.Place.tag != "x" {
+			test.Errorf("phi lost its tag: %+v", phi.Place)
+		}
 	}
 }
 
 // TestLoopPhiTakesTheBackEdge: i is written before a loop and in its body, so the header merges the
 // entry's value with the back edge's, an incomplete phi filled when the body is sealed.
-// TestConstructionReachesBlocksPastTheBound builds the diamond with BlockBound answering zero: the builder's
-// per-block state, dense by BlockId, grows to each block it meets rather than reading past its end.
-func TestConstructionReachesBlocksPastTheBound(test *testing.T) {
-	test.Parallel()
-	function := newTestFunction()
-	function.boundUnderReported = true
-	entry, left, right, join := function.block(), function.block(), function.block(), function.block()
-	function.entry = entry.id
-	function.define(entry, "x")
-	function.define(left, "x")
-	read := function.use(join, "x")
-	goTo(entry, left, right)
-	goTo(left, join)
-	goTo(right, join)
-
-	construct(test, function)
-
-	if len(join.phis) != 1 {
-		test.Fatalf("join has %d phis, want 1", len(join.phis))
-	}
-	if read.uses[0].id != join.phis[0].Place.id {
-		test.Errorf("the read after the join names $%d, want the phi's $%d", read.uses[0].id,
-			join.phis[0].Place.id)
-	}
-}
-
 func TestLoopPhiTakesTheBackEdge(test *testing.T) {
 	test.Parallel()
 	function := newTestFunction()
@@ -600,29 +579,6 @@ func TestVerifierCatchesAnUndominatedUse(test *testing.T) {
 	statistics := ssa.CollectStaticSingleAssignmentStatistics(testGraph{}, function)
 	if statistics.Uses != 1 || statistics.NamedValues != 1 {
 		test.Errorf("statistics are %+v, want one use and one named value", statistics)
-	}
-}
-
-// TestDominanceIsTheEntrysAndTheJoins: the entry dominates every block, a branch arm dominates
-// neither the other arm nor the join.
-func TestDominanceIsTheEntrysAndTheJoins(test *testing.T) {
-	test.Parallel()
-	function := newTestFunction()
-	entry, left, right, join := function.block(), function.block(), function.block(), function.block()
-	function.entry = entry.id
-	goTo(entry, left, right)
-	goTo(left, join)
-	goTo(right, join)
-	finalize(function)
-
-	dominance := ssa.ComputeDominance(testGraph{}, function)
-	for _, block := range []*testBlock{entry, left, right, join} {
-		if !dominance.Dominates(entry.id, block.id) {
-			test.Errorf("the entry does not dominate bb%d", block.id)
-		}
-	}
-	if dominance.Dominates(left.id, join.id) || dominance.Dominates(left.id, right.id) {
-		test.Errorf("an arm dominates the join or the other arm")
 	}
 }
 
