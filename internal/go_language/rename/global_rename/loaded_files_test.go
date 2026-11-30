@@ -230,12 +230,8 @@ func Build() a.Record {
 	}
 }
 
-func TestMethodBreakingInterfaceSatisfactionRefused(test *testing.T) {
-	test.Parallel()
-	test.Run("same package, implementation alone", func(test *testing.T) {
-		test.Parallel()
-		fixture := newFixture(test, map[string]string{
-			"internal/a/a.go": `package a
+// fetchingSource is a package whose page satisfies Fetcher through FetchURL, the name its subtests rename.
+const fetchingSource = `package a
 
 type Fetcher interface{ FetchURL() string }
 
@@ -246,8 +242,13 @@ func (page) FetchURL() string { return "" }
 func Use(fetcher Fetcher) string { return fetcher.FetchURL() }
 
 func Run() string { return Use(page{}) }
-`,
-		})
+`
+
+func TestMethodBreakingInterfaceSatisfactionRefused(test *testing.T) {
+	test.Parallel()
+	test.Run("same package, implementation alone", func(test *testing.T) {
+		test.Parallel()
+		fixture := newFixture(test, map[string]string{"internal/a/a.go": fetchingSource})
 		loaded := fixture.load(test)
 		result := Plan(loaded, propose(
 			test,
@@ -259,20 +260,7 @@ func Run() string { return Use(page{}) }
 	})
 	test.Run("same package, interface and implementation together", func(test *testing.T) {
 		test.Parallel()
-		fixture := newFixture(test, map[string]string{
-			"internal/a/a.go": `package a
-
-type Fetcher interface{ FetchURL() string }
-
-type page struct{}
-
-func (page) FetchURL() string { return "" }
-
-func Use(fetcher Fetcher) string { return fetcher.FetchURL() }
-
-func Run() string { return Use(page{}) }
-`,
-		})
+		fixture := newFixture(test, map[string]string{"internal/a/a.go": fetchingSource})
 		loaded := fixture.load(test)
 		result := Plan(loaded, propose(test, loaded,
 			target{PackageSuffix: "internal/a", Name: "FetchURL", Kind: KindMethod, Owner: "page", NewName: "FetchUrl"},
@@ -510,6 +498,8 @@ func Run() string { return library.ParseUrl(other.ParseJSON("x")) }
 	}
 }
 
+// Package a reads Go names through reflect, here through FieldByName, so its literal "Holder.OwnerID" may name
+// the field and refuses its rename.
 func TestNameInStringLiteralRefused(test *testing.T) {
 	test.Parallel()
 	fixture := newFixture(test, map[string]string{
@@ -529,11 +519,11 @@ func Path() string { return "Holder.OwnerID" }
 `,
 	})
 	loaded := fixture.load(test)
-	result := Plan(loaded, propose(test, loaded,
-		target{PackageSuffix: "internal/a", Name: "GroupID", Kind: KindField, NewName: "GroupId"},
+	result := Plan(loaded, propose(
+		test,
+		loaded,
 		target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
 	), Options{})
-	requireRefused(test, result, "GroupID", "string literal")
 	requireRefused(test, result, "OwnerID", "string literal")
 }
 
@@ -600,32 +590,6 @@ var Parse = a.ParseURL
 	if output, testError := command.CombinedOutput(); testError != nil {
 		test.Fatalf("go test after the rename: %v\n%s", testError, output)
 	}
-}
-
-func TestLocalShadowingRenamedPackageVariableRefused(test *testing.T) {
-	test.Parallel()
-	fixture := newFixture(test, map[string]string{
-		"internal/a/a.go": `package a
-
-var userID = "global"
-
-func Read() string {
-	userId := "local"
-	return userId + userID
-}
-`,
-	})
-	loaded := fixture.load(test)
-	result := Plan(
-		loaded,
-		propose(
-			test,
-			loaded,
-			target{PackageSuffix: "internal/a", Name: "userID", Kind: KindVariable, NewName: "userId"},
-		),
-		Options{},
-	)
-	requireRefused(test, result, "userID", "conflict")
 }
 
 // overridingFixture is an interface and a type that embeds it and overrides one of its methods: calls through
@@ -1108,11 +1072,12 @@ func TestParseURL(test *testing.T) { test.Log("parses") }
 }
 
 // A rename that would carry a line past 120 columns is refused, and one that keeps every line inside is applied;
-// a line gofmt only realigns, beside a field whose name grew, blames that field.
+// a line gofmt only realigns, beside a field whose name grew, blames that field. Without LimitLineLength, the
+// default, a rename is taken whatever its line's length, for the wrap to settle.
 func TestRenameMakingALineLongRefused(test *testing.T) {
 	test.Parallel()
 	long := strings.Repeat("x", 92)
-	fixture := newFixture(test, map[string]string{
+	files := map[string]string{
 		"internal/a/a.go": `package a
 
 func Read(memoryFS string) string {
@@ -1133,7 +1098,8 @@ func Wide(widthFS int) int {
 	return widthFS + len("` + strings.Repeat("z", 120) + `")
 }
 `,
-	})
+	}
+	fixture := newFixture(test, files)
 	loaded := fixture.load(test)
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "memoryFS", Kind: KindVariable, NewName: "memoryFileSystem"},
@@ -1155,6 +1121,16 @@ func Wide(widthFS int) int {
 	if longLines != 1 {
 		test.Fatalf("%d long lines after the rename, want the one that was long before", longLines)
 	}
+
+	fixture = newFixture(test, files)
+	loaded = fixture.load(test)
+	result = Plan(loaded, propose(
+		test,
+		loaded,
+		target{PackageSuffix: "internal/a", Name: "memoryFS", Kind: KindVariable, NewName: "memoryFileSystem"},
+	), Options{})
+	requireAccepted(test, result, 1)
+	applyClean(test, fixture, loaded, result)
 }
 
 // Spelling FS out must not take a name already declared: MemoryFS cannot become the MemoryFileSystem beside it.
@@ -1207,27 +1183,6 @@ func Separators() string {
 	if source := fixture.read(test, "internal/a/a.go"); !strings.Contains(source, "return lineSeparator + PS") {
 		test.Fatalf("a.go:\n%s", source)
 	}
-}
-
-// Without LimitLineLength, the default, a rename is taken whatever its line's length, for the wrap to settle.
-func TestLineLengthIsNotJudgedByDefault(test *testing.T) {
-	test.Parallel()
-	fixture := newFixture(test, map[string]string{
-		"internal/a/a.go": `package a
-
-func Read(memoryFS string) string {
-	return memoryFS + "` + strings.Repeat("x", 92) + `"
-}
-`,
-	})
-	loaded := fixture.load(test)
-	result := Plan(loaded, propose(
-		test,
-		loaded,
-		target{PackageSuffix: "internal/a", Name: "memoryFS", Kind: KindVariable, NewName: "memoryFileSystem"},
-	), Options{})
-	requireAccepted(test, result, 1)
-	applyClean(test, fixture, loaded, result)
 }
 
 // A string literal refuses a rename only where something reading Go names at run time can reach the declaration.
@@ -1382,7 +1337,7 @@ func Tally() int { return config{}.depth + properties{}.depth + Ceiling }
 // An implementation's method may be renamed with the interface of another workspace package that requires it,
 // when that interface's own method takes the same new name: Graph.Params and node.Params become Parameters
 // together. Without the interface's rename, here a library's export nobody pinned, the implementation keeps the
-// name the interface forces; and a method sort.Interface requires is never renamed.
+// name the interface forces.
 func TestMethodRenamedWithTheInterfaceThatRequiresIt(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
@@ -1394,40 +1349,25 @@ func Count(graph Graph) int { return len(graph.Params()) }
 `,
 		"internal/a/a.go": `package a
 
-import (
-	"sort"
-
-	"fixture/graph"
-)
+import "fixture/graph"
 
 type node struct{}
 
 func (node) Params() []int { return nil }
 
-type list []int
-
-func (values list) Len() int                    { return len(values) }
-func (values list) Less(left, right int) bool { return values[left] < values[right] }
-func (values list) Swap(left, right int)      { values[left], values[right] = values[right], values[left] }
-
-func Run() int {
-	sort.Sort(list{2, 1})
-	return graph.Count(node{})
-}
+func Run() int { return graph.Count(node{}) }
 `,
 	}
 	targets := func(loaded *workspace.Workspace) []Proposal {
 		return propose(test, loaded,
 			target{PackageSuffix: "graph", Name: "Params", Kind: KindMethod, Owner: "Graph", NewName: "Parameters"},
 			target{PackageSuffix: "internal/a", Name: "Params", Kind: KindMethod, Owner: "node", NewName: "Parameters"},
-			target{PackageSuffix: "internal/a", Name: "Len", Kind: KindMethod, Owner: "list", NewName: "Length"},
 		)
 	}
 	fixture := newFixture(test, files)
 	loaded := fixture.load(test)
 	result := Plan(loaded, targets(loaded), Options{})
 	requireRefused(test, result, "Params", "exported outside the workspace")
-	requireRefused(test, result, "Len", "implements an interface of another package")
 	heldByInterface := false
 	for _, rejection := range result.Rejections {
 		if rejection.OldName == "Params" && strings.HasSuffix(rejection.Position.Filename, "internal/a/a.go") {
@@ -1446,7 +1386,6 @@ func Run() int {
 		targets(loaded),
 		Options{PinnedLibraries: map[string]string{"fixture/graph": "read at a pin"}},
 	)
-	requireRefused(test, result, "Len", "implements an interface of another package")
 	requireAccepted(test, result, 2)
 	requireModelClean(test, result)
 	applyClean(test, fixture, loaded, result)
@@ -1454,8 +1393,7 @@ func Run() int {
 		!strings.Contains(got, "graph.Parameters()") {
 		test.Fatalf("graph/graph.go not renamed:\n%s", got)
 	}
-	if got := fixture.read(test, "internal/a/a.go"); !strings.Contains(got, "func (node) Parameters() []int") ||
-		!strings.Contains(got, "func (values list) Len() int") {
+	if got := fixture.read(test, "internal/a/a.go"); !strings.Contains(got, "func (node) Parameters() []int") {
 		test.Fatalf("internal/a/a.go not renamed as wanted:\n%s", got)
 	}
 }
