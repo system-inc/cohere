@@ -132,6 +132,8 @@ var processReadsLeft = map[string]string{
 
 	"internal/release/dispatch/swift.go: buildSwiftProductWithSwiftPm: os.Environ()": dispatchsFallback,
 
+	"internal/release/dispatch/swift.go: SwiftVersionOutput: os.Environ()": beneath,
+
 	"internal/release/dispatch/swift_shared.go: swiftEngineFolder: os.Getenv(variable)": beneath,
 
 	"internal/release/packaging/build.go: GoBuildCommand: os.Environ()": beneath,
@@ -149,6 +151,10 @@ var processReadsLeft = map[string]string{
 	"internal/release/packaging/resolve.go: resolveOverride: filepath.Abs(path)": beneath,
 
 	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ()": beneath,
+
+	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ() #2": beneath,
+
+	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ() #3": beneath,
 
 	"internal/release/packaging/swift_resolved.go: SwiftResolvedArguments: os.Getenv(SwiftResolvedVariable)": beneath,
 
