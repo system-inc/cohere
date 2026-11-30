@@ -863,7 +863,8 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		test.Helper()
 		bash := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds))
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(text)
-		// One look at her load, never a wait for it to settle: the box running this test is loaded by the test run.
+		// One sample of her CPU, never a wait for it to settle: the stand-in's sample is quiet, and a sampler that
+		// gives no report would otherwise wait to the bound.
 		bash.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"}, extra)
 		output, bashError := bash.CombinedOutput()
 		measurement, problem := readPerformance(output, commit, bashError)
@@ -891,10 +892,11 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		test.Errorf("the script's samples read every %v seconds as %v, want 90 each", measurement.cpuInterval,
 			measurement.cpuIdle)
 	}
+	// Her stand-in samples read quiet, so the settle settled at its one look and the record says no give-up.
 	if record := performanceFileOf(measurement, commit, reference, time.Now()); record.Machine.Unsampled ||
-		record.Machine.OthersCores == nil {
-		test.Errorf("a sampled measurement's machine reads unsampled %v, others %v", record.Machine.Unsampled,
-			record.Machine.OthersCores)
+		record.Machine.OthersCores == nil || record.Machine.Unsettled != nil {
+		test.Errorf("a sampled measurement's machine reads unsampled %v, others %v, settle %s",
+			record.Machine.Unsampled, record.Machine.OthersCores, settleNamed(record.Machine.Unsettled))
 	}
 	for tree, want := range map[string]string{"root": commit, "deeafbf4": reference} {
 		if at := git(filepath.Join(scratch, tree), "rev-parse", "HEAD"); at != want {
@@ -981,10 +983,13 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	if unsampledProblem != "" {
 		test.Fatalf("a measurement with no samples didn't read: %s", unsampledProblem)
 	}
+	// Its settle read nothing either, and gave up at settleMost, 0 here, saying so with no busy cores. Its seconds are
+	// the real clock's, which may pass a second under load, so they are left unread.
 	if record := performanceFileOf(unsampled, commit, reference, time.Now()); !record.Machine.Unsampled ||
-		record.Machine.OthersCores != nil {
-		test.Errorf("a measurement whose iostat gave no report reads unsampled %v, others %v",
-			record.Machine.Unsampled, record.Machine.OthersCores)
+		record.Machine.OthersCores != nil || record.Machine.Unsettled == nil ||
+		record.Machine.Unsettled.BusyCores != nil {
+		test.Errorf("a measurement whose iostat gave no report reads unsampled %v, others %v, settle %s",
+			record.Machine.Unsampled, record.Machine.OthersCores, settleNamed(record.Machine.Unsettled))
 	}
 	for _, unrecorded := range []struct{ variable, want string }{
 		{"PERFORMANCE_COHERE_UNLINTED",
