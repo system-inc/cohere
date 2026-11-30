@@ -2,7 +2,6 @@ package typescript
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/lint/ecmascript/module"
 	"github.com/system-inc/cohere/internal/lint/rule"
 )
 
@@ -67,21 +66,54 @@ var messageBannedWrapperObjectType = rule.Message{
 // cannot implement a primitive.
 var NoWrapperObjectTypes = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-wrapper-object-types",
+
+	// Whether a wrapper name is the global or a declaration of this file's
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if ruleContext.SourceFile == nil {
+		// Unreachable through registration, which acquires the checker NeedsTypeChecker asks for; a
+		// Context built by hand without one declines rather than guess at shadows.
+		if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil {
 			return nil
 		}
 
-		// The same shadow guard as `no-unsafe-function-type`, and for the same reason: a file that
-		// declares its own `Number` has redefined the name, and oxc's corpus has `type Number = 0 | 1;
-		// let value: Number;` as a passing case. The walk is whole-file because a declaration nested
-		// in a block is still a declaration, which is a false positive this package already shipped
-		// once.
-		wrapperNames := make(map[string]bool, len(wrapperObjectTypes))
-		for name := range wrapperObjectTypes {
-			wrapperNames[name] = true
+		// Upstream reports a name only where `isReferenceToGlobalFunction` finds its scope resolves it
+		// to no declaration, so anything this file declares under the name is a shadow: an interface,
+		// alias, class or enum, an import, and a type parameter, `infer` included. A walk collecting
+		// the first four by name missed the last two, and reported typescript-eslint 8.71.0's own row
+		// `type T<Symbol> = Symbol` (16c270efcd89), which upstream pins clean; a walk adding them by
+		// name would go silent on another alias's global `Symbol`, which upstream reports. So the
+		// checker resolves the reference, which knows scope. Lib's declarations, and another file's
+		// global merges, which upstream's single-file scope never sees, are not this file's.
+		//
+		//
+		// A script is the one place the checker answers lib where upstream answers the file. Its top
+		// level is the global scope, so `type Number = 0 | 1` there duplicates lib's `Number` (TS2300)
+		// and the checker resolves the name to lib's, while upstream's global scope holds the file's
+		// declaration; typescript-eslint's row 69f28152ebf6 is that shape. So a script's top-level
+		// type declarations are counted by name.
+		//
+		// Two shapes remain where upstream's scope lookup is looser than the checker, both reported
+		// here and not upstream: a same-scope value with an initializer, `let Number = 1; let value:
+		// Number`, whose write reference is the first `Number` that scope holds, and a conditional's
+		// false branch reusing an `infer` name, whose scope's first such reference is the true branch's.
+		scriptDeclares := map[string]bool{}
+		if !ast.IsExternalModule(ruleContext.SourceFile) {
+			for _, statement := range ruleContext.SourceFile.Statements.Nodes {
+				switch statement.Kind {
+				case ast.KindInterfaceDeclaration, ast.KindTypeAliasDeclaration, ast.KindClassDeclaration,
+					ast.KindEnumDeclaration:
+					if declared := statement.Name(); declared != nil && declared.Kind == ast.KindIdentifier {
+						scriptDeclares[declared.Text()] = true
+					}
+				}
+			}
 		}
-		shadowed := module.DeclaredTypeNames(ruleContext.SourceFile, wrapperNames)
+		isShadowed := func(name *ast.Node) bool {
+			return scriptDeclares[name.Text()] ||
+				len(rule.DeclarationsIn(ruleContext.SourceFile, ruleContext.TypeChecker.GetSymbolAtLocation(name))) > 0
+		}
 
 		return rule.Listeners{
 			ast.KindTypeReference: func(node *ast.Node) {
@@ -96,7 +128,7 @@ var NoWrapperObjectTypes = rule.Rule[rule.NoOptions]{
 				}
 
 				primitive, isWrapper := wrapperObjectTypes[name.Text()]
-				if !isWrapper || shadowed[name.Text()] {
+				if !isWrapper || isShadowed(name) {
 					return
 				}
 
