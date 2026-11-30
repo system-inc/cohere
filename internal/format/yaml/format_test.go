@@ -488,8 +488,8 @@ func requireUnsettled(test *testing.T, unsettledList map[string]bool, inputs []s
 	}
 }
 
-// compareFormat formats every input with Prettier and with the port, Format from the text, under every
-// variant, and reports each difference. Where Prettier fails, Format must fail too, with an error
+// compareFormat formats every input with Prettier and with the port, Format from the text, under each of
+// variants, and reports each difference. Where Prettier fails, Format must fail too, with an error
 // printing.IsSyntax recognizes. Prettier's answers are golden's, recorded (see oracle_testing) so no JavaScript
 // runs here, and its second passes forkAgainGolden's; a test that compares in subtests opens both once and
 // shares them, so each golden is held to every answer across all of them.
@@ -497,12 +497,13 @@ func compareFormat(
 	test *testing.T,
 	golden *oracle_testing.Golden,
 	forkAgainGolden *oracle_testing.Golden,
+	variants []format_options.Options,
 	inputs []string,
 ) int {
 	test.Helper()
 	failures, compared, oracleFailures := 0, 0, 0
 	unsettled := map[string]bool{}
-	for variantIndex, options := range formatVariants {
+	for variantIndex, options := range variants {
 		formatter := golden.Formatter(options)
 		forkAgain := forkAgainGolden.Formatter(options)
 		for _, input := range inputs {
@@ -551,7 +552,7 @@ func compareFormat(
 		"%d comparisons over %d fixtures and %d option sets: %d differ; %d oracle failures (syntax errors)",
 		compared,
 		len(inputs),
-		len(formatVariants),
+		len(variants),
 		failures,
 		oracleFailures,
 	)
@@ -561,7 +562,7 @@ func compareFormat(
 func TestFormatFixturesMatchOracle(test *testing.T) {
 	test.Parallel()
 	compareFormat(test, oracle_testing.Open(test, test.Name()), oracle_testing.Open(test, test.Name()+"SecondPass"),
-		formatFixtures)
+		formatVariants, formatFixtures)
 }
 
 // TestFormatOracleCanFail proves the comparison sees a difference: the port's output for one input
@@ -625,9 +626,13 @@ func suiteInputs(test *testing.T, cases string, part int) []string {
 	return inputs
 }
 
-// TestYamlTestSuiteMatchesOracle runs the suite through both sides under every option set. Inputs the
+// TestYamlTestSuiteMatchesOracle runs the suite through both sides under our default options. Inputs the
 // oracle cannot format (the suite's error cases) must fail in the parser too. Each of the suite's parts
-// is a subtest, and all of them read the one golden, split into parts of its own under 50 KB.
+// is a subtest, and all of them read the one golden.
+//
+// The default alone, because the suite's breadth is its YAML, not its options: run under all four option
+// sets, the other three caught only planted mutants in how the printer reads an option (end of line, bracket
+// spacing, trailing comma, tab width), and the format fixtures under those sets caught every one (#1mcvp3r).
 func TestYamlTestSuiteMatchesOracle(test *testing.T) {
 	test.Parallel()
 	parts, partsError := recorded.Parts(suiteDirectory, "cases_")
@@ -639,7 +644,7 @@ func TestYamlTestSuiteMatchesOracle(test *testing.T) {
 	for index, cases := range parts {
 		test.Run(fmt.Sprintf("part_%d", index+1), func(test *testing.T) {
 			test.Parallel()
-			compareFormat(test, golden, forkAgainGolden, suiteInputs(test, cases, index+1))
+			compareFormat(test, golden, forkAgainGolden, formatVariants[:1], suiteInputs(test, cases, index+1))
 		})
 	}
 }
