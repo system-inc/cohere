@@ -128,7 +128,8 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:     true,
 		judges: []string{"**/*.go", "**/*.c", "**/*.h", "**/*.s", "**/go.mod", "**/go.sum", "**/go.work",
 			"**/go.work.sum", "CohereSettings.json", "**/.gitignore", "TypeScript"},
-		environment: []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
+		judgesGoHeaders: []string{"**/*.go"},
+		environment:     []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
 		startsGo: "its listing tests run go list and go env over cohere's workspace and its fixtures, and hold the " +
 			"in-process lister to go's answer",
 		startsCc: "its cgo fixtures compile C through go, and its -race doubt turns on cgo; the key stands on cc, " +
@@ -143,7 +144,8 @@ var wholeTreeReaders = []wholeTreeReader{
 			"files, CohereSettings.json and every ignore file, the census's walk, and the TypeScript submodule " +
 			"go.work uses, by its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
 			"are each below a package that embeds, so its go child's reads key them by content (goChildReads) " +
-			"(#tbhxvrw)",
+			"(#tbhxvrw). Its tests and its go child read a Go file only for its go/build header, which the " +
+			"truncation differential holds, so a body edit leaves it skipped (#11p0bcc)",
 	},
 	{
 		directory: "internal/testing/guard",
