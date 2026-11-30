@@ -14,12 +14,17 @@ import (
 )
 
 // goSaid is what a build of the readers says of its go (boxWholeTreeGoMarker): root, caches, settings as go env -json
-// prints them, and each variable.
+// prints them, the `CGO_ENABLED` go answers, which is the variable's when one is set and else 0, and each variable.
 func goSaid(root string, settings string, variables map[string]string) string {
+	cgo := "0"
+	if set, isSet := variables["CGO_ENABLED"]; isSet {
+		cgo = set
+	}
 	lines := []string{
 		boxWholeTreeGoMarker + "root " + root,
 		boxWholeTreeGoMarker + "modules " + root + "/modules",
 		boxWholeTreeGoMarker + "cache " + root + "/cache",
+		boxWholeTreeGoMarker + "cgo " + cgo,
 		boxWholeTreeGoMarker + "environment " + base64.StdEncoding.EncodeToString([]byte(settings)),
 	}
 	for name, value := range variables {
@@ -176,8 +181,8 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 		variables: map[string]string{"GOFLAGS": "-trimpath"}}
 	key := func(reader wholeTreeReader, with *wholeTreeGo) string {
 		test.Helper()
-		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", with,
-			func(string) bool { return false })
+		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", with, nil,
+			nil, func(string) bool { return false })
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -199,23 +204,24 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 		test.Error("the go moved the key of a reader that starts none")
 	}
 	if key, _, keyError := wholeTreeKey(listing, startsGo, func(string) string { return "v" }, "b", "r",
-		nil, func(string) bool { return false }); keyError == nil {
+		nil, nil, nil, func(string) bool { return false }); keyError == nil {
 		test.Errorf("a reader that starts go with no go said keyed %s", key)
 	}
 }
 
-// The wrapper runs a keyed binary with exactly the `PATH` its reader is given, its go's bin or nothing, and a temporary
-// root of its own in `TMPDIR` and `GOTMPDIR`, made fresh for the run and removed after, and hands back its exit
-// (#a7n5308).
+// The wrapper runs a keyed binary with exactly the `PATH` its reader is given, its go's bin or nothing, the
+// `CGO_ENABLED` a reader that starts go is held at over the one the environment holds (#tbhxvrw), and a temporary root
+// of its own in `TMPDIR` and `GOTMPDIR`, made fresh for the run and removed after, and hands back its exit (#a7n5308).
 func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 	test.Parallel()
 	needsTools(test, "sh", "sha256sum")
 	binaries, directory := resolvedTemporary(test), resolvedTemporary(test)
 	keyed := keyedBinary(binaries, directory)
 	report := filepath.Join(resolvedTemporary(test), "report")
-	// The keyed binary stands in for a test: it says its PATH, its temporary root and whether that root exists, and
-	// leaves a file there, as a test's t.TempDir does.
-	body := "#!/bin/sh\nprintf '%s\\n%s\\n%s\\n' \"$PATH\" \"$TMPDIR\" \"$GOTMPDIR\" > '" + report + "'\n" +
+	// The keyed binary stands in for a test: it says its PATH, its temporary root, its CGO_ENABLED and whether that
+	// root exists, and leaves a file there, as a test's t.TempDir does.
+	body := "#!/bin/sh\nprintf '%s\\n%s\\n%s\\n%s\\n' \"$PATH\" \"$TMPDIR\" \"$GOTMPDIR\" \"$CGO_ENABLED\" > '" +
+		report + "'\n" +
 		"[ -d \"$TMPDIR\" ] && : > \"$TMPDIR/left\" || exit 9\nexit 3\n"
 	writeFixtureFile(test, keyed, body)
 	if chmodError := os.Chmod(keyed, 0o755); chmodError != nil {
@@ -232,23 +238,26 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 		test.Fatal(chmodError)
 	}
 	for _, row := range []struct {
-		name string
-		path string
+		name, path, cgo string
 	}{
-		{"a reader that starts go", "/the/go/bin"},
-		{"a reader that starts nothing", ""},
+		{"a reader that starts go", "/the/go/bin", "1"},
+		{"a reader that starts nothing", "", ""},
 	} {
 		if row.path == "" {
-			if removeError := os.Remove(keyed + wholeTreePathName); removeError != nil &&
-				!errors.Is(removeError, os.ErrNotExist) {
-				test.Fatal(removeError)
+			for _, name := range []string{wholeTreePathName, wholeTreeCgoName} {
+				if removeError := os.Remove(keyed + name); removeError != nil &&
+					!errors.Is(removeError, os.ErrNotExist) {
+					test.Fatal(removeError)
+				}
 			}
 		} else {
 			writeFixtureFile(test, keyed+wholeTreePathName, row.path)
+			writeFixtureFile(test, keyed+wholeTreeCgoName, row.cgo)
 		}
 		run := exec.Command(wrapper, filepath.Join(resolvedTemporary(test), "the.test"), "-test.v")
 		run.Dir = directory
-		run.Env = append(os.Environ(), "PWD="+directory, "TMPDIR=/somewhere/else")
+		// The environment's own CGO_ENABLED, which a reader held at another runs past.
+		run.Env = append(os.Environ(), "PWD="+directory, "TMPDIR=/somewhere/else", "CGO_ENABLED=0")
 		output, runError := run.CombinedOutput()
 		var exited *exec.ExitError
 		if !errors.As(runError, &exited) || exited.ExitCode() != 3 {
@@ -259,8 +268,12 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 			test.Fatal(readError)
 		}
 		temporary := keyed + wholeTreeTemporaryName
-		if want := row.path + "\n" + temporary + "\n" + temporary + "\n"; string(said) != want {
-			test.Errorf("%s ran with PATH, TMPDIR and GOTMPDIR\n%s\nwant\n%s", row.name, said, want)
+		cgo := row.cgo
+		if cgo == "" {
+			cgo = "0"
+		}
+		if want := row.path + "\n" + temporary + "\n" + temporary + "\n" + cgo + "\n"; string(said) != want {
+			test.Errorf("%s ran with PATH, TMPDIR, GOTMPDIR and CGO_ENABLED\n%s\nwant\n%s", row.name, said, want)
 		}
 		if _, statError := os.Stat(temporary); !errors.Is(statError, os.ErrNotExist) {
 			test.Errorf("%s: its temporary root %s was left after the run (%v)", row.name, temporary, statError)
@@ -355,6 +368,7 @@ func TestTheBuildSaysItsGoAsTheJobReadsIt(test *testing.T) {
 	root := resolvedTemporary(test)
 	stand := "#!/bin/sh\n[ \"$1\" = env ] || exit 2\ncase \"$2\" in\n" +
 		"GOROOT) echo '" + root + "' ;; GOMODCACHE) echo /the/modules ;; GOCACHE) echo /the/cache ;;\n" +
+		"CGO_ENABLED) echo 0 ;;\n" +
 		"-json) printf '{\\n\\t\"GOOS\": \"darwin\",\\n\\t\"GOFLAGS\": \"-trimpath -p=4\"\\n}\\n' ;;\n" +
 		"*) exit 2 ;;\nesac\n"
 	writeFixtureFile(test, filepath.Join(root, "bin", "go"), stand)
@@ -433,8 +447,8 @@ func TestAReaderThatStartsGoIsKeyedOnWhatItsGoReads(test *testing.T) {
 		if graphError != nil {
 			test.Fatal(graphError)
 		}
-		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child,
-			goChildReads(graph))
+		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
+			nil, goChildReads(graph))
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
