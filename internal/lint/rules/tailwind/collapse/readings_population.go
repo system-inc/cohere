@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -16,17 +18,20 @@ import (
 //
 // Ten fixtures once asked Tailwind that one question, each for a population of its own, and no answer
 // differed between them. Each population was a pattern: the registry `getClassList()` advertises, and
-// roots times a fixed list of shapes. The patterns are written once, here, and tools/generate_readings
-// asks Tailwind about their union, once per theme. The generator also builds every population again in
-// Node from Tailwind's own `getClassList()` and `parseCandidate()` and fails unless the two agree class
-// for class and in order, so the question asked of Tailwind is never smaller than the one these build.
+// roots times a fixed list of shapes, or the classes a repository's tree writes. The patterns are written
+// once, here, and tools/generate_readings asks Tailwind about their union, once per theme. The generator
+// also builds every population again in Node from Tailwind's own `getClassList()` and `parseCandidate()`,
+// and the corpus from the same tree, and fails unless the two agree class for class and in order, so the
+// question asked of Tailwind is never smaller than the one these build.
 //
 // Built in a package file rather than a test file because the generator builds them too, and it cannot
 // import a test.
 
 // ReadingsPopulationNames are the populations a readings oracle may hold, in the order their union is
 // built: a class keeps the place of the first population that holds it.
-var ReadingsPopulationNames = []string{"registry", "descriptor", "wave1", "wave2b", "wave2c", "wave3", "wave4", "wave5"}
+var ReadingsPopulationNames = []string{
+	"registry", "descriptor", "wave1", "wave2b", "wave2c", "wave3", "wave4", "wave5", "corpus",
+}
 
 // ReadingsWave is one wave of framework roots and the shapes asked of each: its registry classes,
 // the root with each suffix, and the negatives.
@@ -318,11 +323,78 @@ func ReadingsWavePopulation(wave ReadingsWave, list []ClassListEntry, system Des
 	return cases
 }
 
+// readingsCorpusDepth is how many directories below its root the corpus scan descends, the depth
+// generate_descriptors' extractor scans a repository to.
+const readingsCorpusDepth = 8
+
+// readingsCorpusClassAttribute is the attribute the corpus is read from. A regexp rather than a parser,
+// as the extractor reads it: it misses template literals and `clsx` calls, and what it finds is the same
+// sample of the classes a repository writes on every run.
+var readingsCorpusClassAttribute = regexp.MustCompile(`className="([^"]*)"`)
+
+// ReadingsCorpusPopulation is a repository's corpus, the classes it writes: every distinct class a
+// `className="..."` attribute holds in the `.tsx` and `.ts` files under root, split on JavaScript's `\s`,
+// sorted as JavaScript sorts strings. Directories whose names start with `.`, and `node_modules`, are
+// skipped, and the scan stops readingsCorpusDepth directories down.
+//
+// It is the population that carries Tailwind's nulls, classes a repository writes that compile to
+// nothing, which the registry never holds. Built from the tree itself rather than recorded, so the
+// tree is the one copy of its class names.
+func ReadingsCorpusPopulation(root string) ([]string, error) {
+	classes := newReadingsSet()
+	if scanError := scanReadingsCorpus(root, 0, classes); scanError != nil {
+		return nil, scanError
+	}
+	sorted := append([]string(nil), classes.classes...)
+	sortAsJavaScriptStrings(sorted)
+	return sorted, nil
+}
+
+// scanReadingsCorpus adds the classes of one directory of the corpus, and of those below it.
+//
+// A directory or file that cannot be read fails the scan, where the extractor's Node scan passes over
+// it: a corpus missing a file is a smaller question, and readings.mjs would refuse it anyway.
+func scanReadingsCorpus(directory string, depth int, classes *readingsSet) error {
+	if depth > readingsCorpusDepth {
+		return nil
+	}
+	entries, readDirectoryError := os.ReadDir(directory)
+	if readDirectoryError != nil {
+		return fmt.Errorf("read the corpus: %w", readDirectoryError)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" {
+			continue
+		}
+		path := filepath.Join(directory, entry.Name())
+		if entry.IsDir() {
+			if scanError := scanReadingsCorpus(path, depth+1, classes); scanError != nil {
+				return scanError
+			}
+			continue
+		}
+		if !strings.HasSuffix(entry.Name(), ".tsx") && !strings.HasSuffix(entry.Name(), ".ts") {
+			continue
+		}
+		contents, readError := os.ReadFile(path)
+		if readError != nil {
+			return fmt.Errorf("read the corpus: %w", readError)
+		}
+		for _, match := range readingsCorpusClassAttribute.FindAllSubmatch(contents, -1) {
+			for _, className := range strings.FieldsFunc(string(match[1]), isJavaScriptSpace) {
+				classes.add(className)
+			}
+		}
+	}
+	return nil
+}
+
 // ReadingsPopulations are the named populations built over one design system, and their union.
 type ReadingsPopulations struct {
-	// Registry and Descriptor are those populations, nil when not asked for.
+	// Registry, Descriptor and Corpus are those populations, nil when not asked for.
 	Registry   []string
 	Descriptor []string
+	Corpus     []string
 	// Waves are each wave asked for, by name.
 	Waves map[string][]ReadingsWaveCase
 	// Union is every class of them, each once, in the order of ReadingsPopulationNames: a class keeps the
@@ -330,8 +402,13 @@ type ReadingsPopulations struct {
 	Union []string
 }
 
-// BuildReadingsPopulations builds the named populations over a design system, and their union.
-func BuildReadingsPopulations(system *LoadedDesignSystem, names []string) (ReadingsPopulations, error) {
+// BuildReadingsPopulations builds the named populations over a design system, and their union. corpusRoot
+// is the tree the corpus population is read from, and may be empty when that population is not asked for.
+func BuildReadingsPopulations(
+	system *LoadedDesignSystem,
+	names []string,
+	corpusRoot string,
+) (ReadingsPopulations, error) {
 	list := ClassListInUpstreamOrder(BuildClassList(system))
 	wanted := make(map[string]bool, len(names))
 	for _, name := range names {
@@ -352,6 +429,16 @@ func BuildReadingsPopulations(system *LoadedDesignSystem, names []string) (Readi
 		case "descriptor":
 			populations.Descriptor = ReadingsDescriptorPopulation(list, system)
 			union.addAll(populations.Descriptor)
+		case "corpus":
+			if corpusRoot == "" {
+				return ReadingsPopulations{}, fmt.Errorf("the corpus population is asked for with no corpus root")
+			}
+			corpus, corpusError := ReadingsCorpusPopulation(corpusRoot)
+			if corpusError != nil {
+				return ReadingsPopulations{}, corpusError
+			}
+			populations.Corpus = corpus
+			union.addAll(populations.Corpus)
 		default:
 			for _, wave := range ReadingsWaves {
 				if wave.Name != name {

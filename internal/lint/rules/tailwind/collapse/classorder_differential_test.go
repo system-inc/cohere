@@ -15,14 +15,14 @@ import (
 
 // The Tier 2 differential, run.
 //
-// `classorder_differential.go` is the instrument; this file loads the fixture, wires the live Go
-// path into it, plants the controls, and asserts. The registry half of each population is the readings
-// oracle's (#1mcvp3r): the classes ReadingsRegistryPopulation builds and Tailwind's answers for them.
-// The fixture keeps what only it records, each repository's corpus with its answers, and the
-// registration tables the parser is handed. Everything here is prefixed `classOrder` because
-// three other components are being written into this package concurrently and two agents in one
-// evening independently defined a helper called `describeCandidate`, which blocked the whole
-// package's tests. A name collision in a test file is a compile error for everybody.
+// `classorder_differential.go` is the instrument; this file loads the fixture, wires the live Go path into
+// it, plants the controls, and asserts. Both halves of each population are the readings oracle's
+// (#1mcvp3r): the classes ReadingsRegistryPopulation and ReadingsCorpusPopulation build, the corpus read
+// from the repository's own tree, and Tailwind's answers for them. The fixture keeps what only it records,
+// the registration tables the parser is handed and the tables the Go side looks up. Everything here is
+// prefixed `classOrder` because three other components are being written into this package concurrently and
+// two agents in one evening independently defined a helper called `describeCandidate`, which blocked the
+// whole package's tests. A name collision in a test file is a compile error for everybody.
 
 // classOrderFixture is the whole committed fixture.
 type classOrderFixture struct {
@@ -32,18 +32,10 @@ type classOrderFixture struct {
 }
 
 type classOrderSystem struct {
-	Name               string   `json:"name"`
-	EntryPoint         string   `json:"entryPoint"`
-	TailwindVersion    string   `json:"tailwindVersion"`
-	CorpusRoot         string   `json:"corpusRoot"`
-	CorpusNullExamples []string `json:"corpusNullExamples"`
-	Counts             struct {
-		CorpusOccurrences  int `json:"corpusOccurrences"`
-		CorpusClasses      int `json:"corpusClasses"`
-		CorpusNullReadings int `json:"corpusNullReadings"`
-		DistinctReadings   int `json:"distinctReadings"`
-	} `json:"counts"`
-	Registration struct {
+	Name            string `json:"name"`
+	EntryPoint      string `json:"entryPoint"`
+	TailwindVersion string `json:"tailwindVersion"`
+	Registration    struct {
 		Prefix       string              `json:"prefix"`
 		UtilityRoots map[string][]string `json:"utilityRoots"`
 		VariantRoots map[string]struct {
@@ -52,11 +44,6 @@ type classOrderSystem struct {
 			CompoundsWith int    `json:"compoundsWith"`
 		} `json:"variantRoots"`
 	} `json:"registration"`
-	Readings []struct {
-		Order []int `json:"order"`
-		Count int   `json:"count"`
-	} `json:"readings"`
-	CorpusCases []classOrderCase `json:"corpusCases"`
 	// DescriptorTable and Context are the two per-repository halves of the lookup table, captured by
 	// the extractors this fixture's generator orchestrates. A system whose halves are fixtures of their
 	// own names them in DescriptorTableFixture and ContextFixture instead, and classOrderLoadFixture
@@ -65,16 +52,6 @@ type classOrderSystem struct {
 	Context                extractedContextFile `json:"context"`
 	DescriptorTableFixture string               `json:"descriptorTableFixture"`
 	ContextFixture         string               `json:"contextFixture"`
-}
-
-// classOrderCase is one class and an index into the system's interned readings.
-//
-// `readingIndex` of -1 is Tailwind declining, and it is deliberately a value in the same column as
-// every other answer rather than an absent field. This harness exists to refuse to score silence as
-// agreement, and spelling silence as missing data would be a poor start.
-type classOrderCase struct {
-	ClassName    string `json:"className"`
-	ReadingIndex int    `json:"readingIndex"`
 }
 
 var (
@@ -120,8 +97,14 @@ func classOrderLoadFixture(test *testing.T) *classOrderFixture {
 // guards the population against a shortened class list or a lost modifier probe.
 var classOrderRegistryClasses = map[string]int{"public": 54305, "planted": 55377}
 
-// classOrderCases turns one fixture system into the harness's population: the registry from its theme's
-// readings oracle, then the corpus the fixture records.
+// classOrderCorpusClasses is how many distinct classes each system's corpus holds: what
+// ReadingsCorpusPopulation read from the tree when the corpus moved into the readings oracle, the same
+// classes the fixture had harvested, which guards the scan against a skipped file type or a lost class.
+var classOrderCorpusClasses = map[string]int{"public": 4972, "planted": 4756}
+
+// classOrderCases turns one fixture system into the harness's population from its theme's readings
+// oracle: the registry, then the corpus. A class Tailwind compiles to nothing is a case with no answer,
+// never a missing case, because this harness exists to refuse to score silence as agreement.
 func classOrderCases(test *testing.T, system *classOrderSystem) SystemCases {
 	test.Helper()
 	oracle := loadReadingsOracle(test, system.Name)
@@ -131,23 +114,25 @@ func classOrderCases(test *testing.T, system *classOrderSystem) SystemCases {
 			"readings oracle; a smaller registry asks Tailwind a smaller question",
 			system.Name, len(registry), classOrderRegistryClasses[system.Name])
 	}
-	cases := make([]ClassCase, 0, len(registry)+len(system.CorpusCases))
-	for _, className := range registry {
-		aCase := ClassCase{ClassName: className, Population: PopulationRegistry}
-		if reading, _ := oracle.reading(className); reading != nil {
-			aCase.TailwindReading = Reading{Order: reading.Order, Count: reading.Count}
-			aCase.TailwindAnswered = true
-		}
-		cases = append(cases, aCase)
+	corpus := oracle.populations.Corpus
+	if len(corpus) != classOrderCorpusClasses[system.Name] {
+		test.Fatalf("%s: the corpus population holds %d classes and held %d when its answers moved into the "+
+			"readings oracle; a smaller corpus asks Tailwind a smaller question",
+			system.Name, len(corpus), classOrderCorpusClasses[system.Name])
 	}
-	for _, entry := range system.CorpusCases {
-		aCase := ClassCase{ClassName: entry.ClassName, Population: PopulationCorpus}
-		if entry.ReadingIndex >= 0 {
-			reading := system.Readings[entry.ReadingIndex]
-			aCase.TailwindReading = Reading{Order: reading.Order, Count: reading.Count}
-			aCase.TailwindAnswered = true
+	cases := make([]ClassCase, 0, len(registry)+len(corpus))
+	for _, population := range []struct {
+		name    string
+		classes []string
+	}{{PopulationRegistry, registry}, {PopulationCorpus, corpus}} {
+		for _, className := range population.classes {
+			aCase := ClassCase{ClassName: className, Population: population.name}
+			if reading, _ := oracle.reading(className); reading != nil {
+				aCase.TailwindReading = Reading{Order: reading.Order, Count: reading.Count}
+				aCase.TailwindAnswered = true
+			}
+			cases = append(cases, aCase)
 		}
-		cases = append(cases, aCase)
 	}
 	return SystemCases{SystemName: system.Name, Cases: cases}
 }
@@ -591,9 +576,9 @@ func classOrderAssertReport(test *testing.T, fixture *classOrderFixture, source 
 		test.Errorf("%s: walked %d registry classes, and the registry population holds %d",
 			population.SystemName, population.RegistryClasses, classOrderRegistryClasses[population.SystemName])
 	}
-	if population.CorpusClasses != system.Counts.CorpusClasses {
-		test.Errorf("%s: walked %d corpus classes, fixture recorded %d",
-			population.SystemName, population.CorpusClasses, system.Counts.CorpusClasses)
+	if population.CorpusClasses != classOrderCorpusClasses[population.SystemName] {
+		test.Errorf("%s: walked %d corpus classes, and the corpus population holds %d",
+			population.SystemName, population.CorpusClasses, classOrderCorpusClasses[population.SystemName])
 	}
 
 	// Printed on success, because a suite that compared twelve answers and one that compared a
