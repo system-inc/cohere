@@ -1,14 +1,7 @@
 {
  "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
  "answers": {
-  "118c31b98f91234c": {"output": "6a041d208a24e027:51"},
-  "2cafc205f213a6c1": {"output": "24210367fcfc124a:47"},
-  "3a792f782dcedb48": {"output": "24210367fcfc124a:47"},
-  "7d368957e1dee608": {"output": "24210367fcfc124a:47"},
   "ad73b9f5aff3b499": {"output": "6a041d208a24e027:51"},
-  "c0fda1918a62e2dd": {"output": "24210367fcfc124a:47"},
-  "d77ce0d4d5774c37": {"output": "24210367fcfc124a:47"},
-  "fba9c2b35544aa88": {"output": "24210367fcfc124a:47"},
-  "ffc7646cd6dd5150": {"output": "6a041d208a24e027:51"}
+  "fba9c2b35544aa88": {"output": "24210367fcfc124a:47"}
  }
 }
