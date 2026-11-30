@@ -924,7 +924,8 @@ func abandoned(abandon <-chan struct{}) bool {
 // run requires it too, so what only a left-out rule reads never runs. Resolver is a new fact resolver, one for the run
 // the options are made for, in which a fact asked on demand, as function_purity's, is computed (#w7zmvat), with no
 // store, which Run gives the resolver of a run with the findings cache. Recorded hands each rule its package's reads,
-// to record its lookups of other packages in, once Run sets Reads (#b2t9xmf). Inherited hands each syntax-only rule the
+// to record its lookups of other packages in, once Run sets Reads (#b2t9xmf). Modules hands each rule the module of
+// each package of its package's import closure (#jqmhr86). Inherited hands each syntax-only rule the
 // host's findings it inherits, once Run sets Inheritance (#y6q1x2j). FactHost hands each pass on a package the host's
 // side of it for the facts' reach, once Run sets FactHosts (#5vbs1np). BodyRecords hands each pass the host's ask that
 // U1000 record its bodies, once Run sets RecordBodies (#xeafx79). Standing hands each pass on a package what
@@ -940,6 +941,7 @@ func DispatchOptions() *checker.Options {
 		Resolver:        fact_resolver.New(nil),
 		Resolved:        rule.Resolved,
 		Recorded:        rule.Recorded,
+		Modules:         rule.Modules,
 		Inherited:       rule.Inherited,
 		FactHost:        rule.FactHost,
 		BodyRecords:     rule.BodyRecords,

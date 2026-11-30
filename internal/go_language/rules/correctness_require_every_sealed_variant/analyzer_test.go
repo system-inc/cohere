@@ -1,6 +1,7 @@
 package correctness_require_every_sealed_variant_test
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/check/analysistest"
@@ -29,18 +30,28 @@ func TestRuleIsAWellFormedHouseRule(test *testing.T) {
 // fixtures prove the rule stays quiet on every variant named, an empty default, a variant named through a
 // sub-interface or through the interface itself, a variant named by its other form, the alias and the other package
 // fully named, and on a switch over any, an unnamed interface, an interface with only exported methods, a generic
-// interface, an interface with a generic type among its candidates, an interface sealed by two packages, and an
-// expression switch.
+// interface, an interface with a generic type among its candidates, an interface sealed by two packages, an
+// expression switch, an interface sealed by a package of another module nested under this module's path, and one
+// sealed by the standard library. The fixtures are a module in a workspace beside that nested one, since a package's
+// module decides whether its switches are judged.
 func TestAnalyzer(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(
 		errorsOnly{test},
-		analysistest.TestData(),
+		filepath.Join(analysistest.TestData(), "module"),
 		correctness_require_every_sealed_variant.Analyzer,
-		"flagged",
-		"allowed",
-		"lookalike",
+		"example.com/sealedswitch/flagged",
+		"example.com/sealedswitch/allowed",
+		"example.com/sealedswitch/lookalike",
 	)
+}
+
+// A package in no module, as `GOPATH` loads the nomodule fixture and as the standard library's packages are, is never
+// judged, so its switch that names one of two variants carries no want.
+func TestAnalyzerLeavesAPackageInNoModuleAlone(test *testing.T) {
+	test.Parallel()
+	analysistest.Run(errorsOnly{test}, analysistest.TestData(), correctness_require_every_sealed_variant.Analyzer,
+		"nomodule")
 }
 
 // errorsOnly hands analysistest.Run a reporter that isn't a testing.TB. Given a testing.TB, Run first proves the go
