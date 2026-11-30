@@ -175,3 +175,32 @@ func TestARunTrustsAnInheritedSwiftBinaryOnlyFromItsParent(test *testing.T) {
 		})
 	}
 }
+
+// A run trusts the Swift values its request's parent published, by the pid the request names, never the process's
+// own parent: in process the two differ, and only the request says who started the run.
+func TestARunTrustsTheParentItsRequestNames(test *testing.T) {
+	test.Parallel()
+	for _, trust := range []struct {
+		name    string
+		parent  int
+		trusted bool
+	}{
+		{name: "the parent named", parent: 424242, trusted: true},
+		{name: "another parent", parent: 1},
+	} {
+		test.Run(trust.name, func(test *testing.T) {
+			test.Parallel()
+			invocation := newCohereInvocation(testInvocation.streams, nil, []string{
+				swiftResolvedByVariable + "=424242",
+				swiftVersionOutputVariable + "=" + fakeSwiftVersion,
+			}, testInvocation.started)
+			invocation.parentProcess = trust.parent
+			trustInheritedSwiftResolution(invocation)
+			kept := invocation.environmentValue(swiftVersionOutputVariable) != ""
+			if kept != trust.trusted {
+				test.Errorf("a run whose parent is %d kept the values pid 424242 published: %t, want %t",
+					trust.parent, kept, trust.trusted)
+			}
+		})
+	}
+}
