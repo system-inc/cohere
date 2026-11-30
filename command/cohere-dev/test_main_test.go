@@ -19,6 +19,11 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // go.work's root sets no environment of its own, so without this it reads the machine's global and system git
 // configuration (sealed_git). A child exitedWith starts exits at once, after the seal, with the code it is handed,
 // running no test.
+//
+// It seals the Swift toolchain too: swiftPathVariable names an empty directory of its own, so every budget this
+// process and the cohere-dev it builds hand a test, and every integrate job they run, asks swift, xcode-select and
+// xcrun on a path holding none and starts no toolchain of the machine's (the Go Square's review of #248). A test that
+// asks a toolchain asks stand-ins on a path of its own.
 func TestMain(suite *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
@@ -29,7 +34,17 @@ func TestMain(suite *testing.M) {
 		exit, _ := strconv.Atoi(code)
 		os.Exit(exit)
 	}
-	os.Exit(suite.Run())
+	noSwift, temporaryError := os.MkdirTemp("", "cohere-dev-no-swift-")
+	if temporaryError != nil {
+		panic(temporaryError)
+	}
+	if setError := os.Setenv(swiftPathVariable, noSwift); setError != nil {
+		panic(setError)
+	}
+	code := suite.Run()
+	// Ignored: an empty directory left behind costs a stray folder, never a verdict, and os.Exit runs no deferral.
+	_ = os.Remove(noSwift)
+	os.Exit(code)
 }
 
 // exitedWith is the error a program that exited with code returns from Run: this test binary run again as a child
