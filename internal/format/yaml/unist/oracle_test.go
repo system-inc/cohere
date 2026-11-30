@@ -30,8 +30,10 @@ import (
 // same name and message, and for a YAMLSyntaxError the same position. An answer can never be recorded
 // again, so a mismatch is a regression of ours, and the failure prints our dump in full.
 //
-// Each answers file under testdata/yaml_unist_parser holds, per input, the text it was recorded for (or,
-// for a vendored input, the text's digest) and the fingerprint of upstream's tree or error. The recorder is
+// Each answers file under testdata/yaml_unist_parser holds, per input, the fingerprint of upstream's tree or
+// error, beside what it was recorded for: a fixture's name alone, its text read from fixture_inputs.json
+// (readFixtures); a generated input's text, since the test generates the input again from its seed; a
+// vendored input's digest. The recorder is
 // record-yaml.mjs, attached to #jddr94a, usage in its header; its trees were dumped and fingerprinted once,
 // when the answers became plain JSON, each offset upstream gave inside a surrogate pair (one error's end,
 // in the generated inputs) read as the pair's start, as unitOffsets.byteOffset reads it.
@@ -120,10 +122,22 @@ var fixtureInputs = filepath.Join(yamlUnistParserDirectory, "fixture_inputs.json
 // fixtureAnswers is upstream's answer for each of fixtureInputs.
 var fixtureAnswers = filepath.Join(yamlUnistParserDirectory, "fixture_answers.json")
 
+// readFixtures reads fixtureInputs, with entries that match each fixture's answer by its name alone, since
+// its text is in the file. An edited fixture is then held to the answer upstream gave its old text, which
+// the tree's positions and values tell apart.
+func readFixtures(test *testing.T) ([]recorded.Input, []recorded.Entry) {
+	test.Helper()
+	inputs, entries := readInputs(test, fixtureInputs)
+	for index := range entries {
+		entries[index].Input = ""
+	}
+	return inputs, entries
+}
+
 // recordedFixtures is upstream's recorded answer for each fixture's text.
 func recordedFixtures(test *testing.T) map[string]parseAnswer {
 	test.Helper()
-	inputs, entries := readInputs(test, fixtureInputs)
+	inputs, entries := readFixtures(test)
 	results, _ := recordedParses(test, fixtureAnswers, entries)
 	byText := make(map[string]parseAnswer, len(inputs))
 	for index, input := range inputs {
