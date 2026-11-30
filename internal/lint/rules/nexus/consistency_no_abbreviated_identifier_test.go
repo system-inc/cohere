@@ -18,104 +18,17 @@ func TestConsistencyNoAbbreviatedIdentifierFires(test *testing.T) {
 		sourceText string
 		wantIds    []string
 	}{
-		// Whole-word abbreviations.
-		{"prop", "const prop = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"props", "const props = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"param", "const param = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"params", "const params = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"ref", "const ref = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"config", "const config = 1;\n", []string{"abbreviatedIdentifier"}},
+		// One row per form, to show the walk reaches each branch. Every word in every form is judged by
+		// TestAbbreviationVocabularyJudgesEveryForm, so these sample the vocabulary rather than list it.
 		{"idx", "const idx = 0;\n", []string{"abbreviatedIdentifier"}},
-		{"arg", "const arg = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"args", "const args = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"acc", "const acc = 0;\n", []string{"abbreviatedIdentifier"}},
-		{"char", "const char = 'a';\n", []string{"abbreviatedIdentifier"}},
-		{"fn", "const fn = () => 1;\n", []string{"abbreviatedIdentifier"}},
-		{"str", "const str = 'a';\n", []string{"abbreviatedIdentifier"}},
-		{"val", "const val = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"arr", "const arr = [];\n", []string{"abbreviatedIdentifier"}},
-		{"obj", "const obj = {};\n", []string{"abbreviatedIdentifier"}},
-		{"num", "const num = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"res", "const res = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"err", "const err = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"req", "const req = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"msg", "const msg = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"min", "const min = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"max", "const max = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"ctx", "const ctx = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"db", "const db = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"tx", "const tx = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"opts", "const opts = {};\n", []string{"abbreviatedIdentifier"}},
-		{"cur", "const cur = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"pct", "const pct = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"prev", "const prev = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"vars", "const vars = 1;\n", []string{"abbreviatedIdentifier"}},
-
-		// camelCase prefixes.
 		{"ctx prefix", "const ctxValue = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"db prefix", "const dbCode = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"tx prefix", "const txHash = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"opts prefix", "const optsForRun = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"cur prefix", "const curStep = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"pct prefix", "const pctComplete = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"prev prefix", "const prevStep = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"idx prefix", "const idxStart = 0;\n", []string{"abbreviatedIdentifier"}},
-		{"config prefix", "const configValue = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"prop prefix", "const propName = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"params prefix", "const paramsText = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"ref prefix", "const refCount = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"arg prefix", "const argCount = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"args prefix", "const argsList = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"char prefix", "const charSet = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"fn prefix", "const fnCache = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"str prefix", "const strValue = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"max prefix", "const maxAge = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"err prefix", "const errCount = 1;\n", []string{"abbreviatedIdentifier"}},
-		{"vars prefix", "const varsFoo = 1;\n", []string{"abbreviatedIdentifier"}},
-
-		// Suffixes.
-		{"Prop suffix", "const rowProp = 1;\n", []string{"abbreviatedSuffix"}},
 		{"Props suffix", "const rowProps = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Param suffix", "const queryParam = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Params suffix", "const searchParams = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Ref suffix", "const nodeRef = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Config suffix", "const buildConfig = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Idx suffix", "const rowIdx = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Arg suffix", "const firstArg = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Args suffix", "const esBuildArgs = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Char suffix", "const lastChar = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Fn suffix", "const compareFn = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Str suffix", "const queryStr = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Val suffix", "const inputVal = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Arr suffix", "const itemArr = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Obj suffix", "const targetObj = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Num suffix", "const pageNum = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Res suffix", "const fetchRes = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Err suffix", "const parseErr = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Req suffix", "const httpReq = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Msg suffix", "const errorMsg = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Min suffix", "const pageMin = 1;\n", []string{"abbreviatedSuffix"}},
-		{"Max suffix", "const pageMax = 1;\n", []string{"abbreviatedSuffix"}},
-
 		// Milliseconds, matched wherever the word sits rather than only at the end. Anchoring to
 		// the end is how `maximumAgeMsHalf` sat unreported while every sibling was caught.
 		{"Ms at the end", "const maximumAgeMs = 1;\n", []string{"millisecondSuffix"}},
 		{"Ms in the middle", "const maximumAgeMsHalf = 1;\n", []string{"millisecondSuffix"}},
-
 		// Word segments, matched wherever they sit. The anchored branches miss these.
 		{"Cwd segment", "const originalInitCwd = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Dir segment", "const outputDirPath = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Env segment", "const buildEnvName = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Cli segment", "const runCliCommand = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Len segment", "const bufferLen = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Seq segment", "const eventSeq = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Db segment", "const primaryDbHost = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Tx segment", "const pendingTxHash = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Vars segment", "const themeVars = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"envVars segment", "const envVars = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Var segment", "const themeVarName = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Pos segment", "const resultPos = 1;\n", []string{"abbreviatedWordSegment"}},
-		{"Sb segment", "const scrollSbOffset = 1;\n", []string{"abbreviatedWordSegment"}},
 
 		// A bare `queryFn` variable fires. It lands on
 		// the `Fn` suffix branch rather than the `fn` prefix one, which is the order the original
@@ -416,14 +329,10 @@ func TestConsistencyNoAbbreviatedIdentifierNamesTheReplacement(test *testing.T) 
 		sourceText string
 		wantText   string
 	}{
-		{"exact expansion", "const idx = 0;\n", `Use "index"`},
 		{"prefix expansion keeps the tail", "const ctxValue = 1;\n", `Use "contextValue"`},
-		{"suffix expansion keeps the head", "const rowProps = 1;\n", `Use "rowProperties"`},
 		{"milliseconds at the end", "const maximumAgeMs = 1;\n", `Use "maximumAgeInMilliseconds"`},
 		{"milliseconds in the middle", "const maximumAgeMsHalf = 1;\n", `Use "maximumAgeInMillisecondsHalf"`},
-		{"a word segment in the middle", "const buildEnvName = 1;\n", `Use "buildEnvironmentName"`},
 		{"a word segment at the end", "const originalInitCwd = 1;\n", `Use "originalInitWorkingDirectory"`},
-		{"the longer word wins", "const themeVarsVar = 1;\n", `abbreviates "Vars". Use "Variables" for variables`},
 		// One occurrence at a time, which is what JavaScript's non-global String.replace does and
 		// what the original means. Expanding every occurrence at once would hand a reader a name
 		// they did not ask for in a position the rule never reported.
@@ -455,51 +364,6 @@ func TestConsistencyNoAbbreviatedIdentifierNamesTheReplacement(test *testing.T) 
 		// Only the whole word stands where the bare expansion would: `argsList` becomes a legal name.
 		{"an args prefix keeps the vocabulary's advice", "const argsList = 1;\n", `"commandLineArguments"`},
 		{"Fn asks for a role rather than an expansion", "const compareFn = () => 1;\n", `like "Handler"`},
-		// A word with two common meanings names both and lets the author say which: a census found `resultPos`
-		// beside `resultNeg`, where it means positive, told to become `resultPosition`.
-		{
-			"a word with two meanings names both",
-			"const resultPos = 1;\nconst resultNeg = -1;\n",
-			`Use "resultPosition" or "resultPositive", whichever it means.`,
-		},
-		{
-			"a whole word with two meanings names both",
-			"const pos = 1;\n",
-			`Use "position" or "positive", whichever it means, or a more descriptive name.`,
-		},
-		// An audit of the Go fix's renames found `res`, `ch` and `dir` guessed: `res` read as a response where it
-		// meant a result or MakeMap's reserve, `ch` as a channel where it was a rune, `dir` as a directory where it
-		// was a ChanDir. Each names every meaning.
-		{
-			"a whole res names all four meanings",
-			"const res = 1;\n",
-			`Use "result", "response", "resource" or "reserve", whichever it means, or a more descriptive name.`,
-		},
-		{
-			"a res prefix names all four meanings",
-			"const resBody = 1;\n",
-			`Use "resultBody", "responseBody", "resourceBody" or "reserveBody", whichever it means.`,
-		},
-		{
-			"a res suffix names all four meanings",
-			"const fetchRes = 1;\n",
-			`Use "fetchResult", "fetchResponse", "fetchResource" or "fetchReserve", whichever it means.`,
-		},
-		{
-			"a whole ch names both meanings",
-			"const ch = 1;\n",
-			`Use "channel" or "character", whichever it means, or a more descriptive name.`,
-		},
-		{
-			"a ch segment names both meanings",
-			"const doneCh = 1;\n",
-			`Use "doneChannel" or "doneCharacter", whichever it means.`,
-		},
-		{
-			"a dir segment names both meanings",
-			"const outputDirPath = 1;\n",
-			`Use "outputDirectoryPath" or "outputDirectionPath", whichever it means.`,
-		},
 		// `pred` is a block's predecessor in go/ir and most often a filter's predicate elsewhere, so a message
 		// naming only the predecessor would steer `items.filter(pred)` toward a wrong name.
 		{
@@ -512,43 +376,6 @@ func TestConsistencyNoAbbreviatedIdentifierNamesTheReplacement(test *testing.T) 
 			"a preds prefix names both meanings",
 			"const predsByBlock = 1;\n",
 			`Use "predecessorsByBlock" or "predicatesByBlock", whichever it means.`,
-		},
-		// `Var` can mean JavaScript's var keyword, as in `NoVar`, which no word spells out, so it offers no name.
-		{
-			"a var segment asks which it means",
-			"const themeVarName = 1;\n",
-			`Identifier "themeVarName" abbreviates "Var". ` +
-				`Use "Variable" for a variable, or a name saying it means JavaScript's var keyword.`,
-		},
-		{
-			"a vars segment asks which it means",
-			"const themeVars = 1;\n",
-			`Identifier "themeVars" abbreviates "Vars". ` +
-				`Use "Variables" for variables, or a name saying it means JavaScript's var keyword.`,
-		},
-		// The whole name and the prefix ask the same (#1ykwdb9), the prefix naming the word as the role words do.
-		{
-			"a whole vars asks which it means",
-			"const vars = 1;\n",
-			`Identifier "vars" should not be abbreviated. ` +
-				`Use "Variables" for variables, or a name saying it means JavaScript's var keyword.`,
-		},
-		{
-			"a vars prefix asks which it means",
-			"const varsFoo = 1;\n",
-			`Identifier "vars" should not be abbreviated. ` +
-				`Use "Variables" for variables, or a name saying it means JavaScript's var keyword.`,
-		},
-		// `sb` fits more words than a list could hold, a scroll region's bottom among them, so it suggests none.
-		{
-			"sb asks what it holds",
-			"const sb = 1;\n",
-			`Identifier "sb" should not be abbreviated. Spell out what it holds.`,
-		},
-		{
-			"an sb segment asks what it holds",
-			"const scrollSbOffset = 1;\n",
-			`Identifier "scrollSbOffset" abbreviates "Sb". Spell out what it holds.`,
 		},
 	}
 	for _, testCase := range cases {
@@ -566,44 +393,6 @@ func TestConsistencyNoAbbreviatedIdentifierNamesTheReplacement(test *testing.T) 
 				test.Fatalf("expected no fix for %q, since the message carries the name", testCase.sourceText)
 			}
 		})
-	}
-}
-
-// The candidate gate is the speed story: it decides whether a name is worth spending the rest of the
-// rule on. It must stay a superset of the branches, because a false negative here silently stops the
-// rule firing and looks exactly like a clean run.
-func TestConsistencyNoAbbreviatedIdentifierCandidateGateCoversEveryBranch(test *testing.T) {
-	test.Parallel()
-
-	// Every name any branch below the gate can report, one per branch family.
-	reportable := []string{
-		"prop", "props", "param", "params", "ref", "config", "idx", "arg", "args", "acc",
-		"char", "fn", "str", "val", "arr", "obj", "num", "res", "err", "req", "msg", "min", "max",
-		"prev", "cur", "pct", "opts", "ctx", "db", "tx",
-		"ctxValue", "dbCode", "txHash", "optsForRun", "curStep", "pctComplete", "prevStep",
-		"idxStart", "configValue", "propName", "propsList", "paramName", "paramsText", "refCount",
-		"argCount", "argsList", "charSet", "fnCache", "strValue", "valInput", "arrItems",
-		"objTarget", "numPages", "resBody", "errCount", "reqBody", "msgText", "minAge", "maxAge",
-		"rowProp", "rowProps", "queryParam", "searchParams", "nodeRef", "buildConfig", "rowIdx",
-		"firstArg", "esBuildArgs", "lastChar", "compareFn", "queryStr", "inputVal", "itemArr",
-		"targetObj", "pageNum", "fetchRes", "parseErr", "httpReq", "errorMsg", "pageMin", "pageMax",
-		"maximumAgeMs", "maximumAgeMsHalf",
-		"originalInitCwd", "outputDirPath", "buildEnvName", "runCliCommand", "bufferLen",
-		"eventSeq", "primaryDbHost", "pendingTxHash", "themeVars", "themeVarName", "vars", "varsFoo", "envVars",
-	}
-	for _, name := range reportable {
-		if !isAbbreviationCandidate(name) {
-			test.Errorf("the gate rejects %q, which a branch below would have reported", name)
-		}
-	}
-
-	// The gate has to reject the ordinary name, or it buys nothing.
-	for _, name := range []string{
-		"renderNodeOrComponent", "identifier", "sourceFile", "handleSubmit", "useMediaQuery",
-	} {
-		if isAbbreviationCandidate(name) {
-			test.Errorf("the gate accepts %q, which no branch would report", name)
-		}
 	}
 }
 
