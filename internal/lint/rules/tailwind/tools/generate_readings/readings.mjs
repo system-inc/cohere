@@ -5,8 +5,9 @@
  * generate_readings builds each population in Go, from collapse's class list and parser, and hands them
  * here with the root and shape lists they were built from. This file builds each one again from
  * Tailwind's own `getClassList()` and `parseCandidate()`, as the generators that once recorded them did,
- * and refuses to answer unless every one, and their union, is the Go side's class for class and in
- * order. So the question asked of Tailwind is never smaller than the one the tests ask (#1mcvp3r).
+ * and the corpus from the tree generate_class_order once scanned, and refuses to answer unless every one,
+ * and their union, is the Go side's class for class and in order. So the question asked of Tailwind is
+ * never smaller than the one the tests ask (#1mcvp3r).
  *
  * Usage (generate_readings runs it; it is not meant to be run by hand):
  *
@@ -17,6 +18,7 @@
  */
 
 import * as NodeFileSystem from 'node:fs';
+import * as NodePath from 'node:path';
 import { loadDesignSystem, parseCandidate, readingOf } from '../generate_descriptors/loader.mjs';
 
 const requestArgument = process.argv[2];
@@ -104,6 +106,33 @@ function wavePopulation(wave) {
     return cases;
 }
 
+// A repository's corpus: every distinct class a `className="..."` attribute writes in the tree's `.tsx`
+// and `.ts` files, scanned as generate_class_order's enumerate.mjs and generate_descriptors' extract.mjs
+// scan, eight directories deep, skipping `.` names and `node_modules`.
+function corpusPopulation(corpusRoot) {
+    const classes = new Set();
+    function scanDirectory(directory, depth) {
+        if(depth > 8) return;
+        for(const entry of NodeFileSystem.readdirSync(directory, { withFileTypes: true })) {
+            if(entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+            const fullPath = NodePath.join(directory, entry.name);
+            if(entry.isDirectory()) {
+                scanDirectory(fullPath, depth + 1);
+                continue;
+            }
+            if(!entry.name.endsWith('.tsx') && !entry.name.endsWith('.ts')) continue;
+            const contents = NodeFileSystem.readFileSync(fullPath, 'utf8');
+            for(const match of contents.matchAll(/className="([^"]*)"/g)) {
+                for(const className of match[1].split(/\s+/)) {
+                    if(className.length > 0) classes.add(className);
+                }
+            }
+        }
+    }
+    scanDirectory(NodePath.resolve(corpusRoot), 0);
+    return [...classes].sort();
+}
+
 function refuseUnlessEqual(name, built, given) {
     const key = (value) => (typeof value === 'string' ? value : value.root + ' ' + value.className);
     const length = Math.max(built.length, given.length);
@@ -126,6 +155,7 @@ for(const name of request.populationNames) {
     let built;
     if(name === 'registry') built = registryPopulation();
     else if(name === 'descriptor') built = descriptorPopulation(request.descriptorShapes);
+    else if(name === 'corpus') built = corpusPopulation(request.corpusRoot);
     else {
         const wave = request.waves.find((candidate) => candidate.name === name);
         if(!wave) {
