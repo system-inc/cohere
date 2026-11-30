@@ -5,7 +5,12 @@
 // Usage:
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_class_order \
-//	    [-systems <systems.json>] [-output <fixture.json>] [-resolve-root <dir>] [-check]
+//	    [-systems <systems.json>] [-output <directory>] [-resolve-root <dir>] [-check]
+//
+// The fixture is kept as plain parts under 50 KB, as every recorded file is (#7nf1r8v): the document
+// this tool assembles from the three scripts is cut by recorded.Split into part_<n>.json files in the
+// -output directory, collapse/testdata/classorder_fixtures by default, which the tests read back through
+// recorded.Join.
 //
 // Run from the repository root, where systems.json's paths are relative to. The committed fixture is
 // made on the two themes it names, the public theme with its corpus in public_repository and the
@@ -49,7 +54,8 @@
 //
 // # -check
 //
-// Regenerates and fails when the committed fixture disagrees, so a Tailwind upgrade that changes any
+// Regenerates and fails when any committed part differs from what the document splits into now, or a
+// part is left past them, so a Tailwind upgrade that changes any
 // reading shows up as a failing gate rather than a silent behaviour change. Like every other
 // `generate_*`, nothing invokes it automatically; it is a manual gate.
 //
@@ -64,6 +70,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 func main() {
@@ -74,15 +82,15 @@ func main() {
 	)
 	output := flag.String(
 		"output",
-		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "classorder_fixtures.json"),
-		"where to write the fixture",
+		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "classorder_fixtures"),
+		"the directory to write the fixture's parts into",
 	)
 	resolveRoot := flag.String(
 		"resolve-root",
 		"",
 		"a directory whose node_modules holds tailwindcss, for a theme with no install above it (default: each theme's own directory)",
 	)
-	check := flag.Bool("check", false, "regenerate and fail if the committed fixture disagrees")
+	check := flag.Bool("check", false, "regenerate and fail if the committed parts disagree")
 	flag.Parse()
 
 	toolDirectory, toolDirectoryError := toolDirectory()
@@ -103,29 +111,25 @@ func main() {
 		os.Exit(1)
 	}
 
+	parts, splitError := recorded.Split(generated, recorded.PartLimit)
+	if splitError != nil {
+		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+		fmt.Fprintf(os.Stderr, "split: %v\n", splitError)
+		os.Exit(1)
+	}
+
 	if *check {
-		committed, readError := os.ReadFile(*output)
-		if readError != nil {
+		if checkError := recorded.CheckParts(*output, parts); checkError != nil {
 			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(os.Stderr, "read committed fixture: %v\n", readError)
-			os.Exit(1)
-		}
-		// Go whitespace: this tool comparing its own committed fixture with its own output.
-		if !bytes.Equal(bytes.TrimSpace(committed), bytes.TrimSpace(generated)) {
-			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(
-				os.Stderr,
-				"%s is stale: Tailwind now reads at least one class differently. Re-run without -check and read the diff.\n",
-				*output,
-			)
+			fmt.Fprintf(os.Stderr, "%v; rerun without -check and read the diff\n", checkError)
 			os.Exit(1)
 		}
 		// Ignored: the check has passed, and the exit code says so whether or not this lands.
-		fmt.Fprintf(os.Stderr, "%s matches Tailwind\n", *output)
+		fmt.Fprintf(os.Stderr, "%s matches Tailwind, %d parts\n", *output, len(parts))
 		return
 	}
 
-	if writeError := os.WriteFile(*output, generated, 0o644); writeError != nil {
+	if writeError := recorded.WriteParts(*output, parts); writeError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "write %s: %v\n", *output, writeError)
 		os.Exit(1)
@@ -134,8 +138,8 @@ func main() {
 	// Printed per system rather than totalled. Two numbers that differ say more than one number that
 	// does not, and the per-repository difference is the measurement this whole port argues from.
 	// Ignored: what it reports is already written, and a summary that cannot reach the terminal changes none of it.
-	fmt.Fprintf(os.Stderr, "wrote %s (%.1f MB): tailwind %s, %d design systems\n",
-		*output, float64(len(generated))/(1024*1024), summary.TailwindVersion, len(summary.Systems))
+	fmt.Fprintf(os.Stderr, "wrote %s (%.1f MB in %d parts): tailwind %s, %d design systems\n",
+		*output, float64(len(generated))/(1024*1024), len(parts), summary.TailwindVersion, len(summary.Systems))
 	for _, system := range summary.Systems {
 		// Ignored: the rest of the same summary, which changes nothing already written.
 		fmt.Fprintf(os.Stderr,
