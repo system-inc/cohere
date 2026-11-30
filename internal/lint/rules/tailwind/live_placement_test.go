@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	tailwindcollapse "github.com/system-inc/cohere/internal/lint/rules/tailwind/collapse"
+	"github.com/system-inc/cohere/internal/lint/rules/tailwind/tools/class_lists"
 	"github.com/system-inc/cohere/internal/lint/rules/tailwind/vendored"
-	"github.com/system-inc/cohere/internal/testing/recorded"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
@@ -31,13 +31,15 @@ import (
 //
 // # The corpus
 //
-// The repository cases of `internal/lint/rules/tailwind/collapse/testdata/variant_fixtures/`, the
-// same lists `class_order_live_test.go` measures: two repositories written in cohere, `planted` and
-// `public`, each a theme under collapse/testdata and 1,200 class lists tools/generate_planted_repository
-// drew from it (#pg78xtp). They replaced the lists harvested from two consumer repositories when cohere's
-// tests stopped reading other repositories (#5wj23dd). Each list is read as written, before Tailwind's sort
-// drops the classes it cannot rank, because the dead classes the generator planted are what the
-// no-unknown-classes measurement is measured on. Every measurement runs per repository, since a class's
+// The two generated trees the variant oracle's repository cases name: two repositories written in cohere,
+// `planted` and `public`, each a theme under collapse/testdata and 1,200 class lists
+// tools/generate_planted_repository drew from it (#pg78xtp). They replaced the lists harvested from two
+// consumer repositories when cohere's tests stopped reading other repositories (#5wj23dd). Every list is
+// read from its tree through class_lists, the harvest tools/generate_variant runs. The oracle answers only
+// the first 18 of each tree, which is what `class_order_live_test.go` measures, but nothing here needs an
+// answer from Tailwind, so these measurements read every list. Each list is read as written, before
+// Tailwind's sort drops the classes it cannot rank, because the dead classes the generator planted are what
+// the no-unknown-classes measurement is measured on. Every measurement runs per repository, since a class's
 // answer is a function of the theme it was written against and one repository's half can collapse while
 // the other's grows.
 //
@@ -50,18 +52,6 @@ import (
 var livePlacementSourceTrees = map[string]string{
 	"planted": filepath.Join("collapse", "testdata", "planted_repository", "source"),
 	"public":  filepath.Join("collapse", "testdata", "public_repository", "source"),
-}
-
-// livePlacementCorpus is the slice of variant_fixtures.json this file reads.
-type livePlacementCorpus struct {
-	Cases []struct {
-		Name       string `json:"name"`
-		Source     string `json:"source"`
-		EntryPath  string `json:"entryPath"`
-		ClassLists []struct {
-			Classes []string `json:"classes"`
-		} `json:"classLists"`
-	} `json:"cases"`
 }
 
 // livePlacementManifest is what tools/generate_planted_repository records about a tree it wrote.
@@ -89,51 +79,29 @@ type livePlacementRepository struct {
 //
 // Grouped rather than flattened because a class's answer is a function of the repository it was
 // written in, which is the whole premise of the migration. Measuring one repository's classes against
-// the other's design system would be measuring the defect rather than the fix.
+// the other's design system would be measuring the defect rather than the fix. Each is measured against
+// the theme its planted.json records it was drawn from.
 func livePlacementRepositories(test *testing.T) []livePlacementRepository {
 	test.Helper()
 
-	path := filepath.Join("collapse", "testdata", "variant_fixtures")
-	contents, joinError := recorded.Join(path)
-	if joinError != nil {
-		test.Fatalf("read %s: %v", path, joinError)
-	}
-	var fixture livePlacementCorpus
-	if decodeError := json.Unmarshal(contents, &fixture); decodeError != nil {
-		test.Fatalf("parse %s: %v", path, decodeError)
-	}
-
 	var repositories []livePlacementRepository
-	for _, aCase := range fixture.Cases {
-		if aCase.Source != "repository" || len(aCase.ClassLists) == 0 {
-			continue
-		}
-		name := strings.TrimSuffix(aCase.Name, "/class-lists")
-		sourceTree, isGenerated := livePlacementSourceTrees[name]
-		if !isGenerated {
-			test.Fatalf("%s is a repository case with no generated source tree beside it", name)
-		}
+	for name, sourceTree := range livePlacementSourceTrees {
 		manifestPath := filepath.Join(sourceTree, "planted.json")
 		manifestContents, manifestReadError := os.ReadFile(manifestPath)
 		if manifestReadError != nil {
 			test.Fatalf("read %s: %v", manifestPath, manifestReadError)
 		}
-		corpusRepository := livePlacementRepository{name: name, entryPath: aCase.EntryPath}
+		corpusRepository := livePlacementRepository{name: name}
 		if decodeError := json.Unmarshal(manifestContents, &corpusRepository.manifest); decodeError != nil {
 			test.Fatalf("parse %s: %v", manifestPath, decodeError)
 		}
-		if corpusRepository.manifest.EntryPoint != aCase.EntryPath {
-			test.Fatalf("%s was sorted against %s and its tree was drawn from %s",
-				name, aCase.EntryPath, corpusRepository.manifest.EntryPoint)
+		corpusRepository.entryPath = corpusRepository.manifest.EntryPoint
+		lists, harvestError := class_lists.Harvest(sourceTree, 0)
+		if harvestError != nil {
+			test.Fatalf("harvest %s: %v", sourceTree, harvestError)
 		}
-		for _, classList := range aCase.ClassLists {
-			corpusRepository.lists = append(corpusRepository.lists, classList.Classes)
-		}
+		corpusRepository.lists = lists
 		repositories = append(repositories, corpusRepository)
-	}
-	if len(repositories) != len(livePlacementSourceTrees) {
-		test.Fatalf("the corpus holds %d repositories and the generated corpus is %d, so a measurement below "+
-			"would be missing a half", len(repositories), len(livePlacementSourceTrees))
 	}
 	sort.Slice(repositories, func(left int, right int) bool {
 		return repositories[left].name < repositories[right].name
@@ -143,8 +111,9 @@ func livePlacementRepositories(test *testing.T) []livePlacementRepository {
 
 // livePlacementSystem builds the design system a corpus entry point names, over the vendored tailwindcss.
 //
-// The fixture records the entry point relative to this repository's root, so it loads the same on every
-// machine, and a stylesheet that will not load fails the test rather than leaving a repository unmeasured.
+// The oracle and planted.json record the entry point relative to this repository's root, so it loads the
+// same on every machine, and a stylesheet that will not load fails the test rather than leaving a
+// repository unmeasured.
 func livePlacementSystem(test *testing.T, entryPath string) DesignSystemResult {
 	test.Helper()
 
