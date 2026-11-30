@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "Go": "cohere-go/correctness-require-every-sealed-variant"
+    },
+    "messages": {
+        "missingVariant": {
+            "text": "This type switch over the sealed `{{interface}}` has no case for {{variants}} and no `default:`. Only the package that seals `{{interface}}` can declare a type that implements it, so a switch can name every one, and Go never checks that it does: a value of a type left out, or of one added later, falls through the switch without a word. Name each in a case, or end the switch in a `default:`."
+        }
+    }
+}
