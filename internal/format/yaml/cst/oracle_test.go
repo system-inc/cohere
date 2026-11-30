@@ -2,7 +2,9 @@ package cst
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,12 +26,13 @@ import (
 //
 // Upstream's strings are recorded (see package recorded), so no node runs here: each answers set under
 // testdata/eemeli_yaml, plain JSON in numbered parts (recorded.Parts) to keep each file under 50 KB, holds,
-// per input and chunk size, what it was recorded for (the text, or its Digest when the text is vendored or
-// longer than digestedTextLength) and the recorded.Fingerprint of the string upstream wrote. The test only
-// compares that string for equality with the port's, so the fingerprint is all of it the test needs: the
-// fork's bundles that answered are gone, so a mismatch is a regression of ours, and the failure prints the
-// port's string in full. The recorder is record-yaml.mjs, attached to #jddr94a, usage in its header; its
-// answers are then written as the parts hold them.
+// per input and chunk size, the recorded.Fingerprint of the string upstream wrote, beside what it was
+// recorded for: a fixture's name alone, its text read from fixture_inputs.json (fixtureParses); a generated
+// input's text, the one copy of it, since the test generates it again from its seed; a vendored file's
+// Digest. The test only compares that string for equality with the port's, so the fingerprint is all of it
+// the test needs: the fork's bundles that answered are gone, so a mismatch is a regression of ours, and the
+// failure prints the port's string in full. The recorder is record-yaml.mjs, attached to #jddr94a, usage in
+// its header; its answers are then written as the parts hold them.
 
 // eemeliYamlDirectory holds the inputs and upstream's recorded answers for them.
 var eemeliYamlDirectory = filepath.Join("testdata", "eemeli_yaml")
@@ -39,6 +42,10 @@ var suiteDirectory = filepath.Join("..", "testdata", "yaml_test_suite")
 
 // corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages.
 var corpusDirectory = filepath.Join("..", "testdata", "prettier_tests")
+
+// fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then the
+// controls TestOracleCanFail compares against.
+var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
 
 // oracleInput is one parse: the whole text at once when Chunk is 0, else Chunk code units at a time.
 type oracleInput struct {
@@ -56,8 +63,9 @@ const digestedTextLength = 200
 // parseKey is a parse's name in an answers file: its input's name and its chunk size.
 func parseKey(name string, chunk int) string { return fmt.Sprintf("%s, chunk %d", name, chunk) }
 
-// tokensAnswer is one recorded answer: the input it was recorded for, the chunk size, and the
-// recorded.Fingerprint of the string upstream's serializer wrote for it, or of "throw" when parsing threw.
+// tokensAnswer is one recorded answer: the input it was recorded for, the chunk size (absent for a fixture
+// parsed whole), and the recorded.Fingerprint of the string upstream's serializer wrote for it, or of "throw"
+// when parsing threw.
 type tokensAnswer struct {
 	recorded.RecordedFor
 	Chunk  int    `json:"chunk"`
@@ -86,6 +94,26 @@ func readParses(test *testing.T, path string, chunks ...int) []oracleInput {
 		}
 	}
 	return parses
+}
+
+// fixtureParses parses each fixture of fixture_inputs.json at each chunk size, or only the fixtures named
+// when names is not nil. A fixture's answers record its name alone, since its text is in fixture_inputs.json:
+// the tokens upstream wrote hold every code unit of the text in their sources, so an edited fixture fails
+// its comparison unless upstream threw on it.
+func fixtureParses(test *testing.T, names []string, chunks ...int) []oracleInput {
+	test.Helper()
+	parses := readParses(test, fixtureInputs, chunks...)
+	kept := parses[:0]
+	for _, parse := range parses {
+		if names == nil || slices.Contains(names, parse.Name) {
+			parse.Recorded = ""
+			kept = append(kept, parse)
+		}
+	}
+	if names != nil && len(kept) != len(names)*len(chunks) {
+		test.Fatalf("fixture_inputs.json holds %d of the %d fixtures named", len(kept)/len(chunks), len(names))
+	}
+	return kept
 }
 
 // answerParts are the numbered answers files of testdata/eemeli_yaml named prefix (recorded.Parts).
@@ -399,33 +427,89 @@ func truncateInput(input string) string {
 	return input
 }
 
-// fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then the
-// controls TestOracleCanFail compares against.
-var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
-
 // TestTokensMatchUpstream runs every fixture through both sides, whole.
 func TestTokensMatchUpstream(test *testing.T) {
 	test.Parallel()
-	parses := readParses(test, fixtureInputs, 0)
+	parses := fixtureParses(test, nil, 0)
 	failures := compareOutputs(test, "fixture", answerParts(test, "fixture_answers_"), parses, 60)
 	test.Logf("%d of %d fixtures match upstream", len(parses)-failures, len(parses))
 }
 
-// TestChunkedTokensMatchUpstream feeds every fixture in chunks of 1, 2, 3, 5 and 8 code units, which
-// splits lines, tokens and surrogate pairs at every point the lexer has to buffer across.
+// chunkedFixtures are the fixtures TestChunkedTokensMatchUpstream feeds in chunks. It fed every fixture in
+// chunks of 1, 2, 3, 5 and 8 code units until mutants planted in the lexer's incomplete-input paths and
+// across the package (#1mcvp3r) found no size catching anything the others all missed, and 1 and 5 together
+// catching every one: 1 (with 2 and 3) an \r at a chunk's end in a scalar's continuation, which 5 and
+// 8 miss, and 5 (with 8) a flow collection's end marker refused at its own indent, which 1, 2 and 3 miss.
+// These fixtures are a greedy pick of two catches for every mutant the chunked parses caught (one where a
+// single fixture caught it), and 57, on which a lexer that keeps a stale line end through setNext never
+// ends.
+var chunkedFixtures = []string{
+	"13", "56", "57", "72", "73", "96", "175", "224", "238", "239",
+	"243", "319", "355", "395", "523", "527", "578", "580", "584", "586",
+}
+
+// TestChunkedTokensMatchUpstream feeds the chunkedFixtures in chunks of 1 and 5 code units, which splits
+// lines, tokens and surrogate pairs at the points the lexer has to buffer across.
 func TestChunkedTokensMatchUpstream(test *testing.T) {
 	test.Parallel()
-	parses := readParses(test, fixtureInputs, 1, 2, 3, 5, 8)
+	parses := fixtureParses(test, chunkedFixtures, 1, 5)
 	failures := compareOutputs(test, "fixture", answerParts(test, "chunked_answers_"), parses, 60)
 	test.Logf("%d of %d chunked parses match upstream", len(parses)-failures, len(parses))
 }
 
+// generatedCount is how many inputs of generatedInputs' sequence TestGeneratedTokensMatchUpstream compares
+// from the start. It compared 500 until mutants planted in this package (#1mcvp3r) found every catch of the
+// 500 within the first 82 but for five, kept in generatedKeptInputs; 130 leave a margin over 82.
+const generatedCount = 130
+
+// generatedKeptInputs are the inputs past generatedCount the test compares as well, by their number in the
+// sequence: the first of the 500 to catch a flow sequence item made a value despite its : (167), a line
+// counter that skips a block scalar's later lines (195), a plain scalar's continuation read one unit late,
+// past a comment after it (269), a block scalar given indent 0 rather than its parent's (341), and an
+// anchor or tag at a sequence's own indent taken into its item (454).
+var generatedKeptInputs = []int{167, 195, 269, 341, 454}
+
+// generatedInputs draws inputs from an alphabet weighted toward the characters the lexer branches on, from a
+// fixed seed so every run compares the inputs upstream answered: the first count of the sequence, then the
+// kept ones past it. Each is 1 to 24 of the pieces, named by its number in the sequence from 1.
+func generatedInputs(count int, kept []int) []recorded.Input {
+	random := rand.New(rand.NewPCG(1, 2))
+	pieces := []string{
+		" ", " ", " ", "  ", "\n", "\n", "\n", "\n  ", "\n    ", "\t", "\r\n", "\r",
+		"-", "- ", "? ", ": ", ":", "?", "#", " #", "[", "]", "{", "}", ",", ", ",
+		"'", "\"", "\\", "|", ">", "|-", ">+", "|2", "&a", "&", "!", "!t", "!!", "!<x>", "*a", "*",
+		"%YAML 1.2", "%", "---", "...", "--- ", "... ",
+		"a", "b", "ab", "x y", "1", "😀", "é", "\uFEFF",
+	}
+	var inputs []recorded.Input
+	// Every input up to the last kept is drawn, since each draws from the one sequence after the last.
+	for number := 1; number <= max(count, slices.Max(kept)); number++ {
+		length := 1 + random.IntN(24)
+		var builder strings.Builder
+		for range length {
+			builder.WriteString(pieces[random.IntN(len(pieces))])
+		}
+		if number <= count || slices.Contains(kept, number) {
+			inputs = append(inputs, recorded.Input{Name: strconv.Itoa(number), Text: builder.String()})
+		}
+	}
+	return inputs
+}
+
 // TestGeneratedTokensMatchUpstream compares inputs drawn from YAML's indicator characters, spaces,
 // tabs, line breaks and a few letters, where the hand-written fixtures cannot reach every combination:
-// one fixed seed's first 500, the slice that keeps the inputs and answers under 50 KB.
+// generatedCount of one fixed seed's, and generatedKeptInputs. Each answer records its input's text, so a
+// change to generatedInputs fails as answers recorded for other inputs.
 func TestGeneratedTokensMatchUpstream(test *testing.T) {
 	test.Parallel()
-	parses := readParses(test, filepath.Join(eemeliYamlDirectory, "generated_inputs.json"), 0)
+	var parses []oracleInput
+	for _, input := range generatedInputs(generatedCount, generatedKeptInputs) {
+		recordedFor := input.Text
+		if len(input.Text) > digestedTextLength {
+			recordedFor = recorded.Digest([]byte(input.Text))
+		}
+		parses = append(parses, oracleInput{Name: input.Name, Text: input.Text, Recorded: recordedFor})
+	}
 	failures := compareOutputs(test, "generated", answerParts(test, "generated_answers_"), parses, 40)
 	test.Logf("%d of %d generated inputs match upstream", len(parses)-failures, len(parses))
 }
@@ -434,7 +518,7 @@ func TestGeneratedTokensMatchUpstream(test *testing.T) {
 // compared against upstream's for another must differ.
 func TestOracleCanFail(test *testing.T) {
 	test.Parallel()
-	parses := readParses(test, fixtureInputs, 0)
+	parses := fixtureParses(test, nil, 0)
 	outputs, _ := recordedOutputs(test, answerParts(test, "fixture_answers_"), parses)
 	byText := map[string]string{}
 	for index, parse := range parses {
@@ -451,15 +535,16 @@ func TestOracleCanFail(test *testing.T) {
 	}
 }
 
-// TestYamlTestSuiteMatchesUpstream compares every case of the yaml-test-suite, whole and in chunks of 3,
-// part by part.
+// TestYamlTestSuiteMatchesUpstream compares every case of the yaml-test-suite, whole, part by part. It
+// compared each in chunks of 3 too, until mutants planted in the lexer (#1mcvp3r) found the chunked fixtures
+// catching every one of those parses caught.
 func TestYamlTestSuiteMatchesUpstream(test *testing.T) {
 	test.Parallel()
 	compared, failures := 0, 0
 	// The cases' yaml alone, as the deleted test compared; the dumps are the unist and format tests'.
 	paths, answersFiles := parts(test, suiteDirectory, "cases_", "suite_answers_")
 	for part, path := range paths {
-		parses := readParses(test, path, 0, 3)
+		parses := readParses(test, path, 0)
 		failures += compareOutputs(
 			test,
 			fmt.Sprintf("suite part %d", part+1),
@@ -469,8 +554,7 @@ func TestYamlTestSuiteMatchesUpstream(test *testing.T) {
 		)
 		compared += len(parses)
 	}
-	test.Logf("%d of %d yaml-test-suite parses (%d cases, whole and chunked) match upstream",
-		compared-failures, compared, compared/2)
+	test.Logf("%d of %d yaml-test-suite cases match upstream", compared-failures, compared)
 }
 
 // TestCorpusMatchesUpstream compares every YAML file of the corpus, whole: Prettier's own YAML format
