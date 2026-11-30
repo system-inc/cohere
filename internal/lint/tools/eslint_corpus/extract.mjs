@@ -34,9 +34,18 @@
  * re-implementing the file's own construction of them: several build rows in loops or through
  * `unIndent`. Rows that configure ESLint globals are flagged, because cohere asks the checker what a
  * name is and has no counterpart for that configuration.
+ *
+ * # What a row records
+ *
+ * Each finding is its message id and its offsets. A row of a rule ESLint declares fixable that has
+ * findings also records `output`, the source after one pass of the row's fixes, which is what
+ * RuleTester asserts as a row's `output`: SourceCodeFixer over the row's messages, once. It is null
+ * where the rule fixed nothing on the row, RuleTester's own spelling for "no autofix", so a row cohere
+ * fixes and ESLint does not is as visible as the reverse.
  */
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as NodeOperatingSystem from 'node:os';
@@ -63,6 +72,45 @@ const eslintRequire = createRequire(NodePath.join(eslintDirectory, 'package.json
 const { Linter } = eslintRequire('eslint');
 const eslintVersion = eslintRequire('./package.json').version;
 const typeScriptParser = homeRequire('@typescript-eslint/parser');
+// What RuleTester applies a row's fixes with, which ESLint does not export, so it is read from ESLint's own file
+const SourceCodeFixer = eslintRequire('./lib/linter/source-code-fixer.js');
+const { builtinRules } = eslintRequire('eslint/use-at-your-own-risk');
+
+// Rows too large to vendor, by key, each naming the cohere test that builds and runs it instead. Such a row
+// is written skipped, its code cut to its first line's opening and its key kept, so the row count holds and
+// the row stays findable. A row over largestVendoredRow that is not listed stops the extract, so the next one
+// is a decision rather than a 2 MB diff.
+const largestVendoredRow = 64 * 1024;
+const runElsewhere = new Map([
+    [
+        // prefer-template's linear-time row: a string of a million backslashes concatenated with an identifier
+        '0cc4e65952cc',
+        "a performance row of 1000009 characters, which core's prefer_template_test.go runs as invalid-69, built there with strings.Repeat",
+    ],
+]);
+
+// JSON text in ASCII, because several unicode rules test lone surrogates on purpose
+function asciiJson(value) {
+    return JSON.stringify(value).replace(
+        /[\u007f-￿]/gu,
+        (character) => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'),
+    );
+}
+
+// A row's key as the corpus test computes it: the code and the options as Go re-encodes them from the
+// vendored row, which keeps the file's ASCII escapes and escapes <, > and & as well
+function rowKey(code, options) {
+    const encoded = options?.length
+        ? asciiJson(options).replace(
+              /[<>&]/gu,
+              (character) => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'),
+          )
+        : 'null';
+    return createHash('sha256')
+        .update(code + '\u0000' + encoded)
+        .digest('hex')
+        .slice(0, 12);
+}
 
 // ESLint's tests are not in the npm package, so the tag's source is fetched once and kept
 const sourceDirectory = NodePath.join(argumentValues.cache, `eslint-${eslintVersion}`);
@@ -177,14 +225,17 @@ function eslintVerdict(ruleName, row, base) {
     // Only the row's own rule. A row may turn another rule on with an inline `/*eslint ...*/` comment,
     // or name one ESLint cannot find, and either puts that rule's messages beside this one's: three of
     // prefer-const's rows recorded no-undef-init's finding and a missing-definition error as its own.
+    const ruleMessages = messages.filter((message) => message.ruleId === ruleName);
     return {
-        findings: messages
-            .filter((message) => message.ruleId === ruleName)
-            .map(function(message) {
-                const start = offsetOf(message.line, message.column);
-                const end = message.endLine ? offsetOf(message.endLine, message.endColumn) : start;
-                return { messageId: message.messageId ?? null, start, end, text: row.code.slice(start, end) };
-            }),
+        findings: ruleMessages.map(function(message) {
+            const start = offsetOf(message.line, message.column);
+            const end = message.endLine ? offsetOf(message.endLine, message.endColumn) : start;
+            return { messageId: message.messageId ?? null, start, end, text: row.code.slice(start, end) };
+        }),
+        // One pass of the rule's own fixes, as RuleTester computes the output it asserts, or null for none
+        output: ruleMessages.some((message) => message.fix)
+            ? SourceCodeFixer.applyFixes(row.code, ruleMessages).output
+            : null,
     };
 }
 
@@ -206,10 +257,23 @@ for(const ruleName of ruleNames) {
     }
     // One row per line, so a re-extract reads as a diff of the rows that changed
     const lines = [];
+    const fixable = Boolean(builtinRules.get(ruleName)?.meta?.fixable);
     for(const { base, tests } of runs) {
         for(const kind of ['valid', 'invalid']) {
             for(const item of tests[kind] ?? []) {
                 const row = typeof item === 'string' ? { code: item } : item;
+                if(row.code.length > largestVendoredRow) {
+                    const key = rowKey(row.code, row.options);
+                    if(!runElsewhere.has(key)) {
+                        throw new Error(
+                            `${ruleName} has a row of ${row.code.length} characters, key ${key}, ` +
+                                'and runElsewhere names no test that runs it',
+                        );
+                    }
+                    lines.push(asciiJson({ code: row.code.slice(0, 32), key, skipped: runElsewhere.get(key) }));
+                    summary.skipped += 1;
+                    continue;
+                }
                 const verdict = eslintVerdict(ruleName, row, base);
                 const vendored = { code: row.code };
                 if(row.options?.length) vendored.options = row.options;
@@ -224,15 +288,10 @@ for(const ruleName of ruleNames) {
                         finding.start,
                         finding.end,
                     ]);
+                    if(fixable && verdict.findings.length > 0) vendored.output = verdict.output;
                     summary.replayed += 1;
                 }
-                // Escaped to ASCII, because several unicode rules test lone surrogates on purpose
-                lines.push(
-                    JSON.stringify(vendored).replace(
-                        /[\u007f-\uffff]/gu,
-                        (character) => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'),
-                    ),
-                );
+                lines.push(asciiJson(vendored));
             }
         }
     }
