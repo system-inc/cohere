@@ -80,6 +80,11 @@ func TestMain(suite *testing.M) {
 		processStart,
 	)
 	testInvocation.output = outputSettings{Mode: outputVerbose}
+	// The test process's own command line, directory and executable, as main hands a run the process's.
+	testInvocation.arguments = os.Args
+	testInvocation.streams.program = os.Args[0]
+	testInvocation.workingDirectory, testInvocation.workingDirectoryError = os.Getwd()
+	testInvocation.executable, testInvocation.executableError = os.Executable()
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(suite.Run(), os.Stderr)
 	stopWatching()

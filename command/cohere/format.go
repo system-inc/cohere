@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -199,7 +198,9 @@ func extensionOf(fileName string) string {
 // on every file of ahra, www-phi-health and api-phi-health, and when a whole-tree run of each language
 // over the same ahra snapshot wrote the same bytes. The fork has since left the repository (#mjecaaw);
 // the tests hold the printers to its recorded answers.
-func configuredFormatter(enabled bool) (fileFormatter, error) {
+//
+// workingDirectory is the run's, where the format options resolve from.
+func configuredFormatter(workingDirectory string, enabled bool) (fileFormatter, error) {
 	if !enabled {
 		return nil, nil
 	}
@@ -207,10 +208,6 @@ func configuredFormatter(enabled bool) (fileFormatter, error) {
 	// Resolving, not one formatter built from format_options.Default: each file formats with the config
 	// its own directory resolves to. Default is ahra's block, and running it over api-phi-health
 	// rewrote every multi-line JSX opening tag, because that repository sets bracketSameLine.
-	workingDirectory, workingDirectoryError := os.Getwd()
-	if workingDirectoryError != nil {
-		return nil, fmt.Errorf("finding where to resolve the format options from: %w", workingDirectoryError)
-	}
 	formatter, newResolvingError := native.NewResolving(workingDirectory)
 	if newResolvingError != nil {
 		// Not a nil formatter. Nil already means "nobody asked for a formatter", and the coverage line

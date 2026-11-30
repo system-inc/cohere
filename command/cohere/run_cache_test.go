@@ -190,11 +190,9 @@ func TestProvenanceLinesAreKeptTaggedAndReplayedWithTheirSource(test *testing.T)
 // The run cache serves a bare run and `--no-fix`, with the flags runCacheAdmits names beside them. Any other
 // argument widens what the output could depend on, and one admitted by accident would be cached on a key that
 // covers it but by a cache never shown to be correct for it.
-// Not parallel: it sets os.Args and testInvocation's cacheOff, which runCacheEligible reads
 func TestRunCacheEligibility(test *testing.T) {
-	restorePackageStateAfter(test)
-	previous := os.Args
-	defer func() { os.Args = previous }()
+	test.Parallel()
+	invocation := testInvocationIn(test.TempDir())
 
 	for _, testCase := range []struct {
 		arguments []string
@@ -217,16 +215,16 @@ func TestRunCacheEligibility(test *testing.T) {
 		{[]string{"--timeline"}, false},
 		{[]string{"source/a.ts"}, false},
 	} {
-		os.Args = append([]string{"cohere"}, testCase.arguments...)
-		if got := runCacheEligible(testInvocation); got != testCase.eligible {
+		invocation.arguments = append([]string{"cohere"}, testCase.arguments...)
+		if got := runCacheEligible(invocation); got != testCase.eligible {
 			test.Errorf("cohere %v: eligible %v, want %v", testCase.arguments, got, testCase.eligible)
 		}
 	}
 
 	// `--no-cache` is refused by name, so it holds even for an argument shape that is otherwise admitted.
-	os.Args = []string{"cohere"}
-	testInvocation.cacheOff = true
-	if runCacheEligible(testInvocation) {
+	invocation.arguments = []string{"cohere"}
+	invocation.cacheOff = true
+	if runCacheEligible(invocation) {
 		test.Error("--no-cache left a bare run eligible, so a cold run could read or record the cache")
 	}
 }

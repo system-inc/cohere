@@ -71,17 +71,17 @@ func TestOnlyACleanNamedCohereOffersACommitToCohereSwift(test *testing.T) {
 	}
 }
 
-// Not parallel: it sets cohere-swift override variable with test.Setenv, which a parallel test may not
 func TestASwiftBinaryNamedByTheOverrideVouchesForNoCommit(test *testing.T) {
+	test.Parallel()
 	swiftBinary := filepath.Join(test.TempDir(), "cohere-swift")
 	if writeError := os.WriteFile(swiftBinary, []byte("#!/bin/sh\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	test.Setenv(dispatch.SwiftBinaryOverrideVariable, swiftBinary)
+	invocation := testInvocationIn(test.TempDir(), dispatch.SwiftBinaryOverrideVariable+"="+swiftBinary)
 
 	// A clean named commit, so a resolver that handed the committed source to the override would show it.
 	clean := release.Provenance{SelfCommit: "a97349d9534c52c831ec0835fe7ceba880637fd1"}
-	binaryPath, sourceCommit, resolveSwiftBinaryError := resolveSwiftBinary(testInvocation, projectLocation{}, clean)
+	binaryPath, sourceCommit, resolveSwiftBinaryError := resolveSwiftBinary(invocation, projectLocation{}, clean)
 	if resolveSwiftBinaryError != nil {
 		test.Fatal(resolveSwiftBinaryError)
 	}

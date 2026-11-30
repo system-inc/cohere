@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -136,19 +137,15 @@ func describeEnumeration(enumeration format_files.Enumeration, formattable int) 
 // `modules/tasks` means that directory, and reading it as the whole project would turn the
 // narrowest thing a caller can type into the widest run there is.
 func namedPathsScope(workingDirectory string, root string, names []string) (formatScope, error) {
-	// `--directory` defaults to empty, meaning the process's own. Resolving against empty leaves a
-	// relative path, which never matches a source file name because those are absolute, so every
-	// named path fell out of scope and the run checked nothing while reporting success. That is the
-	// green-over-zero-files failure this binary exists to have stopped making, and it was one
-	// `filepath.Join` away from shipping.
-	resolvedWorkingDirectory := workingDirectory
+	// Resolving against an empty directory leaves a relative path, which never matches a source file name because
+	// those are absolute, so every named path fell out of scope and the run checked nothing while reporting
+	// success. That is the green-over-zero-files failure this binary exists to have stopped making, and it was one
+	// `filepath.Join` away from shipping. The run hands its own directory (location.ArgumentBase), so an empty
+	// one is a caller's mistake, refused rather than read from the process.
 	if workingDirectory == "" {
-		current, workingDirectoryError := os.Getwd()
-		if workingDirectoryError != nil {
-			return formatScope{}, fmt.Errorf("resolving the working directory: %w", workingDirectoryError)
-		}
-		resolvedWorkingDirectory = current
+		return formatScope{}, errors.New("resolving the named paths: no working directory to resolve them against")
 	}
+	resolvedWorkingDirectory := workingDirectory
 	resolvedRoot := root
 	if root == "" {
 		resolvedRoot = resolvedWorkingDirectory

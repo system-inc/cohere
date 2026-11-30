@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"flag"
-	"os"
 )
 
 // newRunFlags is a run's own flag set, so a second run in one process defines its flags afresh rather than
@@ -12,7 +11,7 @@ import (
 // opens with the same "Usage of" line, and it says a refusal and its usage on the run's own stderr, unbuffered, as
 // flag.CommandLine said them on the process's.
 func newRunFlags(invocation *cohereInvocation) *flag.FlagSet {
-	commandLine := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	commandLine := flag.NewFlagSet(invocation.programName(), flag.ContinueOnError)
 	commandLine.SetOutput(invocation.streams.errorsFile)
 	defineDuplicatesFlag(commandLine)
 	defineLanguageChoiceFlags(commandLine)
