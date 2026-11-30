@@ -233,6 +233,8 @@ function serializeTheme(theme) {
         options: theme.getOptions('--does-not-exist'),
     });
 
+    leaveOutRepeatedValues(entries, namespaceResults, resolutions, optionQueries);
+
     return {
         prefix: theme.prefix,
         size: theme.size,
@@ -242,6 +244,63 @@ function serializeTheme(theme) {
         resolveWithResults,
         optionQueries,
     };
+}
+
+/*
+ * A theme's values are stated once, in `entries` (#1mcvp3r). The other sections answered with the same
+ * value again: a namespace member is the value of the entry it names, `get` and `getOptions` are the
+ * entry's value and options, and `resolveValue` is the value of the entry `resolve` refers to. So an
+ * answer is left out when it is exactly the value of the entry it is read from, and theme_test.go reads it
+ * back from that entry. An answer that differs, or whose entry cannot be named, stays as it is, so nothing
+ * is assumed equal that was not compared here.
+ *
+ * The entry an answer is read from, spelled the same way theme_test.go spells it:
+ *   - a namespace member: the namespace itself for the null key, the namespace and the key for a
+ *     sub-variable key starting `--`, otherwise the namespace, `-` and the key;
+ *   - `get` and `getOptions`: the variable asked about;
+ *   - `resolveValue`: the variable inside `resolve`'s `var(...)`, before any `, fallback`, unescaped;
+ *     when `resolve` is no `var()`, an inline entry's literal, `resolve` itself.
+ *
+ * Mutates: namespaceResults, resolutions and optionQueries lose the answers their entries already state
+ */
+function leaveOutRepeatedValues(entries, namespaceResults, resolutions, optionQueries) {
+    const byVariable = new Map(entries.map((entry) => [entry.variable, entry]));
+    for(const { namespace, entries: members } of namespaceResults) {
+        for(const member of members) {
+            const variable = member.keyIsNull
+                ? namespace
+                : member.key.startsWith('--')
+                  ? namespace + member.key
+                  : `${namespace}-${member.key}`;
+            if(byVariable.get(variable)?.value === member.value) delete member.value;
+        }
+    }
+    for(const query of optionQueries) {
+        const entry = byVariable.get(query.variable);
+        if(entry === undefined) continue;
+        if(query.get === entry.value) delete query.get;
+        if(query.options === entry.options) delete query.options;
+    }
+    for(const resolution of resolutions) {
+        if(resolution.resolveValue === null || resolution.resolve === null) continue;
+        let derived = resolution.resolve;
+        if(resolution.resolve.startsWith('var(') && resolution.resolve.endsWith(')')) {
+            const inner = resolution.resolve.slice('var('.length, -1);
+            const fallback = inner.indexOf(', ');
+            derived = byVariable.get(unescapeIdentifier(fallback === -1 ? inner : inner.slice(0, fallback)))?.value;
+        }
+        if(derived === resolution.resolveValue) delete resolution.resolveValue;
+    }
+}
+
+// unescapeIdentifier is Tailwind's own unescape, the one theme.go ports as unescapeCssIdentifier.
+function unescapeIdentifier(escaped) {
+    return escaped.replace(/\\([\dA-Fa-f]{1,6}[\t\n\f\r ]?|[\S\s])/g, (_, escape) => {
+        if(!/^[\dA-Fa-f]/.test(escape)) return escape;
+        const codePoint = Number.parseInt(escape.trim(), 16);
+        if(codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) return '\ufffd';
+        return String.fromCodePoint(codePoint);
+    });
 }
 
 /*
