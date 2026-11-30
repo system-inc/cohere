@@ -404,19 +404,18 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				return runEnd{}, writeError
 			}
 		}
-	} else if lintsWholeLocatedProject(invocation, given, commandLine.Args(), locateError, location) {
+	} else if lintsWhole, formatsRoot := lintsWholeLocatedProject(
+		invocation, given, commandLine.Args(), locateError, location,
+	), formatsWholeLocatedRoot(
+		invocation, given, commandLine.Args(), locateError, location, formats, choice,
+	); lintsWhole || formatsRoot {
 		// A narrowed run of a whole project judges its folders as discovery would (#zyq63kk), and so does one given
-		// its root as its path, which is the bare run (#xd2q11d).
-		exitCode, reported, checkNarrowedProjectFoldersError := checkNarrowedProjectFolders(
-			invocation,
-			location,
-			namedLintConfiguration,
-			flags,
-			given,
-			flagValue,
-		)
-		if checkNarrowedProjectFoldersError != nil {
-			return runEnd{}, checkNarrowedProjectFoldersError
+		// its root as its path, which is the bare run (#xd2q11d). One formatting the whole of a Go or Swift project
+		// formats the root's other files with the format project discovery would add there (#gzngx0d).
+		exitCode, reported, checkNarrowedProjectRootError := checkNarrowedProjectRoot(invocation, location,
+			namedLintConfiguration, flags, given, flagValue, lintsWhole, formatsRoot)
+		if checkNarrowedProjectRootError != nil {
+			return runEnd{}, checkNarrowedProjectRootError
 		}
 		if reported {
 			return runEnd{exitCode: exitCode, skipsRunCache: true}, nil

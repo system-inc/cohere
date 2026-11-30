@@ -542,3 +542,58 @@ func TestTheFormatProjectsRecordSaysWhatItCovered(test *testing.T) {
 		}
 	}
 }
+
+// TestANamedGoRootFormatsItsOtherFilesToo is #gzngx0d, through the binary: at a Go module's root, policy JSON that
+// is not in the house format fails a run that only formats, named by its directory with `--directory .` or naming
+// none, as `. (Formats)`, and a run that writes folds it, after which both pass. `--directory .` once ran the Go
+// project alone, so cohere's own root read green over a misformatted policy/Shouting.json, and a run meant to fold it
+// wrote nothing. Control: a Go root with nothing else to format still runs its one project, with no format project.
+func TestANamedGoRootFormatsItsOtherFilesToo(test *testing.T) {
+	test.Parallel()
+	binary := buildCohere(test)
+	goModule := map[string]string{
+		".gitignore": ".cache/\n",
+		"go.mod":     "module example.com/policy\n\ngo 1.27\n",
+		"main.go":    "package main\n\nfunc main() {}\n",
+	}
+	// A run's own environment, as TestTheFormatProjectsRecordSaysWhatItCovered gives it.
+	environment := []string{goChildVariable + "=", "COHERE_VERDICT_FD=", "CGO_ENABLED=0"}
+	gates := [][]string{
+		{"--no-fix", "--format-only", "--format-all"},
+		{"--no-fix", "--format-only", "--format-all", "--directory", "."},
+	}
+
+	root := newRepository(test, goModule)
+	const misformatted = "{\"words\":[\"a\",\"b\"]}\n"
+	writeTree(test, root, map[string]string{"policy/Words.json": misformatted})
+	for _, gate := range gates {
+		output, exitCode := runCohereWithEnvironment(test, binary, root, environment, gate...)
+		if exitCode != 1 || !strings.Contains(output, filepath.Join("policy", "Words.json")) ||
+			!strings.Contains(output, "== . (Formats) ==") {
+			test.Errorf("%v exited %d over a misformatted policy/Words.json, want 1, naming the file and the "+
+				"format project:\n%s", gate, exitCode, output)
+		}
+	}
+	output, exitCode := runCohereWithEnvironment(test, binary, root, environment,
+		"--format-only", "--format-all", "--directory", ".")
+	folded, readError := os.ReadFile(filepath.Join(root, "policy", "Words.json"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if exitCode != 0 || string(folded) == misformatted {
+		test.Fatalf("a run that writes exited %d and left policy/Words.json %q, want 0 and the house format:\n%s",
+			exitCode, folded, output)
+	}
+	for _, gate := range gates {
+		if output, exitCode := runCohereWithEnvironment(test, binary, root, environment, gate...); exitCode != 0 {
+			test.Errorf("%v exited %d over the folded policy/Words.json, want 0:\n%s", gate, exitCode, output)
+		}
+	}
+
+	bare := newRepository(test, goModule)
+	output, exitCode = runCohereWithEnvironment(test, binary, bare, environment, gates[1]...)
+	if exitCode != 0 || strings.Contains(output, "(Formats)") {
+		test.Errorf("a Go root with nothing else to format exited %d, want 0 and no format project:\n%s",
+			exitCode, output)
+	}
+}
