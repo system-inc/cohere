@@ -12,10 +12,11 @@
 //	go run ./command/cohere-dev quiet on|off|wait     a quiet window: no job starts but the one it is for (quiet.go)
 //	go run ./command/cohere-dev worktree <name>       a hand's worktree, made or moved to origin/main (worktree.go)
 //	go run ./command/cohere-dev worktree remove <x>   retire one, refusing as a move does
+//	go run ./command/cohere-dev swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
 //
-// Every one of them but status, quiet and worktree takes a token from the machine's pool, in arrival order,
-// and runs with Go held to the token's share of the cores (pool.go). A dozen members each running go on all
-// sixteen cores held the machine at load 110 to 180, and made every run slower, not only later. When a
+// Every one of them but status, quiet, worktree and swift-toolchain takes a token from the machine's pool, in
+// arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen members each running go
+// on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only later. When a
 // token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held (cache.go).
 //
 // A whole-module run never passes -count=1. Go's test cache skips every package whose inputs did not
@@ -70,6 +71,8 @@ func runCommandLine() int {
 		return quiet(os.Args[2:])
 	case "worktree":
 		return namedWorktree(os.Args[2:])
+	case swiftToolchainVerb:
+		return printSwiftToolchain(settingOr(swiftPathVariable, os.Getenv("PATH")), streams.Output)
 	case "measure":
 		return measure(os.Args[2:])
 	case "integrate-job":
@@ -97,7 +100,8 @@ func usage() int {
 		"         every job but status, quiet and worktree takes --through <name>, for the run a window lets through\n"+
 		"       cohere-dev worktree <name> [--branch <branch>]   "+
 		"a name per hand, not per member: system_cohere_tools_1\n"+
-		"       cohere-dev worktree remove <name>")
+		"       cohere-dev worktree remove <name>\n"+
+		"       cohere-dev "+swiftToolchainVerb)
 	return 2
 }
 
