@@ -168,7 +168,7 @@ func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 	key := func(reader wholeTreeReader, with *wholeTreeCc) (string, error) {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
-			with, func(string) bool { return false })
+			with, nil, func(string) bool { return false })
 		return key, keyError
 	}
 	base, baseError := key(runsCc, &cc)

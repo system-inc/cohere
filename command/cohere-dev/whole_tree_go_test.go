@@ -233,7 +233,7 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 	key := func(reader wholeTreeReader, with *wholeTreeGo) string {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", with, nil,
-			nil, func(string) bool { return false })
+			nil, nil, func(string) bool { return false })
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -255,7 +255,7 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 		test.Error("the go moved the key of a reader that starts none")
 	}
 	if key, _, keyError := wholeTreeKey(listing, startsGo, func(string) string { return "v" }, "b", "r",
-		nil, nil, nil, func(string) bool { return false }); keyError == nil {
+		nil, nil, nil, nil, func(string) bool { return false }); keyError == nil {
 		test.Errorf("a reader that starts go with no go said keyed %s", key)
 	}
 }
@@ -515,7 +515,7 @@ func TestAReaderThatStartsGoIsKeyedOnWhatItsGoReads(test *testing.T) {
 			test.Fatal(graphError)
 		}
 		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
-			nil, goChildReads(graph))
+			nil, nil, goChildReads(graph))
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -558,7 +558,7 @@ func TestAReaderThatStartsGoIsKeyedOnEveryGitlink(test *testing.T) {
 		test.Helper()
 		_, listing := committedTreeWith(test, keyedTree, nil, map[string]string{"vendor/library": commit})
 		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
-			nil, func(string) bool { return false })
+			nil, nil, func(string) bool { return false })
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
