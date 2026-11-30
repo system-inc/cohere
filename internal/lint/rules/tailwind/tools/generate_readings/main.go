@@ -212,27 +212,23 @@ func buildOracle(directory string, entry theme, resolveRoot string) ([]byte, str
 	if loadError != nil {
 		return nil, "", fmt.Errorf("load %s: %w", entry.Path, loadError)
 	}
-	union, populationError := tailwindcollapse.ReadingsPopulation(system, entry.Populations)
+	built, populationError := tailwindcollapse.BuildReadingsPopulations(system, entry.Populations)
 	if populationError != nil {
 		return nil, "", populationError
 	}
+	union := built.Union
 
-	list := tailwindcollapse.ClassListInUpstreamOrder(tailwindcollapse.BuildClassList(system))
 	populations := map[string]json.RawMessage{}
 	for _, name := range entry.Populations {
 		var encoded []byte
 		var encodeError error
 		switch name {
 		case "registry":
-			encoded, encodeError = json.Marshal(tailwindcollapse.ReadingsRegistryPopulation(list))
+			encoded, encodeError = json.Marshal(built.Registry)
 		case "descriptor":
-			encoded, encodeError = json.Marshal(tailwindcollapse.ReadingsDescriptorPopulation(list, system))
+			encoded, encodeError = json.Marshal(built.Descriptor)
 		default:
-			for _, wave := range tailwindcollapse.ReadingsWaves {
-				if wave.Name == name {
-					encoded, encodeError = json.Marshal(tailwindcollapse.ReadingsWavePopulation(wave, list, system))
-				}
-			}
+			encoded, encodeError = json.Marshal(built.Waves[name])
 		}
 		if encodeError != nil {
 			return nil, "", encodeError

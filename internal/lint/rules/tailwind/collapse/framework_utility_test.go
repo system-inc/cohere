@@ -7,24 +7,6 @@ import (
 	"testing"
 )
 
-type wave1Fixture struct {
-	EntryPoint string `json:"entryPoint"`
-	RootCount  int    `json:"rootCount"`
-	CaseCount  int    `json:"caseCount"`
-	Answered   int    `json:"answered"`
-	Rejected   int    `json:"rejected"`
-	Cases      []struct {
-		Root       string  `json:"root"`
-		ClassName  string  `json:"className"`
-		ParsedRoot *string `json:"parsedRoot"`
-		Kind       *string `json:"kind"`
-		Reading    *struct {
-			Order []int `json:"order"`
-			Count int   `json:"count"`
-		} `json:"reading"`
-	} `json:"cases"`
-}
-
 // TestFrameworkFunctionalUtilitiesMatchTailwind is the wave-1 acceptance test.
 //
 // Every class the registry advertises for these 25 roots, plus probes reaching each resolution
@@ -36,18 +18,19 @@ type wave1Fixture struct {
 // nothing and is counted separately from one where both produced the same reading, because folding
 // silence into equality is how a table that stopped answering scores perfectly.
 //
-// Run on the public theme's oracle (#f598zk0), against the design system it records.
+// Tailwind's readings are the public theme's readings oracle (#1mcvp3r), compared over the design system
+// it records.
 func TestFrameworkFunctionalUtilitiesMatchTailwind(test *testing.T) {
 	test.Parallel()
-	forEachOracleCopy(test, "wave1_fixtures.json", func(test *testing.T, fixtureName string) {
-		fixture := loadWave1Fixture(test, fixtureName)
-		expectFrameworkFunctionalUtilitiesMatch(test, fixture, oracleSystem(test, fixture.EntryPoint))
-	})
+	// 626 cases: every one wave 1's roots and suffixes made when they were moved into Go, which guards the
+	// population against a shortened shape list.
+	fixture := loadReadingsWave(test, "wave1", 626)
+	expectFrameworkFunctionalUtilitiesMatch(test, fixture, oracleSystem(test, fixture.EntryPoint))
 }
 
-// expectFrameworkFunctionalUtilitiesMatch compares one wave-1 oracle with the table, over the design
-// system it was captured from.
-func expectFrameworkFunctionalUtilitiesMatch(test *testing.T, fixture wave1Fixture, system *LoadedDesignSystem) {
+// expectFrameworkFunctionalUtilitiesMatch compares wave 1's readings with the table, over the design
+// system they were recorded on.
+func expectFrameworkFunctionalUtilitiesMatch(test *testing.T, fixture readingsWave, system *LoadedDesignSystem) {
 	test.Helper()
 
 	var agreed int
@@ -224,23 +207,6 @@ func formatReading(reading Reading) string {
 	// Ignored: Order is a slice of ints, which json.Marshal cannot fail to encode.
 	raw, _ := json.Marshal(reading.Order)
 	return string(raw) + "#" + itoa(reading.Count)
-}
-
-func loadWave1Fixture(test *testing.T, name string) wave1Fixture {
-	test.Helper()
-	var fixture wave1Fixture
-	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
-		test.Fatalf("parse %s: %v", name, decodeError)
-	}
-	if fixture.CaseCount == 0 || fixture.Answered == 0 {
-		test.Fatalf(
-			"%s carries %d cases and %d answered; a comparison over it would pass by comparing nothing",
-			name,
-			fixture.CaseCount,
-			fixture.Answered,
-		)
-	}
-	return fixture
 }
 
 // TestFrameworkStaticValuesDeclareTheirRootsProperty records what the static lookup can and cannot show.
