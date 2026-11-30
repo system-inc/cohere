@@ -68,15 +68,19 @@ func everyConstraintOfAllTypes(parameters *types.TypeParamList) bool {
 }
 
 // receiverTypeParameters are the type parameters of the type that declares method, nil when it has none: a generic
-// concrete type's method has its receiver as an instance of that type over its own receiver type parameters, and an
-// interface's method the interface, and either named type gives the declaring type's parameters, which render as the
-// receiver's do.
+// concrete type's method has its receiver as an instance of that type over its own receiver type parameters, or a
+// pointer to one, read through, and an interface's method the interface, and either named type gives the declaring
+// type's parameters, which render as the receiver's do.
 func receiverTypeParameters(method *types.Func) *types.TypeParamList {
 	receiver := method.Signature().Recv()
 	if receiver == nil {
 		return nil
 	}
-	named, isNamed := types.Unalias(receiver.Type()).(*types.Named)
+	receiverType := types.Unalias(receiver.Type())
+	if pointer, isPointer := receiverType.(*types.Pointer); isPointer {
+		receiverType = types.Unalias(pointer.Elem())
+	}
+	named, isNamed := receiverType.(*types.Named)
 	if !isNamed {
 		return nil
 	}

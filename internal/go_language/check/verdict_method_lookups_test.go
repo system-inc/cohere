@@ -125,11 +125,12 @@ func putter(parameters string) string {
 }
 
 // box is foreign's generic concrete Box, with parameters as its type parameter list and receiver as its methods'
-// receiver's, whose Put takes Item bare and gives a string: abbreviated matches an interface method of ours to it by
-// instance when Item is its only parameter, and by shape alone when another appears nowhere bare.
+// receiver type, Box over them by value or by pointer, whose Put takes Item bare and gives a string: abbreviated
+// matches an interface method of ours to it by instance when Item is its only parameter, and by shape alone when
+// another appears nowhere bare.
 func box(parameters string, receiver string) string {
 	return "package foreign\n\ntype Box[" + parameters + "] struct{}\n\n" +
-		"func (Box[" + receiver + "]) Put(value Item) string { return \"\" }\n"
+		"func (" + receiver + ") Put(value Item) string { return \"\" }\n"
 }
 
 // putUser is the user package of the Putter fixtures: Mine's Put takes an int and gives an error, the shape of
@@ -470,8 +471,8 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 			name: "an unanswered generic concrete type whose type parameters change under the same signature, beside " +
 				"an interface method of ours",
 			files: map[string]string{"foreign.go": methodForeign,
-				"box_darwin.go":  box("Item any", "Item"),
-				"box_windows.go": box("Item, Extra any", "Item, Extra")},
+				"box_darwin.go":  box("Item any", "Box[Item]"),
+				"box_windows.go": box("Item, Extra any", "Box[Item, Extra]")},
 			user: "package user\n\nimport \"example.com/methods/foreign\"\n\n" +
 				"type Mine interface{ Put(value int) error }\n\nfunc Use() int { return foreign.Count() }\n",
 			lookup: func(host methodWorld) build_reads.Lookup {
@@ -487,8 +488,25 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 			name: "a generic concrete type's method as the answer, whose type parameters change under the same " +
 				"signature",
 			files: map[string]string{"foreign.go": methodForeign,
-				"box_darwin.go":  box("Item, Extra any", "Item, Extra"),
-				"box_windows.go": box("Item any", "Item")},
+				"box_darwin.go":  box("Item, Extra any", "Box[Item, Extra]"),
+				"box_windows.go": box("Item any", "Box[Item]")},
+			user: "package user\n\nimport \"example.com/methods/foreign\"\n\n" +
+				"type Mine interface{ Put(value int) error }\n\nfunc Use() int { return foreign.Count() }\n",
+			lookup: func(host methodWorld) build_reads.Lookup {
+				return askedBy(build_reads.Lookup{Query: build_reads.QueryMethod, Name: "Put",
+					Subject: methodSetMember(host.user, "Mine", "Put"), Found: true,
+					Answer: methodSetMember(host.foreign, "Box", "Put")})
+			},
+			want: "L lookup Method Put: its answer " + methodForeignPath + ".Put has another signature in the " +
+				"build",
+		},
+		{
+			// A pointer receiver's type is no named type itself, so the answer's lines read Box's type parameters
+			// through the pointer, or they render alike in both builds and the answer holds.
+			name: "the same answer of a pointer receiver",
+			files: map[string]string{"foreign.go": methodForeign,
+				"box_darwin.go":  box("Item, Extra any", "*Box[Item, Extra]"),
+				"box_windows.go": box("Item any", "*Box[Item]")},
 			user: "package user\n\nimport \"example.com/methods/foreign\"\n\n" +
 				"type Mine interface{ Put(value int) error }\n\nfunc Use() int { return foreign.Count() }\n",
 			lookup: func(host methodWorld) build_reads.Lookup {
