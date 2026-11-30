@@ -2,30 +2,19 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// runFrom runs the fixture's binary in dir as a shell there would, with PWD naming dir, so the run spells its
-// root the way dir does. Arguments are fixture.run's: verbose, cached, no formatting.
+// runFrom runs cohere in process standing in dir spelled as dir spells it, as a shell there with PWD naming dir hands
+// a process its directory, so the run spells its root the way dir does. Arguments are fixture.run's: verbose, cached,
+// no formatting.
 func (fixture *runCacheFixture) runFrom(dir string) string {
 	fixture.test.Helper()
-	command := exec.Command(fixture.binary, verboseArguments([]string{"--no-format"})...)
-	command.Dir = dir
-	command.Env = append(
-		[]string{"HOME=" + fixture.home, "PWD=" + dir},
-		withoutVariables(os.Environ(), "HOME", "PWD")...,
-	)
-	output, outputError := command.CombinedOutput()
-	if _, isExit := outputError.(*exec.ExitError); outputError != nil && !isExit {
-		fixture.test.Fatalf("running cohere in %s: %v\n%s", dir, outputError, output)
-	}
-	return string(output)
+	output, _ := fixture.runAs(inProcessRun{}, dir, nil, verboseArguments([]string{"--no-format"})...)
+	return output
 }
 
 // withoutVariables is the environment without the named variables, which a run sets for itself.
@@ -60,9 +49,9 @@ func contains(names []string, name string) bool {
 // findings, and a replay prints its paths as the replaying run spells the root.
 func TestEverySpellingOfTheRootIsOneCache(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	fixture.write("source/debug.ts", "export function stop(): void {\n    debugger;\n}\n")
-	fixture.commit("a finding, so a replay prints a path")
+	fixture.commit()
 
 	link := filepath.Join(test.TempDir(), "linked-project")
 	if symlinkError := os.Symlink(fixture.root, link); symlinkError != nil {
@@ -146,7 +135,7 @@ func TestEverySpellingOfTheRootIsOneCache(test *testing.T) {
 // edit names the input that changed, and a run under another binary names the binary.
 func TestARunThatMissesTheCacheSaysWhy(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	fixture.establishHit()
 
 	fixture.write("source/a.ts", "// edited\nexport const a: number = 1;\n")
@@ -170,17 +159,13 @@ func TestARunThatMissesTheCacheSaysWhy(test *testing.T) {
 		test.Errorf("a whole replay reports no file replayed in --json:\n%s", replayed)
 	}
 
-	copied := filepath.Join(test.TempDir(), "cohere")
-	contents, readError := os.ReadFile(fixture.binary)
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	if writeError := executable_testing.WriteFile(copied, contents, 0o755); writeError != nil {
+	// Another binary is another file to key on, which the run stats and never starts.
+	other := filepath.Join(test.TempDir(), "cohere")
+	if writeError := os.WriteFile(other, []byte("another build\n"), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	other := *fixture
-	other.binary = copied
-	output, _ := other.run(true, "--json")
+	output, _ := fixture.runAs(inProcessRun{executable: other}, fixture.root, nil,
+		verboseArguments([]string{"--json", "--no-format"})...)
 	for _, want := range []string{
 		`"missReason":"the run on record was taken under another key: the cohere binary changed"`,
 		`"findingsMissReason":"the findings on record were taken under another key: the cohere binary changed"`,

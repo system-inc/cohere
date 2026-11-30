@@ -34,7 +34,7 @@ func readinessIn(test *testing.T, output string) string {
 // (type-aware, in cohere:adamic) reports.
 func readinessFixture(test *testing.T) *runCacheFixture {
 	test.Helper()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	fixture.write("source/definite.ts", "export class Account {\n    balance!: number;\n}\n")
 	fixture.write("source/types.ts", "export type Value = number;\n")
 	// A parameter, not an ambient declare: adamic/no-ambient-declarations refuses a declare read as a value, which
@@ -43,7 +43,7 @@ func readinessFixture(test *testing.T) *runCacheFixture {
 		"source/use.ts",
 		"import type { Value } from \"./types\";\n\nexport function doubled(value: Value): number {\n    const result: number = value;\n    return result;\n}\n",
 	)
-	fixture.commit("readiness")
+	fixture.commit()
 	return fixture
 }
 
@@ -106,7 +106,7 @@ func TestASuppressedAdamicFindingKeepsItsFileUnreadyWarm(test *testing.T) {
 		"CohereSettings.json",
 		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error","adamic/no-definite-assignment":"off"}}`,
 	)
-	fixture.commit("suppressed")
+	fixture.commit()
 	cold := fixture.coldReadiness()
 
 	fixture.establishHit(readinessFlag)
