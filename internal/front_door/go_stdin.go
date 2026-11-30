@@ -35,7 +35,8 @@ func runGoStdin(
 	if argumentsError != nil {
 		return 1, argumentsError
 	}
-	executable, executableError := invocation.cohereExecutable()
+	executable, childArguments, executableError :=
+		invocation.childCommand(append([]string{GoLanguageVerb}, arguments...)...)
 	if executableError != nil {
 		return 1, fmt.Errorf("finding this cohere's own executable, which runs as cohere-go: %w", executableError)
 	}
@@ -46,7 +47,7 @@ func runGoStdin(
 	text, exitCode, ended, runError := runContractForText(
 		invocation,
 		executable,
-		append([]string{GoLanguageVerb}, arguments...),
+		childArguments,
 		[]string{goChildVariable + "=1"},
 		buffer,
 		invocation.streams.errorsFile,

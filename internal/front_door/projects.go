@@ -517,8 +517,8 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 		)
 		return 2
 	}
-	executable, executableError := invocation.cohereExecutable()
-	if executableError != nil {
+	// Only to fail early when there is no cohere to start; each project's own command is made in runProject.
+	if _, _, executableError := invocation.childCommand(); executableError != nil {
 		failRunProjects(invocation, out, fmt.Errorf("finding this binary to run each project: %w", executableError))
 		return 1
 	}
@@ -615,7 +615,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 			defer group.Done()
 			running <- struct{}{}
 			defer func() { <-running }()
-			runs[launch.index] = runProject(executable, invocation.childEnvironment(), found.Root, launch.project,
+			runs[launch.index] = runProject(invocation, invocation.childEnvironment(), found.Root, launch.project,
 				labels[launch.index],
 				launch.arguments, launch.yieldFile, launch.openPath, launch.summaryPath, shares[position], children,
 				invocation.output.Mode == outputJson)
@@ -879,7 +879,7 @@ func withMemoryShare(environment []string, share int) []string {
 //
 // environment is the run's, which the child is given less the verdict descriptor and this run's yield.
 func runProject(
-	executable string,
+	invocation *cohereInvocation,
 	environment []string,
 	root string,
 	project discoveredProject,
@@ -897,7 +897,12 @@ func runProject(
 	if project.ConfigFile != "" {
 		prefix = append(prefix, "--tsconfig", project.ConfigFile)
 	}
-	child := exec.Command(executable, append(prefix, arguments...)...)
+	// Each child is the run's Self, or its executable, with the project's flags after it (childCommand).
+	program, childArguments, childCommandError := invocation.childCommand(append(prefix, arguments...)...)
+	if childCommandError != nil {
+		return projectRun{project: project, label: label, exitCode: 1, runError: childCommandError}
+	}
+	child := exec.Command(program, childArguments...)
 	// Started in the project, so its report does not add that it checked somewhere other than where it
 	// started: the section's heading already says which project it is.
 	placeChild(
