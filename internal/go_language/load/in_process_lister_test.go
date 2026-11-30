@@ -70,6 +70,13 @@ var listedWorkspaceFiles = map[string]string{
 	"shim/nested/nested.go": "package nested\n\n// N is one.\nfunc N() int { return 1 }\n",
 }
 
+// binaryOnlyModuleFiles are a module whose command imports a package marked binary-only.
+var binaryOnlyModuleFiles = map[string]string{
+	"go.mod":       "module example.com/binary\n\ngo 1.27\n",
+	"main.go":      "package main\n\nimport _ \"example.com/binary/only\"\n\nfunc main() {}\n",
+	"only/only.go": "//go:binary-only-package\n\npackage only\n",
+}
+
 // The in-process lister's answer is go list's, package for package and field for field, in go list's order, on a
 // module under each cgo setting and on a workspace, so the load cannot tell which of the two listed.
 func TestInProcessListingIsGoListsAnswer(test *testing.T) {
@@ -97,6 +104,9 @@ func TestInProcessListingIsGoListsAnswer(test *testing.T) {
 		{"ModuleSubdirectory", listedModuleFiles, []string{"GOWORK=off", "CGO_ENABLED=0"},
 			[]string{"./internal/helper"}, ""},
 		{"WorkspaceDirectory", listedWorkspaceFiles, nil, []string{"./shim/inner", "./shim/nested"}, ""},
+		// A package marked `//go:binary-only-package`, which go list lists as any other, with no error: only a build
+		// refuses it, since Go 1.13. BinaryOnly is no field the load reads, so the two answers are alike (#531bmmg).
+		{"BinaryOnly", binaryOnlyModuleFiles, []string{"GOWORK=off", "CGO_ENABLED=0"}, []string{"./..."}, ""},
 	}
 	for _, each := range cases {
 		test.Run(each.name, func(test *testing.T) {
