@@ -304,6 +304,10 @@ func collapsesIn(
 		}
 		merge, didMerge := mergeOnce(names, designSystem, canonicalizer, collapse)
 		if !didMerge {
+			// Nearly every list, which merges nothing at all and is left whole.
+			if len(found) == 0 && len(remaining) == len(written) {
+				return nil, nil
+			}
 			break
 		}
 
@@ -551,38 +555,73 @@ func mergeOnce(
 	collapse canonicalCollapseOptions,
 ) (canonicalMerge, bool) {
 	parsed := make([]candidateParts, 0, len(classes))
+	groupKeys := make([]string, 0, len(classes))
 	for _, className := range classes {
-		// A class the design system does not know is not asked about, as upstream leaves it out of what it
-		// canonicalizes: `rounded-tl-chip rounded-tr-chip` is no collapse on a theme with no chip.
-		if !classExistsIn(className, designSystem.System) {
-			continue
-		}
 		parts, canParse := splitCandidateIn(className, designSystem.System)
 		if !canParse {
 			continue
 		}
 		parsed = append(parsed, parts)
+		groupKeys = append(groupKeys, parts.groupKey())
 	}
 
-	for _, absorbing := range []bool{false, true} {
-		for leftIndex := 0; leftIndex < len(parsed); leftIndex++ {
-			for rightIndex := leftIndex + 1; rightIndex < len(parsed); rightIndex++ {
-				left, right := parsed[leftIndex], parsed[rightIndex]
+	// A class the design system does not know is not asked about, as upstream leaves it out of what it
+	// canonicalizes: `rounded-tl-chip rounded-tr-chip` is no collapse on a theme with no chip. Asked only of
+	// a pair the family table has already matched, and once per class: asked of every class before the
+	// lookup, it cost the rule about 7% of its time on a consumer tree, for classes that pair with
+	// nothing.
+	known := make(map[int]bool, 2)
+	exists := func(index int) bool {
+		answer, asked := known[index]
+		if !asked {
+			answer = classExistsIn(parsed[index].ClassName, designSystem.System)
+			known[index] = answer
+		}
+		return answer
+	}
 
-				// Variants and importance must already agree, since upstream collapses only within a group
-				// sharing both. Relaxing it reports `px-4 sm:py-4`, which is correct code.
-				if left.groupKey() != right.groupKey() {
-					continue
-				}
-
-				outputRoot, hasFamily := collapseOutputFor(left.Root, right.Root, collapse)
-				if !hasFamily || (outputRoot == left.Root || outputRoot == right.Root) != absorbing {
-					continue
-				}
-				if merge, merges := mergePair(left, right, outputRoot, canonicalizer); merges {
-					return merge, true
-				}
+	// The absorptions met on the way, tried in the order they were met once no family into a third root
+	// merges, so the pairs are walked once.
+	type absorption struct {
+		left, right int
+		outputRoot  string
+	}
+	var absorptions []absorption
+	for leftIndex := 0; leftIndex < len(parsed); leftIndex++ {
+		for rightIndex := leftIndex + 1; rightIndex < len(parsed); rightIndex++ {
+			// Variants and importance must already agree, since upstream collapses only within a group
+			// sharing both. Relaxing it reports `px-4 sm:py-4`, which is correct code.
+			if groupKeys[leftIndex] != groupKeys[rightIndex] {
+				continue
 			}
+			left, right := parsed[leftIndex], parsed[rightIndex]
+
+			outputRoot, hasFamily := collapseOutputFor(left.Root, right.Root, collapse)
+			if !hasFamily {
+				continue
+			}
+			if outputRoot == left.Root || outputRoot == right.Root {
+				absorptions = append(
+					absorptions,
+					absorption{left: leftIndex, right: rightIndex, outputRoot: outputRoot},
+				)
+				continue
+			}
+			if !exists(leftIndex) || !exists(rightIndex) {
+				continue
+			}
+			if merge, merges := mergePair(left, right, outputRoot, canonicalizer); merges {
+				return merge, true
+			}
+		}
+	}
+	for _, candidate := range absorptions {
+		if !exists(candidate.left) || !exists(candidate.right) {
+			continue
+		}
+		merge, merges := mergePair(parsed[candidate.left], parsed[candidate.right], candidate.outputRoot, canonicalizer)
+		if merges {
+			return merge, true
 		}
 	}
 
