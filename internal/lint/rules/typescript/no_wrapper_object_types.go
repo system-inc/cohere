@@ -87,6 +87,10 @@ var NoWrapperObjectTypes = rule.Rule[rule.NoOptions]{
 		// checker resolves the reference, which knows scope. Lib's declarations, and another file's
 		// global merges, which upstream's single-file scope never sees, are not this file's.
 		//
+		// A `declare global` block's declaration is this file's too, and still no shadow outside the
+		// block: it adds to the global wrapper rather than replacing it, so `declare global { interface
+		// Symbol { x: 1 } }` then `let value: Symbol` names the wrapper, and upstream reports it. Inside
+		// the block upstream's scope holds the declaration and reports nothing, and so does this.
 		//
 		// A script is the one place the checker answers lib where upstream answers the file. Its top
 		// level is the global scope, so `type Number = 0 | 1` there duplicates lib's `Number` (TS2300)
@@ -94,10 +98,12 @@ var NoWrapperObjectTypes = rule.Rule[rule.NoOptions]{
 		// declaration; typescript-eslint's row 69f28152ebf6 is that shape. So a script's top-level
 		// type declarations are counted by name.
 		//
-		// Two shapes remain where upstream's scope lookup is looser than the checker, both reported
-		// here and not upstream: a same-scope value with an initializer, `let Number = 1; let value:
-		// Number`, whose write reference is the first `Number` that scope holds, and a conditional's
-		// false branch reusing an `infer` name, whose scope's first such reference is the true branch's.
+		// Two shapes report here and not upstream, by the checker's reading and by choice: a same-scope
+		// value with an initializer, `let Number = 1; let value: Number`, and a conditional's false
+		// branch reusing an `infer` name. In both the annotation names lib's wrapper, since a value
+		// declares no type and an `infer` reaches only the true branch, and upstream misses it only
+		// because its lookup takes the first `Number` reference the scope holds, the initializer's write
+		// and the true branch's.
 		scriptDeclares := map[string]bool{}
 		if !ast.IsExternalModule(ruleContext.SourceFile) {
 			for _, statement := range ruleContext.SourceFile.Statements.Nodes {
@@ -111,8 +117,17 @@ var NoWrapperObjectTypes = rule.Rule[rule.NoOptions]{
 			}
 		}
 		isShadowed := func(name *ast.Node) bool {
-			return scriptDeclares[name.Text()] ||
-				len(rule.DeclarationsIn(ruleContext.SourceFile, ruleContext.TypeChecker.GetSymbolAtLocation(name))) > 0
+			if scriptDeclares[name.Text()] {
+				return true
+			}
+			symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+			for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
+				augmentation := enclosingGlobalAugmentation(declaration)
+				if augmentation == nil || ast.IsNodeDescendantOf(name, augmentation) {
+					return true
+				}
+			}
+			return false
 		}
 
 		return rule.Listeners{
@@ -147,6 +162,17 @@ var NoWrapperObjectTypes = rule.Rule[rule.NoOptions]{
 			},
 		}
 	},
+}
+
+// enclosingGlobalAugmentation finds the `declare global` block a declaration sits in, or nil for one
+// outside every such block.
+func enclosingGlobalAugmentation(declaration *ast.Node) *ast.Node {
+	for ancestor := declaration.Parent; ancestor != nil; ancestor = ancestor.Parent {
+		if ancestor.Kind == ast.KindModuleDeclaration && ast.IsGlobalScopeAugmentation(ancestor) {
+			return ancestor
+		}
+	}
+	return nil
 }
 
 // isImplementsHeritage reports whether this type reference is the target of an `implements` clause.
