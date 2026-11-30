@@ -338,11 +338,11 @@ func TestPrintAgreesWithUpstream(test *testing.T) {
 		if marshalError != nil {
 			test.Fatalf("encoding case %d: %v", index, marshalError)
 		}
-		expected, upstreamError := golden.Answer(oracle_testing.Key("printDocToString", string(input)))
-		if upstreamError != nil {
+		expected := golden.Answer(oracle_testing.Key("printDocToString", string(input)))
+		if expected.Refused() {
 			upstreamErrors++
 			if upstreamErrors <= 3 {
-				test.Logf("upstream refused case %d: %v", index, upstreamError)
+				test.Logf("upstream refused case %d: %v", index, expected)
 			}
 			continue
 		}
@@ -350,10 +350,11 @@ func TestPrintAgreesWithUpstream(test *testing.T) {
 		if strings.Contains(got, "\n") {
 			rewrites++
 		}
-		if got != expected {
+		if !expected.Is(got) {
 			mismatches++
 			if mismatches <= 5 {
-				test.Errorf("case %d (%+v)\nspec %s\nwant %q\ngot  %q", index, options[index], input, expected, got)
+				test.Errorf("case %d (%+v)\nspec %s\ngot %q, and %s", index, options[index], input, got,
+					expected.Against(got))
 			}
 		}
 	}

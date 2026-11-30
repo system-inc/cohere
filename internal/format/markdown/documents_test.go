@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
@@ -66,17 +65,17 @@ func TestDocumentsMatchOracle(test *testing.T) {
 		}
 		compared = append(compared, name)
 		for variantIndex, options := range formatVariants {
-			expected, oracleError := golden.Formatter(options).Format(name, text)
-			if oracleError != nil {
-				test.Fatalf("the oracle failed on %s: %v", name, oracleError)
+			expected := golden.Formatter(options).Format(name, text)
+			if expected.Refused() {
+				test.Fatalf("the oracle failed on %s: %v", name, expected)
 			}
 			actual, formatError := Format(text, options, nil)
 			if formatError != nil {
 				test.Errorf("variant %d, %s: %v", variantIndex, name, formatError)
 				continue
 			}
-			if actual != expected {
-				test.Errorf("variant %d, %s: %s", variantIndex, name, differential.FirstDifference(expected, actual))
+			if !expected.Is(actual) {
+				test.Errorf("variant %d, %s: %s", variantIndex, name, expected.Against(actual))
 			}
 		}
 	}

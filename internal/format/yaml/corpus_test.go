@@ -4,10 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/doc"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/mdast"
@@ -41,20 +39,6 @@ func formatParsed(
 		formatted = "\ufeff" + formatted
 	}
 	return formatted, nil
-}
-
-// frontMatterBlock is the front matter block of a formatted markdown file: the first line through the
-// first later line that is the end delimiter ("---", or "..." as pandoc allows).
-func frontMatterBlock(formatted string, endDelimiter string) string {
-	lines := strings.SplitAfter(formatted, "\n")
-	length := 0
-	for index, line := range lines {
-		length += len(line)
-		if index > 0 && strings.TrimRight(line, "\n") == endDelimiter {
-			return formatted[:length]
-		}
-	}
-	return formatted
 }
 
 // embedFrontMatter embeds the port's doc for a front matter value the way markdown's front matter embed
@@ -113,7 +97,10 @@ func embedFrontMatter(
 // it has the fingerprint recorded for upstream's). Both are compared with what the
 // embedded Prettier printed, recorded in a golden (see oracle_testing). A front matter value is embedded
 // as markdown's front matter embed does and compared with the front matter block of Prettier's markdown
-// output. Where Prettier fails, both parsers must refuse the file too.
+// output: the golden keeps the fingerprint of that block alone, the output's first line through the first
+// later line that is the end delimiter ("---", or "..." as pandoc allows), cut from the output before it was
+// fingerprinted, since the port prints only the block. Where Prettier fails, both parsers must refuse the
+// file too.
 //
 // The deleted test measured the corpora under COHERE_YAML_CORPUS, other repositories, and only logged
 // its tallies; this one reads only this repository, and every difference fails it.
@@ -126,12 +113,12 @@ func TestCorpusFormatMatchesOracle(test *testing.T) {
 		failures++
 		test.Errorf(format, arguments...)
 	}
-	compare := func(label string, name string, expected string, actual string, actualError error) {
+	compare := func(label string, name string, expected oracle_testing.Answer, actual string, actualError error) {
 		switch {
 		case actualError != nil:
 			fail("%s, %s: %v", label, name, actualError)
-		case actual != expected:
-			fail("%s, %s: %s", label, name, differential.FirstDifference(expected, actual))
+		case !expected.Is(actual):
+			fail("%s, %s: %s", label, name, expected.Against(actual))
 		}
 	}
 
@@ -151,19 +138,19 @@ func TestCorpusFormatMatchesOracle(test *testing.T) {
 		inputs, entries := readInputs(test, path)
 		trees := recordedTrees(test, answersHalves[half], inputs, entries)
 		for index, input := range inputs {
-			expected, oracleError := formatter.Format(input.Name, input.Text)
+			expected := formatter.Format(input.Name, input.Text)
 			fullStack, fullStackError := formatFullStack(input.Name, input.Text, options, "preserve", nil)
-			if oracleError != nil {
+			if expected.Refused() {
 				// Prettier cannot format it; both parsers must refuse it too.
 				oracleFailures++
 				if trees[index].parseFailure == "" {
-					fail("%s: the oracle failed (%v) but yaml-unist-parser did not", input.Name, oracleError)
+					fail("%s: the oracle failed (%v) but yaml-unist-parser did not", input.Name, expected)
 				}
 				if fullStackError == nil || !printing.IsSyntax(fullStackError) {
 					fail(
 						"%s: the oracle failed (%v) but Format gave %q, %v",
 						input.Name,
-						oracleError,
+						expected,
 						fullStack,
 						fullStackError,
 					)
@@ -208,12 +195,11 @@ func TestCorpusFormatMatchesOracle(test *testing.T) {
 			syntaxErrors++
 			continue
 		}
-		formatted, oracleError := formatter.Format(input.Name, input.Text)
-		if oracleError != nil {
-			fail("front matter, %s: the oracle failed: %v", input.Name, oracleError)
+		expected := formatter.Format(input.Name, input.Text)
+		if expected.Refused() {
+			fail("front matter, %s: the oracle failed: %v", input.Name, expected)
 			continue
 		}
-		expected := frontMatterBlock(formatted, frontMatter.EndDelimiter)
 		compared++
 		fullStack, fullStackError := embedFrontMatter(frontMatter, each.value, tree, true, options)
 		compare("front matter, full stack", input.Name, expected, fullStack, fullStackError)
