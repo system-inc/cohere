@@ -40,1146 +40,6 @@ func decodeArrayTypeOptions(test *testing.T, configuration string) rule.Given[Ar
 	return rule.Configured(options)
 }
 
-// TestArrayTypeStaysSilentOnUpstreamPassCases is the imported clean corpus, verbatim.
-//
-// All ninety-four of upstream's passing inputs with the options each carries, extracted from the
-// clone's test file by parsing it with the TypeScript compiler rather than by reading it, so no
-// escape sequence passed through a shell or a keyboard on the way here. Every one was additionally
-// run through the installed 8.67.0 build driven by the ESLint 10.8.1 Linter API, which reported
-// nothing on all ninety-four.
-//
-// The same source appears several times under different options, which is the point: this rule's
-// verdict lives above the code as often as in it.
-func TestArrayTypeStaysSilentOnUpstreamPassCases(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		configuration string
-		sourceText    string
-	}{
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array\"}",
-			sourceText:    "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array\"}",
-			sourceText:    "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: Array<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: Array<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: Array<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: Array<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: Array<bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly bigint[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly (string | bigint)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: Array<bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: Array<string | bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: readonly bigint[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<string | bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a = new Array();",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: { foo: Bar[] }[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "function foo(a: Array<Bar>): Array<Bar> {}",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let yy: number[][] = [[4, 5], [6]];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "\nfunction fooFunction(foo: Array<ArrayClass<string>>) {\n  return foo.map(e => e.foo);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "\nfunction bazFunction(baz: Arr<ArrayClass<String>>) {\n  return baz.map(e => e.baz);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let fooVar: Array<(c: number) => number>;",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "type fooUnion = Array<string | number | boolean>;",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "type fooIntersection = Array<string & number>;",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "\nnamespace fooName {\n  type BarType = { bar: string };\n  type BazType<T> = Arr<T>;\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "\ninterface FooInterface {\n  '.bar': { baz: string[] };\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let yy: number[][] = [[4, 5], [6]];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let ya = [[1, '2']] as [number, string][];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "\nfunction barFunction(bar: ArrayClass<String>[]) {\n  return bar.map(e => e.bar);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "\nfunction bazFunction(baz: Arr<ArrayClass<String>>) {\n  return baz.map(e => e.baz);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let barVar: ((c: number) => number)[];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type barUnion = (string | number | boolean)[];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type barIntersection = (string & number)[];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "\ninterface FooInterface {\n  '.bar': { baz: string[] };\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type Unwrap<T> = T extends (infer E)[] ? E : T;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let xx: Array<Array<number>> = [[1, 2], [3]];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "type Arr<T> = Array<T>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "\nfunction fooFunction(foo: Array<ArrayClass<string>>) {\n  return foo.map(e => e.foo);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "\nfunction bazFunction(baz: Arr<ArrayClass<String>>) {\n  return baz.map(e => e.baz);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let fooVar: Array<(c: number) => number>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "type fooUnion = Array<string | number | boolean>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "type fooIntersection = Array<string & number>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "type Unwrap<T> = T extends Array<infer E> ? E : T;",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: ReadonlyArray<number[]> = [[]];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: readonly Array<number>[] = [[]];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: Readonly = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "const x: Readonly<string> = 'a';",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type Generic<Array extends unknown[]> = { array: Array };",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type Generic<ReadonlyArray> = { array: ReadonlyArray };",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "\ndeclare module '2' {\n  type Array<Y> = Y;\n  const y: Array<2>;\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let x: Array;",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let x: Array;",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let z: Array = [3, '4'];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let z: Array = [3, '4'];",
-		},
-	}
-	for index, testCase := range cases {
-		test.Run(arrayTypeCaseName(index), func(test *testing.T) {
-			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.RunGiven(test, ArrayType,
-				arrayTypeFile, testCase.sourceText,
-				decodeArrayTypeOptions(test, testCase.configuration)))
-		})
-	}
-}
-
-// TestArrayTypeFiresOnUpstreamFailCases is the imported reporting corpus, verbatim.
-//
-// Ninety-nine inputs carrying one hundred diagnostics and ninety-nine before-and-after pairs. The
-// pairs are the highest-value thing in this corpus: they assert what the repair writes rather than
-// whether a finding appears, and a fixer that repairs the right span with the wrong text passes
-// every message-id check.
-//
-// Four things are asserted per row, and each catches a different defect. The ids say which arm ran,
-// of six that differ only in wording. The spans say where the finding points, which for a readonly
-// array is the type operator rather than the array. The rendered text says what the reader is told,
-// including the collapse of a non-simple element to the letter `T`, which no id can see. And the
-// applied source says what the fix pass will write into the file unattended.
-func TestArrayTypeFiresOnUpstreamFailCases(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		configuration string
-		sourceText    string
-		wantIds       []string
-		wantSpans     []string
-		wantFixed     string
-	}{
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: Array<number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<number>"},
-			wantFixed:     "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<string | number>"},
-			wantFixed:     "let a: (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<number>"},
-			wantFixed:     "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<string | number>"},
-			wantFixed:     "let a: readonly (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array\"}",
-			sourceText:    "let a: Array<number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<number>"},
-			wantFixed:     "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<string | number>"},
-			wantFixed:     "let a: (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<number>"},
-			wantFixed:     "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<string | number>"},
-			wantFixed:     "let a: readonly (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: Array<number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<number>"},
-			wantFixed:     "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<string | number>"},
-			wantFixed:     "let a: (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"ReadonlyArray<number>"},
-			wantFixed:     "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"readonly (string | number)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: Array<number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<number>"},
-			wantFixed:     "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: Array<string | number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<string | number>"},
-			wantFixed:     "let a: (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: readonly number[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly number[]"},
-			wantFixed:     "let a: ReadonlyArray<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly (string | number)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let a: Array<number> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<number>"},
-			wantFixed:     "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"(string | number)[]"},
-			wantFixed:     "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"ReadonlyArray<number>"},
-			wantFixed:     "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"readonly (string | number)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array\"}",
-			sourceText:    "let a: Array<number> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<number>"},
-			wantFixed:     "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"(string | number)[]"},
-			wantFixed:     "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<number>"},
-			wantFixed:     "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<string | number>"},
-			wantFixed:     "let a: readonly (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: Array<number> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<number>"},
-			wantFixed:     "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"(string | number)[]"},
-			wantFixed:     "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"ReadonlyArray<number>"},
-			wantFixed:     "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"readonly (string | number)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: Array<number> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<number>"},
-			wantFixed:     "let a: number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"(string | number)[]"},
-			wantFixed:     "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: readonly number[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly number[]"},
-			wantFixed:     "let a: ReadonlyArray<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly (string | number)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: number[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"number[]"},
-			wantFixed:     "let a: Array<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(string | number)[]"},
-			wantFixed:     "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: readonly number[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly number[]"},
-			wantFixed:     "let a: ReadonlyArray<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly (string | number)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: number[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"number[]"},
-			wantFixed:     "let a: Array<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(string | number)[]"},
-			wantFixed:     "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<number>"},
-			wantFixed:     "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array\"}",
-			sourceText:    "let a: ReadonlyArray<string | number> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<string | number>"},
-			wantFixed:     "let a: readonly (string | number)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: number[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"number[]"},
-			wantFixed:     "let a: Array<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(string | number)[]"},
-			wantFixed:     "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<number> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"ReadonlyArray<number>"},
-			wantFixed:     "let a: readonly number[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"readonly (string | number)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: number[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"number[]"},
-			wantFixed:     "let a: Array<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: (string | number)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(string | number)[]"},
-			wantFixed:     "let a: Array<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: readonly number[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly number[]"},
-			wantFixed:     "let a: ReadonlyArray<number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: readonly (string | number)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly (string | number)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | number> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: bigint[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"bigint[]"},
-			wantFixed:     "let a: Array<bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: (string | bigint)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(string | bigint)[]"},
-			wantFixed:     "let a: Array<string | bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"array-simple\"}",
-			sourceText:    "let a: ReadonlyArray<bigint> = [];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"ReadonlyArray<bigint>"},
-			wantFixed:     "let a: readonly bigint[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: (string | bigint)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(string | bigint)[]"},
-			wantFixed:     "let a: Array<string | bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: readonly bigint[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly bigint[]"},
-			wantFixed:     "let a: ReadonlyArray<bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\",\"readonly\":\"generic\"}",
-			sourceText:    "let a: readonly (string | bigint)[] = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"readonly (string | bigint)[]"},
-			wantFixed:     "let a: ReadonlyArray<string | bigint> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let a: { foo: Array<Bar> }[] = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<Bar>"},
-			wantFixed:     "let a: { foo: Bar[] }[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: Array<{ foo: Bar[] }> = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"Bar[]"},
-			wantFixed:     "let a: Array<{ foo: Array<Bar> }> = [];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let a: Array<{ foo: Foo | Bar[] }> = [];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"Bar[]"},
-			wantFixed:     "let a: Array<{ foo: Foo | Array<Bar> }> = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "function foo(a: Array<Bar>): Array<Bar> {}",
-			wantIds:       []string{"errorStringArray", "errorStringArray"},
-			wantSpans:     []string{"Array<Bar>", "Array<Bar>"},
-			wantFixed:     "function foo(a: Bar[]): Bar[] {}",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let x: Array<undefined> = [undefined] as undefined[];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<undefined>"},
-			wantFixed:     "let x: undefined[] = [undefined] as undefined[];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let y: string[] = <Array<string>>['2'];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<string>"},
-			wantFixed:     "let y: string[] = <string[]>['2'];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let ya = [[1, '2']] as [number, string][];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"[number, string][]"},
-			wantFixed:     "let ya = [[1, '2']] as Array<[number, string]>;",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "type Arr<T> = Array<T>;",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<T>"},
-			wantFixed:     "type Arr<T> = T[];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "\n// Ignore user defined aliases\nlet yyyy: Arr<Array<Arr<string>>[]> = [[[['2']]]];\n      ",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"Array<Arr<string>>[]"},
-			wantFixed:     "\n// Ignore user defined aliases\nlet yyyy: Arr<Array<Array<Arr<string>>>> = [[[['2']]]];\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "\ninterface ArrayClass<T> {\n  foo: Array<T>;\n  bar: T[];\n  baz: Arr<T>;\n  xyz: this[];\n}\n      ",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<T>"},
-			wantFixed:     "\ninterface ArrayClass<T> {\n  foo: T[];\n  bar: T[];\n  baz: Arr<T>;\n  xyz: this[];\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "\nfunction barFunction(bar: ArrayClass<String>[]) {\n  return bar.map(e => e.bar);\n}\n      ",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"ArrayClass<String>[]"},
-			wantFixed:     "\nfunction barFunction(bar: Array<ArrayClass<String>>) {\n  return bar.map(e => e.bar);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let barVar: ((c: number) => number)[];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"((c: number) => number)[]"},
-			wantFixed:     "let barVar: Array<(c: number) => number>;",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "type barUnion = (string | number | boolean)[];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"(string | number | boolean)[]"},
-			wantFixed:     "type barUnion = Array<string | number | boolean>;",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "type barIntersection = (string & number)[];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"(string & number)[]"},
-			wantFixed:     "type barIntersection = Array<string & number>;",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let v: Array<fooName.BarType> = [{ bar: 'bar' }];",
-			wantIds:       []string{"errorStringArraySimple"},
-			wantSpans:     []string{"Array<fooName.BarType>"},
-			wantFixed:     "let v: fooName.BarType[] = [{ bar: 'bar' }];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "let w: fooName.BazType<string>[] = [['baz']];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"fooName.BazType<string>[]"},
-			wantFixed:     "let w: Array<fooName.BazType<string>> = [['baz']];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let x: Array<undefined> = [undefined] as undefined[];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<undefined>"},
-			wantFixed:     "let x: undefined[] = [undefined] as undefined[];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let y: string[] = <Array<string>>['2'];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<string>"},
-			wantFixed:     "let y: string[] = <string[]>['2'];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type Arr<T> = Array<T>;",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<T>"},
-			wantFixed:     "type Arr<T> = T[];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "\n// Ignore user defined aliases\nlet yyyy: Arr<Array<Arr<string>>[]> = [[[['2']]]];\n      ",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<Arr<string>>"},
-			wantFixed:     "\n// Ignore user defined aliases\nlet yyyy: Arr<Arr<string>[][]> = [[[['2']]]];\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "\ninterface ArrayClass<T> {\n  foo: Array<T>;\n  bar: T[];\n  baz: Arr<T>;\n}\n      ",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<T>"},
-			wantFixed:     "\ninterface ArrayClass<T> {\n  foo: T[];\n  bar: T[];\n  baz: Arr<T>;\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "\nfunction fooFunction(foo: Array<ArrayClass<string>>) {\n  return foo.map(e => e.foo);\n}\n      ",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<ArrayClass<string>>"},
-			wantFixed:     "\nfunction fooFunction(foo: ArrayClass<string>[]) {\n  return foo.map(e => e.foo);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "let fooVar: Array<(c: number) => number>;",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<(c: number) => number>"},
-			wantFixed:     "let fooVar: ((c: number) => number)[];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type fooUnion = Array<string | number | boolean>;",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<string | number | boolean>"},
-			wantFixed:     "type fooUnion = (string | number | boolean)[];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type fooIntersection = Array<string & number>;",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<string & number>"},
-			wantFixed:     "type fooIntersection = (string & number)[];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let x: Array<number> = [1] as number[];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"number[]"},
-			wantFixed:     "let x: Array<number> = [1] as Array<number>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let y: string[] = <Array<string>>['2'];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"string[]"},
-			wantFixed:     "let y: Array<string> = <Array<string>>['2'];",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let ya = [[1, '2']] as [number, string][];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"[number, string][]"},
-			wantFixed:     "let ya = [[1, '2']] as Array<[number, string]>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "\n// Ignore user defined aliases\nlet yyyy: Arr<Array<Arr<string>>[]> = [[[['2']]]];\n      ",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"Array<Arr<string>>[]"},
-			wantFixed:     "\n// Ignore user defined aliases\nlet yyyy: Arr<Array<Array<Arr<string>>>> = [[[['2']]]];\n      ",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "\ninterface ArrayClass<T> {\n  foo: Array<T>;\n  bar: T[];\n  baz: Arr<T>;\n}\n      ",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"T[]"},
-			wantFixed:     "\ninterface ArrayClass<T> {\n  foo: Array<T>;\n  bar: Array<T>;\n  baz: Arr<T>;\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "\nfunction barFunction(bar: ArrayClass<String>[]) {\n  return bar.map(e => e.bar);\n}\n      ",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"ArrayClass<String>[]"},
-			wantFixed:     "\nfunction barFunction(bar: Array<ArrayClass<String>>) {\n  return bar.map(e => e.bar);\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "let barVar: ((c: number) => number)[];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"((c: number) => number)[]"},
-			wantFixed:     "let barVar: Array<(c: number) => number>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "type barUnion = (string | number | boolean)[];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(string | number | boolean)[]"},
-			wantFixed:     "type barUnion = Array<string | number | boolean>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "type barIntersection = (string & number)[];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(string & number)[]"},
-			wantFixed:     "type barIntersection = Array<string & number>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "\ninterface FooInterface {\n  '.bar': { baz: string[] };\n}\n      ",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"string[]"},
-			wantFixed:     "\ninterface FooInterface {\n  '.bar': { baz: Array<string> };\n}\n      ",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type Unwrap<T> = T extends Array<infer E> ? E : T;",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<infer E>"},
-			wantFixed:     "type Unwrap<T> = T extends (infer E)[] ? E : T;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "type Unwrap<T> = T extends (infer E)[] ? E : T;",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(infer E)[]"},
-			wantFixed:     "type Unwrap<T> = T extends Array<infer E> ? E : T;",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type Foo = ReadonlyArray<object>[];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<object>"},
-			wantFixed:     "type Foo = (readonly object[])[];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "const foo: Array<new (...args: any[]) => void> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<new (...args: any[]) => void>"},
-			wantFixed:     "const foo: (new (...args: any[]) => void)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "const foo: ReadonlyArray<new (...args: any[]) => void> = [];",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"ReadonlyArray<new (...args: any[]) => void>"},
-			wantFixed:     "const foo: readonly (new (...args: any[]) => void)[] = [];",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "const x: Readonly<string[]> = ['a', 'b'];",
-			wantIds:       []string{"errorStringArrayReadonly"},
-			wantSpans:     []string{"Readonly<string[]>"},
-			wantFixed:     "const x: readonly string[] = ['a', 'b'];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "declare function foo<E extends Readonly<string[]>>(extra: E): E;",
-			wantIds:       []string{"errorStringArraySimpleReadonly"},
-			wantSpans:     []string{"Readonly<string[]>"},
-			wantFixed:     "declare function foo<E extends readonly string[]>(extra: E): E;",
-		},
-		{
-			configuration: "{\"default\":\"array\"}",
-			sourceText:    "type Conditional<T> = Array<T extends string ? string : number>;",
-			wantIds:       []string{"errorStringArray"},
-			wantSpans:     []string{"Array<T extends string ? string : number>"},
-			wantFixed:     "type Conditional<T> = (T extends string ? string : number)[];",
-		},
-		{
-			configuration: "{\"default\":\"array-simple\"}",
-			sourceText:    "type Conditional<T> = (T extends string ? string : number)[];",
-			wantIds:       []string{"errorStringGenericSimple"},
-			wantSpans:     []string{"(T extends string ? string : number)[]"},
-			wantFixed:     "type Conditional<T> = Array<T extends string ? string : number>;",
-		},
-		{
-			configuration: "{\"default\":\"generic\"}",
-			sourceText:    "type Conditional<T> = (T extends string ? string : number)[];",
-			wantIds:       []string{"errorStringGeneric"},
-			wantSpans:     []string{"(T extends string ? string : number)[]"},
-			wantFixed:     "type Conditional<T> = Array<T extends string ? string : number>;",
-		},
-	}
-	for index, testCase := range cases {
-		test.Run(arrayTypeCaseName(index), func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunGiven(test, ArrayType, arrayTypeFile,
-				testCase.sourceText, decodeArrayTypeOptions(test, testCase.configuration))
-			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
-
-			for index, wantSpan := range testCase.wantSpans {
-				reported :=
-					testCase.sourceText[result.Diagnostics[index].Range.Pos():result.Diagnostics[index].Range.End()]
-				if reported != wantSpan {
-					test.Errorf("finding %d covers %q, want %q", index, reported, wantSpan)
-				}
-			}
-
-			rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
-		})
-	}
-}
-
 // TestArrayTypeRendersTheMessageUpstreamRenders pins all six texts and their three interpolations.
 //
 // Upstream interpolates `className`, `type` and `readonlyPrefix` into six message strings, and the
@@ -1480,6 +340,64 @@ func TestArrayTypeWrapsAReadonlyRewriteOnlyWhenItHasTo(test *testing.T) {
 	}
 }
 
+// TestArrayTypeWrapsABareReadonlyArrayArgument pins `typeNeedsParentheses`' one arm that reads a name.
+//
+// A reference to `ReadonlyArray` as the argument is wrapped by the repair, `(ReadonlyArray)[]`, while
+// any other bare name is not. The imported corpus never writes `ReadonlyArray` as an argument, so a
+// mutant answering false for the name survived every row and wrote `ReadonlyArray[]`. The last row is
+// the control that separates "wrapped this name" from "wrapped every reference".
+//
+// Every output is what the installed 8.73.0 build's fix wrote for that exact input.
+func TestArrayTypeWrapsABareReadonlyArrayArgument(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		configuration string
+		sourceText    string
+		wantId        string
+		wantFixed     string
+		reason        string
+	}{
+		{
+			configuration: "{\"default\": \"array\"}",
+			sourceText:    "let x: Array<ReadonlyArray>;",
+			wantId:        "errorStringArray",
+			wantFixed:     "let x: (ReadonlyArray)[];",
+			reason:        "the name ReadonlyArray as the argument is wrapped",
+		},
+		{
+			configuration: "{\"default\": \"array\"}",
+			sourceText:    "let x: ReadonlyArray<ReadonlyArray>;",
+			wantId:        "errorStringArray",
+			wantFixed:     "let x: readonly (ReadonlyArray)[];",
+			reason:        "and inside a readonly rewrite too",
+		},
+		{
+			configuration: "{\"default\": \"array-simple\"}",
+			sourceText:    "let x: Array<ReadonlyArray>;",
+			wantId:        "errorStringArraySimple",
+			wantFixed:     "let x: (ReadonlyArray)[];",
+			reason:        "and under array-simple, where the bare name counts as simple",
+		},
+		{
+			configuration: "{\"default\": \"array\"}",
+			sourceText:    "let x: Array<Foo>;",
+			wantId:        "errorStringArray",
+			wantFixed:     "let x: Foo[];",
+			reason:        "the control: any other bare name is not wrapped",
+		},
+	}
+	for index, testCase := range cases {
+		test.Run(arrayTypeCaseName(index), func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunGiven(test, ArrayType, arrayTypeFile,
+				testCase.sourceText, decodeArrayTypeOptions(test, testCase.configuration))
+			rule_testing.ExpectFindings(test, result, testCase.wantId)
+			rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
+		})
+	}
+}
+
 // TestArrayTypeJudgesSimplicityTheWayUpstreamDoes pins the two arms the corpus cannot reach.
 //
 // `isSimpleType` has one arm that treats `Array` unlike every other name, and one behavior that
@@ -1494,7 +412,15 @@ func TestArrayTypeWrapsAReadonlyRewriteOnlyWhenItHasTo(test *testing.T) {
 // is the string keyword and is simple. Ours produces a real node that would answer false without
 // the skip, turning a clean case into a reported one.
 //
-// Every field is what the installed 8.67.0 build produced for that exact input.
+// The simple list: `object` is a keyword on it and `null` is reached through its literal-type arm,
+// and the imported corpus writes neither under `array-simple`. Dropping `object` survived every row,
+// and `null` was a missed finding: typescript-go wraps a type-position null in a literal type, so a
+// bare-keyword arm never matched it. `Array<null>` and `Array<object>` report only while their
+// element counts as simple.
+//
+// Every field is what the installed 8.67.0 build produced for that exact input; the `null` and
+// `object` rows were replayed through the installed 8.73.0 build, which reports each with the
+// suffix repair written here.
 func TestArrayTypeJudgesSimplicityTheWayUpstreamDoes(test *testing.T) {
 	test.Parallel()
 
@@ -1540,12 +466,91 @@ func TestArrayTypeJudgesSimplicityTheWayUpstreamDoes(test *testing.T) {
 			wantFixed:     "let x: Array<string>;",
 			reason:        "and the repair drops the parentheses, anchoring inside them rather than around",
 		},
+		{
+			configuration: "{\"default\": \"array-simple\"}",
+			sourceText:    "let x: Array<null>;",
+			wantIds:       []string{"errorStringArraySimple"},
+			wantFixed:     "let x: null[];",
+			reason:        "null is a simple keyword, so its generic spelling reports",
+		},
+		{
+			configuration: "{\"default\": \"array-simple\"}",
+			sourceText:    "let x: Array<object>;",
+			wantIds:       []string{"errorStringArraySimple"},
+			wantFixed:     "let x: object[];",
+			reason:        "and so is object",
+		},
 	}
 	for index, testCase := range cases {
 		test.Run(arrayTypeCaseName(index), func(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunGiven(test, ArrayType, arrayTypeFile,
 				testCase.sourceText, decodeArrayTypeOptions(test, testCase.configuration))
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			if len(testCase.wantIds) > 0 {
+				rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
+			}
+		})
+	}
+}
+
+// TestArrayTypeCountsOnlyTheNullLiteralAsSimple pins both sides of `isSimpleType`'s literal arm.
+//
+// typescript-go wraps every type-position literal in a literal type, null included, so the one arm
+// that sees them has to let null through and nothing else. Upstream lists `TSNullKeyword` and no
+// `TSLiteralType`, so `null` is simple while `'a'` and `1` are not.
+//
+// The `null[]` row was a false positive before the arm existed: null read as not simple, so the
+// suffix form reported under `array-simple` where upstream is clean. The string and number rows kill
+// a mutant that counts every literal as simple, which no other row separates: each flips both the
+// generic spelling, which would start reporting, and the suffix spelling, which would go silent.
+//
+// Every field is what the installed 8.73.0 build produced for that exact input.
+func TestArrayTypeCountsOnlyTheNullLiteralAsSimple(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		sourceText string
+		wantIds    []string
+		wantFixed  string
+		reason     string
+	}{
+		{
+			sourceText: "let x: null[];",
+			wantIds:    nil,
+			wantFixed:  "",
+			reason:     "null is simple, so its suffix spelling is clean",
+		},
+		{
+			sourceText: "let x: Array<'a'>;",
+			wantIds:    nil,
+			wantFixed:  "",
+			reason:     "a string literal is not simple, so its generic spelling is clean",
+		},
+		{
+			sourceText: "let x: 'a'[];",
+			wantIds:    []string{"errorStringGenericSimple"},
+			wantFixed:  "let x: Array<'a'>;",
+			reason:     "and its suffix spelling reports",
+		},
+		{
+			sourceText: "let x: Array<1>;",
+			wantIds:    nil,
+			wantFixed:  "",
+			reason:     "a number literal is not simple either, so its generic spelling is clean",
+		},
+		{
+			sourceText: "let x: 1[];",
+			wantIds:    []string{"errorStringGenericSimple"},
+			wantFixed:  "let x: Array<1>;",
+			reason:     "and its suffix spelling reports",
+		},
+	}
+	for index, testCase := range cases {
+		test.Run(arrayTypeCaseName(index), func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunGiven(test, ArrayType, arrayTypeFile,
+				testCase.sourceText, decodeArrayTypeOptions(test, "{\"default\": \"array-simple\"}"))
 			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
 			if len(testCase.wantIds) > 0 {
 				rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
