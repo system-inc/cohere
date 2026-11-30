@@ -32,8 +32,9 @@ import (
 //	done
 //	node $T/generate_descriptor_table/fixtures.mjs $P --resolve-root $R \
 //	    | go run ./$T/fixture_parts $D/descriptor_fixtures_public
-//	node $T/generate_descriptors/extract.mjs $P --json $D/descriptor_table_public.json --resolve-root $R \
+//	node $T/generate_descriptors/extract.mjs $P --json $TMPDIR/descriptor_table.json --resolve-root $R \
 //	    --no-corpus > /dev/null
+//	go run ./$T/fixture_parts $D/descriptor_table_public < $TMPDIR/descriptor_table.json
 //	node $T/generate_descriptor_table/context.mjs $P --resolve-root $R > $D/descriptor_context_public.json
 //	node $T/generate_utility/enumerate.mjs $P --resolve-root $R | go run ./$T/fixture_parts $D/utility_fixtures_public
 //	node $T/generate_functional/enumerate.mjs $P --resolve-root $R > $D/functional_fixtures_public.json

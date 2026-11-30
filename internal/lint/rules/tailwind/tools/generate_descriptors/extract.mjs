@@ -35,6 +35,10 @@
  * Usage:
  *
  *   node internal/lint/rules/tailwind/tools/generate_descriptors/extract.mjs <theme.css> [--json <path>]
+ *
+ * The table --json writes is one JSON document; a committed copy is kept as plain parts under 50 KB
+ * (#7nf1r8v) by piping it into tools/fixture_parts, as collapse/oracle_systems_test.go gives the
+ * command for the public theme.
  */
 
 import * as NodeFileSystem from 'node:fs';
