@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"slices"
 	"strings"
 	"testing"
 
@@ -304,8 +305,15 @@ func boundaryCases() ([]*spec, []Options) {
 }
 
 // printRandomCount is how many generated docs TestPrintAgreesWithUpstream holds, the first of seed 20261001.
-// The live differential ran 5,000; this slice keeps the golden small, and the boundary cases ride beside it.
-const printRandomCount = 800
+// The live differential ran 5,000 and the golden then 800, with the boundary cases beside them. Mutants
+// planted in this package (#1mcvp3r) found every catch of the 800 in the first 69 and the boundary cases,
+// but for one, kept in printKeptRows; 120 leave a margin over 69.
+const printRandomCount = 120
+
+// printKeptRows are the generated docs past printRandomCount the test holds as well, by their index in the seed's
+// sequence. Doc 697 is the only one of the 800 that caught dedentToRoot returning the indentation it was given
+// rather than its root's.
+var printKeptRows = []int{697}
 
 // TestPrintAgreesWithUpstream is the differential, against upstream's answers recorded (see oracle_testing):
 // each spec built with the fork bundle's own prettier.doc.builders, mirroring buildSpec, and printed with its
@@ -315,15 +323,21 @@ func TestPrintAgreesWithUpstream(test *testing.T) {
 	random := rand.New(rand.NewSource(20261001))
 	var specs []*spec
 	var options []Options
-	for range printRandomCount {
+	// Every doc up to the last kept is generated, since each draws from the one random sequence after the last.
+	for index := range max(printRandomCount, slices.Max(printKeptRows)+1) {
 		generator := &specGenerator{random: random}
-		options = append(options, Options{
+		generatedOptions := Options{
 			PrintWidth: 8 + random.Intn(40),
 			TabWidth:   []int{2, 4}[random.Intn(2)],
 			UseTabs:    random.Intn(4) == 0,
-		})
-		specs = append(specs, generator.node())
+		}
+		generated := generator.node()
+		if index < printRandomCount || slices.Contains(printKeptRows, index) {
+			options = append(options, generatedOptions)
+			specs = append(specs, generated)
+		}
 	}
+	randomCount := len(specs)
 	boundarySpecs, boundaryOptions := boundaryCases()
 	specs = append(specs, boundarySpecs...)
 	options = append(options, boundaryOptions...)
@@ -338,11 +352,11 @@ func TestPrintAgreesWithUpstream(test *testing.T) {
 		if marshalError != nil {
 			test.Fatalf("encoding case %d: %v", index, marshalError)
 		}
-		expected, upstreamError := golden.Answer(oracle_testing.Key("printDocToString", string(input)))
-		if upstreamError != nil {
+		expected := golden.Answer(oracle_testing.Key("printDocToString", string(input)))
+		if expected.Refused() {
 			upstreamErrors++
 			if upstreamErrors <= 3 {
-				test.Logf("upstream refused case %d: %v", index, upstreamError)
+				test.Logf("upstream refused case %d: %v", index, expected)
 			}
 			continue
 		}
@@ -350,28 +364,29 @@ func TestPrintAgreesWithUpstream(test *testing.T) {
 		if strings.Contains(got, "\n") {
 			rewrites++
 		}
-		if got != expected {
+		if !expected.Is(got) {
 			mismatches++
 			if mismatches <= 5 {
-				test.Errorf("case %d (%+v)\nspec %s\nwant %q\ngot  %q", index, options[index], input, expected, got)
+				test.Errorf("case %d (%+v)\nspec %s\ngot %q, and %s", index, options[index], input, got,
+					expected.Against(got))
 			}
 		}
 	}
 	test.Logf(
 		"%d docs printed (%d random, %d at the width boundary), %d upstream refused, %d with line breaks, %d mismatches",
 		len(specs),
-		printRandomCount,
+		randomCount,
 		len(boundarySpecs),
 		upstreamErrors,
 		rewrites,
 		mismatches,
 	)
-	if upstreamErrors > printRandomCount/10 {
+	if upstreamErrors > randomCount/10 {
 		test.Errorf(
 			"upstream refused %d of %d generated docs; the generator is producing invalid docs and the comparison "+
 				"is thinner than it looks",
 			upstreamErrors,
-			printRandomCount,
+			randomCount,
 		)
 	}
 	// Many docs must break somewhere (about two in five do), or the comparison only ever saw flat layouts.

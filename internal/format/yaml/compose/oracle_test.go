@@ -29,12 +29,12 @@ import (
 // A number is written as its IEEE 754 bits, so -0, the infinities and every last bit compare exactly.
 //
 // Upstream's strings are recorded (see package recorded), so no node runs here: each answers file under
-// testdata/eemeli_yaml holds, per input, the text it was recorded for (or the text's Digest, for a vendored
-// input or a text over digestedTextLength) and the recorded.Fingerprint of the string upstream wrote. The
-// test only compares that string for equality with the port's, and it can never be recorded again, so its
-// fingerprint is all of it the test needs: a mismatch is a regression of ours, and the failure prints the
-// port's string in full. The recorder is record-yaml.mjs, attached to #jddr94a, usage in its header; its
-// strings were then written as their fingerprints.
+// testdata/eemeli_yaml holds, per input, the recorded.Fingerprint of the string upstream wrote, beside what
+// it was recorded for: a fixture's name alone, its text read from fixture_inputs.json (readFixtures); a
+// vendored file's Digest. The test only compares that string for equality with the port's, and it can never
+// be recorded again, so its fingerprint is all of it the test needs: a mismatch is a regression of ours, and
+// the failure prints the port's string in full. The recorder is record-yaml.mjs, attached to #jddr94a, usage
+// in its header; its strings were then written as their fingerprints.
 
 // eemeliYamlDirectory holds the inputs and upstream's recorded answers for them.
 var eemeliYamlDirectory = filepath.Join("testdata", "eemeli_yaml")
@@ -68,6 +68,23 @@ func readInputs(test *testing.T, paths ...string) ([]recorded.Input, []recorded.
 		if len(input.Text) > digestedTextLength {
 			entries[index].Input = recorded.Digest([]byte(input.Text))
 		}
+	}
+	return inputs, entries
+}
+
+// fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then the
+// controls TestOracleCanFail compares against.
+var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
+
+// readFixtures reads fixture_inputs.json, with entries that match each fixture's answer by its name alone,
+// since its text is in the file. An edited fixture is then held to the answer upstream gave its old text,
+// which the documents' ranges, sources and values tell apart: fixture 10 with one letter changed fails as
+// a fingerprint mismatch (#1mcvp3r).
+func readFixtures(test *testing.T) ([]recorded.Input, []recorded.Entry) {
+	test.Helper()
+	inputs, entries := readInputs(test, fixtureInputs)
+	for index := range entries {
+		entries[index].Input = ""
 	}
 	return inputs, entries
 }
@@ -503,26 +520,16 @@ func truncateInput(input string) string {
 // deleted fixtures_test.go, grouped there by the compose or resolve function they mostly drive.
 func TestDocumentsMatchUpstream(test *testing.T) {
 	test.Parallel()
-	inputs, entries := readInputs(test, filepath.Join(eemeliYamlDirectory, "fixture_inputs.json"))
+	inputs, entries := readFixtures(test)
 	failures := compareOutputs(test, "fixture", answersParts(test, "fixture_answers_"), inputs, entries, 60)
 	test.Logf("%d of %d fixtures match upstream", len(inputs)-failures, len(inputs))
-}
-
-// TestGeneratedDocumentsMatchUpstream compares inputs drawn from YAML's indicators, properties, scalar
-// styles, spaces, tabs and line breaks, where the hand-written fixtures cannot reach every combination:
-// one fixed seed's first 500, the slice that keeps the answers under 50 KB.
-func TestGeneratedDocumentsMatchUpstream(test *testing.T) {
-	test.Parallel()
-	inputs, entries := readInputs(test, filepath.Join(eemeliYamlDirectory, "generated_inputs.json"))
-	failures := compareOutputs(test, "generated", answersParts(test, "generated_answers_"), inputs, entries, 40)
-	test.Logf("%d of %d generated inputs match upstream", len(inputs)-failures, len(inputs))
 }
 
 // TestOracleCanFail proves the comparison sees a difference: the fingerprint of documents composed from one
 // input compared against upstream's for another must differ.
 func TestOracleCanFail(test *testing.T) {
 	test.Parallel()
-	inputs, entries := readInputs(test, filepath.Join(eemeliYamlDirectory, "fixture_inputs.json"))
+	inputs, entries := readFixtures(test)
 	outputs, _ := recordedOutputs(test, answersParts(test, "fixture_answers_"), entries)
 	byText := map[string]string{}
 	for index, input := range inputs {

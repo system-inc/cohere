@@ -197,35 +197,37 @@ func TestFormatMatchesTheFork(test *testing.T) {
 	for optionsName, options := range formatOptionSets() {
 		oracle := golden.Formatter(options)
 		for _, testCase := range formatCases {
-			expected, formatError := oracle.Format("Probe.graphql", testCase.source)
-			if formatError != nil {
-				test.Fatalf("%s (%s): the oracle failed: %v", testCase.name, optionsName, formatError)
+			expected := oracle.Format("Probe.graphql", testCase.source)
+			if expected.Refused() {
+				test.Fatalf("%s (%s): the oracle failed: %v", testCase.name, optionsName, expected)
 			}
-			if expected == testCase.source {
+			if expected.Is(testCase.source) {
 				test.Fatalf(
 					"%s (%s): the oracle left the snippet unchanged, so an identity printer would pass",
 					testCase.name,
 					optionsName,
 				)
 			}
-			for _, substring := range testCase.contains {
-				if !strings.Contains(expected, substring) {
-					test.Errorf(
-						"%s (%s): the fork's output lacks %q:\n%s",
-						testCase.name,
-						optionsName,
-						substring,
-						expected,
-					)
-				}
-			}
 			actual, formatError := Format(testCase.source, options)
 			if formatError != nil {
 				test.Errorf("%s (%s): %v", testCase.name, optionsName, formatError)
 				continue
 			}
-			if actual != expected {
-				test.Errorf("%s (%s):\n--- fork\n%s--- native\n%s", testCase.name, optionsName, expected, actual)
+			if !expected.Is(actual) {
+				test.Errorf("%s (%s): %s", testCase.name, optionsName, expected.Against(actual))
+				continue
+			}
+			// Ours is the fork's output now, held to what the case is about.
+			for _, substring := range testCase.contains {
+				if !strings.Contains(actual, substring) {
+					test.Errorf(
+						"%s (%s): the fork's output lacks %q:\n%s",
+						testCase.name,
+						optionsName,
+						substring,
+						actual,
+					)
+				}
 			}
 		}
 	}
@@ -267,8 +269,8 @@ func TestFormatRefusesWhatTheForkRefuses(test *testing.T) {
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
 	for _, source := range []string{"query { }\n", "query { a() }\n", "\"description\" { a }\n", "type T { a: }\n"} {
-		if _, formatError := oracle.Format("Probe.graphql", source); formatError == nil {
-			test.Fatalf("the oracle accepted %q", source)
+		if answer := oracle.Format("Probe.graphql", source); !answer.Refused() {
+			test.Fatalf("the oracle accepted %q: %v", source, answer)
 		}
 		if formatted, formatError := Format(source, format_options.Default()); formatError == nil {
 			test.Errorf("%q was printed instead of refused:\n%s", source, formatted)

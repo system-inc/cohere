@@ -42,6 +42,12 @@ func TestUpdateTargetsAndTopLevelAwaitMatchTheFork(test *testing.T) {
 		"function f() {\n  return await(x);\n}", "var await = 1;\nawait(x);", "import { x } from \"y\";\nawait(x);",
 		"export {};\nawait(x);", "await;", "await(1)++;",
 	}
+	// refusedOtherwise are the inputs the fork refuses for a reason other than an update of something that
+	// cannot be assigned, as its errors read before the golden kept only their fingerprints: `++x++` expects a
+	// `;`, and under JSX `<any>` opens an element that never closes. Every other refusal it recorded here is
+	// "Invalid left-hand side expression in unary operation".
+	refusedOtherwise := map[string]bool{"probe.ts ++x++;\n": true, "probe.tsx ++x++;\n": true,
+		"probe.tsx (<any>x)++;\n": true}
 	options := format_options.Default()
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
 	formatter := Formatter{Options: options}
@@ -53,30 +59,30 @@ func TestUpdateTargetsAndTopLevelAwaitMatchTheFork(test *testing.T) {
 				text += ";"
 			}
 			text += "\n"
-			expected, oracleError := oracle.Format(fileName, text)
+			expected := oracle.Format(fileName, text)
 			actual, nativeError := formatter.Format(fileName, text)
 			switch {
-			case oracleError != nil && nativeError != nil:
+			case expected.Refused() && nativeError != nil:
 				refusedByBoth++
 				// The refusal must read as a file that does not parse, which the format phase skips, and not as a
 				// broken formatter.
-				if strings.Contains(oracleError.Error(), "Invalid left-hand side expression in unary operation") {
+				if !refusedOtherwise[fileName+" "+text] {
 					refusedAsUpdates++
 					if !printing.IsSyntax(nativeError) {
 						test.Errorf("%s %q: refused, but not as syntax: %v", fileName, text, nativeError)
 					}
 				}
-			case oracleError != nil:
+			case expected.Refused():
 				test.Errorf(
 					"%s %q: the fork refuses it (%v) and Formatter printed %q",
 					fileName,
 					text,
-					oracleError,
+					expected,
 					actual,
 				)
 			case nativeError != nil:
 				test.Errorf(
-					"%s %q: the fork prints %q and Formatter refused: %v",
+					"%s %q: the fork prints %v and Formatter refused: %v",
 					fileName,
 					text,
 					expected,
@@ -84,12 +90,12 @@ func TestUpdateTargetsAndTopLevelAwaitMatchTheFork(test *testing.T) {
 				)
 			default:
 				compared++
-				if actual != expected {
-					test.Errorf("%s %q: the fork prints %q and Formatter %q", fileName, text, expected, actual)
-				} else if again, againError := formatter.Format(fileName, expected); againError != nil ||
-					again != expected {
+				if !expected.Is(actual) {
+					test.Errorf("%s %q: Formatter printed %q, and %s", fileName, text, actual, expected.Against(actual))
+				} else if again, againError := formatter.Format(fileName, actual); againError != nil ||
+					again != actual {
 					// Formatted output formats to itself, or every run rewrites what the last one wrote.
-					test.Errorf("%s %q: formatted again, %q prints %q (%v)", fileName, text, expected, again,
+					test.Errorf("%s %q: formatted again, %q prints %q (%v)", fileName, text, actual, again,
 						againError)
 				}
 			}

@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -43,15 +44,15 @@ type selectorInputs struct {
 	Inputs []selectorInput `json:"inputs"`
 }
 
-// selectorAnswer is the library's answer for one input, with what it was recorded for, the input's name
-// and text. Ast is the recorded.Fingerprint of the tree, as canonicalJson writes it with every sourceIndex
-// in bytes, and Error the fingerprint of the message it refused with. The recorder printed sourceIndex in
-// UTF-16; it was converted once, when the answers were written as fingerprints, to the byte offset Parse
-// promises (the start of the character the index falls in, the middle of a surrogate pair included, which
-// splitWord can produce, and past the end by the same distance), by code written apart from Parse's
-// conversion so that a bug there cannot hide here. The tests only compare the two with Go's, so the
-// fingerprint is all of them they need: the answers can never be recorded again, so a mismatch is a
-// regression of ours, and the failure prints Go's side in full.
+// selectorAnswer is the library's answer for one input, with what it was recorded for: the input's name,
+// and its text where no inputs file holds it (see inlineEntries). Ast is the recorded.Fingerprint of the
+// tree, as canonicalJson writes it with every sourceIndex in bytes, and Error the fingerprint of the message
+// it refused with. The recorder printed sourceIndex in UTF-16; it was converted once, when the answers were
+// written as fingerprints, to the byte offset Parse promises (the start of the character the index falls in,
+// the middle of a surrogate pair included, which splitWord can produce, and past the end by the same
+// distance), by code written apart from Parse's conversion so that a bug there cannot hide here. The tests
+// only compare the two with Go's, so the fingerprint is all of them they need: the answers can never be
+// recorded again, so a mismatch is a regression of ours, and the failure prints Go's side in full.
 type selectorAnswer struct {
 	recorded.RecordedFor
 	Ast   string `json:"ast"`
@@ -110,6 +111,17 @@ func readSelectorAnswers[Answer interface{ Entry() recorded.Entry }](
 		paired[position] = answers[index]
 	}
 	return paired, source
+}
+
+// inlineEntries are parse_inputs.json's inputs as recorded.Match pairs them, by name alone: their answers
+// keep no copy of the text, which parse_inputs.json holds, so an edited input reads as a difference from
+// the answer recorded for the text it had, and is recorded again.
+func inlineEntries(inputs []selectorInput) []recorded.Entry {
+	entries := make([]recorded.Entry, len(inputs))
+	for index, input := range inputs {
+		entries[index] = recorded.Entry{Name: input.Name}
+	}
+	return entries
 }
 
 // selectorEntries are inputs as recorded.Match pairs them, by name and text.
@@ -221,7 +233,7 @@ func TestParseAgreesWithPostcssSelectorParser(test *testing.T) {
 	}
 	answers, source := readSelectorAnswers[selectorAnswer](
 		test,
-		selectorEntries(inputs.Inputs),
+		inlineEntries(inputs.Inputs),
 		filepath.Join(libraryDirectory, "parse_answers.json"),
 	)
 
@@ -353,9 +365,21 @@ var randomSelectorPieces = []string{
 	"\xc3\xa9", "\xf0\x9f\x98\x80", "\xc2\xa0", ":not(", ":is(", ":nth-child(", " of ", "2n+1",
 }
 
-// randomSelectorCount is how many random selectors are compared: the first tenth of the 20,000 the old
-// live test ran.
-const randomSelectorCount = 2000
+// randomSelectorsDrawn is how many random selectors randomSelectors draws, the first tenth of the 20,000 the
+// old live test ran, which the answers were recorded for: drawing them all keeps every selector's name, its
+// place among them, whichever of them the test compares.
+const randomSelectorsDrawn = 2000
+
+// randomSelectorCount is how many of the drawn selectors, from the first, the test compares. It compared all
+// 2,000 until mutants planted in the tokenizer, the parser and the offsets (#1mcvp3r) found every catch the
+// 2,000 made, but for the far ones kept in randomKeptSelectors, within the first 193; 250 leave a margin.
+const randomSelectorCount = 250
+
+// randomKeptSelectors are the selectors past randomSelectorCount the test compares as well, by name: the
+// first of the 2,000 to catch a mutant the first 250 miss. Selector 289 caught an index past the end of the
+// text clamped to its end; 487, a backslash escaping a form feed, which no other row of the package caught;
+// 824, a comment's last line one column off; 1238, a parenthesis after a tag left out of its value.
+var randomKeptSelectors = []int{289, 487, 824, 1238}
 
 // randomSelectorsLeftOut are the places, counted from 0 among the distinct selectors randomSelectors draws,
 // of the 33 the old live test left out because Go refuses them with ErrLoopsForever and the library never
@@ -368,9 +392,10 @@ var randomSelectorsLeftOut = []int{
 
 // randomSelectors are TestParseAgreesOnRandomSelectors' inputs, drawn as the old live test drew them, from
 // its generator at its fixed seed, rand.NewPCG(2, 3): 1 to 10 of randomSelectorPieces strung together, each
-// selector drawn before left out, and the first randomSelectorCount that remain, named by their place
+// selector drawn before left out, and the first randomSelectorsDrawn that remain, named by their place
 // among them. math/rand/v2 pins the streams of a Rand over a seeded PCG in its own regression test, so every
-// Go release draws the same. It returns the inputs and the selectors left out at randomSelectorsLeftOut.
+// Go release draws the same. It returns the inputs the test compares, the first randomSelectorCount and
+// randomKeptSelectors, and the selectors left out at randomSelectorsLeftOut.
 func randomSelectors() ([]selectorInput, []string) {
 	random := rand.New(rand.NewPCG(2, 3))
 	leftOutPlaces := map[int]bool{}
@@ -380,7 +405,8 @@ func randomSelectors() ([]selectorInput, []string) {
 	seen := map[string]bool{}
 	var inputs []selectorInput
 	var leftOut []string
-	for len(inputs) < randomSelectorCount {
+	drawn := 0
+	for drawn < randomSelectorsDrawn {
 		var text strings.Builder
 		for range 1 + random.IntN(10) {
 			text.WriteString(randomSelectorPieces[random.IntN(len(randomSelectorPieces))])
@@ -394,7 +420,10 @@ func randomSelectors() ([]selectorInput, []string) {
 			leftOut = append(leftOut, text.String())
 			continue
 		}
-		inputs = append(inputs, selectorInput{Name: strconv.Itoa(len(inputs)), Text: text.String()})
+		if drawn < randomSelectorCount || slices.Contains(randomKeptSelectors, drawn) {
+			inputs = append(inputs, selectorInput{Name: strconv.Itoa(drawn), Text: text.String()})
+		}
+		drawn++
 	}
 	return inputs, leftOut
 }
@@ -405,8 +434,8 @@ func randomSelectors() ([]selectorInput, []string) {
 // generate-random-selectors.go too). A selector Go refuses with ErrLoopsForever was left out, since the
 // library never returns on it, and each left out must still be refused so.
 //
-// The answers are recorded in random_answers_<n>.json, its parts, as TestParseAgreesWithPostcssSelectorParser's
-// are, each with its selector's text, so a draw that moves fails as answers recorded for other texts.
+// The answers are recorded in random_answers_1.json, as TestParseAgreesWithPostcssSelectorParser's are,
+// each with its selector's text, so a draw that moves fails as answers recorded for other texts.
 func TestParseAgreesOnRandomSelectors(test *testing.T) {
 	test.Parallel()
 	inputs, leftOut := randomSelectors()

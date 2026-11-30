@@ -46,22 +46,22 @@ func TestEmptyTextAndNumericSeparatorsMatchTheFork(test *testing.T) {
 	formatter := Formatter{Options: options}
 	compared, refusedByBoth := 0, 0
 	for _, each := range inputs {
-		expected, oracleError := oracle.Format(each.fileName, each.text)
+		expected := oracle.Format(each.fileName, each.text)
 		actual, nativeError := formatter.Format(each.fileName, each.text)
 		switch {
-		case oracleError != nil && nativeError != nil:
+		case expected.Refused() && nativeError != nil:
 			refusedByBoth++
-		case oracleError != nil:
+		case expected.Refused():
 			test.Errorf(
 				"%s %q: the fork refuses it (%v) and Formatter printed %q",
 				each.fileName,
 				each.text,
-				oracleError,
+				expected,
 				actual,
 			)
 		case nativeError != nil:
 			test.Errorf(
-				"%s %q: the fork prints %q and Formatter refused: %v",
+				"%s %q: the fork prints %v and Formatter refused: %v",
 				each.fileName,
 				each.text,
 				expected,
@@ -69,12 +69,13 @@ func TestEmptyTextAndNumericSeparatorsMatchTheFork(test *testing.T) {
 			)
 		default:
 			compared++
-			if actual != expected {
-				test.Errorf("%s %q: the fork prints %q and Formatter %q", each.fileName, each.text, expected, actual)
-			} else if again, againError := formatter.Format(each.fileName, expected); againError != nil ||
-				again != expected {
+			if !expected.Is(actual) {
+				test.Errorf("%s %q: Formatter printed %q, and %s", each.fileName, each.text, actual,
+					expected.Against(actual))
+			} else if again, againError := formatter.Format(each.fileName, actual); againError != nil ||
+				again != actual {
 				// Formatted output formats to itself, or every run rewrites what the last one wrote.
-				test.Errorf("%s %q: formatted again, %q prints %q (%v)", each.fileName, each.text, expected, again,
+				test.Errorf("%s %q: formatted again, %q prints %q (%v)", each.fileName, each.text, actual, again,
 					againError)
 			}
 		}
@@ -101,30 +102,31 @@ func TestModuleAndCommonJsTypeScriptMatchTheFork(test *testing.T) {
 	formatter := Formatter{Options: options}
 	printed := map[string]string{}
 	for _, fileName := range []string{"probe.ts", "probe.mts", "probe.cts", "probe.tsx"} {
-		expected, oracleError := oracle.Format(fileName, text)
+		expected := oracle.Format(fileName, text)
 		actual, nativeError := formatter.Format(fileName, text)
 		if fileName == "probe.tsx" {
-			if oracleError == nil || nativeError == nil {
-				test.Errorf("%s: want the cast refused under JSX by both, the fork says %v and Formatter %v",
-					fileName, oracleError, nativeError)
+			if !expected.Refused() || nativeError == nil {
+				test.Errorf("%s: want the cast refused under JSX by both, the fork answered %v and Formatter %v",
+					fileName, expected, nativeError)
 			}
 			continue
 		}
-		if oracleError != nil {
-			test.Fatalf("%s: the fork refused it: %v", fileName, oracleError)
+		if expected.Refused() {
+			test.Fatalf("%s: the fork refused it: %v", fileName, expected)
 		}
-		if nativeError != nil || actual != expected {
-			test.Errorf("%s: the fork prints %q and Formatter %q, %v", fileName, expected, actual, nativeError)
-		} else if again, againError := formatter.Format(fileName, expected); againError != nil || again != expected {
+		if nativeError != nil || !expected.Is(actual) {
+			test.Errorf("%s: Formatter printed %q (%v), and %s", fileName, actual, nativeError,
+				expected.Against(actual))
+		} else if again, againError := formatter.Format(fileName, actual); againError != nil || again != actual {
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
-			test.Errorf("%s: formatted again, %q prints %q (%v)", fileName, expected, again, againError)
+			test.Errorf("%s: formatted again, %q prints %q (%v)", fileName, actual, again, againError)
 		}
 		printed[fileName] = actual
 
 		fromTree, treeError := formatter.FormatParsed(fileName, text, estree.ParseSourceFile(fileName, text))
-		if treeError != nil || fromTree != expected {
-			test.Errorf("%s: from the program's tree, the fork prints %q and Formatter %q, %v",
-				fileName, expected, fromTree, treeError)
+		if treeError != nil || !expected.Is(fromTree) {
+			test.Errorf("%s: from the program's tree, Formatter printed %q (%v), and %s",
+				fileName, fromTree, treeError, expected.Against(fromTree))
 		}
 		// Without these two the tree is parsed again and the embed formatted as text, which print the same,
 		// so their presence is asked of the registry.

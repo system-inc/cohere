@@ -3,7 +3,6 @@ package markdown
 import (
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
@@ -33,28 +32,44 @@ func delimiterSweep() []string {
 	return inputs
 }
 
-// TestDelimiterSweepMatchesOracle formats every input of the sweep's slice and compares it with the embedded
-// Prettier's recorded answer, under the default options as the sweep ran. An input the oracle refuses was
-// skipped by the sweep, and is here.
+// delimiterKeptCount and delimiterKeptRows are the sweep's inputs whose answers are kept (#1mcvp3r): the first
+// delimiterKeptCount, and past them the ones named. Of 56 mutants planted in the printer, six were caught here,
+// by 140 of the 775 inputs, and four of them by TestFormatFixturesMatchOracle too. The first 48 hold the first
+// catch of one and the clean cases, inputs 52, 57 and 62 the first catches of three more, input 206, `***_*`,
+// the first to catch a `_` that starts the text of an emphasis left unescaped, and input 711, `*._.*`, the only
+// one but 712 to catch a `_` between punctuation, flanking on both sides, left unescaped. Nothing else in the
+// package catches those last two.
+var (
+	delimiterKeptCount = 48
+	delimiterKeptRows  = []int{52, 57, 62, 206, 711}
+)
+
+// TestDelimiterSweepMatchesOracle formats the kept inputs of the sweep's slice and compares each with the
+// embedded Prettier's recorded answer, under the default options as the sweep ran. An input the oracle refuses
+// was skipped by the sweep, and is here.
 func TestDelimiterSweepMatchesOracle(test *testing.T) {
 	test.Parallel()
-	inputs := delimiterSweep()
-	if len(inputs) != 775 {
-		test.Fatalf("the sweep's slice holds %d inputs, not the 775 that were recorded", len(inputs))
+	sweep := delimiterSweep()
+	if len(sweep) != 775 {
+		test.Fatalf("the sweep's slice holds %d inputs, not the 775 that were recorded", len(sweep))
+	}
+	inputs := sweep[:delimiterKeptCount:delimiterKeptCount]
+	for _, row := range delimiterKeptRows {
+		inputs = append(inputs, sweep[row])
 	}
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
 	failures := 0
 	for _, input := range inputs {
-		expected, oracleError := formatter.Format("fixture.md", input)
-		if oracleError != nil {
+		expected := formatter.Format("fixture.md", input)
+		if expected.Refused() {
 			continue
 		}
 		actual, formatError := Format(input, format_options.Default(), nil)
-		if formatError != nil || actual != expected {
+		if formatError != nil || !expected.Is(actual) {
 			failures++
 			if failures <= 20 {
-				test.Errorf("%q: %v %s", input, formatError, differential.FirstDifference(expected, actual))
+				test.Errorf("%q: %v %s", input, formatError, expected.Against(actual))
 			}
 		}
 	}

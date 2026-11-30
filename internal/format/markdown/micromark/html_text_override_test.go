@@ -1,9 +1,6 @@
 package micromark
 
-import (
-	"slices"
-	"testing"
-)
+import "testing"
 
 // htmlTextOverrideFixtures exercise the fork's html-text copy through the full extension set, the way
 // Prettier parses. They avoid the same pending constructs htmlTextFixtures do (see there), and center on
@@ -71,11 +68,12 @@ var htmlTextOverrideFixtures = []string{
 	"a <b c=\"d\n  e\"> f\n\ng <h\n  i> j",
 }
 
-// TestHtmlTextOverrideEvents runs htmlTextOverrideFixtures, and htmlTextFixtures again, through the full extension
-// set, one recording for both lists.
+// TestHtmlTextOverrideEvents runs htmlTextOverrideFixtures through the full extension set. htmlTextFixtures are
+// not run again here: of 46 mutants planted in the tokenizer, they caught nothing through the override that
+// these fixtures, TestHtmlTextEvents or another construct's test did not (#1mcvp3r).
 func TestHtmlTextOverrideEvents(test *testing.T) {
 	test.Parallel()
-	compareEvents(test, slices.Concat(htmlTextOverrideFixtures, htmlTextFixtures))
+	compareEvents(test, htmlTextOverrideFixtures)
 }
 
 // TestHtmlTextOverrideOrder checks the combined text constructs on `<`: the copy, then autolink, then core.

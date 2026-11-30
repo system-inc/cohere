@@ -14,6 +14,12 @@ import (
 // whitespace.js reaches its CJK and Korean rules, and format_options.Options does not carry the option. So
 // these fixtures hold the port, with proseWrap "always" and "never", to what the fork's bundles printed
 // with the same setting.
+//
+// They run under our default options alone (#1mcvp3r). The test once ran formatFixtures too, under preserve as
+// well and under every option set, 2,160 answers: 56 mutants planted in the printer found that preserve over
+// formatFixtures recorded exactly TestFormatFixturesMatchOracle's 609 answers, and that formatFixtures under
+// always and never, preserve over these fixtures, and the narrow and tabs option sets caught nothing that these
+// fixtures under always and never with the defaults, or TestFormatFixturesMatchOracle, did not.
 
 // proseWrapOracle answers as the fork formatted markdown with a proseWrap of its own: its bundle's
 // prettier.format on the text at fixture.md with parser "markdown", the proseWrap and the options' printWidth,
@@ -29,14 +35,19 @@ func newProseWrapOracle(test *testing.T) *proseWrapOracle {
 
 // format is the recorded answer for text, keyed by everything the fork was passed: the text, the file path,
 // the parser, the options and the proseWrap.
-func (oracle *proseWrapOracle) format(text string, options format_options.Options, proseWrap string) (string, error) {
+func (oracle *proseWrapOracle) format(
+	text string,
+	options format_options.Options,
+	proseWrap string,
+) oracle_testing.Answer {
 	return oracle.golden.Answer(
 		oracle_testing.Key("proseWrap", text, "fixture.md", "markdown", fmt.Sprintf("%+v", options), proseWrap),
 	)
 }
 
 // proseWrapFixtures are prose the always and never branches print differently from preserve: long
-// lines to wrap, breaks to join, and the CJK, Korean and punctuation rules between them.
+// lines to wrap, breaks to join, and the CJK, Korean and punctuation rules between them. The last is the one
+// whose output the fork rewrites on a second pass (see unsettledProseWrapFixtures).
 var proseWrapFixtures = []string{
 	"a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v w x y z",
 	"a\nb\nc", "a  \nb", "# a\nb", "a\n=\nb", "- a\n  b\n- c", "> a\n> b", "[a\nb](c)", "[[a\nb]]",
@@ -48,6 +59,7 @@ var proseWrapFixtures = []string{
 	":::\n句子句子句子\n:::", "汉字\n汉字\n汉字", "中文 中文\n中文", "中文\u3000中文\n中文", "a\u3000b\nc",
 	"[中文\n中文](a)", "中文" + strings.Repeat("中文", 40), strings.Repeat("abc 中文 ", 20),
 	"*a*\nb", "a\n*b*", "**中文**\nabc", "`a`\n中文", "a[^1]\nb\n\n[^1]: c\nd", "[^1]: a\n  b",
+	"> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c",
 }
 
 // unsettledProseWrapFixtures are the inputs whose fork output the fork itself rewrites, so the port, which prints as
@@ -64,45 +76,34 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 	oracle := newProseWrapOracle(test)
 	forkAgain := &proseWrapOracle{golden: oracle_testing.Open(test, test.Name()+"SecondPass")}
 	unsettled := map[string]bool{}
-	for _, proseWrap := range []string{"always", "never", "preserve"} {
-		for variantIndex, options := range formatVariants {
-			for _, input := range append(append([]string{}, proseWrapFixtures...), formatFixtures...) {
-				if dependsOnEmbed(input) {
-					continue
+	options := format_options.Default()
+	for _, proseWrap := range []string{"always", "never"} {
+		for _, input := range proseWrapFixtures {
+			expected := oracle.format(input, options, proseWrap)
+			if expected.Refused() {
+				test.Fatalf("the oracle failed on %q: %v", input, expected)
+			}
+			actual, formatWithProseWrapError := formatWithProseWrap(input, options, proseWrap, nil)
+			if formatWithProseWrapError != nil {
+				test.Errorf("%s, %q: %v", proseWrap, input, formatWithProseWrapError)
+				continue
+			}
+			if !expected.Is(actual) {
+				test.Errorf("%s, %q: %s", proseWrap, input, expected.Against(actual))
+				continue
+			}
+			// Formatted output formats to itself, or every run rewrites what the last one wrote.
+			again, againError := formatWithProseWrap(actual, options, proseWrap, nil)
+			if unsettledProseWrapFixtures[input] {
+				want := forkAgain.format(actual, options, proseWrap)
+				unsettled[input] = unsettled[input] || !want.Is(actual)
+				if (againError != nil) != want.Refused() || againError == nil && !want.Is(again) {
+					test.Errorf("%s, %q: formatted again (%v), not as the fork formats it again: %s",
+						proseWrap, input, againError, want.Against(again))
 				}
-				expected, formatError := oracle.format(input, options, proseWrap)
-				if formatError != nil {
-					test.Fatalf("the oracle failed on %q: %v", input, formatError)
-				}
-				actual, formatWithProseWrapError := formatWithProseWrap(input, options, proseWrap, nil)
-				if formatWithProseWrapError != nil {
-					test.Errorf("%s, variant %d, %q: %v", proseWrap, variantIndex, input, formatWithProseWrapError)
-					continue
-				}
-				if actual != expected {
-					test.Errorf(
-						"%s, variant %d, %q: %s",
-						proseWrap,
-						variantIndex,
-						input,
-						differential.FirstDifference(expected, actual),
-					)
-					continue
-				}
-				// Formatted output formats to itself, or every run rewrites what the last one wrote.
-				again, againError := formatWithProseWrap(expected, options, proseWrap, nil)
-				if unsettledProseWrapFixtures[input] {
-					want, wantError := forkAgain.format(expected, options, proseWrap)
-					unsettled[input] = unsettled[input] || wantError != nil || want != expected
-					if (againError != nil) != (wantError != nil) || again != want {
-						test.Errorf("%s, variant %d, %q: formatted again, not as the fork formats it again (%v, the "+
-							"fork %v): %s", proseWrap, variantIndex, input, againError, wantError,
-							differential.FirstDifference(want, again))
-					}
-				} else if againError != nil || again != expected {
-					test.Errorf("%s, variant %d, %q: formatted again (%v): %s", proseWrap, variantIndex, input,
-						againError, differential.FirstDifference(expected, again))
-				}
+			} else if againError != nil || again != actual {
+				test.Errorf("%s, %q: formatted again (%v): %s", proseWrap, input, againError,
+					differential.FirstDifference(actual, again))
 			}
 		}
 	}
