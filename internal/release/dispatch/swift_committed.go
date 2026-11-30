@@ -46,7 +46,7 @@ var swiftPackageInputs = []string{
 
 // resolveCommittedSwiftBinary returns cohere-swift for commit, building it when the cache has none.
 func resolveCommittedSwiftBinary(
-	progress *Progress,
+	run Run,
 	paths Paths,
 	commit string,
 	toolchain string,
@@ -86,7 +86,7 @@ func resolveCommittedSwiftBinary(
 	// A shared binary is taken to the temporary name a build would write, so it is proven the same way: its sum
 	// says its bytes are the ones a fill put there, and the proof that they report the clean tree a committed
 	// build must have. Taken, it needs no worktree.
-	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(progress, binaryPath, temporary)
+	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(run.Progress, binaryPath, temporary)
 	if takeSharedSwiftEngineError != nil {
 		return "", false, takeSharedSwiftEngineError
 	}
@@ -103,7 +103,7 @@ func resolveCommittedSwiftBinary(
 		// Nothing stated about the tree: the manifest reads git in a worktree nobody edits, and the proof below
 		// checks what it read.
 		if buildSwiftProductError := buildSwiftProduct(
-			progress,
+			run,
 			filepath.Join(worktree, "swift_language"),
 			paths.SwiftCommittedBuildDirectory(),
 			temporary,
@@ -113,6 +113,7 @@ func resolveCommittedSwiftBinary(
 		}
 	}
 	if proveCommittedSwiftBinaryError := proveCommittedSwiftBinary(
+		run.Environment,
 		temporary,
 		commit,
 		contract,
@@ -286,8 +287,9 @@ func requireWorktreeAt(paths Paths, worktree string, commit string) error {
 // cohere-swift's commit field reads "dev" until the release build stamps it (ProgramVersion.swift), so it
 // cannot be checked here yet. What can be checked is the bit its manifest computed from the tree it was
 // built in, which is exactly the property this build exists to have.
-func proveCommittedSwiftBinary(binaryPath string, commit string, contract int) error {
+func proveCommittedSwiftBinary(environment []string, binaryPath string, commit string, contract int) error {
 	command := exec.Command(binaryPath, "--contract", fmt.Sprint(contract), "--version")
+	command.Env = environment
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, outputError := command.Output()
