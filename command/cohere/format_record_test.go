@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -434,6 +433,68 @@ func TestTheRecordFollowsTheFormatterNotTheBinary(test *testing.T) {
 	}
 }
 
+// snapshotChildVariable, set, makes TestTheSourceSnapshotListsNoDirectoryOfTheModule a child that takes a snapshot
+// and ends, so its test log says what sourceSnapshot read.
+const snapshotChildVariable = "COHERE_SOURCE_SNAPSHOT_CHILD"
+
+// sourceSnapshot reads what the build reads and lists no directory of the module (#9pzhgen). A listed directory keys
+// the test on the time of every entry in it, so an edit to a file the build never reads, a test file anywhere in
+// internal, reran TestTheRecordFollowsTheFormatterNotTheBinary and the shard of command/cohere that holds it. The
+// child's test log is the one Go keys a test of this binary on.
+func TestTheSourceSnapshotListsNoDirectoryOfTheModule(test *testing.T) {
+	test.Parallel()
+	if os.Getenv(snapshotChildVariable) != "" {
+		sourceSnapshot(test)
+		return
+	}
+	moduleRoot, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
+	if absolutePathError != nil {
+		test.Fatal(absolutePathError)
+	}
+	logPath := filepath.Join(test.TempDir(), "testlog")
+	child := exec.Command(os.Args[0], "-test.run=^TestTheSourceSnapshotListsNoDirectoryOfTheModule$",
+		"-test.testlogfile="+logPath)
+	child.Env = append(os.Environ(), snapshotChildVariable+"=1")
+	if output, childError := child.CombinedOutput(); childError != nil {
+		test.Fatalf("the snapshotting child: %v\n%s", childError, output)
+	}
+	log, logError := os.ReadFile(logPath)
+	if logError != nil {
+		test.Fatal(logError)
+	}
+	read := map[string]bool{}
+	for _, file := range build_inputs.Files(test, ".", ".") {
+		read[file] = true
+	}
+	for _, use := range goWorkUses(test, filepath.Join(moduleRoot, "go.work")) {
+		read[filepath.Join(moduleRoot, use, "go.mod")] = true
+		read[filepath.Join(moduleRoot, use, "go.sum")] = true
+	}
+	opened := 0
+	for line := range strings.Lines(string(log)) {
+		path, isOpen := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "open ")
+		if !isOpen {
+			continue
+		}
+		relative, relativePathError := filepath.Rel(moduleRoot, path)
+		outside := relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator))
+		if relativePathError != nil || outside {
+			continue
+		}
+		if information, statError := os.Stat(path); statError == nil && information.IsDir() {
+			test.Errorf("the snapshot listed %s, so the time of every entry in it keys the test", relative)
+			continue
+		}
+		if !read[path] {
+			test.Errorf("the snapshot read %s, which a build of command/cohere doesn't", relative)
+		}
+		opened++
+	}
+	if opened == 0 {
+		test.Fatalf("the child's test log names no file of the module, so it is no log of a snapshot:\n%s", log)
+	}
+}
+
 // A plain run, the one most people type, writes like --fix but formats only what is not on record, so an
 // unchanged tree costs no formatting and no write. The fixer is the exception the record must not hide: a
 // file whose bytes are on record and which a rule then rewrites is formatted anyway, since its fixed text
@@ -524,15 +585,17 @@ func TestAPlainRunFormatsOnlyWhatIsNotOnRecord(test *testing.T) {
 	}
 }
 
-// sourceSnapshot copies the module's source, as it is on disk now, into a directory of the test's own,
-// and returns the copy's root. Builds from it cannot see an edit anyone makes to the working tree
-// afterward. The compiler pin (TypeScript, a submodule nobody edits in passing) is linked rather than
-// copied. It is a copy of the working tree rather than of a commit, so the test still builds the code
-// someone is changing: an export of `HEAD` would quietly test the old record logic instead.
+// sourceSnapshot copies the source `go build ./command/cohere` reads, as it is on disk now, into a directory of
+// the test's own, and returns the copy's root. Builds from it cannot see an edit anyone makes to the working tree
+// afterward. The compiler pin (TypeScript, a submodule nobody edits in passing) is linked rather than copied. It is a
+// copy of the working tree rather than of a commit, so the test still builds the code someone is changing: an export
+// of `HEAD` would quietly test the old record logic instead.
 //
-// It copies only what `go build` reads: test files and testdata directories are left out, since the
-// build ignores both and no go:embed reaches into either. They were most of the copy's 4,000 files and
-// 95 MB.
+// It copies exactly the files build_inputs records for that build, the ones the test's result is keyed on, and lists
+// no directory of the module. A walk of command, internal and policy listed every directory in them, which Go keys on
+// the time of every entry, so an edit to any test file anywhere reran the test, and with it command/cohere's shard, on
+// a change it never builds (#9pzhgen). Every module go.work uses gives its go.mod and go.sum besides, since go refuses
+// a workspace whose module is missing, and reads each of them for any build in it (#wy3dbnz).
 func sourceSnapshot(test *testing.T) string {
 	test.Helper()
 	moduleRoot, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
@@ -540,42 +603,27 @@ func sourceSnapshot(test *testing.T) string {
 		test.Fatal(absolutePathError)
 	}
 	snapshot := test.TempDir()
-	for _, name := range []string{"go.mod", "go.sum", "go.work", "go.work.sum"} {
-		copySnapshotFile(test, filepath.Join(moduleRoot, name), filepath.Join(snapshot, name))
+	files := build_inputs.Files(test, ".", ".")
+	for _, use := range goWorkUses(test, filepath.Join(moduleRoot, "go.work")) {
+		files = append(files, filepath.Join(moduleRoot, use, "go.mod"), filepath.Join(moduleRoot, use, "go.sum"))
 	}
-	// Every directory holding source go builds: the module's own, and every module go.work names, read from go.work
-	// itself so a module added there is never one the snapshot names and cannot find (#wy3dbnz).
-	directories := []string{"command", "internal", "policy"}
-	for _, directory := range goWorkModuleDirectories(test, filepath.Join(moduleRoot, "go.work")) {
-		if !slices.Contains(directories, directory) {
-			directories = append(directories, directory)
+	linked := "TypeScript" + string(filepath.Separator)
+	for _, file := range files {
+		relative, relativePathError := filepath.Rel(moduleRoot, file)
+		if relativePathError != nil {
+			test.Fatal(relativePathError)
 		}
-	}
-	for _, directory := range directories {
-		source := filepath.Join(moduleRoot, directory)
-		walkError := filepath.WalkDir(source, func(path string, entry fs.DirEntry, pathError error) error {
-			if pathError != nil {
-				return pathError
-			}
-			relative, relativePathError := filepath.Rel(moduleRoot, path)
-			if relativePathError != nil {
-				return relativePathError
-			}
-			if entry.IsDir() {
-				if entry.Name() == "testdata" {
-					return filepath.SkipDir
-				}
-				return os.MkdirAll(filepath.Join(snapshot, relative), 0o755)
-			}
-			if !entry.Type().IsRegular() || strings.HasSuffix(entry.Name(), "_test.go") {
-				return nil
-			}
-			copySnapshotFile(test, path, filepath.Join(snapshot, relative))
-			return nil
-		})
-		if walkError != nil {
-			test.Fatalf("snapshotting %s: %v", directory, walkError)
+		// A file outside the module is the module cache's, which the build reads there by go.sum, and one under
+		// TypeScript is read through the link below.
+		if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) ||
+			strings.HasPrefix(relative, linked) {
+			continue
 		}
+		destination := filepath.Join(snapshot, relative)
+		if makeError := os.MkdirAll(filepath.Dir(destination), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		copySnapshotFile(test, file, destination)
 	}
 	if symlinkError := os.Symlink(
 		filepath.Join(moduleRoot, "TypeScript"),
@@ -586,17 +634,17 @@ func sourceSnapshot(test *testing.T) string {
 	return snapshot
 }
 
-// goWorkModuleDirectories is the top directory of every module go.work's use block names beside the
-// root, the root itself and TypeScript left out: the root's source is copied by name, and TypeScript is
-// linked, not copied. A use line is read as go.work's own grammar has it, one path to a line inside the
-// block, a // comment ignored.
-func goWorkModuleDirectories(test *testing.T, goWork string) []string {
+// goWorkUses is every module go.work's use block names beside the root, as a path from the root, the root itself and
+// those inside TypeScript left out: the root's module files are among the build's, and TypeScript is linked, not
+// copied. A use line is read as go.work's own grammar has it, one path to a line inside the block, a // comment
+// ignored.
+func goWorkUses(test *testing.T, goWork string) []string {
 	test.Helper()
 	contents, readError := os.ReadFile(goWork)
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	var directories []string
+	var uses []string
 	inside := false
 	for line := range strings.Lines(string(contents)) {
 		trimmed, _, _ := strings.Cut(strings.TrimSpace(line), "//")
@@ -607,16 +655,17 @@ func goWorkModuleDirectories(test *testing.T, goWork string) []string {
 		case inside && trimmed == ")":
 			inside = false
 		case inside && trimmed != "":
-			top, _, _ := strings.Cut(strings.TrimPrefix(trimmed, "./"), "/")
-			if top != "." && top != "" && top != "TypeScript" && !slices.Contains(directories, top) {
-				directories = append(directories, top)
+			use := filepath.Clean(filepath.FromSlash(trimmed))
+			top, _, _ := strings.Cut(filepath.ToSlash(use), "/")
+			if use != "." && top != "TypeScript" && !slices.Contains(uses, use) {
+				uses = append(uses, use)
 			}
 		}
 	}
-	if len(directories) == 0 {
+	if len(uses) == 0 {
 		test.Fatalf("%s names no module beside the root in a use block, so the snapshot would miss them", goWork)
 	}
-	return directories
+	return uses
 }
 
 func copySnapshotFile(test *testing.T, source string, destination string) {
