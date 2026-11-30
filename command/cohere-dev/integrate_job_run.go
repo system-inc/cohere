@@ -235,7 +235,7 @@ type integrateJobRun struct {
 	// when there was nothing to measure.
 	testOutput []byte
 	measuredAs string
-	// verify is each part of the checks step the job ran here and timed, as schema 4's report says it, its zero value
+	// verify is each part of the checks step the job ran here and timed, as schema 5's report says it, its zero value
 	// when it timed none.
 	verify reportVerify
 	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
@@ -1614,23 +1614,22 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 	}
 	// timed runs one check, the account saying its seconds, and returns its exit code and what the gate's account
 	// says of it, empty when it checked nothing. A check that says it ran here, passed or refused, keeps its seconds in
-	// part, schema 4's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0.
+	// part, schema 5's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0.
 	timed := func(name string, part **float64, check func() (int, string, bool)) (int, string) {
 		started := time.Now()
 		code, said, ranHere := check()
 		elapsed := time.Since(started)
 		job.say("step %s %s", name, integrateJobSeconds(elapsed))
 		if part != nil && ranHere {
-			seconds := elapsed.Round(100 * time.Millisecond).Seconds()
-			*part = &seconds
+			*part = reportSeconds(elapsed)
 		}
 		return code, said
 	}
 	checked := []string{}
 	for _, check := range []struct {
 		name string
-		// part is where verify keeps the check's seconds, nil for one it says no part of: the isolation, which schema
-		// 4 names none for, and the self-check, whose parts are its summaries' own (verifySelfCheck).
+		// part is where verify keeps the check's seconds, nil for the self-check, whose parts, its build, its run and
+		// its summaries, it times apart (verifySelfCheck), so the cache link before them is in no part.
 		part **float64
 		run  func() (int, string, bool)
 	}{
@@ -1642,7 +1641,7 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 				func() []string { return gateEnvironment(share("the rule CPU budget check")) })
 			return code, map[bool]string{true: "the rule CPU budget"}[ran], ran
 		}},
-		{"isolation", nil, func() (int, string, bool) {
+		{"isolation", &job.verify.Isolation, func() (int, string, bool) {
 			if job.options.Fill {
 				job.say("isolation skipped: %s", fillIsolatesNothing)
 				return 0, "", false
@@ -1670,10 +1669,10 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 			if code := job.linkCohereCache(); code != 0 {
 				return code, "", false
 			}
-			code, ran, records := checkCohere(job.tree, gateCohereArguments,
+			code, ran, cohere := checkCohere(job.tree, gateCohereArguments,
 				func() []string { return gateEnvironment(share("building cohere")) },
 				func() []string { return gateEnvironment(share("cohere on the tree")) })
-			job.verifySelfCheck(records)
+			job.verifySelfCheck(cohere)
 			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran], ran
 		}},
 	} {
