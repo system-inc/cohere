@@ -19,12 +19,15 @@ and a file in no element is never checked at all.
 
 ## How Base configures it
 
-Two blocks of `BaseLintConfiguration.ts` turn it on, each with its own elements:
+Two blocks of Base's lint configuration turn it on, each with its own elements:
 
-- `libraries/base/source/**/*.{ts,mts,tsx}`: `api`, `foundation` and `cli`, default disallow. The
-  command line may reach api and foundation, foundation may reach api, api reaches nothing.
-- `source/**` and `workers/**`: `project-module`, `project-source`, `project-worker`, default allow.
-  A module may not import a worker.
+- the framework's own source: `api`, `foundation` and `cli`, default disallow. The command line may
+  reach api and foundation, foundation may reach api, api reaches nothing.
+- a project's source and its workers: `project-module`, `project-source`, `project-worker`, default
+  allow. A module may not import a worker.
+
+The tests wire the same two shapes over an invented layout: a weather almanac package and a station
+project built on it.
 
 ## The one schema difference
 
@@ -44,11 +47,12 @@ the one written.
 ## Measured, and how
 
 - Upstream has no corpus in its package, so the fixtures are verdicts from the installed build,
-  driven through ESLint with Base's own config on planted imports at real api-phi-health paths.
+  driven through ESLint with Base's own config on planted imports in api-phi-health, and carried
+  onto an invented layout of the same shape.
 - Element membership matches the shortest right-hand suffix, so `source/*` also claims
-  `libraries/base/source/foundation`. Measured on the installed build with a custom config.
+  `packages/almanac/source/foundation`. Measured on the installed build with a custom config.
 - micromatch's default keeps `*` and `**` out of dot-segments (`workers/*/**/*` does not match
-  `workers/api/.wrangler/x.ts`). Measured on the installed micromatch.
+  `workers/collector/.cache/x.ts`). Measured on the installed micromatch.
 - An entry's `from` / `to` fields replace the policy's, shallowly. Measured with a control.
 - The strict differential above exercised nine layer pairs on the real tree, including the
   suffix-claimed ones, and agreed on every finding.

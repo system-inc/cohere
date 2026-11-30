@@ -10,19 +10,23 @@ import (
 
 const correctnessRequireResponseStatusCheckFile = "/repository/source/CorrectnessRequireResponseStatusCheck.ts"
 
-const correctnessRequireResponseStatusCheckNetworkServiceFile = "/repository/libraries/structure/source/services/network/NetworkService.ts"
+// correctnessRequireResponseStatusCheckNetworkServiceFile ends in the suffix the rule matches a
+// NetworkService declaration by. The folders above it are a stand-in vendor library, which also
+// shows the match reads the suffix and not the whole path.
+const correctnessRequireResponseStatusCheckNetworkServiceFile = "/repository/libraries/toolkit/source/services/network/NetworkService.ts"
 
-// correctnessRequireResponseStatusCheckNetworkService models Structure's
-// `source/services/network/NetworkService.ts` on 2026-10-02, trimmed to the two request methods and
-// the exported instance. Like the real one, it hands back whatever Response fetch resolved with.
+// correctnessRequireResponseStatusCheckNetworkService is the smallest class the rule tracks: a
+// `NetworkService` with the two request methods it names, in the file it names, and an exported
+// instance. Both methods hand back whatever Response fetch resolved with, whatever its status.
 var correctnessRequireResponseStatusCheckNetworkService = strings.Join([]string{
 	`/// <reference lib="dom" />`,
 	"export class NetworkService {",
+	"    origin = 'https://catalog.example.org';",
 	"    request(input: RequestInfo | URL, options?: RequestInit): Promise<Response> {",
 	"        return fetch(input, options);",
 	"    }",
 	"    baseApiRequest(path: string, options?: RequestInit): Promise<Response> {",
-	"        return this.request(`https://api.example.com${path}`, options);",
+	"        return this.request(new URL(path, this.origin), options);",
 	"    }",
 	"}",
 	"export const networkService = new NetworkService();",
@@ -33,8 +37,8 @@ var correctnessRequireResponseStatusCheckNetworkService = strings.Join([]string{
 // platform's `fetch` and `Response`, exactly as lib.dom does in the trees.
 var correctnessRequireResponseStatusCheckPrelude = strings.Join([]string{
 	`/// <reference lib="dom" />`,
-	"import { networkService } from '../libraries/structure/source/services/network/NetworkService';",
-	"interface TaskInterface { id: string; title: string }",
+	"import { networkService } from '../libraries/toolkit/source/services/network/NetworkService';",
+	"interface HoldInterface { id: string; title: string }",
 	"declare const url: string;",
 	"declare const urls: string[];",
 	"declare const flag: boolean;",
@@ -42,7 +46,7 @@ var correctnessRequireResponseStatusCheckPrelude = strings.Join([]string{
 	"declare function use(value: unknown): void;",
 	"declare function parseResponse(response: Response): Promise<unknown>;",
 	"declare function pipe(stream: ReadableStream<Uint8Array>): Promise<void>;",
-	"declare const r2: { signedS3Request(path: string): Promise<Response> };",
+	"declare const scanArchive: { signedDownload(path: string): Promise<Response> };",
 	"",
 }, "\n")
 
@@ -117,29 +121,31 @@ func correctnessRequireResponseStatusCheckDiscard(span string) correctnessRequir
 	return correctnessRequireResponseStatusCheckFinding{correctnessRequireResponseStatusCheckDiscardId, span}
 }
 
-// correctnessRequireResponseStatusCheckTaskInbox models `app/(os-layout)/_hooks/useTaskInboxRequest.ts`
-// in ahra on 2026-10-02, the request function the inbox's read request caches. `check` is the line
-// the fix adds between the request and the parse; empty is the file as it stands.
-func correctnessRequireResponseStatusCheckTaskInbox(check string) string {
+// correctnessRequireResponseStatusCheckHoldQueue is a library's hold-queue read request, the
+// shape the rule was built on in `#3twjf7k`: a request function whose result a cache keeps, which
+// parses the body straight after the request. On a 401 or a 500 the error body parses, `data.holds`
+// is `undefined`, and that is cached as the queue. `check` is the line the fix adds between the
+// request and the parse; empty is the unfixed request.
+func correctnessRequireResponseStatusCheckHoldQueue(check string) string {
 	return correctnessRequireResponseStatusCheckSource(
-		"export function useTaskInboxRequest() {",
+		"export function useHoldQueueRequest() {",
 		"    return {",
-		"        cacheKey: 'tasks-inbox',",
-		"        request: async function(): Promise<TaskInterface[]> {",
-		"            const response = await networkService.request('/api/tasks?inbox=true');",
+		"        cacheKey: 'holds-ready',",
+		"        request: async function(): Promise<HoldInterface[]> {",
+		"            const response = await networkService.request('/api/holds?ready=true');",
 		check,
-		"            const data = (await response.json()) as { tasks: TaskInterface[] };",
-		"            return data.tasks;",
+		"            const data = (await response.json()) as { holds: HoldInterface[] };",
+		"            return data.holds;",
 		"        },",
 		"    };",
 		"}",
 	)
 }
 
-// correctnessRequireResponseStatusCheckFinanceReview models the two write actions at the top of
-// `app/(os-layout)/finance/_components/FinanceReviewView.tsx` in ahra on 2026-10-02. `fixed` keeps
-// each Response and throws when it is not ok.
-func correctnessRequireResponseStatusCheckFinanceReview(fixed bool) string {
+// correctnessRequireResponseStatusCheckCirculationDesk is a circulation desk's two write actions,
+// each awaiting a `POST` and returning nothing, so a write the server rejects reports success.
+// `fixed` keeps each Response and throws when it is not ok.
+func correctnessRequireResponseStatusCheckCirculationDesk(fixed bool) string {
 	request := func(path string, body string) []string {
 		call := []string{
 			"    await networkService.request('" + path + "', {",
@@ -158,63 +164,66 @@ func correctnessRequireResponseStatusCheckFinanceReview(fixed bool) string {
 		)
 	}
 	lines := []string{
-		"async function postCategorize(variables: { transactionId: string; categoryId: string | null }): Promise<void> {",
+		"async function postCheckout(variables: { copyId: string; patronId: string | null }): Promise<void> {",
 	}
-	lines = append(lines, request("/api/finance/categorize", "JSON.stringify(variables)")...)
+	lines = append(lines, request("/api/circulation/checkout", "JSON.stringify(variables)")...)
 	lines = append(
 		lines,
 		"}",
-		"async function postRule(variables: { targetCategoryId: string; matchValue: string; entityId: string }): Promise<void> {",
+		"async function postRenewalRule(variables: { shelfId: string; patronGroup: string; branchId: string }): Promise<void> {",
 	)
 	lines = append(
 		lines,
-		request("/api/finance/rules", "JSON.stringify({ ...variables, matchField: 'Merchant', source: 'Learned' })")...,
+		request("/api/circulation/renewal-rules", "JSON.stringify({ ...variables, limit: 'Two', source: 'Desk' })")...,
 	)
-	lines = append(lines, "}", "export const actions = { postCategorize, postRule };")
+	lines = append(lines, "}", "export const actions = { postCheckout, postRenewalRule };")
 	return correctnessRequireResponseStatusCheckSource(lines...)
 }
 
-// The real inbox request, before the fix: the parse is reported, and nothing else is.
-func TestCorrectnessRequireResponseStatusCheckFiresOnTaskInbox(test *testing.T) {
+// The hold queue before the fix: the parse is reported, and nothing else is.
+func TestCorrectnessRequireResponseStatusCheckFiresOnHoldQueue(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessRequireResponseStatusCheckRun(test, correctnessRequireResponseStatusCheckTaskInbox(""))
+	result := correctnessRequireResponseStatusCheckRun(test, correctnessRequireResponseStatusCheckHoldQueue(""))
 	correctnessRequireResponseStatusCheckExpect(test, result, []correctnessRequireResponseStatusCheckFinding{
 		correctnessRequireResponseStatusCheckBody("response.json()"),
 	})
 }
 
 // After the fix: a failed request throws before the parse, and nothing fires.
-func TestCorrectnessRequireResponseStatusCheckStaysSilentOnFixedTaskInbox(test *testing.T) {
+func TestCorrectnessRequireResponseStatusCheckStaysSilentOnFixedHoldQueue(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessRequireResponseStatusCheckRun(test, correctnessRequireResponseStatusCheckTaskInbox(
-		"            if(!response.ok) { throw new Error(`Inbox request failed with ${response.status}`); }",
+	result := correctnessRequireResponseStatusCheckRun(test, correctnessRequireResponseStatusCheckHoldQueue(
+		"            if(!response.ok) { throw new Error(`Hold queue request failed with ${response.status}`); }",
 	))
 	rule_testing.ExpectClean(test, result)
 }
 
-// The real finance actions, before the fix: both writes drop their Response.
-func TestCorrectnessRequireResponseStatusCheckFiresOnFinanceReview(test *testing.T) {
+// The circulation desk before the fix: both writes drop their Response.
+func TestCorrectnessRequireResponseStatusCheckFiresOnCirculationDesk(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessRequireResponseStatusCheckRun(test, correctnessRequireResponseStatusCheckFinanceReview(false))
+	result := correctnessRequireResponseStatusCheckRun(
+		test,
+		correctnessRequireResponseStatusCheckCirculationDesk(false),
+	)
 	correctnessRequireResponseStatusCheckExpect(test, result, []correctnessRequireResponseStatusCheckFinding{
 		correctnessRequireResponseStatusCheckDiscard(
-			"await networkService.request('/api/finance/categorize', {\n        method: 'POST',\n        body: JSON.stringify(variables),\n    });",
+			"await networkService.request('/api/circulation/checkout', {\n        method: 'POST',\n        body: JSON.stringify(variables),\n    });",
 		),
 		correctnessRequireResponseStatusCheckDiscard(
-			"await networkService.request('/api/finance/rules', {\n        method: 'POST',\n        body: JSON.stringify({ ...variables, matchField: 'Merchant', source: 'Learned' }),\n    });",
+			"await networkService.request('/api/circulation/renewal-rules', {\n        method: 'POST',\n        body: JSON.stringify({ ...variables, limit: 'Two', source: 'Desk' }),\n    });",
 		),
 	})
 }
 
-func TestCorrectnessRequireResponseStatusCheckStaysSilentOnFixedFinanceReview(test *testing.T) {
+func TestCorrectnessRequireResponseStatusCheckStaysSilentOnFixedCirculationDesk(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessRequireResponseStatusCheckRun(test, correctnessRequireResponseStatusCheckFinanceReview(true)),
+		correctnessRequireResponseStatusCheckRun(test, correctnessRequireResponseStatusCheckCirculationDesk(true)),
 	)
 }
 
@@ -254,8 +263,8 @@ func TestCorrectnessRequireResponseStatusCheckFires(test *testing.T) {
 			"the base API request",
 			[]string{
 				"export async function load() {",
-				"    const response = await networkService.baseApiRequest('/tasks');",
-				"    return (await response.json()) as TaskInterface[];",
+				"    const response = await networkService.baseApiRequest('/holds');",
+				"    return (await response.json()) as HoldInterface[];",
 				"}",
 			},
 			[]correctnessRequireResponseStatusCheckFinding{
@@ -503,7 +512,7 @@ func TestCorrectnessRequireResponseStatusCheckStaysSilent(test *testing.T) {
 		}},
 		{"a wrapper that already throws on failure", []string{
 			"export async function load() {",
-			"    const response = await r2.signedS3Request('/bucket/key');",
+			"    const response = await scanArchive.signedDownload('/scans/page-1.png');",
 			"    return response.text();",
 			"}",
 		}},

@@ -21,7 +21,7 @@ func correctnessNoMockOnModuleNamespaceSource(lines ...string) string {
 }
 
 // correctnessNoMockOnModuleNamespaceNodeTypes is the slice of `@types/node` the rule resolves
-// against, in the layout of 26.2.0 (ahra's): `node:test` exports `test` through `export =`, with
+// against, in the layout of 26.2.0: `node:test` exports `test` through `export =`, with
 // `MockTracker` and `mock` inside `namespace test`. A second module declares a `MockTracker` of its
 // own, which must not count.
 var correctnessNoMockOnModuleNamespaceNodeTypes = correctnessNoMockOnModuleNamespaceSource(
@@ -155,11 +155,12 @@ func correctnessNoMockOnModuleNamespaceExpect(test *testing.T, result rule_testi
 	}
 }
 
-// correctnessNoMockOnModuleNamespaceTransportSecurity models
-// `modules/pensieve/PensieveTransportSecurity.test.ts` in ahra, trimmed to the two mocks and what
-// they reach. `fixed` is the file after `d75fe890`, which mocks the CommonJS exports object behind the
-// namespace; unfixed is the file before it, which mocks the namespace and throws in both tests.
-func correctnessNoMockOnModuleNamespaceTransportSecurity(fixed bool) string {
+// correctnessNoMockOnModuleNamespaceStationProbe is a weather station's test file: two tests check
+// that a sensor name reaches the probe tool as one argument, by mocking `execFileSync`. Unfixed, both
+// mock the `import * as` namespace, the shape the rule was built on in `#j03vwm6`, and both would throw
+// before their first assertion. `fixed` mocks the CommonJS exports object behind the namespace,
+// reached through `createRequire`, and keeps the namespace import for its type alone.
+func correctnessNoMockOnModuleNamespaceStationProbe(fixed bool) string {
 	importLine := "import * as NodeChildProcess from 'node:child_process';"
 	mocked := "NodeChildProcess"
 	var exports []string
@@ -176,30 +177,30 @@ func correctnessNoMockOnModuleNamespaceTransportSecurity(fixed bool) string {
 		importLine,
 		"import * as NodeModule from 'node:module';",
 		"import test from 'node:test';",
-		"declare function searchBroadly(query: string): Promise<unknown>;",
+		"declare function readSensor(sensorName: string): Promise<unknown>;",
 	}
 	lines = append(lines, exports...)
 	for _, name := range []string{
-		"source searches pass hostile query text as an argv value",
-		"iMessage search keeps metacharacters in argv",
+		"the probe receives the sensor name as one argument",
+		"a sensor name with a semicolon stays one argument",
 	} {
 		lines = append(lines,
 			"test('"+name+"', async function() {",
-			"    const executions: string[] = [];",
-			"    const executionMock = test.mock.method(",
+			"    const invocations: string[] = [];",
+			"    const probeMock = test.mock.method(",
 			"        "+mocked+",",
 			"        'execFileSync',",
 			"        function(file: string) {",
-			"            executions.push(file);",
-			"            return 'No matches';",
+			"            invocations.push(file);",
+			"            return 'probe idle';",
 			"        },",
 			"    );",
 			"    NodeModule.syncBuiltinESMExports();",
 			"    try {",
-			"        await searchBroadly('$(id)');",
+			"        await readSensor('north mast; reboot');",
 			"    }",
 			"    finally {",
-			"        executionMock.mock.restore();",
+			"        probeMock.mock.restore();",
 			"        NodeModule.syncBuiltinESMExports();",
 			"    }",
 			"});",
@@ -208,20 +209,20 @@ func correctnessNoMockOnModuleNamespaceTransportSecurity(fixed bool) string {
 	return correctnessNoMockOnModuleNamespaceSource(lines...)
 }
 
-// The real site, before the fix: both tests mock the sealed namespace.
-func TestCorrectnessNoMockOnModuleNamespaceFiresOnTransportSecurity(test *testing.T) {
+// The station's tests before the fix: both mock the sealed namespace.
+func TestCorrectnessNoMockOnModuleNamespaceFiresOnStationProbe(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoMockOnModuleNamespaceRun(test, correctnessNoMockOnModuleNamespaceTransportSecurity(false))
+	result := correctnessNoMockOnModuleNamespaceRun(test, correctnessNoMockOnModuleNamespaceStationProbe(false))
 	correctnessNoMockOnModuleNamespaceExpect(test, result, []string{"test.mock.method(", "test.mock.method("})
 }
 
-// The real site, after the fix: the CommonJS exports object is typed `typeof NodeChildProcess` and is
-// not the namespace, and the namespace import is type-only.
-func TestCorrectnessNoMockOnModuleNamespaceStaysSilentOnFixedTransportSecurity(test *testing.T) {
+// The station's tests after the fix: the CommonJS exports object is typed `typeof NodeChildProcess`
+// and is not the namespace, and the namespace import is type-only.
+func TestCorrectnessNoMockOnModuleNamespaceStaysSilentOnFixedStationProbe(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoMockOnModuleNamespaceRun(test, correctnessNoMockOnModuleNamespaceTransportSecurity(true))
+	result := correctnessNoMockOnModuleNamespaceRun(test, correctnessNoMockOnModuleNamespaceStationProbe(true))
 	correctnessNoMockOnModuleNamespaceExpect(test, result, nil)
 }
 

@@ -19,14 +19,14 @@ collection never referenced is `no-unused-vars`'s.
 
 ## Where it came from
 
-`modules/os/database/AhraOsProfileCommitsStore.ts:728` and `:729` in ahra: `bmRanks` and `vecRanks` in
-`searchProfileCommitsHybrid` are filled with `.set(row.rowid, rank)` during rank fusion and never read; the
-ranks the result carries come from `hitData`. Found by the JavaScript-catalog pass of the new-rules sweep
-(`#tevhg3f`, after sonarjs `no-unused-collection`), built in `#j03vwm6`.
+Two maps in one function on ahra's tree, each filled with `.set(key, rank)` while two ranked lists were
+merged and never read; the ranks the merged result carried came from a third map. Found by the
+JavaScript-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs `no-unused-collection`), built in
+`#j03vwm6`.
 
 ## Reconciling with the research count
 
-Research counted **2** (`AhraOsProfileCommitsStore.ts:728-729`). cohere counts **2**, the same two. The
+Research counted **2**, two adjacent declarations in one file. cohere counts **2**, the same two. The
 task believed them fixed; both are still live at HEAD on 2026-10-03.
 
 ## What it declines
@@ -38,8 +38,9 @@ hands the result back to the caller), a mutating call whose result is used, and 
 
 ## Verification
 
-- Fixtures from the real site: the rank fusion as it stands (`bmRanks` and `vecRanks` fire; `scores`,
-  `hitData` and `ranked` stay silent) and fixed (the two maps deleted, silent). 7 firing shapes including
+- A fixture with the found shape, a regatta merging two heats into series standings (`morningPlaces` and
+  `eveningPlaces` fire; `points`, `standings` and `ranked` stay silent), and fixed (the two maps deleted,
+  silent). 7 firing shapes including
   shadowing (only the outer, written-only binding fires), 17 silent shapes.
 - Mutation check, all killed: a used result counted as a write (a mutating call whose result is used, the
   arrow body), any method counted as a writer (a typed recorder whose `push` is its own), module level

@@ -23,7 +23,7 @@ var correctnessNoCallerDataMutationHost = strings.Join([]string{
 }, "\n")
 
 var correctnessNoCallerDataMutationPrelude = strings.Join([]string{
-	"interface UsageInterface { inputTokens: number; outputTokens: number; dollars: number }",
+	"interface CirculationInterface { checkouts: number; returns: number; lateFees: number }",
 	"interface DiffInterface { path: string }",
 	"interface MessageInterface { createdAt: number; body: string }",
 	"interface EntryInterface { status: string; position: number; child?: EntryInterface }",
@@ -88,42 +88,43 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 	}
 }
 
-// correctnessNoCallerDataMutationAddUsage models `addUsage` in ahra's `modules/os/AhraOsKingdom.ts` on
-// 2026-10-03, one of the writes Kirk's ruling names. `fixed` returns the sum instead of writing it
-// into the caller's total.
-func correctnessNoCallerDataMutationAddUsage(fixed bool) string {
+// correctnessNoCallerDataMutationAddCirculation adds one branch library's circulation into a running
+// total, the kind of write the ruling names: two counters added into the caller's object and a third
+// written from a call that reads it. `fixed` returns the sum instead of writing it into the caller's
+// total.
+func correctnessNoCallerDataMutationAddCirculation(fixed bool) string {
 	if fixed {
 		return correctnessNoCallerDataMutationSource(
-			"declare function priceUsage(usage: UsageInterface): number;",
-			"export function addUsage(total: UsageInterface, from: UsageInterface): UsageInterface {",
-			"    const sum = { inputTokens: total.inputTokens + from.inputTokens, outputTokens: total.outputTokens + from.outputTokens, dollars: 0 };",
-			"    return { ...sum, dollars: priceUsage(sum) };",
+			"declare function assessLateFees(circulation: CirculationInterface): number;",
+			"export function addCirculation(total: CirculationInterface, from: CirculationInterface): CirculationInterface {",
+			"    const sum = { checkouts: total.checkouts + from.checkouts, returns: total.returns + from.returns, lateFees: 0 };",
+			"    return { ...sum, lateFees: assessLateFees(sum) };",
 			"}",
 		)
 	}
 	return correctnessNoCallerDataMutationSource(
-		"declare function priceUsage(usage: UsageInterface): number;",
-		"export function addUsage(into: UsageInterface, from: UsageInterface): void {",
-		"    into.inputTokens += from.inputTokens;",
-		"    into.outputTokens += from.outputTokens;",
-		"    into.dollars = priceUsage(into);",
+		"declare function assessLateFees(circulation: CirculationInterface): number;",
+		"export function addCirculation(into: CirculationInterface, from: CirculationInterface): void {",
+		"    into.checkouts += from.checkouts;",
+		"    into.returns += from.returns;",
+		"    into.lateFees = assessLateFees(into);",
 		"}",
 	)
 }
 
-func TestCorrectnessNoCallerDataMutationFiresOnAddUsage(test *testing.T) {
+func TestCorrectnessNoCallerDataMutationFiresOnAddCirculation(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationAddUsage(false))
-	correctnessNoCallerDataMutationExpect(test, result, "into.inputTokens", "into.outputTokens", "into.dollars")
+	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationAddCirculation(false))
+	correctnessNoCallerDataMutationExpect(test, result, "into.checkouts", "into.returns", "into.lateFees")
 }
 
-func TestCorrectnessNoCallerDataMutationStaysSilentOnFixedAddUsage(test *testing.T) {
+func TestCorrectnessNoCallerDataMutationStaysSilentOnFixedAddCirculation(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationAddUsage(true)),
+		correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationAddCirculation(true)),
 	)
 }
 
@@ -156,14 +157,14 @@ func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
 			"    return result;",
 			"}",
 		}, []string{"result[key]"}},
-		{"a key of a Partial Record, from FinanceQuickBooksEnricher's pushSample", []string{
-			"type OutcomeType = 'Agrees' | 'Skip';",
-			"export function pushSample(samples: Partial<Record<OutcomeType, DiffInterface[]>>, outcome: OutcomeType, diff: DiffInterface): void {",
-			"    const bucket = samples[outcome] ?? [];",
+		{"a key of a Partial Record", []string{
+			"type VerdictType = 'Matches' | 'Differs';",
+			"export function fileSample(samples: Partial<Record<VerdictType, DiffInterface[]>>, verdict: VerdictType, diff: DiffInterface): void {",
+			"    const bucket = samples[verdict] ?? [];",
 			"    bucket.push(diff);",
-			"    samples[outcome] = bucket;",
+			"    samples[verdict] = bucket;",
 			"}",
-		}, []string{"samples[outcome]"}},
+		}, []string{"samples[verdict]"}},
 		{"an element of an array parameter", []string{
 			"export function parseInto(out: (string | null)[], offset: number): void {",
 			"    out[offset] = null;",
@@ -466,8 +467,8 @@ func TestCorrectnessNoCallerDataMutationReportsABareProcessStateTag(test *testin
 }
 
 // correctnessNoCallerDataMutationContracts declares out-parameters by contract the ways the tag is
-// written: on an abstract method a scheduler's jobs override (Base's OrmPersistedScheduledExecutable
-// shape), and on an interface method a processor implements.
+// written: on an abstract method a scheduler's jobs override, the record the scheduler saves once the
+// job returns, and on an interface method a processor implements.
 var correctnessNoCallerDataMutationContracts = strings.Join([]string{
 	"interface JobRecordInterface { status: string; attempts: number; log: string[] }",
 	"interface JobContextInterface { now: number; seen: string[] }",
@@ -549,13 +550,13 @@ func TestCorrectnessNoCallerDataMutationHonorsAMethodsOwnContract(test *testing.
 	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
 		"export class Totals {",
 		"    /** @mutates into the caller hands its running total to be added to */",
-		"    add(into: UsageInterface, from: UsageInterface): void {",
-		"        into.inputTokens += from.inputTokens;",
-		"        from.inputTokens = 0;",
+		"    add(into: CirculationInterface, from: CirculationInterface): void {",
+		"        into.checkouts += from.checkouts;",
+		"        from.checkouts = 0;",
 		"    }",
 		"}",
 	))
-	correctnessNoCallerDataMutationExpect(test, result, "from.inputTokens")
+	correctnessNoCallerDataMutationExpect(test, result, "from.checkouts")
 }
 
 // A tag without a reason, and one naming no parameter of its method, are each reported where they are
@@ -767,18 +768,18 @@ func TestCorrectnessNoCallerDataMutationArrayBoundaries(test *testing.T) {
 	}
 }
 
-// A reduced DataJunkDelete progress record: the queue is new, the windows are the caller's.
-func TestCorrectnessNoCallerDataMutationJunkDeleteWindows(test *testing.T) {
+// A shelving progress record: the queue is new, the batches are the caller's.
+func TestCorrectnessNoCallerDataMutationShelvingBatches(test *testing.T) {
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
-		"interface WindowInterface { rowsDeleted: number; finished: boolean }",
-		"export function runJunkDeleteWindows(state: { windows: WindowInterface[] }, rows: number) {",
-		"    const queue = state.windows.filter(window => !window.finished).sort((a, b) => a.rowsDeleted - b.rowsDeleted);",
-		"    for(const window of queue) { window.rowsDeleted += rows; window.finished = true; }",
+		"interface BatchInterface { itemsShelved: number; finished: boolean }",
+		"export function shelveReturnBatches(state: { batches: BatchInterface[] }, items: number) {",
+		"    const queue = state.batches.filter(batch => !batch.finished).sort((a, b) => a.itemsShelved - b.itemsShelved);",
+		"    for(const batch of queue) { batch.itemsShelved += items; batch.finished = true; }",
 		"}",
 	))
-	correctnessNoCallerDataMutationExpect(test, result, "window.rowsDeleted", "window.finished")
+	correctnessNoCallerDataMutationExpect(test, result, "batch.itemsShelved", "batch.finished")
 }
 
 func TestCorrectnessNoCallerDataMutationArrayDataKinds(test *testing.T) {
@@ -865,68 +866,68 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 		want []string
 	}{
 		{
-			"junk delete for header",
-			"const queue = state.windows.filter(window => !window.finished).sort((a, b) => a.rowsDeleted - b.rowsDeleted); for(let window = queue.shift(); window !== undefined; window = queue.shift()) { window.rowsDeleted += rows; if(rows < statementLimit) window.finished = true; }",
-			[]string{"window.rowsDeleted", "window.finished"},
+			"shelving for header",
+			"const queue = state.batches.filter(batch => !batch.finished).sort((a, b) => a.itemsShelved - b.itemsShelved); for(let batch = queue.shift(); batch !== undefined; batch = queue.shift()) { batch.itemsShelved += items; if(items < cartLimit) batch.finished = true; }",
+			[]string{"batch.itemsShelved", "batch.finished"},
 		},
 		{
 			"pop while",
-			"const queue = state.windows.slice(); let window; while((window = queue.pop()) !== undefined) { window.rowsDeleted += rows; }",
-			[]string{"window.rowsDeleted"},
+			"const queue = state.batches.slice(); let batch; while((batch = queue.pop()) !== undefined) { batch.itemsShelved += items; }",
+			[]string{"batch.itemsShelved"},
 		},
 		{
 			"initialized pop while",
-			"const queue = state.windows.slice(); let window = queue.pop(); while(window !== undefined) { window.finished = true; window = queue.pop(); }",
-			[]string{"window.finished"},
+			"const queue = state.batches.slice(); let batch = queue.pop(); while(batch !== undefined) { batch.finished = true; batch = queue.pop(); }",
+			[]string{"batch.finished"},
 		},
 		{
 			"splice indexed",
-			"const queue = state.windows.slice(); queue.splice(0, 1)[0]!.rowsDeleted = 1;",
-			[]string{"queue.splice(0, 1)[0]!.rowsDeleted"},
+			"const queue = state.batches.slice(); queue.splice(0, 1)[0]!.itemsShelved = 1;",
+			[]string{"queue.splice(0, 1)[0]!.itemsShelved"},
 		},
 		{
 			"splice iteration",
-			"const queue = state.windows.slice(); for(const window of queue.splice(0, 1)) window.finished = true;",
-			[]string{"window.finished"},
+			"const queue = state.batches.slice(); for(const batch of queue.splice(0, 1)) batch.finished = true;",
+			[]string{"batch.finished"},
 		},
 		{
 			"direct shift",
-			"const queue = state.windows.slice(); queue.shift()!.finished = true;",
+			"const queue = state.batches.slice(); queue.shift()!.finished = true;",
 			[]string{"queue.shift()!.finished"},
 		},
 		{
 			"fresh literal",
-			"const queue = [{ rowsDeleted: 0, finished: false }]; for(let window = queue.shift(); window !== undefined; window = queue.shift()) window.finished = true;",
+			"const queue = [{ itemsShelved: 0, finished: false }]; for(let batch = queue.shift(); batch !== undefined; batch = queue.shift()) batch.finished = true;",
 			nil,
 		},
 		{
 			"fresh map",
-			"const queue = state.windows.map(window => ({ ...window })); for(let window = queue.shift(); window !== undefined; window = queue.shift()) window.finished = true;",
+			"const queue = state.batches.map(batch => ({ ...batch })); for(let batch = queue.shift(); batch !== undefined; batch = queue.shift()) batch.finished = true;",
 			nil,
 		},
 		{
 			"fresh pop",
-			"const queue = state.windows.map(window => ({ ...window })); let window; while((window = queue.pop()) !== undefined) window.finished = true;",
+			"const queue = state.batches.map(batch => ({ ...batch })); let batch; while((batch = queue.pop()) !== undefined) batch.finished = true;",
 			nil,
 		},
 		{
 			"fresh splice",
-			"const queue = state.windows.map(window => ({ ...window })); queue.splice(0, 1)[0]!.finished = true;",
+			"const queue = state.batches.map(batch => ({ ...batch })); queue.splice(0, 1)[0]!.finished = true;",
 			nil,
 		},
 		{
 			"reassigned fresh element",
-			"const queue = state.windows.slice(); let window = queue.shift(); window = { rowsDeleted: 0, finished: false }; window.finished = true;",
+			"const queue = state.batches.slice(); let batch = queue.shift(); batch = { itemsShelved: 0, finished: false }; batch.finished = true;",
 			nil,
 		},
 		{
 			"destructured reassignment",
-			"const queue = state.windows.slice(); let window = queue.shift(); ({ window } = { window: { rowsDeleted: 0, finished: false } }); window.finished = true;",
+			"const queue = state.batches.slice(); let batch = queue.shift(); ({ batch } = { batch: { itemsShelved: 0, finished: false } }); batch.finished = true;",
 			nil,
 		},
 		{
 			"mixed origins",
-			"const queue = state.windows.slice(); const fresh = [{ rowsDeleted: 0, finished: false }]; let window = queue.shift(); window = fresh.shift(); if(window) window.finished = true;",
+			"const queue = state.batches.slice(); const fresh = [{ itemsShelved: 0, finished: false }]; let batch = queue.shift(); batch = fresh.shift(); if(batch) batch.finished = true;",
 			nil,
 		},
 	} {
@@ -935,9 +936,9 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 
 			fixture := func(body string) string {
 				return correctnessNoCallerDataMutationSource(
-					"interface WindowInterface { rowsDeleted: number; finished: boolean }",
-					"export async function runJunkDeleteWindows(state: { windows: WindowInterface[] }, "+
-						"rows: number, statementLimit: number) { "+
+					"interface BatchInterface { itemsShelved: number; finished: boolean }",
+					"export async function shelveReturnBatches(state: { batches: BatchInterface[] }, "+
+						"items: number, cartLimit: number) { "+
 						body+
 						" }")
 			}
@@ -950,7 +951,7 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 				// Plant: replacing the fresh source with caller elements makes the write observable.
 				correctnessNoCallerDataMutationExpect(test, correctnessNoCallerDataMutationRun(
 					test,
-					fixture("const queue = state.windows.slice(); queue.shift()!.finished = true;"),
+					fixture("const queue = state.batches.slice(); queue.shift()!.finished = true;"),
 				), "queue.shift()!.finished")
 			}
 		})

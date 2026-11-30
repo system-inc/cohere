@@ -54,26 +54,28 @@ func performanceNoIndependentAwaitInLoopSource(bodyLines ...string) string {
 		"}\n"
 }
 
-// The real ahra shapes the rule was written against, one file each, with the finding count each
-// must produce. The directory is read and compared against this table both ways, so a fixture added
-// without a verdict, or a verdict whose file went missing, fails rather than going unread.
-var performanceNoIndependentAwaitInLoopAhraShapes = map[string]int{
-	"fires/BackupStaleness.ts":            2,
-	"fires/AhraOsCommandLineInterface.ts": 1,
-	"fires/FinanceConnections.ts":         1,
-	"silent/StripeApi.ts":                 0,
-	"silent/OpenAiAdsRegistry.ts":         0,
-	"silent/GeminiApi.ts":                 0,
-	"silent/FrameTvApi.ts":                0,
-	"silent/KlingApi.ts":                  0,
-	"silent/AsanaApi.ts":                  0,
-	"silent/DataRebuild.ts":               0,
-	"silent/PromiseGroupConsumer.ts":      0,
-	"silent/FacetsMonthlies.ts":           0,
-	"silent/AhraOsReportPdf.ts":           0,
+// Whole files, one shape each, with the finding count each must produce: the loops that fire because
+// nothing carries between their iterations, and the pagination, polling, retry, printed output,
+// accumulators and shared documents that keep a loop sequential on purpose. The directory is read
+// and compared against this table both ways, so a fixture added without a verdict, or a verdict
+// whose file went missing, fails rather than going unread.
+var performanceNoIndependentAwaitInLoopWholeFiles = map[string]int{
+	"fires/WeatherStationHealth.ts":     2,
+	"fires/EditorShortcutPlugins.ts":    1,
+	"fires/LibraryCatalogFeeds.ts":      1,
+	"silent/ShopOrdersPagination.ts":    0,
+	"silent/PhotoAlbumPaginate.ts":      0,
+	"silent/TranscodeJobPolling.ts":     0,
+	"silent/ProjectorLampRetry.ts":      0,
+	"silent/NextFreeSnapshotName.ts":    0,
+	"silent/RecipeBookPrinter.ts":       0,
+	"silent/WarehouseManifestImport.ts": 0,
+	"silent/PreStartedDownloads.ts":     0,
+	"silent/NewsletterDigests.ts":       0,
+	"silent/ConcertProgramPages.ts":     0,
 }
 
-func TestPerformanceNoIndependentAwaitInLoopAhraShapes(test *testing.T) {
+func TestPerformanceNoIndependentAwaitInLoopWholeFiles(test *testing.T) {
 	test.Parallel()
 
 	var onDisk []string
@@ -87,7 +89,7 @@ func TestPerformanceNoIndependentAwaitInLoopAhraShapes(test *testing.T) {
 		}
 	}
 	var inTable []string
-	for name := range performanceNoIndependentAwaitInLoopAhraShapes {
+	for name := range performanceNoIndependentAwaitInLoopWholeFiles {
 		inTable = append(inTable, name)
 	}
 	sort.Strings(onDisk)
@@ -96,7 +98,7 @@ func TestPerformanceNoIndependentAwaitInLoopAhraShapes(test *testing.T) {
 		test.Fatalf("testdata and verdict table disagree:\n  on disk:  %v\n  in table: %v", onDisk, inTable)
 	}
 
-	for name, wantCount := range performanceNoIndependentAwaitInLoopAhraShapes {
+	for name, wantCount := range performanceNoIndependentAwaitInLoopWholeFiles {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			source, readError := os.ReadFile(filepath.Join(performanceNoIndependentAwaitInLoopTestdata, name))

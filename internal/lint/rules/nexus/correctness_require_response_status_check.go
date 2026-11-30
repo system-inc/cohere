@@ -44,8 +44,8 @@ func correctnessRequireResponseStatusCheckDiscardMessage() rule.Message {
 // CorrectnessRequireResponseStatusCheck reports a fetch Response whose body is read on a path that
 // never asks whether the request succeeded, and a fetch Response awaited and thrown away.
 //
-//	invalid: const response = await fetch(url); return (await response.json()) as Task[];
-//	invalid: await networkService.request('/api/finance/categorize', { method: 'POST', body });
+//	invalid: const response = await fetch(url); return (await response.json()) as Hold[];
+//	invalid: await networkService.request('/api/circulation/checkout', { method: 'POST', body });
 //	invalid: return (await fetch(url)).json();
 //	invalid: fetch(url).then(function(response) { return response.json(); });
 //	invalid: const data = await response.json(); if(data.error) throw new Error(data.error); return data;
@@ -56,16 +56,16 @@ func correctnessRequireResponseStatusCheckDiscardMessage() rule.Message {
 //
 // # Where it came from
 //
-// Two sites in ahra, found by the cross-language pass of the new-rules sweep (`#tevhg3f`, after go
-// vet's `httpresponse`) and built as task `#3twjf7k`:
+// Two shapes, found by the cross-language pass of the new-rules sweep (`#tevhg3f`, after go vet's
+// `httpresponse`) and built as task `#3twjf7k`. The tests model both as a library's catalog:
 //
-//   - `app/(os-layout)/_hooks/useTaskInboxRequest.ts:19`: the inbox read awaits
-//     `networkService.request('/api/tasks?inbox=true')` and parses `.json()` straight away. On a 401
-//     or a 500 the error body parses, `data.tasks` is `undefined`, and that is returned as the task
-//     list, which the read request caches as a success. The UI fails later, far from the cause.
-//   - `app/(os-layout)/finance/_components/FinanceReviewView.tsx:44`: `postCategorize` awaits the
-//     categorize `POST` and returns nothing, so a categorize rejected with 400 or 500 reports success,
-//     invalidates the cache, and the row comes back as if the click did nothing.
+//   - A read request that parses at once: the hold queue awaits
+//     `networkService.request('/api/holds?ready=true')` and parses `.json()` straight away. On a 401
+//     or a 500 the error body parses, `data.holds` is `undefined`, and that is returned as the queue,
+//     which the read request caches as a success. The page fails later, far from the cause.
+//   - A write that drops its Response: `postCheckout` awaits the checkout `POST` and returns nothing,
+//     so a checkout rejected with 400 or 500 reports success, invalidates the cache, and the row comes
+//     back as if the click did nothing.
 //
 // # Which Responses it tracks
 //
@@ -85,10 +85,10 @@ func correctnessRequireResponseStatusCheckDiscardMessage() rule.Message {
 //     and only counts `!ok` toward its statistics, so a 500 reaches the caller untouched.
 //
 // Every other source of a Response is out, and that is deliberate rather than a gap to fill by
-// widening the type test. `R2Api.signedS3Request` returns a `Promise<Response>` too and already
-// throws on `!ok`, so reading its body unchecked is correct, and a rule that tracked every value of
-// type `Response` would report it. A wrapper that passes a Response through unchanged is a missed
-// finding here, never a false one.
+// widening the type test. A storage client's signed-download wrapper returns a `Promise<Response>`
+// too and may already throw on `!ok`, so reading its body unchecked is correct, and a rule that
+// tracked every value of type `Response` would report it. A wrapper that passes a Response through
+// unchanged is a missed finding here, never a false one.
 //
 // # What counts as reading the body, and as checking
 //
@@ -133,9 +133,9 @@ func correctnessRequireResponseStatusCheckDiscardMessage() rule.Message {
 // dropped whole, because the closure may run before the body read or after it and the graph of the
 // enclosing function cannot say which. As a guard against a reference the graph never walked, a
 // binding whose references the graph did not all visit is dropped too. Each of these is a missed
-// finding. That last guard has never fired: no fixture reaches it and a probe counted zero on ahra,
-// www-phi-health, www-connected-app and api-phi-health, so a mutant removing it survives. It stays
-// because an unvisited check or escape is exactly what would turn a silent site into a false one.
+// finding. That last guard has never fired: no fixture reaches it and a probe counted zero on all
+// four trees the rule was measured on, so a mutant removing it survives. It stays because an
+// unvisited check or escape is exactly what would turn a silent site into a false one.
 //
 // # The two other shapes it reports
 //

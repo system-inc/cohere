@@ -28,12 +28,12 @@ func correctnessNoDiscardedOutcomeMessage(typeName string) rule.Message {
 // CorrectnessNoDiscardedOutcome reports a call whose result is one of Nexus's `{ outcome }` types,
 // made as a statement on its own so the outcome is thrown away.
 //
-//	invalid: writeJsonFile(statePath, state, 'meta polling state');
-//	invalid: await saveLedger(ledger); // async, resolving to JsonFileWriteOutcomeType
+//	invalid: writeJsonFile(statePath, cursor, 'station cursor');
+//	invalid: await saveAlarmLedger(ledger); // async, resolving to JsonFileWriteOutcomeType
 //	invalid: store?.save(); // JsonFileWriteOutcomeType | undefined
-//	valid:   const stateWrite = writeJsonFile(statePath, state, 'meta polling state');
-//	         if(stateWrite.outcome === 'Unwritable') console.warn(stateWrite.message);
-//	valid:   return writeJsonFile(statePath, state, 'meta polling state');
+//	valid:   const cursorWrite = writeJsonFile(statePath, cursor, 'station cursor');
+//	         if(cursorWrite.outcome === 'Unwritable') console.warn(cursorWrite.message);
+//	valid:   return writeJsonFile(statePath, cursor, 'station cursor');
 //	valid:   void writeJsonFile(cachePath, cache, 'scratch cache');
 //
 // An outcome nobody reads is the boolean it replaced, minus the boolean. `consistency-no-boolean-outcome`
@@ -43,16 +43,14 @@ func correctnessNoDiscardedOutcomeMessage(typeName string) rule.Message {
 // # Where it came from
 //
 // Four state writes in ahra, found by the cross-language pass of the new-rules sweep (`#tevhg3f`)
-// and built as task `#1vf0qwd`. Each saves a ledger with `writeJsonFile(...)` as a bare statement,
-// in a function returning `void`:
+// and built as task `#1vf0qwd`. Each saved a state file with `writeJsonFile(...)` as a bare
+// statement, in a function returning `void`, and each lost write cost something different:
 //
-//   - `modules/meta/MetaPollingApi.ts:41` (`saveState`): the poller's last-seen cursor. A write that
-//     fails leaves the old cursor on disk, and the next poll replays every item as new.
-//   - `modules/google/youtube/YouTubeSafety.ts:57` (`saveLedger`): the ledger that stops a repeated
-//     action. A failed write forgets the action, and the safety limit it backs stops counting.
-//   - `modules/pensieve/PensieveWindows.ts:43` (`saveJournalState`) and
-//     `modules/pensieve/PensieveWeeklies.ts:99` (`recordPartialSource`): journal and partial state,
-//     where a lost write re-journals windows already done.
+//   - A poller's cursor. A write that fails leaves the old cursor on disk, and the next poll replays
+//     every item as new.
+//   - A ledger that stops a repeated action. A failed write forgets the action, and the safety limit
+//     it backs stops counting.
+//   - Two pieces of progress state, where a lost write redoes work already done.
 //
 // # Which types are outcomes
 //

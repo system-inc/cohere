@@ -30,7 +30,7 @@ func correctnessNoProcessExitAfterOutputMessage() rule.Message {
 // has written to stdout or stderr, on some path through its control-flow graph.
 //
 //	invalid: for(const line of result.lines) console.log(line); process.exit(result.exitCode);
-//	invalid: if(!report.authorized) { console.log('not linked'); process.exit(0); }
+//	invalid: if(!report.catalogOpen) { console.log('catalog closed'); process.exit(0); }
 //	invalid: try { run(); } catch(error) { console.error(error); process.exit(1); }
 //	invalid: console.log('starting'); try { await run(); } catch { process.exit(1); }
 //	valid:   for(const line of result.lines) console.log(line); process.exitCode = result.exitCode; return;
@@ -44,11 +44,10 @@ func correctnessNoProcessExitAfterOutputMessage() rule.Message {
 // The cross-language pass of the new-rules sweep (`#tevhg3f`, after Node's own warning on
 // `process.exit` and Go's `log.Fatal` skipping deferred flushes), built as task `#gjs78wz`. Measured
 // on macOS with Node 24: `console.log` of 4 MB followed by `process.exit(0)` delivered exactly 65,536
-// bytes through a pipe, exit status 0, no error; to a file it was complete. ahra is a command-line
-// kingdom read through pipes, and its densest file, `modules/finance/FinanceConnectionsCommandLineInterface.ts`,
-// ends some twenty report commands with a block of `console.log` and `process.exit(0)`: `runSync`,
-// `runStatement` (a loop printing every line of a statement), `runQuickBooksCardBalances` (an early
-// report and exit, then the full report and another). `modules/godword/GodwordEntropy.ts` reaches
+// bytes through a pipe, exit status 0, no error; to a file it was complete. ahra is read through
+// pipes, and its densest command-line file ends some twenty report commands with a block of
+// `console.log` and `process.exit(0)`: a loop printing every line of a report, a line per source on
+// stdout or stderr, an early report and exit and then the full report and another. Other files reach
 // the same exit through `import * as NodeProcess from 'node:process'`.
 //
 // # What counts as a write, and as the exit
@@ -72,7 +71,7 @@ func correctnessNoProcessExitAfterOutputMessage() rule.Message {
 // An exit ends its path, since nothing after it runs, so a write laid out after an exit never counts
 // toward a later one. So:
 //
-//   - **A write on any one path is enough.** `if(!report.authorized) { console.log(...);
+//   - **A write on any one path is enough.** `if(!report.catalogOpen) { console.log(...);
 //     process.exit(0); }` reports, and so does an exit at the top of a loop whose previous turn
 //     printed.
 //   - **An exit before the writes is clean.** `if(!flag) process.exit(1); console.log('ready');`
@@ -86,9 +85,9 @@ func correctnessNoProcessExitAfterOutputMessage() rule.Message {
 //
 // The function the exit is in, plus one level of the functions it calls. A call counts as a write
 // when the checker resolves it to a function with a body whose own body, nested functions aside,
-// makes a write itself: `showHelp(); process.exit(0);` in ahra's AhraCommandLineInterface.ts and the
-// `reportFreshness(...)` exits in BackupCommandLineInterface.ts were the two real hazards the rule
-// missed before it read callees (#4pyyvfs). One level only, so a helper that prints through another
+// makes a write itself: a help printer called before `process.exit(0)` in ahra's own command line and
+// two reports reached through `import()` before an exit in a backup command were the two hazards the
+// rule missed before it read callees (#4pyyvfs). One level only, so a helper that prints through another
 // helper is still a missed finding. The callee is followed only where it can be read and only where
 // its body surely runs before the call returns, each refusal costing a finding and never adding one:
 //

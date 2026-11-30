@@ -466,23 +466,23 @@ func TestNoUselessReturnTypeScriptShapes(test *testing.T) {
 }
 
 // TestNoUselessReturnKeepsAReturnTheCompilerRequires pins the shapes where deleting the return stops
-// the file compiling. The real site is api-phi-health's `GoogleAdsEnhancedConversionsService.ts`, a
-// method declared `DictionaryType<unknown> | undefined` whose whole body was `return;`.
+// the file compiling. The first silent row is the shape it was found on: a method declared as a record
+// alias joined with `undefined`, `ReadingsType<unknown> | undefined`, whose whole body was `return;`.
 //
 // Every expectation here was compiled with the return deleted rather than predicted: each silent row
 // fails with TS2355 or TS2378, and each reporting row compiles.
 func TestNoUselessReturnKeepsAReturnTheCompilerRequires(test *testing.T) {
 	test.Parallel()
 
-	const prelude = "type DictionaryType<T> = Record<string, T>;\ntype Nothing = void;\n" +
+	const prelude = "type ReadingsType<T> = Record<string, T>;\ntype Nothing = void;\n" +
 		"declare const condition: boolean;\ndeclare function bar(): void;\n"
 
 	silent := []struct {
 		name   string
 		source string
 	}{
-		{"GoogleAdsEnhancedConversionsService.ts: an alias joined with undefined",
-			"export class S {\n    generateRecurringPurchaseEvent(): DictionaryType<unknown> | undefined {\n" +
+		{"a method whose record alias is joined with undefined",
+			"export class WeatherStation {\n    summarizeHourlyReadings(): ReadingsType<unknown> | undefined {\n" +
 				"        return;\n    }\n}\n"},
 		{"a union with undefined after other work", "export function f(): string | undefined { bar(); return; }\n"},
 		{"unknown", "export function f(): unknown { bar(); return; }\n"},
