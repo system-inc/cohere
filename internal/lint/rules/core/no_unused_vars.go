@@ -97,7 +97,9 @@ func noUnusedVariablesMessage(name string, assigned bool, underscoreSilences boo
 //
 // # What this reports against upstream, measured
 //
-// 407 of 407 clean cases stay clean, 301 of 303 reporting cases report, and all 51 JSX cases agree.
+// 407 of 407 clean cases stay clean, 300 of 302 reporting cases report, and all 51 JSX cases agree.
+// oxc ships one more reporting case, `let a = 1; a ||= 2;`, which ESLint keeps clean and this rule
+// does too, since a logical assignment reads its target.
 // oxc's corpus ships two more clean cases that are clean only under its leading-underscore default;
 // ESLint reports both, and so does this rule now (see the next section).
 // The two that do not are named with their causes in `noUnusedVariablesKnownGaps`, and one of them is a
