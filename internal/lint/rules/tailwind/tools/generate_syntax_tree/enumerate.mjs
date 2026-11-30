@@ -78,9 +78,25 @@ function serializeNode(node) {
 
 /*
  * The full class list is 23k candidates and most are the same shape with a different value, which
- * makes for a large fixture that proves little beyond its first few hundred rows. Bucket by
- * structural signature instead and keep a bounded number of each, so every distinct tree shape the
- * engine can build is represented and near-duplicates are not.
+ * makes for a large fixture that proves little beyond its first few rows (#1mcvp3r). The cases kept
+ * are chosen by what the tests can catch with them, measured by planting mutants in PropertySort
+ * (breadth-first for depth-first, at-root or context descended, rule or at-rule not descended, an
+ * absent value counted, an empty one skipped, the latch ignored, never set or set by an unknown
+ * value, Order left unsorted or with duplicates, Count only for known properties) and recording which
+ * of the 1,120 cases the earlier, sampled fixture held killed each:
+ *
+ *   - the first tree of each container shape, `shape` below: which rules and at-rules nest which, with
+ *     a run of declarations counted as one. The queue's whole job is the order it walks those, so a
+ *     wrong walk differs by shape rather than by property, and these kill every traversal mutant the
+ *     whole sample killed.
+ *   - the first tree for each `--tw-sort` value. Whether the latch takes depends only on its value
+ *     being a property the order knows, which `size` is not, so one tree per value is what catches a
+ *     latch that takes on an unknown value.
+ *   - every hand-chosen class below.
+ *
+ * Two mutants survived the whole sample as well, an empty value skipped and a context wrapper
+ * descended: no compiled tree holds either, and the Go suite's own synthetic trees pin both.
+ * `distinctSignatures` still counts the declaration-level signatures over everything compiled.
  */
 function signature(node) {
     switch(node.kind) {
@@ -93,40 +109,49 @@ function signature(node) {
     }
 }
 
-const perSignature = new Map();
-const perSignatureLimit = 3;
-let compiledCount = 0;
+function shape(node) {
+    switch(node.kind) {
+        case 'declaration':
+            return 'd';
+        case 'comment':
+            return 'c';
+        default: {
+            const children = [];
+            for(const child of node.nodes ?? []) {
+                const childShape = shape(child);
+                if(childShape === 'd' && children.at(-1) === 'd+') continue;
+                children.push(childShape === 'd' ? 'd+' : childShape);
+            }
+            const tag = node.kind === 'at-rule' ? `at-rule:${node.name}` : node.kind;
+            return `${tag}(${children.join(',')})`;
+        }
+    }
+}
+
+// sortValues is every `--tw-sort` value a tree declares, at any depth.
+function sortValues(node, values = []) {
+    if(node.kind === 'declaration' && node.property === '--tw-sort') values.push(node.value);
+    for(const child of node.nodes ?? []) sortValues(child, values);
+    return values;
+}
+
+const signatures = new Set();
+const keptShapes = new Set();
+const keptSortValues = new Set();
 
 const classNames = design.getClassList().map(([name]) => name);
 
 /*
- * Hand-chosen shapes alongside the generated list. These carry the behaviors the class list happens
- * to exercise thinly or not at all: arbitrary values, variants (which must not change the reading),
- * important, and the bare `--tw-sort` latch.
+ * Hand-chosen classes alongside the generated list, the ones a test reads by name or by kind:
+ * `shadow-[--x]`, which TestShadowArbitraryVariableReading names, and the variants, which the class
+ * list does not carry and TestVariantsDoNotChangeTheReading reads (the reading must not change).
+ * Arbitrary values, `!` and the like left this list: PropertySort reads a declaration's property and
+ * never its value or importance, so they are the shapes the shape rule already keeps.
  */
 const extraClassNames = [
     'shadow-[--x]',
-    'shadow-[0_0_1px_red]',
-    'flex',
-    'p-4',
-    '-space-x-4',
-    'space-y-2',
-    'divide-x-2',
-    'bg-linear-30',
-    '-bg-linear-30',
-    'bg-conic-180',
     'sm:hover:underline',
     'dark:md:flex',
-    'p-4!',
-    'ring-2',
-    'ring-offset-2',
-    'transition',
-    'animate-spin',
-    'grid-cols-[repeat(3,minmax(0,1fr))]',
-    'w-[calc(100%-var(--x))]',
-    'text-(--my-color)',
-    'bg-red-500/50',
-    'content-["hello"]',
     'not-hover:flex',
     'group-hover:opacity-50',
     '@md:flex',
@@ -203,14 +228,16 @@ for(const name of [...extraClassNames, ...classNames]) {
         }
 
         for(const [index, entry] of compiled.entries()) {
-            compiledCount++;
             const readNode = serializeNode((bareCompiled?.[index] ?? entry).node);
             const emittedNode = serializeNode(entry.node);
-            const key = signature(readNode);
-            const seen = perSignature.get(key) ?? 0;
+            signatures.add(signature(readNode));
             const forced = extraClassNames.includes(name);
-            if(!forced && seen >= perSignatureLimit) continue;
-            perSignature.set(key, seen + 1);
+            const treeShape = shape(readNode);
+            const newShape = !keptShapes.has(treeShape);
+            const newSortValues = sortValues(readNode).filter((value) => !keptSortValues.has(value));
+            if(!forced && !newShape && newSortValues.length === 0) continue;
+            keptShapes.add(treeShape);
+            for(const value of newSortValues) keptSortValues.add(value);
 
             const bareSort = bareCompiled?.[index]?.propertySort ?? entry.propertySort;
             if(
@@ -226,7 +253,6 @@ for(const name of [...extraClassNames, ...classNames]) {
 
             cases.push({
                 className: name,
-                signature: key,
                 /*
                  * readNode is what getPropertySort was seeded with: the pre-variant tree. It is the
                  * input the Go port is asked to reproduce a reading from.
@@ -334,9 +360,7 @@ process.stdout.write(
     JSON.stringify(
         {
             tailwindVersion: packageJson.version,
-            classListSize: classNames.length,
-            compiledCount,
-            distinctSignatures: perSignature.size,
+            distinctSignatures: signatures.size,
             fullList: {
                 compiled: fullListCompiled,
                 breadthFirstDiffersFromDepthFirst: fullListDivergent,

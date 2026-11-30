@@ -17,7 +17,6 @@ import (
 
 type astCorpus struct {
 	TailwindVersion    string `json:"tailwindVersion"`
-	ClassListSize      int    `json:"classListSize"`
 	DistinctSignatures int    `json:"distinctSignatures"`
 	// FullList records what was measured over the entire class list rather than over the sampled
 	// corpus, so the claims in the walk.go doc comment regenerate rather than being remembered.
@@ -33,7 +32,6 @@ type astCorpus struct {
 // astCase is one compiled utility: the tree Tailwind built and the reading it took.
 type astCase struct {
 	ClassName string `json:"className"`
-	Signature string `json:"signature"`
 	// Node is the declaration list getPropertySort was seeded with: the utility's body before its
 	// wrapping rule and before any variant was applied.
 	Node *fixtureNode `json:"node"`
@@ -150,7 +148,7 @@ func TestPropertySortMatchesTailwind(test *testing.T) {
 	// indistinguishable from a green line, and the two behaviors that decide this port are carried
 	// by subsets of the corpus rather than by all of it.
 	test.Logf(
-		"tailwind %s: %d compiled trees over %d distinct tree shapes; %d carry an at-root subtree whose declarations must not be counted, %d carry a --tw-sort latch",
+		"tailwind %s: %d compiled trees, kept from %d distinct tree signatures; %d carry an at-root subtree whose declarations must not be counted, %d carry a --tw-sort latch",
 		corpus.TailwindVersion, len(corpus.Cases), corpus.DistinctSignatures, withAtRoot, withTwSort,
 	)
 	if withAtRoot == 0 {
