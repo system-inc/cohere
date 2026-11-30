@@ -10,14 +10,16 @@
 // source a std copy is of, `LICENSE` and `VERSION` in it as the release archives ship them; Homebrew's root keeps
 // LICENSE a directory up, so name a distribution's own, as the module cache's golang.org/toolchain holds them.
 //
-// It writes each upstream file a copy names at <module>@<version>/<path>, byte for byte, each upstream source's
-// LICENSE once beside its files, and SHA256SUMS, the digest of every file it wrote, in sha256sum's form. It deletes
+// It writes each upstream file a copy names at <module>@<version>/<path>, byte for byte, or in parts under
+// <path>.parts/ when it is over 50 KB, each upstream source's LICENSE once beside its files, and SHA256SUMS, the digest
+// of every file it wrote, whole, in sha256sum's form. It deletes
 // nothing: a recorded file no copy names any more is left for the test to name, and for whoever bumped the copy to
 // delete.
 package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	"flag"
 	"fmt"
 	"go/parser"
@@ -31,6 +33,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/copied"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 	"golang.org/x/mod/module"
 )
 
@@ -161,7 +164,10 @@ func sourceRoot(header copied.Header, moduleCache string, toolchainRoot string) 
 	return filepath.Join(moduleCache, escapedPath+"@"+escapedVersion), nil
 }
 
-// record copies the file at from to recordedPath below recordedDirectory and returns its digest.
+// record copies the file at from to recordedPath below recordedDirectory and returns its digest, the whole file's. A
+// file over recorded.PartLimit is written as numbered parts in `<recordedPath>.parts/`, cut at line ends, since no
+// file in the repository is over 50 KB, and the test reads them joined. Each form replaces the other's earlier
+// recording of the same path, so the path is never recorded both ways.
 func record(from string, recordedPath string) ([sha256.Size]byte, error) {
 	contents, readError := os.ReadFile(from)
 	if readError != nil {
@@ -171,10 +177,48 @@ func record(from string, recordedPath string) ([sha256.Size]byte, error) {
 	if createDirectoryError := os.MkdirAll(filepath.Dir(to), 0o755); createDirectoryError != nil {
 		return [sha256.Size]byte{}, createDirectoryError
 	}
+	partsDirectory := to + ".parts"
+	if len(contents) > recorded.PartLimit {
+		parts, splitError := recorded.SplitText(contents, recorded.PartLimit)
+		if splitError != nil {
+			return [sha256.Size]byte{}, fmt.Errorf("splitting upstream's %s: %w", recordedPath, splitError)
+		}
+		if writeError := recorded.WriteTextParts(partsDirectory, parts); writeError != nil {
+			return [sha256.Size]byte{}, writeError
+		}
+		if removeError := os.Remove(to); removeError != nil && !errors.Is(removeError, fs.ErrNotExist) {
+			return [sha256.Size]byte{}, removeError
+		}
+		return sha256.Sum256(contents), nil
+	}
 	if writeError := os.WriteFile(to, contents, 0o644); writeError != nil {
 		return [sha256.Size]byte{}, writeError
 	}
+	if removeError := removeTextParts(partsDirectory); removeError != nil {
+		return [sha256.Size]byte{}, removeError
+	}
 	return sha256.Sum256(contents), nil
+}
+
+// removeTextParts removes an earlier recording's parts, each by name, and then their directory, once a file is
+// recorded whole: a directory that holds anything else is left, and the test names what it holds.
+func removeTextParts(partsDirectory string) error {
+	entries, readDirectoryError := os.ReadDir(partsDirectory)
+	if errors.Is(readDirectoryError, fs.ErrNotExist) {
+		return nil
+	}
+	if readDirectoryError != nil {
+		return readDirectoryError
+	}
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), "part_") || !strings.HasSuffix(entry.Name(), ".txt") {
+			return nil
+		}
+		if removeError := os.Remove(filepath.Join(partsDirectory, entry.Name())); removeError != nil {
+			return removeError
+		}
+	}
+	return os.Remove(partsDirectory)
 }
 
 // exitWith says why the run failed, on standard error, and exits 1.

@@ -4,7 +4,11 @@ Each Go file in this module that declares itself a copy (`// cohere:copied <modu
 `internal/go_language/copied`) is of one upstream file, recorded here byte for byte at `<module>@<version>/<path>`:
 `golang.org/x/tools@v0.50.0/` from the module cache, and `std@go1.27.0/` from the Go release's own `src`.
 `SHA256SUMS` holds the sha256 of every file here, in sha256sum's form, so `shasum -a 256 -c SHA256SUMS` checks them
-from this directory.
+from this directory, all but a file over 50 KB. No file in the repository is over 50 KB, so such a file is kept as
+numbered parts beside its path, `<path>.parts/part_1.txt` and on, cut at line ends by
+`internal/testing/recorded.SplitText`, and `SHA256SUMS` holds the whole file's digest: the parts joined in number
+order are the file (`cat build.go.parts/part_1.txt build.go.parts/part_2.txt | shasum -a 256`). The test reads them
+joined, and refuses parts the generator would not cut, a file kept both whole and in parts, and a part missing.
 
 The Go project and golang.org/x/tools are BSD licensed. Each source's LICENSE is kept beside its files, in
 `<module>@<version>/LICENSE`.
