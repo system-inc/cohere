@@ -275,7 +275,10 @@ func (job *integrateJobRun) buildWholeTreeReaders(script string, pin string, imp
 		return nil, replaceError
 	}
 	started := time.Now()
-	output, runError := runIntegrateJobScript(job.scratch, built, append([]string{job.merge, pin, ""}, importPaths...))
+	// The job's own environment: the script builds the readers' test binaries and runs none, so it reads no
+	// toolchain of the tests' (withTestsSwiftToolchain).
+	output, runError := runIntegrateJobScript(job.scratch, built,
+		append([]string{job.merge, pin, ""}, importPaths...), os.Environ())
 	if runError != nil {
 		return nil, fmt.Errorf("the build script: %w: %s", runError, lastLines(output, 1))
 	}
