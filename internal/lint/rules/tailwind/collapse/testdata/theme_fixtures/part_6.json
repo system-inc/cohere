@@ -7,6 +7,17 @@
    {
     "theme": {
      "namespaceResults": [
+      {"namespace":"--default-mono-font-family","entries":[{"key":"","keyIsNull":true,"value":"--theme(--font-mono, initial)"}],"keysInNamespace":[]},
+      {"namespace":"--default-mono-font-feature","entries":[{"key":"settings","keyIsNull":false,"value":"--theme(\n      --font-mono--font-feature-settings,\n      initial\n    )"}],"keysInNamespace":["settings"]},
+      {"namespace":"--default-mono-font-feature-settings","entries":[{"key":"","keyIsNull":true,"value":"--theme(\n      --font-mono--font-feature-settings,\n      initial\n    )"}],"keysInNamespace":[]},
+      {"namespace":"--default-mono-font-variation","entries":[{"key":"settings","keyIsNull":false,"value":"--theme(\n      --font-mono--font-variation-settings,\n      initial\n    )"}],"keysInNamespace":["settings"]},
+      {"namespace":"--default-mono-font-variation-settings","entries":[{"key":"","keyIsNull":true,"value":"--theme(\n      --font-mono--font-variation-settings,\n      initial\n    )"}],"keysInNamespace":[]},
+      {"namespace":"--default-transition","entries":[{"key":"duration","keyIsNull":false,"value":"150ms"},{"key":"timing-function","keyIsNull":false,"value":"cubic-bezier(0.4, 0, 0.2, 1)"}],"keysInNamespace":["duration","timing-function"]},
+      {"namespace":"--default-transition-duration","entries":[{"key":"","keyIsNull":true,"value":"150ms"}],"keysInNamespace":[]},
+      {"namespace":"--default-transition-timing","entries":[{"key":"function","keyIsNull":false,"value":"cubic-bezier(0.4, 0, 0.2, 1)"}],"keysInNamespace":["function"]},
+      {"namespace":"--default-transition-timing-function","entries":[{"key":"","keyIsNull":true,"value":"cubic-bezier(0.4, 0, 0.2, 1)"}],"keysInNamespace":[]},
+      {"namespace":"--drop","entries":[{"key":"shadow-xs","keyIsNull":false,"value":"0 1px 1px rgb(0 0 0 / 0.05)"},{"key":"shadow-sm","keyIsNull":false,"value":"0 1px 2px rgb(0 0 0 / 0.15)"},{"key":"shadow-md","keyIsNull":false,"value":"0 3px 3px rgb(0 0 0 / 0.12)"},{"key":"shadow-lg","keyIsNull":false,"value":"0 4px 4px rgb(0 0 0 / 0.15)"},{"key":"shadow-xl","keyIsNull":false,"value":"0 9px 7px rgb(0 0 0 / 0.1)"},{"key":"shadow-2xl","keyIsNull":false,"value":"0 25px 25px rgb(0 0 0 / 0.15)"},{"key":"shadow","keyIsNull":false,"value":"0 1px 2px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.06)"}],"keysInNamespace":["shadow-xs","shadow-sm","shadow-md","shadow-lg","shadow-xl","shadow-2xl","shadow"]},
+      {"namespace":"--drop-shadow","entries":[{"key":"xs","keyIsNull":false,"value":"0 1px 1px rgb(0 0 0 / 0.05)"},{"key":"sm","keyIsNull":false,"value":"0 1px 2px rgb(0 0 0 / 0.15)"},{"key":"md","keyIsNull":false,"value":"0 3px 3px rgb(0 0 0 / 0.12)"},{"key":"lg","keyIsNull":false,"value":"0 4px 4px rgb(0 0 0 / 0.15)"},{"key":"xl","keyIsNull":false,"value":"0 9px 7px rgb(0 0 0 / 0.1)"},{"key":"2xl","keyIsNull":false,"value":"0 25px 25px rgb(0 0 0 / 0.15)"},{"key":"","keyIsNull":true,"value":"0 1px 2px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.06)"}],"keysInNamespace":["xs","sm","md","lg","xl","2xl"]},
       {"namespace":"--drop-shadow-2xl","entries":[{"key":"","keyIsNull":true,"value":"0 25px 25px rgb(0 0 0 / 0.15)"}],"keysInNamespace":[]},
       {"namespace":"--drop-shadow-lg","entries":[{"key":"","keyIsNull":true,"value":"0 4px 4px rgb(0 0 0 / 0.15)"}],"keysInNamespace":[]},
       {"namespace":"--drop-shadow-md","entries":[{"key":"","keyIsNull":true,"value":"0 3px 3px rgb(0 0 0 / 0.12)"}],"keysInNamespace":[]},
@@ -342,25 +353,7 @@
       {"candidateValue":"200","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-200)","resolveValue":"oklch(94.5% 0.129 101.54)"},
       {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-200"],"resolve":"var(--color-yellow-200)","resolveValue":"oklch(94.5% 0.129 101.54)"},
       {"candidateValue":"yellow-300","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-300)","resolveValue":"oklch(90.5% 0.182 98.111)"},
-      {"candidateValue":"300","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-300)","resolveValue":"oklch(90.5% 0.182 98.111)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-300"],"resolve":"var(--color-yellow-300)","resolveValue":"oklch(90.5% 0.182 98.111)"},
-      {"candidateValue":"yellow-400","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-400)","resolveValue":"oklch(85.2% 0.199 91.936)"},
-      {"candidateValue":"400","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-400)","resolveValue":"oklch(85.2% 0.199 91.936)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-400"],"resolve":"var(--color-yellow-400)","resolveValue":"oklch(85.2% 0.199 91.936)"},
-      {"candidateValue":"yellow-500","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-500)","resolveValue":"oklch(79.5% 0.184 86.047)"},
-      {"candidateValue":"500","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-500)","resolveValue":"oklch(79.5% 0.184 86.047)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-500"],"resolve":"var(--color-yellow-500)","resolveValue":"oklch(79.5% 0.184 86.047)"},
-      {"candidateValue":"yellow-600","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-600)","resolveValue":"oklch(68.1% 0.162 75.834)"},
-      {"candidateValue":"600","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-600)","resolveValue":"oklch(68.1% 0.162 75.834)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-600"],"resolve":"var(--color-yellow-600)","resolveValue":"oklch(68.1% 0.162 75.834)"},
-      {"candidateValue":"yellow-700","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-700)","resolveValue":"oklch(55.4% 0.135 66.442)"},
-      {"candidateValue":"700","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-700)","resolveValue":"oklch(55.4% 0.135 66.442)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-700"],"resolve":"var(--color-yellow-700)","resolveValue":"oklch(55.4% 0.135 66.442)"},
-      {"candidateValue":"yellow-800","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-800)","resolveValue":"oklch(47.6% 0.114 61.907)"},
-      {"candidateValue":"800","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-800)","resolveValue":"oklch(47.6% 0.114 61.907)"},
-      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-yellow-800"],"resolve":"var(--color-yellow-800)","resolveValue":"oklch(47.6% 0.114 61.907)"},
-      {"candidateValue":"yellow-900","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-yellow-900)","resolveValue":"oklch(42.1% 0.095 57.708)"},
-      {"candidateValue":"900","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-900)","resolveValue":"oklch(42.1% 0.095 57.708)"}
+      {"candidateValue":"300","candidateValueIsNull":false,"themeKeys":["--color-yellow"],"resolve":"var(--color-yellow-300)","resolveValue":"oklch(90.5% 0.182 98.111)"}
      ]
     }
    }
