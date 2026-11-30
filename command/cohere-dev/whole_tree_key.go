@@ -134,6 +134,17 @@ func wholeTreeKey(
 		fmt.Sprintf("contents %s, %d files", hex.EncodeToString(contents.Sum(nil)), judged),
 	}
 	if len(reader.judgesGoHeaders) > 0 {
+		// The integrate job runs main's cohere-dev over a merge's tree, so the span it cuts is main's rule. A merge
+		// that moves the rule would be keyed by the rule it replaces, which only refusing a tree at another version
+		// stops.
+		laid, laidError := laidHeaderSpanVersion(root)
+		if laidError != nil {
+			return "", nil, laidError
+		}
+		if laid != build.HeaderSpanVersion {
+			return "", nil, fmt.Errorf("the laid tree's HeaderSpanVersion is %d and this cohere-dev cuts spans by %d, "+
+				"so its headers would be keyed by a rule the tree no longer holds", laid, build.HeaderSpanVersion)
+		}
 		// A span cut under another rule would read as this one's without the rule's version in the key.
 		inputs = append(inputs, fmt.Sprintf("go headers version %d, %d files", build.HeaderSpanVersion, headers))
 	}
