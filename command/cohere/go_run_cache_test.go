@@ -606,7 +606,8 @@ func TestTheMeasuredTotalLineIsPinnedByItsShape(test *testing.T) {
 
 // goCleanSummaryJson is the `--json` summary of the Go contract's clean stream with its seconds set to 0, as it read
 // before the lint record's `builds` was read, written out so a field added to it shows here.
-const goCleanSummaryJson = `{"kind":"summary","schemaVersion":1,"verdict":"pass","seconds":0,"graphSeconds":0.096,` +
+const goCleanSummaryJson = `{"kind":"summary","schemaVersion":1,"language":"Go","verdict":"pass","seconds":0,` +
+	`"graphSeconds":0.096,` +
 	`"rules":5,"phases":[{"name":"fix","outcome":"ran","seconds":0.018},{"name":"types","outcome":"ran",` +
 	`"seconds":0.24},{"name":"lint","outcome":"reused","seconds":0,` +
 	`"detail":"the fix phase's walk (nothing was rewritten)"},{"name":"unused","outcome":"skipped","seconds":0,` +
@@ -627,7 +628,8 @@ const goCleanSummaryJson = `{"kind":"summary","schemaVersion":1,"verdict":"pass"
 func TestAGoRunSaysWhichBuildsItChecked(test *testing.T) {
 	restorePackageStateAfter(test)
 	footerLine := regexp.MustCompile(`(?m)^✓ 💎 .*\n`)
-	secondsField := regexp.MustCompile(`^(\{"kind":"summary","schemaVersion":1,"verdict":"pass","seconds":)[0-9.e-]+,`)
+	secondsField := regexp.MustCompile(
+		`^(\{"kind":"summary","schemaVersion":1,"language":"Go","verdict":"pass","seconds":)[0-9.e-]+,`)
 	for _, testCase := range []struct {
 		name    string
 		lines   []string

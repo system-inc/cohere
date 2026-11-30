@@ -292,6 +292,11 @@ type Result struct {
 	// Options.Counted keeps.
 	FilesWalked int
 
+	// FilesReplayed is, of FilesWalked, the files whose every package holding them the findings cache restored, so no
+	// rule ran on them this run and each verdict is the store's (#q5bqgkx). A file of a package the run analyzed from
+	// source, a package and its test variant both holding it included, is no replayed file.
+	FilesReplayed int
+
 	// NodesVisited is the nodes of one ast.Inspect over those files.
 	NodesVisited int
 
@@ -603,7 +608,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 	for _, enabled := range rules {
 		result.FindingsByRule[enabled.Name] = 0
 	}
-	files := analyzedFiles(analyzed, session, record)
+	files, restored := analyzedFiles(analyzed, session, record)
 	generated, copies := withheldFiles(files)
 	// known is every file of the load, which a finding's message is read for (see namesForeignFile), made only
 	// once a package whose reads are recorded has a finding.
@@ -734,6 +739,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 	})
 	slices.Sort(result.CrashedRules)
 	result.FilesWalked, result.NodesVisited = walk(files, options.Counted)
+	result.FilesReplayed = replayedFiles(files, restored, options.Counted)
 	result.Replays = int(resolver.Fallbacks())
 	if options.Reads != nil {
 		for recorded, reads := range options.Reads {
@@ -1068,16 +1074,19 @@ func firstFile(analyzedPackage *packages.Package) string {
 // analyzedFiles is each analyzed package's files as the rules were given them, with each one's walk and whether it
 // is generated or copied: from the entry of a package the cache restored, which has no syntax; from the record
 // taken as the checker finished a package, which then let go of its syntax; or from the syntax, of a package the
-// checker had no action on.
+// checker had no action on. restored is each package the findings cache hit, whose rules ran on no file this run; a
+// package an earlier wave of this run analyzed also gives its files from its entry, and is no hit.
 func analyzedFiles(
 	analyzed []*packages.Package,
 	session *CacheSession,
 	record *walkRecord,
-) map[*packages.Package][]storedFile {
-	files := make(map[*packages.Package][]storedFile, len(analyzed))
+) (files map[*packages.Package][]storedFile, restored map[*packages.Package]bool) {
+	files = make(map[*packages.Package][]storedFile, len(analyzed))
+	restored = map[*packages.Package]bool{}
 	for _, analyzedPackage := range analyzed {
-		if restored, hit := session.filesOf(analyzedPackage); hit {
-			files[analyzedPackage] = restored
+		if restoredFiles, hit := session.filesOf(analyzedPackage); hit {
+			files[analyzedPackage] = restoredFiles
+			restored[analyzedPackage] = session.restored(analyzedPackage)
 			continue
 		}
 		if recorded, taken := record.files[analyzedPackage]; taken {
@@ -1086,7 +1095,7 @@ func analyzedFiles(
 		}
 		files[analyzedPackage] = storedFiles(analyzedPackage)
 	}
-	return files
+	return files, restored
 }
 
 // withheldFiles is every file of the analyzed packages that go/ast.IsGenerated reads as generated, a comment line
@@ -1118,6 +1127,34 @@ func walk(files map[*packages.Package][]storedFile, counted func(file string) bo
 		}
 	}
 	return len(seen), nodes
+}
+
+// replayedFiles counts, of the distinct files walk counts, those only restored packages hold: every package holding
+// the file the cache restored, so no rule ran on it this run.
+func replayedFiles(
+	files map[*packages.Package][]storedFile,
+	restored map[*packages.Package]bool,
+	counted func(file string) bool,
+) int {
+	held, computed := map[string]bool{}, map[string]bool{}
+	for analyzedPackage, packageFiles := range files {
+		for _, file := range packageFiles {
+			if counted != nil && !counted(file.Name) {
+				continue
+			}
+			held[file.Name] = true
+			if !restored[analyzedPackage] {
+				computed[file.Name] = true
+			}
+		}
+	}
+	replayed := 0
+	for name := range held {
+		if !computed[name] {
+			replayed++
+		}
+	}
+	return replayed
 }
 
 // reportsOf is a report analyzer's result on every analyzed package, from its restored entry or from the action that

@@ -197,18 +197,28 @@ var goReplayFooter = regexp.MustCompile(`(?m)^(✓ 💎|✗ ☠️) [0-9.]+s(?: 
 
 // goEveryFileCachedFooter is the default view's footer when no file was checked and every one was cached, with the
 // builds a run of every build names (#qqyq61s), followed by whatever the run did not check, such as the fixture's
-// files only another platform or cgo builds under `--host-build-only`.
+// files only another platform or cgo builds under `--host-build-only`. A replay prints it, and so does a run whose
+// findings cache answered every file (#q5bqgkx), so it is no proof of a replay (isGoReplayInTheDefaultView).
 var goEveryFileCachedFooter = regexp.MustCompile(
 	`(?m)^(✓ 💎|✗ ☠️) [0-9.]+s •.*\(\d+ rules • \d+ cached(?: • \d+ builds?)?\)(?: • ⚠ [^\n]*)?$`,
 )
 
 // isGoReplay reports a run the cache answered, by what the run itself says: the framing on its first line and the
-// footer saying so under `--verbose`, the summary's `cache.replayed` under `--json`, and in the default view a
-// footer that checked no file and found every one cached, which only a replay prints for a Go run. A replay never
-// starts the child, so this is also the proof that none was started: a run of the child checks its files.
+// footer saying so under `--verbose`, and the summary's `cache.replayed` under `--json`. A replay never starts the
+// child, so this is also the proof that none was started: a run of the child checks its files. The default view says
+// nothing that tells a replay from a run whose findings cache answered every file (#q5bqgkx), so a test asking which
+// a run was runs it under `--verbose` or `--json`.
 func isGoReplay(run goReplayRun) bool {
 	return strings.HasPrefix(run.stdout, "cached: ") || goReplayFooter.MatchString(run.stdout) ||
-		strings.Contains(run.stdout, `"replayed":true`) || goEveryFileCachedFooter.MatchString(run.stdout)
+		strings.Contains(run.stdout, `"replayed":true`)
+}
+
+// isGoReplayInTheDefaultView is isGoReplay for a run in the default view, which shows a replay only as a footer that
+// checked no file and found every one cached. A run whose findings cache answered every file prints that footer too,
+// so it witnesses a replay only beside proof that the run could be nothing else, as the same test's `--verbose` and
+// `--json` views are for TestAGoReplayIsTheColdRunsVerdict's default one.
+func isGoReplayInTheDefaultView(run goReplayRun) bool {
+	return isGoReplay(run) || goEveryFileCachedFooter.MatchString(run.stdout)
 }
 
 // goKeepLines is output without each line starting with one of drop.
@@ -370,7 +380,7 @@ func replayedAsCold(test *testing.T, everyBuild bool, view string) {
 		test.Fatalf("the recording run exited %d without the fixture's finding, so it proves nothing:\n%s%s",
 			recorded.exitCode, recorded.stdout, recorded.stderr)
 	}
-	if !isGoReplay(replayed) {
+	if !isGoReplayInTheDefaultView(replayed) {
 		test.Fatalf("the second run did not replay:\n%s%s", replayed.stdout, replayed.stderr)
 	}
 	if replayed.exitCode != cold.exitCode {
@@ -657,13 +667,14 @@ func goHostIsLinux() bool {
 func TestAGoReplayNeverCrossesTheSystemCache(test *testing.T) {
 	test.Parallel()
 	fixture := newGoReplayFixture(test)
-	fixture.establishHit("--no-fix")
-	if run := fixture.run(true, "--no-fix", "--no-system-cache"); isGoReplay(run) {
+	// Under `--verbose`, which alone tells a replay from a run whose findings cache answered every file (isGoReplay).
+	fixture.establishHit("--no-fix", "--verbose")
+	if run := fixture.run(true, "--no-fix", "--verbose", "--no-system-cache"); isGoReplay(run) {
 		test.Errorf("a run under --no-system-cache replayed one without it:\n%s", run.stdout)
 	}
-	fixture.establishHit("--no-fix", "--no-system-cache")
+	fixture.establishHit("--no-fix", "--verbose", "--no-system-cache")
 	fixture.setVariable("COHERE_SYSTEM_CACHE", test.TempDir())
-	if run := fixture.run(true, "--no-fix"); isGoReplay(run) {
+	if run := fixture.run(true, "--no-fix", "--verbose"); isGoReplay(run) {
 		test.Errorf("a run over another COHERE_SYSTEM_CACHE replayed one over the first:\n%s", run.stdout)
 	}
 }
