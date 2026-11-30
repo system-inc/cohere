@@ -4,7 +4,13 @@
 //
 // Usage:
 //
-//	go run ./internal/lint/rules/tailwind/tools/generate_utility -theme <theme.css> [-output <file.json>] [-check]
+//	go run ./internal/lint/rules/tailwind/tools/generate_utility -theme <theme.css> \
+//	    [-resolve-root <directory>] [-output <directory>] [-check]
+//
+// The fixture is kept as plain parts under 50 KB, as every recorded file is (#7nf1r8v): the document
+// enumerate.mjs prints is cut by recorded.Split into part_<n>.json files in the -output directory, which
+// the tests read back through recorded.Join. `-resolve-root` is where `@import "tailwindcss"` resolves
+// from, for a theme with no install of its own, as the public theme has none.
 //
 // The population is chosen so that a clean result is evidence rather than a coincidence, which for
 // this component is not a rhetorical concern: the mechanism it ports was predicted by the
@@ -28,7 +34,8 @@
 // Running the repository half invokes generate_descriptors, which takes several minutes. That is
 // the right place to pay for the exception set being defined by the tool that measured it.
 //
-// `-check` regenerates and fails when the committed fixture disagrees, which is what makes a
+// `-check` regenerates and fails when any committed part differs from what the document splits into
+// now, or a part is left past them, which is what makes a
 // Tailwind upgrade that changes utility evaluation show up as a failing gate instead of a silent
 // behavior change. Like the other internal/lint/rules/tailwind/tools/generate_* tools, nothing invokes it
 // automatically.
@@ -44,6 +51,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 func main() {
@@ -52,12 +61,17 @@ func main() {
 		"",
 		"path to the repository's theme entry point (the CSS file that imports tailwindcss)",
 	)
+	resolveRoot := flag.String(
+		"resolve-root",
+		"",
+		"where bare specifiers such as tailwindcss resolve from, when not beside the theme",
+	)
 	output := flag.String(
 		"output",
-		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "utility_fixtures_public.json"),
-		"where to write the fixture",
+		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "utility_fixtures_public"),
+		"the directory to write the fixture's parts into",
 	)
-	check := flag.Bool("check", false, "regenerate and fail if the committed fixture disagrees")
+	check := flag.Bool("check", false, "regenerate and fail if the committed parts disagree")
 	flag.Parse()
 
 	if *theme == "" {
@@ -66,32 +80,31 @@ func main() {
 		os.Exit(2)
 	}
 
-	generated, enumerateError := enumerate(*theme)
+	generated, enumerateError := enumerate(*theme, *resolveRoot)
 	if enumerateError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "enumerate: %v\n", enumerateError)
 		os.Exit(1)
 	}
+	parts, splitError := recorded.Split(generated, recorded.PartLimit)
+	if splitError != nil {
+		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+		fmt.Fprintf(os.Stderr, "split: %v\n", splitError)
+		os.Exit(1)
+	}
 
 	if *check {
-		committed, readError := os.ReadFile(*output)
-		if readError != nil {
+		if checkError := recorded.CheckParts(*output, parts); checkError != nil {
 			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(os.Stderr, "read committed fixture: %v\n", readError)
-			os.Exit(1)
-		}
-		// Go whitespace: this tool comparing its own committed fixture with its own output.
-		if !bytes.Equal(bytes.TrimSpace(committed), bytes.TrimSpace(generated)) {
-			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(os.Stderr, "%s is out of date; rerun without -check\n", *output)
+			fmt.Fprintf(os.Stderr, "%v; rerun without -check\n", checkError)
 			os.Exit(1)
 		}
 		// Ignored: the check has passed, and the exit code says so whether or not this lands.
-		fmt.Fprintf(os.Stderr, "%s is up to date\n", *output)
+		fmt.Fprintf(os.Stderr, "%s is up to date, %d parts\n", *output, len(parts))
 		return
 	}
 
-	if writeError := os.WriteFile(*output, generated, 0o644); writeError != nil {
+	if writeError := recorded.WriteParts(*output, parts); writeError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "write %s: %v\n", *output, writeError)
 		os.Exit(1)
@@ -119,10 +132,11 @@ func main() {
 	// Ignored: what it reports is already written, and a summary that cannot reach the terminal changes none of it.
 	fmt.Fprintf(
 		os.Stderr,
-		"wrote %s: tailwind %s, %d @utility blocks, %d roots resolving per declaration, "+
+		"wrote %s in %d parts: tailwind %s, %d @utility blocks, %d roots resolving per declaration, "+
 			"%d registry classes the descriptor model declines, %d shadow-quirk probes recorded and not modelled, "+
 			"%d synthetic design systems, %d measured classes of which %d Tailwind rejects\n",
 		*output,
+		len(parts),
 		summary.TailwindVersion,
 		len(summary.UtilityBlocks),
 		len(summary.PerDeclarationRoots),
@@ -139,14 +153,18 @@ func main() {
 // Tailwind is JavaScript and there is no faithful way to ask it these questions from Go. The
 // boundary is here, at generation time, and never at lint time: the committed fixture is what the
 // test reads.
-func enumerate(theme string) ([]byte, error) {
+func enumerate(theme string, resolveRoot string) ([]byte, error) {
 	directory, toolDirectoryError := toolDirectory()
 	if toolDirectoryError != nil {
 		return nil, toolDirectoryError
 	}
 	script := filepath.Join(directory, "enumerate.mjs")
 
-	command := exec.Command("node", script, theme)
+	arguments := []string{script, theme}
+	if resolveRoot != "" {
+		arguments = append(arguments, "--resolve-root", resolveRoot)
+	}
+	command := exec.Command("node", arguments...)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 	command.Stdout = &stdout

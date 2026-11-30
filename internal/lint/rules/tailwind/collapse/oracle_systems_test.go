@@ -1,10 +1,12 @@
 package tailwind
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/lint/rules/tailwind/vendored"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
@@ -16,7 +18,10 @@ import (
 // The public copies are regenerated from the repository root whenever the public theme changes, since
 // every one of them records what that theme compiles to. Node has no tailwindcss of its own here, so the
 // install is borrowed from R, any directory whose node_modules holds tailwindcss 4.3.3, which records
-// nothing of its own in the output:
+// nothing of its own in the output. A copy past 50 KB is kept as plain parts under 50 KB, as every
+// recorded file is (#7nf1r8v): the generator's document is piped into tools/fixture_parts, which writes
+// testdata/<name>/part_<n>.json and, given -check, writes nothing and fails unless the committed parts are
+// what the document splits into now. oracleFixture joins them back:
 //
 //	R=/path/to/a/checkout/with/tailwindcss
 //	P=internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css
@@ -29,7 +34,7 @@ import (
 //	node $T/generate_descriptors/extract.mjs $P --json $D/descriptor_table_public.json --resolve-root $R \
 //	    --no-corpus > /dev/null
 //	node $T/generate_descriptor_table/context.mjs $P --resolve-root $R > $D/descriptor_context_public.json
-//	node $T/generate_utility/enumerate.mjs $P --resolve-root $R > $D/utility_fixtures_public.json
+//	node $T/generate_utility/enumerate.mjs $P --resolve-root $R | go run ./$T/fixture_parts $D/utility_fixtures_public
 //	node $T/generate_functional/enumerate.mjs $P --resolve-root $R > $D/functional_fixtures_public.json
 var oracleCopies = []struct {
 	name   string
@@ -69,6 +74,23 @@ func oracleSibling(test *testing.T, fixtureName, base string) string {
 		}
 	}
 	return base
+}
+
+// oracleFixture is the document the fixture named name holds, kept as parts under testdata/<name less
+// .json>/ and joined through recorded.Join as compact JSON. A part missing, a part past the count, or a part
+// that does not continue the one before it fails the test naming the file; a fixture that is not there fails
+// too, and nothing here skips.
+func oracleFixture(test *testing.T, name string) []byte {
+	test.Helper()
+	stem, isJson := strings.CutSuffix(name, ".json")
+	if !isJson {
+		test.Fatalf("%s is not a .json fixture", name)
+	}
+	joined, joinError := recorded.Join(filepath.Join("testdata", stem))
+	if joinError != nil {
+		test.Fatalf("read fixture %s: %v", name, joinError)
+	}
+	return joined
 }
 
 // oracleSystem is the design system an oracle was captured from, by the entry point its fixture
