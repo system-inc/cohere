@@ -129,13 +129,8 @@ func tailwindPackageRoots(test *testing.T) map[string]string {
 func loadThemeCorpus(test *testing.T, name string) themeCorpus {
 	test.Helper()
 
-	raw, readError := os.ReadFile(filepath.Join("testdata", name))
-	if readError != nil {
-		test.Fatalf("read theme fixture: %v", readError)
-	}
-
 	var fixture themeCorpus
-	if decodeError := json.Unmarshal(raw, &fixture); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
 		test.Fatalf("decode theme fixture: %v", decodeError)
 	}
 	if len(fixture.Cases) == 0 {
