@@ -44,7 +44,7 @@ const reportBytesMost = 16 * 1024
 var reportTextBounds = struct{ packageName, test, file, message int }{300, 300, 400, 4000}
 
 // reportSteps are the steps schema 2's report gives seconds for, in the order the job runs them.
-var reportSteps = []string{"preflight", "lay", "measure", "tests", "checks"}
+var reportSteps = []string{"preflight", "lay", "build", "measure", "tests", "checks"}
 
 // reportFailure is a failure as the report says it: its package, and its test, file and line where it has them.
 type reportFailure struct {
