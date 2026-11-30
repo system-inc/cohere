@@ -445,7 +445,7 @@ func frameworkDeclarations(candidate *ParsedCandidate, theme *Theme) (string, bo
 			}
 			nodes = utility.Emit(root, "", resolved)
 		} else {
-			nodes = utility.Emit(root, literal, ResolvedUtilityValue{})
+			nodes = utility.Emit(root, literal, utility.literalResolved(literal))
 		}
 	} else {
 		return "", false

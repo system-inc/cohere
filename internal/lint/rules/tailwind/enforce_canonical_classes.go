@@ -64,10 +64,12 @@ type EnforceCanonicalClassesOptions struct {
 // enumerates every other root, reprints under each, intersects, then enumerates subsets. Porting
 // that search was rejected twice, at eight to ten thousand lines that change every Tailwind minor.
 //
-// Porting its answers is a different proposition. 327 functional roots produce 53,301 pairs, of
-// which 44 collapse, and each family is a fact about roots rather than a computation per class:
-// `px + py => p` holds for every value the two roots share. So this rule reads a generated table and
-// needs no JavaScript runtime at lint time.
+// Porting its answers is a different proposition. The framework's 315 functional roots pair 49,455
+// ways, of which 243 collapse, and each family is a fact about roots rather than a computation per
+// class: `px + py => p` holds for every value the two roots share. So this rule reads a generated table
+// and needs no JavaScript runtime at lint time. 199 of the families are absorptions, `px + pl => px`,
+// and whether one is a finding is the theme's: only where the survivor is spelled apart from both
+// inputs, which the rule asks of the run's signatures.
 //
 // # What it can and cannot see
 //
@@ -197,8 +199,8 @@ var EnforceCanonicalClasses = rule.Rule[EnforceCanonicalClassesOptions]{
 // classes it reported as merged so reportSingles leaves them to this finding.
 //
 // Applied repeatedly, because collapses compose: `mt-1 mb-1 ml-1 mr-1` becomes `m-1` only through
-// `mt+mb => my`, then `ml+mr => mx`, then `my+mx => m`. Verified against Tailwind, which produces
-// the same single finding for the four-class case.
+// `mt+mb => my`, then `ml+mr => mx`, then `my+mx => m`. Tailwind's result for the four is the same
+// `m-1`, which upstream names once and this names at each step on the way to it.
 //
 // A collapse's finding sits on the first written class it stands for. Upstream 4.11.0 reports one
 // finding per class taking part, each at its own range, the first carrying the fix: `w-4 h-4` reports
@@ -249,8 +251,14 @@ type canonicalCollapse struct {
 // the singles pass leaves them to the collapse's finding.
 //
 // Applied repeatedly, because collapses compose: `mt-1 mb-1 ml-1 mr-1` becomes `m-1` only through
-// `mt+mb => my`, then `ml+mr => mx`, then `my+mx => m`. Verified against Tailwind, which produces
-// the same single finding for the four-class case.
+// `mt+mb => my`, then `ml+mr => mx`, then `my+mx => m`, and each step is reported.
+//
+// A finding is reported only when what it made survives as a class the author did not write, which is
+// upstream's test carried through the chain: better-tailwindcss reports a collapse when Tailwind's result
+// for the whole list holds a class the list does not (#w6pn9wv). So `p-4 pt-4 pb-4` is silent though
+// `pt-4 pb-4` is `py-4`, since `p-4` absorbs that `py-4` and the list ends as the `p-4` it began with. An
+// absorption spelled as one of its inputs drops the other class and reports nothing, and a class that
+// drops out of the list without a reported finding is silent too, as upstream gives it no entry.
 //
 // Upstream runs each class through its single-class passes before it collapses any, and this merges the
 // classes as written. Measured on #sbb2hke's grid, the two orders reach the same collapse here, because
@@ -268,58 +276,121 @@ func collapsesIn(
 	if len(classes) < 2 {
 		return nil, nil
 	}
-	reported := map[string]bool{}
-	var collapses []canonicalCollapse
 
-	remaining := make([]string, 0, len(classes))
-	seen := make(map[string]bool, len(classes))
+	// One class still in the list, with the findings that made it and the written classes it stands for.
+	// A class the author wrote carries no finding and stands for itself.
+	type listedClass struct {
+		className string
+		findings  []int
+		standsFor []string
+	}
+	written := make(map[string]bool, len(classes))
+	remaining := make([]listedClass, 0, len(classes))
 	for _, className := range classes {
-		if seen[className] || isIgnored(className, ignored, overrun) {
+		if written[className] || isIgnored(className, ignored, overrun) {
 			continue
 		}
-		seen[className] = true
-		remaining = append(remaining, className)
+		written[className] = true
+		remaining = append(remaining, listedClass{className: className, standsFor: []string{className}})
 	}
 
-	// Bounded rather than `for {}`: a family whose output re-entered its own inputs would loop
-	// forever, and a rule that hangs is worse than one that misses. Four passes covers the deepest
-	// real chain, which is the three steps of `m-1` plus one to notice there is nothing left.
-	const maximumPasses = 6
-	// writtenBy maps each earlier collapse's output to the written classes it stands for, so a later
-	// step that merges `my-1` and `mx-1` still knows it covers `mt-1 mb-1 ml-1 mr-1`.
-	writtenBy := map[string][]string{}
-	for pass := 0; pass < maximumPasses; pass++ {
-		inputs, output, didMerge := mergeOnce(remaining, designSystem, canonicalizer, collapse)
+	var found []canonicalCollapse
+	// Every merge leaves the list a class shorter, so the passes end within its length; the bound is the
+	// list rather than a count of chain steps, since a silent absorption takes a pass too.
+	for passes := len(remaining); passes > 0; passes-- {
+		names := make([]string, len(remaining))
+		for index, entry := range remaining {
+			names[index] = entry.className
+		}
+		merge, didMerge := mergeOnce(names, designSystem, canonicalizer, collapse)
 		if !didMerge {
-			return collapses, reported
-		}
-
-		var written []string
-		for _, input := range inputs {
-			if earlier, isOutput := writtenBy[input]; isOutput {
-				written = append(written, earlier...)
-				continue
+			// Nearly every list, which merges nothing at all and is left whole.
+			if len(found) == 0 && len(remaining) == len(written) {
+				return nil, nil
 			}
-			written = append(written, input)
-		}
-		writtenBy[output] = written
-
-		collapses = append(collapses, canonicalCollapse{inputs: inputs, output: output, written: written})
-		for _, input := range inputs {
-			reported[input] = true
+			break
 		}
 
-		next := make([]string, 0, len(remaining))
-		merged := map[string]bool{inputs[0]: true, inputs[1]: true}
-		for _, className := range remaining {
-			if merged[className] {
-				continue
+		next := make([]listedClass, 0, len(remaining))
+		var survivor *listedClass
+		var consumed []int
+		// The written classes behind both inputs, so a later step that merges `my-1` and `mx-1` still
+		// knows it covers `mt-1 mb-1 ml-1 mr-1`. An absorbed class's are left out of the survivor's: upstream
+		// counts a class its result never needed as no part of the finding, so `pl-rail px-rail py-rail`'s
+		// one `p-14` sits on `px-rail` and not on the `pl-rail` written before it.
+		var standsFor []string
+		for index := range remaining {
+			entry := remaining[index]
+			switch {
+			case merge.absorbed && entry.className == merge.output:
+				survivor = &listedClass{
+					className: entry.className,
+					findings:  entry.findings,
+					standsFor: entry.standsFor,
+				}
+			case entry.className == merge.inputs[0] || entry.className == merge.inputs[1]:
+				consumed = append(consumed, entry.findings...)
+				standsFor = append(standsFor, entry.standsFor...)
+			default:
+				next = append(next, entry)
 			}
-			next = append(next, className)
 		}
-		remaining = append(next, output)
+		if !merge.absorbed {
+			// The output already in the list is a class the author wrote or one already made, and either way
+			// it is not new: written, upstream's result holds nothing the list did not, and the steps that
+			// made it here are not reported.
+			survivor = &listedClass{
+				className: merge.output,
+				findings:  append(consumed, len(found)),
+				standsFor: standsFor,
+			}
+			// A copy, since the survivor's list grows if a later step's output repeats it.
+			found = append(found, canonicalCollapse{
+				inputs:  merge.inputs,
+				output:  merge.output,
+				written: append([]string(nil), standsFor...),
+			})
+			for index := range next {
+				if next[index].className != merge.output {
+					continue
+				}
+				if !written[merge.output] {
+					next[index].findings = append(next[index].findings, survivor.findings...)
+					next[index].standsFor = append(next[index].standsFor, survivor.standsFor...)
+				}
+				survivor = nil
+				break
+			}
+		}
+		if survivor != nil {
+			next = append(next, *survivor)
+		}
+		remaining = next
 	}
-	return collapses, reported
+
+	// Reported are the findings whose classes survive, and silent are the classes the author wrote that
+	// are gone from the list, whether a reported finding took them or an absorption dropped them.
+	reportedFindings := map[int]bool{}
+	surviving := map[string]bool{}
+	for _, entry := range remaining {
+		surviving[entry.className] = true
+		for _, index := range entry.findings {
+			reportedFindings[index] = true
+		}
+	}
+	var collapses []canonicalCollapse
+	for index, candidate := range found {
+		if reportedFindings[index] {
+			collapses = append(collapses, candidate)
+		}
+	}
+	silent := map[string]bool{}
+	for className := range written {
+		if !surviving[className] {
+			silent[className] = true
+		}
+	}
+	return collapses, silent
 }
 
 // reportTemplateCanonical judges the static runs of a template with holes, each run on its own.
@@ -399,7 +470,8 @@ func reportTemplateCanonical(
 // Filtered as upstream filters before asking: an ignored class is not asked about, and neither is one the
 // design system cannot compile, which better-tailwindcss drops because Tailwind's canonicalizer crashes on
 // some of them. A class already reported as part of a collapse is left to that finding, since upstream
-// reports such a class once, under its `multiple` message.
+// reports such a class once, under its `multiple` message, and one a collapse dropped without a finding,
+// `pl-[1rem]` beside `px-4`, is not reported, since upstream gives it no entry.
 //
 // Every occurrence is reported, as upstream reports each one, and only the first gets the fix, for the
 // reason reportDeprecations gives: `no-duplicate-classes` deletes a repeat, and renaming the same bytes
@@ -455,77 +527,166 @@ type canonicalCollapseOptions struct {
 	logical bool
 }
 
+// canonicalMerge is one pair mergeOnce merged and what became of it.
+type canonicalMerge struct {
+	inputs []string
+	// output is the class the pair becomes, spelled as upstream spells it, or with absorbed the input that
+	// survives.
+	output string
+	// absorbed is a merge that is no finding: one class drops into the other, which is the pair's spelling
+	// or becomes it on its own, so the singles pass is the one to say so if anything does.
+	absorbed bool
+}
+
 // mergeOnce finds the first mergeable pair and returns what it becomes, spelled as upstream spells it.
 //
 // The family table names the shorthand root, and the root swapped in prints the class upstream's
 // collapse would reach by swapping roots, `size-rail` for `w-rail h-rail`. Upstream takes a listed class
 // that signs alike before that one, `size-14`, so the swap is handed to CollapseSpelling, which keeps it
 // only when no listed class signs alike or it cannot tell which one upstream takes.
+//
+// Families into a third root are tried before absorptions, so `px-rail pl-rail py-rail` merges `px-rail
+// py-rail` into `p-14` and `p-14` then absorbs `pl-rail`, the one finding upstream reports, rather than
+// first reporting `px-rail pl-rail` as `px-14`.
 func mergeOnce(
 	classes []string,
 	designSystem DesignSystemResult,
 	canonicalizer *tailwindcollapse.Canonicalizer,
 	collapse canonicalCollapseOptions,
-) ([]string, string, bool) {
+) (canonicalMerge, bool) {
 	parsed := make([]candidateParts, 0, len(classes))
+	groupKeys := make([]string, 0, len(classes))
 	for _, className := range classes {
 		parts, canParse := splitCandidateIn(className, designSystem.System)
 		if !canParse {
 			continue
 		}
 		parsed = append(parsed, parts)
+		groupKeys = append(groupKeys, parts.groupKey())
 	}
 
+	// A class the design system does not know is not asked about, as upstream leaves it out of what it
+	// canonicalizes: `rounded-tl-chip rounded-tr-chip` is no collapse on a theme with no chip. Asked only of
+	// a pair the family table has already matched, and once per class: asked of every class before the
+	// lookup, it cost the rule about 7% of its time on a consumer tree, for classes that pair with
+	// nothing.
+	known := make(map[int]bool, 2)
+	exists := func(index int) bool {
+		answer, asked := known[index]
+		if !asked {
+			answer = classExistsIn(parsed[index].ClassName, designSystem.System)
+			known[index] = answer
+		}
+		return answer
+	}
+
+	// The absorptions met on the way, tried in the order they were met once no family into a third root
+	// merges, so the pairs are walked once.
+	type absorption struct {
+		left, right int
+		outputRoot  string
+	}
+	var absorptions []absorption
 	for leftIndex := 0; leftIndex < len(parsed); leftIndex++ {
 		for rightIndex := leftIndex + 1; rightIndex < len(parsed); rightIndex++ {
-			left, right := parsed[leftIndex], parsed[rightIndex]
-
 			// Variants and importance must already agree, since upstream collapses only within a group
 			// sharing both. Relaxing it reports `px-4 sm:py-4`, which is correct code.
-			if left.groupKey() != right.groupKey() {
+			if groupKeys[leftIndex] != groupKeys[rightIndex] {
 				continue
 			}
+			left, right := parsed[leftIndex], parsed[rightIndex]
 
 			outputRoot, hasFamily := collapseOutputFor(left.Root, right.Root, collapse)
 			if !hasFamily {
 				continue
 			}
-
-			// Signed as upstream signs a group, with the variants and importance the two share taken off.
-			inputs := []string{bareClass(left, left.Root), bareClass(right, right.Root)}
-			swapped := bareClass(left, outputRoot)
-			// The value must agree too, and where the two spell it alike the family says the pair merges.
-			// Elsewhere only the signatures can say, as upstream's collapse decides it by them and not by
-			// the value's name (#sbb2hke). A family is a fact about functional roots, so a static read as
-			// one, `w-px`, merges only where the shorthand compiles to what the pair does: `size-px` does,
-			// and `w-screen h-screen` has no `size-screen` to merge into. Two spellings of one value merge
-			// the same way, `w-rail h-14` into `size-14`, while `px-4 py-2` signs as no `p-*` and stays.
-			if left.Value != right.Value || left.FirstReadingStatic || right.FirstReadingStatic {
-				swaps := []string{swapped}
-				if left.Value != right.Value {
-					swaps = append(swaps, bareClass(right, outputRoot))
-				}
-				swapped = ""
-				for _, swap := range swaps {
-					if canonicalizer.CollapsesTo(inputs, swap) {
-						swapped = swap
-						break
-					}
-				}
-				if swapped == "" {
-					continue
-				}
+			if outputRoot == left.Root || outputRoot == right.Root {
+				absorptions = append(
+					absorptions,
+					absorption{left: leftIndex, right: rightIndex, outputRoot: outputRoot},
+				)
+				continue
 			}
-
-			output := left.Prefix + canonicalizer.CollapseSpelling(inputs, swapped)
-			if left.Important {
-				output += "!"
+			if !exists(leftIndex) || !exists(rightIndex) {
+				continue
 			}
-			return []string{left.ClassName, right.ClassName}, output, true
+			if merge, merges := mergePair(left, right, outputRoot, canonicalizer); merges {
+				return merge, true
+			}
+		}
+	}
+	for _, candidate := range absorptions {
+		if !exists(candidate.left) || !exists(candidate.right) {
+			continue
+		}
+		merge, merges := mergePair(parsed[candidate.left], parsed[candidate.right], candidate.outputRoot, canonicalizer)
+		if merges {
+			return merge, true
 		}
 	}
 
-	return nil, "", false
+	return canonicalMerge{}, false
+}
+
+// mergePair is what two classes sharing a family become, or false when they do not merge.
+func mergePair(
+	left candidateParts,
+	right candidateParts,
+	outputRoot string,
+	canonicalizer *tailwindcollapse.Canonicalizer,
+) (canonicalMerge, bool) {
+	// Signed as upstream signs a group, with the variants and importance the two share taken off.
+	inputs := []string{bareClass(left, left.Root), bareClass(right, right.Root)}
+	swapped := bareClass(left, outputRoot)
+	// The value must agree too, and where the two spell it alike the family says the pair merges.
+	// Elsewhere only the signatures can say, as upstream's collapse decides it by them and not by
+	// the value's name (#sbb2hke). A family is a fact about functional roots, so a static read as
+	// one, `w-px`, merges only where the shorthand compiles to what the pair does: `size-px` does,
+	// and `w-screen h-screen` has no `size-screen` to merge into. Two spellings of one value merge
+	// the same way, `w-rail h-14` into `size-14`, while `px-4 py-2` signs as no `p-*` and stays.
+	if left.Value != right.Value || left.FirstReadingStatic || right.FirstReadingStatic {
+		swaps := []string{swapped}
+		if left.Value != right.Value {
+			swaps = append(swaps, bareClass(right, outputRoot))
+		}
+		swapped = ""
+		for _, swap := range swaps {
+			if canonicalizer.CollapsesTo(inputs, swap) {
+				swapped = swap
+				break
+			}
+		}
+		if swapped == "" {
+			return canonicalMerge{}, false
+		}
+	}
+	pair := []string{left.ClassName, right.ClassName}
+	spelled := canonicalizer.CollapseSpelling(inputs, swapped)
+
+	// A pair spelled as one of its own inputs is an absorption and no finding. Upstream reports a collapse
+	// only when Tailwind's result holds a class the list does not, so `px-4 pl-4`, which Tailwind absorbs
+	// into `px-4`, is silent, while on the planted theme `rounded-b-md rounded-bl-md` is spelled
+	// `rounded-b-chip` and reported (#w6pn9wv).
+	for index, input := range inputs {
+		if spelled == input {
+			return canonicalMerge{inputs: pair, output: pair[index], absorbed: true}, true
+		}
+	}
+	// So is one whose survivor becomes that spelling on its own. Upstream's attribution leaves the survivor
+	// alone in its finding and the dropped class in none: on the public theme `rounded-b-[0.375rem]
+	// rounded-bl-[0.375rem]` is the single `rounded-b-[0.375rem]` to `rounded-b-md`, and on the planted
+	// theme, where `rounded-b-[0.375rem]` stays as written, both are the collapse into `rounded-b-chip`.
+	for index, side := range []candidateParts{left, right} {
+		if side.Root == outputRoot && canonicalizer.CanonicalizeClass(inputs[index]) == spelled {
+			return canonicalMerge{inputs: pair, output: pair[index], absorbed: true}, true
+		}
+	}
+
+	output := left.Prefix + spelled
+	if left.Important {
+		output += "!"
+	}
+	return canonicalMerge{inputs: pair, output: output}, true
 }
 
 // bareClass is a class rebuilt around root with no variants and no importance, the utility upstream's
@@ -536,20 +697,31 @@ func bareClass(parts candidateParts, root string) string {
 	return rebuildClass(parts, root)
 }
 
+// collapseFamilyPair is two roots in the order a class list met them.
+type collapseFamilyPair struct {
+	left  string
+	right string
+}
+
+// collapseFamilyIndex is the generated table keyed by its two roots, in both orders, built once. Every
+// pair of classes sharing variants and importance asks it, and since the table holds absorptions it is
+// 243 families rather than 45, so a scan per pair would grow with it.
+var collapseFamilyIndex = func() map[collapseFamilyPair]tailwindcollapse.CollapseFamily {
+	index := make(map[collapseFamilyPair]tailwindcollapse.CollapseFamily, 2*len(tailwindcollapse.CollapseFamilies))
+	for _, family := range tailwindcollapse.CollapseFamilies {
+		index[collapseFamilyPair{left: family.First, right: family.Second}] = family
+		index[collapseFamilyPair{left: family.Second, right: family.First}] = family
+	}
+	return index
+}()
+
 // collapseOutputFor looks up two roots in the generated table, in either order.
 func collapseOutputFor(left string, right string, collapse canonicalCollapseOptions) (string, bool) {
-	for _, family := range tailwindcollapse.CollapseFamilies {
-		if family.RequiresLogicalToPhysical && !collapse.logical {
-			continue
-		}
-		if family.First == left && family.Second == right {
-			return family.Output, true
-		}
-		if family.First == right && family.Second == left {
-			return family.Output, true
-		}
+	family, found := collapseFamilyIndex[collapseFamilyPair{left: left, right: right}]
+	if !found || (family.RequiresLogicalToPhysical && !collapse.logical) {
+		return "", false
 	}
-	return "", false
+	return family.Output, true
 }
 
 // rebuildClass reassembles a class around a new root, keeping everything the merge required to
