@@ -19,9 +19,12 @@ var buildSourceSuffixes = []string{".c", ".cc", ".cxx", ".cpp", ".m", ".h", ".hh
 // file go reads, each file counted whatever its build tags; which of them embed a file; and each one's imports of our
 // own modules' directories, its builds' and, apart, the ones only its tests add.
 type importGraph struct {
-	modules     map[string]string
-	packages    map[string]bool
-	embeds      map[string]bool
+	modules  map[string]string
+	packages map[string]bool
+	embeds   map[string]bool
+	// testEmbeds are the packages whose test files embed, which a go that lists or builds their tests reads
+	// (goChildReads), and which reruns, judging builds, leaves out.
+	testEmbeds  map[string]bool
 	imports     map[string][]string
 	testImports map[string][]string
 }
@@ -34,7 +37,7 @@ func readImportGraph(listing *treeListing, worktree string) (importGraph, error)
 		return importGraph{}, modulesError
 	}
 	graph := importGraph{modules: modules, packages: map[string]bool{}, embeds: map[string]bool{},
-		imports: map[string][]string{}, testImports: map[string][]string{}}
+		testEmbeds: map[string]bool{}, imports: map[string][]string{}, testImports: map[string][]string{}}
 	sources := map[string]string{}
 	for entryPath, object := range listing.objects {
 		if strings.HasSuffix(entryPath, ".go") && !ignoredByGo(path.Dir(entryPath)) {
@@ -51,8 +54,12 @@ func readImportGraph(listing *treeListing, worktree string) (importGraph, error)
 		isTest := strings.HasSuffix(entryPath, "_test.go")
 		// Read whole rather than parsed: an embed line follows the imports, which a parse of the imports alone stops
 		// before, and a mention of one in a comment only counts a package as embedding, which reruns more, never less.
-		if !isTest && bytes.Contains(contents[object], []byte("//go:embed")) {
-			graph.embeds[directory] = true
+		if bytes.Contains(contents[object], []byte("//go:embed")) {
+			if isTest {
+				graph.testEmbeds[directory] = true
+			} else {
+				graph.embeds[directory] = true
+			}
 		}
 		file, parseError := parser.ParseFile(token.NewFileSet(), entryPath, contents[object], parser.ImportsOnly)
 		if parseError != nil {

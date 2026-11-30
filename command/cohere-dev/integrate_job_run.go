@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -236,6 +237,18 @@ type integrateJobRun struct {
 	// nothing of it could be read. machineRead brings it from the read beside the steps until machineOf has taken it.
 	machine     *reportMachine
 	machineRead <-chan *reportMachine
+	// wholeTreePasses is each due whole tree reader whose test passed with its log proven, kept in the replay store
+	// only once the job has passed (keepWholeTreePasses).
+	wholeTreePasses []dueWholeTreeReader
+	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
+	// reader that starts go is keyed by, runs, and may read under.
+	wholeTreeGo *wholeTreeGo
+	// wholeTreeGit is the git the build of the whole tree readers said (readWholeTreeGit), nil when it said none: what
+	// a reader that starts git is keyed by and runs.
+	wholeTreeGit *wholeTreeGit
+	// wholeTreeCc is the cc the build of the whole tree readers said (readWholeTreeCc), nil when it said none: what a
+	// reader whose go child runs cc is keyed by and runs.
+	wholeTreeCc *wholeTreeCc
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -535,6 +548,8 @@ func (job *integrateJobRun) integrate() int {
 	}
 	// Kept only now, once the landing's lines are made, so a job refused even here keeps no count.
 	job.keepPassedSkips()
+	// Only now, every check passed, so a job that refuses keeps no whole tree reader's pass (#zwaj870).
+	job.keepWholeTreePasses()
 	// What was said first is delivered first, so the landing's lines are the last of everything printed.
 	streams.Show(streams.Errors)
 	fmt.Fprint(streams.Output, lines)
@@ -1339,20 +1354,11 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		return "", code
 	}
 	reportWorkspace(gated.covered, streams.Errors)
-	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
-	// the whole box for each part (testsForecast, #ca09g8n).
-	forecastStarted := time.Now()
-	forecast := job.forecastTests(gated.listing.packages, gated.races)
-	job.say("test parts %s: %s (%s)", forecast.said(), forecast.why, integrateJobSeconds(time.Since(forecastStarted)))
 	// Each go test's work directory, its test log among it, kept in one folder emptied before and set aside after
 	// (testReads, setAsideLeftovers), and what a job killed before its end left aside removed first.
 	testWork := job.testWork()
 	job.removeLeftLeftovers()
 	script, scriptError := job.gateScript()
-	if scriptError == nil {
-		// The forecast's way for the parts, the tests' alone: the build ends before the parts run.
-		script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
-	}
 	if scriptError == nil {
 		scriptError = errors.Join(os.RemoveAll(testWork), os.MkdirAll(testWork, 0o755))
 	}
@@ -1361,6 +1367,32 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		return "", 1
 	}
 	pin := job.typeScriptPin()
+	// The whole tree readers leave the module's go test (#zwaj870): each keyed one's test binary is built first, by the
+	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
+	// and each other runs in a go test of its own, its reads held to its key once it ran.
+	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(wholeTreeReaders, gated.listing.packages,
+		func(importPaths []string) (map[string]string, error) {
+			return job.buildWholeTreeReaders(script, pin, importPaths)
+		})
+	if wholeTreeError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v, so no test ran\n", wholeTreeError)
+		return "", 1
+	}
+	gated.listing.packages = packages
+	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
+	// the whole box for each part (testsForecast, #ca09g8n).
+	forecastStarted := time.Now()
+	forecast := job.forecastTests(gated.listing.packages, gated.races)
+	job.say("test parts %s: %s (%s)", forecast.said(), forecast.why, integrateJobSeconds(time.Since(forecastStarted)))
+	// The forecast's way for the parts, the tests' alone: the build ends before the parts run.
+	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
+	if scriptError == nil {
+		script, scriptError = replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine)
+	}
+	if scriptError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", scriptError)
+		return "", 1
+	}
 	arguments := job.gateArguments(gated, pin)
 	fmt.Fprintf(streams.Errors, "cohere-dev: testing %s here, %d packages, %s\n", shortCommit(job.merge),
 		len(gated.listing.packages), job.cacheSaid())
@@ -1414,6 +1446,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		{"tests' temporary directory", job.testsTemporary()}})
 	if readsError != nil {
 		job.say("why tests the test logs at %s are unread: %v", testWork, readsError)
+		// A due whole tree reader's log is its proof, so with none read nothing integrates (#zwaj870).
+		if len(dueReaders) > 0 {
+			fmt.Fprintf(streams.Errors, "cohere-dev: the test logs couldn't be read, so the whole tree readers that "+
+				"ran can't be proven and nothing integrates: %v\n", readsError)
+			return "", 1
+		}
 	}
 	job.sayWhy(output, gated.listing.packages, moved, testEnvironment(output),
 		gateEnvironment(share("the test binaries")), reads)
@@ -1428,6 +1466,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	if unavailable == "" {
 		unavailable = verdict.shardRefusal()
+	}
+	if proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, reads, func(importPath string) bool {
+		return slices.Contains(verdict.packagesFailed, importPath)
+	}); proveError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", proveError)
+		return "", 1
 	}
 	if unavailable != "" {
 		fmt.Fprintf(

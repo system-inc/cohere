@@ -1,0 +1,70 @@
+package main
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// wholeTreeOutside is what a reader's test may read outside the tree, by root and, but for its tool scripts, never by
+// name (wholeTreeReadsOutside): its own temporary root, which the wrapper makes fresh for each run and removes after,
+// and, for a reader that starts go, that go's root, its build cache, and in its module cache only the modules a judged
+// go.sum pins. The build cache and the module cache's root are allowed whole as Go's own, content-addressed and
+// versioned stores, so their listings are no input a key holds. What these allow is the test's own reads, the ones its
+// log shows: a pin names what the test may read in the module cache, and can't limit what its go child reads there,
+// which no log shows and the go.sum it judges pins by hash. For a reader that starts git or runs cc, it allows each
+// script the job wrote for it, by name, and a stat of any name in a directory the job made for one, which is finding a
+// tool on `PATH` walking each directory in turn (integrateJobRun.wholeTreeTools), and never the real tool beside its
+// neighbors.
+type wholeTreeOutside struct {
+	temporary string
+	child     *wholeTreeGo
+	// tools are the scripts the wrapper's `PATH` finds a reader's git and cc as, each by its whole path, none for a
+	// reader that starts neither.
+	tools []string
+	pins  modulePins
+	// childReads is what the reader's go child reads in the tree (goChildReads), which its key holds by construction,
+	// so its test's own reads of those files are vouched for too; nil for a reader that starts no go.
+	childReads func(entryPath string) bool
+}
+
+// vouched is why outside's roots don't cover absolute, a path outside the tree, read by a stat when stat is set, empty
+// when they do.
+func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
+	if outside.temporary != "" && withinDirectory(absolute, outside.temporary) {
+		return ""
+	}
+	if slices.ContainsFunc(outside.tools, func(tool string) bool {
+		return resolvedPath(absolute) == resolvedPath(tool)
+	}) {
+		return ""
+	}
+	// A directory the job made holds its one script and nothing else, so a stat of any name there, LookPath asking
+	// each `PATH` directory for git and cc in turn, says only that the name is or isn't that script.
+	if stat && slices.ContainsFunc(outside.tools, func(tool string) bool {
+		return resolvedPath(filepath.Dir(absolute)) == resolvedPath(filepath.Dir(tool))
+	}) {
+		return ""
+	}
+	if outside.child == nil {
+		return "outside the tree"
+	}
+	if withinDirectory(absolute, outside.child.root) || withinDirectory(absolute, outside.child.cache) {
+		return ""
+	}
+	if withinDirectory(absolute, outside.child.modules) {
+		relative, relativeError := filepath.Rel(resolvedPath(outside.child.modules), resolvedPath(absolute))
+		if relativeError != nil {
+			return "in the module cache, at a path that doesn't read below it: " + relativeError.Error()
+		}
+		return outside.pins.vouched(filepath.ToSlash(relative))
+	}
+	return "outside the tree"
+}
+
+// withinDirectory reports whether absolute is directory or below it, each read by its real path, so a /tmp that is
+// /private/tmp names one place.
+func withinDirectory(absolute string, directory string) bool {
+	relative, relativeError := filepath.Rel(resolvedPath(directory), resolvedPath(absolute))
+	return relativeError == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
