@@ -3,8 +3,6 @@ package tailwind
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -49,12 +47,8 @@ type valueParserCase struct {
 
 func loadValueParserCorpus(test *testing.T) valueParserCorpus {
 	test.Helper()
-	raw, readError := os.ReadFile(filepath.Join("testdata", "valueparser_fixtures.json"))
-	if readError != nil {
-		test.Fatalf("read fixtures: %v", readError)
-	}
 	var corpus valueParserCorpus
-	if decodeError := json.Unmarshal(raw, &corpus); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, "valueparser_fixtures.json"), &corpus); decodeError != nil {
 		test.Fatalf("parse fixtures: %v", decodeError)
 	}
 	// A corpus that quietly shrank is the failure this approach exists to prevent, and it would
