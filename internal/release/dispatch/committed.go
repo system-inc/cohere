@@ -305,7 +305,8 @@ func goBuildSnapshot(paths Paths, snapshot string, packagePath string, build com
 	arguments = append(arguments, "-ldflags="+strings.Join(linkerFlags, " "), "-o", outputPath, packagePath)
 
 	// The shared Go cache, as build() uses: see ReleaseBuildFlags.
-	buildEnvironment := slices.Concat(baseEnvironment(paths.environment), []string{workspace, "CGO_ENABLED=0"})
+	buildEnvironment := environmentIn(
+		snapshot, slices.Concat(baseEnvironment(paths.environment), []string{workspace, "CGO_ENABLED=0"}))
 	goPath, lookGoError := program_path.InEnvironment(buildEnvironment, "go")
 	if lookGoError != nil {
 		return fmt.Errorf("building cohere from commit %s: %w", release.ShortCommit(build.Commit), lookGoError)

@@ -183,6 +183,7 @@ func build(paths Paths, packagePath string, binaryPath string, inputs Inputs) er
 		// cgo compile differently, measured at 46 MB beside a plain build's 3.2 GB (#3kr3x59).
 		"CGO_ENABLED=0",
 	)
+	buildEnvironment = environmentIn(paths.ModuleDirectory, buildEnvironment)
 	goPath, lookGoError := program_path.InEnvironment(buildEnvironment, "go")
 	if lookGoError != nil {
 		return fmt.Errorf("building cohere: %w", lookGoError)
