@@ -29,7 +29,7 @@ func TestCheckCohereRefusesARunWhoseRecordsHoldAFinding(test *testing.T) {
 	environment := func() []string { return []string{} }
 	code, checked := 0, false
 	said := capturedErrors(func() {
-		code, checked = checkCohere(test.TempDir(), gateCohereArguments, environment, environment)
+		code, checked, _ = checkCohere(test.TempDir(), gateCohereArguments, environment, environment)
 	})
 	if code != 1 || !checked {
 		test.Errorf("a run with a finding ended exit %d, checked %t, want exit 1 and checked:\n%s", code, checked, said)
@@ -59,7 +59,7 @@ func TestCheckCohereSaysEachProjectsAccount(test *testing.T) {
 	environment := func() []string { return []string{} }
 	code, checked := 0, false
 	said := capturedErrors(func() {
-		code, checked = checkCohere(test.TempDir(), gateCohereArguments, environment, environment)
+		code, checked, _ = checkCohere(test.TempDir(), gateCohereArguments, environment, environment)
 	})
 	if code != 0 || !checked {
 		test.Errorf("a clean run ended exit %d, checked %t, want exit 0 and checked:\n%s", code, checked, said)
