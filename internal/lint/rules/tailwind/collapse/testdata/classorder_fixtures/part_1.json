@@ -1,49 +1,16 @@
 {
  "part": 1,
- "parts": 187,
+ "parts": 23,
  "value": {
   "tailwindVersion": "4.3.3",
   "groundTruth": "compileAstNodes",
-  "divergence": {
-   "sharedClasses": 53239,
-   "divergentReadings": 1,
-   "uniqueToOneSystem": 3204,
-   "readingExamples": [{"className":"container","left":"[26]#7","right":"[26]#9"}],
-   "membershipExamples": [
-    {"className":"-swell-0","presentIn":"public"},
-    {"className":"-swell-5","presentIn":"public"},
-    {"className":"-swell-10","presentIn":"public"},
-    {"className":"-swell-15","presentIn":"public"},
-    {"className":"-swell-20","presentIn":"public"},
-    {"className":"-swell-25","presentIn":"public"},
-    {"className":"-swell-30","presentIn":"public"},
-    {"className":"-swell-35","presentIn":"public"},
-    {"className":"-swell-40","presentIn":"public"},
-    {"className":"-swell-45","presentIn":"public"},
-    {"className":"-swell-50","presentIn":"public"},
-    {"className":"-swell-55","presentIn":"public"},
-    {"className":"-swell-60","presentIn":"public"},
-    {"className":"-swell-65","presentIn":"public"},
-    {"className":"-swell-70","presentIn":"public"},
-    {"className":"-swell-75","presentIn":"public"},
-    {"className":"-swell-80","presentIn":"public"},
-    {"className":"-swell-85","presentIn":"public"},
-    {"className":"-swell-90","presentIn":"public"},
-    {"className":"-swell-95","presentIn":"public"},
-    {"className":"-swell-100","presentIn":"public"},
-    {"className":"-swell-translate-full","presentIn":"public"},
-    {"className":"accent-brand","presentIn":"public"},
-    {"className":"accent-brand/50","presentIn":"public"},
-    {"className":"accent-brand/[var(--a)]","presentIn":"public"}
-   ]
-  },
   "systems": [
    {
     "name": "public",
     "entryPoint": "internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css",
     "tailwindVersion": "4.3.3",
     "corpusRoot": "internal/lint/rules/tailwind/collapse/testdata/public_repository/source",
-    "counts": {"registryClasses":54305,"corpusOccurrences":6104,"corpusClasses":4972,"registryNullReadings":30,"corpusNullReadings":8,"distinctReadings":377},
+    "counts": {"corpusOccurrences":6104,"corpusClasses":4972,"corpusNullReadings":8,"distinctReadings":336},
     "corpusNullExamples": ["any-pointer-fine:edge--7","drift-inline-huge","drift-up-huge","edge--7","in-range:shadow--4","invalid:drift-up-huge","marker:drift-inline-huge","shadow--4"],
     "registration": {
      "prefix": "",
@@ -1342,9 +1309,45 @@
       "pointer-none": {"kind":"static","compounds":1,"compoundsWith":0},
       "portrait": {"kind":"static","compounds":1,"compoundsWith":0},
       "print": {"kind":"static","compounds":1,"compoundsWith":0},
-      "read-only": {"kind":"static","compounds":2,"compoundsWith":0}
+      "read-only": {"kind":"static","compounds":2,"compoundsWith":0},
+      "required": {"kind":"static","compounds":2,"compoundsWith":0},
+      "rtl": {"kind":"static","compounds":2,"compoundsWith":0},
+      "selection": {"kind":"static","compounds":0,"compoundsWith":0},
+      "sm": {"kind":"static","compounds":1,"compoundsWith":0},
+      "starting": {"kind":"static","compounds":0,"compoundsWith":0},
+      "supports": {"kind":"functional","compounds":1,"compoundsWith":0},
+      "target": {"kind":"static","compounds":2,"compoundsWith":0},
+      "user-invalid": {"kind":"static","compounds":2,"compoundsWith":0},
+      "user-valid": {"kind":"static","compounds":2,"compoundsWith":0},
+      "valid": {"kind":"static","compounds":2,"compoundsWith":0},
+      "visited": {"kind":"static","compounds":2,"compoundsWith":0},
+      "xl": {"kind":"static","compounds":1,"compoundsWith":0}
      }
-    }
+    },
+    "readings": [
+     {"order":[80],"count":1},
+     {"order":[45],"count":1},
+     {"order":[297],"count":1},
+     {"order":[],"count":1},
+     {"order":[188],"count":1},
+     {"order":[83],"count":1},
+     {"order":[61,63],"count":2},
+     {"order":[209,244,248,257],"count":5},
+     {"order":[209,225,228,230,257],"count":5},
+     {"order":[209,236,242,257],"count":5},
+     {"order":[209,210,211,230,257],"count":5},
+     {"order":[315],"count":1},
+     {"order":[11],"count":1},
+     {"order":[319],"count":1},
+     {"order":[90],"count":1},
+     {"order":[108],"count":1},
+     {"order":[131],"count":4},
+     {"order":[198],"count":1},
+     {"order":[310],"count":1},
+     {"order":[262],"count":1},
+     {"order":[117],"count":1},
+     {"order":[254],"count":1}
+    ]
    }
   ]
  }
