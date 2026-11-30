@@ -164,7 +164,7 @@ const recordedSourceTreeModifiedExpression = `let sourceTreeModified =
     switch Context.environment["COHERE_SWIFT_SOURCE_TREE_MODIFIED"] {
     case "true": true
     case "false": false
-    // Committed and release builds only, whose trees are clean: see above.
+    // A bare swift build, or a committed build, whose tree is clean: see above.
     default: Context.gitInformation?.hasUncommittedChanges ?? true
     }
 `
@@ -172,13 +172,14 @@ const recordedSourceTreeModifiedExpression = `let sourceTreeModified =
 // cohere-swift's real manifest takes the stated answer over git's, both ways, and reads git when nothing is stated.
 //
 // What swift makes of the expression is recorded rather than built here, since a real `swift build` took ten seconds
-// a test. Recorded on 2026-11-25 with Apple Swift 6.4.2 (swiftlang-6.4.2.1.9) on this Mac: a stand-in package whose
-// manifest was `// swift-tools-version:6.2`, `import PackageDescription`, the expression above, and a package whose
-// one executable target defines TREE_MODIFIED when sourceTreeModified is true, with a main.swift printing "modified"
-// under TREE_MODIFIED and "clean" otherwise, committed in a git repository of its own. It was built four times as
-// buildSwiftProductWithSwiftPm builds (`swift build -c release --manifest-cache none --product cohere-swift`, one
-// scratch path), with COHERE_SWIFT_SOURCE_TREE_MODIFIED set as each row states, and the built binary's answer is the
-// row's. The tree was clean for the first two, and dirty, with an untracked notes.txt, for the last two.
+// a test. Recorded on 2026-11-25, and again on 2026-11-29 when the expression's comment changed (#s6cgb4g), with Apple
+// Swift 6.4.2 (swiftlang-6.4.2.1.9) on this Mac: a stand-in package whose manifest was `// swift-tools-version:6.2`,
+// `import PackageDescription`, the expression above, and a package whose one executable target defines TREE_MODIFIED
+// when sourceTreeModified is true, with a main.swift printing "modified" under TREE_MODIFIED and "clean" otherwise,
+// committed in a git repository of its own. It was built four times as buildSwiftProductWithSwiftPm builds (`swift
+// build -c release --manifest-cache none --product cohere-swift`, one scratch path), with
+// COHERE_SWIFT_SOURCE_TREE_MODIFIED set as each row states, and the built binary's answer is the row's. The tree was
+// clean for the first two, and dirty, with an untracked notes.txt, for the last two.
 //
 // So the manifest is held to the expression that was recorded, and an edit to it fails here until swift's answers are
 // recorded again by those steps; and each answer swift gave is held to what the launcher needs: the stated state when

@@ -36,15 +36,6 @@ import (
 // rather than forced, because forcing would discard something without knowing what it was. If it is found not to be
 // a worktree of this repository at all, there is nothing in it git could show, and it is made again (checkOutWorktree).
 
-// swiftPackageInputs are what decide cohere-swift, as `commit:path` objects: the same three the
-// working-tree hash reads, so a commit that changes only tests reuses the binary. They are also the
-// pathspecs a development binary's `sourceTreeModified` is read under (ResolveSwiftBinary).
-var swiftPackageInputs = []string{
-	"swift_language/Package.swift",
-	"swift_language/Package.resolved",
-	"swift_language/Sources",
-}
-
 // resolveCommittedSwiftBinary returns cohere-swift for commit, building it when the cache has none.
 func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, contract int) (string, bool, error) {
 	hash, committedSwiftPackageHashError := committedSwiftPackageHash(paths, commit, toolchain)
@@ -141,24 +132,24 @@ func committedSwiftPackageHash(paths Paths, commit string, toolchain string) (st
 	fmt.Fprintf(digest, "toolchain\x00%s\x00", toolchain)
 	fmt.Fprintf(digest, "platform\x00%s/%s\x00", runtime.GOOS, runtime.GOARCH)
 	fmt.Fprintf(digest, "configuration\x00%s\x00", swiftBuildIdentity())
-	for index, input := range swiftPackageInputs {
+	for index, input := range release.SwiftPackageInputs {
 		fmt.Fprintf(digest, "input\x00%s\x00%s\x00", input, objects[index])
 	}
 	return hex.EncodeToString(digest.Sum(nil))[:hashLength], nil
 }
 
 // swiftPackageInputObjects are the object ids of cohere-swift's inputs at commit, one per
-// swiftPackageInputs entry.
+// release.SwiftPackageInputs entry.
 //
 // A commit's tree never changes, so the answer is asked of git once and kept, named for the commit and
 // for the list of inputs asked about: a cohere whose list differs reads its own file. A kept answer that
 // is not the right number of object names is asked again rather than trusted.
 func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
-	list := sha256.Sum256([]byte(strings.Join(swiftPackageInputs, "\x00")))
+	list := sha256.Sum256([]byte(strings.Join(release.SwiftPackageInputs, "\x00")))
 	kept := filepath.Join(paths.CacheDirectory, "swift-inputs", commit+"-"+hex.EncodeToString(list[:])[:hashLength])
 	if contents, readError := os.ReadFile(kept); readError == nil {
 		objects := strings.Fields(string(contents))
-		valid := len(objects) == len(swiftPackageInputs)
+		valid := len(objects) == len(release.SwiftPackageInputs)
 		for _, object := range objects {
 			valid = valid && isObjectName(object)
 		}
@@ -167,8 +158,8 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 		}
 	}
 
-	specifications := make([]string, 0, len(swiftPackageInputs))
-	for _, input := range swiftPackageInputs {
+	specifications := make([]string, 0, len(release.SwiftPackageInputs))
+	for _, input := range release.SwiftPackageInputs {
 		specifications = append(specifications, commit+":"+input)
 	}
 	// No --verify: it accepts exactly one argument. Each specification here is `<hex commit>:<path>`.
@@ -179,15 +170,15 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 		return nil, fmt.Errorf(
 			"reading cohere-swift's inputs at %s (%s): %w",
 			release.ShortCommit(commit),
-			strings.Join(swiftPackageInputs, ", "),
+			strings.Join(release.SwiftPackageInputs, ", "),
 			gitOutputError,
 		)
 	}
 	objects := strings.Fields(output)
-	if len(objects) != len(swiftPackageInputs) {
+	if len(objects) != len(release.SwiftPackageInputs) {
 		return nil, fmt.Errorf(
 			"asked git for %d cohere-swift inputs at %s and got %d answers",
-			len(swiftPackageInputs),
+			len(release.SwiftPackageInputs),
 			release.ShortCommit(commit),
 			len(objects),
 		)
