@@ -7,9 +7,9 @@ import Testing
 
 /*
  `performance-no-independent-await-in-loop` both ways. Each case parses a source string and reads back the text of
- every finding's span, which is the loop header. The real sites come first: the two loops in AhraOS's macOS app
- the survey found, before and after their repair, the accumulator beside them that must stay silent, and the
- loops in Presence that await one at a time on purpose. Then every other shape the rule flags and every shape it
+ every finding's span, which is the loop header. Whole sites come first, written the way app code is: the two
+ loops of the shape the rule's first survey found, before and after their repair, the accumulator beside them that
+ must stay silent, and loops that await one at a time on purpose. Then every other shape the rule flags and every shape it
  leaves alone, the TypeScript rule's cases carried over where Swift has them, and the Swift-only reasons for
  silence (actor isolation, shared state, an uncaught `try`).
  */
@@ -61,7 +61,7 @@ struct PerformanceNoIndependentAwaitInLoopTests {
             var queueDepth: Int { 0 }
             init(name: String) { self.name = name }
             func snapshot() -> Int { 0 }
-            func snapshot(resolveSessionId: (String) -> String?) -> Int { 0 }
+            func snapshot(redact: (String) -> String?) -> Int { 0 }
             func cancelAll() -> Int { 0 }
             func refresh() throws -> Int { 0 }
         }
@@ -87,78 +87,78 @@ struct PerformanceNoIndependentAwaitInLoopTests {
         """
     }
 
-    // MARK: The real sites
+    // MARK: Whole sites
 
     /*
-     `ahraos-macos` `Sources/AhraOsServices/ProviderProxy.swift` on 2026-10-03, its three loops over the account
-     lanes. Each lane is its own actor, and the first two await each one's answer before asking the next. The third
-     adds into an outer count, which is loop-carried state, as the TypeScript rule's accumulator is.
+     A shard router's three loops over its replicas. Each replica is its own actor, and the first two await each
+     one's answer before asking the next. The third adds into an outer count, which is loop-carried state, as the
+     TypeScript rule's accumulator is.
      */
-    static let providerProxy = """
-        actor ProviderProxyAccountLane {
-            func snapshot(resolveSessionId: (String) -> String?) -> Int { 0 }
-            func accountConfiguration() -> String { "" }
-            func cancelAll() -> Int { 0 }
+    static let shardRouter = """
+        actor ShardReplica {
+            func statistics(redact: (String) -> String?) -> Int { 0 }
+            func configuration() -> String { "" }
+            func drain() -> Int { 0 }
         }
 
-        actor ProviderProxy {
-            private var lanes: [(name: String, lane: ProviderProxyAccountLane)] = []
-            private var resolveSessionId: ((String) -> String?)?
+        actor ShardRouter {
+            private var shards: [(name: String, replica: ShardReplica)] = []
+            private var redactKey: ((String) -> String?)?
 
-            private func currentLanes() -> [(name: String, lane: ProviderProxyAccountLane)] { lanes }
+            private func activeShards() -> [(name: String, replica: ShardReplica)] { shards }
 
-            /// Lanes are queried in defaults order so the array is stable across reads.
-            private func aggregateStatistics() async -> [Int] {
-                let resolver = resolveSessionId ?? { _ in nil }
-                var accountStatistics: [Int] = []
-                for entry in currentLanes() {
-                    accountStatistics.append(await entry.lane.snapshot(resolveSessionId: resolver))
+            /// Shards are asked in the order they were added, so the array reads the same each time.
+            private func collectStatistics() async -> [Int] {
+                let redactor = redactKey ?? { _ in nil }
+                var shardStatistics: [Int] = []
+                for shard in activeShards() {
+                    shardStatistics.append(await shard.replica.statistics(redact: redactor))
                 }
-                return accountStatistics
+                return shardStatistics
             }
 
-            private func settingsView() async -> [String] {
-                var accounts: [String] = []
-                for entry in currentLanes() {
-                    accounts.append(await entry.lane.accountConfiguration())
+            private func configurationReport() async -> [String] {
+                var configurations: [String] = []
+                for shard in activeShards() {
+                    configurations.append(await shard.replica.configuration())
                 }
-                return accounts
+                return configurations
             }
 
-            private func cancelAllInFlight() async -> Int {
-                var cancelled = 0
-                for entry in currentLanes() {
-                    cancelled += await entry.lane.cancelAll()
+            private func drainAll() async -> Int {
+                var drained = 0
+                for shard in activeShards() {
+                    drained += await shard.replica.drain()
                 }
-                return cancelled
+                return drained
             }
         }
 
         """
 
-    @Test func providerProxysTwoLaneLoopsAreFlaggedAndItsAccumulatorIsNot() {
-        #expect(Self.spans(Self.providerProxy) == ["for entry in currentLanes()", "for entry in currentLanes()"])
+    @Test func shardRoutersTwoReplicaLoopsAreFlaggedAndItsAccumulatorIsNot() {
+        #expect(Self.spans(Self.shardRouter) == ["for shard in activeShards()", "for shard in activeShards()"])
     }
 
-    /* The repair: every lane asked at once, each answer kept at its lane's index so the order the comment promises holds. */
-    @Test func providerProxysRepairIsClean() {
+    /* The repair: every replica asked at once, each answer kept at its shard's index so the order the comment promises holds. */
+    @Test func shardRoutersRepairIsClean() {
         let source = """
-            actor ProviderProxyAccountLane {
-                func snapshot(resolveSessionId: @Sendable (String) -> String?) -> Int { 0 }
+            actor ShardReplica {
+                func statistics(redact: @Sendable (String) -> String?) -> Int { 0 }
             }
 
-            actor ProviderProxy {
-                private var lanes: [(name: String, lane: ProviderProxyAccountLane)] = []
+            actor ShardRouter {
+                private var shards: [(name: String, replica: ShardReplica)] = []
 
-                private func aggregateStatistics(resolver: @escaping @Sendable (String) -> String?) async -> [Int] {
-                    let entries = lanes
+                private func collectStatistics(redactor: @escaping @Sendable (String) -> String?) async -> [Int] {
+                    let entries = shards
                     return await withTaskGroup(of: (Int, Int).self) { group in
-                        for (index, entry) in entries.enumerated() {
-                            group.addTask { (index, await entry.lane.snapshot(resolveSessionId: resolver)) }
+                        for (index, shard) in entries.enumerated() {
+                            group.addTask { (index, await shard.replica.statistics(redact: redactor)) }
                         }
                         var statistics = [Int](repeating: 0, count: entries.count)
-                        for await (index, snapshot) in group {
-                            statistics[index] = snapshot
+                        for await (index, answer) in group {
+                            statistics[index] = answer
                         }
                         return statistics
                     }
@@ -170,29 +170,29 @@ struct PerformanceNoIndependentAwaitInLoopTests {
     }
 
     /*
-     `ahraos-presence` `Sources/AhraOSPresence/Studio/StudioModel.swift:715` on 2026-10-03: each preset is put on and
-     photographed in turn, because the photograph reads what is on screen. The TypeScript rule would call writing
-     `this.appearance` a sink and report it; here the write is shared state and the await is on `self`.
+     Each theme is applied and snapshotted in turn, because the snapshot reads what is on screen. The TypeScript rule
+     would call writing `this.activeTheme` a sink and report it; here the write is shared state and the await is on
+     `self`.
      */
-    @Test func studioModelsSeedingIsSilent() {
+    @Test func themePreviewsAreSilent() {
         let source = """
             @MainActor
-            final class StudioModel {
-                var appearance = 0
-                var undoStack: [Int] = []
+            final class ThemeGallery {
+                var activeTheme = 0
+                var history: [Int] = []
 
-                func save() async {}
+                func snapshot() async {}
 
-                func seed(presets: [Int]) {
-                    let kept = self.appearance
+                func renderPreviews(themes: [Int]) {
+                    let original = self.activeTheme
                     Task { @MainActor in
-                        for preset in presets {
-                            self.appearance = preset
-                            await self.save()
+                        for theme in themes {
+                            self.activeTheme = theme
+                            await self.snapshot()
                         }
-                        self.appearance = kept
-                        self.undoStack.removeAll()
-                        presenceLog("presence: seeded \\(presets.count) starting characters")
+                        self.activeTheme = original
+                        self.history.removeAll()
+                        galleryLog("rendered \\(themes.count) theme previews")
                     }
                 }
             }
@@ -202,35 +202,35 @@ struct PerformanceNoIndependentAwaitInLoopTests {
     }
 
     /*
-     `Studio/StudioModel.swift:804`: a part worn on each body through a static function, the result written into
-     `self.wornParts` and skipped when the part was taken off meanwhile.
+     A sticker placed on each canvas through a static function, the result written into `self.placed` and skipped
+     when the placement changed meanwhile.
      */
-    @Test func studioModelsWearingIsSilent() {
+    @Test func stickerPlacementIsSilent() {
         let source = """
-            final class Body {}
-            struct WornPart {
-                static func wear(_ url: String, on body: Body) async throws -> WornPart { WornPart() }
-                func remove() {}
+            final class Canvas {}
+            struct PlacedSticker {
+                static func place(_ name: String, on canvas: Canvas) async throws -> PlacedSticker { PlacedSticker() }
+                func peel() {}
             }
 
             @MainActor
-            final class StudioModel {
-                var wearings: [String: Int] = [:]
-                var wornParts: [String: [WornPart]] = [:]
+            final class StickerBoard {
+                var placements: [String: Int] = [:]
+                var placed: [String: [PlacedSticker]] = [:]
 
-                func wear(url: String, bodies: [Body], wearing: Int) {
+                func place(name: String, canvases: [Canvas], placement: Int) {
                     Task {
-                        for body in bodies {
+                        for canvas in canvases {
                             do {
-                                let worn = try await WornPart.wear(url, on: body)
-                                guard self.wearings[url] == wearing else {
-                                    worn.remove()
+                                let sticker = try await PlacedSticker.place(name, on: canvas)
+                                guard self.placements[name] == placement else {
+                                    sticker.peel()
                                     continue
                                 }
-                                self.wornParts[url, default: []].append(worn)
+                                self.placed[name, default: []].append(sticker)
                             }
                             catch {
-                                presenceLog("presence: could not wear \\(url): \\(error)")
+                                boardLog("could not place \\(name): \\(error)")
                             }
                         }
                     }
@@ -242,30 +242,30 @@ struct PerformanceNoIndependentAwaitInLoopTests {
     }
 
     /*
-     `Studio/Capture/CaptureWorkspace.swift:179`: each dropped provider's URL read through a checked continuation.
-     The awaited call is a free function, which the syntax cannot tell from one isolated to this actor: a miss.
+     Each dropped provider's URL read through a checked continuation. The awaited call is a free function, which the
+     syntax cannot tell from one isolated to this actor: a miss.
      */
-    @Test func captureWorkspacesProviderLoopIsSilent() {
+    @Test func dropTargetsProviderLoopIsSilent() {
         let source = """
             import AppKit
 
             @MainActor
-            final class CaptureWorkspace {
-                func accept(_ providers: [NSItemProvider]) {
+            final class DropTarget {
+                func receive(_ providers: [NSItemProvider]) {
                     Task { @MainActor in
-                        var urls: [URL] = []
+                        var files: [URL] = []
                         for provider in providers {
-                            if let url = await withCheckedContinuation({ continuation in
-                                _ = provider.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+                            if let file = await withCheckedContinuation({ continuation in
+                                _ = provider.loadObject(ofClass: URL.self) { file, _ in continuation.resume(returning: file) }
                             }) {
-                                urls.append(url)
+                                files.append(file)
                             }
                         }
-                        open(urls)
+                        importFiles(files)
                     }
                 }
 
-                func open(_ urls: [URL]) {}
+                func importFiles(_ files: [URL]) {}
             }
 
             """
@@ -273,44 +273,44 @@ struct PerformanceNoIndependentAwaitInLoopTests {
     }
 
     /*
-     `Tests/LibraryTests/PresenceStoreCardParityTests.swift:113`: two stores asked the same question per clip. Both
-     stores are one actor each, the same on every pass, and the loop counts ties into an outer `var`.
+     Two search indexes asked the same question per query. Both indexes are one actor each, the same on every pass,
+     and the loop counts agreements into an outer `var`.
      */
-    @Test func storeParityLoopIsSilent() {
+    @Test func searchIndexComparisonIsSilent() {
         let source = """
-            actor LibrarySimilar {
-                func nearest(to code: String) -> [Int] { [] }
+            actor SearchIndex {
+                func topMatches(for query: String) -> [Int] { [] }
             }
 
-            func compare(sample: [String], fromOld: LibrarySimilar, fromNew: LibrarySimilar) async {
-                var ties = 0
-                for code in sample {
-                    let fromOldNearest = await fromOld.nearest(to: code)
-                    let fromNewNearest = await fromNew.nearest(to: code)
-                    ties += zip(fromOldNearest, fromNewNearest).filter { $0 == $1 }.count
+            func compare(queries: [String], baseline: SearchIndex, candidate: SearchIndex) async {
+                var agreements = 0
+                for query in queries {
+                    let baselineMatches = await baseline.topMatches(for: query)
+                    let candidateMatches = await candidate.topMatches(for: query)
+                    agreements += zip(baselineMatches, candidateMatches).filter { $0 == $1 }.count
                 }
-                print(ties)
+                print(agreements)
             }
 
             """
         #expect(Self.spans(source).isEmpty)
     }
 
-    /* `Stage/WindowClimb.swift:721`: each sentence said once the last has settled, paced and logged. */
-    @Test func windowClimbsSentencesAreSilent() {
+    /* Each line of a tutorial spoken once the last has settled, paced and logged. */
+    @Test func narratorsLinesAreSilent() {
         let source = """
             @MainActor
-            final class WindowClimb {
+            final class TutorialNarrator {
                 func wait(until time: Double) async {}
-                static func say(_ sentence: String) -> Bool { true }
+                static func speak(_ line: String) -> Bool { true }
 
-                func climb(next: [String]) async {
-                    func settled() async {}
-                    for sentence in next {
-                        await settled()
+                func narrate(lines: [String]) async {
+                    func idle() async {}
+                    for line in lines {
+                        await idle()
                         await wait(until: 1)
-                        presenceLog("climb probe: said")
-                        if !Self.say(sentence) { presenceLog("climb probe: not understood") }
+                        narratorLog("narrator: spoke")
+                        if !Self.speak(line) { narratorLog("narrator: not spoken") }
                     }
                 }
             }
@@ -319,21 +319,21 @@ struct PerformanceNoIndependentAwaitInLoopTests {
         #expect(Self.spans(source).isEmpty)
     }
 
-    /* `Stage/StagePane+TimelineProbes.swift:275`: each generation awaited and the probe abandoned on the first failure. */
-    @Test func timelineProbesGenerationsAreSilent() {
+    /* Each pending export awaited and the flush abandoned on the first failure. */
+    @Test func exportFlushIsSilent() {
         let source = """
             @MainActor
-            final class StagePane {
-                func generationIds() -> [Int] { [] }
-                func generate(_ id: Int, completion: @escaping (Bool) -> Void) {}
+            final class ExportQueue {
+                func pendingIds() -> [Int] { [] }
+                func export(_ id: Int, completion: @escaping (Bool) -> Void) {}
 
-                func probe() async {
-                    for id in self.generationIds() {
-                        let result = await withCheckedContinuation { done in
-                            self.generate(id) { done.resume(returning: $0) }
+                func flush() async {
+                    for id in self.pendingIds() {
+                        let succeeded = await withCheckedContinuation { finish in
+                            self.export(id) { finish.resume(returning: $0) }
                         }
-                        guard result else {
-                            presenceLog("gap energy probe: could not write \\(id)")
+                        guard succeeded else {
+                            exportLog("export flush: could not write \\(id)")
                             return
                         }
                     }
@@ -344,36 +344,33 @@ struct PerformanceNoIndependentAwaitInLoopTests {
         #expect(Self.spans(source).isEmpty)
     }
 
-    /*
-     `ahraos-macos` `Sources/AhraOsServices/PtyPool+SessionVerbs.swift:621` awaits only inside a `Task` it starts per
-     session, and `ProviderProxy.swift:979` is a `for try await` over a byte stream. Neither is this shape.
-     */
-    @Test func macosLoopsThatAreNotThisShapeAreSilent() {
+    /* A loop that awaits only inside a `Task` it starts per worker, and a `for try await` over a byte stream. Neither is this shape. */
+    @Test func loopsThatAreNotThisShapeAreSilent() {
         let source = """
-            final class Pty { func kill() {} }
+            final class Worker { func stop() {} }
 
-            actor PtyPool {
-                var entries: [Int: Pty] = [:]
+            actor WorkerPool {
+                var workers: [Int: Worker] = [:]
 
-                func forceReapIfStuck(sessionId: Int) async {}
+                func reapIfHung(workerId: Int) async {}
 
-                func resetAll() {
-                    let ids = Array(entries.keys)
-                    for sessionId in ids {
-                        guard let pty = entries[sessionId] else { continue }
-                        pty.kill()
+                func stopAll() {
+                    let ids = Array(workers.keys)
+                    for workerId in ids {
+                        guard let worker = workers[workerId] else { continue }
+                        worker.stop()
                         Task { [weak self] in
-                            await self?.forceReapIfStuck(sessionId: sessionId)
+                            await self?.reapIfHung(workerId: workerId)
                         }
                     }
                 }
 
-                func read(byteStream: AsyncThrowingStream<UInt8, any Error>) async throws -> [UInt8] {
-                    var bytes: [UInt8] = []
-                    for try await byte in byteStream {
-                        bytes.append(byte)
+                func collect(stream: AsyncThrowingStream<UInt8, any Error>) async throws -> [UInt8] {
+                    var received: [UInt8] = []
+                    for try await byte in stream {
+                        received.append(byte)
                     }
-                    return bytes
+                    return received
                 }
             }
 
@@ -437,7 +434,7 @@ struct PerformanceNoIndependentAwaitInLoopTests {
                 """
                 var results: [Int] = []
                 for entry in entries {
-                    results.append(await entry.lane.snapshot(resolveSessionId: resolver))
+                    results.append(await entry.lane.snapshot(redact: resolver))
                 }
                 """, "for entry in entries",
             ),
@@ -710,13 +707,13 @@ struct PerformanceNoIndependentAwaitInLoopTests {
             "for entry in entries { _ = entry.name; await self.save() }",
             "for entry in entries { _ = entry.name; await save() }",
             /* One outer actor, the same on every pass. */
-            "let lane = Lane(name: \"\")\nvar results: [Int] = []\nfor entry in entries { results.append(await lane.snapshot(resolveSessionId: { _ in entry.name })) }",
+            "let lane = Lane(name: \"\")\nvar results: [Int] = []\nfor entry in entries { results.append(await lane.snapshot(redact: { _ in entry.name })) }",
             /* A static member or a free function, whose isolation the syntax cannot see. */
             "var results: [Int] = []\nfor entry in entries { results.append(await Subject.load(entry)) }",
             "var results: [Int] = []\nfor entry in entries { results.append(await withCheckedContinuation { $0.resume(returning: entry.name.count) }) }",
             /* An await that covers a call not rooted at the item, so the syntax cannot say which call suspends. */
             "var results: [Int] = []\nfor entry in entries { await results.append(entry.lane.snapshot()) }",
-            "var results: [Int] = []\nfor entry in entries { results.append(await entry.lane.snapshot(resolveSessionId: Resolver.make())) }",
+            "var results: [Int] = []\nfor entry in entries { results.append(await entry.lane.snapshot(redact: Resolver.make())) }",
             /* One item-rooted await and one that is not. */
             "var results: [Int] = []\nfor entry in entries { results.append(await entry.lane.snapshot()); await save() }",
             /* An `async let` awaited by its name: the await is on a name, not on a chain reaching the item. */
@@ -736,7 +733,7 @@ struct PerformanceNoIndependentAwaitInLoopTests {
 
     @Test func loopCarriedStateIsSilent() {
         let bodies = [
-            /* An outer count added to: `ProviderProxy.cancelAllInFlight`. */
+            /* An outer count added to, as the shard router's drain does. */
             "var cancelled = 0\nfor entry in entries { cancelled += await entry.lane.cancelAll() }",
             /* An outer variable reassigned. */
             "var last = 0\nfor entry in entries { last = await entry.lane.snapshot() }",
@@ -850,7 +847,7 @@ struct PerformanceNoIndependentAwaitInLoopTests {
         for effect in [
             "print(\"rendering\")", "debugPrint(1)", "dump(1)", "NSLog(\"rendering\")", "os_log(\"rendering\")",
             "fputs(\"rendering\", stdout)",
-            "puts(\"rendering\")", "fflush(stdout)", "usleep(1000)", "presenceLog(\"rendering\")", "log(\"rendering\")",
+            "puts(\"rendering\")", "fflush(stdout)", "usleep(1000)", "syncLog(\"rendering\")", "log(\"rendering\")",
             "printTree(1)",
             "reportProgress(1)", "updateSpinner()", "delayBriefly()", "waitForIdle()", "pauseBriefly()",
             "throttleRequests()", "backoffAfterFailure()",

@@ -6,14 +6,13 @@ import Testing
 
 /*
  Fixture pairs for `cohere-swift/consistency-no-hand-rolled-delay`, both directions. The reporting fixtures are
- the real sites: the two the survey found in Presence's `CapturePhone/Sources/PhoneRig.swift` as they stand, and
- the spellings each project's primitive replaced, taken from the commits that introduced it (Presence's 47f22c42,
- macOS's 00f1b8e), then the do/catch the other rule's repair would write. Each asserts the line and column where
- the finding starts, so a finding on the wrong node fails rather than passing on its count.
+ written the way app code is: the two shapes the rule's first survey found (a retry's pause and a highlight's), the
+ spellings a project's primitive replaces (a pause spread over lines, one alone in an `if`, one in a `guard` and a
+ loop), then the do/catch the other rule's repair would write. Each asserts the line and column where the finding
+ starts, so a finding on the wrong node fails rather than passing on its count.
 
- The silent fixtures are both projects' `sleepUnlessCancelled` verbatim (the definition is not a use), macOS's
- `DelayWidthUntilIdle` debounce (a catch that returns), Presence's `WindowClimb` (a `try` that passes the
- cancellation up), and the near misses each condition exists for.
+ The silent fixtures are the primitive's two spellings (the definition is not a use), a debounce whose catch
+ returns, a `try` that passes the cancellation up, and the near misses each condition exists for.
  */
 struct ConsistencyNoHandRolledDelayTests {
     static func file(_ source: String) -> ParsedFile {
@@ -47,14 +46,14 @@ struct ConsistencyNoHandRolledDelayTests {
 
     // MARK: - Reported
 
-    /* PhoneRig.swift:129: a listener that failed waits a second before starting again. */
-    @Test func phoneRigsRestartPauseIsFound() {
+    /* An upload that failed waits a second before trying again. */
+    @Test func aRetrysPauseIsFound() {
         let source = """
-            listener.stateUpdateHandler = { [weak self] state in
-                if case .failed = state {
+            uploader.onFailure = { [weak self] error in
+                if error.isRetryable {
                     Task { @MainActor in
                         try? await Task.sleep(for: .seconds(1))
-                        self?.listen()
+                        self?.retryUpload()
                     }
                 }
             }
@@ -66,14 +65,14 @@ struct ConsistencyNoHandRolledDelayTests {
         #expect(found.map(\.rule) == ["cohere-swift/consistency-no-hand-rolled-delay"])
     }
 
-    /* PhoneRig.swift:260: the flash holds for 120 milliseconds. */
-    @Test func phoneRigsFlashPauseIsFound() {
+    /* A row's highlight holds for 150 milliseconds. */
+    @Test func aHighlightsPauseIsFound() {
         let source = """
-            case .flash:
-                self.flashing = true
+            case .highlight:
+                self.highlighted = true
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(120))
-                    self.flashing = false
+                    try? await Task.sleep(for: .milliseconds(150))
+                    self.highlighted = false
                 }
             """
         #expect(Self.positions(Self.findings(source)) == ["4:9"])
@@ -98,13 +97,13 @@ struct ConsistencyNoHandRolledDelayTests {
         #expect(doCatch.map(\.messageId) == ["handRolledDelayDoCatch"])
     }
 
-    /* macOS's AhraOsHttpClient before 00f1b8e: a liveness poll's pause, its duration on the next line. */
+    /* A heartbeat poll's pause, its duration on the next line. */
     @Test func aPollsPauseSpreadOverLinesIsFound() {
         let source = """
-            let livenessMonitor = Task {
+            let heartbeat = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(
-                        nanoseconds: UInt64(Self.livenessCheckSeconds * 1_000_000_000)
+                        nanoseconds: UInt64(Self.heartbeatIntervalSeconds * 1_000_000_000)
                     )
                     if Task.isCancelled { return }
                 }
@@ -115,27 +114,27 @@ struct ConsistencyNoHandRolledDelayTests {
         #expect(found.map(\.endLine) == [5])
     }
 
-    /* macOS before 00f1b8e (`if flushNanos > 0`) and Presence before 47f22c42 (`if wait > 0`): the only statement of an `if` is a statement. */
+    /* A pause in nanoseconds and one in seconds, each the only statement of an `if`, which is a statement. */
     @Test func aPauseAloneInAnIfIsFound() {
         let source = """
-            func flush(flushNanos: UInt64, wait: Double) async {
-                if flushNanos > 0 { try? await Task.sleep(nanoseconds: flushNanos) }
-                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            func settle(drainNanos: UInt64, rest: Double) async {
+                if drainNanos > 0 { try? await Task.sleep(nanoseconds: drainNanos) }
+                if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
             }
             """
         #expect(Self.positions(Self.findings(source)) == ["2:25", "3:19"])
     }
 
-    /* Presence's MotionSpotlight before 47f22c42: a duration read from a property, and a `guard`'s and a loop's statement. */
+    /* A tooltip's duration read from a property, and a `guard`'s and a loop's statement. */
     @Test func aPropertyDurationInAGuardAndALoopIsFound() {
         let source = """
-            func preview(entry: Entry) async {
-                guard entry.isReady else {
-                    try? await Task.sleep(for: entry.previewDelay)
+            func showTooltip(item: Item) async {
+                guard item.isVisible else {
+                    try? await Task.sleep(for: item.hoverDelay)
                     return
                 }
                 for _ in 0..<3 {
-                    try? await Task.sleep(for: entry.previewDelay)
+                    try? await Task.sleep(for: item.hoverDelay)
                 }
             }
             """
@@ -188,17 +187,17 @@ struct ConsistencyNoHandRolledDelayTests {
         #expect(Self.positions(Self.findings(source)) == ["2:5"])
     }
 
-    /* What `correctness-no-discarded-try-optional`'s repair writes for the PhoneRig flash: the same pause, spelled longer. */
+    /* What `correctness-no-discarded-try-optional`'s repair writes for the highlight above: the same pause, spelled longer. */
     @Test func anEmptyCatchAroundTheSleepIsFound() {
         let source = """
             Task { @MainActor in
                 do {
-                    try await Task.sleep(for: .milliseconds(120))
+                    try await Task.sleep(for: .milliseconds(150))
                 }
                 catch {
-                    // Cancelled: the flash is over either way.
+                    // Cancelled: the highlight ends either way.
                 }
-                self.flashing = false
+                self.highlighted = false
             }
             """
         let found = Self.findings(source)
@@ -232,10 +231,10 @@ struct ConsistencyNoHandRolledDelayTests {
         #expect(Self.positions(Self.findings(source)) == ["2:5", "5:5"])
     }
 
-    /* Presence's GazeCalibrationSession before 47f22c42: the duration is computed from the parameter, not the parameter. */
+    /* The duration is computed from the parameter, not the parameter. */
     @Test func aDurationComputedFromAParameterIsFound() {
         let source = """
-            func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+            func hold(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
             """
         #expect(Self.positions(Self.findings(source)) == ["1:38"])
     }
@@ -268,8 +267,8 @@ struct ConsistencyNoHandRolledDelayTests {
 
     // MARK: - Silent
 
-    /* macOS's Task+SleepUnlessCancelled.swift, verbatim: the definition of the primitive. */
-    @Test func macOsPrimitiveIsSilent() {
+    /* The primitive's definition in nanoseconds, its catch holding only a comment. */
+    @Test func aNanosecondPrimitiveIsSilent() {
         let source = """
             import Foundation
 
@@ -280,8 +279,8 @@ struct ConsistencyNoHandRolledDelayTests {
                     }
                     catch {
                         /*
-                         * Task.sleep throws only CancellationError, and only to say the wait
-                         * ended early.
+                         * The one error here is cancellation, which only means
+                         * the pause is over sooner.
                          */
                     }
                 }
@@ -290,17 +289,17 @@ struct ConsistencyNoHandRolledDelayTests {
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* Presence's Task+SleepUnlessCancelled.swift, verbatim: the parameter's name inside the body is its second name. */
-    @Test func presencePrimitiveIsSilent() {
+    /* The primitive's definition by `Duration`: the parameter's name inside the body is its second name. */
+    @Test func aDurationPrimitiveIsSilent() {
         let source = """
             extension Task where Success == Never, Failure == Never {
-                /// Sleeps for `duration`, returning early, with nothing thrown, if the task is cancelled.
+                /// Waits out `duration`, or less when the task is cancelled first, and throws nothing.
                 static func sleepUnlessCancelled(for duration: Duration) async {
                     do {
                         try await Task.sleep(for: duration)
                     }
                     catch {
-                        // Cancelled: the only error Task.sleep throws, and the pause is simply over.
+                        // Cancellation ends the wait; nothing else is thrown here.
                     }
                 }
             }
@@ -327,32 +326,32 @@ struct ConsistencyNoHandRolledDelayTests {
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* macOS's DelayWidthUntilIdle.swift:124: a cancelled debounce returns before it commits, which the primitive would not. */
+    /* An autosave debounce: when cancelled it returns before it saves, which the primitive would not. */
     @Test func aCatchThatReturnsIsSilent() {
         let source = """
-            debounceTask = Task { @MainActor in
+            saveTask = Task { @MainActor in
                 do {
-                    try await Task.sleep(for: idleAfter)
+                    try await Task.sleep(for: quietPeriod)
                 }
                 catch {
-                    return // cancelled by a newer change
+                    return // a newer edit took over
                 }
-                if let pending = pendingWidth {
-                    frozenWidth = pending
+                if let draft = pendingDraft {
+                    savedDraft = draft
                 }
             }
             """
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* Presence's WindowClimb.swift:124 and :340: the cancellation is passed up, so the climb stops. */
+    /* A gauge waited on until it reads steady: the cancellation is passed up, so the wait stops. */
     @Test func aTryThatPassesCancellationUpIsSilent() {
         let source = """
-            private static func settled(_ body: VRMEntity) async throws {
-                for _ in 0..<30 where still < 6 {
+            private static func awaitSteady(_ gauge: Gauge) async throws {
+                for _ in 0..<30 where gauge.steadyReadings < 6 {
                     try await Task.sleep(for: .seconds(0.1))
                 }
-                if self.settles { try await Task.sleep(for: .seconds(0.3)) }
+                if gauge.needsGrace { try await Task.sleep(for: .seconds(0.3)) }
             }
             """
         #expect(Self.findings(source).isEmpty)
