@@ -26,9 +26,12 @@ var (
 )
 
 // linkMakers is each reference in file to a function that makes a link on the file system (linkFunctions of
-// linkPackages), through whatever name file imports its package as, a call or a value alike, each as its position.
+// linkPackages), through whatever name file imports its package as, a call or a value alike, each as its position. A
+// dot import of a link package is one itself: its functions would be spelled bare, which reading syntax alone can't
+// tell from a function of the file's own, so it's refused outright rather than resolved.
 func linkMakers(fileSet *token.FileSet, file *ast.File) []string {
 	names := map[string]bool{}
+	var found []string
 	for _, imported := range file.Imports {
 		importPath, unquoteError := strconv.Unquote(imported.Path.Value)
 		if unquoteError != nil || !slices.Contains(linkPackages, importPath) {
@@ -38,9 +41,12 @@ func linkMakers(fileSet *token.FileSet, file *ast.File) []string {
 		if imported.Name != nil {
 			name = imported.Name.Name
 		}
+		if name == "." {
+			found = append(found, fmt.Sprintf("%s: a dot import of %s", fileSet.Position(imported.Pos()), importPath))
+			continue
+		}
 		names[name] = true
 	}
-	var found []string
 	ast.Inspect(file, func(node ast.Node) bool {
 		selector, isSelector := node.(*ast.SelectorExpr)
 		if !isSelector {
@@ -60,7 +66,9 @@ func linkMakers(fileSet *token.FileSet, file *ast.File) []string {
 // points, the tree's unjudged files or an unpinned module among them, since a read is judged by the path its test log
 // names and the testing package removes a test's t.TempDir before anything could walk it (#a7n5308). So no keyed
 // reader's test binary holds any code of ours that makes one: each package of our module it links, and the reader's
-// own test files, are read for a reference to a link-making function (linkMakers), and any refuses the list.
+// own test files, are read for a reference to a link-making function (linkMakers), and any refuses the list. Only our
+// module's code is read: a third-party package a reader links could make a link unseen. None of the keyed readers
+// links one that does today, and a reader that comes to needs its own reading here before it's keyed.
 func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
@@ -127,8 +135,8 @@ func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 }
 
 // The link finder sees each spelling of a link-making function and nothing else: a call through the package's own name
-// or a name of the file's own, unix's, and one taken as a value, while a function of the same name on another package,
-// and a link-making name on a value that isn't the package, are not one.
+// or a name of the file's own, unix's, one taken as a value, and a dot import of a link package, while a function of
+// the same name on another package, and a link-making name on a value that isn't the package, are not one.
 func TestTheLinkFinderSeesEachSpelling(test *testing.T) {
 	test.Parallel()
 	source := `package planted
@@ -138,6 +146,7 @@ import (
 	files "os"
 	"golang.org/x/sys/unix"
 	other "example.com/other"
+	. "syscall"
 )
 
 func plant(value interface{ Symlink(string, string) error }) {
@@ -149,6 +158,7 @@ func plant(value interface{ Symlink(string, string) error }) {
 	_ = other.Symlink("a", "b")
 	_ = value.Symlink("a", "b")
 	_ = os.Readlink
+	_ = Symlink
 }
 `
 	fileSet := token.NewFileSet()
@@ -157,8 +167,8 @@ func plant(value interface{ Symlink(string, string) error }) {
 		test.Fatal(parseError)
 	}
 	found := linkMakers(fileSet, file)
-	want := []string{"planted.go:11:6: os.Symlink", "planted.go:12:6: files.Link", "planted.go:13:6: unix.Linkat",
-		"planted.go:14:11: os.Symlink"}
+	want := []string{"planted.go:8:2: a dot import of syscall", "planted.go:12:6: os.Symlink",
+		"planted.go:13:6: files.Link", "planted.go:14:6: unix.Linkat", "planted.go:15:11: os.Symlink"}
 	if !slices.Equal(found, want) {
 		test.Errorf("found %q, want %q", found, want)
 	}
