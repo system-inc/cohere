@@ -43,6 +43,7 @@ func main() {
 		WorkingDirectoryError: workingDirectoryError,
 		Executable:            executable,
 		ExecutableError:       executableError,
+		RunningExecutable:     executable,
 		Input:                 os.Stdin,
 		Output:                os.Stdout,
 		Errors:                os.Stderr,

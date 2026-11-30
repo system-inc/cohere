@@ -98,9 +98,12 @@ type cohereInvocation struct {
 	executable      string
 	executableError error
 	// self is the command line that starts this same cohere as a child, nil when it is executable alone (Request.Self).
-	// The caches stay keyed on executable, which an embedder makes self[0] (cohere.Run): the one file that is the
-	// cohere's code, which the in-process work is the running binary's own, as cohere.Invocation.Self requires.
+	// The caches are keyed on executable, which an embedder makes self[0] (cohere.Run), and on runningExecutable.
 	self []string
+	// runningExecutable is the binary whose code does the run's work in this process, empty when it is executable
+	// (Request.RunningExecutable). The caches are keyed on both: executable is the cohere the children are, and this is
+	// the code that computes what a cache holds, which are one file except in a host that embeds the run.
+	runningExecutable string
 	// provenance is the build the run is, as its request named it (Request.Provenance): what its version
 	// report says, and what its caches are keyed on.
 	provenance release.Provenance

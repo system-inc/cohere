@@ -239,8 +239,9 @@ func beginRunCacheSession(
 	// formatter never replays a run as another.
 	labeled := append(slices.Clone(facts), "label="+invocation.environmentValue(projectLabelVariable),
 		fmt.Sprintf("build=%#v", invocation.provenance))
-	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOf(
+	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOfRunning(
 		invocation.executable,
+		invocation.runningExecutable,
 		invocation.commandArguments(),
 		anchor.Resolved(),
 		labeled...,
@@ -1108,7 +1109,7 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	if session == nil || graph == nil {
 		return
 	}
-	parts, findingsCacheKeyError := findingsCacheKey(invocation.executable, graph, location)
+	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location)
 	if findingsCacheKeyError != nil {
 		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded.
 		return
@@ -1139,7 +1140,7 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 		session.findings.MeasureReadiness()
 	}
 	if typesKey, typesCacheKeyError := typesCacheKey(
-		invocation.executable,
+		invocation,
 		graph,
 		location,
 	); typesCacheKeyError == nil {
@@ -1195,7 +1196,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 	if invocation.cacheOff || invocation.runCache != nil || graph == nil {
 		return
 	}
-	typesKey, typesCacheKeyError := typesCacheKey(invocation.executable, graph, location)
+	typesKey, typesCacheKeyError := typesCacheKey(invocation, graph, location)
 	if typesCacheKeyError != nil {
 		return
 	}
@@ -1244,7 +1245,7 @@ func anyRuleKeyedOnShapes(rules []rule.Entry) bool {
 // The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the
 // parse. Rule options come from the lint config and the root, both already here.
 func findingsCacheKey(
-	executable string,
+	invocation *cohereInvocation,
 	graph *program.Graph,
 	location projectLocation,
 ) (program.RunCacheKeyParts, error) {
@@ -1277,19 +1278,25 @@ func findingsCacheKey(
 		names = append(names, registered.Name)
 	}
 	facts = append(facts, "rules="+strings.Join(names, "\x00"))
-	return program.RunCacheKeyPartsOf(executable, nil, anchor.Resolved(), facts...)
+	return program.RunCacheKeyPartsOfRunning(
+		invocation.executable, invocation.runningExecutable, nil, anchor.Resolved(), facts...)
 }
 
 // typesCacheKey covers what a file's semantic diagnostics depend on that no shape fingerprint sees: the
 // binary, the project root, and the compiler options, as the bytes of the tsconfig and every file it extends.
 // The lint config and the rules are left out, since the compiler reads neither.
-func typesCacheKey(executable string, graph *program.Graph, location projectLocation) ([sha256.Size]byte, error) {
+func typesCacheKey(
+	invocation *cohereInvocation,
+	graph *program.Graph,
+	location projectLocation,
+) ([sha256.Size]byte, error) {
 	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
 	if compilerOptionsFactsError != nil {
 		return [sha256.Size]byte{}, compilerOptionsFactsError
 	}
-	key, runCacheKeyError := program.RunCacheKey(
-		executable,
+	key, runCacheKeyError := program.RunCacheKeyRunning(
+		invocation.executable,
+		invocation.runningExecutable,
 		nil,
 		program.NewPathAnchor(location.Root).Resolved(),
 		facts...,

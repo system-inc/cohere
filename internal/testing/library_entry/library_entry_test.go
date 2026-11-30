@@ -32,10 +32,13 @@ type builtProgram struct {
 var (
 	cohereBinary builtProgram
 	hostBinary   builtProgram
+	// Two builds of the host that differ in one stamped value alone, which makes them two binaries.
+	hostVariantA builtProgram
+	hostVariantB builtProgram
 )
 
 // builtPrograms are every program a test may have built, for TestMain to remove.
-var builtPrograms = []*builtProgram{&cohereBinary, &hostBinary}
+var builtPrograms = []*builtProgram{&cohereBinary, &hostBinary, &hostVariantA, &hostVariantB}
 
 func TestMain(main *testing.M) {
 	// Every git this test binary starts reads none of the machine's configuration: the run it links starts git.
@@ -61,7 +64,7 @@ func TestMain(main *testing.M) {
 
 // build is the program at packagePath, built on the first call into a directory of its own. A failure to build is
 // fatal, never a skip, since a skipped comparison reads exactly like a passing one.
-func (built *builtProgram) build(test *testing.T, packagePath string, name string) string {
+func (built *builtProgram) build(test *testing.T, packagePath string, name string, flags ...string) string {
 	test.Helper()
 	// The program's code is dead in this test binary, so Go keys a cached pass on its sources only through this.
 	build_inputs.Record(test, ".", packagePath)
@@ -71,7 +74,7 @@ func (built *builtProgram) build(test *testing.T, packagePath string, name strin
 			return
 		}
 		built.path = filepath.Join(built.directory, name)
-		build := exec.Command("go", "build", "-o", built.path, packagePath)
+		build := exec.Command("go", append([]string{"build"}, append(flags, "-o", built.path, packagePath)...)...)
 		built.output, built.buildError = build.CombinedOutput()
 	})
 	if built.buildError != nil {
@@ -90,6 +93,13 @@ func buildCohere(test *testing.T) string {
 func buildHost(test *testing.T) string {
 	test.Helper()
 	return hostBinary.build(test, "./host", "host")
+}
+
+// buildHostVariants are two builds of the host that differ only in the value stamped into variant.
+func buildHostVariants(test *testing.T) (string, string) {
+	test.Helper()
+	return hostVariantA.build(test, "./host", "host", "-ldflags", "-X main.variant=A"),
+		hostVariantB.build(test, "./host", "host", "-ldflags", "-X main.variant=B")
 }
 
 // writeFiles writes each file of files under directory.
@@ -482,5 +492,35 @@ func TestARunLeavesTheHostsCollectorAlone(test *testing.T) {
 	}
 	if got := debug.SetMemoryLimit(1 << 40); got != 1<<40 {
 		test.Errorf("the memory limit is %d after a run, want the host's %d", got, int64(1)<<40)
+	}
+}
+
+// TestTheRunningBinaryIsPartOfTheCacheKey: two hosts that differ only in their own bytes, run over one project with one
+// Self and one home, never share a record. The first host's second run replays its first, which shows the project is
+// cached at all, and the second host's run does not replay either: the code that computed the record was another
+// binary's, though the cohere its children are (Self) was the same file.
+func TestTheRunningBinaryIsPartOfTheCacheKey(test *testing.T) {
+	test.Parallel()
+	binary := buildCohere(test)
+	hostA, hostB := buildHostVariants(test)
+	if hostA == hostB {
+		test.Fatal("the two hosts are one file")
+	}
+	root := projectRoot(test)
+	writeProject(test, root)
+	home := test.TempDir()
+	// Self names the built cohere for both, and no child is started: one project is checked by the host itself.
+	environment := environmentFor(home, "HOST_SELF="+binary)
+	arguments := []string{"cohere", "--no-fix", "--verbose"}
+	replays := func(report result) bool { return strings.Contains(report.output, "replayed the run") }
+	first := runProgram(test, hostA, root, environment, arguments...)
+	again := runProgram(test, hostA, root, environment, arguments...)
+	other := runProgram(test, hostB, root, environment, arguments...)
+	if replays(first) || !replays(again) {
+		test.Fatalf("the first host's second run did not replay its first, so nothing shows a cache:\n%s\n%s",
+			first.output, again.output)
+	}
+	if replays(other) {
+		test.Errorf("the second host replayed the first host's record, though it is another binary:\n%s", other.output)
 	}
 }
