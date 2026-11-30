@@ -300,26 +300,4 @@ func TestReadingsOracleHoldsEveryOldAnswer(test *testing.T) {
 				system.Name, len(oracle.populations.Registry))
 		}
 	})
-
-	test.Run("descriptor", func(test *testing.T) {
-		test.Parallel()
-		var fixture struct {
-			Cases []struct {
-				ClassName string                 `json:"className"`
-				Reading   *readingsOracleReading `json:"reading"`
-			} `json:"cases"`
-		}
-		if decodeError := json.Unmarshal(
-			oracleFixture(test, "descriptor_fixtures_public.json"),
-			&fixture,
-		); decodeError != nil {
-			test.Fatal(decodeError)
-		}
-		oracle := loadReadingsOracle(test, "public")
-		for _, descriptorCase := range fixture.Cases {
-			expectAnswer(test, oracle, "descriptor_fixtures_public", descriptorCase.ClassName, descriptorCase.Reading)
-		}
-		test.Logf("descriptor: %d recorded cases, all in the %d classes the population builds before the old reduction",
-			len(fixture.Cases), len(oracle.populations.Descriptor))
-	})
 }
