@@ -11,6 +11,7 @@ import (
 
 	tailwindcollapse "github.com/system-inc/cohere/internal/lint/rules/tailwind/collapse"
 	"github.com/system-inc/cohere/internal/lint/rules/tailwind/vendored"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
@@ -30,7 +31,7 @@ import (
 //
 // # The corpus
 //
-// The repository cases of `internal/lint/rules/tailwind/collapse/testdata/variant_fixtures.json`, the
+// The repository cases of `internal/lint/rules/tailwind/collapse/testdata/variant_fixtures/`, the
 // same lists `class_order_live_test.go` measures: two repositories written in cohere, `planted` and
 // `public`, each a theme under collapse/testdata and 1,200 class lists tools/generate_planted_repository
 // drew from it (#pg78xtp). They replaced the lists harvested from two consumer repositories when cohere's
@@ -92,10 +93,10 @@ type livePlacementRepository struct {
 func livePlacementRepositories(test *testing.T) []livePlacementRepository {
 	test.Helper()
 
-	path := filepath.Join("collapse", "testdata", "variant_fixtures.json")
-	contents, readError := os.ReadFile(path)
-	if readError != nil {
-		test.Fatalf("read %s: %v", path, readError)
+	path := filepath.Join("collapse", "testdata", "variant_fixtures")
+	contents, joinError := recorded.Join(path)
+	if joinError != nil {
+		test.Fatalf("read %s: %v", path, joinError)
 	}
 	var fixture livePlacementCorpus
 	if decodeError := json.Unmarshal(contents, &fixture); decodeError != nil {

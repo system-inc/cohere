@@ -42,11 +42,8 @@ type frameworkVariantFixture struct {
 func loadFrameworkVariantFixture(test *testing.T) frameworkVariantFixture {
 	test.Helper()
 
-	path := filepath.Join("testdata", "variant_fixtures.json")
-	contents, readError := os.ReadFile(path)
-	if readError != nil {
-		test.Fatalf("read %s: %v", path, readError)
-	}
+	path := filepath.Join("testdata", "variant_fixtures")
+	contents := oracleFixture(test, "variant_fixtures.json")
 	var fixture frameworkVariantFixture
 	if decodeError := json.Unmarshal(contents, &fixture); decodeError != nil {
 		test.Fatalf("parse %s: %v", path, decodeError)
