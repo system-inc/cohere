@@ -140,7 +140,7 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 	doubts := make([]string, len(checkouts))
 	var settling sync.WaitGroup
 	for index, checkout := range checkouts {
-		settling.Go(func() { doubts[index] = settleWorkingFiles(&settled[index], checkout) })
+		settling.Go(func() { doubts[index] = settleWorkingFiles(gitCombined, &settled[index], checkout) })
 	}
 	settling.Wait()
 	times.join(settled...)
@@ -269,9 +269,10 @@ func (job *integrateJobRun) placeWorkingFiles(times *layTimes, checkout keptChec
 }
 
 // settleWorkingFiles moves the files placed in checkout onto its commit: the commit read into a fresh index and every
-// file hashed against it, then the checkout forced and everything untracked cleaned, what it passes over spared. Each
-// part's seconds are kept in times. It returns the doubt the tree is laid afresh for, or nothing.
-func settleWorkingFiles(times *layTimes, checkout keptCheckout) string {
+// file hashed against it, then the checkout forced and everything untracked cleaned, what it passes over spared, each
+// part run by git: gitCombined in a run, and recorded answers in a test (recordedGit), starting none. Each part's
+// seconds are kept in times. It returns the doubt the tree is laid afresh for, or nothing.
+func settleWorkingFiles(git gitReader, times *layTimes, checkout keptCheckout) string {
 	cleaned := []string{"clean", "-q", "-f", "-f", "-d", "-x"}
 	for _, spared := range checkout.passed {
 		cleaned = append(cleaned, "-e", spared)
@@ -290,7 +291,7 @@ func settleWorkingFiles(times *layTimes, checkout keptCheckout) string {
 		{"clean", cleaned},
 	} {
 		if partError := times.timed(checkout.label+part.name, func() error {
-			if output, gitError := gitCombined(checkout.place, part.arguments...); gitError != nil {
+			if output, gitError := git(checkout.place, part.arguments...); gitError != nil {
 				return fmt.Errorf("%w: %s", gitError, output)
 			}
 			return nil
