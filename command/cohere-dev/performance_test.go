@@ -23,12 +23,23 @@ import (
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
-// performanceFixture is `cohere-dev measure` run in the repository fixture's worktree a, with ahra stood in for by
-// measureAhra, Shackler answering from replies.
+// performanceFixture is `cohere-dev measure` run in a worktree that holds no repository: git answers from a recorded
+// git on the child's PATH (recordedGitOnPath), only what measure asks of it, and ahra is stood in for by measureAhra,
+// Shackler answering from replies.
 type performanceFixture struct {
-	*repositoryFixture
-	replies string
+	test        *testing.T
+	wrapper     string
+	worktree    string
+	replies     string
+	environment []string
 }
+
+// performanceFixtureCommit is the commit the fixture's worktree is at, as its recorded git answers, and
+// performanceFixtureParent its first parent.
+const (
+	performanceFixtureCommit = "2222222222222222222222222222222222222222"
+	performanceFixtureParent = "3333333333333333333333333333333333333333"
+)
 
 // measureAhra stands in for ahra, answering from the replies directory it names: `<box>.held` makes the box's claim
 // read held, in its words, `<box>.run` is what her gap prints, with `COMMIT` the commit the remote names, and
@@ -57,23 +68,43 @@ echo "the stand-in has no answer for: $*"; exit 2
 
 func newPerformanceFixture(test *testing.T) *performanceFixture {
 	test.Helper()
-	fixture := &performanceFixture{repositoryFixture: newRepositoryFixture(test), replies: test.TempDir()}
+	worktree, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	fixture := &performanceFixture{test: test, wrapper: builtWrapper(test), worktree: worktree,
+		replies: test.TempDir()}
+	bin := test.TempDir()
+	recordedGitOnPath(test, bin, map[string]gitAnswer{
+		gitCallKey(worktree, "rev-parse", "--show-toplevel"):           {output: worktree},
+		gitCallKey(worktree, "rev-parse", "--verify", "HEAD^{commit}"): {output: performanceFixtureCommit},
+		gitCallKey(worktree, "rev-parse", "--verify", "--quiet", performanceFixtureCommit+"^1"): {
+			output: performanceFixtureParent,
+		},
+	})
 	ahra := filepath.Join(test.TempDir(), "ahra")
 	if writeError := executable_testing.WriteFile(ahra, []byte(measureAhra), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	fixture.environment = append(fixture.environment, loomStandInVariable+"="+ahra, "MEASURE_REPLIES="+fixture.replies)
+	fixture.environment = append(
+		outsideThePool(os.Environ()),
+		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		homeVariable+"="+privatePool(test),
+		tokensVariable+"=2",
+		loomStandInVariable+"="+ahra,
+		"MEASURE_REPLIES="+fixture.replies,
+	)
 	return fixture
 }
 
-// measuring runs `cohere-dev measure` in the fixture's worktree a with environment added, and returns the commit it
+// measuring runs `cohere-dev measure` in the fixture's worktree with environment added, and returns the commit it
 // measures, everything it said, every call the stand-in ahra took and how it ended.
 func (fixture *performanceFixture) measuring(environment ...string) (string, string, string, error) {
 	fixture.test.Helper()
 	measure := exec.Command(fixture.wrapper, "measure")
-	measure.Dir, measure.Env = fixture.worktree("a"), append(fixture.environment, environment...)
+	measure.Dir, measure.Env = fixture.worktree, append(fixture.environment, environment...)
 	output, measureError := measure.CombinedOutput()
-	return fixture.git(fixture.worktree("a"), "rev-parse", "HEAD"), string(output),
+	return performanceFixtureCommit, string(output),
 		string(readMaybeMissing(fixture.test, filepath.Join(fixture.replies, "calls"))), measureError
 }
 
@@ -380,6 +411,10 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			if !strings.Contains(output, testCase.note) {
 				test.Errorf("the record does not say the note %q:\n%s", testCase.note, output)
 			}
+			// The commit's first parent is git's answer, so the record names the one it was handed.
+			if !strings.Contains(output, `"parent": "`+performanceFixtureParent+`"`) {
+				test.Errorf("the record does not name the parent %s:\n%s", performanceFixtureParent, output)
+			}
 			if !strings.Contains(output, "Shackler measured "+shortCommit(commit)+" in ") ||
 				!strings.Contains(output, ": mirror 0.3s, lay 4.1s, toolchain 3.0s, modules 0.6s, build 11.9s, "+
 					"cold-root 54.8s, cold-deeafbf4 17.1s, warm-root 9.8s, timeline-root 9.9s") {
@@ -553,22 +588,37 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 }
 
 // A tree with no command/cohere has no cohere to measure, and says so in the sentence its landing carries; a tree
-// with one has one to measure.
+// with one has one to measure; and a tree git can't read is refused with exit 1, measuring nothing. What each commit's
+// tree records at command/cohere is git's recorded answer.
 // Not parallel: it writes the package-wide streams.
 func TestATreeWithNoCohereHasNothingToMeasure(test *testing.T) {
-	fixture := newRepositoryFixture(test)
-	worktree := fixture.worktree("a")
-	bare := fixture.git(worktree, "rev-parse", "HEAD")
-	said, measurable, code := cohereToMeasure(worktree, bare)
+	worktree := "/the/worktree"
+	bare, measured, unreadable := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
+	git := recordedGit(test, map[string]gitAnswer{
+		gitCallKey(worktree, "ls-tree", bare, "--", "command/cohere"): {},
+		gitCallKey(worktree, "ls-tree", measured, "--", "command/cohere"): {
+			output: "040000 tree " + strings.Repeat("d", 40) + "\tcommand/cohere",
+		},
+		gitCallKey(worktree, "ls-tree", unreadable, "--", "command/cohere"): {
+			output: "fatal: not a tree object",
+			exit:   128,
+		},
+	})
+	said, measurable, code := cohereToMeasure(git, worktree, bare)
 	if measurable || code != 0 || said != "Nothing measured: "+shortCommit(bare)+" has no command/cohere, so there "+
 		"is no cohere to time." {
 		test.Errorf("a tree with no cohere read %q, measurable %t, exit %d", said, measurable, code)
 	}
-	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "main.go"), "package main\n\nfunc main() {}\n")
-	fixture.git(worktree, "add", "command")
-	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a cohere to measure"))
-	if said, measurable, code := cohereToMeasure(worktree, "HEAD"); !measurable || code != 0 || said != "" {
+	if said, measurable, code := cohereToMeasure(git, worktree, measured); !measurable || code != 0 || said != "" {
 		test.Errorf("a tree with a cohere read %q, measurable %t, exit %d", said, measurable, code)
+	}
+	refusal := capturedErrors(func() {
+		said, measurable, code = cohereToMeasure(git, worktree, unreadable)
+	})
+	if measurable || code != 1 || said != "" || !strings.Contains(refusal, "reading whether there is a cohere to "+
+		"measure: reading command/cohere at cccccccc") {
+		test.Errorf("a tree git can't read read %q, measurable %t, exit %d, saying:\n%s", said, measurable, code,
+			refusal)
 	}
 }
 
@@ -741,7 +791,9 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	// and its proxy, records each build, and builds a stand-in for cohere that records each run, walks 2 files at the
 	// root and finds 1 thing in 1 file at deeafbf4, exiting 1 there as the real one does, its lint and summary records
 	// saying so. With PERFORMANCE_COHERE_UNLINTED set it prints no lint
-	// record, and with PERFORMANCE_COHERE_UNSUMMARIZED no summary.
+	// record, with PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a
+	// run whose types bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and
+	// nothing on stderr (J-2gcpc6k).
 	builds := filepath.Join(directory, "builds")
 	modules := filepath.Join(directory, "modules")
 	runs := filepath.Join(directory, "runs")
@@ -755,6 +807,12 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		"\"wallMicroseconds\":4000,\"userMicroseconds\":0,\"systemMicroseconds\":0}]}'\n" +
 		"[ -z \"$PERFORMANCE_COHERE_UNLINTED\" ] || { echo 'the lint phase never ran' >&2; " +
 		"echo '{\"kind\":\"summary\",\"findings\":0,\"complete\":false,\"exitCode\":0}'; exit 0; }\n" +
+		"[ -z \"$PERFORMANCE_COHERE_TYPES_BAILED\" ] || { " +
+		"echo '{\"kind\":\"finding\",\"source\":\"compiler\",\"file\":\"'\"$root\"'/a.go\",\"line\":71,' " +
+		"'\"column\":58,\"message\":\"not enough arguments in call to CompiledModules\\n\\thave (string)\"}'; " +
+		"echo '{\"kind\":\"phase\",\"name\":\"lint\",\"outcome\":\"notReached\",\"elapsedMilliseconds\":0,' " +
+		"'\"detail\":\"types bailed: 1 type errors\"}'; " +
+		"echo '{\"kind\":\"summary\",\"findings\":1,\"complete\":false,\"exitCode\":1}'; exit 1; }\n" +
 		"[ -z \"$PERFORMANCE_COHERE_UNSUMMARIZED\" ] || { echo 'cohere was killed' >&2; " +
 		"echo '{\"kind\":\"lint\",\"findings\":0,\"rulesRun\":237,\"filesWalked\":2,\"nodesVisited\":80}'; " +
 		"exit 0; }\n" +
@@ -929,8 +987,13 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 			record.Machine.Unsampled, record.Machine.OthersCores)
 	}
 	for _, unrecorded := range []struct{ variable, want string }{
-		{"PERFORMANCE_COHERE_UNLINTED", "no lint record: the lint phase never ran"},
-		{"PERFORMANCE_COHERE_UNSUMMARIZED", "no summary record: cohere was killed"},
+		{"PERFORMANCE_COHERE_UNLINTED",
+			"no lint record: exit 0; no lint phase record; no finding; its last words: the lint phase never ran"},
+		{"PERFORMANCE_COHERE_UNSUMMARIZED",
+			"no summary record: exit 0; no lint phase record; no finding; its last words: cohere was killed"},
+		// A run whose types bail says why only in its records, and the refusal reads them (#9q210cs).
+		{"PERFORMANCE_COHERE_TYPES_BAILED", "no lint record: exit 1; lint notReached: types bailed: 1 type errors; " +
+			"first finding a.go:71 not enough arguments in call to CompiledModules; its last words: none"},
 	} {
 		output, _, problem := read(unrecorded.variable + "=1")
 		if want := "Shackler refused to measure it: the cold run at root, round fill, printed " +

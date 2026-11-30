@@ -555,9 +555,9 @@ var skippedOnLanding = regexp.MustCompile(`, ([0-9]+) skipped on `)
 
 // previousSkipped is how many tests main's last landing skipped on its gate boxes, read from its body, and -1 when its
 // body says no count, a landing from before the gate said one.
-func previousSkipped(worktree string) int {
+func previousSkipped(git gitReader, worktree string) int {
 	// Ignored: a main with no landing body to read has no count to compare, which skipJump reads as -1.
-	body, _ := gitOutput(worktree, "log", "-1", "--first-parent", "--format=%b", "main")
+	body, _ := git(worktree, "log", "-1", "--first-parent", "--format=%b", "main")
 	if strings.Contains(body, ", nothing it skipped") {
 		return 0
 	}
@@ -617,7 +617,13 @@ func describeEnd(runError error) string {
 // refusal, a failing test or a failing -race run refuses the landing, saying why, and a pass is said with its packages,
 // the tests it skipped or never compiled and where its time went. The integrate job says its verdict through it
 // (integrate_job_run.go).
-func verdictLine(worktree string, covered project.Workspace, verdict boxVerdict, trust string) (int, string) {
+func verdictLine(
+	git gitReader,
+	worktree string,
+	covered project.Workspace,
+	verdict boxVerdict,
+	trust string,
+) (int, string) {
 	if verdict.refused != "" {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s refused to test this landing, so nothing landed: %s\n",
 			verdict.box, verdict.refused)
@@ -679,7 +685,7 @@ func verdictLine(worktree string, covered project.Workspace, verdict boxVerdict,
 		where += fmt.Sprintf(", %d skipped on %s and run nowhere: %s", len(skipped), verdict.box,
 			strings.Join(skipped, ", "))
 	}
-	if jump := skipJump(len(skipped), previousSkipped(worktree)); jump != "" {
+	if jump := skipJump(len(skipped), previousSkipped(git, worktree)); jump != "" {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", jump)
 		where += "; " + jump
 	}
