@@ -48,6 +48,13 @@ var nilLookups = map[string][]string{
 	"github.com/system-inc/cohere/internal/program_path": {"InEnvironment"},
 }
 
+// localNilLookups are the functions that take a run's environment and answer the process's for a nil, by the directory
+// of the package that declares them, called there by their bare names, which the selector walk does not see. As with
+// nilLookups, a call handed the literal nil is a read of the process.
+var localNilLookups = map[string][]string{
+	"internal/release/dispatch": {"baseEnvironment"},
+}
+
 // beneath is why a read in a package of ours beneath cohere's run is still the process's.
 const beneath = "another team's package beneath the run, which a later unit of #5e6zvke hands the run's own"
 
@@ -435,6 +442,7 @@ import (
 	"sync"
 
 	"github.com/system-inc/cohere/internal/program_path"
+	"github.com/system-inc/cohere/internal/release/dispatch"
 )
 
 var later = sync.OnceValue(func() string { return environment.Getenv("LATER") }) // want
@@ -447,11 +455,19 @@ func Run(string) {
 	_ = exec.Command("go", "env") // want, a PATH lookup beneath the command too
 	_, _ = program_path.InEnvironment(nil, "git") // want, a nil that hides the same lookup
 	_, _ = program_path.InEnvironment(childEnvironment, "git")
+	dispatch.Use()
 }
 `)
 	writeFixture(test, root, "internal/program_path/program_path.go", `package program_path
 
 func InEnvironment(environment []string, name string) (string, error) { return name, nil }
+`)
+	writeFixture(test, root, "internal/release/dispatch/run.go", `package dispatch
+
+func baseEnvironment(environment []string) []string { return environment }
+
+func Use() { _ = baseEnvironment(nil) } // want, a nil handed to a function of the package's own
+func Keep(environment []string) { _ = baseEnvironment(environment) }
 `)
 	writeFixture(test, root, "internal/child/child.go", `package child
 
@@ -481,9 +497,10 @@ func Main() { _ = os.Getenv("THE_CHILD'S") }
 		"internal/helper/helper.go: Run: os.Getwd()",
 		"internal/helper/helper.go: Run: program_path.InEnvironment(nil, \"git\")'s PATH lookup",
 		"internal/helper/helper.go: var later: os.Getenv(\"LATER\")",
+		"internal/release/dispatch/run.go: Use: baseEnvironment(nil)'s environment",
 	}
-	if strings.Join(reads, "\n") != strings.Join(want, "\n") || packages != 3 {
-		test.Errorf("read %d packages and found\n  %s\nwant 3 packages and\n  %s", packages,
+	if strings.Join(reads, "\n") != strings.Join(want, "\n") || packages != 4 {
+		test.Errorf("read %d packages and found\n  %s\nwant 4 packages and\n  %s", packages,
 			strings.Join(reads, "\n  "), strings.Join(want, "\n  "))
 	}
 }
@@ -644,6 +661,14 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 			uses.reads = append(uses.reads, key)
 		}
 		ast.Inspect(unit.node, func(node ast.Node) bool {
+			if call, isCall := node.(*ast.CallExpr); isCall && !inMain && len(call.Args) > 0 {
+				function, isIdentifier := call.Fun.(*ast.Ident)
+				environment, isEnvironmentIdentifier := call.Args[0].(*ast.Ident)
+				if isIdentifier && isEnvironmentIdentifier && environment.Name == "nil" &&
+					slices.Contains(localNilLookups[found.directory], function.Name) {
+					read(function.Name + "(nil)'s environment")
+				}
+			}
 			selector, isSelector := node.(*ast.SelectorExpr)
 			if !isSelector {
 				return true

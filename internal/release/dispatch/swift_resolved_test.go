@@ -66,3 +66,42 @@ func TestTheSwiftBuildCarriesTheLaidSetsFlags(test *testing.T) {
 		}
 	}
 }
+
+// The SwiftPM build starts the swift the run's environment names, with the run's environment: the run's `PATH` holds
+// a swift that builds and the process's holds one that fails, so a swift looked up or started on the process's fails
+// the test.
+//
+// Not parallel: it puts the failing swift on this process's PATH with test.Setenv.
+func TestTheSwiftBuildStartsTheSwiftTheRunsEnvironmentNames(test *testing.T) {
+	runBin, processBin, product := test.TempDir(), test.TempDir(), test.TempDir()
+	writeFile(test, filepath.Join(product, "cohere-swift"), "#!/bin/sh\n")
+	working := "#!/bin/sh\ncase \"$*\" in\n*--show-bin-path*) echo " + product + " ;;\nesac\n"
+	failing := "#!/bin/sh\necho 'the process swift was started' >&2\nexit 1\n"
+	for bin, script := range map[string]string{runBin: working, processBin: failing} {
+		if writeError := executable_testing.WriteFile(
+			filepath.Join(bin, "swift"),
+			[]byte(script),
+			0o755,
+		); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	test.Setenv("PATH", processBin)
+	test.Setenv(release.SwiftResolvedVariable, "")
+	binaryPath := filepath.Join(test.TempDir(), "bin", "cohere-swift")
+
+	buildError := buildSwiftProductWithSwiftPm(
+		Run{Progress: Report, Environment: []string{"PATH=" + runBin}},
+		test.TempDir(),
+		test.TempDir(),
+		binaryPath,
+		nil,
+	)
+
+	if buildError != nil {
+		test.Fatalf("the build did not start the run's swift: %v", buildError)
+	}
+	if _, statError := os.Stat(binaryPath); statError != nil {
+		test.Errorf("the run's swift built, and its product was not copied: %v", statError)
+	}
+}
