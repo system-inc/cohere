@@ -188,8 +188,8 @@ func (fixture *swiftReplayFixture) establishHit(arguments ...string) {
 
 // isSwiftReplay reports a run the cache answered, as isGoReplay reads one: the framing on its first line, the footer
 // saying so under `--verbose`, and the summary's `cache.replayed` under `--json`. In the default view a replay's
-// footer is also that of a run whose lint verdict cache answered every file (#q5bqgkx), which only the count of the
-// child's starts beside it tells apart (isGoReplayInTheDefaultView).
+// footer is also that of a run whose lint verdict cache answered every file (#q5bqgkx), so only the count of the
+// child's starts tells them apart (binaryStarts).
 func isSwiftReplay(run goReplayRun) bool {
 	return strings.HasPrefix(run.stdout, "cached: ") || goReplayFooter.MatchString(run.stdout) ||
 		strings.Contains(run.stdout, `"replayed":true`)
@@ -218,13 +218,15 @@ func TestASwiftReplayIsTheColdRunsVerdict(test *testing.T) {
 			}
 			recorded := fixture.run(true, arguments...)
 			replayed := fixture.run(true, arguments...)
+			startsBeforeCold := fixture.binaryStarts()
 			cold := fixture.run(false, arguments...)
 			if recorded.exitCode != 1 || !strings.Contains(recorded.stdout, "cohere-swift/force-unwrapping") {
 				test.Fatalf("the recording run exited %d without the fixture's finding, so it proves nothing:\n%s%s",
 					recorded.exitCode, recorded.stdout, recorded.stderr)
 			}
-			if !isGoReplayInTheDefaultView(replayed) {
-				test.Fatalf("the second run did not replay:\n%s%s", replayed.stdout, replayed.stderr)
+			if startsBeforeCold != 1 {
+				test.Fatalf("the second run started the child, so it did not replay:\n%s%s", replayed.stdout,
+					replayed.stderr)
 			}
 			if starts := fixture.binaryStarts(); starts != 2 {
 				test.Errorf("the child started %d times over a recording, a replay and a cold run, want 2", starts)
