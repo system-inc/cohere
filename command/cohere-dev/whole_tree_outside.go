@@ -8,11 +8,17 @@ import (
 // wholeTreeOutside is what a reader's test may read outside the tree, by root and never by name
 // (wholeTreeReadsOutside): its own temporary root, which the wrapper makes fresh for each run and removes after, and,
 // for a reader that starts go, that go's root, its build cache, and in its module cache only the modules a judged
-// go.sum pins.
+// go.sum pins. The build cache and the module cache's root are allowed whole as Go's own, content-addressed and
+// versioned stores, so their listings are no input a key holds. What these allow is the test's own reads, the ones its
+// log shows: a pin names what the test may read in the module cache, and can't limit what its go child reads there,
+// which no log shows and the go.sum it judges pins by hash.
 type wholeTreeOutside struct {
 	temporary string
 	child     *wholeTreeGo
 	pins      modulePins
+	// childReads is what the reader's go child reads in the tree (goChildReads), which its key holds by construction,
+	// so its test's own reads of those files are vouched for too; nil for a reader that starts no go.
+	childReads func(entryPath string) bool
 }
 
 // vouched is why outside's roots don't cover absolute, a path outside the tree, empty when they do.
