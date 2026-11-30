@@ -70,9 +70,11 @@ func TestPlantedCopies(test *testing.T) {
 	}
 }
 
-// TestPlantedRecordings holds the digest check to both answers on planted recorded trees: a faithful one passes,
-// and text edited past its digest, a listed file missing, a file not listed, a source with no LICENSE and a
-// malformed SHA256SUMS each fail, naming what failed. A copy held to edited text fails too, before any diff.
+// TestPlantedRecordings holds the digest check to both answers on planted recorded trees: a faithful one passes, and
+// so does a file kept in parts, and text edited past its digest, a listed file missing, a file not listed, a source
+// with no LICENSE, a part edited past the digest, parts cut otherwise than the generator cuts them, a file kept both
+// whole and in parts and a malformed SHA256SUMS each fail, naming what failed. A copy held to edited text fails too,
+// before any diff.
 func TestPlantedRecordings(test *testing.T) {
 	test.Parallel()
 	const upstreamText = "package a\n"
@@ -80,6 +82,9 @@ func TestPlantedRecordings(test *testing.T) {
 	digest := hex.EncodeToString(sum[:])
 	license := sha256.Sum256([]byte("BSD\n"))
 	licensed := hex.EncodeToString(license[:]) + "  example.com/a@v1.0.0/LICENSE\n"
+	// listedWhole is SHA256SUMS listing the LICENSE and a.go, and partsOf a.go's parts directory.
+	listedWhole := []byte(licensed + digest + "  example.com/a@v1.0.0/a.go\n")
+	const partsOf = "example.com/a@v1.0.0/a.go.parts/"
 	for _, planted := range []struct {
 		name  string
 		files fstest.MapFS
@@ -114,6 +119,29 @@ func TestPlantedRecordings(test *testing.T) {
 			digestsFile:                 {Data: []byte(digest + "  example.com/a@v1.0.0/a.go\n")},
 			"example.com/a@v1.0.0/a.go": {Data: []byte(upstreamText)},
 		}, saying: []string{"testdata/upstream/example.com/a@v1.0.0: no LICENSE is recorded beside its files"}},
+		{name: "a file kept in parts", files: fstest.MapFS{
+			digestsFile:                    {Data: listedWhole},
+			"example.com/a@v1.0.0/LICENSE": {Data: []byte("BSD\n")},
+			partsOf + "part_1.txt":         {Data: []byte(upstreamText)},
+		}},
+		{name: "a part edited past the digest", files: fstest.MapFS{
+			digestsFile:                    {Data: listedWhole},
+			"example.com/a@v1.0.0/LICENSE": {Data: []byte("BSD\n")},
+			partsOf + "part_1.txt":         {Data: []byte("package b\n")},
+		}, saying: []string{"testdata/upstream/example.com/a@v1.0.0/a.go: its sha256 is "}},
+		{name: "parts cut by hand", files: fstest.MapFS{
+			digestsFile:                    {Data: listedWhole},
+			"example.com/a@v1.0.0/LICENSE": {Data: []byte("BSD\n")},
+			partsOf + "part_1.txt":         {Data: []byte("package ")},
+			partsOf + "part_2.txt":         {Data: []byte("a\n")},
+		}, saying: []string{"testdata/upstream/example.com/a@v1.0.0/a.go: reading the recorded text: " +
+			partsOf + "part_1.txt is not the part the generator cuts there"}},
+		{name: "a file kept both whole and in parts", files: fstest.MapFS{
+			digestsFile:                    {Data: listedWhole},
+			"example.com/a@v1.0.0/LICENSE": {Data: []byte("BSD\n")},
+			"example.com/a@v1.0.0/a.go":    {Data: []byte(upstreamText)},
+			partsOf + "part_1.txt":         {Data: []byte(upstreamText)},
+		}, saying: []string{"testdata/upstream/example.com/a@v1.0.0/a.go: recorded both whole and in parts"}},
 		{name: "a malformed line", files: fstest.MapFS{
 			digestsFile: {Data: []byte(digest + " example.com/a@v1.0.0/a.go\n")},
 		}, readSaying: "testdata/upstream/SHA256SUMS:1: "},
