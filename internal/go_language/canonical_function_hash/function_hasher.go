@@ -370,6 +370,28 @@ func (hasher *functionHasher) functionDigest() duplicate_functions.Digest {
 			builder.Digest(hasher.valueDigest(typed.Condition))
 		case *intermediate_representation.ConstantSwitch:
 			hasher.writeOperands(builder, typed)
+		case *intermediate_representation.Allocation, *intermediate_representation.BinaryOperation,
+			*intermediate_representation.BlankStore, *intermediate_representation.Call,
+			*intermediate_representation.ChangeInterface, *intermediate_representation.ChangeType,
+			*intermediate_representation.CompositeValue, *intermediate_representation.Convert,
+			*intermediate_representation.Defer, *intermediate_representation.Extract,
+			*intermediate_representation.Field, *intermediate_representation.FieldAddress,
+			*intermediate_representation.Go, *intermediate_representation.Index,
+			*intermediate_representation.IndexAddress, *intermediate_representation.Jump,
+			*intermediate_representation.Load, *intermediate_representation.MakeChannel,
+			*intermediate_representation.MakeClosure, *intermediate_representation.MakeInterface,
+			*intermediate_representation.MakeMap, *intermediate_representation.MakeSlice,
+			*intermediate_representation.MapLookup, *intermediate_representation.MapUpdate,
+			*intermediate_representation.MultiConvert, *intermediate_representation.Next,
+			*intermediate_representation.Panic, *intermediate_representation.Phi, *intermediate_representation.Range,
+			*intermediate_representation.Receive, *intermediate_representation.Return,
+			*intermediate_representation.RunDefers, *intermediate_representation.Select,
+			*intermediate_representation.Send, *intermediate_representation.Slice,
+			*intermediate_representation.SliceToArray, *intermediate_representation.SliceToArrayPointer,
+			*intermediate_representation.Store, *intermediate_representation.StringLookup,
+			*intermediate_representation.TypeAssert, *intermediate_representation.TypeSwitch,
+			*intermediate_representation.UnaryOperation, *intermediate_representation.Unreachable:
+			// A Jump has no operand, a Return's and a Panic's are in the chain, and nothing else ends a block.
 		}
 		for _, successor := range block.Successors {
 			builder.Number(hasher.blockPosition[successor])

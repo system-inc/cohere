@@ -67,6 +67,19 @@ func isEffect(instruction intermediate_representation.Instruction) bool {
 		*intermediate_representation.MakeMap, *intermediate_representation.MakeChannel,
 		*intermediate_representation.Panic, *intermediate_representation.Return, *intermediate_representation.RunDefers:
 		return true
+	case *intermediate_representation.BinaryOperation, *intermediate_representation.BlankStore,
+		*intermediate_representation.ChangeInterface, *intermediate_representation.ChangeType,
+		*intermediate_representation.CompositeValue, *intermediate_representation.ConstantSwitch,
+		*intermediate_representation.Convert, *intermediate_representation.Extract, *intermediate_representation.Field,
+		*intermediate_representation.FieldAddress, *intermediate_representation.If, *intermediate_representation.Index,
+		*intermediate_representation.IndexAddress, *intermediate_representation.Jump, *intermediate_representation.Load,
+		*intermediate_representation.MakeClosure, *intermediate_representation.MakeInterface,
+		*intermediate_representation.MapLookup, *intermediate_representation.MultiConvert,
+		*intermediate_representation.Phi, *intermediate_representation.Slice, *intermediate_representation.SliceToArray,
+		*intermediate_representation.SliceToArrayPointer, *intermediate_representation.StringLookup,
+		*intermediate_representation.TypeAssert, *intermediate_representation.TypeSwitch,
+		*intermediate_representation.UnaryOperation, *intermediate_representation.Unreachable:
+		// These compute a value, read only what readsMemory places, or route control: none has a place in the chain.
 	}
 	return false
 }
@@ -124,6 +137,8 @@ func functionSize(function *intermediate_representation.Function) int {
 			switch instruction.(type) {
 			case *intermediate_representation.Jump, *intermediate_representation.BlankStore:
 				continue
+			default:
+				// Every instruction but a Jump or a BlankStore computes something, so it counts.
 			}
 			size++
 		}

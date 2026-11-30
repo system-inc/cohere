@@ -530,6 +530,8 @@ func patternContainsSpread(pattern Pattern) bool {
 				return true
 			}
 		}
+	case *PlacePattern:
+		// A single place binds one value and holds no nested pattern or rest to search.
 	}
 	return false
 }

@@ -100,6 +100,9 @@ func FlattenReactiveLoops(function *Function) map[ScopeId]bool {
 			if activeLoopCount > 0 {
 				flattened[terminal.Scope] = true
 			}
+		case *Branch, *Goto, *If, *Label, *Logical, *MaybeThrow, *Optional, *Return, *Sequence, *Switch,
+			*Ternary, *Throw, *Try, *Unreachable, *Unsupported:
+			// None of these is a loop or a scope, so none opens a loop or has a scope to flatten.
 		}
 	}
 

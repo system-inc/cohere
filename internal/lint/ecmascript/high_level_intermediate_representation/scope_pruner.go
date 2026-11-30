@@ -27,6 +27,9 @@ func (pruner *scopePruner) walk(block ReactiveBlock) bool {
 			if _, isReturn := shape.Terminal.(*ReactiveReturn); isReturn {
 				sawReturn = true
 			}
+
+		case *ReactiveInstructionStatement:
+			// An instruction holds no nested block, so it can hold no return statement.
 		}
 	}
 	return sawReturn
@@ -107,6 +110,8 @@ func (pruner *scopePruner) walkTerminal(statement *ReactiveTerminalStatement) bo
 	case *ReactiveTry:
 		visit(shape.Block)
 		visit(shape.Handler)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// Break, continue, return and throw hold no block to descend into; `walk` itself sees a return.
 	}
 	return sawReturn
 }

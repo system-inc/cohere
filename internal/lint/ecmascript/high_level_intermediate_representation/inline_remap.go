@@ -238,6 +238,14 @@ func remapNestedFunctionIds(value InstructionValue, functionRemap map[FunctionId
 		if mapped, ok := functionRemap[shape.Function]; ok {
 			shape.Function = mapped
 		}
+	case *ArrayExpression, *Await, *BinaryExpression, *CallExpression, *ComputedDelete, *ComputedLoad,
+		*ComputedStore, *Debugger, *DeclareContext, *DeclareLocal, *Destructure, *FinishMemoize, *GetIterator,
+		*IteratorNext, *JsxExpression, *JsxFragment, *JsxText, *LoadContext, *LoadGlobal, *LoadLocal,
+		*MetaProperty, *MethodCall, *NewExpression, *NextPropertyOf, *ObjectExpression, *PostfixUpdate,
+		*PrefixUpdate, *Primitive, *PropertyDelete, *PropertyLoad, *PropertyStore, *RegExpLiteral, *StartMemoize,
+		*StoreContext, *StoreGlobal, *StoreLocal, *TaggedTemplateExpression, *TemplateLiteral,
+		*TypeCastExpression, *UnaryExpression, *UnsupportedNode:
+		// None of these names a function in the nested table, so none holds a `FunctionId` to repoint.
 	}
 }
 

@@ -228,6 +228,8 @@ func countInstructionNodesInValue(value ReactiveValue) int {
 			countInstructionNodesInValue(shape.Alternate)
 	case *ReactiveOptionalValue:
 		return countInstructionNodesInValue(shape.Value)
+	case *ReactiveInstructionValue:
+		// A bare instruction value is no `ReactiveInstruction` node, as the test above explains, so it adds none.
 	}
 	return 0
 }
@@ -271,6 +273,8 @@ func countInstructionNodesInTerminal(terminal ReactiveTerminal) int {
 	case *ReactiveTry:
 		total += countReactiveInstructionNodes(shape.Block)
 		total += countReactiveInstructionNodes(shape.Handler)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// Break, continue, return and throw hold no block or value to count.
 	}
 	return total
 }

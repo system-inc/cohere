@@ -140,6 +140,8 @@ func (collector *memoizationCollector) visitInstruction(instruction *ReactiveIns
 				)
 			}
 		}
+	default:
+		// Only a call or a method call can call a hook, so no other kind hands React an argument to keep.
 	}
 }
 
@@ -216,6 +218,8 @@ func (collector *memoizationCollector) visitTerminal(statement *ReactiveTerminal
 	case *ReactiveTry:
 		collector.walk(shape.Block)
 		collector.walk(shape.Handler)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveThrow:
+		// Break, continue and throw hold no block to descend into, and only a return's value escapes.
 	}
 }
 

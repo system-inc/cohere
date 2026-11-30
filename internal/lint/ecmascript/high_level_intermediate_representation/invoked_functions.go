@@ -118,6 +118,8 @@ func collectInvokedCandidates(
 				if held, ok := candidates[instructionValue.Place.Identifier]; ok {
 					candidates[instruction.LValue.Identifier] = held
 				}
+			default:
+				// Only a function expression makes a candidate and only a local store or load moves one.
 			}
 		}
 	}
@@ -188,6 +190,9 @@ func collectInvocations(function *Function, candidates map[static_single_assignm
 				for id := range invokedWithinNested(function, nested) {
 					holder.mayInvoke[id] = true
 				}
+
+			default:
+				// Only a call, JSX, or a nested function's own calls invoke a candidate; other uses prove none.
 			}
 		}
 
