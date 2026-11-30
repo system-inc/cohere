@@ -432,7 +432,7 @@ func TokenRange(sourceFile *ast.SourceFile, node *ast.Node) core.TextRange {
 //
 // Fixes reported together are not applied together. ProposalsFrom flattens a diagnostic's fixes into
 // independent proposals, so overlap resolution may admit one and refuse the other. A pair that only
-// means something jointly needs grouping in the linter first; reporting them side by side does not
+// means something jointly is joined with Context.MergeFixes first; reporting them side by side does not
 // buy atomicity. core.NoCaseDeclarations shows this too: its InsertBefore and InsertAfter are an
 // opening and a closing brace, and half of that pair is broken code. It is safe today only because
 // it is a Suggestion and never reaches the linter. See ProposalsFrom in internal/fix.
