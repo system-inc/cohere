@@ -3,7 +3,7 @@
 // reruns it alone and not packaging's Swift and staging tests too (#nxgt2ca).
 //
 // It reads the program and not the module: the Windows type-check of every package's tests reads every
-// directory of the module, so it lives in cross_compile/windows_tests, and a change to a file no package
+// package of the module, so it lives in cross_compile/windows_tests, and a change to a file no package
 // imports reruns that alone and leaves this cached (#0zdyk51). TypeCheck is here for both.
 package cross_compile
 
