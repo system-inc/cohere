@@ -3,6 +3,7 @@ package guard
 import (
 	"crypto/sha256"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -13,24 +14,24 @@ import (
 
 // lintTypes is the export data of every package outside cohere that ./internal/lint/... imports: the
 // standard library, the TypeScript checker and its shims, the modules they need. The guards read cohere's own
-// packages from source, overlay and all, and those from this product, which is built where building is
-// allowed and never here: a guard that compiled ran `go list -compiled`, which a runner of prebuilt tests
-// refuses (#qnnnkbf).
+// packages from source, overlay and all, and those from this product, which the first guard that asks builds
+// in this process's own temporary directory, and TestMain removes once the tests have run (#aceh84x).
 var lintTypes = go_types.Product{
 	Name:      "lint",
-	Test:      "TestProduct_LintTypes (internal/testing/guard)",
 	Directory: "../../..",
 	Patterns:  []string{"./internal/lint/..."},
 }
 
-// Not parallel: it builds the product every other test here reads, so it finishes before they resume. A
-// runner of prebuilt tests skips it and finds the product Workshop built.
-func TestProduct_LintTypes(test *testing.T) {
-	exports, buildError := lintTypes.Build()
-	if buildError != nil {
-		test.Fatal(buildError)
+// TestMain removes the lint types product once the tests have run, since a plain `go test` has a temporary
+// directory that outlives the process.
+func TestMain(suite *testing.M) {
+	code := suite.Run()
+	if removeProductsError := go_types.RemoveProducts(); removeProductsError != nil {
+		// Ignored: the exit code below says the run failed whether or not this line reaches standard error.
+		fmt.Fprintln(os.Stderr, removeProductsError)
+		code = max(code, 1)
 	}
-	test.Logf("the lint types product is %s", exports.Key()[:12])
+	os.Exit(code)
 }
 
 // lintExports is lintTypes found once per test binary.
