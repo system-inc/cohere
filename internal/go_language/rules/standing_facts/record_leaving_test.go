@@ -57,6 +57,11 @@ func (host *recordsHost) RecordsHeld(packageId string) bool {
 	return host.held && packageId == host.identifier
 }
 
+// PackageIdentifier is the package whose records the side holds, as cohere-go's side says the ID it was fetched by.
+func (host *recordsHost) PackageIdentifier() string {
+	return host.identifier
+}
+
 // FileDigest is the digest of the file parsed under filename, as the test changed it, or as the host's run read it.
 func (host *recordsHost) FileDigest(packageId string, filename string) ([sha256.Size]byte, bool) {
 	if packageId != host.identifier {
@@ -69,11 +74,14 @@ func (host *recordsHost) FileDigest(packageId string, filename string) ([sha256.
 	return digest, isDigested
 }
 
-// recordsOf is what the host's U1000 recorded of the records fixture, run on a load of its own as a host's run asked to
-// record its bodies runs it.
-func recordsOf(test *testing.T) unused_code.BodyRecords {
+// recordsVariant is the ID of the records fixture's test variant, which holds records_test.go's Variant too.
+const recordsVariant = "records [records.test]"
+
+// recordsOf is what the host's U1000 recorded of the records fixture's package of the ID id, run on a load of its own
+// as a host's run asked to record its bodies runs it.
+func recordsOf(test *testing.T, id string) unused_code.BodyRecords {
 	test.Helper()
-	found := loadVariant(test, "records", "records")
+	found := loadVariant(test, "records", id)
 	options := check.DispatchOptions()
 	options.RecordBodies = true
 	action, _ := analyze(test, found, unused_code.Analyzer, options)
@@ -84,16 +92,16 @@ func recordsOf(test *testing.T) unused_code.BodyRecords {
 	return recorded
 }
 
-// recordsSettled is the records fixture settled with each of its bodies standing, and the host's side holding the
-// records U1000 made of it where held, Missing's withheld, Stale's own file and Answer's types.go answered with
-// another digest, and the fixture as loaded.
-func recordsSettled(test *testing.T, held bool) (*standing_facts.Result, fixture) {
+// recordsSettled is the records fixture's package of the ID id settled with each of names' bodies standing, and the
+// host's side of that ID holding the records U1000 made of it where held, Missing's withheld, Stale's own file and
+// Answer's types.go answered with another digest, and the fixture as loaded.
+func recordsSettled(test *testing.T, id string, held bool, names ...string) (*standing_facts.Result, fixture) {
 	test.Helper()
-	recorded := recordsOf(test)
-	found := loadVariant(test, "records", "records")
+	recorded := recordsOf(test, id)
+	found := loadVariant(test, "records", id)
 	standing := map[fact_reach.Place]bool{}
 	var places []fact_reach.Place
-	for _, name := range []string{"Address", "Answer", "Missing", "Stale", "Plain"} {
+	for _, name := range names {
 		standing[found.place(test, name)] = true
 		places = append(places, found.place(test, name))
 	}
@@ -117,54 +125,72 @@ func recordsSettled(test *testing.T, held bool) (*standing_facts.Result, fixture
 	return result, found
 }
 
+// recordedNames are the records fixture's functions whose bodies stand in every settlement of it, each record usable or
+// unusable for the reason its comment says.
+var recordedNames = []string{"Address", "Answer", "Missing", "Stale", "Plain"}
+
 // A standing body whose record U1000 could not take leaves the standing set before anything is settled (#xeafx79),
 // with a reason of its own and counted by why: Address's record is flagged, Answer's names types.go, which the side
 // digests otherwise, Missing has none, and Stale's own file is digested otherwise. Plain's record is usable, and it
-// stands. Nothing of it is a presence row's or a fact's.
+// stands. Nothing of it is a presence row's or a fact's. The test variant settles alike, Variant standing beside
+// Plain, since the side is asked by the ID it says and never by the pass's path, which is no test variant's ID
+// (#rtqefp7).
 func TestAStandingBodyWithAnUnusableRecordLeaves(test *testing.T) {
 	test.Parallel()
-	result, found := recordsSettled(test, true)
-	want := []standing_facts.RecordLeaving{
-		{Place: found.place(test, "Address"), Use: unused_code.RecordFlagged,
-			Reason: standing_facts.RecordReason(unused_code.RecordFlagged)},
-		{Place: found.place(test, "Answer"), Use: unused_code.RecordFilesDiffer,
-			Reason: standing_facts.RecordReason(unused_code.RecordFilesDiffer)},
-		{Place: found.place(test, "Missing"), Use: unused_code.RecordUnrecorded,
-			Reason: standing_facts.RecordReason(unused_code.RecordUnrecorded)},
-		{Place: found.place(test, "Stale"), Use: unused_code.RecordOwnFileDiffers,
-			Reason: standing_facts.RecordReason(unused_code.RecordOwnFileDiffers)},
-	}
-	if !slices.Equal(result.RecordLeft, want) {
-		test.Errorf("left for their records %+v, want %+v", result.RecordLeft, want)
-	}
-	wantCounts := map[unused_code.RecordUse]int{unused_code.RecordFlagged: 1, unused_code.RecordFilesDiffer: 1,
-		unused_code.RecordUnrecorded: 1, unused_code.RecordOwnFileDiffers: 1}
-	if !maps.Equal(result.RecordRemoved, wantCounts) {
-		test.Errorf("removed for records %v, want %v", result.RecordRemoved, wantCounts)
-	}
-	for _, left := range want {
-		if result.Stands(left.Place.File, left.Place.Offset) {
-			test.Errorf("the body at %v stands, though its record is %s", left.Place, left.Use)
+	// own are the bodies of the package alone, beside recordedNames, each standing with a usable record.
+	for _, each := range []struct {
+		id  string
+		own []string
+	}{
+		{id: "records"},
+		{id: recordsVariant, own: []string{"Variant"}},
+	} {
+		result, found := recordsSettled(test, each.id, true, slices.Concat(recordedNames, each.own)...)
+		want := []standing_facts.RecordLeaving{
+			{Place: found.place(test, "Address"), Use: unused_code.RecordFlagged,
+				Reason: standing_facts.RecordReason(unused_code.RecordFlagged)},
+			{Place: found.place(test, "Answer"), Use: unused_code.RecordFilesDiffer,
+				Reason: standing_facts.RecordReason(unused_code.RecordFilesDiffer)},
+			{Place: found.place(test, "Missing"), Use: unused_code.RecordUnrecorded,
+				Reason: standing_facts.RecordReason(unused_code.RecordUnrecorded)},
+			{Place: found.place(test, "Stale"), Use: unused_code.RecordOwnFileDiffers,
+				Reason: standing_facts.RecordReason(unused_code.RecordOwnFileDiffers)},
 		}
-	}
-	if plain := found.place(test, "Plain"); !result.Stands(plain.File, plain.Offset) {
-		test.Error("Plain does not stand, though its record is usable")
-	}
-	requireRemoved(test, result)
-	if len(result.PresenceLeft) != 0 || len(result.PresenceRemoved) != 0 {
-		test.Errorf("presence took out %v, counted %v, want nothing", result.PresenceLeft, result.PresenceRemoved)
+		if !slices.Equal(result.RecordLeft, want) {
+			test.Errorf("%s: left for their records %+v, want %+v", each.id, result.RecordLeft, want)
+		}
+		wantCounts := map[unused_code.RecordUse]int{unused_code.RecordFlagged: 1, unused_code.RecordFilesDiffer: 1,
+			unused_code.RecordUnrecorded: 1, unused_code.RecordOwnFileDiffers: 1}
+		if !maps.Equal(result.RecordRemoved, wantCounts) {
+			test.Errorf("%s: removed for records %v, want %v", each.id, result.RecordRemoved, wantCounts)
+		}
+		for _, left := range want {
+			if result.Stands(left.Place.File, left.Place.Offset) {
+				test.Errorf("%s: the body at %v stands, though its record is %s", each.id, left.Place, left.Use)
+			}
+		}
+		for _, name := range slices.Concat([]string{"Plain"}, each.own) {
+			if place := found.place(test, name); !result.Stands(place.File, place.Offset) {
+				test.Errorf("%s: %s does not stand, though its record is usable", each.id, name)
+			}
+		}
+		requireRemoved(test, result)
+		if len(result.PresenceLeft) != 0 || len(result.PresenceRemoved) != 0 {
+			test.Errorf("%s: presence took out %v, counted %v, want nothing", each.id, result.PresenceLeft,
+				result.PresenceRemoved)
+		}
 	}
 }
 
-// Where the host's side holds no records of the package, nothing leaves for a record (#xeafx79): records not asked,
-// U1000 not run, or a test variant asking by its path, so the standing the confined rules read is untouched.
+// Where the host's side holds no records of the package, nothing leaves for a record (#xeafx79): records not asked, or
+// U1000 not run, so the standing the confined rules read is untouched.
 func TestNoBodyLeavesForARecordWhereTheSideHoldsNone(test *testing.T) {
 	test.Parallel()
-	result, found := recordsSettled(test, false)
+	result, found := recordsSettled(test, "records", false, recordedNames...)
 	if len(result.RecordLeft) != 0 || len(result.RecordRemoved) != 0 {
 		test.Errorf("left for records %+v, counted %v, with no records held", result.RecordLeft, result.RecordRemoved)
 	}
-	for _, name := range []string{"Address", "Answer", "Missing", "Stale", "Plain"} {
+	for _, name := range recordedNames {
 		if place := found.place(test, name); !result.Stands(place.File, place.Offset) {
 			test.Errorf("%s does not stand, though the side holds no records", name)
 		}

@@ -21,3 +21,8 @@ func (host bodiesOnlyHost) BodyRecord(packageId string, filename string, offset 
 func (host bodiesOnlyHost) RecordsHeld(packageId string) bool {
 	return host.sides.RecordsHeld(packageId)
 }
+
+// PackageIdentifier is what sides says.
+func (host bodiesOnlyHost) PackageIdentifier() string {
+	return host.sides.PackageIdentifier()
+}

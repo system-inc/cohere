@@ -197,3 +197,68 @@ func TestAStandingBodyWithAFlaggedRecordLeavesTheStandingSet(test *testing.T) {
 			strings.Join(findingLines(onStream), "\n"), strings.Join(findingLines(offStream), "\n"))
 	}
 }
+
+// On the census path with the standing bodies' switch on, windows's build splices the host's records of a test
+// variant's standing bodies as it splices a plain package's (#rtqefp7): the module's package is linted as its test
+// variants, `gate [gate.test]`, where Answer and answered, a body of shared_test.go, stand, and
+// `gate_test [gate.test]`, where externalAnswer does. Each pass is handed the side the checker fetched by its package's
+// ID, which the splice and the removal ask by, never by the pass's path, which is no test variant's ID. So one pass
+// splices two bodies and the other one, and address, whose host's record is flagged, leaves the standing set with
+// U1000's record reason before anything splices. windows's own U1000 findings are those it finds walking with the
+// switch off, and the merged findings are the same either way.
+func TestATestVariantsStandingBodiesAreSplicedFromTheHostsRecords(test *testing.T) {
+	test.Parallel()
+	off, offStream, offRoot, offSpliced := runSplicedGate(test, "unused-splice-variant", false)
+	on, onStream, onRoot, onSpliced := runSplicedGate(test, "unused-splice-variant", true)
+	if len(off.buildRuns) != 2 || len(on.buildRuns) != 2 {
+		test.Fatalf("want the host's build and windows's in both runs, got %d and %d runs", len(off.buildRuns),
+			len(on.buildRuns))
+	}
+	windows := on.buildRuns[1]
+	for _, stood := range []struct{ name, file string }{
+		{"Answer", "shared.go"}, {"answered", "shared_test.go"}, {"externalAnswer", "external_test.go"},
+	} {
+		if !stoodIn(windows, stood.name, stood.file) {
+			test.Fatalf("%s does not stand in windows's build, so the module splices nothing of it", stood.name)
+		}
+	}
+	if stoodIn(windows, "address", "shared_test.go") {
+		test.Error("address stands in windows's build, though its host's record is flagged")
+	}
+	reasons, removed := recordLeavings(windows, "address", "shared_test.go")
+	if want := []fact_reach.Reason{standing_facts.RecordReason(unused_code.RecordFlagged)}; !slices.Equal(reasons,
+		want) {
+		test.Errorf("address left for its record with %q, want %q", reasons, want)
+	}
+	if want := map[unused_code.RecordUse]int{unused_code.RecordFlagged: 1}; !maps.Equal(removed, want) {
+		test.Errorf("windows's settlement took out %v for records, want %v", removed, want)
+	}
+	if len(offSpliced) != 0 {
+		test.Errorf("with the switch off U1000 says it did %+v with standing bodies, want nothing", offSpliced)
+	}
+	// The two variants' passes run at once, so what they said is compared without its order.
+	said := map[unused_code.SplicedBodies]int{}
+	for _, spliced := range onSpliced {
+		said[spliced]++
+	}
+	if want := map[unused_code.SplicedBodies]int{{Spliced: 2}: 1, {Spliced: 1}: 1}; !maps.Equal(said, want) {
+		test.Errorf("with the switch on U1000 says it did %+v with standing bodies, want Answer's and answered's "+
+			"spliced in gate [gate.test]'s pass, externalAnswer's in gate_test [gate.test]'s, and no body walked",
+			onSpliced)
+	}
+	walked, spliced := unusedFindings(off.buildRuns[1], offRoot), unusedFindings(windows, onRoot)
+	if !slices.ContainsFunc(walked, func(finding string) bool {
+		return strings.Contains(finding, "field group is unused")
+	}) {
+		test.Fatalf("windows's U1000 findings walking are\n%s\nwhich report no field group",
+			strings.Join(walked, "\n"))
+	}
+	if !slices.Equal(spliced, walked) {
+		test.Errorf("windows's U1000 findings spliced are\n%s\nwant those walking\n%s", strings.Join(spliced, "\n"),
+			strings.Join(walked, "\n"))
+	}
+	if !slices.Equal(findingLines(onStream), findingLines(offStream)) {
+		test.Errorf("the findings with the switch on are\n%s\nwant those with it off\n%s",
+			strings.Join(findingLines(onStream), "\n"), strings.Join(findingLines(offStream), "\n"))
+	}
+}
