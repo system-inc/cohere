@@ -159,7 +159,6 @@ var formatFixtures = []string{
 	"```\na\n```",
 	"~~~\na\n~~~",
 	"````\n```\n````",
-	"```js meta\na\n```",
 	"<div>\na\n</div>",
 	"<!-- a -->",
 	"a <b>c</b> d",
@@ -223,10 +222,9 @@ var formatFixtures = []string{
 	"a\n1. b",
 	"a\n> b",
 	"a\n10) b",
-	// Front matter.
-	"---\na: b\n---\n\nc",
+	// Front matter. One that holds anything, like a fenced block with a language, is formatted as another
+	// language, which this package cannot do (see dependsOnEmbed), so it is not among these.
 	"---\n---\n\na",
-	"+++\na = 1\n+++\n\nb",
 	// Whitespace at the edges. Byte order marks and carriage returns are native.Formatter's, and
 	// tested there for every language.
 	"",
