@@ -228,15 +228,55 @@ const wholeTreeGoFound = `  wholeTreeGo=$(command -v go) || refuse "no go on the
 
 // wholeTreeGoBlock says, in a build of the whole tree readers, the go the readers' tests start and the environment they
 // read, as this build has them, which their run will (wholeTreeGo): the root wholeTreeGoFound found, that go's caches
-// and settings, and each `GO` and `CGO_` variable and each name the build was asked of (wholeTreeVariables), each value
-// in base64.
+// and settings, the `CGO_ENABLED` it answers under this whole PATH, which a reader's go child is held at, and each
+// `GO` and `CGO_` variable and each name the build was asked of (wholeTreeVariables), each value in base64.
 const wholeTreeGoBlock = `  echo "` + boxWholeTreeGoMarker + `root $wholeTreeRoot"
   echo "` + boxWholeTreeGoMarker + `modules $("$wholeTreeGo" env GOMODCACHE)"
   echo "` + boxWholeTreeGoMarker + `cache $("$wholeTreeGo" env GOCACHE)"
+  echo "` + boxWholeTreeGoMarker + `cgo $("$wholeTreeGo" env CGO_ENABLED)"
   echo "` + boxWholeTreeGoMarker + `environment $("$wholeTreeGo" env -json | base64 | tr -d '\n')"
   for name in $(env | grep -E '^(GO|CGO_)[A-Za-z0-9_]*=' | cut -d= -f1) ${wholeTreeVariables:-}; do
     echo "` + boxWholeTreeGoMarker + `variable $name $(printenv "$name" | base64 | tr -d '\n')"
   done`
+
+// wholeTreeGitBlock says, in a build of the whole tree readers, the git a reader that starts git runs (#tbhxvrw): the
+// one the build's PATH finds, which is the run's, its version and the host's system, and on darwin the developer
+// directory and the real git xcrun finds with its version, which stands for macOS's /usr/bin stand-in
+// (boxWholeTreeGitMarker). A PATH with no git says no path, which keys no reader that starts one and leaves the others
+// as they are.
+const wholeTreeGitBlock = `  if wholeTreeGit=$(command -v git); then
+    echo "` + boxWholeTreeGitMarker + `path $wholeTreeGit"
+    echo "` + boxWholeTreeGitMarker + `version $("$wholeTreeGit" --version)"
+  fi
+  wholeTreeSystem=$("$wholeTreeGo" env GOHOSTOS) || wholeTreeSystem=""
+  echo "` + boxWholeTreeGitMarker + `system $wholeTreeSystem"
+  if [ "$wholeTreeSystem" = darwin ]; then
+    echo "` + boxWholeTreeGitMarker + `developer $(xcode-select -p)"
+    if wholeTreeGitFound=$(xcrun --find git); then
+      echo "` + boxWholeTreeGitMarker + `xcrun $wholeTreeGitFound"
+      echo "` + boxWholeTreeGitMarker + `xcrun-version $("$wholeTreeGitFound" --version)"
+    fi
+  fi`
+
+// wholeTreeCcBlock says, in a build of the whole tree readers, the cc a reader's go child runs to build its cgo
+// fixtures (#tbhxvrw): the name `go env CC` answers, where this PATH finds it, or on darwin the real cc `xcrun --find`
+// names, never /usr/bin's stand-in, the host's system, and on darwin the developer directory and the SDK's path and
+// version, which an SDK-only update moves while cc stays the same file (boxWholeTreeCcMarker). A CC not found says no
+// path, which keys no reader that starts cc.
+const wholeTreeCcBlock = `  wholeTreeCc=$("$wholeTreeGo" env CC) || wholeTreeCc=""
+  wholeTreeSystem=$("$wholeTreeGo" env GOHOSTOS) || wholeTreeSystem=""
+  echo "` + boxWholeTreeCcMarker + `name $wholeTreeCc"
+  echo "` + boxWholeTreeCcMarker + `system $wholeTreeSystem"
+  if [ "$wholeTreeSystem" = darwin ]; then
+    if [ -n "$wholeTreeCc" ] && wholeTreeCcFound=$(xcrun --find "$wholeTreeCc"); then
+      echo "` + boxWholeTreeCcMarker + `path $wholeTreeCcFound"
+    fi
+    echo "` + boxWholeTreeCcMarker + `developer $(xcode-select -p)"
+    echo "` + boxWholeTreeCcMarker + `sdk-path $(xcrun --show-sdk-path)"
+    echo "` + boxWholeTreeCcMarker + `sdk-version $(xcrun --show-sdk-version)"
+  elif [ -n "$wholeTreeCc" ] && wholeTreeCcFound=$(command -v "$wholeTreeCc"); then
+    echo "` + boxWholeTreeCcMarker + `path $wholeTreeCcFound"
+  fi`
 
 // boxWholeTreeBinaryMarker opens each line of a build of the whole tree readers (macBoxWholeTreeLine): a reader's
 // import path, the sha256 of the test binary built for it, and that binary's path.
@@ -400,6 +440,8 @@ if [ -n "${wholeTreeBuild:-}" ]; then
     echo "` + boxWholeTreeBinaryMarker + `$package $sum $binary"
   done
 ` + wholeTreeGoBlock + `
+` + wholeTreeGitBlock + `
+` + wholeTreeCcBlock + `
   exit 0
 fi
 # The packages of the shard table among the arguments run apart from the rest, each in shards (sharedBoxShards).

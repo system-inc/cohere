@@ -20,14 +20,16 @@ import (
 // of its own (boxWholeTreeGoMarker).
 
 // boxWholeTreeGoMarker opens each line a build of the whole tree readers says of the go it ran: `root`, `modules` and
-// `cache`, each followed by that directory, `environment` followed by `go env -json` in base64, and `variable`
-// followed by a variable's name and its value in base64, for every `GO` and `CGO_` variable of the build's environment
-// and every name the build was asked of (wholeTreeVariables).
+// `cache`, each followed by that directory, `environment` followed by `go env -json` in base64, `cgo` followed by what
+// `go env CGO_ENABLED` answers under the build's whole `PATH`, and `variable` followed by a variable's name and its
+// value in base64, for every `GO` and `CGO_` variable of the build's environment and every name the build was asked of
+// (wholeTreeVariables).
 const boxWholeTreeGoMarker = "cohere-dev-gate: whole tree go "
 
 // wholeTreeGo is the go a reader's test starts, as the build of the readers found it: its root, whose `bin` the
-// wrapper's `PATH` names alone; its module cache and its build cache, which a test may read under; a digest of its
-// `go env -json`; and each variable of the build's environment the build said, by its value.
+// wrapper's `PATH` names first; its module cache and its build cache, which a test may read under; a digest of its
+// `go env -json`; and each variable of the build's environment the build said, by its value, `CGO_ENABLED` held at
+// what go answered under the build's whole `PATH` (readWholeTreeGo).
 type wholeTreeGo struct {
 	root      string
 	modules   string
@@ -44,10 +46,11 @@ type wholeTreeGo struct {
 var poolMovedVariables = []string{"GOMAXPROCS", "GOGCCFLAGS"}
 
 // readWholeTreeGo is the go the build of the readers said (boxWholeTreeGoMarker), or why output says none: a build
-// that says no root, module cache, build cache or environment names no go a key could hold.
+// that says no root, module cache, build cache, environment or `CGO_ENABLED` names no go a key could hold.
 func readWholeTreeGo(output []byte) (*wholeTreeGo, error) {
 	child := &wholeTreeGo{variables: map[string]string{}}
 	var settings []byte
+	cgo := ""
 	scanner := bufio.NewScanner(strings.NewReader(string(output)))
 	scanner.Buffer(make([]byte, 0, 1<<16), 1<<24)
 	for scanner.Scan() {
@@ -63,6 +66,8 @@ func readWholeTreeGo(output []byte) (*wholeTreeGo, error) {
 			child.modules = rest
 		case "cache":
 			child.cache = rest
+		case "cgo":
+			cgo = rest
 		case "environment":
 			decoded, decodeError := base64.StdEncoding.DecodeString(rest)
 			if decodeError != nil {
@@ -89,6 +94,12 @@ func readWholeTreeGo(output []byte) (*wholeTreeGo, error) {
 			return nil, fmt.Errorf("the build said no go %s", part.name)
 		}
 	}
+	if cgo != "0" && cgo != "1" {
+		return nil, fmt.Errorf("the build's go said CGO_ENABLED %q, neither 0 nor 1", cgo)
+	}
+	// The value go answered whether or not the environment set it, which the wrapper exports to a reader that starts
+	// go, so its go child never decides cgo's default by looking cc up on the narrow PATH it runs with.
+	child.variables["CGO_ENABLED"] = cgo
 	digest, digestError := goSettingsDigest(settings)
 	if digestError != nil {
 		return nil, digestError
