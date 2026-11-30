@@ -49,10 +49,13 @@ type cohereRecord struct {
 	TypeErrors int                        `json:"typeErrors"`
 	Error      string                     `json:"error"`
 	Gaps       map[string]json.RawMessage `json:"gaps"`
-	// Seconds, Checked, Cached, Cache and PackageCache are a summary's account of its run, which the self-check says
-	// per project (#gert6s0): its wall, its files, what the run cache did, and what cohere-go's package cache did. A
-	// TypeScript or format-only run splits its files between checked fresh and cached; a Go or Swift run's checked is
-	// every file it walked, those its child restored among them, and its cached stays 0 unless it was replayed whole.
+	// Language, Seconds, Checked, Cached, Cache and PackageCache are a summary's account of its run, which the
+	// self-check says per project (#gert6s0): what it checked, its wall, its files, what the run cache did, and what
+	// cohere-go's package cache did. A summary that names its language, `TypeScript`, `Go`, `Swift` or `Format`,
+	// splits its files between checked fresh and cached, a Go or Swift child's replayed files among the cached
+	// (#q5bqgkx). One from a cohere older than that names none, and its Go or Swift run's checked is every file it
+	// walked, those its child restored among them, its cached 0 unless it was replayed whole.
+	Language     string              `json:"language"`
 	Seconds      float64             `json:"seconds"`
 	Checked      int                 `json:"checked"`
 	Cached       int                 `json:"cached"`
@@ -201,15 +204,16 @@ func cohereProblems(output []byte) []string {
 }
 
 // cohereAccount is what each summary of a run says of its own run, a line each, so a slow self-check says which project
-// spent the time and why its cache didn't answer (#gert6s0): `<label> replayed whole, <n> files`; for Go, `<label> <n>
-// files, <h> packages restored, <m> analyzed, file replay not reported`; `<label> <n> checked, <m> cached`; or `<label>
-// <n> files, replay not reported`; then its findings, its type errors when it has any, and its seconds, then that the
-// cache was off, or its reasons when it gave any, each cut to cohereMissMost.
+// spent the time and why its cache didn't answer (#gert6s0): `<label> replayed whole, <n> files`, or `<label> <n>
+// checked, <m> cached` with, for Go, `, <h> packages restored, <a> analyzed`; then its findings, its type errors when
+// it has any, and its seconds, then that the cache was off, or its reasons when it gave any, each cut to
+// cohereMissMost.
 //
-// A summary names no language, and only a Go one says it by its package cache. A Swift summary's cached is 0 however
-// many files cohere-swift replayed, since the front door never carries the lint record's filesReplayed into it, so a
-// cached of 0 outside Go reads as a replay not reported rather than as nothing replayed: a TypeScript or format-only
-// run that replayed nothing reads the same, which says less than it could but never calls a replay a fresh check.
+// A summary that names its language says its real counts whatever it replayed, 0 cached among them (#q5bqgkx). One
+// that names none is from a cohere older than that, whose Go or Swift summary kept its cached at 0 however many files
+// its child replayed, so there a cached of 0 reads `<n> files, replay not reported`, and `file replay not reported`
+// after a Go one's packages, rather than as nothing replayed: its TypeScript or format-only run that replayed nothing
+// reads the same, which says less than it could but never calls a replay a fresh check.
 func cohereAccount(output []byte) []string {
 	lines := []string{}
 	scanner := bufio.NewScanner(bytes.NewReader(output))
@@ -227,11 +231,14 @@ func cohereAccount(output []byte) []string {
 		switch {
 		case record.Cache.Replayed:
 			files = fmt.Sprintf("replayed whole, %d files", record.Cache.FilesReplayed)
-		case record.PackageCache != nil:
+		case record.Language == "" && record.PackageCache != nil:
 			files = fmt.Sprintf("%d files, %d packages restored, %d analyzed, file replay not reported", record.Checked,
 				record.PackageCache.Hit, record.PackageCache.Missed)
-		case record.Cached == 0:
+		case record.Language == "" && record.Cached == 0:
 			files = fmt.Sprintf("%d files, replay not reported", record.Checked)
+		case record.PackageCache != nil:
+			files += fmt.Sprintf(", %d packages restored, %d analyzed", record.PackageCache.Hit,
+				record.PackageCache.Missed)
 		}
 		line := fmt.Sprintf("%s %s, %d findings", label, files, record.Findings)
 		if record.TypeErrors > 0 {
