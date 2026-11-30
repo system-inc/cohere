@@ -35,9 +35,9 @@ var invocationStateLeftOut = map[string]string{
 	"prepareCacheDirectoryOnce": "a once, which testInvocation's in-process runs share as they shared the package's",
 	"releaseEarlyTypeCheckOnce": "a once, which testInvocation's in-process runs share as they shared the package's",
 	"earlyTypeCheckReleased":    "closed by releaseEarlyTypeCheckOnce, once, and a closed channel cannot be reopened",
-	"yield":                     "a once made with the invocation, read from testInvocation's environment, set once",
-	"swiftVersionOutput":        "a once made with the invocation, which asks the toolchain once for every test",
-	"environmentLock":           "the lock over environment, which holds nothing of its own to restore",
+	"yield":                     "a once over the environment, which restore arms afresh with it (armOnces)",
+	"swiftVersionOutput":        "a once over the environment, which restore arms afresh with it (armOnces)",
+	"environmentLock":           "the lock capture and restore hold over environment, which holds nothing to restore",
 	"progress": "made with the invocation over the stderr it was handed; testInvocation's runs share it as they " +
 		"shared dispatch.Report, each run that resolves a Swift binary setting its verbosity first",
 }
@@ -347,16 +347,27 @@ func invocationFieldsOf(test *testing.T, checked *types.Package) []string {
 }
 
 // invocationFieldsIn is each field of cohereInvocation, one of fields, that a selector under node names on a variable
-// holding one, or, when assignedOnly, that an assignment under node writes so, sorted, once each.
+// holding one, but for a field a method is called on, or, when assignedOnly, that an assignment under node writes so,
+// sorted, once each.
 func invocationFieldsIn(information *types.Info, fields []string, node ast.Node, assignedOnly bool) []string {
 	var names []string
+	// A field a method is called on, as capture and restore lock environmentLock, is held, not read or put back.
+	receivers := map[ast.Expr]bool{}
+	ast.Inspect(node, func(current ast.Node) bool {
+		if call, isCall := current.(*ast.CallExpr); isCall {
+			if method, isSelector := call.Fun.(*ast.SelectorExpr); isSelector {
+				receivers[method.X] = true
+			}
+		}
+		return true
+	})
 	ast.Inspect(node, func(current ast.Node) bool {
 		var candidates []ast.Expr
 		switch typed := current.(type) {
 		case *ast.AssignStmt:
 			candidates = typed.Lhs
 		case *ast.SelectorExpr:
-			if !assignedOnly {
+			if !assignedOnly && !receivers[typed] {
 				candidates = []ast.Expr{typed}
 			}
 		}

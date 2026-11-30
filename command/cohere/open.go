@@ -19,8 +19,7 @@ func launchEditor(invocation *cohereInvocation, paths []string) error {
 		return fmt.Errorf("code is not on PATH")
 	}
 	command := exec.Command(editor, append([]string{"--"}, paths...)...)
-	command.Env = invocation.childEnvironment()
-	command.Dir = invocation.workingDirectory
+	placeChild(command, invocation.childEnvironment(), invocation.workingDirectory)
 	command.Stdout = invocation.streams.errorsFile
 	command.Stderr = invocation.streams.errorsFile
 	// The editor's launcher writes to the terminal itself, so what this run said first is delivered first.

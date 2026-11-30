@@ -140,7 +140,7 @@ func TestTheSwiftBuildIsHandedOnlyTheStatedTreeState(test *testing.T) {
 	stated := func(environment []string) string {
 		test.Helper()
 		if buildError := buildSwiftProductWithSwiftPm(
-			Report,
+			Run{Progress: Report},
 			test.TempDir(),
 			test.TempDir(),
 			filepath.Join(test.TempDir(), "bin", "cohere-swift"),
@@ -270,7 +270,7 @@ func TestTheTreeStateReadsInAWorktreeWhoseSubmoduleIsASymlink(test *testing.T) {
 func (fixture *swiftFixture) resolveDevelopment(test *testing.T) (string, bool) {
 	test.Helper()
 	binaryPath, built, resolveSwiftBinaryError := ResolveSwiftBinary(
-		Report,
+		Run{Progress: Report},
 		fixture.paths,
 		"",
 		2,

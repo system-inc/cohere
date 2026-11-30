@@ -130,11 +130,19 @@ func newCohereInvocation(
 		earlyTypeCheckReleased: make(chan struct{}),
 		progress:               dispatch.NewProgressOver(standardStreams.errorsFile, false),
 	}
+	invocation.armOnces()
+	return invocation
+}
+
+// armOnces makes the run's onces over its environment afresh: the yield, read from the file the environment names,
+// and `swift --version`, asked once or read from the environment, whose answer it publishes there. Made with the
+// invocation, and again by a test that puts testInvocation's environment back, so a once and the environment it read
+// and wrote stay one.
+func (invocation *cohereInvocation) armOnces() {
 	invocation.yield = sync.OnceValues(func() (projectYield, error) { return readProjectYield(invocation) })
 	invocation.swiftVersionOutput = sync.OnceValues(func() (string, error) {
 		return readSwiftVersionOutput(invocation)
 	})
-	return invocation
 }
 
 // environmentValue is the run's value of the variable name, empty when it has none.

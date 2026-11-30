@@ -18,8 +18,14 @@ import (
 // changes in the checkout at moduleDirectory: the state a binary built from that working tree is built and stamped
 // with, and reports as `sourceTreeModified`. The one call site of that meaning, so the resolver that builds
 // cohere-swift and the run cache that keys a replay on it ask the same question (#s5z3n30).
-func SwiftPackageTreeModified(moduleDirectory string) bool {
-	return workingTreeModified(Paths{ModuleDirectory: moduleDirectory}, moduleDirectory, release.SwiftPackageInputs...)
+//
+// environment is what its git is given (Run.Environment), nil for the process's own.
+func SwiftPackageTreeModified(environment []string, moduleDirectory string) bool {
+	return workingTreeModified(
+		Paths{ModuleDirectory: moduleDirectory, environment: environment},
+		moduleDirectory,
+		release.SwiftPackageInputs...,
+	)
 }
 
 // workingTreeModified reports whether repository has uncommitted changes, tracked or untracked, ignored

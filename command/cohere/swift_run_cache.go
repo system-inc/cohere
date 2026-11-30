@@ -144,7 +144,9 @@ func workingTreeModified() bool {
 	if findModuleDirectoryError != nil {
 		return true
 	}
-	return dispatch.SwiftPackageTreeModified(moduleDirectory)
+	// The process's environment for this git, as before landing 4b: the run cache's facts are handed no run here, and
+	// landing 5a hands them the run's.
+	return dispatch.SwiftPackageTreeModified(nil, moduleDirectory)
 }
 
 // swiftBinaryChoice is how this run will choose the child, in the order resolveSwiftBinary chooses, read with
