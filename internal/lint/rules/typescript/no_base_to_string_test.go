@@ -1472,7 +1472,8 @@ func runNoBaseToStringInProject(
 // scope, so a `const String` or `function String` there duplicates lib's (TS2300, TS2451) and the
 // checker keeps lib's; the first four clean rows are typescript-eslint 8.71.0's own rows b959df131454,
 // 3879dfa83c53, b28b2297fab1 and 31a295c6f625 verbatim, which it reported. Every answer and place here
-// is 8.71.0's, replayed through its rule with the row's source type (#tp98te9).
+// is 8.71.0's, replayed through its rule with the row's source type (#tp98te9), except the four rows
+// under the comment in the table, where upstream is clean and cohere reports by choice.
 func TestNoBaseToStringReadsStringByScope(test *testing.T) {
 	test.Parallel()
 
@@ -1503,7 +1504,6 @@ func TestNoBaseToStringReadsStringByScope(test *testing.T) {
 		},
 		{"a script's var", "var String = (value: unknown) => 'safe';\nString({});\n", true, 0},
 		{"a script's class", "class String {\n    constructor(value: unknown) {}\n}\nString({});\n", true, 0},
-		{"a script's type alias", "type String = { tag: 1 };\nString({});\n", true, 0},
 		{"a module's const", "const String = (value: unknown) => 'safe';\nString({});\n", false, 0},
 		{
 			"a parameter",
@@ -1532,6 +1532,15 @@ func TestNoBaseToStringReadsStringByScope(test *testing.T) {
 			false,
 			4,
 		},
+		// A type declares no value, so the call beside it is still the runtime global and its
+		// `[object Object]` a real bug. typescript-eslint 8.71.0 is clean on all four, since its
+		// `findVariable` counts any definition, a type's included; cohere reports by choice. The script
+		// interface is the one that once went silent here, since it merges with lib's `String` and so sat
+		// in the file's locals, while the module's reported.
+		{"a module's type alias", "type String = { tag: 1 };\nString({});\nexport {};\n", false, 2},
+		{"a module's interface", "interface String {\n    tag: 1;\n}\nString({});\nexport {};\n", false, 4},
+		{"a script's type alias", "type String = { tag: 1 };\nString({});\n", true, 2},
+		{"a script's interface", "interface String {\n    tag: 1;\n}\nString({});\n", true, 4},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()

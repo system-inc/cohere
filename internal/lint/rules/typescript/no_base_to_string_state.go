@@ -380,9 +380,9 @@ func (state *noBaseToStringState) isSymbolToPrimitiveMethod(declaration *ast.Nod
 // 8.71.0's own rows b959df131454, 3879dfa83c53, b28b2297fab1 and 31a295c6f625, which upstream pins
 // clean (#tp98te9).
 //
-// One shape remains where upstream is quieter, by its lookup rather than by the call: a module's own
-// `type String` or `interface String`, which `findVariable` counts although a type cannot be called,
-// so `String({})` beside one is the global and reports here.
+// One shape reports here and not upstream, by choice: a file's own `type String` or `interface String`,
+// which `findVariable` counts although a type declares no value, so `String({})` beside one still calls
+// the global and its `[object Object]` is real (see scope.IsGlobalName).
 func (state *noBaseToStringState) isBuiltinStringCall(call *ast.CallExpression) bool {
 	callee := call.Expression
 	if callee == nil || callee.Kind != ast.KindIdentifier ||
