@@ -1,9 +1,15 @@
 package consistency_no_long_file_test
 
 import (
+	"fmt"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
@@ -38,7 +44,7 @@ func TestAnalyzer(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(
 		errorsOnly{test},
-		analysistest.TestData(),
+		grownTestData(test),
 		consistency_no_long_file.NewAnalyzer(),
 		"flagged",
 		"allowed",
@@ -54,7 +60,7 @@ func TestAnalyzerWithAStricterLimit(test *testing.T) {
 	if setError := analyzer.Flags.Set("max", "50"); setError != nil {
 		test.Fatal(setError)
 	}
-	analysistest.Run(errorsOnly{test}, analysistest.TestData(), analyzer, "stricter")
+	analysistest.Run(errorsOnly{test}, grownTestData(test), analyzer, "stricter")
 }
 
 // A limit that is not a whole number of lines, one or more, is refused when it is set, so a bad setting fails the
@@ -78,7 +84,7 @@ func TestAnalyzerWithALooserLimit(test *testing.T) {
 	if setError := analyzer.Flags.Set("max", "3000"); setError != nil {
 		test.Fatal(setError)
 	}
-	analysistest.Run(errorsOnly{test}, analysistest.TestData(), analyzer, "looser")
+	analysistest.Run(errorsOnly{test}, grownTestData(test), analyzer, "looser")
 }
 
 // The max option takes a looser limit as it takes a stricter one, and its value says by its own type which it is: a
@@ -114,7 +120,7 @@ func TestLimitSaysWhetherItLoosens(test *testing.T) {
 // exemption is by the shape of the name and not by the word in it.
 func TestAnalyzerExemptsAGeneratedName(test *testing.T) {
 	test.Parallel()
-	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_long_file.NewAnalyzer(), "named")
+	analysistest.Run(errorsOnly{test}, grownTestData(test), consistency_no_long_file.NewAnalyzer(), "named")
 }
 
 // The finding runs from the start of the first line over the limit to the end of the file, the offset of its last
@@ -134,7 +140,7 @@ func TestFindingRunsToTheEndOfTheFile(test *testing.T) {
 		{"flagged", consistency_no_long_file.NewAnalyzer(), 2001},
 		{"stricter", stricter, 51},
 	} {
-		results := analysistest.Run(errorsOnly{test}, analysistest.TestData(), run.analyzer, run.name)
+		results := analysistest.Run(errorsOnly{test}, grownTestData(test), run.analyzer, run.name)
 		reported := 0
 		for _, result := range results {
 			for _, diagnostic := range result.Diagnostics {
@@ -220,6 +226,115 @@ func TestReportsAndLimitOfAreTheRulesJudgment(test *testing.T) {
 	if limit := consistency_no_long_file.LimitOf(&analysis.Analyzer{Name: "bare"}); limit != 2000 {
 		test.Errorf("an analyzer with no max option reads %d, want the house's 2000", limit)
 	}
+}
+
+// fillLine is the one line of a long fixture's template that stands for its filler: `// fill to N lines`, and with
+// `, no final newline` after it for a file whose last line has no newline after it, which gofmt would never leave in
+// a committed file.
+var fillLine = regexp.MustCompile(`(?m)^// fill to ([0-9]+) lines(, no final newline)?\n`)
+
+// grownTestData is a copy of the fixtures in the test's own temporary directory, each long fixture grown there from
+// its template (#1mcvp3r). The rule counts lines and nothing else, so the filler that brings a file to its length is a
+// pattern, not a record: the fill line becomes as many `//` lines as bring the file to N, counted as the rule counts
+// them, every other line kept as written. A file that comes out at any other length fails the test, so a template
+// whose header grew can't quietly move a fixture off its limit.
+func grownTestData(test *testing.T) string {
+	test.Helper()
+	source := "testdata"
+	grown := test.TempDir()
+	walkError := filepath.WalkDir(source, func(path string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil {
+			return pathError
+		}
+		relative, relativeError := filepath.Rel(source, path)
+		if relativeError != nil {
+			return relativeError
+		}
+		if entry.IsDir() {
+			return os.MkdirAll(filepath.Join(grown, relative), 0o755)
+		}
+		contents, readError := os.ReadFile(path)
+		if readError != nil {
+			return readError
+		}
+		if fill := fillLine.FindSubmatchIndex(contents); fill != nil {
+			contents, readError = grownFixture(contents, fill)
+			if readError != nil {
+				return fmt.Errorf("%s: %w", relative, readError)
+			}
+		}
+		return os.WriteFile(filepath.Join(grown, relative), contents, 0o644)
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	return grown
+}
+
+// Each grown fixture is what its template's fill line says: the lines it names, each line the template didn't fill
+// kept as written, and for the lookalike, a last line with no newline after it, which a committed file can't hold since
+// gofmt adds one. Its finding, none either way, can't show that, so this does.
+func TestEachGrownFixtureIsWhatItsFillLineSays(test *testing.T) {
+	test.Parallel()
+	grown := grownTestData(test)
+	for path, length := range map[string]int{
+		"src/allowed/exactly_the_limit.go":  2000,
+		"src/flagged/flagged.go":            2001,
+		"src/lookalike/no_final_newline.go": 2000,
+		"src/looser/over.go":                3001,
+		"src/looser/within.go":              2100,
+		"src/named/generated_long.go":       2001,
+		"src/named/long.generated.go":       2001,
+		"src/lookalike/line_directive.go":   6,
+		"src/stricter/at_the_limit.go":      50,
+		"src/stricter/over.go":              51,
+	} {
+		contents, readError := os.ReadFile(filepath.Join(grown, filepath.FromSlash(path)))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if counted := consistency_no_long_file.LineCount(contents); counted != length {
+			test.Errorf("%s is %d lines, want %d", path, counted, length)
+		}
+		template, templateError := os.ReadFile(filepath.Join("testdata", filepath.FromSlash(path)))
+		if templateError != nil {
+			test.Fatal(templateError)
+		}
+		for line := range strings.SplitSeq(strings.TrimSuffix(string(template), "\n"), "\n") {
+			if !fillLine.MatchString(line+"\n") && !strings.Contains(string(contents), line+"\n") &&
+				!strings.HasSuffix(string(contents), line) {
+				test.Errorf("%s lost its template's line %q", path, line)
+			}
+		}
+		if endsInNewline := strings.HasSuffix(string(contents), "\n"); endsInNewline ==
+			(path == "src/lookalike/no_final_newline.go") {
+			test.Errorf("%s ends in a newline %t", path, endsInNewline)
+		}
+	}
+}
+
+// grownFixture is template with its fill line, at fill's indexes, grown into the `//` lines that bring it to the
+// length the line names.
+func grownFixture(template []byte, fill []int) ([]byte, error) {
+	length, parseError := strconv.Atoi(string(template[fill[2]:fill[3]]))
+	if parseError != nil {
+		return nil, parseError
+	}
+	// The template's own lines, the fill line among them, and the fill line stands for the rest.
+	filler := length - consistency_no_long_file.LineCount(template) + 1
+	if filler < 1 {
+		return nil, fmt.Errorf("its template is already %d lines, so it can't be filled to %d",
+			consistency_no_long_file.LineCount(template), length)
+	}
+	grown := append(append(append([]byte{}, template[:fill[0]]...), strings.Repeat("//\n", filler)...),
+		template[fill[1]:]...)
+	if fill[4] >= 0 {
+		grown = grown[:len(grown)-1]
+	}
+	if counted := consistency_no_long_file.LineCount(grown); counted != length {
+		return nil, fmt.Errorf("it grew to %d lines, not the %d its fill line names", counted, length)
+	}
+	return grown, nil
 }
 
 // errorsOnly hands analysistest.Run a reporter that isn't a testing.TB. Given a testing.TB, Run first proves the go
