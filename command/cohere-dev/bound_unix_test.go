@@ -19,6 +19,10 @@ import (
 // refused, recording each one's pid, so the run that bounds it can be judged by what it started.
 const spawnerVariable = "COHERE_DEV_BOUNDED_SPAWNER"
 
+// groupLeaderVariable makes this test binary a bounded command that writes its pid and its process group to the
+// file named, read in its own process: Shackler's sandbox refuses ps, which is setuid, so no shell can ask it.
+const groupLeaderVariable = "COHERE_DEV_BOUNDED_GROUP_LEADER"
+
 // spawnerCeiling is the most sleeps the spawner starts. A bound that fails lets it start them all, a number
 // the machine carries, so the proof can fail without forking the machine to death.
 const spawnerCeiling = 400
@@ -110,6 +114,20 @@ func TestABoundedRunStartsNoMoreThanItsMargin(test *testing.T) {
 // margin narrows to 512 processes, saying so, and a margin given stands.
 func TestABoundedRunWithNoUserScopeSaysAWatchdogAloneBoundsIt(test *testing.T) {
 	test.Parallel()
+	if report := os.Getenv(groupLeaderVariable); report != "" {
+		group, groupError := syscall.Getpgid(0)
+		if groupError != nil {
+			test.Fatal(groupError)
+		}
+		if writeError := os.WriteFile(report, []byte(fmt.Sprintf("%d %d", os.Getpid(), group)), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		return
+	}
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
 	failing := test.TempDir()
 	standIn := filepath.Join(failing, systemdRunName)
 	script := "#!/bin/sh\necho 'Failed to connect to user scope bus via local transport: No medium found' >&2\nexit 1\n"
@@ -147,12 +165,15 @@ func TestABoundedRunWithNoUserScopeSaysAWatchdogAloneBoundsIt(test *testing.T) {
 			test.Errorf("with %s on the path the run kept %s as its scope", row.path, limit.scope)
 		}
 		ran := filepath.Join(row.path, "ran")
-		// The command leads a group of its own, as only a bounded run's does, and records that it ran.
-		code := runAttached(limit, row.path, os.Environ(), "sh",
-			[]string{"-c", `[ "$(ps -o pgid= -p $$ | tr -d ' ')" = "$$" ] || exit 9; echo $$ > ran`})
-		if code != 0 || len(readPids(test, ran)) != 1 {
-			test.Errorf("with %s on the path the bounded command ended %d, want 0, leading its own group",
-				row.path, code)
+		// The command, this test binary run again, leads a group of its own, as only a bounded run's does, and says
+		// its pid and group, read in its own process.
+		code := runAttached(limit, row.path, append(os.Environ(), groupLeaderVariable+"="+ran), executable,
+			[]string{"-test.run=^TestABoundedRunWithNoUserScopeSaysAWatchdogAloneBoundsIt$"})
+		reported, readError := os.ReadFile(ran)
+		fields := strings.Fields(string(reported))
+		if code != 0 || readError != nil || len(fields) != 2 || fields[0] != fields[1] {
+			test.Errorf("with %s on the path the bounded command ended %d and said pid and group %q (%v), want 0 "+
+				"and a command leading its own group", row.path, code, reported, readError)
 		}
 	}
 }
