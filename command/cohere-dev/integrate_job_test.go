@@ -52,14 +52,15 @@ type integrateJobFixture struct {
 // integrateJobShell stands in for bash in the integrate job's scripts. It keeps the script it was handed in
 // `<kind>.script` and its arguments, one a line, in `<kind>.arguments`, the kind `measure` for performanceScript,
 // `build` for macBoxScript in its build mode and `tests` for macBoxScript, writes each kind to `calls`, and keeps the
-// laid Swift set release.SwiftResolvedVariable named for it in `<kind>.swift`. It prints `<kind>.run`, `COMMIT` the
-// commit it was handed, and exits `<kind>.exit`; with no `build.run` the build says it compiled two packages and one
-// test main, and with no `tests.run` it prints where its modules came from, as an integrate job's gate says it, then a
-// passing run of every package it was handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed
-// `(cached)`, and then, unless one failed, a passing -race run of each race token's package. With `tests.grows` it
-// writes an entry at the path it names, as a run that compiles grows the cache. With `tests.wait`, the tests write
-// `tests.started` and wait for `tests.go`, so a test can stop the job while its tests run. With `tests.work` a
-// directory, it copies it into the script's testWork, as go test -work leaves its work directories there (testReads).
+// laid Swift set release.SwiftResolvedVariable named for it in `<kind>.swift`, and needs.SwiftToolchainVariable's line,
+// or nothing, in `<kind>.toolchain`. It prints `<kind>.run`, `COMMIT` the commit it was handed, and exits
+// `<kind>.exit`; with no `build.run` the build says it compiled two packages and one test main, and with no `tests.run`
+// it prints where its modules came from, as an integrate job's gate says it, then a passing run of every package it was
+// handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed `(cached)`, and then, unless one
+// failed, a passing -race run of each race token's package. With `tests.grows` it writes an entry at the path it names,
+// as a run that compiles grows the cache. With `tests.wait`, the tests write `tests.started` and wait for `tests.go`,
+// so a test can stop the job while its tests run. With `tests.work` a directory, it copies it into the script's
+// testWork, as go test -work leaves its work directories there (testReads).
 const integrateJobShell = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 staged="$replies/stdin.$$"
@@ -76,6 +77,7 @@ if [ "$kind" = tests ] && [ -e "$replies/tests.wait" ]; then
   while [ ! -e "$replies/tests.go" ]; do sleep 0.05; done
 fi
 printf '%s' "${` + release.SwiftResolvedVariable + `:-}" > "$replies/$kind.swift"
+env | grep '^` + needs.SwiftToolchainVariable + `=' > "$replies/$kind.toolchain" || true
 if [ "$kind" = tests ] && [ -d "$replies/tests.work" ]; then
   work=$(sed -n "s/^testWork='\(.*\)'$/\1/p" "$replies/tests.script")
   cp -R "$replies/tests.work/." "$work/"

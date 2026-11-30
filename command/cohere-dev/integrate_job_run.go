@@ -20,6 +20,7 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	release "github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
 // cohere-dev integrate-job: the one command a Loom integrate job runs on Shackler to judge a merge Loom made for main
@@ -1134,7 +1135,8 @@ func (job *integrateJobRun) measure() (string, int) {
 		return "", 1
 	}
 	started := time.Now()
-	output, runError := runIntegrateJobScript(job.scratch, script, performanceArguments(job.merge, mainBinary))
+	output, runError := runIntegrateJobScript(job.scratch, script, performanceArguments(job.merge, mainBinary),
+		os.Environ())
 	record, measured, measureCode := landMeasurement(job.merge, job.running, baseline,
 		performanceTaken{output: output, runError: runError, started: started, mainBinary: mainBinary})
 	if measureCode != 0 {
@@ -1263,7 +1265,10 @@ func (job *integrateJobRun) build() (string, int) {
 	fmt.Fprintf(streams.Errors, "cohere-dev: building %s here, %d packages, %s\n", shortCommit(job.merge),
 		len(gated.listing.packages), job.cacheSaid())
 	streams.Show(streams.Errors)
-	output, runError := runIntegrateJobScript(job.scratch, script, job.gateArguments(gated, job.typeScriptPin()))
+	// The job's own environment: the build compiles every test binary and runs none, so it reads no toolchain of the
+	// tests' (withTestsSwiftToolchain).
+	output, runError := runIntegrateJobScript(job.scratch, script, job.gateArguments(gated, job.typeScriptPin()),
+		os.Environ())
 	built, refused := "", ""
 	goSaid := []string{}
 	for _, line := range strings.Split(strings.TrimRight(string(output), "\n"), "\n") {
@@ -1350,7 +1355,9 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}()
 	before := job.readCache()
 	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
-	output, runError := runIntegrateJobScript(job.scratch, script, arguments)
+	output, runError := runIntegrateJobScript(job.scratch, script, arguments,
+		withTestsSwiftToolchain(os.Environ(), swiftToolchainOn(settingOr(swiftPathVariable,
+			integrateJobTestsPath(job.git)))))
 	if releaseError := releaseTree(); releaseError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: giving the laid tree back its modes after the tests: %v, so nothing "+
 			"integrates\n", releaseError)
@@ -1610,14 +1617,39 @@ func shellQuoted(value string) string {
 }
 
 // runIntegrateJobScript runs script with bash, or the stand-in integrateJobShellVariable names, handed arguments, in
-// directory, and returns everything it printed and how it ended. It runs in the integrate job's own environment: as a
-// box's gap would, it sets its own Go and leaves the account's unread.
-func runIntegrateJobScript(directory string, script string, arguments []string) ([]byte, error) {
+// directory, in environment, and returns everything it printed and how it ended. environment is the integrate job's
+// own, or the tests' (withTestsSwiftToolchain): as a box's gap would, the script sets its own Go and leaves the
+// account's unread.
+func runIntegrateJobScript(directory string, script string, arguments []string, environment []string) ([]byte,
+	error) {
 	shell := "bash"
 	if standIn := os.Getenv(integrateJobShellVariable); standIn != "" {
 		shell = standIn
 	}
 	command := exec.Command(shell, append([]string{"-s", "--"}, arguments...)...)
-	command.Dir, command.Stdin = directory, strings.NewReader(script)
+	command.Dir, command.Stdin, command.Env = directory, strings.NewReader(script), environment
 	return command.CombinedOutput()
+}
+
+// integrateJobTestsPath is the path the integrate job's tests run with, where swift, xcode-select and xcrun are found
+// for them: sharedBoxPathLine's, the pinned toolchain's bin, node's and the system's own directories, with the
+// directory of git, the integrate job's git, first, as withIntegrateJobGit puts it. node's bin is on it even where
+// the script leaves it off, on a box without node, since a directory that isn't there finds no tool.
+func integrateJobTestsPath(git string) string {
+	return strings.Join([]string{filepath.Dir(git), filepath.Join(macBoxGoroot, "bin"),
+		filepath.Join(macBoxNode, "bin"), sharedBoxSystemPath}, string(os.PathListSeparator))
+}
+
+// withTestsSwiftToolchain is environment with needs.SwiftToolchainVariable naming toolchain, the one the tests' path
+// finds, which a test that builds cohere-swift reads (needs.SwiftToolchain): go keys a test on the variables it reads
+// and never on what a process it starts prints, so after an Xcode update it replayed passes the old toolchain earned
+// (#z31hzmy). The integrate job sets it, never the script, so the value is needs.InstalledSwiftToolchain's own and no
+// shell spells it again. One the job's environment held is dropped, and with toolchain empty, where the tools don't
+// answer, the tests get none.
+func withTestsSwiftToolchain(environment []string, toolchain string) []string {
+	tests := release.WithoutVariable(environment, needs.SwiftToolchainVariable)
+	if toolchain == "" {
+		return tests
+	}
+	return append(tests, needs.SwiftToolchainVariable+"="+toolchain)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/user"
@@ -366,16 +367,45 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 	}
 }
 
-// testSwiftToolchain is the Swift toolchain budgetEnvironment hands the tests, asked once per cohere-dev process, since
-// every command of a run is started under the same one. A variable so a test can ask a stand-in swift instead.
-var testSwiftToolchain = sync.OnceValue(swiftToolchainOnPath)
+// swiftPathVariable names the path cohere-dev asks swift, xcode-select and xcrun on for the Swift toolchain, in place
+// of the one their tests run with, for a test: cohere-dev's own tests ask stand-ins, or nothing, never the machine's
+// toolchain (TestMain). Unset, the pool asks them on `PATH`, the integrate job on its tests' path
+// (integrateJobTestsPath), and swift-toolchain on `PATH`.
+const swiftPathVariable = "COHERE_DEV_SWIFT_PATH"
 
-// swiftToolchainOnPath is the toolchain the path's `swift` names, as needs.SwiftToolchainVariable carries it, or
-// empty when no swift answers.
-func swiftToolchainOnPath() string {
-	// Ignored: a swift that doesn't answer is reported by the test that needs it, which asks it again itself.
-	toolchain, _ := needs.InstalledSwiftToolchain()
+// testSwiftToolchain is the Swift toolchain budgetEnvironment hands the tests, asked once per cohere-dev process of
+// the tools on `PATH`, since every command of a run is started under the same one. A variable so a test can ask
+// stand-ins on a path of its own instead.
+var testSwiftToolchain = sync.OnceValue(func() string {
+	return swiftToolchainOn(settingOr(swiftPathVariable, os.Getenv("PATH")))
+})
+
+// swiftToolchainOn is the toolchain the tools on path name, as needs.SwiftToolchainVariable carries it
+// (needs.InstalledSwiftToolchain), or empty when they don't answer.
+func swiftToolchainOn(path string) string {
+	// Ignored: a toolchain that doesn't answer is reported by the test that needs it, which asks it again itself.
+	toolchain, _ := needs.InstalledSwiftToolchain(path)
 	return toolchain
+}
+
+// swiftToolchainVerb prints the Swift toolchain, as needs.SwiftToolchainVariable carries it, for a runner that isn't
+// cohere-dev: release.yml, and anyone running a Swift-building test with go test (needs.SwiftToolchainCommand). It
+// takes no token, since it starts no go.
+const swiftToolchainVerb = "swift-toolchain"
+
+// printSwiftToolchain is swiftToolchainVerb: it writes the toolchain the tools on path name to output, a line, and
+// returns 0, or writes nothing and returns 1 when they don't answer, so a runner sets the variable only from an
+// answer. Quietly, since off a Mac with no swift that is the usual case, and a Swift-building test that runs anyway
+// says why its tools didn't answer (needs.SwiftToolchain).
+func printSwiftToolchain(path string, output io.Writer) int {
+	toolchain, installedError := needs.InstalledSwiftToolchain(path)
+	if installedError != nil {
+		return 1
+	}
+	if _, writeError := fmt.Fprintln(output, toolchain); writeError != nil {
+		return 1
+	}
+	return 0
 }
 
 // budgetEnvironment is the environment a token's run starts its commands in: Go held to the token's packages

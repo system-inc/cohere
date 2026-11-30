@@ -205,9 +205,11 @@ jobs:
                   # dry run 37238149770 (the slowest, command/cohere, takes 4.5 minutes on a 16-core
                   # desk machine). 30 minutes is room for a three-core runner, and still a ceiling.
                   # The tests that build cohere-swift read the toolchain from this variable, so go keys their
-                  # results on it, and they fail without it (needs.SwiftToolchain, #z31hzmy).
-                  if swiftSaid=$(swift --version 2>/dev/null); then
-                      export COHERE_TEST_SWIFT_TOOLCHAIN="$(printf '%s' "$swiftSaid" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')"
+                  # results on it, and they fail without it (needs.SwiftToolchain, #z31hzmy). The value is
+                  # cohere-dev's, swift's words, the developer directory and the SDK, so it is never spelled
+                  # here, and with no swift answering the verb prints nothing and fails, leaving it unset.
+                  if toolchain=$(go run ./command/cohere-dev swift-toolchain); then
+                      export COHERE_TEST_SWIFT_TOOLCHAIN="$toolchain"
                   fi
                   go test -timeout 30m ./command/... ./internal/... github.com/system-inc/cohere/modules/...
 
