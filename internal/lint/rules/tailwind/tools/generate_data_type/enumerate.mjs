@@ -153,21 +153,29 @@ const corpus = JSON.parse(NodeFileSystem.readFileSync(new URL('./corpus.json', i
  *     caller's would agree on the first question and disagree here on every value matching more than
  *     one type. This is the question that catches it.
  *   - Against each single type alone. This isolates each predicate, so a wrong `isBackgroundSize`
- *     cannot hide behind an earlier type that also matched.
+ *     cannot hide behind an earlier type that also matched. Asked of one type, the engine answers that
+ *     type or null, so the answers are recorded as the set of types that matched, in the list's order,
+ *     rather than as a map from each type to itself (#1mcvp3r). An answer that is neither stops the run,
+ *     since the set could not say it.
  */
 const reversedTypes = [...allTypes].reverse();
 const cases = [];
 
 for(const value of corpus) {
-    const perType = {};
+    const matches = [];
     for(const type of allTypes) {
-        perType[type] = inferDataType(value, [type]);
+        const answer = inferDataType(value, [type]);
+        if(answer === type) matches.push(type);
+        else if(answer !== null) {
+            process.stderr.write(`inferDataType(${JSON.stringify(value)}, [${type}]) answered ${answer}\n`);
+            process.exit(1);
+        }
     }
     cases.push({
         value,
         all: inferDataType(value, allTypes),
         reversed: inferDataType(value, reversedTypes),
-        perType,
+        matches,
         isLength: isLength ? isLength(value) : null,
         isPositiveInteger: isPositiveInteger ? isPositiveInteger(value) : null,
         segmentComma: segment ? segment(value, ',') : null,
