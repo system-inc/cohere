@@ -133,7 +133,8 @@ type factReachPackage struct {
 	// (factReachBuilder.answer).
 	unplaced int
 
-	// identifier is the package's ID, the one alone a build's pass is answered a body's record for (BodyRecord).
+	// identifier is the package's ID, the one alone a build's pass is answered a body's record for (BodyRecord), and
+	// the one the side says it is (PackageIdentifier).
 	identifier string
 
 	// bodyRecords are what the host's U1000 recorded of the package's bodies (check.FactReachPackage.Bodies), and
@@ -294,6 +295,13 @@ func (hosted *factReachPackage) BodyRecord(
 // file it could not read again.
 func (hosted *factReachPackage) RecordsHeld(packageId string) bool {
 	return packageId == hosted.identifier && hosted.recordsHeld
+}
+
+// PackageIdentifier is the package's ID, the one the checker fetched the side by for a pass on the package
+// (check.Options.FactHosts), which a build's U1000 asks the side by, since its pass carries none and a test variant's
+// path is not its ID.
+func (hosted *factReachPackage) PackageIdentifier() string {
+	return hosted.identifier
 }
 
 // FileDigest is the sha256 of the package's file parsed under filename, of the bytes the host's rules read

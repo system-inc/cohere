@@ -33,17 +33,18 @@ type RecordLeaving struct {
 // strip a standing body's syntax from its type check, and U1000 then cannot walk it, so a body stands only with a
 // usable record, and one without leaves here, before anything is stripped, to be linted by the build.
 //
-// It is nothing where the side holds no records of the package, RecordsHeld false: the host was not asked to record,
-// U1000 did not run there or failed, or the pass is a test variant's, which asks by a path that is not its ID. No body
-// there leaves for its record, so the standing every other rule reads is what it was without U1000's records. Where
-// the side holds them, a body it answers no record of is one the host could not record, never one it was not asked to.
+// The side is asked by the ID it says (unused_code.BodyRecordHost.PackageIdentifier), since a pass carries none and a
+// test variant's path is not its ID. It is nothing where the side holds no records of the package, RecordsHeld false:
+// the host was not asked to record, or U1000 did not run there or failed. No body there leaves for its record, so the
+// standing every other rule reads is what it was without U1000's records. Where the side holds them, a body it answers
+// no record of is one the host could not record, never one it was not asked to.
 func unusableRecords(
 	pass *analysis.Pass,
 	host fact_reach.Host,
 	standing map[fact_reach.Place]bool,
 ) []RecordLeaving {
 	records, isRecords := host.(unused_code.BodyRecordHost)
-	if !isRecords || !records.RecordsHeld(pass.Pkg.Path()) {
+	if !isRecords || !records.RecordsHeld(records.PackageIdentifier()) {
 		return nil
 	}
 	var standingFunctions []*ast.FuncDecl
