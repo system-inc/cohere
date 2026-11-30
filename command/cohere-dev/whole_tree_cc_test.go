@@ -291,3 +291,75 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 			due, noCcError)
 	}
 }
+
+// A reader that starts go, git and cc at once runs apart and is proven (#tbhxvrw): its PATH is its go's bin and then
+// each tool's directory, which finds both scripts and nothing beside them, and finding either on PATH, which stats the
+// name in every directory in turn, `<keyed>.cc/git` among them, is vouched for. A stat of a name in a directory the job
+// made says only that it is or isn't that script, while opening one that isn't the script, or a stat in a directory
+// beside them, is refused.
+func TestAReaderThatStartsGoGitAndCcIsProvenWithAllThree(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	fixture.readers[0].startsGo = "a fixture that builds its packages"
+	fixture.readers[0].startsCc = "cgo fixtures that compile C"
+	fixture.readers[0].startsGit = "a fixture that reads a workspace's gitlinks"
+	fixture.readers[0].gitArguments = gitlinkListing
+	fixture.readers[0].environment = []string{"PWD", "PATH"}
+	_, cc := standInCc(test, "clang")
+	_, git := standInTools(test)
+	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
+		settings: "s", variables: map[string]string{"CGO_ENABLED": "1"}}
+	job := fixture.job(test)
+	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(),
+		func(importPaths []string) (map[string]string, error) {
+			job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc = child, git, cc
+			return fixture.build(importPaths)
+		})
+	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
+		test.Fatalf("with its go, git and cc, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
+	}
+	keyed := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(fixture.readers[0]))
+	ccDirectory, gitDirectory := keyed+wholeTreeCcName, keyed+wholeTreeGitName
+	path := strings.Join([]string{filepath.Join(child.root, "bin"), ccDirectory, gitDirectory},
+		string(os.PathListSeparator))
+	said, readError := os.ReadFile(keyed + wholeTreePathName)
+	if readError != nil || string(said) != path {
+		test.Fatalf("its wrapper's PATH file reads %q (%v), want %q", said, readError, path)
+	}
+	if said, ran := onPath(test, path, "git ls-files --stage -z"); !ran || !strings.HasPrefix(said, "1 /dev/null") {
+		test.Errorf("its PATH's git ran %t and said %q, want the real git sealed", ran, said)
+	}
+	if said, ran := onPath(test, path, "clang"); !ran || !strings.HasPrefix(said, "compiled against /the/sdk") {
+		test.Errorf("its PATH's clang ran %t and said %q, want the real cc held to the keyed SDK", ran, said)
+	}
+	for _, name := range []string{"python3", "cc", "make"} {
+		if found, ran := onPath(test, path, "command -v "+name); ran {
+			test.Errorf("its PATH finds %s at %s", name, found)
+		}
+	}
+	// LookPath's walk for each tool, as os.Stat logs it: go's bin, then each tool's directory.
+	walk := []string{"getenv PATH"}
+	for _, tool := range []string{"git", "clang"} {
+		for _, directory := range []string{filepath.Join(child.root, "bin"), ccDirectory, gitDirectory} {
+			walk = append(walk, "stat "+filepath.Join(directory, tool))
+		}
+	}
+	walked := fixture.walked()
+	walked[fixture.corpus] = append(walked[fixture.corpus], walk...)
+	if proveError := job.proveWholeTree(fixture.readers, due, walked, func(string) bool { return false }); proveError !=
+		nil {
+		test.Errorf("finding its git and its cc on PATH was refused: %v", proveError)
+	}
+	for _, read := range []string{"open " + filepath.Join(ccDirectory, "git"), "stat " + filepath.Join(keyed+".other",
+		"git"), "stat " + filepath.Join(filepath.Dir(keyed), "git")} {
+		refused := fixture.walked()
+		refused[fixture.corpus] = append(refused[fixture.corpus], read)
+		if proveError := job.proveWholeTree(fixture.readers, due, refused,
+			func(string) bool { return false }); proveError == nil {
+			test.Errorf("a %s was proven", read)
+		}
+	}
+}

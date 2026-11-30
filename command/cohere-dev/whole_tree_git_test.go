@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/importer"
@@ -17,14 +18,20 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
-// The build's own lines say the git its PATH finds so that readWholeTreeGit reads it back (#tbhxvrw): run under sh
-// with stand-in tools, a git found through a link comes back as the link's target with its version, and its script
-// runs that real file sealed. On darwin a git that resolves into the stand-ins' directory, as /usr/bin/git does, comes
-// back as the real git xcrun names, with that git's version, and a git found elsewhere is kept; either way its script
-// holds `DEVELOPER_DIR` at the developer directory xcode-select answered. A PATH with no git says nothing, which reads
-// as no git, and a path or value holding a single quote is refused rather than quoted.
+// gitlinkListing is the one git invocation project.gitOutput makes, as a reader that starts git for its gitlinks
+// allows it.
+var gitlinkListing = [][]string{{"ls-files", "--stage", "-z"}}
+
+// The build's own lines say the git its PATH finds so that readWholeTreeGit reads it back (#tbhxvrw): run under sh with
+// stand-in tools, a git found through a link comes back as the link's target with its version and the digest of its
+// bytes, and its run line runs that real file sealed. On darwin a git that resolves into the stand-ins' directory, as
+// /usr/bin/git does, comes back as the real git xcrun names, with that git's version, and a git found elsewhere is
+// kept; either way its script holds `DEVELOPER_DIR` at the developer directory xcode-select answered. A PATH with no
+// git says nothing, which reads as no git, and a path or value holding a single quote is refused rather than quoted.
 func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 	test.Parallel()
 	shell, lookError := exec.LookPath("sh")
@@ -68,12 +75,13 @@ func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 		want                wholeTreeGit
 	}{
 		{"elsewhere", found(realGit), "linux", wholeTreeGit{path: realGit, version: "git version 9.9.9",
-			script: "#!/bin/sh\n" + sealed + "exec '" + realGit + "' \"$@\"\n"}},
+			digest: fileDigest(test, realGit), run: sealed + "exec '" + realGit + "' \"$@\"\n"}},
 		{"on darwin, xcrun's stand-in", found(filepath.Join(standIns, "git")), "darwin", wholeTreeGit{path: xcrunGit,
-			version: "git version 8.8.8", script: "#!/bin/sh\n" + sealed + "DEVELOPER_DIR='/the/developer' exec '" +
-				xcrunGit + "' \"$@\"\n"}},
+			version: "git version 8.8.8", digest: fileDigest(test, xcrunGit), run: sealed +
+				"DEVELOPER_DIR='/the/developer' exec '" + xcrunGit + "' \"$@\"\n"}},
 		{"on darwin, a real git", found(realGit), "darwin", wholeTreeGit{path: realGit, version: "git version 9.9.9",
-			script: "#!/bin/sh\n" + sealed + "DEVELOPER_DIR='/the/developer' exec '" + realGit + "' \"$@\"\n"}},
+			digest: fileDigest(test, realGit), run: sealed + "DEVELOPER_DIR='/the/developer' exec '" + realGit +
+				"' \"$@\"\n"}},
 	} {
 		output := run(row.first, row.system)
 		git, readError := readWholeTreeGit(output, standIns)
@@ -130,15 +138,16 @@ func writeExecutableFixture(test *testing.T, path string, contents string) {
 	}
 }
 
-// A reader that starts git is keyed by that git (#tbhxvrw): its real path, its version and the script its PATH finds
-// it as each move the key, while a reader that starts none is keyed without it, and one that starts git with no git
-// said gets no key.
+// A reader that starts git is keyed by that git (#tbhxvrw): its real path, its version, its bytes' digest, the line
+// its script runs it by and the invocations the script allows each move the key, while a reader that starts none is
+// keyed without it. One that starts git with no git said, or allowing it no invocation, gets no key.
 func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	test.Parallel()
 	_, listing := committedTree(test, keyedTree)
 	startsGit := keyedReader
 	startsGit.startsGit = "a fixture that reads a workspace's gitlinks"
-	git := &wholeTreeGit{path: "/git/bin/git", version: "git version 2.50.0", script: "sealed"}
+	startsGit.gitArguments = gitlinkListing
+	git := &wholeTreeGit{path: "/git/bin/git", version: "git version 2.50.0", digest: "d1", run: "sealed"}
 	key := func(reader wholeTreeReader, with *wholeTreeGit) string {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", nil, with, nil,
@@ -150,13 +159,25 @@ func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	}
 	base := key(startsGit, git)
 	for name, other := range map[string]*wholeTreeGit{
-		"another path":    {path: "/another/bin/git", version: git.version, script: git.script},
-		"another version": {path: git.path, version: "git version 2.51.0", script: git.script},
-		"another script":  {path: git.path, version: git.version, script: "unsealed"},
+		"another path":    {path: "/another/bin/git", version: git.version, digest: git.digest, run: git.run},
+		"another version": {path: git.path, version: "git version 2.51.0", digest: git.digest, run: git.run},
+		"another digest":  {path: git.path, version: git.version, digest: "d2", run: git.run},
+		"another run":     {path: git.path, version: git.version, digest: git.digest, run: "unsealed"},
 	} {
 		if key(startsGit, other) == base {
 			test.Errorf("%s left the key of a reader that starts git where it was", name)
 		}
+	}
+	allowingMore := startsGit
+	allowingMore.gitArguments = append(slices.Clone(gitlinkListing), []string{"rev-parse", "HEAD"})
+	if key(allowingMore, git) == base {
+		test.Error("another invocation allowed left the key of a reader that starts git where it was")
+	}
+	allowingNone := startsGit
+	allowingNone.gitArguments = nil
+	if key, _, keyError := wholeTreeKey(listing, allowingNone, func(string) string { return "v" }, "b", "r", nil, git,
+		nil, nil); keyError == nil {
+		test.Errorf("a reader that starts git and allows it nothing keyed %s", key)
 	}
 	if key(keyedReader, git) != key(keyedReader, &wholeTreeGit{path: "/another/bin/git", version: "git version 1"}) {
 		test.Error("the git moved the key of a reader that starts none")
@@ -167,13 +188,14 @@ func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	}
 }
 
-// standInTools is a directory holding a stand-in git, which says the configuration variables it runs with, and a
-// stand-in cc and python3 beside it, as the Command Line Tools' bin holds them, and the git the build would say of it.
+// standInTools is a directory holding a stand-in git, which says the configuration variables it runs with and its
+// arguments, and a stand-in cc and python3 beside it, as the Command Line Tools' bin holds them, and the git the build
+// would say of it.
 func standInTools(test *testing.T) (string, *wholeTreeGit) {
 	test.Helper()
 	tools := filepath.Join(resolvedTemporary(test), "tools")
 	writeExecutableFixture(test, filepath.Join(tools, "git"),
-		"#!/bin/sh\nprintf '%s %s\\n' \"${GIT_CONFIG_NOSYSTEM:-}\" \"${GIT_CONFIG_GLOBAL:-}\"\n")
+		"#!/bin/sh\nprintf '%s %s %s\\n' \"${GIT_CONFIG_NOSYSTEM:-}\" \"${GIT_CONFIG_GLOBAL:-}\" \"$*\"\n")
 	writeExecutableFixture(test, filepath.Join(tools, "cc"), "#!/bin/sh\necho compiled\n")
 	writeExecutableFixture(test, filepath.Join(tools, "python3"), "#!/bin/sh\necho interpreted\n")
 	git, readError := readWholeTreeGit([]byte(boxWholeTreeGitMarker+"path "+filepath.Join(tools, "git")+"\n"+
@@ -199,13 +221,15 @@ func onPath(test *testing.T, path string, command string) (string, bool) {
 
 // A reader that starts git runs apart only with the git the build said (#tbhxvrw): with one, it is keyed by it, and
 // its wrapper's PATH names a directory of the job's own holding one script, git, after go's bin when it starts go too.
-// That PATH runs the real git with its system and user configuration sealed and finds nothing beside it, a cc among
-// them. With no git said it stays in the module's go test. Proven, it may stat that script, as finding it on PATH
+// That PATH runs the real git with its system and user configuration sealed, for the invocation the reader allows and
+// no other, `rev-parse HEAD` among them, and finds nothing beside it, a cc among them. With no git said it stays in
+// the module's go test. Proven, it may stat that script, as finding it on PATH
 // does, and not the real git nor what is beside it.
 func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
 	fixture.readers[0].startsGit = "a fixture that reads a workspace's gitlinks"
+	fixture.readers[0].gitArguments = gitlinkListing
 	fixture.readers[0].environment = []string{"PWD", "PATH"}
 	tools, git := standInTools(test)
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
@@ -236,8 +260,8 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 		test.Fatalf("with its git, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
 	}
 	script := filepath.Join(keyed(job)+wholeTreeGitName, "git")
-	for _, input := range []string{"git path " + git.path, "git version " + git.version, "git script " +
-		textDigest(git.script), "environment PATH=" + filepath.Dir(script)} {
+	for _, input := range []string{"git path " + git.path, "git version " + git.version, "git digest " + git.digest,
+		"git script " + textDigest(git.script(gitlinkListing)), "environment PATH=" + filepath.Dir(script)} {
 		if !slices.Contains(due[0].inputs, input) {
 			test.Errorf("the reader's key read %q, want %q among it", due[0].inputs, input)
 		}
@@ -246,9 +270,16 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	if path != filepath.Dir(script) {
 		test.Errorf("its wrapper's PATH file reads %q, want %s", path, filepath.Dir(script))
 	}
-	if said, ran := onPath(test, path, "git"); !ran || said != "1 /dev/null" {
+	if said, ran := onPath(test, path, "git ls-files --stage -z"); !ran || said != "1 /dev/null ls-files --stage -z" {
 		test.Errorf("its PATH's git ran %t, with its configuration %q, want the real git sealed, `1 /dev/null`", ran,
 			said)
+	}
+	if said, ran := onPath(
+		test,
+		path,
+		"git rev-parse HEAD",
+	); ran || !strings.Contains(said, "allows no git rev-parse HEAD") {
+		test.Errorf("its PATH's git answered rev-parse HEAD, which its key doesn't stand on (ran %t): %q", ran, said)
 	}
 	if found, ran := onPath(test, path, "command -v cc"); ran {
 		test.Errorf("its PATH finds a cc beside its git, at %s", found)
@@ -288,6 +319,63 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	if noGitError != nil || len(due) != 0 || !slices.Contains(kept, fixture.corpus) {
 		test.Errorf("with no git said, the reader was kept %v, due %v (%v), want it in the module's go test", kept,
 			due, noGitError)
+	}
+}
+
+// A reader's git script runs git for exactly the invocations its reader allows and refuses every other loudly
+// (#tbhxvrw): the allowed arguments run, each allowed invocation of several does, and one with an argument missing,
+// added, joined with the next, reordered, a -C before it or another command, `rev-parse HEAD` among them, exits 97
+// saying its arguments, without starting git. A script allowing nothing runs nothing.
+func TestTheGitScriptRunsOnlyWhatItsReaderAllows(test *testing.T) {
+	test.Parallel()
+	shell, lookError := exec.LookPath("sh")
+	if lookError != nil {
+		test.Fatalf("the script runs under sh, which isn't on PATH: %v", lookError)
+	}
+	_, git := standInTools(test)
+	run := func(invocations [][]string, arguments ...string) (string, int) {
+		test.Helper()
+		script := filepath.Join(resolvedTemporary(test), "git")
+		writeExecutableFixture(test, script, git.script(invocations))
+		output, runError := exec.Command(shell, append([]string{script}, arguments...)...).CombinedOutput()
+		var exited *exec.ExitError
+		if errors.As(runError, &exited) {
+			return strings.TrimSpace(string(output)), exited.ExitCode()
+		} else if runError != nil {
+			test.Fatal(runError)
+		}
+		return strings.TrimSpace(string(output)), 0
+	}
+	twice := append(slices.Clone(gitlinkListing), []string{"status", "--porcelain"})
+	for _, row := range []struct {
+		name        string
+		invocations [][]string
+		arguments   []string
+		runs        bool
+	}{
+		{"the allowed invocation", gitlinkListing, []string{"ls-files", "--stage", "-z"}, true},
+		{"one of two allowed", twice, []string{"status", "--porcelain"}, true},
+		{"the other of two allowed", twice, []string{"ls-files", "--stage", "-z"}, true},
+		{"an argument missing", gitlinkListing, []string{"ls-files", "--stage"}, false},
+		{"an argument added", gitlinkListing, []string{"ls-files", "--stage", "-z", "TypeScript"}, false},
+		{"two arguments joined", gitlinkListing, []string{"ls-files", "--stage -z"}, false},
+		{"arguments reordered", gitlinkListing, []string{"ls-files", "-z", "--stage"}, false},
+		{"a -C before it", gitlinkListing, []string{"-C", "/elsewhere", "ls-files", "--stage", "-z"}, false},
+		{"rev-parse HEAD", gitlinkListing, []string{"rev-parse", "HEAD"}, false},
+		{"no arguments", gitlinkListing, nil, false},
+		{"nothing allowed", nil, []string{"ls-files", "--stage", "-z"}, false},
+	} {
+		said, exit := run(row.invocations, row.arguments...)
+		want := "1 /dev/null " + strings.Join(row.arguments, " ")
+		switch {
+		case row.runs && (exit != 0 || said != want):
+			test.Errorf("%s: the script exited %d saying %q, want git run, %q", row.name, exit, said, want)
+		case !row.runs && (exit != 97 ||
+			!strings.Contains(said, strings.TrimSpace("allows no git "+strings.Join(row.arguments, " "))) ||
+			strings.Contains(said, "/dev/null")):
+			test.Errorf("%s: the script exited %d saying %q, want 97 and its arguments said, git never started",
+				row.name, exit, said)
+		}
 	}
 }
 
@@ -365,6 +453,10 @@ func TestNoKeyedWholeTreeReaderReadsAGitlinksPin(test *testing.T) {
 	for _, reader := range wholeTreeReaders {
 		if reader.keyed {
 			patterns = append(patterns, "./"+reader.directory)
+			// The load types every file each reader's test binary is built from, which go list names in a process of
+			// its own: recorded, so a file added to a package already linked reruns the guard (#tbhxvrw), as the
+			// link check records its listing.
+			build_inputs.Record(test, root, "-test", "./"+reader.directory)
 		}
 	}
 	loaded, loadError := packages.Load(&packages.Config{
