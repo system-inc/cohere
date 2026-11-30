@@ -355,8 +355,8 @@ struct PipelineControlTests {
 
     /*
      `--no-fix` writes nothing into the tree, and SwiftPM keeps a package's pins nowhere but beside its manifest, so
-     a package whose Package.resolved is missing (ahraos-macos gitignores its own, ahraos-presence's
-     CapturePhone/PhoneCapture never had one) fails before the compiler runs. The run must say that and why, not
+     a package whose Package.resolved is missing (ahraos-macos gitignores its own, and a package inside
+     ahraos-presence never had one) fails before the compiler runs. The run must say that and why, not
      blame the build layout (#s8p20fe), and it is a named gap in a run that finishes, never a run that ends with
      nothing said of its files (#4txsasr): a finding at the manifest in the check's words, every file of ours
      without a record, lint still run over every file, and an incomplete summary.

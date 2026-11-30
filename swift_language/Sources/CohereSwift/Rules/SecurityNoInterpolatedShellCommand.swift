@@ -4,7 +4,7 @@ import SwiftSyntax
 
 /*
  No value built into a shell's command string: `process.executableURL = URL(fileURLWithPath: "/bin/zsh")` with
- `process.arguments = ["-l", "-i", "-c", "cd \(projectRoot) && ahra os sleep"]`. The shell parses the whole string
+ `process.arguments = ["-l", "-i", "-c", "cd \(projectRoot) && make install"]`. The shell parses the whole string
  as code, the value included, so a space or a quote in `projectRoot` breaks the command and a `$(...)` or a
  backtick in it runs. Quoting the value by hand is one escape away from the same bug. The repair keeps the script
  literal and hands the value over as its own argument, after the script, where the shell reads it as `$1` and
@@ -24,7 +24,7 @@ import SwiftSyntax
    `Process`, or anything spelled like one);
  - a call with an argument labeled `arguments` and another argument that is the shell
    (`Process.run(URL(fileURLWithPath: "/bin/zsh"), arguments: [...])`,
-   `PaneProcessSpec(executable: "/bin/zsh", arguments: [...])`, a spawn request carrying both).
+   `Launch(executable: "/bin/zsh", arguments: [...])`, a spawn request carrying both).
  The arguments are an array literal, directly or through a `let`. They are read the way the shell reads its
  own: literal options (`-l`, `-i`, `-lc`, `+o`, `-o NAME`, `--login`), and a `c` in a short cluster makes the
  first operand after them the command string. A non-literal element before the `c`, a non-literal one after it
@@ -36,8 +36,8 @@ import SwiftSyntax
  - The command is built here: a string literal with an interpolation, a `+` concatenation, or a ternary with
    such a branch, through parentheses and `let` bindings. An opaque command (a parameter, a `var`, a call's
    result) is not judged: it may be a whole script its caller wrote as a literal, and nothing at this call says
-   a value was spliced into it. So `PaneProcessSpec.interactiveClaude(command:)`, which passes its `command`
-   straight to `-c`, is not flagged, as `execSync(command)` is not.
+   a value was spliced into it. So a launcher that passes its `command` parameter straight to `-c` is not
+   flagged, as `execSync(command)` is not.
  - The command is flattened into the text the author wrote and the values spliced into it, through
    interpolations, `+` operands, and `let` bindings whose initializer is a literal, an interpolation, a
    concatenation, a ternary or another name. A quoted heredoc's body is data (`cat <<'EOSQL'` through
@@ -61,18 +61,18 @@ import SwiftSyntax
  escape is right depends on where the result lands, not only on the helper's body. Single-quote escaping
  (`'` + `'\''` + `'`) is right outside quotes and wrong inside double quotes, where `'` is an ordinary
  character and `$(...)` still runs, so no helper's name or body proves the splice safe.
- `Studio/Described.swift`'s `quoted(_:)` escapes correctly where it is used, and is reported anyway.
+ The helper the rule's first survey found escapes correctly where it is used, and is reported anyway.
 
  Known misses, every one a finding not made and never one invented:
  - A value interpolated whose type the rule cannot read is not judged: a subscript
-   (`ProcessInfo.processInfo.environment[...]`, so the env-gated bench hooks in `AhraOsWindowModel.swift` are
+   (`ProcessInfo.processInfo.environment[...]`, so a hook that runs a command read from the environment is
    missed), a generic result, an Objective-C declaration outside `NSString`'s `stringBy` family, a closure's or
    a loop's untyped parameter, a pattern binding, an enum or a `URL`, and a name declared in another file of our
    own, which may be a `let` bound to a literal there (that last one is not judged as a `+` operand either).
    Such a value could also open a quoted heredoc the rule cannot see, so a value after it in the command is not
    judged either.
  - Arguments not given as an array literal or a `let` bound to one (a `let arguments: [String]` assigned in
-   branches, which is the second bench hook), a spread of arrays, an executable set in another statement list
+   branches, as a second such hook might be), a spread of arrays, an executable set in another statement list
    than its arguments or held in a `var`, a program run through `/usr/bin/env`, and an argument vector for
    `posix_spawn` with the shell as its first element.
  - Interpreters that take a script by flag but are not POSIX shells (`fish`, `csh`, `python3 -c`,
