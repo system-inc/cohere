@@ -1,0 +1,23 @@
+{
+ "part": 2,
+ "parts": 2,
+ "continues": ["cases"],
+ "value": {
+  "cases": [
+   {"root":"skew-y","className":"skew-y","parsedRoot":"skew-y","reading":null},
+   {"root":"skew-y","className":"skew-y-4","parsedRoot":"skew-y","reading":{"order":[70,71],"count":2}},
+   {"root":"skew-y","className":"skew-y-50","parsedRoot":"skew-y","reading":{"order":[70,71],"count":2}},
+   {"root":"skew-y","className":"skew-y-90","parsedRoot":"skew-y","reading":{"order":[70,71],"count":2}},
+   {"root":"skew-y","className":"skew-y-100","parsedRoot":"skew-y","reading":{"order":[70,71],"count":2}},
+   {"root":"skew-y","className":"skew-y-sm","parsedRoot":"skew-y","reading":null},
+   {"root":"skew-y","className":"skew-y-none","parsedRoot":"skew-y","reading":null},
+   {"root":"skew-y","className":"skew-y-linear","parsedRoot":"skew-y","reading":null},
+   {"root":"skew-y","className":"skew-y-[3px]","parsedRoot":"skew-y","reading":{"order":[70,71],"count":2}},
+   {"root":"skew-y","className":"skew-y-[var(--a)]","parsedRoot":"skew-y","reading":{"order":[70,71],"count":2}},
+   {"root":"skew-y","className":"skew-y-2.5","parsedRoot":"skew-y","reading":null},
+   {"root":"skew-y","className":"skew-y-1.3","parsedRoot":"skew-y","reading":null},
+   {"root":"skew-y","className":"skew-y/50","parsedRoot":"skew-y","reading":null},
+   {"root":"skew-y","className":"-skew-y-3","parsedRoot":"-skew-y","reading":{"order":[70,71],"count":2}}
+  ]
+ }
+}
