@@ -23,7 +23,8 @@
 #
 # A release is every merge to main that changes a shipped binary, by Kirk's design of 2026-11-30 (#4dhh2hn). The
 # first job asks `cohere-dev binaries-changed` whether any binary's inputs moved since the last `v0.2.*` tag, and with
-# none moved the run ends in seconds, publishing nothing. Otherwise it releases 0.2.N, where N is the highest pull
+# none moved the run ends in seconds, publishing nothing. Releases on merge wait for the repository variable
+# `RELEASE_ON_MERGE` to be `true`, which Kirk sets last; until then a push to main publishes nothing. Otherwise it releases 0.2.N, where N is the highest pull
 # request number on main's first-parent history. N only goes up, so a push whose N is no higher than the last
 # tag's publishes nothing and says so. The suite isn't run again: System Loom's integrate check judged this exact
 # commit before the queue merged it, and the plan refuses a commit that check didn't pass. A pushed tag still
@@ -53,8 +54,11 @@ on:
 # Neither group cancels a run in progress: cancelling a release mid-publish is worse than making the next one wait.
 
 jobs:
-    # Whether this run releases anything. A push to main releases only when a shipped binary's inputs moved since the
-    # last `v0.2.*` tag (#5dzpmgm); a pushed tag and the button always build, since they name the version themselves.
+    # Whether this run releases anything. A push to main releases only when releases on merge are on and a shipped
+    # binary's inputs moved since the last `v0.2.*` tag (#5dzpmgm); a pushed tag and the button always build, since
+    # they name the version themselves. Releases on merge are on only while the repository variable
+    # `RELEASE_ON_MERGE` is `true`, which Kirk sets after the history purge (#vb7pqzy) and his npm trust step, so no
+    # merge publishes before he says. Off, a push to main ends here green, saying why, and publishes nothing.
     # Built bytes aren't compared, since the Swift builds aren't reproducible: the inputs are, as Measure's skip
     # compares them. The checkout holds the tags and the compiler, which the inputs' package list reads.
     changed:
@@ -66,22 +70,29 @@ jobs:
             changed: ${{ steps.gate.outputs.changed }}
         steps:
             - uses: actions/checkout@v4
-              if: github.event_name == 'push' && github.ref_type == 'branch'
+              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
               with:
                   submodules: true
                   fetch-depth: 0
 
             - uses: actions/setup-go@v5
-              if: github.event_name == 'push' && github.ref_type == 'branch'
+              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
               with:
                   go-version-file: go.mod
                   cache: false
 
             - id: gate
+              env:
+                  RELEASE_ON_MERGE: ${{ vars.RELEASE_ON_MERGE }}
               run: |
                   if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF_TYPE" != "branch" ]; then
                       echo "a $GITHUB_EVENT_NAME of $GITHUB_REF_NAME names its version, so it builds"
                       echo "changed=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if [ "$RELEASE_ON_MERGE" != "true" ]; then
+                      echo "releases on merge are off (RELEASE_ON_MERGE is \"$RELEASE_ON_MERGE\", not true), so this push publishes nothing"
+                      echo "changed=false" >> "$GITHUB_OUTPUT"
                       exit 0
                   fi
                   # A failure of the command fails the run rather than reading as unchanged: a gate that can't
