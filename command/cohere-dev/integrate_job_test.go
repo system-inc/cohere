@@ -26,15 +26,16 @@ import (
 )
 
 // integrateJobFixture is an integrate job ready to judge a merge in its history: a candidate, worktree a's head,
-// bringing a module with one package and a command/cohere, so there is a cohere to measure; the history, a directory
-// holding cohere.git, a bare repository whose `HEAD` is refs/heads/merge, the merge is put in, as Loom's runner lays
-// it (#tbtmxpd), though whole where the runner's is shallow at main; the house's mirrors, an empty directory the job
-// reads in place of the house's; the job's own tree, a directory with no history; go stood in for by one that records
-// each call and lists the module's packages; cohere on the tree by a clean run, keeping its arguments one a line in
-// cohereArguments and the laid Swift set it was named in cohereSwiftResolved; bash, for the integrate job's two
-// scripts, by integrateJobShell, answering from replies; and the integrate job's git by gitStandIn, in a directory
-// whose name a shell has to quote, which records each call in gitCalls and runs the test's own git; and the machine's
-// reads (integrateJobMachineVariable) by one that says integrateJobFixtureChip and fails every other.
+// bringing a module with one package, a command/cohere and its run, internal/front_door, so there is a cohere to
+// measure; the history, a directory holding cohere.git, a bare repository whose `HEAD` is refs/heads/merge, the merge
+// is put in, as Loom's runner lays it (#tbtmxpd), though whole where the runner's is shallow at main; the house's
+// mirrors, an empty directory the job reads in place of the house's; the job's own tree, a directory with no history;
+// go stood in for by one that records each call and lists the module's packages; cohere on the tree by a clean run,
+// keeping its arguments one a line in cohereArguments and the laid Swift set it was named in cohereSwiftResolved; bash,
+// for the integrate job's two scripts, by integrateJobShell, answering from replies; and the integrate job's git by
+// gitStandIn, in a directory whose name a shell has to quote, which records each call in gitCalls and runs the test's
+// own git; and the machine's reads (integrateJobMachineVariable) by one that says integrateJobFixtureChip and fails
+// every other.
 type integrateJobFixture struct {
 	*repositoryFixture
 	replies    string
@@ -194,6 +195,8 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	writeFixtureFile(test, filepath.Join(worktree, "alpha", "alpha_test.go"),
 		"package alpha\n\nimport \"testing\"\n\nfunc TestAlpha(test *testing.T) {}\n")
 	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "main.go"), "package main\n\nfunc main() {}\n")
+	// The run's own package, which the -race gate lists (raceGated), so the fixture's parts have one to run.
+	writeFixtureFile(test, filepath.Join(worktree, "internal", "front_door", "front_door.go"), "package front_door\n")
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a module with a cohere"))
 	fixture.git(fixture.repository, "init", "-q", "--bare", fixture.historyRepository())
@@ -479,7 +482,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			for _, want := range []string{
 				"Land #" + fixtureTask + ": a module measured and gated\n\n",
 				"Gated by cohere-dev integrate-job on Shackler in ",
-				": go test of the module on Shackler (" + runtime.GOOS + "/" + runtime.GOARCH + ", 2 packages, " +
+				": go test of the module on Shackler (" + runtime.GOOS + "/" + runtime.GOARCH + ", 3 packages, " +
 					"shared uid, ",
 				", go vet, cohere on the tree, 0 findings and no gaps.",
 				"Measured on Shackler: " + noBaselineNote + ".",
@@ -1662,7 +1665,7 @@ func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 	for key, want := range map[string]*regexp.Regexp{
 		"build cache": regexp.MustCompile(`^build cache gained 1 entries: compiled against cached is read from the ` +
 			`entry count`),
-		"packages tests":  regexp.MustCompile(`^packages tests 1 ran, 1 replayed \(cached\)$`),
+		"packages tests":  regexp.MustCompile(`^packages tests 2 ran, 1 replayed \(cached\)$`),
 		"packages -race":  regexp.MustCompile(`^packages -race (none run|[0-9]+ ran, 0 replayed \(cached\))$`),
 		"disk before":     regexp.MustCompile(`^disk before integrate path [0-9]+ KiB, .* \(du -sk, [0-9.]+s\)$`),
 		"disk after":      regexp.MustCompile(`^disk after integrate path [0-9]+ KiB, .* \(du -sk, [0-9.]+s\)$`),

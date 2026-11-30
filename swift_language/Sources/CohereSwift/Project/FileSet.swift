@@ -139,7 +139,7 @@ public struct FileSet: Equatable, Sendable {
             let resolvedRoot = package.root.resolvingSymlinksInPath().path
             let rootPath = resolvedRoot + "/"
             let compiled = Set(filesInPackage.map { $0.resolvingSymlinksInPath().path })
-            /* A scripts-only root walks what discovery walks, which never enters these by name (`neverDescended` in command/cohere). */
+            /* A scripts-only root walks what discovery walks, which never enters these by name (`neverDescended` in internal/front_door). */
             let scriptsOnly = package.projectKind == .scripts
             let visible = Set(
                 walkRules.visibleFiles(
@@ -244,7 +244,7 @@ public struct FileSet: Equatable, Sendable {
 
     /*
      Why a file no target compiles is not checked, in the words the project record gives. The front door expects none
-     of them (`ExpectedExclusionReasons` in command/cohere), so each is the run's gap but the first, which only a file
+     of them (`ExpectedExclusionReasons` in internal/front_door), so each is the run's gap but the first, which only a file
      below a project of its own is given, and that project's run accounts for it.
      */
     static let notCompiledReason = "no target of this package compiles it"
@@ -329,7 +329,7 @@ public struct FileSet: Equatable, Sendable {
     /*
      Whether `directory` is cohere's cache directory for another project below the root: a `.cache/cohere` beside a
      project definition cohere checks, where the front door keeps that project's table and cohere-swift its scratch
-     (`cacheDirectory` in command/cohere). It is never source, and the run checking that project writes it, so a walk
+     (`cacheDirectory` in internal/front_door). It is never source, and the run checking that project writes it, so a walk
      that listed it would name a build's generated sources as files nothing checked and hold a listing every one of
      that project's runs moves (ahraos-macos's `tools/scroll-probe`).
      */

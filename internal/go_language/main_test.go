@@ -1234,7 +1234,7 @@ func formatted(relative string) func(test *testing.T, root string) {
 	}
 }
 
-// checkStream holds a stream to what the front door refuses (command/cohere/swift_records.go), restated here
+// checkStream holds a stream to what the front door refuses (internal/front_door/swift_records.go), restated here
 // because the renderer is package main and no test outside it can feed it a stream: exit 2 leaves stdout empty;
 // provenance comes first and speaks this contract; a checking stream has every phase once and in order, the
 // unreadable records before the first, counts that agree with the finding records, and a summary that calls
