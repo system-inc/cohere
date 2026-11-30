@@ -564,6 +564,88 @@ func TestNoUnusedVariablesLogicalAssignmentReadsItsTarget(test *testing.T) {
 	}
 }
 
+// TestNoUnusedVariablesSelfUpdateInsideAClosure pins that a nested function rescues only the
+// assignment form.
+//
+// ESLint's `isReadForItself` takes a discarded `a++` or `a += 1` as a read for itself wherever it
+// sits, and only `a = a + 1` asks whether the write is in another variable scope, through
+// `getRhsNode`'s `canBeUsedLater`. So a counter a closure bumps and nothing reads reports, whether
+// the closure is returned, passed to a call, stored, declared and called, or a class method, while
+// the same closure spelling `count = count + 1` stays clean. Every row is ESLint 10.15's own answer,
+// replayed through its Linter on these sources. A reporting row names where the finding starts:
+// the declaration when every write sits in a nested function, the last write when one does not.
+func TestNoUnusedVariablesSelfUpdateInsideAClosure(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name   string
+		source string
+		at     string
+	}{
+		{"compound assignment in a returned arrow",
+			"export function f() { let count = 0; return () => { count += 1; }; }", "count = 0"},
+		{"postfix update in a returned arrow",
+			"export function f() { let count = 0; return () => { count++; }; }", "count = 0"},
+		{"compound assignment in a callback passed to a call",
+			"export function f(each) { let count = 0; each(() => { count += 1; }); }", "count = 0"},
+		{"postfix update in a callback passed to a call",
+			"export function f(each) { let count = 0; each(() => { count++; }); }", "count = 0"},
+		{"compound assignment in a stored function",
+			"export function f() { let count = 0; const bump = () => { count += 1; }; return bump; }", "count = 0"},
+		{"postfix update in a stored function",
+			"export function f() { let count = 0; const bump = () => { count++; }; return bump; }", "count = 0"},
+		{"compound assignment in a nested function that is called",
+			"export function f() { let count = 0; function bump() { count += 1; } bump(); }", "count = 0"},
+		{"postfix update in a nested function that is called",
+			"export function f() { let count = 0; function bump() { count++; } bump(); }", "count = 0"},
+		{"compound assignment to a module binding in an exported function",
+			"let count = 0; export function bump() { count += 1; }", "count = 0"},
+		{"compound assignment in a class method",
+			"export function f() { let count = 0; return class { bump() { count += 1; } }; }", "count = 0"},
+		{"compound assignment in a loop inside a closure",
+			"export function f(more) { let count = 0; return () => { while (more()) { count += 1; } }; }", "count = 0"},
+		{"compound assignment at the top of the function",
+			"export function f() { let count = 0; count += 1; }", "count += 1"},
+		{"postfix update at the top of the function",
+			"export function f() { let count = 0; count++; }", "count++"},
+		{"assignment form at the top of the function",
+			"export function f() { let count = 0; count = count + 1; }", "count = count + 1"},
+
+		{"control, the assignment form in a returned arrow",
+			"export function f() { let count = 0; return () => { count = count + 1; }; }", ""},
+		{"control, the assignment form in a callback passed to a call",
+			"export function f(each) { let count = 0; each(() => { count = count + 1; }); }", ""},
+		{"control, the assignment form in a stored function",
+			"export function f() { let count = 0; const bump = () => { count = count + 1; }; return bump; }", ""},
+		{"control, the assignment form in a nested function that is called",
+			"export function f() { let count = 0; function bump() { count = count + 1; } bump(); }", ""},
+		{"control, the assignment form to a module binding in an exported function",
+			"let count = 0; export function bump() { count = count + 1; }", ""},
+		{"control, an expression-bodied arrow returns the compound assignment",
+			"export function f() { let count = 0; return () => (count += 1); }", ""},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoUnusedVariables, "a.ts", testCase.source)
+			if testCase.at == "" {
+				if len(result.Diagnostics) != 0 {
+					test.Errorf("want no findings, got %d", len(result.Diagnostics))
+				}
+				return
+			}
+			if len(result.Diagnostics) != 1 {
+				test.Fatalf("want 1 finding at %q, got %d", testCase.at, len(result.Diagnostics))
+			}
+			source := result.SourceFile.Text()
+			start := int(result.Diagnostics[0].Range.Pos())
+			if want := strings.Index(source, testCase.at); start != want {
+				test.Errorf("finding starts at %d, %q, want %d, the start of %q",
+					start, source[start:min(start+12, len(source))], want, testCase.at)
+			}
+		})
+	}
+}
+
 // TestNoUnusedVariablesTypePositionsThatNameWithoutReading pins the type-level shapes where a binding is
 // mentioned without being used.
 func TestNoUnusedVariablesTypePositionsThatNameWithoutReading(test *testing.T) {
