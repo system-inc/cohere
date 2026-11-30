@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -69,5 +70,47 @@ func TestCheckCohereSaysEachProjectsAccount(test *testing.T) {
 		"no run is on record for these arguments\n"
 	if !strings.Contains(said, want) {
 		test.Errorf("the self-check lacks %q:\n%s", want, said)
+	}
+}
+
+// checkCohere times the build of cohere and cohere's own run apart, for the report's build and selfCheck's wall, and
+// hands back the records its cohere printed: its go, a stand-in first on the path, builds a cohere that prints a clean
+// summary. A stand-in cohere, built by nothing, leaves the build untimed.
+// Not parallel: it sets the path and gateCohereVariable with test.Setenv, and the check writes the package-wide
+// streams.
+func TestCheckCohereTimesItsBuildApartFromItsRun(test *testing.T) {
+	tools := test.TempDir()
+	built := filepath.Join(test.TempDir(), "cohere")
+	if writeError := executable_testing.WriteFile(built, []byte("#!/bin/sh\necho '"+
+		`{"kind":"summary","label":".","language":"Go","verdict":"pass","seconds":0.2,"findings":0,"typeErrors":0,`+
+		`"gaps":{}}'`+"\n"), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	// go builds by copying that cohere to where it was asked to write one.
+	if writeError := executable_testing.WriteFile(filepath.Join(tools, "go"), []byte("#!/bin/sh\n"+
+		"[ \"$1\" = build ] && [ \"$2\" = -o ] || exit 1\ncp "+shellQuoted(built)+" \"$3\"\n"),
+		0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	test.Setenv("PATH", tools+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	test.Setenv(gateCohereVariable, "")
+	worktree := test.TempDir()
+	if makeError := os.MkdirAll(filepath.Join(worktree, cohereSource), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	environment := func() []string { return os.Environ() }
+	code, checked, ran := 0, false, cohereRan{}
+	said := capturedErrors(func() {
+		code, checked, ran = checkCohere(worktree, gateCohereArguments, environment, environment)
+	})
+	if code != 0 || !checked || ran.build == nil || ran.wall == nil ||
+		!strings.Contains(string(ran.records), `"seconds":0.2`) {
+		test.Errorf("a built cohere's clean run ended exit %d, checked %t, build %v, wall %v, records %q:\n%s", code,
+			checked, ran.build, ran.wall, ran.records, said)
+	}
+	test.Setenv(gateCohereVariable, filepath.Join(worktree, "nothing"))
+	capturedErrors(func() { _, _, ran = checkCohere(worktree, gateCohereArguments, environment, environment) })
+	if ran.build != nil {
+		test.Errorf("a stand-in cohere's run timed a build of %v, want none", *ran.build)
 	}
 }

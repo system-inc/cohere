@@ -48,14 +48,19 @@ import (
 // request's comment (Kirk's ask, #2s5ymaj). Zach's reader has taken it since loom d20504c4 (Nov 30), so the job says 3
 // (#kj8m9x4).
 //
-// Schema 4 adds verify, the checks step's seconds by its parts (Kirk's ask, #f2dnhaz): vet, ruleCpu, docsData,
-// selfCheck, each project of cohere's run on the tree by its label, `.` the root's, and format, the format-only run's.
-// steps.checks stays the whole, so a schema 3 reader loses nothing. A part the job didn't run here or didn't time, a
-// check the tree lacks, the docs data replayed or a summary that says no seconds, is left out, never said as 0. Zach's
-// reader has taken it since loom d01696c5.
+// Schema 5 adds verify, the checks step's seconds by its parts (Kirk's ask, #f2dnhaz, its shape Loom's API's on
+// #2s5ymaj): vet, ruleCpu, docsData, build, the self-check's own build of cohere, isolation, selfCheck and format.
+// selfCheck is `{wall, projects}`: wall the self-check's run of cohere as the job measured it, its build apart, and
+// projects each project's seconds by its label, `.` the root's, as cohere's own summaries say them. cohere runs its
+// projects side by side, so the projects overlap and may sum past wall, and past Verify itself; wall is the share of
+// Verify, and the projects say where inside it the time went. format, the format-only run's seconds, is one of those
+// side by side runs too, inside wall. steps.checks stays the whole, so a schema 3 reader loses nothing. A part the job
+// didn't run here, a check the tree lacks, the isolation of a change that touches no rule, the docs data replayed or a
+// stand-in cohere it built none of, is left out, never said as 0. Schema 4 said the projects flat, as though they were
+// shares of Verify (the Go Square's must on #377); no job says it.
 
 // integrateJobReportSchema is the schema the report says.
-const integrateJobReportSchema = 4
+const integrateJobReportSchema = 5
 
 // reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost).
 const reportBytesMost = 16 * 1024
@@ -223,21 +228,37 @@ type integrateJobReport struct {
 	Verify       *reportVerify      `json:"verify,omitempty"`
 }
 
-// reportVerify is the checks step by its parts as schema 4 says it: `{vet, ruleCpu, docsData, selfCheck, format}`,
-// each a part's seconds to a tenth, and selfCheck each project's by its label. A part's seconds are a pointer, since
-// one that ran in under a twentieth of a second is said as 0, and one that never ran is left out.
+// reportVerify is the checks step by its parts as schema 5 says it: `{vet, ruleCpu, docsData, build, isolation,
+// selfCheck, format}`, each a part's seconds to a tenth. A part's seconds are a pointer, since one that ran in under a
+// twentieth of a second is said as 0, and one that never ran is left out.
 type reportVerify struct {
-	Vet       *float64           `json:"vet,omitempty"`
-	RuleCpu   *float64           `json:"ruleCpu,omitempty"`
-	DocsData  *float64           `json:"docsData,omitempty"`
-	SelfCheck map[string]float64 `json:"selfCheck,omitempty"`
-	Format    *float64           `json:"format,omitempty"`
+	Vet       *float64         `json:"vet,omitempty"`
+	RuleCpu   *float64         `json:"ruleCpu,omitempty"`
+	DocsData  *float64         `json:"docsData,omitempty"`
+	Build     *float64         `json:"build,omitempty"`
+	Isolation *float64         `json:"isolation,omitempty"`
+	SelfCheck *reportSelfCheck `json:"selfCheck,omitempty"`
+	Format    *float64         `json:"format,omitempty"`
+}
+
+// reportSelfCheck is the self-check's run of cohere as schema 5 says it: wall, its seconds as the job measured them,
+// and projects, each project's own seconds by its label, side by side inside wall. It is nil, never empty, when the
+// self-check said neither.
+type reportSelfCheck struct {
+	Wall     *float64           `json:"wall,omitempty"`
+	Projects map[string]float64 `json:"projects,omitempty"`
 }
 
 // verifyTimed says whether verify holds any part of the checks step, so a job that timed none says no verify.
 func verifyTimed(verify reportVerify) bool {
-	return verify.Vet != nil || verify.RuleCpu != nil || verify.DocsData != nil || len(verify.SelfCheck) > 0 ||
-		verify.Format != nil
+	return verify.Vet != nil || verify.RuleCpu != nil || verify.DocsData != nil || verify.Build != nil ||
+		verify.Isolation != nil || verify.SelfCheck != nil || verify.Format != nil
+}
+
+// reportSeconds is elapsed as the report says a part the job timed itself, in seconds to a tenth, as its steps are.
+func reportSeconds(elapsed time.Duration) *float64 {
+	seconds := elapsed.Round(100 * time.Millisecond).Seconds()
+	return &seconds
 }
 
 // reportProjectsMost is the most projects selfCheck holds, and reportProjectPattern a project's name Zach takes: one
@@ -251,35 +272,42 @@ var reportProjectPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
 // project at the root, or a directory's alone where no other project is.
 const cohereFormatLanguage = "Format"
 
-// cohereSummarySeconds is the part of a `cohere --json` summary verify reads, its seconds a pointer, so a summary that
-// says none is told from one that took no time.
+// cohereSummarySeconds is the part of a `cohere --json` summary verify reads. cohere always writes a summary's seconds
+// (summaryJson in command/cohere), so a summary that left them out reads as 0, which it took.
 type cohereSummarySeconds struct {
-	Kind     string   `json:"kind"`
-	Label    string   `json:"label"`
-	Language string   `json:"language"`
-	Seconds  *float64 `json:"seconds"`
+	Kind     string  `json:"kind"`
+	Label    string  `json:"label"`
+	Language string  `json:"language"`
+	Seconds  float64 `json:"seconds"`
 }
 
-// reportTenths is seconds to a tenth, as the report says a part's, and whether they are a time at all: finite and not
-// below 0.
+// reportTenths is seconds to a tenth, as the report says a summary's, and whether they are a time at all, not below
+// 0. JSON carries no NaN and no infinity, so a negative is the one no time a summary can say.
 func reportTenths(seconds float64) (float64, bool) {
-	if math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 {
+	if seconds < 0 {
 		return 0, false
 	}
 	return math.Round(seconds*10) / 10, true
 }
 
-// verifySelfCheck keeps what cohere's run on the tree said of its own runs for schema 4's verify, from records, its
-// `--json` lines: each summary's seconds by its label, `.` the root's, under selfCheck, and every format-only run's
-// under format. A summary that says no seconds, or seconds that are no time, is left out, and so is a label outside
-// reportProjectPattern; past reportProjectsMost projects the slowest are kept. The account says each left out, so a
-// project missing from the comment is seen in the log, on a line opening `verify`, never `report`, the report line's
-// own word, which Zach reads once.
-func (job *integrateJobRun) verifySelfCheck(records []byte) {
+// verifySelfCheck keeps what the self-check's cohere, ran, left for schema 5's verify: its build's seconds as build,
+// its run's as selfCheck's wall, and from its records, its `--json` lines, each summary's seconds by its label, `.` the
+// root's, under selfCheck's projects, and every format-only run's under format. A summary whose seconds are no time
+// is left out, and so is a label outside reportProjectPattern; past reportProjectsMost projects the slowest are kept.
+// The account says each left out, so a project missing from the comment is seen in the log, on a line opening
+// `verify`, never `report`, the report line's own word, which Zach reads once.
+func (job *integrateJobRun) verifySelfCheck(ran cohereRan) {
+	if ran.build != nil {
+		job.verify.Build = reportSeconds(*ran.build)
+	}
+	selfCheck := reportSelfCheck{}
+	if ran.wall != nil {
+		selfCheck.Wall = reportSeconds(*ran.wall)
+	}
 	projects := map[string]float64{}
 	order := []string{}
 	formatSeconds, formatted := 0.0, false
-	scanner := bufio.NewScanner(bytes.NewReader(records))
+	scanner := bufio.NewScanner(bytes.NewReader(ran.records))
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		var summary cohereSummarySeconds
@@ -290,16 +318,12 @@ func (job *integrateJobRun) verifySelfCheck(records []byte) {
 		if label == "" {
 			label = "."
 		}
-		if summary.Seconds == nil {
-			job.say("verify leaves out %q: its summary says no seconds", label)
-			continue
-		}
-		if _, isTime := reportTenths(*summary.Seconds); !isTime {
-			job.say("verify leaves out %q: its seconds, %v, are no time", label, *summary.Seconds)
+		if _, isTime := reportTenths(summary.Seconds); !isTime {
+			job.say("verify leaves out %q: its seconds, %v, are no time", label, summary.Seconds)
 			continue
 		}
 		if summary.Language == cohereFormatLanguage {
-			formatSeconds, formatted = formatSeconds+*summary.Seconds, true
+			formatSeconds, formatted = formatSeconds+summary.Seconds, true
 			continue
 		}
 		if !reportProjectPattern.MatchString(label) {
@@ -309,7 +333,7 @@ func (job *integrateJobRun) verifySelfCheck(records []byte) {
 		if _, seen := projects[label]; !seen {
 			order = append(order, label)
 		}
-		projects[label] += *summary.Seconds
+		projects[label] += summary.Seconds
 	}
 	if len(order) > reportProjectsMost {
 		// The slowest are kept, since the comment is read for where the seconds went; a tie keeps the run's order.
@@ -327,7 +351,10 @@ func (job *integrateJobRun) verifySelfCheck(records []byte) {
 		projects[label], _ = reportTenths(seconds)
 	}
 	if len(projects) > 0 {
-		job.verify.SelfCheck = projects
+		selfCheck.Projects = projects
+	}
+	if selfCheck.Wall != nil || selfCheck.Projects != nil {
+		job.verify.SelfCheck = &selfCheck
 	}
 	if formatted {
 		// Ignored: as the projects' are.
@@ -544,7 +571,8 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	if schema >= 3 {
 		report.Machine = job.machineOf()
 	}
-	if schema >= 4 && verifyTimed(job.verify) {
+	// From 5 alone: schema 4's flat selfCheck is no shape this verify says.
+	if schema >= 5 && verifyTimed(job.verify) {
 		verify := job.verify
 		report.Verify = &verify
 	}
