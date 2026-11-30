@@ -158,6 +158,55 @@ func TestPreserveManualMemoizationFires(test *testing.T) {
 		"preserveManualMemoizationValueUnmemoized")
 }
 
+// TestPreserveManualMemoizationReassignedDependency is the reporting case at its plainest: a
+// `useCallback` over a local the component reassigns after the memo block, and the same component
+// without the reassignment. Being the shortest pair asserted here, it is also what the docs capture
+// shows for this rule. Measured on eslint-plugin-react-hooks 7.1.1 through the ESLint Linter: the
+// reassigning program reports twice, at 6:32 on the callback and 6:46 on the dependency, and the
+// other reports nothing. This rule puts the dependency finding on the declaration, at 4:7, which is
+// the span divergence recorded in the rule's doc comment.
+func TestPreserveManualMemoizationReassignedDependency(test *testing.T) {
+	test.Parallel()
+
+	const reassigning = `import {useCallback} from 'react';
+
+function Component(props) {
+  let items = [];
+  items.push(props.item);
+  const getItems = useCallback(() => items, [items]);
+  items = [];
+  return <List getItems={getItems} />;
+}
+`
+	for _, testCase := range []struct {
+		name, source string
+		wantIds      []string
+	}{
+		{
+			name:   "reassignedAfterTheMemo",
+			source: reassigning,
+			wantIds: []string{
+				"preserveManualMemoizationDependencyMutable",
+				"preserveManualMemoizationValueUnmemoized",
+			},
+		},
+		{name: "neverReassigned", source: strings.Replace(reassigning, "  items = [];\n", "", 1)},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if testCase.source == reassigning && testCase.wantIds == nil {
+				test.Fatal("the clean row still reassigns, so it cannot show the reassignment is what reports")
+			}
+			result := runPreserveManualMemoization(test, testCase.name+".tsx", testCase.source)
+			if len(testCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+		})
+	}
+}
+
 // TestPreserveManualMemoizationStaysSilent covers a program that uses manual memoization and that
 // upstream compiles without reporting.
 //
