@@ -353,8 +353,10 @@ func immutabilityMutatedObjectNode(
 	}
 	switch target.Kind {
 	case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
+		// Without its parentheses: `(props as any).x = 1` underlines `props as any` on React
+		// 7.1.1, during render and inside a callback alike (#n6p74sr).
 		if expression := target.Expression(); expression != nil {
-			return expression
+			return ast.SkipParentheses(expression)
 		}
 	}
 	if resolved := immutabilityIdentifierNode(function, object); resolved != nil {
@@ -712,17 +714,8 @@ func immutabilityWriteTargetIsReference(ruleContext rule.Context, node *ast.Node
 	// hang a linter on a pathological input.
 	expression := target.Expression()
 	for depth := 0; expression != nil && depth < 16; depth++ {
-		valueType := ruleContext.TypeChecker.GetTypeAtLocation(expression)
-		if valueType != nil {
-			// Compared positively rather than checked for non-nil: the shim is a hand-mirrored
-			// struct read through `unsafe.Pointer` and has returned a silently wrong type before,
-			// so asserting that what came back is what was asked for is the only check that can see
-			// that failure.
-			if symbol := shimchecker.SymbolOfType(valueType); symbol != nil {
-				if symbol.Name == "RefObject" || symbol.Name == "MutableRefObject" {
-					return true
-				}
-			}
+		if immutabilityNodeIsReference(ruleContext, expression) {
+			return true
 		}
 		if expression.Kind != ast.KindPropertyAccessExpression && expression.Kind != ast.KindElementAccessExpression {
 			return false
@@ -730,6 +723,22 @@ func immutabilityWriteTargetIsReference(ruleContext rule.Context, node *ast.Node
 		expression = expression.Expression()
 	}
 	return false
+}
+
+// immutabilityNodeIsReference asks the checker whether an expression is a ref object.
+func immutabilityNodeIsReference(ruleContext rule.Context, node *ast.Node) bool {
+	if ruleContext.TypeChecker == nil || node == nil {
+		return false
+	}
+	valueType := ruleContext.TypeChecker.GetTypeAtLocation(node)
+	if valueType == nil {
+		return false
+	}
+	// Compared positively rather than checked for non-nil: the shim is a hand-mirrored struct read
+	// through `unsafe.Pointer` and has returned a silently wrong type before, so asserting that what
+	// came back is what was asked for is the only check that can see that failure.
+	symbol := shimchecker.SymbolOfType(valueType)
+	return symbol != nil && (symbol.Name == "RefObject" || symbol.Name == "MutableRefObject")
 }
 
 // immutabilityCapturedWrites reports a nested function writing through a captured frozen value.
@@ -778,6 +787,33 @@ func immutabilityCapturedWrites(
 		}
 		return current
 	}
+	// What each member load inside the closure read from, so a write can be traced back to a ref.
+	members := map[static_single_assignment.IdentifierId]static_single_assignment.IdentifierId{}
+	// reachesReference walks a written object back through the aliases and member loads above and
+	// asks the checker at each step whether that value is a ref. Upstream types a ref and anything
+	// read off one as mutable, and the type crosses an alias and a cast, so `const r = ref as any;
+	// r.current = 1`, `(ref.current as any).x = 1` and `const c = ref.current; c.x = 1` are all
+	// silent inside a callback, measured on React 7.1.1. The syntactic member walk in
+	// immutabilityWriteTargetIsReference sees none of them once an alias or a cast stands between
+	// the write and the ref, so the walk is made over the values instead (#n6p74sr). Asked only at a
+	// write, which is rare, rather than at every load.
+	reachesReference := func(id static_single_assignment.IdentifierId) bool {
+		current := id
+		for round := 0; round < 32; round++ {
+			if immutabilityNodeIsReference(ruleContext, immutabilityIdentifierNode(inner, current)) {
+				return true
+			}
+			next, aliased := aliases[current]
+			if !aliased {
+				next, aliased = members[current]
+			}
+			if !aliased || next == current {
+				return false
+			}
+			current = next
+		}
+		return false
+	}
 	collected := findings
 	for _, block := range inner.Blocks {
 		for _, instructionId := range block.Instructions {
@@ -790,13 +826,27 @@ func immutabilityCapturedWrites(
 				aliases[instruction.LValue.Identifier] = instructionValue.Place.Identifier
 			case *high_level_intermediate_representation.LoadLocal:
 				aliases[instruction.LValue.Identifier] = instructionValue.Place.Identifier
+			// A local bound inside the closure, `const p = props; p.x = 1`, and a cast,
+			// `(props as any).x = 1`, are the same value as what they hold, and upstream's aliasing
+			// effects say so: `StoreLocal` and `TypeCastExpression` are both an `Assign` from the
+			// operand into the result. Measured on React 7.1.1, each of these reports inside a
+			// callback, as does `const inner = props.a; inner.x = 1` (#n6p74sr).
+			case *high_level_intermediate_representation.StoreLocal:
+				aliases[instructionValue.LValue.Identifier] = instructionValue.Value.Identifier
+				aliases[instruction.LValue.Identifier] = instructionValue.Value.Identifier
+			case *high_level_intermediate_representation.TypeCastExpression:
+				aliases[instruction.LValue.Identifier] = instructionValue.Value.Identifier
 			case *high_level_intermediate_representation.PropertyLoad:
+				members[instruction.LValue.Identifier] = instructionValue.Object.Identifier
 				// A member of a captured frozen value is frozen too, which is what reaches
 				// `props.a.q = 1` written inside a callback.
 				if carried, known := innerKinds[resolve(instructionValue.Object.Identifier)]; known {
 					innerKinds[instruction.LValue.Identifier] = carried
 				}
 			case *high_level_intermediate_representation.PropertyStore:
+				if reachesReference(instructionValue.Object.Identifier) {
+					continue
+				}
 				collected = immutabilityCapturedWriteFinding(
 					ruleContext,
 					inner,
@@ -808,6 +858,9 @@ func immutabilityCapturedWrites(
 					order,
 				)
 			case *high_level_intermediate_representation.ComputedStore:
+				if reachesReference(instructionValue.Object.Identifier) {
+					continue
+				}
 				collected = immutabilityCapturedWriteFinding(
 					ruleContext,
 					inner,
@@ -819,6 +872,9 @@ func immutabilityCapturedWrites(
 					order,
 				)
 			case *high_level_intermediate_representation.PropertyDelete:
+				if reachesReference(instructionValue.Object.Identifier) {
+					continue
+				}
 				collected = immutabilityCapturedWriteFinding(
 					ruleContext,
 					inner,
@@ -830,6 +886,9 @@ func immutabilityCapturedWrites(
 					order,
 				)
 			case *high_level_intermediate_representation.ComputedDelete:
+				if reachesReference(instructionValue.Object.Identifier) {
+					continue
+				}
 				collected = immutabilityCapturedWriteFinding(
 					ruleContext,
 					inner,
