@@ -10,7 +10,14 @@ import (
 )
 
 // canonicalSinglesFixture is what generate_canonical_singles records: Tailwind's own answer for every
-// class, one class at a time.
+// class, one class at a time. The public theme's is kept as plain parts under
+// testdata/canonical_singles_public/ (#7nf1r8v), regenerated from the repository root, R being any
+// directory whose node_modules holds tailwindcss 4.3.3, with:
+//
+//	T=internal/lint/rules/tailwind/tools
+//	D=internal/lint/rules/tailwind/collapse/testdata
+//	node $T/generate_canonical_singles/enumerate.mjs $D/public_theme/theme.css --resolve-root $R \
+//	    | go run ./$T/fixture_parts $D/canonical_singles_public
 type canonicalSinglesFixture struct {
 	TailwindVersion string `json:"tailwindVersion"`
 	EntryPoint      string `json:"entryPoint"`
@@ -43,14 +50,16 @@ type canonicalUnportedFixture map[string][]string
 // a pass shrinks the list in the same change, and the count it prints is the true remainder.
 func TestCanonicalizeAgreesWithTailwind(test *testing.T) {
 	test.Parallel()
-	forEachOracleCopy(test, "testdata/canonical_singles.json", func(test *testing.T, fixtureName string) {
+	forEachOracleCopy(test, "canonical_singles.json", func(test *testing.T, fixtureName string) {
 		var fixture canonicalSinglesFixture
-		readJsonFixture(test, fixtureName, &fixture)
+		if decodeError := json.Unmarshal(oracleFixture(test, fixtureName), &fixture); decodeError != nil {
+			test.Fatalf("decoding %s: %v", fixtureName, decodeError)
+		}
 		if len(fixture.Cases) == 0 {
 			test.Fatalf("%s holds no cases, so agreement would be vacuous", fixtureName)
 		}
 
-		unportedName := oracleSibling(test, fixtureName, "testdata/canonical_unported.json")
+		unportedName := filepath.Join("testdata", oracleSibling(test, fixtureName, "canonical_unported.json"))
 		var unported canonicalUnportedFixture
 		readJsonFixture(test, unportedName, &unported)
 		passByClass := map[string]string{}

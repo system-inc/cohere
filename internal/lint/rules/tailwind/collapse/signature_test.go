@@ -19,8 +19,10 @@ import (
 //
 //	T=internal/lint/rules/tailwind/tools/generate_signatures
 //	D=internal/lint/rules/tailwind/collapse/testdata
+//	go run ./internal/lint/rules/tailwind/tools/fixture_parts -join $D/canonical_singles_public \
+//	    > $TMPDIR/canonical_singles.json
 //	node $T/signatures.mjs $D/public_theme/theme.css --resolve-root $R \
-//	    --targets $D/canonical_singles_public.json > $D/signatures_public.txt.gz
+//	    --targets $TMPDIR/canonical_singles.json > $D/signatures_public.txt.gz
 var signatureOracles = []struct {
 	name string
 	file string
