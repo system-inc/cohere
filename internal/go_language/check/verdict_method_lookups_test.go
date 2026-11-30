@@ -18,10 +18,13 @@ import (
 )
 
 // The method fixture's paths: foreign declares what a rule's Method or Interface lookup could match, some of it on
-// windows alone, and user declares the method whose name the lookup asks about.
+// windows alone, and user declares the method whose name the lookup asks about. one and two are packages foreign may
+// import, both named shared, each declaring Value, so a signature can name a type of another package of one name.
 const (
 	methodForeignPath = "example.com/methods/foreign"
 	methodUserPath    = "example.com/methods/user"
+	methodOnePath     = "example.com/methods/one"
+	methodTwoPath     = "example.com/methods/two"
 )
 
 // methodWorld is one build of a method fixture: foreign as goos's build context matches its files, and user over it,
@@ -33,7 +36,8 @@ type methodWorld struct {
 	userSyntax []*ast.File
 }
 
-// checkedMethodWorld type-checks foreign from foreignFiles, by file name, for goos, and user from userSource over it.
+// checkedMethodWorld type-checks foreign from foreignFiles, by file name, for goos, over one and two, and user from
+// userSource over it.
 func checkedMethodWorld(test *testing.T, goos string, foreignFiles map[string]string, userSource string) methodWorld {
 	test.Helper()
 
@@ -42,6 +46,19 @@ func checkedMethodWorld(test *testing.T, goos string, foreignFiles map[string]st
 	context := build.Default
 	context.GOOS, context.GOARCH, context.CgoEnabled = goos, "amd64", false
 	fileSet := token.NewFileSet()
+	shared := map[string]*types.Package{}
+	for _, path := range []string{methodOnePath, methodTwoPath} {
+		parsed, parseError := parser.ParseFile(fileSet, path+"/shared.go", "package shared\n\ntype Value int\n",
+			parser.SkipObjectResolution)
+		if parseError != nil {
+			test.Fatal(parseError)
+		}
+		checked, checkError := (&types.Config{}).Check(path, fileSet, []*ast.File{parsed}, nil)
+		if checkError != nil {
+			test.Fatalf("type-checking %s: %v", path, checkError)
+		}
+		shared[path] = checked
+	}
 	entries, readError := os.ReadDir(directory)
 	if readError != nil {
 		test.Fatal(readError)
@@ -62,7 +79,13 @@ func checkedMethodWorld(test *testing.T, goos string, foreignFiles map[string]st
 		}
 		foreignSyntax = append(foreignSyntax, parsed)
 	}
-	foreign, checkError := (&types.Config{}).Check(methodForeignPath, fileSet, foreignSyntax, nil)
+	foreignConfiguration := types.Config{Importer: importerFunction(func(path string) (*types.Package, error) {
+		if imported, isShared := shared[path]; isShared {
+			return imported, nil
+		}
+		return nil, fmt.Errorf("no package %s", path)
+	})}
+	foreign, checkError := foreignConfiguration.Check(methodForeignPath, fileSet, foreignSyntax, nil)
 	if checkError != nil {
 		test.Fatalf("type-checking foreign for %s: %v", goos, checkError)
 	}
@@ -259,6 +282,25 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 				"subject's shape",
 		},
 		{
+			// ReadCloser has Close by embedding alone, and Closer, which declares it, is in both builds alike: its
+			// Close gives a bool, of the subject's shape and no match for it, so the lookup missed on the host.
+			name: "a windows-only interface with the method of the subject's shape by embedding alone",
+			files: map[string]string{"foreign.go": methodForeign,
+				"closer.go":              "package foreign\n\ntype Closer interface{ Close() bool }\n",
+				"read_closer_windows.go": "package foreign\n\ntype ReadCloser interface {\n\tCloser\n\tRead()\n}\n"},
+			lookup: unanswered(build_reads.QueryInterface, "Close"),
+			want: "L lookup Interface Close: " + methodForeignPath + ".ReadCloser.Close is new in the build, of the " +
+				"subject's shape",
+		},
+		{
+			name: "a windows-only concrete method beside an Interface lookup of an interface's method, held, since " +
+				"initialism indexes interfaces alone",
+			files: map[string]string{"foreign.go": methodForeign,
+				"handle_windows.go": "package foreign\n\ntype Handle struct{}\n\nfunc (Handle) Close() error { return nil }\n"},
+			user:   closingMine,
+			lookup: unanswered(build_reads.QueryInterface, "Close"),
+		},
+		{
 			name: "a windows-only interface of another shape, held where the closure declines",
 			files: map[string]string{"foreign.go": methodForeign,
 				"foreign_windows.go": "package foreign\n\ntype Closer interface{ Close(force bool) error }\n"},
@@ -369,6 +411,55 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 			lookup: interfaceAnswered,
 			want: "L lookup Interface Close: its answer " + methodForeignPath + ".Closer has other methods in " +
 				"the build",
+		},
+		{
+			name: "an answer whose embedded interface has another method in the build",
+			files: map[string]string{"foreign.go": methodForeign,
+				"closer.go":          "package foreign\n\ntype Closer interface {\n\tFlusher\n\tClose() error\n}\n",
+				"flusher_darwin.go":  "package foreign\n\ntype Flusher interface{ Flush() }\n",
+				"flusher_windows.go": "package foreign\n\ntype Flusher interface{ Flush(force bool) }\n"},
+			lookup: interfaceAnswered,
+			want: "L lookup Interface Close: its answer " + methodForeignPath + ".Closer has other methods in " +
+				"the build",
+		},
+		{
+			// Item and sList on the host, Items and List in the build: each method's line ends where the next begins,
+			// so the lines run together would read alike.
+			name: "an answer whose methods change where their lines, run together, would read alike",
+			files: map[string]string{"foreign.go": methodForeign,
+				"items.go": "package foreign\n\ntype Item int\n\ntype Items int\n",
+				"closer_darwin.go": "package foreign\n\ntype Closer interface {\n\tClose() error\n\tGet() Item\n" +
+					"\tsList()\n}\n",
+				"closer_windows.go": "package foreign\n\ntype Closer interface {\n\tClose() error\n\tGet() Items\n" +
+					"\tList()\n}\n"},
+			lookup: interfaceAnswered,
+			want: "L lookup Interface Close: its answer " + methodForeignPath + ".Closer has other methods in " +
+				"the build",
+		},
+		{
+			name: "a method answer whose signature alone changes",
+			files: map[string]string{"foreign.go": methodForeign,
+				"handle_darwin.go": "package foreign\n\ntype Handle struct{}\n\nfunc (Handle) Close() error { return nil }\n",
+				"handle_windows.go": "package foreign\n\ntype Handle struct{}\n\n" +
+					"func (Handle) Close() bool { return false }\n"},
+			user:   closingMine,
+			lookup: methodAnswered("Handle", "Close"),
+			want: "L lookup Method Close: its answer " + methodForeignPath + ".Close has another signature in the " +
+				"build",
+		},
+		{
+			// one and two are both named shared, so the signature reads alike unless each type is named by its
+			// package's path.
+			name: "the same answer whose parameter is a type of another package of one name in the build",
+			files: map[string]string{"foreign.go": methodForeign,
+				"handle_darwin.go": "package foreign\n\nimport \"" + methodOnePath + "\"\n\ntype Handle struct{}\n\n" +
+					"func (Handle) Close(value shared.Value) error { return nil }\n",
+				"handle_windows.go": "package foreign\n\nimport \"" + methodTwoPath + "\"\n\ntype Handle struct{}\n\n" +
+					"func (Handle) Close(value shared.Value) error { return nil }\n"},
+			user:   closingMine,
+			lookup: methodAnswered("Handle", "Close"),
+			want: "L lookup Method Close: its answer " + methodForeignPath + ".Close has another signature in the " +
+				"build",
 		},
 		{
 			name: "a generic candidate of the subject's shape under constraints of all types, held where the closure " +
@@ -550,6 +641,40 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 				"build",
 		},
 		{
+			// initialism matches a generic interface by shape and any other by types.Implements, which Mine's Put,
+			// giving an error, fails: Putter fixes the name on the host alone, under the same method lines, so its type
+			// parameters are its lines too.
+			name: "a generic interface answer that is no generic in the build, under the same method lines",
+			files: map[string]string{"foreign.go": methodForeign,
+				"putter_darwin.go":  "package foreign\n\ntype Putter[Item any] interface{ Put(int) string }\n",
+				"putter_windows.go": "package foreign\n\ntype Putter interface{ Put(int) string }\n"},
+			user: putUser,
+			lookup: func(host methodWorld) build_reads.Lookup {
+				return askedBy(build_reads.Lookup{Query: build_reads.QueryInterface, Name: "Put",
+					Subject: methodOf(host.user, "Mine", "Put"), Found: true,
+					Answer: host.foreign.Scope().Lookup("Putter")})
+			},
+			want: "L lookup Interface Put: its answer " + methodForeignPath + ".Putter has other methods in the " +
+				"build",
+		},
+		{
+			// initialism reads an alias by the type it stands for, so an instance of Putter is generic to it as Putter
+			// is, and the interface literal of the build is not.
+			name: "the same answer by an alias of a generic instance on the host and of an interface in the build",
+			files: map[string]string{"foreign.go": methodForeign,
+				"putter_darwin.go": "package foreign\n\ntype Putter[Item any] interface{ Put(Item) string }\n\n" +
+					"type IntPutter = Putter[int]\n",
+				"putter_windows.go": "package foreign\n\ntype IntPutter = interface{ Put(int) string }\n"},
+			user: putUser,
+			lookup: func(host methodWorld) build_reads.Lookup {
+				return askedBy(build_reads.Lookup{Query: build_reads.QueryInterface, Name: "Put",
+					Subject: methodOf(host.user, "Mine", "Put"), Found: true,
+					Answer: host.foreign.Scope().Lookup("IntPutter")})
+			},
+			want: "L lookup Interface Put: its answer " + methodForeignPath + ".IntPutter has other methods in the " +
+				"build",
+		},
+		{
 			name: "the same generic candidate beside no_any's lookup, which instantiates nothing, held where the " +
 				"closure declines",
 			files: map[string]string{"foreign.go": methodForeign, "closer.go": closer, "pool.go": pool,
@@ -593,6 +718,55 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 				"func Use() int { return foreign.Count() }\n",
 			lookup: interfaceAnswered,
 			want:   "L lookup Interface Close: 2 type names have the method on the host, 3 in the build",
+		},
+		{
+			name: "a receiver embedding a foreign interface through an interface of its own keeps the closure judgment",
+			files: map[string]string{"foreign.go": methodForeign + "\ntype Flusher interface{ Flush() }\n",
+				"closer.go": closer, "inner.go": closerBase, "promoted_windows.go": promotedOnly},
+			user: "package user\n\nimport \"example.com/methods/foreign\"\n\n" +
+				"type flushing interface{ foreign.Flusher }\n\ntype Mine struct{ flushing }\n\n" +
+				"func (Mine) Close() error { return nil }\n\nfunc Use() int { return foreign.Count() }\n",
+			lookup: interfaceAnswered,
+			want:   "L lookup Interface Close: 2 type names have the method on the host, 3 in the build",
+		},
+		{
+			name: "a receiver embedding a foreign type by an alias of its own keeps the closure judgment",
+			files: map[string]string{"foreign.go": methodForeign + "\ntype Base struct{}\n", "closer.go": closer,
+				"inner.go": closerBase, "promoted_windows.go": promotedOnly},
+			user: "package user\n\nimport \"example.com/methods/foreign\"\n\ntype Base = foreign.Base\n\n" +
+				"type Mine struct{ Base }\n\nfunc (Mine) Close() error { return nil }\n\n" +
+				"func Use() int { return foreign.Count() }\n",
+			lookup: interfaceAnswered,
+			want:   "L lookup Interface Close: 2 type names have the method on the host, 3 in the build",
+		},
+		{
+			name: "the same through a pointer to the alias",
+			files: map[string]string{"foreign.go": methodForeign + "\ntype Base struct{}\n", "closer.go": closer,
+				"inner.go": closerBase, "promoted_windows.go": promotedOnly},
+			user: "package user\n\nimport \"example.com/methods/foreign\"\n\ntype Base = foreign.Base\n\n" +
+				"type Mine struct{ *Base }\n\nfunc (Mine) Close() error { return nil }\n\n" +
+				"func Use() int { return foreign.Count() }\n",
+			lookup: interfaceAnswered,
+			want:   "L lookup Interface Close: 2 type names have the method on the host, 3 in the build",
+		},
+		{
+			name: "a receiver with a field of a foreign type it does not embed, held where the closure declines",
+			files: map[string]string{"foreign.go": methodForeign + "\ntype Base struct{}\n", "closer.go": closer,
+				"inner.go": closerBase, "promoted_windows.go": promotedOnly},
+			user: "package user\n\nimport \"example.com/methods/foreign\"\n\n" +
+				"type Mine struct{ base foreign.Base }\n\nfunc (Mine) Close() error { return nil }\n\n" +
+				"func Use() int { return foreign.Count() }\n",
+			lookup: interfaceAnswered,
+		},
+		{
+			// Mine reaches itself again through the pointer, which ends the walk there, and nothing else it embeds is
+			// another package's.
+			name: "a receiver embedding a pointer to itself, held where the closure declines",
+			files: map[string]string{"foreign.go": methodForeign, "closer.go": closer, "inner.go": closerBase,
+				"promoted_windows.go": promotedOnly},
+			user: "package user\n\nimport \"example.com/methods/foreign\"\n\ntype Mine struct{ *Mine }\n\n" +
+				"func (Mine) Close() error { return nil }\n\nfunc Use() int { return foreign.Count() }\n",
+			lookup: interfaceAnswered,
 		},
 		{
 			name: "an answer that is the predeclared error, the same in every build",
