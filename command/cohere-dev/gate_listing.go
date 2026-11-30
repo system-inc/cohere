@@ -54,11 +54,16 @@ func listGatePackages(worktree string, patterns []string, races []string, testin
 }
 
 // resolvedPath is path with its links resolved, so a directory go list names and one reached through a link, /var for
-// /private/var, compare as one; path itself when it can't be resolved.
+// /private/var, compare as one. A path that doesn't exist is resolved as far up as it does, so a temporary root
+// removed after a run still reads as below the link's target; a path with no part that resolves is itself, cleaned.
 func resolvedPath(path string) string {
-	resolved, resolveError := filepath.EvalSymlinks(path)
-	if resolveError != nil {
-		return filepath.Clean(path)
+	clean := filepath.Clean(path)
+	if resolved, resolveError := filepath.EvalSymlinks(clean); resolveError == nil {
+		return resolved
 	}
-	return resolved
+	parent := filepath.Dir(clean)
+	if parent == clean {
+		return clean
+	}
+	return filepath.Join(resolvedPath(parent), filepath.Base(clean))
 }

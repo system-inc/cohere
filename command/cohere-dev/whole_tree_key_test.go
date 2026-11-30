@@ -109,7 +109,7 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	key := func(test *testing.T, files map[string]string, executables []string, with keyed) string {
 		test.Helper()
 		_, listing := committedTree(test, files, executables...)
-		key, _, keyError := wholeTreeKey(listing, with.reader, with.value, with.binary, with.runner)
+		key, _, keyError := wholeTreeKey(listing, with.reader, with.value, with.binary, with.runner, nil)
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -178,7 +178,7 @@ func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 		"a blank binary":             {keyedReader, " "},
 	} {
 		if key, _, keyError := wholeTreeKey(listing, keyed.reader, func(string) string { return "" }, keyed.binary,
-			"r"); keyError == nil {
+			"r", nil); keyError == nil {
 			test.Errorf("%s keyed %s", name, key)
 		}
 	}
@@ -221,7 +221,8 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 			if reader.directory == "" {
 				reader = keyedReader
 			}
-			outside := wholeTreeReadsOutside(root, listing, reader, append([]string{testLogHeader}, read.log...))
+			outside := wholeTreeReadsOutside(root, listing, reader, wholeTreeOutside{}, append([]string{testLogHeader},
+				read.log...))
 			if refused := len(outside) > 0; refused != read.refused {
 				test.Errorf("refused %t, want %t: %q", refused, read.refused, outside)
 			}
@@ -243,7 +244,7 @@ func TestAReadInsideASubmoduleIsRefused(test *testing.T) {
 		{"stat ../../vendor/library/go.mod", true},
 		{"stat ../../vendor/go.work", false},
 	} {
-		outside := wholeTreeReadsOutside(root, listing, keyedReader, []string{read.line})
+		outside := wholeTreeReadsOutside(root, listing, keyedReader, wholeTreeOutside{}, []string{read.line})
 		if refused := len(outside) > 0; refused != read.refused {
 			test.Errorf("%s: refused %t, want %t: %q", read.line, refused, read.refused, outside)
 		}

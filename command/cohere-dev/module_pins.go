@@ -1,0 +1,98 @@
+package main
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"golang.org/x/mod/module"
+)
+
+// modulePins is each module version a judged go.sum pins, by module path and version, true when it pins the module's
+// whole source and false when it pins its go.mod alone (a `/go.mod` line).
+type modulePins map[string]map[string]bool
+
+// judgedModulePins reads every go.sum and go.work.sum of the tree reader judges by content, at root: the module
+// versions its go child may read from the module cache, which those files pin by hash.
+func judgedModulePins(root string, listing *treeListing, reader wholeTreeReader) (modulePins, error) {
+	pins := modulePins{}
+	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
+		if base := path.Base(entryPath); base != "go.sum" && base != "go.work.sum" {
+			continue
+		}
+		if _, isJudged := reader.judgedBy(entryPath); !isJudged {
+			continue
+		}
+		contents, readError := os.ReadFile(filepath.Join(root, filepath.FromSlash(entryPath)))
+		if readError != nil {
+			return nil, readError
+		}
+		for line := range strings.SplitSeq(string(contents), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) != 3 {
+				continue
+			}
+			version, goModOnly := strings.CutSuffix(fields[1], "/go.mod")
+			if pins[fields[0]] == nil {
+				pins[fields[0]] = map[string]bool{}
+			}
+			pins[fields[0]][version] = pins[fields[0]][version] || !goModOnly
+		}
+	}
+	return pins, nil
+}
+
+// moduleDownloadSuffixes are the files go keeps of a module version in the module cache's download cache.
+var moduleDownloadSuffixes = []string{".info", ".mod", ".zip", ".ziphash", ".lock"}
+
+// vouched is why pins don't cover relative, a slash-separated path below the module cache, empty when they do: a module
+// version's extracted source, `<module>@<version>/...`, which needs its whole source pinned, or one of its download
+// files, `cache/download/<module>/@v/<version><suffix>`, whose go.mod alone a `/go.mod` line pins. The cache's root
+// itself is its own. A listing of a module's versions, a directory above them, or any other path there names no pinned
+// version, so it is refused.
+func (pins modulePins) vouched(relative string) string {
+	if relative == "." {
+		return ""
+	}
+	if download, isDownload := strings.CutPrefix(relative, "cache/download/"); isDownload {
+		escapedModule, file, found := strings.Cut(download, "/@v/")
+		if !found {
+			return "in the module cache's download cache, naming no module version"
+		}
+		for _, suffix := range moduleDownloadSuffixes {
+			if escapedVersion, isFile := strings.CutSuffix(file, suffix); isFile {
+				return pins.pinned(escapedModule, escapedVersion, suffix == ".mod" || suffix == ".info")
+			}
+		}
+		return "in the module cache's download cache, naming no module version"
+	}
+	segments := strings.Split(relative, "/")
+	for index, segment := range segments {
+		escapedLast, escapedVersion, found := strings.Cut(segment, "@")
+		if !found {
+			continue
+		}
+		return pins.pinned(strings.Join(append(slices.Clone(segments[:index]), escapedLast), "/"), escapedVersion,
+			false)
+	}
+	return "in the module cache, naming no module version"
+}
+
+// pinned is why pins don't pin the module version escapedModule and escapedVersion name, as the module cache spells
+// them, empty when they do: its whole source, or, when goModEnough, its go.mod alone.
+func (pins modulePins) pinned(escapedModule string, escapedVersion string, goModEnough bool) string {
+	modulePath, moduleError := module.UnescapePath(escapedModule)
+	version, versionError := module.UnescapeVersion(escapedVersion)
+	if joined := errors.Join(moduleError, versionError); joined != nil {
+		return "in the module cache, naming no module version: " + joined.Error()
+	}
+	whole, isPinned := pins[modulePath][version]
+	if !isPinned || (!whole && !goModEnough) {
+		return "in the module cache, of " + modulePath + "@" + version + ", which no go.sum it judges pins"
+	}
+	return ""
+}

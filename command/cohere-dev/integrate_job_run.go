@@ -226,6 +226,9 @@ type integrateJobRun struct {
 	// wholeTreePasses is each due whole tree reader whose test passed with its log proven, kept in the replay store
 	// only once the job has passed (keepWholeTreePasses).
 	wholeTreePasses []dueWholeTreeReader
+	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
+	// reader that starts go is keyed by, runs, and may read under.
+	wholeTreeGo *wholeTreeGo
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher

@@ -1,0 +1,366 @@
+//go:build unix
+
+package main
+
+import (
+	"encoding/base64"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// goSaid is what a build of the readers says of its go (boxWholeTreeGoMarker): root, caches, settings as go env -json
+// prints them, and each variable.
+func goSaid(root string, settings string, variables map[string]string) string {
+	lines := []string{
+		boxWholeTreeGoMarker + "root " + root,
+		boxWholeTreeGoMarker + "modules " + root + "/modules",
+		boxWholeTreeGoMarker + "cache " + root + "/cache",
+		boxWholeTreeGoMarker + "environment " + base64.StdEncoding.EncodeToString([]byte(settings)),
+	}
+	for name, value := range variables {
+		lines = append(lines, boxWholeTreeGoMarker+"variable "+name+" "+base64.StdEncoding.EncodeToString([]byte(
+			value+"\n")))
+	}
+	return "go: building\n" + strings.Join(lines, "\n") + "\n"
+}
+
+// The build's go is read from its lines (#a7n5308): its root and caches as said, each variable by its value, and its
+// settings and variables as digests the pool's load never moves: two builds told other threads, -p in `GOFLAGS` or
+// `GOMAXPROCS`, read alike, while another build tag moves both. A build that says no root, no cache, or settings that
+// don't read names no go.
+func TestTheBuildsGoIsReadWithThePoolTakenOut(test *testing.T) {
+	test.Parallel()
+	read := func(settings string, variables map[string]string) *wholeTreeGo {
+		test.Helper()
+		child, readError := readWholeTreeGo([]byte(goSaid("/go", settings, variables)))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		return child
+	}
+	base := read(`{"GOFLAGS":"-trimpath -p=4","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-trimpath -p=4",
+		"GOMAXPROCS": "3", "CGO_ENABLED": "0", "COHERE_DECLARED": "x"})
+	if base.root != "/go" || base.modules != "/go/modules" || base.cache != "/go/cache" ||
+		base.variables["COHERE_DECLARED"] != "x" || base.variables["GOFLAGS"] != "-trimpath -p=4" {
+		test.Errorf("the build's go read as %+v", base)
+	}
+	otherThreads := read(`{"GOFLAGS":"-trimpath -p 2","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-p=2 -trimpath",
+		"GOMAXPROCS": "7", "CGO_ENABLED": "0"})
+	if otherThreads.settings != base.settings || otherThreads.goVariables() != base.goVariables() {
+		test.Errorf("other threads moved the go's digests: %s, %s against %s, %s", otherThreads.settings,
+			otherThreads.goVariables(), base.settings, base.goVariables())
+	}
+	tagged := read(`{"GOFLAGS":"-trimpath -tags=x -p=4","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-trimpath " +
+		"-tags=x -p=4", "GOMAXPROCS": "3", "CGO_ENABLED": "0"})
+	if tagged.settings == base.settings || tagged.goVariables() == base.goVariables() {
+		test.Error("another build tag left the go's digests where they were")
+	}
+	cgo := read(`{"GOFLAGS":"-trimpath -p=4","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-trimpath -p=4",
+		"GOMAXPROCS": "3", "CGO_ENABLED": "1"})
+	if cgo.goVariables() == base.goVariables() {
+		test.Error("CGO_ENABLED left the go's variables where they were")
+	}
+	for name, said := range map[string]string{
+		"no root":             strings.Replace(goSaid("/go", `{}`, nil), boxWholeTreeGoMarker+"root /go\n", "", 1),
+		"settings unreadable": goSaid("/go", `not json`, nil),
+		"nothing said":        "go: building\n",
+	} {
+		if child, readError := readWholeTreeGo([]byte(said)); readError == nil {
+			test.Errorf("%s read as %+v", name, child)
+		}
+	}
+	for flags, want := range map[string]string{"-p=4": "", "-trimpath -p 4 -tags=x": "-trimpath -tags=x",
+		"-pgo=auto": "-pgo=auto", "": ""} {
+		if got := withoutPoolFlags(flags); got != want {
+			test.Errorf("%q less the pool's flags is %q, want %q", flags, got, want)
+		}
+	}
+}
+
+// A reader that starts go may read the module cache only for the module versions a go.sum it judges pins (#a7n5308):
+// a pinned version's source, or its download files; a go.mod-only pin its .mod alone; each name as the cache escapes
+// it. A version no judged go.sum pins, a listing of versions, or a directory above them is refused.
+func TestTheModuleCacheIsReadOnlyForPinnedVersions(test *testing.T) {
+	test.Parallel()
+	root, listing := committedTree(test, map[string]string{
+		"go.mod": "module example.com/keyed\n\ngo 1.27\n",
+		"go.sum": "golang.org/x/tools v0.50.0 h1:a=\ngolang.org/x/tools v0.50.0/go.mod h1:b=\n" +
+			"github.com/BurntSushi/toml v1.4.1 h1:c=\nexample.com/modonly v1.0.0/go.mod h1:d=\n",
+		"unjudged/go.sum":      "example.com/elsewhere v2.0.0 h1:e=\n",
+		"internal/reader/a.go": "package reader\n",
+	})
+	reader := keyedReader
+	reader.judges = []string{"**/*.go", "go.sum", "go.mod"}
+	pins, pinsError := judgedModulePins(root, listing, reader)
+	if pinsError != nil {
+		test.Fatal(pinsError)
+	}
+	for relative, vouched := range map[string]bool{
+		".": true,
+		"golang.org/x/tools@v0.50.0/go/packages/a.go":      true,
+		"github.com/!burnt!sushi/toml@v1.4.1/decode.go":    true,
+		"cache/download/golang.org/x/tools/@v/v0.50.0.zip": true,
+		"cache/download/example.com/modonly/@v/v1.0.0.mod": true,
+		"example.com/modonly@v1.0.0/modonly.go":            false,
+		"cache/download/example.com/modonly/@v/v1.0.0.zip": false,
+		"example.com/elsewhere@v2.0.0/elsewhere.go":        false,
+		"golang.org/x/tools@v0.51.0/go/packages/a.go":      false,
+		"cache/download/golang.org/x/tools/@v/list":        false,
+		"golang.org/x":   false,
+		"cache/vcs/0123": false,
+		"github.com/BurntSushi/toml@v1.4.1/decode.go": false,
+	} {
+		if got := pins.vouched(relative) == ""; got != vouched {
+			test.Errorf("%s vouched %t, want %t (%s)", relative, got, vouched, pins.vouched(relative))
+		}
+	}
+}
+
+// Outside the tree a test reads only under the roots its reader is given, by root and never by name (#a7n5308): its
+// own temporary root, whatever it starts, and for a reader that starts go that go's root, its build cache and its
+// pinned module versions. A reader that starts nothing reads none of a go's, and every other path outside is refused.
+func TestOutsideTheTreeOnlyTheGivenRootsAreRead(test *testing.T) {
+	test.Parallel()
+	base := resolvedTemporary(test)
+	child := &wholeTreeGo{root: filepath.Join(base, "go"), modules: filepath.Join(base, "modules"),
+		cache: filepath.Join(base, "cache")}
+	pins := modulePins{"golang.org/x/tools": {"v0.50.0": true}}
+	temporary := filepath.Join(base, "run.tmp")
+	startsGo := wholeTreeOutside{temporary: temporary, child: child, pins: pins}
+	startsNothing := wholeTreeOutside{temporary: temporary}
+	for _, read := range []struct {
+		path               string
+		goReads, otherRead bool
+	}{
+		{filepath.Join(temporary, "fixture", "a.go"), true, true},
+		{filepath.Join(child.root, "src", "fmt", "print.go"), true, false},
+		{filepath.Join(child.cache, "00", "0011-d"), true, false},
+		{filepath.Join(child.modules, "golang.org", "x", "tools@v0.50.0", "a.go"), true, false},
+		{filepath.Join(child.modules, "golang.org", "x", "tools@v0.49.0", "a.go"), false, false},
+		{filepath.Join(base, "elsewhere", "secret"), false, false},
+		{"/etc/hosts", false, false},
+		{base + "/run.tmpx/a", false, false},
+	} {
+		if got := startsGo.vouched(read.path) == ""; got != read.goReads {
+			test.Errorf("a reader that starts go reading %s: vouched %t, want %t", read.path, got, read.goReads)
+		}
+		if got := startsNothing.vouched(read.path) == ""; got != read.otherRead {
+			test.Errorf("a reader that starts nothing reading %s: vouched %t, want %t", read.path, got,
+				read.otherRead)
+		}
+	}
+}
+
+// A reader that starts go is keyed by that go (#a7n5308): its root, its settings and its variables each move the key,
+// while a reader that starts nothing is keyed without it, and one that starts go with no go said gets no key.
+func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
+	test.Parallel()
+	_, listing := committedTree(test, keyedTree)
+	startsGo := keyedReader
+	startsGo.startsGo = "a fixture that lists its packages"
+	child := &wholeTreeGo{root: "/go", modules: "/modules", cache: "/cache", settings: "s1",
+		variables: map[string]string{"GOFLAGS": "-trimpath"}}
+	key := func(reader wholeTreeReader, with *wholeTreeGo) string {
+		test.Helper()
+		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", with)
+		if keyError != nil {
+			test.Fatal(keyError)
+		}
+		return key
+	}
+	base := key(startsGo, child)
+	for name, other := range map[string]*wholeTreeGo{
+		"another root":     {root: "/another", settings: "s1", variables: child.variables},
+		"another settings": {root: "/go", settings: "s2", variables: child.variables},
+		"another variable": {root: "/go", settings: "s1", variables: map[string]string{"GOFLAGS": "-race"}},
+		"a CGO_ variable": {root: "/go", settings: "s1", variables: map[string]string{"GOFLAGS": "-trimpath",
+			"CGO_ENABLED": "1"}},
+	} {
+		if key(startsGo, other) == base {
+			test.Errorf("%s left the key of a reader that starts go where it was", name)
+		}
+	}
+	if key(keyedReader, child) != key(keyedReader, &wholeTreeGo{root: "/another"}) {
+		test.Error("the go moved the key of a reader that starts none")
+	}
+	if key, _, keyError := wholeTreeKey(listing, startsGo, func(string) string { return "v" }, "b", "r",
+		nil); keyError == nil {
+		test.Errorf("a reader that starts go with no go said keyed %s", key)
+	}
+}
+
+// The wrapper runs a keyed binary with exactly the `PATH` its reader is given, its go's bin or nothing, and a temporary
+// root of its own in `TMPDIR` and `GOTMPDIR`, made fresh for the run and removed after, and hands back its exit
+// (#a7n5308).
+func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
+	test.Parallel()
+	needsTools(test, "sh", "sha256sum")
+	binaries, directory := resolvedTemporary(test), resolvedTemporary(test)
+	keyed := keyedBinary(binaries, directory)
+	report := filepath.Join(resolvedTemporary(test), "report")
+	// The keyed binary stands in for a test: it says its PATH, its temporary root and whether that root exists, and
+	// leaves a file there, as a test's t.TempDir does.
+	body := "#!/bin/sh\nprintf '%s\\n%s\\n%s\\n' \"$PATH\" \"$TMPDIR\" \"$GOTMPDIR\" > '" + report + "'\n" +
+		"[ -d \"$TMPDIR\" ] && : > \"$TMPDIR/left\" || exit 9\nexit 3\n"
+	writeFixtureFile(test, keyed, body)
+	if chmodError := os.Chmod(keyed, 0o755); chmodError != nil {
+		test.Fatal(chmodError)
+	}
+	sum, sumError := exec.Command("sha256sum", keyed).Output()
+	if sumError != nil {
+		test.Fatal(sumError)
+	}
+	writeFixtureFile(test, keyed+".sum", strings.Fields(string(sum))[0]+"\n")
+	wrapper := filepath.Join(resolvedTemporary(test), "wrapper")
+	writeFixtureFile(test, wrapper, strings.ReplaceAll(wholeTreeWrapper, "BINARIES", binaries))
+	if chmodError := os.Chmod(wrapper, 0o755); chmodError != nil {
+		test.Fatal(chmodError)
+	}
+	for _, row := range []struct {
+		name string
+		path string
+	}{
+		{"a reader that starts go", "/the/go/bin"},
+		{"a reader that starts nothing", ""},
+	} {
+		if row.path == "" {
+			if removeError := os.Remove(keyed + wholeTreePathName); removeError != nil &&
+				!errors.Is(removeError, os.ErrNotExist) {
+				test.Fatal(removeError)
+			}
+		} else {
+			writeFixtureFile(test, keyed+wholeTreePathName, row.path)
+		}
+		run := exec.Command(wrapper, filepath.Join(resolvedTemporary(test), "the.test"), "-test.v")
+		run.Dir = directory
+		run.Env = append(os.Environ(), "PWD="+directory, "TMPDIR=/somewhere/else")
+		output, runError := run.CombinedOutput()
+		var exited *exec.ExitError
+		if !errors.As(runError, &exited) || exited.ExitCode() != 3 {
+			test.Fatalf("%s: the wrapper ended %v, want the binary's exit 3:\n%s", row.name, runError, output)
+		}
+		said, readError := os.ReadFile(report)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		temporary := keyed + wholeTreeTemporaryName
+		if want := row.path + "\n" + temporary + "\n" + temporary + "\n"; string(said) != want {
+			test.Errorf("%s ran with PATH, TMPDIR and GOTMPDIR\n%s\nwant\n%s", row.name, said, want)
+		}
+		if _, statError := os.Stat(temporary); !errors.Is(statError, os.ErrNotExist) {
+			test.Errorf("%s: its temporary root %s was left after the run (%v)", row.name, temporary, statError)
+		}
+	}
+}
+
+// needsTools fails the test unless each tool is on PATH, since the wrapper is a script and runs them.
+func needsTools(test *testing.T, tools ...string) {
+	test.Helper()
+	for _, tool := range tools {
+		if _, lookError := exec.LookPath(tool); lookError != nil {
+			test.Fatalf("the wrapper runs %s, which isn't on PATH: %v", tool, lookError)
+		}
+	}
+}
+
+// A reader that starts go runs apart only with the go the build said (#a7n5308): with one, it is keyed by it, its
+// variables are read from what the build saw, and its wrapper's PATH file names that go's bin; with none it stays in
+// the module's go test. Proven, it may read under its go and its pinned modules, and nowhere else outside.
+func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	fixture.readers[0].startsGo = "a fixture that lists its packages"
+	fixture.readers[0].environment = []string{"PWD", "PATH", "TMPDIR", "GOFLAGS"}
+	child := &wholeTreeGo{root: filepath.Join(fixture.root, "..", "go"), modules: "/modules", cache: "/cache",
+		settings: "s", variables: map[string]string{"GOFLAGS": "-trimpath"}}
+	withGo := func(job *integrateJobRun) func([]string) (map[string]string, error) {
+		return func(importPaths []string) (map[string]string, error) {
+			job.wholeTreeGo = child
+			return fixture.build(importPaths)
+		}
+	}
+	job := fixture.job(test)
+	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), withGo(job))
+	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
+		test.Fatalf("with its go, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
+	}
+	if !slices.Contains(due[0].inputs, "environment GOFLAGS=-trimpath") || !slices.Contains(due[0].inputs,
+		"environment PATH="+filepath.Join(child.root, "bin")) ||
+		!slices.Contains(due[0].inputs, "go root "+child.root) {
+		test.Errorf("the reader's key read %q", due[0].inputs)
+	}
+	pathFile, readError := os.ReadFile(keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(fixture.readers[0])) +
+		wholeTreePathName)
+	if readError != nil || string(pathFile) != filepath.Join(child.root, "bin") {
+		test.Errorf("its wrapper's PATH file reads %q (%v), want %s", pathFile, readError,
+			filepath.Join(child.root, "bin"))
+	}
+	walked := fixture.walked()
+	walked[fixture.corpus] = append(walked[fixture.corpus], "open "+filepath.Join(child.root, "src", "fmt",
+		"print.go"), "getenv PATH", "getenv GOFLAGS")
+	if proveError := job.proveWholeTree(fixture.readers, due, walked, func(string) bool { return false }); proveError !=
+		nil {
+		test.Errorf("reads under its go were refused: %v", proveError)
+	}
+	elsewhere := fixture.walked()
+	elsewhere[fixture.corpus] = append(elsewhere[fixture.corpus], "open /etc/hosts")
+	if proveError := fixture.job(test).proveWholeTree(fixture.readers, due, elsewhere,
+		func(string) bool { return false }); proveError == nil {
+		test.Error("a read outside its go and its temporary root was proven")
+	}
+	noGo := fixture.job(test)
+	kept, due, _, noGoError := noGo.wholeTree(fixture.readers, fixture.packages(), fixture.build)
+	if noGoError != nil ||
+		len(due) != 0 || !slices.Contains(kept, fixture.corpus) {
+		test.Errorf("with no go said, the reader was kept %v, due %v (%v), want it in the module's go test", kept, due,
+			noGoError)
+	}
+}
+
+// The build's own lines say its go so that readWholeTreeGo reads it back whole (#a7n5308): run under sh against a
+// stand-in go answering go env, each part and each variable, a declared one and one holding a space, comes back as
+// the environment held it.
+func TestTheBuildSaysItsGoAsTheJobReadsIt(test *testing.T) {
+	test.Parallel()
+	needsTools(test, "sh", "base64", "grep", "cut", "printenv", "tr")
+	bin := resolvedTemporary(test)
+	stand := "#!/bin/sh\n[ \"$1\" = env ] || exit 2\ncase \"$2\" in\n" +
+		"GOROOT) echo /the/go ;; GOMODCACHE) echo /the/modules ;; GOCACHE) echo /the/cache ;;\n" +
+		"-json) printf '{\\n\\t\"GOOS\": \"darwin\",\\n\\t\"GOFLAGS\": \"-trimpath -p=4\"\\n}\\n' ;;\n" +
+		"*) exit 2 ;;\nesac\n"
+	writeFixtureFile(test, filepath.Join(bin, "go"), stand)
+	if chmodError := os.Chmod(filepath.Join(bin, "go"), 0o755); chmodError != nil {
+		test.Fatal(chmodError)
+	}
+	block := exec.Command("sh", "-c", "set -eu\n"+wholeTreeGoBlock)
+	block.Env = append(slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		return strings.HasPrefix(variable, "GO") || strings.HasPrefix(variable, "CGO_")
+	}), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GOFLAGS=-trimpath -p=4", "CGO_ENABLED=0",
+		"COHERE_DECLARED=a value with spaces", "wholeTreeVariables=COHERE_DECLARED COHERE_UNSET")
+	output, runError := block.CombinedOutput()
+	if runError != nil {
+		test.Fatalf("the block failed: %v\n%s", runError, output)
+	}
+	child, readError := readWholeTreeGo(output)
+	if readError != nil {
+		test.Fatalf("its lines don't read: %v\n%s", readError, output)
+	}
+	want, wantError := goSettingsDigest([]byte(`{"GOOS":"darwin","GOFLAGS":"-trimpath"}`))
+	if wantError != nil {
+		test.Fatal(wantError)
+	}
+	if child.root != "/the/go" || child.modules != "/the/modules" || child.cache != "/the/cache" ||
+		child.settings != want || child.variables["GOFLAGS"] != "-trimpath -p=4" ||
+		child.variables["CGO_ENABLED"] != "0" || child.variables["COHERE_DECLARED"] != "a value with spaces" ||
+		child.variables["COHERE_UNSET"] != "" {
+		test.Errorf("the block's go read as %+v from:\n%s", child, output)
+	}
+}

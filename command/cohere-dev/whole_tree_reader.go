@@ -21,8 +21,17 @@ type wholeTreeReader struct {
 	// whether one exists and of what kind, never its size or time, which the reader's reason says, since a test log
 	// can't show which fields a stat's reader used. Never a default: a stat of any other file is judged by content.
 	statedByName []string
-	// environment is every variable its test reads, each keyed by its value.
+	// environment is every variable its test reads, each keyed by its value: `PWD` by the package's directory, `TMPDIR`
+	// and `GOTMPDIR` by the temporary root the wrapper makes, `PATH` by what the wrapper sets it to, and any other by
+	// the value the build of the readers found in the environment the run will have (wholeTreeGo).
 	environment []string
+	// startsGo is why its test starts go, empty when it starts no child. Then the wrapper's `PATH` is the `bin` of the
+	// toolchain that built its keyed binary and nothing else, its key holds that go's root, settings and `GO` and
+	// `CGO_` variables, and its test may read under that go's root, its build cache, and the module versions a go.sum
+	// it judges pins (wholeTreeOutside). Its judges cover what the go child reads in the tree, its `.go`, embedded,
+	// go.mod, go.sum, go.work and go.work.sum files, which no test log shows: the one place a key stands on our
+	// reading of go rather than on what a log proves, which its reason says.
+	startsGo string
 	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
 	reason string
 }

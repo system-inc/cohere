@@ -207,6 +207,17 @@ const boxEnvironmentMarker = "cohere-dev-gate: environment "
 const wholeTreeTestLine = `go test $countFlag -timeout ` + sharedBoxTestTimeout +
 	` -json -exec "$wholeTreeExec" $wholeTreeDue`
 
+// wholeTreeGoBlock says, in a build of the whole tree readers, the go the readers' tests start and the environment they
+// read, as this build has them, which their run will (wholeTreeGo): its root, its caches, its settings, and each `GO`
+// and `CGO_` variable and each name the build was asked of (wholeTreeVariables), each value in base64.
+const wholeTreeGoBlock = `  echo "` + boxWholeTreeGoMarker + `root $(go env GOROOT)"
+  echo "` + boxWholeTreeGoMarker + `modules $(go env GOMODCACHE)"
+  echo "` + boxWholeTreeGoMarker + `cache $(go env GOCACHE)"
+  echo "` + boxWholeTreeGoMarker + `environment $(go env -json | base64 | tr -d '\n')"
+  for name in $(env | grep -E '^(GO|CGO_)[A-Za-z0-9_]*=' | cut -d= -f1) ${wholeTreeVariables:-}; do
+    echo "` + boxWholeTreeGoMarker + `variable $name $(printenv "$name" | base64 | tr -d '\n')"
+  done`
+
 // boxWholeTreeBinaryMarker opens each line of a build of the whole tree readers (macBoxWholeTreeLine): a reader's
 // import path, the sha256 of the test binary built for it, and that binary's path.
 const boxWholeTreeBinaryMarker = "cohere-dev-gate: whole tree binary "
@@ -320,6 +331,7 @@ if [ -n "${wholeTreeBuild:-}" ]; then
     printf '%s\n' "$sum" > "$binary.sum"
     echo "` + boxWholeTreeBinaryMarker + `$package $sum $binary"
   done
+` + wholeTreeGoBlock + `
   exit 0
 fi
 # The packages of the shard table among the arguments run apart from the rest, each in shards (sharedBoxShards).
