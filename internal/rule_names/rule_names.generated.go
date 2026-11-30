@@ -369,6 +369,7 @@ var names = []string{
 	"cohere-go/correctness-require-checked-assertion",
 	"cohere-go/correctness-require-declared-walk",
 	"cohere-go/correctness-require-drained-child-output",
+	"cohere-go/correctness-require-every-sealed-variant",
 	"cohere-go/correctness-require-handled-error",
 	"cohere-go/correctness-require-invariant-reason",
 	"cohere-go/correctness-require-response-status-check",

@@ -258,6 +258,8 @@ func liftingPlacedProblems(lifting *liftingFunction) (problems []string, places 
 				hasPlace = lifted[instruction.X]
 			case *debugReference:
 				hasPlace = instruction.IsAddress && lifted[instruction.X]
+			default:
+				// By the Go IR's rule only these four can reach a lifted cell, so no other instruction has a place.
 			}
 			if hasPlace {
 				want = append(want, int32(index))

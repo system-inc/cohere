@@ -148,7 +148,14 @@ func TestNoVerdictWritesThroughTheReadsKeptLists(test *testing.T) {
 	uses.requireUnwritten(test, reads.Uses(), func(left, right build_reads.ObjectUse) bool { return left == right })
 	selections.requireUnwritten(test, reads.Selections(), same)
 	facts.requireUnwritten(test, reads.Facts(), func(left, right build_reads.Fact) bool { return left == right })
-	lookups.requireUnwritten(test, reads.Lookups(), func(left, right build_reads.Lookup) bool { return left == right })
+	// A lookup's question is a function, which compares only to nil, so it is compared by the code it points at.
+	sameLookup := func(left, right build_reads.Lookup) bool {
+		return left.Query == right.Query && left.Path == right.Path && left.Name == right.Name &&
+			left.Subject == right.Subject && left.Found == right.Found && left.Answer == right.Answer &&
+			left.Text == right.Text && left.Rule == right.Rule && left.Instantiates == right.Instantiates &&
+			reflect.ValueOf(left.Reask).Pointer() == reflect.ValueOf(right.Reask).Pointer()
+	}
+	lookups.requireUnwritten(test, reads.Lookups(), sameLookup)
 }
 
 // verdictList is one of the reads' kept lists as it stood before any verdict ran: kept, the slice the reads handed

@@ -70,6 +70,8 @@ after();
 					if calleeName(function, instruction, value.Callee) == location {
 						target = instruction
 					}
+				default:
+					// Only the iterator protocol and the calls around the loop are locations this test aligns.
 				}
 			}
 			if target == nil {

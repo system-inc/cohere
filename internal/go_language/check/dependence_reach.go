@@ -141,7 +141,8 @@ func (reach *dependenceReach) selection(selection build_reads.Selection) {
 // its path as an unfound one (DependenceSet.UnfoundPaths); a PackageName lookup reads the membership and its
 // packages' names alone; a Deprecated lookup reads its path's own facts (DependenceSet.OwnFactPaths), and the
 // subject's counterpart. An Interface or Method lookup reads every type name of the closure with a method of
-// its name, so its set is the whole closure, as is a lookup of a kind the set does not know.
+// its name, so its set is the whole closure, as is a Variants lookup, whose variants' method sets may promote methods
+// of any package their fields embed, and a lookup of a kind the set does not know.
 func (reach *dependenceReach) lookup(lookup build_reads.Lookup) bool {
 	switch lookup.Query {
 	case build_reads.QueryDeprecated:

@@ -297,6 +297,8 @@ func dumpGlueValue(value estree.Value, toUtf16 func(int) json_value.Value) json_
 					index = original["index"]
 				case *estree.Node:
 					index = original.Get("index")
+				default:
+					// Only a record or a node dumps as an object, so no other kind reaches here holding an index.
 				}
 				if integer, isInteger := index.(estree.Integer); isInteger {
 					position["index"] = toUtf16(int(integer))
@@ -464,6 +466,8 @@ func withoutKey(value json_value.Value, key string) json_value.Value {
 			result[index] = withoutKey(child, key)
 		}
 		return result
+	case json_value.Boolean, json_value.Null, json_value.Number, json_value.String:
+		// Only an object or an array holds keys, so every JSON scalar comes back as it is.
 	}
 	return value
 }
@@ -485,6 +489,8 @@ func countNullEndOffsets(value json_value.Value) int {
 		for _, child := range typed {
 			count += countNullEndOffsets(child)
 		}
+	case json_value.Boolean, json_value.Null, json_value.Number, json_value.String:
+		// Only an object or an array holds a source, so a JSON scalar counts none.
 	}
 	return count
 }
@@ -544,6 +550,8 @@ func firstGlueDifference(want json_value.Value, got json_value.Value, path strin
 			}
 		}
 		return ""
+	case json_value.Boolean, json_value.Null, json_value.Number, json_value.String:
+		// Every JSON scalar is a leaf, compared below by the text glueLeafText gives it.
 	}
 	if glueLeafText(want) != glueLeafText(got) {
 		return fmt.Sprintf("%s: want %s, got %s", path, glueLeafText(want), glueLeafText(got))
@@ -568,6 +576,8 @@ func glueLeafText(value json_value.Value) string {
 		return fmt.Sprintf("bool %v", bool(typed))
 	case json_value.Null:
 		return "null"
+	default:
+		// An object or an array is no leaf, so it is named by its Go type and value, which no leaf's text matches.
 	}
 	return fmt.Sprintf("%T %v", value, value)
 }

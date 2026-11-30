@@ -217,5 +217,7 @@ func (walker *reactiveTransformWalker) transformTerminalBlocks(statement *Reacti
 	case *ReactiveTry:
 		shape.Block = walker.transformBlock(shape.Block)
 		shape.Handler = walker.transformBlock(shape.Handler)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// Break, continue, return and throw hold no block to rewrite.
 	}
 }

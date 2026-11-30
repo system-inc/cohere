@@ -32,6 +32,13 @@
 #     set is no gate of these: a method's signature holds its receiver, so the reach reaches Len where another file
 #     gives its receiver Less and Swap.
 #
+# correctness-require-every-sealed-variant is Composes for the same kind of gate, read off the scope (#jqmhr86): a type
+# switch's finding is the variants its cases miss, every type of the sealing package that implements the interface,
+# each another unit, and the one a switch misses is the one its unit never names. A variant declared in a file one
+# build alone compiles moves the finding where the reach does not, so the rule asks of its whole package, (package).
+# Read off another package, the same scope is recorded as a Variants lookup, which an extra build asks again of its own
+# copy of the sealing package (variantsAnswer).
+#
 # A rule that asks its package's scope about a name, with LookupParent or a scope's Lookup, says how in a last field,
 # Scope= and its entries, comma-separated (inputs.go's Declared.Scope, #b255cfy): each name it asks, a prefix followed
 # by [0-9]+ for a name it numbers, (uses) for the names its body names itself, or (package) for a Composes rule that
@@ -244,6 +251,7 @@ cohere-go/correctness-no-write-only-collection PerUnit
 cohere-go/correctness-require-checked-assertion PerUnit FullKind
 cohere-go/correctness-require-declared-walk Composes
 cohere-go/correctness-require-drained-child-output PerUnit
+cohere-go/correctness-require-every-sealed-variant Composes FullKind Scope=(package)
 cohere-go/correctness-require-handled-error PerUnit FullKind
 cohere-go/correctness-require-invariant-reason PerUnit
 cohere-go/correctness-require-response-status-check PerUnit

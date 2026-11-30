@@ -196,6 +196,7 @@
 {"kind":"rule","name":"cohere-go/correctness-require-checked-assertion","severity":"error"}
 {"kind":"rule","name":"cohere-go/correctness-require-declared-walk","severity":"error"}
 {"kind":"rule","name":"cohere-go/correctness-require-drained-child-output","severity":"error"}
+{"kind":"rule","name":"cohere-go/correctness-require-every-sealed-variant","severity":"error"}
 {"kind":"rule","name":"cohere-go/correctness-require-handled-error","severity":"error"}
 {"kind":"rule","name":"cohere-go/correctness-require-invariant-reason","severity":"error"}
 {"kind":"rule","name":"cohere-go/correctness-require-response-status-check","severity":"error"}

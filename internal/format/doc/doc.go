@@ -52,14 +52,17 @@ type Concat []Doc
 type Sequence struct{ Parts []Doc }
 
 // Parts is the parts of Prettier's array doc, a Concat or a *Sequence, and whether document is one.
-// Nothing else asks a doc whether it is an array: a test fails on a type switch or assertion naming
-// either type outside this function, so no walk can know one and miss the other.
+// A walk asks this whether a doc is an array: a test fails on an assertion naming either type outside
+// this function, and on a type switch naming one and not the other, so no walk can know one and miss
+// the other. A switch that names every kind names both, as cohere-go's sealed-variant rule asks.
 func Parts(document Doc) ([]Doc, bool) {
 	switch typed := document.(type) {
 	case Concat:
 		return typed, true
 	case *Sequence:
 		return typed.Parts, true
+	default:
+		// Every other kind is a single node rather than an array, so it has no parts.
 	}
 	return nil, false
 }

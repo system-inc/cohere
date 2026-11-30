@@ -86,9 +86,11 @@ func boolText(value bool) string {
 }
 
 // TestOnlyPartsAsksWhetherADocIsAnArray walks every Go file under internal/format and fails on a type
-// assertion or type switch case naming Concat or Sequence anywhere but Parts. A walk that asks for one and
-// not the other would treat a *Sequence as some other doc on exactly the path no test may reach, so every
-// walk asks Parts, which knows both.
+// assertion naming Concat or Sequence anywhere but Parts, and on a type switch naming one without the
+// other. A walk that asks for one and not the other would treat a *Sequence as some other doc on exactly
+// the path no test may reach, so a walk asks Parts, which knows both. A type switch naming both Concat and
+// *Sequence is allowed: it knows both, and cohere's sealed-variant rule flags a doc switch that names
+// Concat but not *Sequence with no default, so only an assertion or a one-sided switch is left to refuse.
 func TestOnlyPartsAsksWhetherADocIsAnArray(test *testing.T) {
 	test.Parallel()
 
@@ -99,10 +101,18 @@ func f(d doc.Doc) {
 	switch d.(type) {
 	case *doc.Sequence:
 	}
+	switch d.(type) {
+	case doc.Concat:
+	case *doc.Group, *doc.Sequence:
+	}
 }
 `
-	if found := arrayTypeChecks(test, "planted.go", planted); len(found) != 2 {
-		test.Fatalf("the check found %d of the 2 planted checks: %v", len(found), found)
+	// The assertion on line 4 and the one-sided switch on line 6 are found, and the switch naming both is not.
+	plantedFound := arrayTypeChecks(test, "planted.go", planted)
+	if len(plantedFound) != 2 ||
+		!strings.HasPrefix(plantedFound[0], "planted.go:4:") ||
+		!strings.HasPrefix(plantedFound[1], "planted.go:6:") {
+		test.Fatalf("the check found %v, not the assertion on line 4 and the switch case on line 6", plantedFound)
 	}
 
 	// The test runs in internal/format/doc, so its parent is internal/format.
@@ -129,8 +139,9 @@ func f(d doc.Doc) {
 	}
 }
 
-// arrayTypeChecks is the positions in source where a type assertion or type switch case names Concat or
-// Sequence, outside the function Parts.
+// arrayTypeChecks is the positions in source, outside the function Parts, where a type assertion names
+// Concat or Sequence, or a type switch case does in a switch whose cases do not name both Concat and
+// *Sequence.
 func arrayTypeChecks(test *testing.T, path string, source string) []string {
 	test.Helper()
 	files := token.NewFileSet()
@@ -140,9 +151,7 @@ func arrayTypeChecks(test *testing.T, path string, source string) []string {
 	}
 	var found []string
 	report := func(expression ast.Expr) {
-		if namesArrayType(expression) {
-			found = append(found, files.Position(expression.Pos()).String())
-		}
+		found = append(found, files.Position(expression.Pos()).String())
 	}
 	for _, declaration := range file.Decls {
 		if function, isFunction := declaration.(*ast.FuncDecl); isFunction &&
@@ -154,10 +163,13 @@ func arrayTypeChecks(test *testing.T, path string, source string) []string {
 		ast.Inspect(declaration, func(node ast.Node) bool {
 			switch typed := node.(type) {
 			case *ast.TypeAssertExpr:
-				if typed.Type != nil {
+				// A type switch's own d.(type) has no Type, so only a real assertion is read here.
+				if typed.Type != nil && arrayTypeName(typed.Type) != "" {
 					report(typed.Type)
 				}
 			case *ast.TypeSwitchStmt:
+				var arrayCases []ast.Expr
+				namesConcat, namesSequencePointer := false, false
 				for _, statement := range typed.Body.List {
 					clause, isClause := statement.(*ast.CaseClause)
 					if !isClause {
@@ -165,6 +177,19 @@ func arrayTypeChecks(test *testing.T, path string, source string) []string {
 						panic(fmt.Sprintf("%s: a type switch body holds a %T", path, statement))
 					}
 					for _, listed := range clause.List {
+						switch arrayTypeName(listed) {
+						case "":
+							continue
+						case "Concat":
+							namesConcat = true
+						case "*Sequence":
+							namesSequencePointer = true
+						}
+						arrayCases = append(arrayCases, listed)
+					}
+				}
+				if !namesConcat || !namesSequencePointer {
+					for _, listed := range arrayCases {
 						report(listed)
 					}
 				}
@@ -175,11 +200,14 @@ func arrayTypeChecks(test *testing.T, path string, source string) []string {
 	return found
 }
 
-// namesArrayType is whether expression is Concat or Sequence, bare or as doc.Concat, behind a pointer or not.
-func namesArrayType(expression ast.Expr) bool {
+// arrayTypeName is how expression names Concat or Sequence, bare or as doc.Concat: "Concat", "*Concat",
+// "Sequence" or "*Sequence", and "" when it names neither.
+func arrayTypeName(expression ast.Expr) string {
 	peeledExpression := expression
+	pointer := ""
 	if star, isStar := expression.(*ast.StarExpr); isStar {
 		peeledExpression = star.X
+		pointer = "*"
 	}
 	var name string
 	switch typed := peeledExpression.(type) {
@@ -190,5 +218,8 @@ func namesArrayType(expression ast.Expr) bool {
 			name = typed.Sel.Name
 		}
 	}
-	return name == "Concat" || name == "Sequence"
+	if name != "Concat" && name != "Sequence" {
+		return ""
+	}
+	return pointer + name
 }

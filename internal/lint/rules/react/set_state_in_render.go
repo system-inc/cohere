@@ -386,6 +386,8 @@ func reportSetStateInRender(
 					reportSetterCall(ruleContext, function, instructionValue.Callee.Identifier, setStateInRenderMessage)
 				}
 				reported = true
+			default:
+				// Only loads, local stores, functions and calls carry or make a setter call; other kinds do neither.
 			}
 		}
 	}
