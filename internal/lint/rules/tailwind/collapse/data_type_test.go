@@ -2,8 +2,6 @@ package tailwind
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -54,12 +52,8 @@ type dataTypeCase struct {
 
 func loadDataTypeCorpus(test *testing.T) dataTypeCorpus {
 	test.Helper()
-	raw, readError := os.ReadFile(filepath.Join("testdata", "datatype_fixtures.json"))
-	if readError != nil {
-		test.Fatalf("read fixtures: %v", readError)
-	}
 	var corpus dataTypeCorpus
-	if decodeError := json.Unmarshal(raw, &corpus); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, "datatype_fixtures.json"), &corpus); decodeError != nil {
 		test.Fatalf("parse fixtures: %v", decodeError)
 	}
 	// A corpus that quietly shrank is the failure this approach exists to prevent, and it would
