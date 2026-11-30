@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
@@ -48,7 +49,39 @@ type cohereRecord struct {
 	TypeErrors int                        `json:"typeErrors"`
 	Error      string                     `json:"error"`
 	Gaps       map[string]json.RawMessage `json:"gaps"`
+	// Seconds, Checked, Cached, Cache and PackageCache are a summary's account of its run, which the self-check says
+	// per project (#gert6s0): its wall, its files, what the run cache did, and what cohere-go's package cache did. A
+	// TypeScript or format-only run splits its files between checked fresh and cached; a Go or Swift run's checked is
+	// every file it walked, those its child restored among them, and its cached stays 0 unless it was replayed whole.
+	Seconds      float64             `json:"seconds"`
+	Checked      int                 `json:"checked"`
+	Cached       int                 `json:"cached"`
+	Cache        cohereCacheRecord   `json:"cache"`
+	PackageCache *coherePackageCache `json:"packageCache"`
 }
+
+// coherePackageCache is a Go summary's `packageCache`, absent from every other: the packages cohere-go restored from
+// its per-package findings cache and those it analyzed from source. It counts no files, since cohere-go keeps no count
+// of the files a restored package stands for.
+type coherePackageCache struct {
+	Hit    int `json:"hit"`
+	Missed int `json:"missed"`
+}
+
+// cohereCacheRecord is a summary's `cache`: whether the run was replayed whole, how many files' findings came from the
+// cache, whether it was off, and why it was not replayed whole or its findings were not, empty when there is nothing
+// to explain.
+type cohereCacheRecord struct {
+	Replayed           bool   `json:"replayed"`
+	FilesReplayed      int    `json:"filesReplayed"`
+	Off                bool   `json:"off"`
+	MissReason         string `json:"missReason"`
+	FindingsMissReason string `json:"findingsMissReason"`
+}
+
+// cohereMissMost is the most of a miss reason the account says: a reason names an input that changed or a key part
+// that moved, and a run's account stays a line a reader takes in at once.
+const cohereMissMost = 300
 
 // gateCohereArguments are the gate's run of cohere: write nothing, check every build, as a run without
 // `--host-build-only` does, and print the records.
@@ -74,6 +107,7 @@ func checkCohere(worktree string, arguments []string, build func() []string, run
 		// is already decided.
 		defer os.RemoveAll(directory)
 		binary = filepath.Join(directory, "cohere")
+		buildStarted := time.Now()
 		building := exec.Command("go", "build", "-o", binary, cohereSource)
 		building.Dir, building.Env = worktree, build()
 		building.Stdout, building.Stderr = os.Stdout, os.Stderr
@@ -83,6 +117,8 @@ func checkCohere(worktree string, arguments []string, build func() []string, run
 			fmt.Fprintln(streams.Errors, "cohere-dev: cohere did not build at the tree being landed, so nothing landed")
 			return exitCodeOf(runError), true
 		}
+		fmt.Fprintf(streams.Errors, "cohere-dev: cohere built for the self-check in %s\n",
+			time.Since(buildStarted).Round(100*time.Millisecond))
 	}
 	started := time.Now()
 	checking := exec.Command(binary, arguments...)
@@ -93,6 +129,9 @@ func checkCohere(worktree string, arguments []string, build func() []string, run
 	streams.Show(streams.Errors)
 	// Its exit is read from the records, which say why, and a run that wrote none is refused below.
 	runError := checking.Run()
+	for _, line := range cohereAccount(output.Bytes()) {
+		fmt.Fprintf(streams.Errors, "cohere-dev: self-check %s\n", line)
+	}
 	problems := cohereProblems(output.Bytes())
 	if runError != nil && len(problems) == 0 {
 		problems = append(problems, fmt.Sprintf("cohere exited with %v and its records name no reason", runError))
@@ -159,6 +198,72 @@ func cohereProblems(output []byte) []string {
 		problems = append(problems, "cohere printed no summary, so nothing says what it checked")
 	}
 	return problems
+}
+
+// cohereAccount is what each summary of a run says of its own run, a line each, so a slow self-check says which project
+// spent the time and why its cache didn't answer (#gert6s0): `<label> replayed whole, <n> files`; for Go, `<label> <n>
+// files, <h> packages restored, <m> analyzed, file replay not reported`; `<label> <n> checked, <m> cached`; or `<label>
+// <n> files, replay not reported`; then its findings, its type errors when it has any, and its seconds, then that the
+// cache was off, or its reasons when it gave any, each cut to cohereMissMost.
+//
+// A summary names no language, and only a Go one says it by its package cache. A Swift summary's cached is 0 however
+// many files cohere-swift replayed, since the front door never carries the lint record's filesReplayed into it, so a
+// cached of 0 outside Go reads as a replay not reported rather than as nothing replayed: a TypeScript or format-only
+// run that replayed nothing reads the same, which says less than it could but never calls a replay a fresh check.
+func cohereAccount(output []byte) []string {
+	lines := []string{}
+	scanner := bufio.NewScanner(bytes.NewReader(output))
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for scanner.Scan() {
+		var record cohereRecord
+		if json.Unmarshal(scanner.Bytes(), &record) != nil || record.Kind != "summary" {
+			continue
+		}
+		label := record.Label
+		if label == "" {
+			label = "."
+		}
+		files := fmt.Sprintf("%d checked, %d cached", record.Checked, record.Cached)
+		switch {
+		case record.Cache.Replayed:
+			files = fmt.Sprintf("replayed whole, %d files", record.Cache.FilesReplayed)
+		case record.PackageCache != nil:
+			files = fmt.Sprintf("%d files, %d packages restored, %d analyzed, file replay not reported", record.Checked,
+				record.PackageCache.Hit, record.PackageCache.Missed)
+		case record.Cached == 0:
+			files = fmt.Sprintf("%d files, replay not reported", record.Checked)
+		}
+		line := fmt.Sprintf("%s %s, %d findings", label, files, record.Findings)
+		if record.TypeErrors > 0 {
+			line += fmt.Sprintf(", %d type errors", record.TypeErrors)
+		}
+		line += fmt.Sprintf(", %.1fs", record.Seconds)
+		if record.Cache.Off {
+			line += "; the cache was off"
+		}
+		for _, reason := range []struct{ said, why string }{
+			{"not replayed whole", record.Cache.MissReason},
+			{"findings", record.Cache.FindingsMissReason},
+		} {
+			if reason.why != "" {
+				line += "; " + reason.said + ": " + cutTo(strings.Join(strings.Fields(reason.why), " "), cohereMissMost)
+			}
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// cutTo is text cut to at most most bytes at a rune's start, three dots marking a cut.
+func cutTo(text string, most int) string {
+	if len(text) <= most {
+		return text
+	}
+	cut := most - 3
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "..."
 }
 
 // namedGaps are the gaps a summary names, as `name=value`, sorted. A value is no gap when it is JSON's zero,
