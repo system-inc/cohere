@@ -124,7 +124,8 @@ var fixtureAnswers = filepath.Join(yamlUnistParserDirectory, "fixture_answers.js
 
 // readFixtures reads fixtureInputs, with entries that match each fixture's answer by its name alone, since
 // its text is in the file. An edited fixture is then held to the answer upstream gave its old text, which
-// the tree's positions and values tell apart.
+// the tree's positions and values tell apart: fixture 100 with one letter changed fails as a fingerprint
+// mismatch (#1mcvp3r).
 func readFixtures(test *testing.T) ([]recorded.Input, []recorded.Entry) {
 	test.Helper()
 	inputs, entries := readInputs(test, fixtureInputs)
