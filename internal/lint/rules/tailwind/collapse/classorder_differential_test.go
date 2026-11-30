@@ -3,12 +3,13 @@ package tailwind
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // The Tier 2 differential, run.
@@ -85,10 +86,10 @@ var (
 func classOrderLoadFixture(test *testing.T) *classOrderFixture {
 	test.Helper()
 	classOrderFixtureOnce.Do(func() {
-		path := filepath.Join("testdata", "classorder_fixtures.json")
-		contents, readError := os.ReadFile(path)
-		if readError != nil {
-			classOrderFixtureError = readError
+		path := filepath.Join("testdata", "classorder_fixtures")
+		contents, joinError := recorded.Join(path)
+		if joinError != nil {
+			classOrderFixtureError = joinError
 			return
 		}
 		classOrderFixtureValue = &classOrderFixture{}
