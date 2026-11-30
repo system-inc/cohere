@@ -356,7 +356,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	flags := invocation.arguments[1 : len(invocation.arguments)-len(commandLine.Args())]
 	// A named path goes to the project that owns it, as the run naming none gives it (#sx0kc64). When that is the
 	// located project for every one, the run goes on in this process below, as it always did.
-	if !discovers && routesNamedPaths(given, commandLine.Args(), location, locateError, choice) {
+	if !discovers && routesNamedPaths(invocation, given, commandLine.Args(), location, locateError, choice) {
 		exitCode, routed, checkNamedPathOwnersError := checkNamedPathOwners(
 			invocation,
 			location,

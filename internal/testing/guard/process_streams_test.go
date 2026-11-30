@@ -67,6 +67,10 @@ const memoryPolicyIsTheProcesss = "the memory policy is the process's, decided o
 const dispatchsFallback = "cohere-dispatch's fallback when it hands no environment; a cohere run hands its own " +
 	"(Run.Environment)"
 
+// keyedReadsIsTheTests is why listed_directories' KeyedReads still reads the process's working directory.
+const keyedReadsIsTheTests = "a test's reader of its own test log, called by tests alone, which starts a relative " +
+	"path where the test binary runs, as cmd/go does; dispatch's formatter imports the package for its listings"
+
 // processReadsLeft is each read of the process a cohere run still makes, in command/cohere outside func main or in a
 // package of ours it imports, keyed per read: `path: declaration: what(argument)`, the declaration a function or a
 // package-level `var name`, with ` #2` and on for a declaration's second read of the same argument, and why it stays.
@@ -147,6 +151,8 @@ var processReadsLeft = map[string]string{
 	"internal/release/packaging/swift_package.go: buildSwiftBinary: os.Environ()": beneath,
 
 	"internal/release/packaging/swift_resolved.go: SwiftResolvedArguments: os.Getenv(SwiftResolvedVariable)": beneath,
+
+	"internal/testing/listed_directories/keyed_reads.go: KeyedReads: os.Getwd()": keyedReadsIsTheTests,
 
 	"internal/types/program/program.go: buildOnce: os.Getwd()": beneath,
 }

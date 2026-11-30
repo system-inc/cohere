@@ -33,6 +33,7 @@ import (
 // of goOnlySwitches, which the run in this process refuses by name and a TypeScript project's run is never handed.
 // Not one whose only path is its root, which is the bare run (#xd2q11d), judged as its project's whole run is.
 func routesNamedPaths(
+	invocation *cohereInvocation,
 	given map[string]bool,
 	arguments []string,
 	location projectLocation,
@@ -40,7 +41,7 @@ func routesNamedPaths(
 	choice languageChoice,
 ) bool {
 	if len(arguments) == 0 || locateError != nil || location.Kind != projectKindTypeScriptProgram ||
-		given["directory"] || os.Getenv(projectKindVariable) != "" || choice != nil {
+		given["directory"] || invocation.environmentValue(projectKindVariable) != "" || choice != nil {
 		return false
 	}
 	if slices.ContainsFunc(narrowingFlags, func(name string) bool { return given[name] }) {
