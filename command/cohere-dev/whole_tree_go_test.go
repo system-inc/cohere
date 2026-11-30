@@ -44,9 +44,9 @@ func TestTheBuildsGoIsReadWithThePoolTakenOut(test *testing.T) {
 		return child
 	}
 	base := read(`{"GOFLAGS":"-trimpath -p=4","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-trimpath -p=4",
-		"GOMAXPROCS": "3", "CGO_ENABLED": "0", "COHERE_DECLARED": "x"})
+		"GOMAXPROCS": "3", "CGO_ENABLED": "0", "WHOLE_TREE_DECLARED": "x"})
 	if base.root != "/go" || base.modules != "/go/modules" || base.cache != "/go/cache" ||
-		base.variables["COHERE_DECLARED"] != "x" || base.variables["GOFLAGS"] != "-trimpath -p=4" {
+		base.variables["WHOLE_TREE_DECLARED"] != "x" || base.variables["GOFLAGS"] != "-trimpath -p=4" {
 		test.Errorf("the build's go read as %+v", base)
 	}
 	otherThreads := read(`{"GOFLAGS":"-trimpath -p 2","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-p=2 -trimpath",
@@ -367,7 +367,8 @@ func TestTheBuildSaysItsGoAsTheJobReadsIt(test *testing.T) {
 		block.Env = append(slices.DeleteFunc(os.Environ(), func(variable string) bool {
 			return strings.HasPrefix(variable, "GO") || strings.HasPrefix(variable, "CGO_")
 		}), "PATH="+pathFirst+string(os.PathListSeparator)+os.Getenv("PATH"), "GOFLAGS=-trimpath -p=4",
-			"CGO_ENABLED=0", "COHERE_DECLARED=a value with spaces", "wholeTreeVariables=COHERE_DECLARED COHERE_UNSET")
+			"CGO_ENABLED=0", "WHOLE_TREE_DECLARED=a value with spaces",
+			"wholeTreeVariables=WHOLE_TREE_DECLARED WHOLE_TREE_UNSET")
 		return block.CombinedOutput()
 	}
 	output, runError := run(filepath.Join(root, "bin"))
@@ -384,8 +385,8 @@ func TestTheBuildSaysItsGoAsTheJobReadsIt(test *testing.T) {
 	}
 	if child.root != root || child.modules != "/the/modules" || child.cache != "/the/cache" ||
 		child.settings != want || child.variables["GOFLAGS"] != "-trimpath -p=4" ||
-		child.variables["CGO_ENABLED"] != "0" || child.variables["COHERE_DECLARED"] != "a value with spaces" ||
-		child.variables["COHERE_UNSET"] != "" {
+		child.variables["CGO_ENABLED"] != "0" || child.variables["WHOLE_TREE_DECLARED"] != "a value with spaces" ||
+		child.variables["WHOLE_TREE_UNSET"] != "" {
 		test.Errorf("the block's go read as %+v from:\n%s", child, output)
 	}
 	// Another go found first, whose root's bin holds a different one.
