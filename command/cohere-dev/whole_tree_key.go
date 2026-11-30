@@ -262,8 +262,8 @@ func treeReadUnvouched(
 	if why, isRepository := outside.repository.read(absolute, stat); isRepository {
 		return why
 	}
-	relative, relativeError := filepath.Rel(root, absolute)
-	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+	relative, inTree := treeRelative(root, absolute)
+	if !inTree {
 		return outside.vouched(absolute, stat)
 	}
 	entryPath := filepath.ToSlash(relative)
@@ -305,6 +305,22 @@ func treeReadUnvouched(
 		return ""
 	}
 	return "a file of the tree it doesn't judge"
+}
+
+// treeRelative is absolute's path below root, and whether it lies at or below root, read against root as given and
+// then against root by its real path (#c0kw096). A test's log names a path as the kernel resolved its working
+// directory, so on macOS a tree laid under /var, a link to /private/var, is read at /private/var: compared as given,
+// every file of the tree would read as outside it. Only root is resolved, never absolute, so a read through a link
+// inside the tree keeps the link's own path, which the names part keys by its mode. A root given by its real path
+// and a log naming a path through a link above it is not found below root, and so is refused, never vouched.
+func treeRelative(root string, absolute string) (string, bool) {
+	for _, base := range []string{root, resolvedPath(root)} {
+		relative, relativeError := filepath.Rel(base, absolute)
+		if relativeError == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return relative, true
+		}
+	}
+	return "", false
 }
 
 // absoluteFrom is name read from directory: name itself when absolute, else joined to directory, cleaned.
