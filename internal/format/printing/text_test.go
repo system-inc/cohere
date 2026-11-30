@@ -73,8 +73,9 @@ type textAnswers struct {
 }
 
 // textCaseCount is how many generated cases TestTextAgreesWithUpstream holds, the first of seed 20261003.
-// The live differential ran 20,000; this slice keeps the golden small.
-const textCaseCount = 700
+// The live differential ran 20,000 and the golden then 700, until mutants planted in this package
+// (#1mcvp3r) found every catch of the 700 in the first 108; 200 leave a margin over that.
+const textCaseCount = 200
 
 // TestTextAgreesWithUpstream is the differential, against upstream's answers recorded (see oracle_testing): the
 // fork bundle's prettier.util text utilities, the ones the fork's src/utilities export, asked about each text at
