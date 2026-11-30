@@ -3,11 +3,17 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -32,6 +38,10 @@ import (
 // Schema 2 adds steps, each step's seconds, race, the -race run's packages run and replayed, and measured, how the
 // measure ended (Measured, MainsBinary or NotQuiet), and its packages are the plain run's alone (the should on #121).
 // Zach's reader takes either schema, so the job says 2 (system_cohere, #rfthhkg).
+//
+// Schema 3 adds machine, what the job ran on, read at its start (readReportMachine), for the machine line on the pull
+// request's comment (Kirk's ask, #2s5ymaj). The job says 2 until Loom's API says Zach's reader takes 3, and then the
+// constant below is the one change.
 
 // integrateJobReportSchema is the schema the report says.
 const integrateJobReportSchema = 2
@@ -200,8 +210,8 @@ type (
 	}
 )
 
-// integrateJobReport is the report as Zach reads it, schema 1's keys and schema 2's beside them, each of schema 2's
-// left out under schema 1.
+// integrateJobReport is the report as Zach reads it, schema 1's keys and each later schema's beside them, each left
+// out under a schema before its own.
 type integrateJobReport struct {
 	Schema       int                `json:"schema"`
 	Packages     *reportPackages    `json:"packages,omitempty"`
@@ -210,6 +220,145 @@ type integrateJobReport struct {
 	Steps        map[string]float64 `json:"steps,omitempty"`
 	Race         *reportRace        `json:"race,omitempty"`
 	Measured     string             `json:"measured,omitempty"`
+	Machine      *reportMachine     `json:"machine,omitempty"`
+}
+
+// reportMachine is the machine the job ran on as schema 3 says it: `{model, chip, cores, memoryBytes, os, osVersion,
+// go, swift, load}`. The pull request's comment that shows it is public, so no free text reaches it: each field is
+// said only when what was read fits its pattern or its fixed words, and one that couldn't be read, or doesn't fit, is
+// left out, never guessed.
+type reportMachine struct {
+	Model       string `json:"model,omitempty"`
+	Chip        string `json:"chip,omitempty"`
+	Cores       int    `json:"cores,omitempty"`
+	MemoryBytes int64  `json:"memoryBytes,omitempty"`
+	Os          string `json:"os,omitempty"`
+	OsVersion   string `json:"osVersion,omitempty"`
+	Go          string `json:"go,omitempty"`
+	Swift       string `json:"swift,omitempty"`
+	// Load is a pointer, since a load of 0 is a load read and is said.
+	Load *float64 `json:"load,omitempty"`
+}
+
+// machineModels and machineSystems are the only words model and os say, by the platform the job runs on: a platform
+// with none says neither.
+var (
+	machineModels  = map[string]string{"darwin": "Mac", "linux": "Linux"}
+	machineSystems = map[string]string{"darwin": "macOS", "linux": "Linux"}
+)
+
+// The patterns each read text of the machine fits before the report says it: the chip's brand, the system's version,
+// a toolchain's version without go's "go", and the one-minute load as sysctl prints it.
+var (
+	machineChipPattern        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ()+-]{0,63}$`)
+	machineOsVersionPattern   = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}$`)
+	machineToolVersionPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+){1,3}$`)
+	machineLoadPattern        = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+	// machineSwiftVersion finds the version `swift --version` names, Apple's `Apple Swift version 6.1 (...)` and
+	// swift.org's `Swift version 6.0.3 (...)` alike, the version then held to machineToolVersionPattern.
+	machineSwiftVersion = regexp.MustCompile(`(?:^|\s)Swift version (\S+)`)
+)
+
+// machineSysctl is the sysctl the machine's reads run, by its whole path: an integrate job in Shackler's sandbox may be
+// handed a path without the sbin directories (#5wj23dd).
+const machineSysctl = "/usr/sbin/sysctl"
+
+// machineSwVers is macOS's sw_vers, which says the system's version.
+const machineSwVers = "/usr/bin/sw_vers"
+
+// machineReadBound is how long one read of the machine may run before it is stopped and its field left out, so a
+// command that hangs costs the job seconds and never its report.
+const machineReadBound = 5 * time.Second
+
+// machineRunner runs one read of the machine, the command name handed arguments, with environment beside the job's
+// own, and returns what it printed to its output, or why it failed.
+type machineRunner func(name string, environment []string, arguments ...string) ([]byte, error)
+
+// boundedMachineRunner runs each command itself for at most bound, its standard input empty, and stops it after.
+func boundedMachineRunner(bound time.Duration) machineRunner {
+	return func(name string, environment []string, arguments ...string) ([]byte, error) {
+		bounded, cancel := context.WithTimeout(context.Background(), bound)
+		defer cancel()
+		command := exec.CommandContext(bounded, name, arguments...)
+		command.Env = append(os.Environ(), environment...)
+		// A child the command left holding its output would keep the read waiting past its bound once it is stopped.
+		command.WaitDelay = time.Second
+		return command.Output()
+	}
+}
+
+// machineGo is the go the integrate job's tests run, the gate's pinned toolchain (macBoxGoroot), whose digest the gate
+// checks before any of it runs: never the first go on the job's own path, which no test runs.
+var machineGo = filepath.Join(macBoxGoroot, "bin", "go")
+
+// machineSwift is the swift the integrate job's tests find, the first executable `swift` in the directories the
+// tests' path names, in its order (sharedBoxPathLine with the job's git first, withIntegrateJobGit), git being the
+// directory of the git the job runs. It is empty when none of them holds one.
+func machineSwift(git string) string {
+	directories := append([]string{git, filepath.Join(macBoxGoroot, "bin"), filepath.Join(macBoxNode, "bin")},
+		strings.Split(sharedBoxSystemPath, ":")...)
+	for _, directory := range directories {
+		swift := filepath.Join(directory, "swift")
+		if information, statError := os.Stat(swift); statError == nil && information.Mode().IsRegular() &&
+			information.Mode().Perm()&0o111 != 0 {
+			return swift
+		}
+	}
+	return ""
+}
+
+// readReportMachine reads the machine on operatingSystem, each field by its own command through run: the chip, cores
+// and memory by sysctl, the system's version by sw_vers on a Mac, go's version by machineGo, swift's by swift, the
+// swift machineSwift found or empty for none, and the one-minute load (oneMinuteLoad). A field whose command failed,
+// or whose text doesn't fit its pattern, is left out. It is nil when nothing of the machine was read.
+func readReportMachine(operatingSystem string, run machineRunner, swift string) *reportMachine {
+	machine := reportMachine{Model: machineModels[operatingSystem], Os: machineSystems[operatingSystem]}
+	// said is what a command printed, trimmed, empty when it failed.
+	said := func(name string, environment []string, arguments ...string) string {
+		output, runError := run(name, environment, arguments...)
+		if runError != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(output))
+	}
+	if chip := said(machineSysctl, nil, "-n", "machdep.cpu.brand_string"); machineChipPattern.MatchString(chip) {
+		machine.Chip = chip
+	}
+	// Ignored: a count that isn't a whole number is no count, and the bound below leaves it out.
+	if cores, _ := strconv.Atoi(said(machineSysctl, nil, "-n", "hw.ncpu")); cores > 0 {
+		machine.Cores = cores
+	}
+	// Ignored: as the cores are.
+	if memory, _ := strconv.ParseInt(said(machineSysctl, nil, "-n", "hw.memsize"), 10, 64); memory > 0 {
+		machine.MemoryBytes = memory
+	}
+	if operatingSystem == "darwin" {
+		if version := said(machineSwVers, nil, "-productVersion"); machineOsVersionPattern.MatchString(version) {
+			machine.OsVersion = version
+		}
+	}
+	// The tests' own settings, so go says its own version and never switches to the one a go.mod names.
+	goSaid := strings.Fields(said(machineGo, []string{"GOTOOLCHAIN=local", "GOENV=off"}, "version"))
+	if len(goSaid) >= 3 && goSaid[0] == "go" && goSaid[1] == "version" && strings.HasPrefix(goSaid[2], "go") &&
+		machineToolVersionPattern.MatchString(strings.TrimPrefix(goSaid[2], "go")) {
+		machine.Go = strings.TrimPrefix(goSaid[2], "go")
+	}
+	if swift != "" {
+		if found := machineSwiftVersion.FindStringSubmatch(said(swift, nil, "--version")); found != nil &&
+			machineToolVersionPattern.MatchString(found[1]) {
+			machine.Swift = found[1]
+		}
+	}
+	if load := oneMinuteLoad(run); machineLoadPattern.MatchString(load) {
+		// Ignored: the pattern holds only digits and one point, which always parse.
+		value, _ := strconv.ParseFloat(load, 64)
+		rounded := math.Round(value*100) / 100
+		machine.Load = &rounded
+	}
+	if machine == (reportMachine{}) {
+		return nil
+	}
+	return &machine
 }
 
 // report is the report of a job that exited code, as schema says it, for job's report line.
@@ -279,13 +428,32 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 		}
 		report.Measured = job.measuredAs
 	}
+	if schema >= 3 {
+		report.Machine = job.machineOf()
+	}
 	return report
+}
+
+// machineOf is what the job runs on, waiting for the read beside the steps the first time it is asked.
+func (job *integrateJobRun) machineOf() *reportMachine {
+	if job.machineRead != nil {
+		job.machine = <-job.machineRead
+		job.machineRead = nil
+	}
+	return job.machine
 }
 
 // sayReport says the report of a job that exited code on one line, `land-job: report <base64 of its JSON>`
 // (reportLine).
 func (job *integrateJobRun) sayReport(code int) {
-	line, lineError := job.reportLine(code)
+	// The machine as it was read, in the job's log whatever the schema, so Shackler's own reads are seen before the
+	// report's schema says them (#rfthhkg).
+	if machine := job.machineOf(); machine != nil {
+		if said, marshalError := json.Marshal(machine); marshalError == nil {
+			job.say("machine %s", said)
+		}
+	}
+	line, lineError := job.reportLine(code, integrateJobReportSchema)
 	if lineError != nil {
 		job.say("report unsaid: %v", lineError)
 		return
@@ -293,11 +461,11 @@ func (job *integrateJobRun) sayReport(code int) {
 	job.say("report %s", line)
 }
 
-// reportLine is the report of a job that exited code, its JSON in base64, as its line says it. A failure's texts are
-// cut to their bounds, and a message whose escapes would carry the whole past reportBytesMost is cut by half until it
-// fits, so the line is never one Zach refuses for its size.
-func (job *integrateJobRun) reportLine(code int) (string, error) {
-	report := job.report(code, integrateJobReportSchema)
+// reportLine is the report of a job that exited code, as schema says it, its JSON in base64, as its line says it. A
+// failure's texts are cut to their bounds, and a message whose escapes would carry the whole past reportBytesMost is
+// cut by half until it fits, so the line is never one Zach refuses for its size.
+func (job *integrateJobRun) reportLine(code int, schema int) (string, error) {
+	report := job.report(code, schema)
 	failure := report.FirstFailure.Failure
 	if failure != nil {
 		failure.Package = cutText(failure.Package, reportTextBounds.packageName)
