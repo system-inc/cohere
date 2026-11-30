@@ -11,385 +11,49 @@ import (
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
-// The fixtures below are upstream's own, copied byte for byte out of the vendored React Compiler
-// corpus at `internal/react_conformance/testdata/fixtures`. Each records the path it came from, and
-// `TestFixturesMatchTheVendoredCorpus` diffs the copy against the original rather than leaving the
-// transcription to be trusted.
+// Two fixtures run here, both upstream's own and read at run time from the vendored React Compiler
+// corpus at `conformance/testdata/fixtures`, so the bytes the rule sees are the corpus's bytes and no
+// copy can drift from them.
 //
-// Which of them report, and where, was established by driving React's own
+// Which corpus programs report, and where, was established by driving React's own
 // `react-hooks/preserve-manual-memoization` through the ESLint Linter interface over every file in
-// that corpus: 395 files scanned, 11 reporting, 13 findings total. The clean cases are drawn from
-// the 66 programs that use manual memoization and that upstream compiles without reporting this
-// rule, which is the population a false positive would land in.
-//
-// Two of the reporting fixtures hold a template literal, so they are interpreted string literals
-// rather than raw ones. Go has no raw literal that can contain a backtick, and rewriting the
-// fixture to avoid one would make it no longer upstream's.
+// that corpus: 395 files scanned, 11 reporting, 13 findings total. The rest of the corpus runs through
+// the validator this rule wraps, in `high_level_intermediate_representation`:
+// TestPreserveManualMemoizationAgainstGoldens over every error fixture whose golden names this rule,
+// and TestPreserveManualMemoizationFalsePositiveRate over every clean one. What this file adds is the
+// rule around the validator, its ids, anchors and gates, and one program carrying both conditions
+// plus one clean program cover that.
 
-// reassignedContextCapture is `new-mutability/error.invalid-useCallback-captures-reassigned-context.js`.
-//
-// Both conditions in one program. Upstream reports 11:26 on the callback and 11:38 on the
-// dependency identifier, which is the fixture proving the two anchors differ.
-const reassignedContextCapture = `// @validatePreserveExistingMemoizationGuarantees @enableNewMutationAliasingModel @enablePreserveExistingMemoizationGuarantees:false
-import {useCallback} from 'react';
-import {makeArray} from 'shared-runtime';
+// preserveManualMemoizationCorpus is the vendored React Compiler corpus, relative to this package.
+const preserveManualMemoizationCorpus = "conformance/testdata/fixtures"
 
-// This case is already unsound in source, so we can safely bailout
-function Foo(props) {
-  let x = [];
-  x.push(props);
+// reassignedContextCapturePath carries both conditions in one program. Upstream reports 11:26 on the
+// callback and 11:38 on the dependency identifier, which is the fixture proving the two anchors differ.
+const reassignedContextCapturePath = "new-mutability/error.invalid-useCallback-captures-reassigned-context.js"
 
-  // makeArray() is captured, but depsList contains [props]
-  const cb = useCallback(() => [x], [x]);
+// stableBuiltInsPath is a program upstream compiles without reporting this rule. Its one
+// `useCallback` reads the stable results of six hooks, five setters and a ref, with an empty
+// dependency array, which is why the `react` declarations declare every one of those hooks.
+const stableBuiltInsPath = "preserve-memo-validation/preserve-use-callback-stable-built-ins.ts"
 
-  x = makeArray();
-
-  return cb;
-}
-export const FIXTURE_ENTRYPOINT = {
-  fn: Foo,
-  params: [{}],
-};
-`
-
-// hoistOptionalMemberWithConditionalOptional is `error.hoist-optional-member-expression-with-conditional-optional.js`.
-//
-// The inferred-against-written dependency comparison. Upstream anchors on the callback at
-// 4:24; this rule anchors on the dependency it could not match, the span divergence recorded
-// in the rule's doc comment.
-const hoistOptionalMemberWithConditionalOptional = `// @validatePreserveExistingMemoizationGuarantees @enableOptionalDependencies
-import {ValidateMemoization} from 'shared-runtime';
-function Component(props) {
-  const data = useMemo(() => {
-    const x = [];
-    x.push(props?.items);
-    if (props.cond) {
-      x.push(props?.items);
-    }
-    return x;
-  }, [props?.items, props.cond]);
-  return (
-    <ValidateMemoization inputs={[props?.items, props.cond]} output={data} />
-  );
-}
-`
-
-// optionalMemberDependencyNonOptionalInBody is
-// `error.invalid-optional-member-expression-as-memo-dep-non-optional-in-body.js`.
-//
-// An optional member expression written as a dependency and read non-optionally in the body.
-const optionalMemberDependencyNonOptionalInBody = `// @validatePreserveExistingMemoizationGuarantees
-function Component(props) {
-  const data = useMemo(() => {
-    // actual code is non-optional
-    return props.items.edges.nodes ?? [];
-    // deps are optional
-  }, [props.items?.edges?.nodes]);
-  return <Foo data={data} />;
-}
-`
-
-// useMemoOverlappingScopes is
-// `preserve-memo-validation/error.false-positive-useMemo-overlap-scopes.ts`.
-//
-// Overlapping reactive scopes; upstream anchors at 23:10 on the dependency identifier.
-const useMemoOverlappingScopes = "// @validatePreserveExistingMemoizationGuarantees:true\nimport {useMemo} from 'react';\nimport {arrayPush} from 'shared-runtime';\n\n/**\n * Repro showing differences between mutable ranges and scope ranges.\n *\n * For useMemo dependency `x`:\n * - mutable range ends after the `arrayPush(x, b)` instruction\n * - scope range is extended due to MergeOverlappingScopes\n *\n * Since manual memo deps are guaranteed to be named (guaranteeing valid\n * codegen), it's correct to take a dependency on a dep *before* the end\n * of its scope (but after its mutable range ends).\n */\n\nfunction useFoo(a, b) {\n  const x = [];\n  const y = [];\n  arrayPush(x, b);\n  const result = useMemo(() => {\n    return [Math.max(x[1], a)];\n  }, [a, x]);\n  arrayPush(y, 3);\n  return {result, y};\n}\n\nexport const FIXTURE_ENTRYPOINT = {\n  fn: useFoo,\n  params: [1, 2],\n};\n"
-
-// mixedOptionalNonOptionalPropertyChain is
-// `error.todo-preserve-memo-deps-mixed-optional-nonoptional-property-chain.js`.
-//
-// A dependency chain written with mixed optional and non-optional links. Upstream
-// reports it at 7:26, on the memo callback.
-const mixedOptionalNonOptionalPropertyChain = "// @enablePreserveExistingMemoizationGuarantees @validatePreserveExistingMemoizationGuarantees @enableOptionalDependencies\n\nimport {useMemo} from 'react';\nimport {identity, ValidateMemoization} from 'shared-runtime';\n\nfunction Component({x}) {\n  const object = useMemo(() => {\n    return identity({\n      callback: () => {\n        // This is a bug in our dependency inference: we stop capturing dependencies\n        // after x.a.b?.c. But what this dependency is telling us is that if `x.a.b`\n        // was non-nullish, then we can access `.c.d?.e`. Thus we should take the\n        // full property chain, exactly as-is with optionals/non-optionals, as a\n        // dependency\n        return identity(x.a.b?.c.d?.e);\n      },\n    });\n  }, [x.a.b?.c.d?.e]);\n  const result = useMemo(() => {\n    return [object.callback()];\n  }, [object]);\n  return <Inner x={x} result={result} />;\n}\n\nfunction Inner({x, result}) {\n  'use no memo';\n  return <ValidateMemoization inputs={[x.y.z]} output={result} />;\n}\n\nexport const FIXTURE_ENTRYPOINT = {\n  fn: Component,\n  params: [{x: {y: {z: 42}}}],\n  sequentialRenders: [\n    {x: {y: {z: 42}}},\n    {x: {y: {z: 42}}},\n    {x: {y: {z: 3.14}}},\n    {x: {y: {z: 42}}},\n    {x: {y: {z: 3.14}}},\n    {x: {y: {z: 42}}},\n  ],\n};\n"
-
-// preserveManualMemoizationClean1 is `preserve-memo-validation/preserve-use-callback-stable-built-ins.ts`, which
-// upstream compiles without reporting this rule.
-const preserveManualMemoizationClean1 = `// @validatePreserveExistingMemoizationGuarantees
-import {
-  useCallback,
-  useTransition,
-  useState,
-  useOptimistic,
-  useActionState,
-  useRef,
-  useReducer,
-} from 'react';
-
-function useFoo() {
-  const [s, setState] = useState();
-  const ref = useRef(null);
-  const [t, startTransition] = useTransition();
-  const [u, addOptimistic] = useOptimistic();
-  const [v, dispatch] = useReducer(() => {}, null);
-  const [isPending, dispatchAction] = useActionState(() => {}, null);
-
-  return useCallback(() => {
-    dispatch();
-    startTransition(() => {});
-    addOptimistic();
-    setState(null);
-    dispatchAction();
-    ref.current = true;
-  }, []);
-}
-
-export const FIXTURE_ENTRYPOINT = {
-  fn: useFoo,
-  params: [],
-};
-`
-
-// preserveManualMemoizationClean2 is `preserve-memo-validation/preserve-use-memo-ref-missing-ok.ts`, which upstream
-// compiles without reporting this rule.
-const preserveManualMemoizationClean2 = `// @validatePreserveExistingMemoizationGuarantees
-import {useCallback, useRef} from 'react';
-
-function useFoo() {
-  const ref = useRef<undefined | (() => undefined)>();
-
-  return useCallback(() => {
-    if (ref != null) {
-      ref.current();
-    }
-  }, []);
-}
-
-export const FIXTURE_ENTRYPOINT = {
-  fn: useFoo,
-  params: [],
-};
-`
-
-// preserveManualMemoizationClean3 is `preserve-memo-validation/preserve-use-memo-transition.ts`, which upstream
-// compiles without reporting this rule.
-const preserveManualMemoizationClean3 = `// @validatePreserveExistingMemoizationGuarantees
-import {useCallback, useTransition} from 'react';
-
-function useFoo() {
-  const [t, start] = useTransition();
-
-  return useCallback(() => {
-    start();
-  }, []);
-}
-
-export const FIXTURE_ENTRYPOINT = {
-  fn: useFoo,
-  params: [],
-};
-`
-
-// preserveManualMemoizationClean4 is `preserve-memo-validation/prune-nonescaping-useMemo.ts`, which upstream compiles
-// without reporting this rule.
-const preserveManualMemoizationClean4 = `// @validatePreserveExistingMemoizationGuarantees
-
-import {useMemo} from 'react';
-import {identity} from 'shared-runtime';
-
-/**
- * This is technically a false positive, although it makes sense
- * to bailout as source code might be doing something sketchy.
- */
-function useFoo(x) {
-  useMemo(() => identity(x), [x]);
-}
-
-export const FIXTURE_ENTRYPOINT = {
-  fn: useFoo,
-  params: [2],
-};
-`
-
-// preserveManualMemoizationClean5 is `preserve-memo-validation/maybe-invalid-useMemo-no-memoblock-sideeffect.ts`, which
-// upstream compiles without reporting this rule.
-const preserveManualMemoizationClean5 = `// @validatePreserveExistingMemoizationGuarantees
-
-import {useMemo} from 'react';
-
-// This is currently considered valid because we don't ensure that every
-// instruction within manual memoization gets assigned to a reactive scope
-// (i.e. inferred non-mutable or non-escaping values don't get memoized)
-function useFoo({minWidth, styles, setStyles}) {
-  useMemo(() => {
-    if (styles.width > minWidth) {
-      setStyles(styles);
-    }
-  }, [styles, minWidth, setStyles]);
-}
-
-export const FIXTURE_ENTRYPOINT = {
-  fn: useFoo,
-  params: [{minWidth: 2, styles: {width: 1}, setStyles: () => {}}],
-};
-`
-
-// preserveManualMemoizationClean6 is `optional-member-expression-as-memo-dep.js`, which upstream compiles
-// without reporting this rule.
-const preserveManualMemoizationClean6 = `// @validatePreserveExistingMemoizationGuarantees @enableOptionalDependencies
-import {identity, ValidateMemoization} from 'shared-runtime';
-import {useMemo} from 'react';
-
-function Component({arg}) {
-  const data = useMemo(() => {
-    return arg?.items.edges?.nodes.map(identity);
-  }, [arg?.items.edges?.nodes]);
-  return (
-    <ValidateMemoization inputs={[arg?.items.edges?.nodes]} output={data} />
-  );
-}
-export const FIXTURE_ENTRYPOINT = {
-  fn: Component,
-  params: [{arg: null}],
-  sequentialRenders: [
-    {arg: null},
-    {arg: null},
-    {arg: {items: {edges: null}}},
-    {arg: {items: {edges: null}}},
-    {arg: {items: {edges: {nodes: [1, 2, 'hello']}}}},
-    {arg: {items: {edges: {nodes: [1, 2, 'hello']}}}},
-  ],
-};
-`
-
-// preserveManualMemoizationClean7 is `preserve-memo-deps-conditional-property-chain.js`, which upstream compiles
-// without reporting this rule.
-const preserveManualMemoizationClean7 = `// @enablePreserveExistingMemoizationGuarantees @validatePreserveExistingMemoizationGuarantees @enableOptionalDependencies
-
-import {useMemo} from 'react';
-import {identity, ValidateMemoization} from 'shared-runtime';
-
-function Component({x}) {
-  const object = useMemo(() => {
-    return identity({
-      callback: () => {
-        return identity(x.y.z);
-      },
-    });
-  }, [x.y.z]);
-  const result = useMemo(() => {
-    return [object.callback()];
-  }, [object]);
-  return <ValidateMemoization inputs={[x.y.z]} output={result} />;
-}
-
-export const FIXTURE_ENTRYPOINT = {
-  fn: Component,
-  params: [{x: {y: {z: 42}}}],
-  sequentialRenders: [
-    {x: {y: {z: 42}}},
-    {x: {y: {z: 42}}},
-    {x: {y: {z: 3.14}}},
-    {x: {y: {z: 42}}},
-    {x: {y: {z: 3.14}}},
-    {x: {y: {z: 42}}},
-  ],
-};
-`
-
-// preserveManualMemoizationClean8 is `preserve-memo-deps-optional-property-chain.js`, which upstream compiles
-// without reporting this rule.
-const preserveManualMemoizationClean8 = `// @enablePreserveExistingMemoizationGuarantees @validatePreserveExistingMemoizationGuarantees @enableOptionalDependencies
-
-import {useMemo} from 'react';
-import {identity, ValidateMemoization} from 'shared-runtime';
-
-function Component({x, y, z}) {
-  const object = useMemo(() => {
-    return identity({
-      callback: () => {
-        return identity(x?.y?.z, y.a?.b, z.a.b?.c);
-      },
-    });
-  }, [x?.y?.z, y.a?.b, z.a.b?.c]);
-  const result = useMemo(() => {
-    return [object.callback()];
-  }, [object]);
-  return <Inner x={x} result={result} />;
-}
-
-function Inner({x, result}) {
-  'use no memo';
-  return <ValidateMemoization inputs={[x.y.z]} output={result} />;
-}
-
-export const FIXTURE_ENTRYPOINT = {
-  fn: Component,
-  params: [{x: {y: {z: 42}}}],
-  sequentialRenders: [
-    {x: {y: {z: 42}}},
-    {x: {y: {z: 42}}},
-    {x: {y: {z: 3.14}}},
-    {x: {y: {z: 42}}},
-    {x: {y: {z: 3.14}}},
-    {x: {y: {z: 42}}},
-  ],
-};
-`
-
-// preserveManualMemoizationClean9 is `memoize-primitive-function-calls.js`, which upstream compiles
-// without reporting this rule.
-const preserveManualMemoizationClean9 = `// @compilationMode:"infer" @enablePreserveExistingMemoizationGuarantees @validatePreserveExistingMemoizationGuarantees
-import {useMemo} from 'react';
-import {makeObject_Primitives, ValidateMemoization} from 'shared-runtime';
-
-function Component(props) {
-  const result = useMemo(() => {
-    return makeObject(props.value).value + 1;
-  }, [props.value]);
-  return <ValidateMemoization inputs={[props.value]} output={result} />;
-}
-
-function makeObject(value) {
-  console.log(value);
-  return {value};
-}
-
-export const FIXTURE_ENTRYPOINT = {
-  fn: Component,
-  params: [{value: 42}],
-  sequentialRenders: [
-    {value: 42},
-    {value: 42},
-    {value: 3.14},
-    {value: 3.14},
-    {value: 42},
-    {value: 3.14},
-    {value: 42},
-    {value: 3.14},
-  ],
-};
-`
-
-// preserveManualMemoizationFixtureSources maps each fixture to the corpus file it was copied
-// from, so the copies can be diffed against the originals.
-var preserveManualMemoizationFixtureSources = map[string]string{
-	"new-mutability/error.invalid-useCallback-captures-reassigned-context.js": reassignedContextCapture,
-	"error.hoist-optional-member-expression-" +
-		"with-conditional-optional.js": hoistOptionalMemberWithConditionalOptional,
-	"error.invalid-optional-member-expression-as-memo-dep-" +
-		"non-optional-in-body.js": optionalMemberDependencyNonOptionalInBody,
-	"preserve-memo-validation/error.false-positive-useMemo-overlap-scopes.ts": useMemoOverlappingScopes,
-	"error.todo-preserve-memo-deps-" +
-		"mixed-optional-nonoptional-property-chain.js": mixedOptionalNonOptionalPropertyChain,
-	"preserve-memo-validation/preserve-use-callback-stable-built-ins.ts":        preserveManualMemoizationClean1,
-	"preserve-memo-validation/preserve-use-memo-ref-missing-ok.ts":              preserveManualMemoizationClean2,
-	"preserve-memo-validation/preserve-use-memo-transition.ts":                  preserveManualMemoizationClean3,
-	"preserve-memo-validation/prune-nonescaping-useMemo.ts":                     preserveManualMemoizationClean4,
-	"preserve-memo-validation/maybe-invalid-useMemo-no-memoblock-sideeffect.ts": preserveManualMemoizationClean5,
-	"optional-member-expression-as-memo-dep.js":                                 preserveManualMemoizationClean6,
-	"preserve-memo-deps-conditional-property-chain.js":                          preserveManualMemoizationClean7,
-	"preserve-memo-deps-optional-property-chain.js":                             preserveManualMemoizationClean8,
-	"memoize-primitive-function-calls.js":                                       preserveManualMemoizationClean9,
+// readPreserveManualMemoizationFixture reads one fixture out of the vendored corpus.
+func readPreserveManualMemoizationFixture(test *testing.T, relative string) string {
+	test.Helper()
+	contents, readError := os.ReadFile(filepath.Join(preserveManualMemoizationCorpus, relative))
+	if readError != nil {
+		test.Fatalf("reading the vendored fixture %s: %v", relative, readError)
+	}
+	return string(contents)
 }
 
 // preserveManualMemoizationReactDeclarations is a minimal `react` module for the fixtures.
 //
-// It is not decoration. Every fixture below imports its hooks from `react`, and without a module to
-// resolve them to, lowering sees an unresolved callee and classifies the call as something other
-// than manual memoization. Measured: two clean fixtures reported a lost memoization and one
-// reporting fixture lost a finding, purely from the missing declarations, which reads exactly like
-// three rule defects. The substrate's own score harness supplies the same thing for the same reason;
-// this one is wider because these fixtures reach hooks that one does not declare.
+// It is not decoration. Every program this file runs imports its hooks from `react`, and without a
+// module to resolve them to, lowering sees an unresolved callee and classifies the call as something
+// other than manual memoization. Measured: two clean corpus fixtures reported a lost memoization and
+// one reporting fixture lost a finding, purely from the missing declarations, which reads exactly
+// like three rule defects. The substrate's own score harness supplies the same thing for the same
+// reason; this one is wider because these programs reach hooks that one does not declare.
 const preserveManualMemoizationReactDeclarations = `declare module 'react' {
   export type SetStateAction<S> = S | ((prev: S) => S);
   export type Dispatch<A> = (value: A) => void;
@@ -477,122 +141,36 @@ return <div>{value}</div>;
 	}
 }
 
-// TestFixturesMatchTheVendoredCorpus diffs every fixture above against the file it was copied from.
+// TestPreserveManualMemoizationFires covers a program upstream reports on, with both conditions in it.
 //
-// The port brief's standing instruction is to cohere copied strings mechanically rather than by
-// reading, because the tool that writes a fixture can change it and the result still compiles and
-// still goes green. Three porters have lost a case to a cooked escape. This is that check, and it
-// covers the two interpreted literals as well, which are the ones most exposed to it.
-func TestFixturesMatchTheVendoredCorpus(test *testing.T) {
-	test.Parallel()
-
-	const corpus = "conformance/testdata/fixtures"
-	copies := map[string]string{
-		"new-mutability/error.invalid-useCallback-captures-reassigned-context.js": reassignedContextCapture,
-		"error.hoist-optional-member-expression-" +
-			"with-conditional-optional.js": hoistOptionalMemberWithConditionalOptional,
-		"error.invalid-optional-member-expression-as-memo-dep-" +
-			"non-optional-in-body.js": optionalMemberDependencyNonOptionalInBody,
-		"preserve-memo-validation/error.false-positive-useMemo-overlap-scopes.ts": useMemoOverlappingScopes,
-		"error.todo-preserve-memo-deps-" +
-			"mixed-optional-nonoptional-property-chain.js": mixedOptionalNonOptionalPropertyChain,
-		"preserve-memo-validation/preserve-use-callback-stable-built-ins.ts":        preserveManualMemoizationClean1,
-		"preserve-memo-validation/preserve-use-memo-ref-missing-ok.ts":              preserveManualMemoizationClean2,
-		"preserve-memo-validation/preserve-use-memo-transition.ts":                  preserveManualMemoizationClean3,
-		"preserve-memo-validation/prune-nonescaping-useMemo.ts":                     preserveManualMemoizationClean4,
-		"preserve-memo-validation/maybe-invalid-useMemo-no-memoblock-sideeffect.ts": preserveManualMemoizationClean5,
-		"optional-member-expression-as-memo-dep.js":                                 preserveManualMemoizationClean6,
-		"preserve-memo-deps-conditional-property-chain.js":                          preserveManualMemoizationClean7,
-		"preserve-memo-deps-optional-property-chain.js":                             preserveManualMemoizationClean8,
-		"memoize-primitive-function-calls.js":                                       preserveManualMemoizationClean9,
-	}
-	if len(copies) != len(preserveManualMemoizationFixtureSources) {
-		test.Fatalf("the byte check covers %d fixtures and %d are declared; a fixture added above and "+
-			"not added here is unchecked, which is the state this test exists to prevent",
-			len(copies), len(preserveManualMemoizationFixtureSources))
-	}
-	checked := 0
-	for relative, copied := range copies {
-		original, readError := os.ReadFile(filepath.Join(corpus, relative))
-		if readError != nil {
-			test.Errorf("reading %s: %v", relative, readError)
-			continue
-		}
-		if string(original) != copied {
-			test.Errorf("fixture %s does not match the corpus file byte for byte; the copy was "+
-				"changed on the way in, which is how a fixture ends up asserting the opposite of "+
-				"what upstream asserts", relative)
-			continue
-		}
-		checked++
-	}
-	// Without this the loop passes vacuously if `copies` is ever emptied.
-	if checked != len(copies) {
-		test.Errorf("verified %d of %d fixtures", checked, len(copies))
-	}
-}
-
-// TestPreserveManualMemoizationFires covers the programs upstream reports on.
-//
-// The finding counts are upstream's own, measured by running its rule rather than by reading the
-// golden files: the corpus goldens are produced by the babel plugin under fixture pragmas, and the
-// ESLint surface this gate replaces does not read those pragmas, so the two populations differ.
+// Upstream reports the value condition on the callback and the dependency condition on the
+// identifier inside the array, at 11:26 and 11:38, measured by running its rule rather than by
+// reading the golden file: the corpus goldens are produced by the babel plugin under fixture pragmas,
+// and the ESLint surface this gate replaces does not read those pragmas. The other reporting corpus
+// programs run through the validator in TestPreserveManualMemoizationAgainstGoldens.
 func TestPreserveManualMemoizationFires(test *testing.T) {
 	test.Parallel()
 
-	// Both conditions in one program, which is what makes this the load-bearing case: upstream
-	// reports the value condition on the callback and the dependency condition on the identifier
-	// inside the array, at 11:26 and 11:38.
-	result := runPreserveManualMemoization(test, "reassigned.tsx", reassignedContextCapture)
+	result := runPreserveManualMemoization(test, "reassigned.tsx",
+		readPreserveManualMemoizationFixture(test, reassignedContextCapturePath))
 	rule_testing.ExpectFindings(test, result,
 		"preserveManualMemoizationDependencyMutable",
 		"preserveManualMemoizationValueUnmemoized")
-
-	result = runPreserveManualMemoization(test, "hoistOptional.tsx",
-		hoistOptionalMemberWithConditionalOptional)
-	rule_testing.ExpectFindings(test, result, "preserveManualMemoizationValueUnmemoized")
-
-	result = runPreserveManualMemoization(test, "optionalMember.tsx",
-		optionalMemberDependencyNonOptionalInBody)
-	rule_testing.ExpectFindings(test, result, "preserveManualMemoizationValueUnmemoized")
-
-	// The dependency condition, alone. Upstream's golden for this fixture reads "This dependency
-	// may be mutated later" at 23:9, so the other id would be the wrong verdict here rather than a
-	// stricter one. The expectation first written for this case asserted the value condition and
-	// was wrong; the golden settled it.
-	result = runPreserveManualMemoization(test, "overlapScopes.tsx", useMemoOverlappingScopes)
-	rule_testing.ExpectFindings(test, result, "preserveManualMemoizationDependencyMutable")
-
-	result = runPreserveManualMemoization(test, "mixedChain.tsx", mixedOptionalNonOptionalPropertyChain)
-	rule_testing.ExpectFindings(test, result, "preserveManualMemoizationValueUnmemoized")
 }
 
-// TestPreserveManualMemoizationStaysSilent covers programs that use manual memoization and that
+// TestPreserveManualMemoizationStaysSilent covers a program that uses manual memoization and that
 // upstream compiles without reporting.
 //
 // This is the population a false positive lands in, and it is the reason the substrate's own score
 // test held this rule's registration: a gate that reports a lost memoization on a program upstream
-// compiles clean gets switched off. That rate is now zero over all 69 clean corpus fixtures.
+// compiles clean gets switched off. TestPreserveManualMemoizationFalsePositiveRate holds that rate
+// over every clean corpus fixture; this one runs the rule itself over one of them.
 func TestPreserveManualMemoizationStaysSilent(test *testing.T) {
 	test.Parallel()
 
-	for name, source := range map[string]string{
-		"stableBuiltIns":        preserveManualMemoizationClean1,
-		"refMissingOk":          preserveManualMemoizationClean2,
-		"transition":            preserveManualMemoizationClean3,
-		"pruneNonEscaping":      preserveManualMemoizationClean4,
-		"noMemoBlockSideEffect": preserveManualMemoizationClean5,
-		"optionalMemberDep":     preserveManualMemoizationClean6,
-		"conditionalChain":      preserveManualMemoizationClean7,
-		"optionalChain":         preserveManualMemoizationClean8,
-		"primitiveCalls":        preserveManualMemoizationClean9,
-	} {
-		test.Run(name, func(test *testing.T) {
-			test.Parallel()
-			result := runPreserveManualMemoization(test, name+".tsx", source)
-			rule_testing.ExpectClean(test, result)
-		})
-	}
+	result := runPreserveManualMemoization(test, "stableBuiltIns.tsx",
+		readPreserveManualMemoizationFixture(test, stableBuiltInsPath))
+	rule_testing.ExpectClean(test, result)
 }
 
 // TestPreserveManualMemoizationSpans asserts where each finding points.
@@ -604,14 +182,15 @@ func TestPreserveManualMemoizationStaysSilent(test *testing.T) {
 func TestPreserveManualMemoizationSpans(test *testing.T) {
 	test.Parallel()
 
-	result := runPreserveManualMemoization(test, "reassigned.tsx", reassignedContextCapture)
+	fixture := readPreserveManualMemoizationFixture(test, reassignedContextCapturePath)
+	result := runPreserveManualMemoization(test, "reassigned.tsx", fixture)
 	if len(result.Diagnostics) != 2 {
 		test.Fatalf("findings = %d, want 2; the span assertions below have nothing to read", len(result.Diagnostics))
 	}
-	// `RunTyped` trims the fixture before writing it, so the file on disk is offset from the Go
-	// literal. Slicing the source the harness actually wrote is the only reliable read; see the
+	// `RunTyped` trims the fixture before writing it, so the file the harness wrote is offset from the
+	// corpus file. Slicing the source the harness actually wrote is the only reliable read; see the
 	// port brief on this, which cost a porter a trip through the intermediate representation.
-	source := strings.TrimSpace(reassignedContextCapture) + "\n"
+	source := strings.TrimSpace(fixture) + "\n"
 	spans := map[string]string{}
 	for _, diagnostic := range result.Diagnostics {
 		start, end := diagnostic.Range.Pos(), diagnostic.Range.End()
@@ -650,7 +229,8 @@ func TestPreserveManualMemoizationRequiresTheTypeChecker(test *testing.T) {
 	}
 	// The untyped harness supplies no checker. This asserts the rule stays silent rather than
 	// panicking, which is true both with and without the guard; see the note above.
-	result := rule_testing.Run(test, PreserveManualMemoization, "untyped.tsx", reassignedContextCapture)
+	result := rule_testing.Run(test, PreserveManualMemoization, "untyped.tsx",
+		readPreserveManualMemoizationFixture(test, reassignedContextCapturePath))
 	if len(result.Diagnostics) != 0 {
 		test.Errorf("findings under the untyped harness = %d, want 0; the rule read a nil checker "+
 			"rather than declining", len(result.Diagnostics))
