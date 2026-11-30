@@ -531,6 +531,12 @@ func isDiscardedSequenceOperandRead(identifier *ast.Node) bool {
 // edge makes each store observable by the next iteration's load. Outside a loop the same statement
 // reports. This is the case a liveness dataflow would answer differently, and the rule's doc
 // comment records why upstream's syntactic answer is reproduced instead.
+//
+// The loop escape belongs to the assignment form alone, the read on the right of `a = a + 1`.
+// ESLint's `isReadForItself` (no-unused-vars.js:643) takes a discarded `a++` and a discarded
+// `a += 1` as self-reads with no loop test at all, and keeps `isInLoop` for `getRhsNode` (:536),
+// which is where `a = a + 1` is judged. So `while (more()) { count++; }` reports `count` upstream,
+// and `for (let extra = 0n, scale = 1n; more(scale); extra++, scale *= 58n) {}` reports `extra`.
 func isSelfReassignmentRead(identifier *ast.Node, declaringScope *ast.Node) bool {
 	name := identifier.Text()
 
@@ -569,7 +575,7 @@ func isSelfReassignmentRead(identifier *ast.Node, declaringScope *ast.Node) bool
 				// `usage.rs:734` and separates it from `(a++, 0)` by exactly this test.
 				return false
 			}
-			return isDiscardedResult(parent) && !isInsideLoop(parent)
+			return isDiscardedResult(parent)
 
 		case ast.KindPostfixUnaryExpression:
 			if !reference.IsUpdateOperator(parent.AsPostfixUnaryExpression().Operator) {
@@ -578,7 +584,7 @@ func isSelfReassignmentRead(identifier *ast.Node, declaringScope *ast.Node) bool
 			if current != identifier {
 				return false
 			}
-			return isDiscardedResult(parent) && !isInsideLoop(parent)
+			return isDiscardedResult(parent)
 
 		case ast.KindBinaryExpression:
 			binary := parent.AsBinaryExpression()
@@ -592,6 +598,11 @@ func isSelfReassignmentRead(identifier *ast.Node, declaringScope *ast.Node) bool
 			target := unwrapAssignmentTarget(binary.Left)
 			if target == nil || target.Kind != ast.KindIdentifier || target.Text() != name {
 				return false
+			}
+			// The reference is the target itself, `a += 1`: a self-update like `a++`, so a loop does
+			// not rescue it. See the doc comment for upstream's split.
+			if target == identifier {
+				return enclosingVariableScope(identifier) == declaringScope && isDiscardedResult(parent)
 			}
 			// Upstream compares the reference's variable scope against the binding's declaring
 			// scope, not the two identifiers against each other: those are always in the same
@@ -666,12 +677,10 @@ func isDiscardedResult(expression *ast.Node) bool {
 			}
 			return false
 
-		// A `for` head's initializer and incrementor are evaluated for effect, so a value there is
-		// discarded. The test is not: the loop reads it.
-		case ast.KindForStatement:
-			forStatement := parent.AsForStatement()
-			return forStatement.Initializer == current || forStatement.Incrementor == current
-
+		// A `for` head's initializer and incrementor are evaluated for effect, yet ESLint's
+		// `isUnusedExpression` (no-unused-vars.js:502) knows only a statement and a sequence, so
+		// `for (let i = 0;; i++) {}` keeps `i` used upstream while `for (let i = 0;; i++, 0) {}`
+		// reports it. The first is in oxc's clean corpus too, and this falls through to agree.
 		default:
 			return false
 		}
