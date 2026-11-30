@@ -167,7 +167,7 @@ func (resolver *exportOriginResolver) symbol(symbol *ast.Symbol) moduleExport {
 		}
 	}
 	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
-		return resolver.symbol(checker.Checker_getImmediateAliasedSymbol(resolver.checker, symbol))
+		return resolver.symbol(checker.CheckerGetImmediateAliasedSymbol(resolver.checker, symbol))
 	}
 	return moduleExport{}
 }
@@ -175,7 +175,7 @@ func (resolver *exportOriginResolver) symbol(symbol *ast.Symbol) moduleExport {
 func (resolver *exportOriginResolver) moduleSymbol(module *ast.Node) *ast.Symbol {
 	symbol := resolver.checker.GetSymbolAtLocation(module)
 	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.Checker_resolveAlias(resolver.checker, symbol)
+		symbol = checker.CheckerResolveAlias(resolver.checker, symbol)
 	}
 	if symbol == nil || symbol.Flags&ast.SymbolFlagsModule == 0 {
 		return nil
@@ -196,7 +196,7 @@ func (resolver *exportOriginResolver) exportedSymbol(module *ast.Symbol, name st
 
 func (resolver *exportOriginResolver) resolvedSymbol(symbol *ast.Symbol) *ast.Symbol {
 	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
-		return checker.Checker_resolveAlias(resolver.checker, symbol)
+		return checker.CheckerResolveAlias(resolver.checker, symbol)
 	}
 	return symbol
 }

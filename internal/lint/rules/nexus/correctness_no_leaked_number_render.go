@@ -251,7 +251,7 @@ func correctnessNoLeakedNumberRenderClassify(
 		if depth > 4 {
 			return correctnessNoLeakedNumberRenderDecline
 		}
-		constraint := checker.Checker_getBaseConstraintOfType(typeChecker, part)
+		constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, part)
 		if constraint == nil || constraint == part {
 			return correctnessNoLeakedNumberRenderDecline
 		}

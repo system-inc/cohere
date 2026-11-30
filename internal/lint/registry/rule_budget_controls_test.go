@@ -127,7 +127,9 @@ func TestRuleBudgetBoundsANonReturningListener(test *testing.T) {
 // Preserve the supplied 6911526c implementation and replay it through Go's source
 // overlay, never by editing a working rule. Older public main lacks its registration
 // and message: the overlay adds those too, without removing any existing rule.
-// When the fixed rule is present only its implementation moves.
+// When the fixed rule is present only its implementation moves. The preserved source
+// is compiled against today's shim, so its calls into the shim take the shim's names
+// (#fbvjw2m renamed CheckerGetTypeOfSymbol and the rest); nothing else in it is edited.
 func TestRuleBudgetRefuses6911526cThroughGoOverlay(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs("../../..")

@@ -147,7 +147,7 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 	// made, so the rule declines even when the type is `any`.
 	if unsafeReturnTypeAnnotation(functionNode) != nil {
 		for _, signature := range callSignatures {
-			signatureReturnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature)
+			signatureReturnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature)
 			if signatureReturnType == nil {
 				continue
 			}
@@ -161,8 +161,8 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 			}
 			// The same comparison one layer in, so an async function declaring `Promise<any>` is
 			// recognised as the same decision.
-			awaitedSignatureReturnType := checker.Checker_getAwaitedType(ruleContext.TypeChecker, signatureReturnType)
-			awaitedReturnNodeType := checker.Checker_getAwaitedType(ruleContext.TypeChecker, returnNodeType)
+			awaitedSignatureReturnType := checker.CheckerGetAwaitedType(ruleContext.TypeChecker, signatureReturnType)
+			awaitedReturnNodeType := checker.CheckerGetAwaitedType(ruleContext.TypeChecker, returnNodeType)
 			if awaitedReturnNodeType == awaitedSignatureReturnType ||
 				(awaitedSignatureReturnType != nil &&
 					type_checking.IsTypeFlagSet(awaitedSignatureReturnType,
@@ -176,7 +176,7 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 		// `unknown` is what a caller is supposed to receive when the value cannot be trusted, so
 		// returning `any` into it is the safe move rather than the unsafe one.
 		for _, signature := range callSignatures {
-			functionReturnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature)
+			functionReturnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature)
 			if functionReturnType == nil {
 				continue
 			}
@@ -188,7 +188,7 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 				type_checking.IsTypeUnknownArrayType(functionReturnType, ruleContext.TypeChecker) {
 				return
 			}
-			awaitedType := checker.Checker_getAwaitedType(ruleContext.TypeChecker, functionReturnType)
+			awaitedType := checker.CheckerGetAwaitedType(ruleContext.TypeChecker, functionReturnType)
 			if awaitedType != nil && anyType == type_checking.DiscriminatedAnyTypePromiseAny &&
 				type_checking.IsTypeUnknownType(awaitedType) {
 				return
@@ -234,7 +234,7 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 	if len(directSignatures) == 0 {
 		return
 	}
-	functionReturnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, directSignatures[0])
+	functionReturnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, directSignatures[0])
 	if functionReturnType == nil {
 		return
 	}

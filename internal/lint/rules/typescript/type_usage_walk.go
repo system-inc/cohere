@@ -63,7 +63,7 @@ func (walk *typeUsageWalk) visitType(subject *checker.Type, assumeMultipleUses b
 	// Catch-all for a generic type alias such as `Exclude<T, null>`. The walk does not descend into
 	// the alias definition, so it cannot know how many times an argument is used inside and assumes
 	// multiple uses.
-	if alias := checker.Type_alias(subject); alias != nil && len(alias.TypeArguments()) > 0 {
+	if alias := checker.AliasOfType(subject); alias != nil && len(alias.TypeArguments()) > 0 {
 		// Survives mutation. Flipping this to false leaves every probed shape unchanged, including
 		// `type Wrapper<X> = { value: X }` and `type Pair<X, Y>` reached through a parameter, since
 		// a type parameter passed to an alias is already treated as repeated by the syntactic pass
@@ -74,7 +74,7 @@ func (walk *typeUsageWalk) visitType(subject *checker.Type, assumeMultipleUses b
 		return
 	}
 
-	flags := checker.Type_flags(subject)
+	flags := checker.FlagsOfType(subject)
 
 	// Unions and intersections like `0 | 1`.
 	if flags&checker.TypeFlagsUnionOrIntersection != 0 {

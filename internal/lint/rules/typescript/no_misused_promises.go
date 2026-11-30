@@ -305,13 +305,13 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				return type_checking.IsThenableType(
 					ruleContext.TypeChecker,
 					node,
-					checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, sig),
+					checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, sig),
 				)
 			})
 		}
 
 		returnsThenable := func(node *ast.Node) bool {
-			subjectType := checker.Checker_getApparentType(
+			subjectType := checker.CheckerGetApparentType(
 				ruleContext.TypeChecker,
 				ruleContext.TypeChecker.GetTypeAtLocation(node),
 			)
@@ -345,7 +345,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			parameter *ast.Symbol,
 			node *ast.Node,
 		) bool {
-			subjectType := checker.Checker_getApparentType(
+			subjectType := checker.CheckerGetApparentType(
 				ruleContext.TypeChecker,
 				ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(parameter, node),
 			)
@@ -365,9 +365,9 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			subjectType := ruleContext.TypeChecker.GetTypeAtLocation(node)
 
 			for subType := range type_checking.UnionTypePartsSequence(
-				checker.Checker_getApparentType(ruleContext.TypeChecker, subjectType),
+				checker.CheckerGetApparentType(ruleContext.TypeChecker, subjectType),
 			) {
-				thenProperty := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, subType, "then")
+				thenProperty := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, subType, "then")
 
 				// If one of the alternates has no then property, it is not thenable in all
 				// cases.
@@ -382,7 +382,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				hasThenableSignature := false
 				for subType := range type_checking.UnionTypePartsSequence(thenType) {
 					for _, signature := range type_checking.GetCallSignatures(ruleContext.TypeChecker, subType) {
-						parameters := checker.Signature_parameters(signature)
+						parameters := checker.ParametersOfSignature(signature)
 						if len(parameters) != 0 && isFunctionParameter(parameters[0], node) {
 							hasThenableSignature = true
 						}
@@ -466,7 +466,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		) *ast.Symbol {
 			// Upstream escapes the name first, with `ts.escapeLeadingUnderscores`. This port does not, a gap
 			// carried from the Go port it came from (see the doc above).
-			symbol := checker.Type_symbol(subjectType)
+			symbol := checker.SymbolOfType(subjectType)
 			if symbol != nil {
 				symbol = symbol.Members[memberName]
 			}
@@ -474,7 +474,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				return symbol
 			}
 
-			return checker.Checker_getPropertyOfType(ruleContext.TypeChecker, subjectType, memberName)
+			return checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, subjectType, memberName)
 		}
 
 		isVoidReturningFunctionType := func(
@@ -484,7 +484,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			hadVoidReturn := false
 			for part := range type_checking.UnionTypePartsSequence(subjectType) {
 				for _, sig := range type_checking.GetCallSignatures(ruleContext.TypeChecker, part) {
-					returnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, sig)
+					returnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, sig)
 					// If a certain positional argument accepts both thenable and void returns,
 					// a promise-returning function is valid
 					if type_checking.IsThenableType(ruleContext.TypeChecker, node, returnType) {
@@ -540,7 +540,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			if !returnsThenable(expression) {
 				return
 			}
-			contextualType := checker.Checker_getContextualType(
+			contextualType := checker.CheckerGetContextualType(
 				ruleContext.TypeChecker,
 				node.Initializer,
 				checker.ContextFlagsNone,
@@ -588,7 +588,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 
 				(*voidReturnIndices) = append(*voidReturnIndices, index)
 			}
-			contextualType := checker.Checker_getContextualTypeForArgumentAtIndex(ruleContext.TypeChecker, node, index)
+			contextualType := checker.CheckerGetContextualTypeForArgumentAtIndex(ruleContext.TypeChecker, node, index)
 
 			if contextualType != subjectType {
 				checkThenableOrVoidArgument(
@@ -631,18 +631,18 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 					signatures = type_checking.GetConstructSignatures(ruleContext.TypeChecker, subType)
 				}
 				for _, signature := range signatures {
-					for index, parameter := range checker.Signature_parameters(signature) {
+					for index, parameter := range checker.ParametersOfSignature(signature) {
 						decl := parameter.ValueDeclaration
 						subjectType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(parameter, node.Expression())
 
 						// If this is a array 'rest' parameter, check all of the argument indices
 						// from the current argument to the end.
 						if decl != nil && type_checking.IsRestParameterDeclaration(decl) {
-							if checker.Checker_isArrayType(ruleContext.TypeChecker, subjectType) {
+							if checker.CheckerIsArrayType(ruleContext.TypeChecker, subjectType) {
 								// Unwrap 'Array<MaybeVoidFunction>' to 'MaybeVoidFunction',
 								// so that we'll handle it in the same way as a non-rest
 								// 'param: MaybeVoidFunction'
-								subjectType = checker.Checker_getTypeArguments(ruleContext.TypeChecker, subjectType)[0]
+								subjectType = checker.CheckerGetTypeArguments(ruleContext.TypeChecker, subjectType)[0]
 								for argumentIndex := index; argumentIndex < len(node.Arguments()); argumentIndex++ {
 									checkThenableOrVoidArgument(
 										node,
@@ -655,7 +655,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 							} else if checker.IsTupleType(subjectType) {
 								// Check each type in the tuple - for example, [boolean, () => void] would
 								// add the index of the second tuple parameter to 'voidReturnIndices'
-								typeArguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, subjectType)
+								typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, subjectType)
 								for argumentIndex := index; argumentIndex < len(node.Arguments()) &&
 									argumentIndex-index < len(typeArguments); argumentIndex++ {
 									checkThenableOrVoidArgument(
@@ -775,7 +775,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checkProperty := func(node *ast.Node) {
 			if ast.IsPropertyAssignment(node) {
 				property := node.AsPropertyAssignment()
-				contextualType := checker.Checker_getContextualType(
+				contextualType := checker.CheckerGetContextualType(
 					ruleContext.TypeChecker,
 					property.Initializer,
 					checker.ContextFlagsNone,
@@ -802,7 +802,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 					}
 				}
 			} else if ast.IsShorthandPropertyAssignment(node) {
-				contextualType := checker.Checker_getContextualType(
+				contextualType := checker.CheckerGetContextualType(
 					ruleContext.TypeChecker,
 					node.Name(),
 					checker.ContextFlagsNone,
@@ -831,7 +831,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				if !returnsThenable(node) {
 					return
 				}
-				objectType := checker.Checker_getContextualType(
+				objectType := checker.CheckerGetContextualType(
 					ruleContext.TypeChecker,
 					object,
 					checker.ContextFlagsNone,
@@ -839,7 +839,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				if objectType == nil {
 					return
 				}
-				propertySymbol := checker.Checker_getPropertyOfType(
+				propertySymbol := checker.CheckerGetPropertyOfType(
 					ruleContext.TypeChecker,
 					objectType,
 					node.Name().Text(),
@@ -957,7 +957,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				return
 			}
 
-			contextualType := checker.Checker_getContextualType(
+			contextualType := checker.CheckerGetContextualType(
 				ruleContext.TypeChecker,
 				node.Expression,
 				checker.ContextFlagsNone,
@@ -1090,7 +1090,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 // isSometimesThenable, which flagUnions "all" reports.
 func isSometimesThenable(typeChecker *checker.Checker, node *ast.Node) bool {
 	valueType := typeChecker.GetTypeAtLocation(node)
-	for part := range type_checking.UnionTypePartsSequence(checker.Checker_getApparentType(typeChecker, valueType)) {
+	for part := range type_checking.UnionTypePartsSequence(checker.CheckerGetApparentType(typeChecker, valueType)) {
 		if type_checking.IsThenableType(typeChecker, node, part) {
 			return true
 		}
@@ -1106,7 +1106,7 @@ func hasMatchingPromiseTypeArgument(typeChecker *checker.Checker, node *ast.Node
 	valueType := typeChecker.GetTypeAtLocation(node)
 	var thenables []*checker.Type
 	var others []*checker.Type
-	for part := range type_checking.UnionTypePartsSequence(checker.Checker_getApparentType(typeChecker, valueType)) {
+	for part := range type_checking.UnionTypePartsSequence(checker.CheckerGetApparentType(typeChecker, valueType)) {
 		if type_checking.IsThenableType(typeChecker, node, part) {
 			thenables = append(thenables, part)
 		} else {
@@ -1118,15 +1118,15 @@ func hasMatchingPromiseTypeArgument(typeChecker *checker.Checker, node *ast.Node
 	}
 	var awaited []*checker.Type
 	for _, thenable := range thenables {
-		awaitedType := checker.Checker_getAwaitedType(typeChecker, thenable)
+		awaitedType := checker.CheckerGetAwaitedType(typeChecker, thenable)
 		if awaitedType == nil {
 			return false
 		}
 		awaited = append(awaited, slices.Collect(type_checking.UnionTypePartsSequence(awaitedType))...)
 	}
 	equivalent := func(left *checker.Type, right *checker.Type) bool {
-		return checker.Checker_isTypeAssignableTo(typeChecker, left, right) &&
-			checker.Checker_isTypeAssignableTo(typeChecker, right, left)
+		return checker.CheckerIsTypeAssignableTo(typeChecker, left, right) &&
+			checker.CheckerIsTypeAssignableTo(typeChecker, right, left)
 	}
 	matchesAny := func(candidate *checker.Type, among []*checker.Type) bool {
 		return slices.ContainsFunc(among, func(other *checker.Type) bool { return equivalent(candidate, other) })

@@ -45,8 +45,8 @@ func GetConstraintInfo(
 	typeChecker *checker.Checker,
 	subjectType *checker.Type,
 ) (constraintType *checker.Type, isTypeParameter bool) {
-	if checker.Type_flags(subjectType)&checker.TypeFlagsTypeParameter != 0 {
-		return checker.Checker_getBaseConstraintOfType(typeChecker, subjectType), true
+	if checker.FlagsOfType(subjectType)&checker.TypeFlagsTypeParameter != 0 {
+		return checker.CheckerGetBaseConstraintOfType(typeChecker, subjectType), true
 	}
 	return subjectType, false
 }
@@ -88,7 +88,7 @@ func NeedsToBeAwaited(
 func GetConstrainedTypeAtLocation(typeChecker *checker.Checker, node *ast.Node) *checker.Type {
 	nodeType := typeChecker.GetTypeAtLocation(node)
 
-	constraint := checker.Checker_getBaseConstraintOfType(typeChecker, nodeType)
+	constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, nodeType)
 	if constraint != nil {
 		return constraint
 	}
@@ -106,7 +106,7 @@ func GetTypeName(
 	subjectType *checker.Type,
 ) string {
 	// It handles `string` and string literal types as string.
-	if checker.Type_flags(subjectType)&checker.TypeFlagsStringLike != 0 {
+	if checker.FlagsOfType(subjectType)&checker.TypeFlagsStringLike != 0 {
 		return "string"
 	}
 
@@ -117,7 +117,7 @@ func GetTypeName(
 		// `type.getConstraint()` method doesn't return the constraint type of
 		// the type parameter for some reason. So this gets the constraint type
 		// via AST.
-		symbol := checker.Type_symbol(subjectType)
+		symbol := checker.SymbolOfType(subjectType)
 		decls := symbol.Declarations
 		if len(decls) > 0 {
 			if ast.IsTypeParameterDeclaration(decls[0]) {
@@ -125,7 +125,7 @@ func GetTypeName(
 				if typeParamDecl.Constraint != nil {
 					return GetTypeName(
 						typeChecker,
-						checker.Checker_getTypeFromTypeNode(typeChecker, typeParamDecl.Constraint),
+						checker.CheckerGetTypeFromTypeNode(typeChecker, typeParamDecl.Constraint),
 					)
 				}
 			}
@@ -191,14 +191,14 @@ func IsArrayMethodCallWithPredicate(
 		return false
 	}
 
-	propertyName, ok := checker.Checker_getAccessedPropertyName(typeChecker, node.Expression)
+	propertyName, ok := checker.CheckerGetAccessedPropertyName(typeChecker, node.Expression)
 	if !ok || !slices.Contains(arrayPredicateFunctions, propertyName) {
 		return false
 	}
 
 	subjectType := GetConstrainedTypeAtLocation(typeChecker, node.Expression.Expression())
 	return TypeRecurser(subjectType, func(subjectType *checker.Type) bool {
-		return checker.Checker_isArrayOrTupleType(typeChecker, subjectType)
+		return checker.CheckerIsArrayOrTupleType(typeChecker, subjectType)
 	})
 }
 
@@ -230,8 +230,8 @@ func IsTypeAnyArrayType(
 	subjectType *checker.Type,
 	typeChecker *checker.Checker,
 ) bool {
-	return checker.Checker_isArrayType(typeChecker, subjectType) &&
-		IsTypeAnyType(checker.Checker_getTypeArguments(typeChecker, subjectType)[0])
+	return checker.CheckerIsArrayType(typeChecker, subjectType) &&
+		IsTypeAnyType(checker.CheckerGetTypeArguments(typeChecker, subjectType)[0])
 }
 
 /**
@@ -241,8 +241,8 @@ func IsTypeUnknownArrayType(
 	subjectType *checker.Type,
 	typeChecker *checker.Checker,
 ) bool {
-	return checker.Checker_isArrayType(typeChecker, subjectType) &&
-		IsTypeUnknownType(checker.Checker_getTypeArguments(typeChecker, subjectType)[0])
+	return checker.CheckerIsArrayType(typeChecker, subjectType) &&
+		IsTypeUnknownType(checker.CheckerGetTypeArguments(typeChecker, subjectType)[0])
 }
 
 // IsTypeReferenceType is upstream's isTypeReferenceType: an object type carrying the Reference flag,
@@ -285,7 +285,7 @@ func canBeUnsafeAssignmentWorker(
 		return false
 	}
 	visited[subjectType] = true
-	for _, argument := range checker.Checker_getTypeArguments(typeChecker, subjectType) {
+	for _, argument := range checker.CheckerGetTypeArguments(typeChecker, subjectType) {
 		if canBeUnsafeAssignmentWorker(typeChecker, argument, visited) {
 			return true
 		}
@@ -383,11 +383,11 @@ func isUnsafeAssignmentWorker(
 			return nil, nil, false
 		}
 
-		typeArguments := checker.Checker_getTypeArguments(typeChecker, subjectType)
+		typeArguments := checker.CheckerGetTypeArguments(typeChecker, subjectType)
 		if typeArguments == nil {
 			return nil, nil, false
 		}
-		receiverTypeArguments := checker.Checker_getTypeArguments(typeChecker, receiver)
+		receiverTypeArguments := checker.CheckerGetTypeArguments(typeChecker, receiver)
 		if receiverTypeArguments == nil {
 			return nil, nil, false
 		}
@@ -427,14 +427,14 @@ func GetContextualType(
 		ast.IsPropertyDeclaration(parent) ||
 		ast.IsParameterDeclaration(parent) {
 		if node := parent.Type(); node != nil {
-			return checker.Checker_getTypeFromTypeNode(typeChecker, node)
+			return checker.CheckerGetTypeFromTypeNode(typeChecker, node)
 		}
 		return nil
 	} else if parent.Kind == ast.KindJsxExpression {
-		return checker.Checker_getContextualType(typeChecker, parent, checker.ContextFlagsNone)
+		return checker.CheckerGetContextualType(typeChecker, parent, checker.ContextFlagsNone)
 	} else if ast.IsIdentifier(node) &&
 		(ast.IsPropertyAssignment(parent) || ast.IsShorthandPropertyAssignment(parent)) {
-		return checker.Checker_getContextualType(typeChecker, node, checker.ContextFlagsNone)
+		return checker.CheckerGetContextualType(typeChecker, node, checker.ContextFlagsNone)
 	} else if ast.IsBinaryExpression(parent) &&
 		parent.AsBinaryExpression().OperatorToken.Kind == ast.KindEqualsToken &&
 		parent.AsBinaryExpression().Right == node {
@@ -446,7 +446,7 @@ func GetContextualType(
 	}
 	// Upstream reads no return statement's contextual type here either.
 
-	return checker.Checker_getContextualType(typeChecker, node, checker.ContextFlagsNone)
+	return checker.CheckerGetContextualType(typeChecker, node, checker.ContextFlagsNone)
 }
 
 func GetThisExpression(
@@ -480,7 +480,7 @@ func GetThisExpression(
  * - `Fruit.Apple` --> `Fruit`
  */
 func getBaseEnumType(typeChecker *checker.Checker, subjectType *checker.Type) *checker.Type {
-	symbol := checker.Type_symbol(subjectType)
+	symbol := checker.SymbolOfType(subjectType)
 	if !IsSymbolFlagSet(symbol, ast.SymbolFlagsEnumMember) {
 		return subjectType
 	}
@@ -574,7 +574,7 @@ func discriminateAnyTypeWorker(
 		if !IsThenableType(typeChecker, node, subjectType) {
 			return false
 		}
-		awaitedType := checker.Checker_getAwaitedType(typeChecker, subjectType)
+		awaitedType := checker.CheckerGetAwaitedType(typeChecker, subjectType)
 		if awaitedType == nil {
 			return false
 		}

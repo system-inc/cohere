@@ -574,7 +574,7 @@ func preferNullishCoalescingUnionFlagSet(subject *checker.Type, flags checker.Ty
 	var combined checker.TypeFlags
 	for part := range type_checking.UnionTypePartsSequence(subject) {
 		if part != nil {
-			combined |= checker.Type_flags(part)
+			combined |= checker.FlagsOfType(part)
 		}
 	}
 	return combined&flags != 0

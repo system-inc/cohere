@@ -35,12 +35,12 @@ const layoutDriftAdvice = "\n" +
 // configured in `shim/checker/extra-shim.json`, and `checker.symbolArenaLinkStore` was substituted
 // with `core.PagedLinkStore`. Upstream's type is a PagedLinkStore of pointers and an Arena of
 // values, so the stand-in was 24 bytes short at field 99 of 319 and every field after it read at
-// the wrong offset. `Checker_numberType` returned the `null` type and `Checker_booleanType`
+// the wrong offset. `NumberTypeOfChecker` returned the `null` type and `BooleanTypeOfChecker`
 // returned `false`.
 //
 // Nothing in the tree noticed. Every package compiled, every test passed, and the only symptom was
 // that `no-for-in-array` reported nothing on any input, because its whole predicate asks whether a
-// type has an index signature keyed by `Checker_numberType`. It asked for a `null` index, got nil
+// type has an index signature keyed by `NumberTypeOfChecker`. It asked for a `null` index, got nil
 // for every input in existence, and declined the entire corpus. A rule that is present and blind is
 // the exact failure this project exists to prevent, and it arrived from a layout drift two packages
 // away from any rule.
@@ -74,11 +74,11 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 		actual   *checker.Type
 		want     string
 	}{
-		{"Checker_numberType", checker.Checker_numberType(fileChecker), "number"},
-		{"Checker_stringType", checker.Checker_stringType(fileChecker), "string"},
-		{"Checker_booleanType", checker.Checker_booleanType(fileChecker), "boolean"},
-		{"Checker_globalRegExpType", checker.Checker_globalRegExpType(fileChecker), "RegExp"},
-		{"Checker_undefinedType", checker.Checker_undefinedType(fileChecker), "undefined"},
+		{"NumberTypeOfChecker", checker.NumberTypeOfChecker(fileChecker), "number"},
+		{"StringTypeOfChecker", checker.StringTypeOfChecker(fileChecker), "string"},
+		{"BooleanTypeOfChecker", checker.BooleanTypeOfChecker(fileChecker), "boolean"},
+		{"GlobalRegExpTypeOfChecker", checker.GlobalRegExpTypeOfChecker(fileChecker), "RegExp"},
+		{"UndefinedTypeOfChecker", checker.UndefinedTypeOfChecker(fileChecker), "undefined"},
 	}
 	for _, testCase := range checkerCases {
 		if testCase.actual == nil {
@@ -105,12 +105,12 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 		test.Fatalf("the fixture subject numberLiteralValue is the %q type, not the number literal "+
 			"this test was written against", got)
 	}
-	if flags := checker.Type_flags(numberLiteral); flags&checker.TypeFlagsNumberLiteral == 0 {
-		test.Fatalf("Type_flags on the `1` literal returned %v, which does not include "+
+	if flags := checker.FlagsOfType(numberLiteral); flags&checker.TypeFlagsNumberLiteral == 0 {
+		test.Fatalf("FlagsOfType on the `1` literal returned %v, which does not include "+
 			"TypeFlagsNumberLiteral.%s", flags, layoutDriftAdvice)
 	}
-	if flags := checker.Type_flags(numberLiteral); flags&checker.TypeFlagsObject != 0 {
-		test.Fatalf("Type_flags on the `1` literal returned %v, which wrongly includes "+
+	if flags := checker.FlagsOfType(numberLiteral); flags&checker.TypeFlagsObject != 0 {
+		test.Fatalf("FlagsOfType on the `1` literal returned %v, which wrongly includes "+
 			"TypeFlagsObject.%s", flags, layoutDriftAdvice)
 	}
 
@@ -118,31 +118,31 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	if boxInstance == nil {
 		test.Fatal("the fixture produced no type for boxValue")
 	}
-	if flags := checker.Type_flags(boxInstance); flags&checker.TypeFlagsObject == 0 {
-		test.Fatalf("Type_flags on an interface instance returned %v, which does not include "+
+	if flags := checker.FlagsOfType(boxInstance); flags&checker.TypeFlagsObject == 0 {
+		test.Fatalf("FlagsOfType on an interface instance returned %v, which does not include "+
 			"TypeFlagsObject.%s", flags, layoutDriftAdvice)
 	}
 	// `Box` is a declared interface, so its instance carries ObjectFlagsReference; a plain object
 	// literal type does not. Asserting one flag present and one absent means a stuck or shifted
 	// read cannot satisfy both.
-	boxObjectFlags := checker.Type_objectFlags(boxInstance)
+	boxObjectFlags := checker.ObjectFlagsOfType(boxInstance)
 	if boxObjectFlags&checker.ObjectFlagsReference == 0 {
-		test.Fatalf("Type_objectFlags on the Box<string> instance returned %v, which does not include "+
+		test.Fatalf("ObjectFlagsOfType on the Box<string> instance returned %v, which does not include "+
 			"ObjectFlagsReference.%s", boxObjectFlags, layoutDriftAdvice)
 	}
 	if boxObjectFlags&checker.ObjectFlagsTuple != 0 {
-		test.Fatalf("Type_objectFlags on the Box<string> instance returned %v, which wrongly includes "+
+		test.Fatalf("ObjectFlagsOfType on the Box<string> instance returned %v, which wrongly includes "+
 			"ObjectFlagsTuple.%s", boxObjectFlags, layoutDriftAdvice)
 	}
 
 	// `symbol` is asserted by its name, which is the check the historical defect would have failed:
 	// a shifted read yields some other valid *ast.Symbol, and only its name distinguishes them.
-	boxSymbol := checker.Type_symbol(boxInstance)
+	boxSymbol := checker.SymbolOfType(boxInstance)
 	if boxSymbol == nil {
-		test.Fatalf("Type_symbol on the Box<string> instance returned nil.%s", layoutDriftAdvice)
+		test.Fatalf("SymbolOfType on the Box<string> instance returned nil.%s", layoutDriftAdvice)
 	}
 	if boxSymbol.Name != "Box" {
-		test.Fatalf("Type_symbol on the Box<string> instance named %q rather than \"Box\".%s",
+		test.Fatalf("SymbolOfType on the Box<string> instance named %q rather than \"Box\".%s",
 			boxSymbol.Name, layoutDriftAdvice)
 	}
 
@@ -153,17 +153,17 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	if aliasedTuple == nil {
 		test.Fatal("the fixture produced no type for pairValue")
 	}
-	tupleAlias := checker.Type_alias(aliasedTuple)
+	tupleAlias := checker.AliasOfType(aliasedTuple)
 	if tupleAlias == nil {
-		test.Fatalf("Type_alias on a value declared as the alias `Pair` returned nil.%s",
+		test.Fatalf("AliasOfType on a value declared as the alias `Pair` returned nil.%s",
 			layoutDriftAdvice)
 	}
 	if symbol := tupleAlias.Symbol(); symbol == nil || symbol.Name != "Pair" {
-		test.Fatalf("Type_alias on a value declared as `Pair` named %v rather than \"Pair\".%s",
+		test.Fatalf("AliasOfType on a value declared as `Pair` named %v rather than \"Pair\".%s",
 			aliasSymbolName(tupleAlias), layoutDriftAdvice)
 	}
-	if unaliased := checker.Type_alias(numberLiteral); unaliased != nil {
-		test.Fatalf("Type_alias on the `1` literal, which was never written through an alias, "+
+	if unaliased := checker.AliasOfType(numberLiteral); unaliased != nil {
+		test.Fatalf("AliasOfType on the `1` literal, which was never written through an alias, "+
 			"returned %v rather than nil.%s", aliasSymbolName(unaliased), layoutDriftAdvice)
 	}
 
@@ -197,8 +197,8 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 		if tupleType == nil {
 			test.Fatalf("the tuple %s did not resolve to a TupleType", testCase.subject)
 		}
-		if got := checker.TupleType_combinedFlags(tupleType); got != testCase.want {
-			test.Fatalf("TupleType_combinedFlags on %s returned %v rather than %v.%s",
+		if got := checker.CombinedFlagsOfTupleType(tupleType); got != testCase.want {
+			test.Fatalf("CombinedFlagsOfTupleType on %s returned %v rather than %v.%s",
 				testCase.subject, got, testCase.want, layoutDriftAdvice)
 		}
 	}
@@ -216,17 +216,17 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	if interfaceType == nil {
 		test.Fatal("the declared type of the interface Box did not resolve to an InterfaceType")
 	}
-	thisType := checker.InterfaceType_thisType(interfaceType)
+	thisType := checker.ThisTypeOfInterfaceType(interfaceType)
 	if thisType == nil {
-		test.Fatalf("InterfaceType_thisType on an interface with a polymorphic `this` returned nil.%s",
+		test.Fatalf("ThisTypeOfInterfaceType on an interface with a polymorphic `this` returned nil.%s",
 			layoutDriftAdvice)
 	}
 	if got := fileChecker.TypeToString(thisType); got != "this" {
-		test.Fatalf("InterfaceType_thisType returned the %q type rather than \"this\".%s",
+		test.Fatalf("ThisTypeOfInterfaceType returned the %q type rather than \"this\".%s",
 			got, layoutDriftAdvice)
 	}
-	if flags := checker.Type_flags(thisType); flags&checker.TypeFlagsTypeParameter == 0 {
-		test.Fatalf("InterfaceType_thisType returned a type whose flags are %v, which does not "+
+	if flags := checker.FlagsOfType(thisType); flags&checker.TypeFlagsTypeParameter == 0 {
+		test.Fatalf("ThisTypeOfInterfaceType returned a type whose flags are %v, which does not "+
 			"include TypeFlagsTypeParameter as a `this` type must.%s", flags, layoutDriftAdvice)
 	}
 
@@ -239,39 +239,39 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	if functionType == nil {
 		test.Fatal("the fixture produced no type for twoParams")
 	}
-	signatures := checker.Checker_getSignaturesOfType(fileChecker, functionType, checker.SignatureKindCall)
+	signatures := checker.CheckerGetSignaturesOfType(fileChecker, functionType, checker.SignatureKindCall)
 	if len(signatures) != 1 {
 		test.Fatalf("the fixture subject twoParams has %d call signatures rather than 1",
 			len(signatures))
 	}
 	parameterNames := []string{}
-	for _, parameter := range checker.Signature_parameters(signatures[0]) {
+	for _, parameter := range checker.ParametersOfSignature(signatures[0]) {
 		parameterNames = append(parameterNames, parameter.Name)
 	}
 	wantParameterNames := []string{"first", "second", "third"}
 	if len(parameterNames) != len(wantParameterNames) {
-		test.Fatalf("Signature_parameters returned %d parameters (%v) rather than %d.%s",
+		test.Fatalf("ParametersOfSignature returned %d parameters (%v) rather than %d.%s",
 			len(parameterNames), parameterNames, len(wantParameterNames), layoutDriftAdvice)
 	}
 	for index, want := range wantParameterNames {
 		if parameterNames[index] != want {
-			test.Fatalf("Signature_parameters returned %v rather than %v.%s",
+			test.Fatalf("ParametersOfSignature returned %v rather than %v.%s",
 				parameterNames, wantParameterNames, layoutDriftAdvice)
 		}
 	}
 
 	// `declaration` is asserted by node kind and by the name at that node as well, so a shifted read
 	// has to land on a function declaration that is also named `twoParams`.
-	declaration := checker.Signature_declaration(signatures[0])
+	declaration := checker.DeclarationOfSignature(signatures[0])
 	if declaration == nil {
-		test.Fatalf("Signature_declaration on a declared function returned nil.%s", layoutDriftAdvice)
+		test.Fatalf("DeclarationOfSignature on a declared function returned nil.%s", layoutDriftAdvice)
 	}
 	if declaration.Kind != ast.KindFunctionDeclaration {
-		test.Fatalf("Signature_declaration returned a %v node rather than a function declaration.%s",
+		test.Fatalf("DeclarationOfSignature returned a %v node rather than a function declaration.%s",
 			declaration.Kind, layoutDriftAdvice)
 	}
 	if name := declaration.Name(); name == nil || name.Text() != "twoParams" {
-		test.Fatalf("Signature_declaration returned a function declaration named %q rather than "+
+		test.Fatalf("DeclarationOfSignature returned a function declaration named %q rather than "+
 			"\"twoParams\".%s", declarationName(declaration), layoutDriftAdvice)
 	}
 }
@@ -359,13 +359,13 @@ func layoutSubjectTypes(
 		case ast.KindInterfaceDeclaration, ast.KindTypeAliasDeclaration:
 			if name := node.Name(); name != nil {
 				if symbol := fileChecker.GetSymbolAtLocation(name); symbol != nil {
-					declared[name.Text()] = checker.Checker_getDeclaredTypeOfSymbol(fileChecker, symbol)
+					declared[name.Text()] = checker.CheckerGetDeclaredTypeOfSymbol(fileChecker, symbol)
 				}
 			}
 		case ast.KindVariableDeclaration, ast.KindFunctionDeclaration:
 			if name := node.Name(); name != nil {
 				if symbol := fileChecker.GetSymbolAtLocation(name); symbol != nil {
-					values[name.Text()] = checker.Checker_getTypeOfSymbol(fileChecker, symbol)
+					values[name.Text()] = checker.CheckerGetTypeOfSymbol(fileChecker, symbol)
 				}
 			}
 		}

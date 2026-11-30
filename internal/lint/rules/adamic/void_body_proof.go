@@ -94,27 +94,27 @@ func (proof *voidBodyProof) promiseOriginEmpty(node *ast.Node, source *checker.T
 		}
 		switch step.Kind {
 		case flow.StepReturn:
-			signatures := checker.Checker_getSignaturesOfType(proof.checker, walked, checker.SignatureKindCall)
+			signatures := checker.CheckerGetSignaturesOfType(proof.checker, walked, checker.SignatureKindCall)
 			if len(signatures) != 1 {
 				return false
 			}
 			if index == len(path)-1 {
 				return proof.signatureEmpty(signatures[0])
 			}
-			walked = checker.Checker_getReturnTypeOfSignature(proof.checker, signatures[0])
+			walked = checker.CheckerGetReturnTypeOfSignature(proof.checker, signatures[0])
 		case flow.StepProperty:
-			property := checker.Checker_getPropertyOfType(proof.checker, walked, step.Name)
+			property := checker.CheckerGetPropertyOfType(proof.checker, walked, step.Name)
 			if property == nil {
 				return false
 			}
-			walked = checker.Checker_getTypeOfSymbol(proof.checker, property)
+			walked = checker.CheckerGetTypeOfSymbol(proof.checker, property)
 		case flow.StepElement, flow.StepTypeArgument:
 			// The walker may have selected a union member or expanded a constraint.
 			// Its original root then has no reference arguments we can safely inspect.
 			if walked.Flags()&checker.TypeFlagsObject == 0 || walked.ObjectFlags()&checker.ObjectFlagsReference == 0 {
 				return false
 			}
-			arguments := checker.Checker_getTypeArguments(proof.checker, walked)
+			arguments := checker.CheckerGetTypeArguments(proof.checker, walked)
 			argument := step.Index
 			if argument < 0 {
 				argument = 0

@@ -275,7 +275,7 @@ func checkUnboundDestructuring(ruleContext rule.Context, settings UnboundMethodO
 			if !isNativelyBoundMember(ruleContext, initializer, key) {
 				initializerType := ruleContext.TypeChecker.GetTypeAtLocation(initializer)
 				if initializerType != nil {
-					property := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, initializerType, keyName)
+					property := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, initializerType, keyName)
 					if reportIfUnboundMethod(ruleContext, settings, key, property) {
 						continue
 					}
@@ -308,7 +308,7 @@ func reportUnboundConstituent(
 ) bool {
 	for unionPart := range type_checking.UnionTypePartsSequence(subjectType) {
 		for _, intersectionPart := range type_checking.IntersectionTypeParts(unionPart) {
-			property := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, intersectionPart, propertyName)
+			property := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, intersectionPart, propertyName)
 			if reportIfUnboundMethod(ruleContext, settings, reportNode, property) {
 				return true
 			}
@@ -535,7 +535,7 @@ func isNativelyBoundMember(ruleContext rule.Context, object *ast.Node, property 
 	if propertyType == nil {
 		return false
 	}
-	propertySymbol := checker.Type_symbol(propertyType)
+	propertySymbol := checker.SymbolOfType(propertyType)
 	return propertySymbol != nil && rule.IsSymbolFromDefaultLibrary(ruleContext.Program, propertySymbol)
 }
 
@@ -740,7 +740,7 @@ func checkUnboundDestructuringAssignment(ruleContext rule.Context, settings Unbo
 			if !isNativelyBoundMember(ruleContext, initializer, key) {
 				initializerType := ruleContext.TypeChecker.GetTypeAtLocation(initializer)
 				if initializerType != nil {
-					found := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, initializerType, keyName)
+					found := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, initializerType, keyName)
 					if reportIfUnboundMethod(ruleContext, settings, key, found) {
 						continue
 					}

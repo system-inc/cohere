@@ -495,12 +495,12 @@ func refsNodeHasRefType(ruleContext rule.Context, node *ast.Node) bool {
 	// same asymmetry `set_state_in_render.go` documents from the opposite side, and
 	// `internal/utilities/typecheck/specifier.go:39` already does this alias-then-symbol fallback for
 	// exactly this reason. Probed on our own checker rather than inferred.
-	if alias := shimchecker.Type_alias(valueType); alias != nil {
+	if alias := shimchecker.AliasOfType(valueType); alias != nil {
 		if aliasSymbol := alias.Symbol(); aliasSymbol != nil && aliasSymbol.Name == "RefCallback" {
 			return true
 		}
 	}
-	symbol := shimchecker.Type_symbol(valueType)
+	symbol := shimchecker.SymbolOfType(valueType)
 	if symbol == nil {
 		return false
 	}

@@ -674,12 +674,12 @@ func (state *reactivity) stableTypeName(id static_single_assignment.IdentifierId
 	if valueType == nil {
 		return ""
 	}
-	if alias := shimchecker.Type_alias(valueType); alias != nil {
+	if alias := shimchecker.AliasOfType(valueType); alias != nil {
 		if symbol := alias.Symbol(); symbol != nil {
 			return symbol.Name
 		}
 	}
-	if symbol := shimchecker.Type_symbol(valueType); symbol != nil {
+	if symbol := shimchecker.SymbolOfType(valueType); symbol != nil {
 		return symbol.Name
 	}
 	return ""

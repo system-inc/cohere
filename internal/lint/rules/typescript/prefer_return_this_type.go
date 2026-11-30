@@ -399,7 +399,7 @@ func thisTypeOf(classType *checker.Type) *checker.Type {
 	if interfaceType == nil {
 		return nil
 	}
-	return checker.InterfaceType_thisType(interfaceType)
+	return checker.ThisTypeOfInterfaceType(interfaceType)
 }
 
 // unionContainsType answers upstream's `isUnionType(type) && type.types.some(part => part === class)`.

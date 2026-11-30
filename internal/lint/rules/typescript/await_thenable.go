@@ -370,7 +370,7 @@ func awaitThenableValueTypesOfArrayLike(ruleContext rule.Context, subjectType *c
 		}
 		return nil
 	}
-	if checker.Type_objectFlags(subjectType)&checker.ObjectFlagsReference != 0 {
+	if checker.ObjectFlagsOfType(subjectType)&checker.ObjectFlagsReference != 0 {
 		typeArguments := ruleContext.TypeChecker.GetTypeArguments(subjectType)
 		if len(typeArguments) > 1 {
 			typeArguments = typeArguments[:1]
