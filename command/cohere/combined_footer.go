@@ -138,6 +138,10 @@ func combinedFooter(runs []projectRun, facts overallFacts, total time.Duration, 
 	if segment := leftOutSegment(facts.LeftOut); segment != "" {
 		named = append(named, segment)
 	}
+	if segment := uncheckedNamedPathsSegment(facts); segment != "" {
+		failed = failed || facts.NoNamedPathChecked
+		named = append(named, segment)
+	}
 	line := footer(combined, style, footerOptions{})
 	if failed && !combined.failed() {
 		// The verdict is the line's first mark, so a failure the counts do not hold still turns it.

@@ -237,9 +237,10 @@ func checkDiscoveredProjects(
 // childArguments are the arguments every project's run gets: this run's, with a named lint config made
 // absolute, and without the named directory when the run is at one (namedDirectoryHoldsSeveral), since each
 // project's run names its own. Never `--languages` or `--formats`: this run chose the projects, and each one's run
-// is that project's plain run, so it replays as one (#s7gt4bj). Discovery runs only when no path was named, so every
-// argument is a flag, and a flag's value is either joined to it with `=` or the next argument, since no boolean flag
-// takes a separate one.
+// is that project's plain run, so it replays as one (#s7gt4bj). Every argument is a flag, since discovery runs only
+// when no path was named and a run that routes its named paths passes its flags alone, each project's own paths
+// added after them (NamedPaths), and a flag's value is either joined to it with `=` or the next argument, since no
+// boolean flag takes a separate one.
 func childArguments(arguments []string, lintConfigFileName string, atNamedDirectory bool) []string {
 	dropped := []string{languagesFlagName, formatsFlagName}
 	if lintConfigFileName != "" {
@@ -248,7 +249,13 @@ func childArguments(arguments []string, lintConfigFileName string, atNamedDirect
 	if atNamedDirectory {
 		dropped = append(dropped, "directory")
 	}
-	kept := withoutValuedFlags(arguments, dropped)
+	// Without the terminator `--`, since what follows these flags, the lint config below, `--no-cache` and a project's
+	// paths (runProjects), would read as paths behind it: a run given `--` once handed each project's run
+	// `-- --lint-config <path>`, and that run refused, finding no file named `--lint-config`. Every path a project's
+	// run is handed is absolute, so none reads as a flag.
+	kept := slices.DeleteFunc(withoutValuedFlags(arguments, dropped), func(argument string) bool {
+		return argument == "--"
+	})
 	if lintConfigFileName == "" {
 		return kept
 	}
@@ -569,6 +576,10 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 		if found.Ownership.SharedDirectory[label] && project.Kind == projectKindTypeScriptProgram {
 			projectArguments = append(slices.Clone(projectArguments), "--no-cache")
 		}
+		// Last, since parsing stops at the first path, so every flag must come before them.
+		if paths := found.NamedPaths[label]; len(paths) > 0 {
+			projectArguments = append(slices.Clone(projectArguments), paths...)
+		}
 		openPath := ""
 		if invocation.open != nil {
 			openPath = filepath.Join(yieldDirectory, fmt.Sprintf("open-%d.json", index))
@@ -682,6 +693,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 	facts.FolderFindings, facts.FolderWarnings = folderSummary.Findings, folderSummary.WarningFindings
 	facts.ProgramBuilds = builtPrograms(invocation)
 	facts.LeftOut = found.LeftOutLanguages
+	facts.UncheckedNamedPaths, facts.NoNamedPathChecked = found.UncheckedNamedPaths, found.NoNamedPathChecked
 	switch {
 	case oneLine:
 		fmt.Fprintln(out, combinedFooter(runs, facts, facts.Total, invocation.output.Style))

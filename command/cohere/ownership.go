@@ -65,6 +65,11 @@ type ownership struct {
 	// label. They run with the cache off: one cache table per directory, and two programs over one table
 	// would replay each other's records.
 	SharedDirectory map[string]bool
+
+	// Reads are the running TypeScript projects' tsconfigs as this read them, by label, kept for a run that names
+	// paths to give each one to its owner by the rule above (named_owners.go) without reading them again. Nil when
+	// nothing was read: no TypeScript project, or one with no references.
+	Reads map[string]projectConfigRead
 }
 
 // resolveOwnership reads every TypeScript project's tsconfig, follows references, drops solution roots and
@@ -236,6 +241,14 @@ func resolveOwnership(found *discovery) (ownership, error) {
 			sort.Strings(yield.Files)
 			sort.Strings(yield.Directories)
 			decided.Yields[projectLabel(project)] = yield
+		}
+	}
+	decided.Reads = map[string]projectConfigRead{}
+	for _, project := range found.Projects {
+		if read, isRead := reads[found.configurationPath(
+			project,
+		)]; isRead && project.Kind == projectKindTypeScriptProgram {
+			decided.Reads[projectLabel(project)] = read
 		}
 	}
 	return decided, nil

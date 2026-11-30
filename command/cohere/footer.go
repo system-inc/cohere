@@ -405,6 +405,19 @@ type overallFacts struct {
 	// LeftOut are the languages here that the two flags did not name, named on the line so a run that checked some
 	// languages never reads as a green over all of them (#s7gt4bj).
 	LeftOut []string
+	// UncheckedNamedPaths is how many of the paths a run named are in no program here, which no type check or lint
+	// read, named on the line as a gap, and NoNamedPathChecked is whether that is every one, which fails it: the run
+	// then checked their format alone (#sx0kc64).
+	UncheckedNamedPaths int
+	NoNamedPathChecked  bool
+}
+
+// uncheckedNamedPathsSegment is the gap a run's named paths in no program leave, or empty when there are none.
+func uncheckedNamedPathsSegment(facts overallFacts) string {
+	if facts.UncheckedNamedPaths == 0 {
+		return ""
+	}
+	return "⚠ " + counted(facts.UncheckedNamedPaths, "named path in no program", "named paths in no program")
 }
 
 // overallFooter renders the verdict line for a repository with several projects:
@@ -428,7 +441,7 @@ func overallFooter(facts overallFacts, style textStyle) string {
 
 	verdict := "✓ 💎 "
 	if len(facts.Failed) > 0 || facts.Unfinished > 0 || facts.UnusedIgnores > 0 ||
-		facts.FolderFindings > facts.FolderWarnings {
+		facts.FolderFindings > facts.FolderWarnings || facts.NoNamedPathChecked {
 		verdict = "✗ ☠️ "
 	}
 	line := style.bold(verdict+footerSeconds(facts.Total)) + " • " + counted(total, "project", "projects")
@@ -453,6 +466,9 @@ func overallFooter(facts overallFacts, style textStyle) string {
 				"Swift coverage queries failed, so some files may be counted twice")
 	}
 	if segment := leftOutSegment(facts.LeftOut); segment != "" {
+		line += " • " + segment
+	}
+	if segment := uncheckedNamedPathsSegment(facts); segment != "" {
 		line += " • " + segment
 	}
 	for _, segment := range programBuildSegments(facts.ProgramBuilds) {

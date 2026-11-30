@@ -168,6 +168,16 @@ type discovery struct {
 	// at FolderSeverity, which is off otherwise.
 	Folders        []folderFinding
 	FolderSeverity configuration.Severity
+
+	// NamedPaths are the paths a run that named them hands each project's run, absolute, by the project's label: the
+	// ones that project owns (named_owners.go). Nil for a run that discovers, whose projects' runs name none.
+	NamedPaths map[string][]string
+	// UncheckedNamedPaths is how many of those paths are in no program here, so no type check or lint reads them, and
+	// NoNamedPathChecked is whether that is every one, the run's only project being the root's format project. The
+	// verdict line names the first as a gap and fails on the second, so a run that checked only their format never
+	// reads green (named_owners.go).
+	UncheckedNamedPaths int
+	NoNamedPathChecked  bool
 }
 
 // unusedModule is a Go module that runs on its own though a workspace sits above it, which a reader who
@@ -834,12 +844,15 @@ func rootIgnoreEntries(root string) ([]configuration.IgnoreEntry, error) {
 // isTheLocatedProject reports whether discovery found exactly the one project the walk up located, which
 // a run then checks in this process, the way it always did.
 func (found discovery) isTheLocatedProject(location projectLocation, locateError error) bool {
-	if locateError != nil || len(found.Projects) != 1 {
-		return false
-	}
-	project := found.Projects[0]
-	return project.Kind == location.Kind && project.ConfigFile == "" &&
-		filepath.Clean(filepath.Join(found.Root, project.Directory)) == filepath.Clean(location.Root)
+	return locateError == nil && len(found.Projects) == 1 && found.locatedIndex(location) == 0
+}
+
+// locatedIndex is the index among the projects found of the one the walk up located, or -1 when it is not among them.
+func (found discovery) locatedIndex(location projectLocation) int {
+	return slices.IndexFunc(found.Projects, func(project discoveredProject) bool {
+		return project.Kind == location.Kind && project.ConfigFile == "" &&
+			filepath.Clean(filepath.Join(found.Root, project.Directory)) == filepath.Clean(location.Root)
+	})
 }
 
 // notes are the lines a run carries about markers discovery found and did not run, which a reader could have
