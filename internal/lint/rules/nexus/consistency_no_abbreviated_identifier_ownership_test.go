@@ -59,8 +59,8 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesTypeMemberKeys(test *testing.T)
 // TestConsistencyNoAbbreviatedIdentifierStillSkipsTheRestOfTheForeignFamily is the control.
 //
 // The narrowing above subtracts exactly one member from `IsForeignName`'s set. Without this test a
-// mutation widening it to "never skip a foreign name" would pass every assertion in the file, since
-// nothing else asserts the remaining exemptions survive.
+// mutation widening it to "never skip a foreign name" would pass every assertion in this rule's
+// tests, since nothing else asserts the remaining exemptions survive.
 func TestConsistencyNoAbbreviatedIdentifierStillSkipsTheRestOfTheForeignFamily(test *testing.T) {
 	test.Parallel()
 

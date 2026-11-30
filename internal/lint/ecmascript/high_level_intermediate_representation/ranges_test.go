@@ -153,7 +153,7 @@ func TestRangesSpanTheGapBetweenDisjointWrites(test *testing.T) {
 		test.Error("an instruction in the GAP between two writes must be inside the range: upstream " +
 			"represents this as one interval, so a reactive scope covering the value covers " +
 			"everything between its writes. A set of write positions would answer false here and " +
-			"would pass every straight-line test in this file")
+			"would pass every straight-line test in ranges_test.go and ranges_aliasing_effects_test.go")
 	}
 	if !mutableRange.Contains(3) || !mutableRange.Contains(20) {
 		test.Error("both write positions must be inside the range")
@@ -563,8 +563,9 @@ export function g() {
 // This is the fixture a mutation sweep demanded. Inverting the `PlaceRoleDefine` filter in the
 // lvalue loop survived the whole suite, and the distinguishing input is exactly this shape:
 // measured, parameter `p` moves from unset to [1,2) under that mutant while every other assertion
-// in this file stays green, because every other value is defined by an instruction before it is
-// used and so its range is already open by the time the operand loop sees it.
+// in ranges_test.go and ranges_aliasing_effects_test.go stays green, because every other value is
+// defined by an instruction before it is used and so its range is already open by the time the
+// operand loop sees it.
 func TestRangesLeaveParametersUnset(test *testing.T) {
 	test.Parallel()
 
@@ -667,8 +668,9 @@ func TestBlockFirstOrderFallsBackToTheTerminal(test *testing.T) {
 // unsafe direction: a value would look mutable past the point it settled.
 //
 // This exists because a mutation swapping `value.Object` for `value.Value` at the PropertyStore site
-// survived every other assertion in this file. The kind assertions could not see it, which is the
-// "fixtures assert the wrong layer" shape: they check that a site was found and never what it says.
+// survived every other assertion in ranges_test.go and ranges_aliasing_effects_test.go. The kind
+// assertions could not see it, which is the "fixtures assert the wrong layer" shape: they check that a
+// site was found and never what it says.
 func TestMutationSitesNameTheMutatedValueNotTheStoredOne(test *testing.T) {
 	test.Parallel()
 
