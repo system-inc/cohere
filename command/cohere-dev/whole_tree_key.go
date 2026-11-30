@@ -41,6 +41,9 @@ import (
 //     settings are the go part's, with `GOGCCFLAGS` taken out there (poolMovedVariables), since go reports a build
 //     directory of its own in it each run, and its rest follows `CC` and `GOARCH`, which this part and the settings
 //     hold.
+//   - repository: for a reader that reads the repository, the sha256 of its config and of its info/exclude, which
+//     gitignore reads by content (wholeTreeRepository), from repository. The index it reads the names part keys under
+//     the `HEAD`-match a skip is decided under.
 //
 // A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
 // reader that judges nothing there either reads what its key can't see or names what it no longer reads, and so is an
@@ -54,6 +57,7 @@ func wholeTreeKey(
 	child *wholeTreeGo,
 	git *wholeTreeGit,
 	cc *wholeTreeCc,
+	repository *wholeTreeRepository,
 	childReads func(entryPath string) bool,
 ) (string, []string, error) {
 	// A key with no binary vouches for no build, whatever its caller knows of why it has none.
@@ -132,6 +136,17 @@ func wholeTreeKey(
 		inputs = append(inputs, "cc name "+cc.name, "cc path "+cc.path, "cc digest "+cc.digest, "cc script "+
 			textDigest(cc.script), "cc developer "+cc.developer, "cc sdk path "+cc.sdkPath, "cc sdk version "+
 			cc.sdkVersion)
+	}
+	if reader.readsRepository != "" {
+		// A reader that reads the repository with none read would key a config and an exclude nothing names.
+		if repository == nil {
+			return "", nil, errors.New("it reads the repository, and the laid tree's repository couldn't be read")
+		}
+		inputs = append(
+			inputs,
+			"repository configuration "+repository.configuration,
+			"repository exclude "+repository.exclude,
+		)
 	}
 	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
 	return hex.EncodeToString(hash[:]), inputs, nil
@@ -241,6 +256,11 @@ func treeReadUnvouched(
 	absolute string,
 	stat bool,
 ) string {
+	// The repository's own files, inside the tree's root or a worktree's git directory outside it, are vouched or
+	// refused as gitignore reads them, before any other allowance could excuse one.
+	if why, isRepository := outside.repository.read(absolute, stat); isRepository {
+		return why
+	}
 	relative, relativeError := filepath.Rel(root, absolute)
 	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		return outside.vouched(absolute, stat)

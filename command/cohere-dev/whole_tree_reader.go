@@ -56,6 +56,10 @@ type wholeTreeReader struct {
 	// read would be keyed; for one that starts git without go and judges no gitlink, it would not, and the Pin guard
 	// and the script's allowlist are what keep its key whole.
 	startsGit string
+	// readsRepository is why its test reads the laid tree's repository through internal/gitignore, empty when it reads
+	// none (#tbhxvrw). Then its key holds the content of the repository's config and info/exclude, and its proof
+	// vouches exactly the reads gitignore makes there and refuses every other (whole_tree_repository.go).
+	readsRepository string
 	// gitArguments are the git invocations a reader that starts git may make, each the exact arguments after git,
 	// which project.gitOutput passes as it lists a worktree's gitlinks: `ls-files --stage -z`, run in the worktree,
 	// with no -C and no pathspec. Its git script refuses every other (wholeTreeGit.script), since `rev-parse HEAD`,
