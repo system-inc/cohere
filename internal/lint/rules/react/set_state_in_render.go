@@ -225,6 +225,7 @@ func analyzeSetStateSubject(ruleContext rule.Context, function *high_level_inter
 		compilationUnit.Node,
 		true,
 		map[static_single_assignment.IdentifierId]bool{},
+		map[static_single_assignment.IdentifierId]bool{},
 	)
 }
 
@@ -259,13 +260,21 @@ func analyzeSetStateSubject(ruleContext rule.Context, function *high_level_inter
 // not shadow, while one inside the component does. Passing the nested function instead would stop
 // the scope walk early and make a binding in the component invisible to a callback inside it.
 //
+// `castSetters` is the values holding a setter whose type a cast hid from the checker. Upstream's type
+// inference gives a cast's result the type of what it casts, so `const set = setX as any; set(1);`
+// and `(setX as any)(1)` both report there (#n6p74sr). It is a set apart from
+// `unconditionalSetStateFunctions` because only the type crosses a cast upstream: that set follows
+// `LoadLocal` and `StoreLocal` alone, so a wrapper cast before it is called stays silent, measured.
+//
 // Mutates: unconditionalSetStateFunctions gains every value here proven to call a setter unconditionally.
+// Mutates: castSetters gains every value here holding a setter behind a cast.
 func reportSetStateInRender(
 	ruleContext rule.Context,
 	function *high_level_intermediate_representation.Function,
 	compiledUnit *ast.Node,
 	emit bool,
 	unconditionalSetStateFunctions map[static_single_assignment.IdentifierId]bool,
+	castSetters map[static_single_assignment.IdentifierId]bool,
 ) bool {
 	unconditional := high_level_intermediate_representation.UnconditionalBlocks(function)
 	reported := false
@@ -281,10 +290,14 @@ func reportSetStateInRender(
 			// Reading and writing carry the "this value calls a setter unconditionally" property
 			// along, which is what makes an alias chain of any length behave like its head. The
 			// setter's own type is followed by the checker instead, so these two arms exist only
-			// for values that are not setters themselves but call one.
+			// for values that are not setters themselves but call one, and for a setter whose type
+			// a cast hid, which the checker no longer follows.
 			case *high_level_intermediate_representation.LoadLocal:
 				if unconditionalSetStateFunctions[instructionValue.Place.Identifier] {
 					unconditionalSetStateFunctions[instruction.LValue.Identifier] = true
+				}
+				if castSetters[instructionValue.Place.Identifier] {
+					castSetters[instruction.LValue.Identifier] = true
 				}
 			// Reading a captured binding carries the property too. Upstream has no counterpart to
 			// this arm, because its captures are ordinary values in one shared arena and a read of
@@ -296,10 +309,25 @@ func reportSetStateInRender(
 				if unconditionalSetStateFunctions[instructionValue.Place.Identifier] {
 					unconditionalSetStateFunctions[instruction.LValue.Identifier] = true
 				}
+				if castSetters[instructionValue.Place.Identifier] {
+					castSetters[instruction.LValue.Identifier] = true
+				}
 			case *high_level_intermediate_representation.StoreLocal:
 				if unconditionalSetStateFunctions[instructionValue.Value.Identifier] {
 					unconditionalSetStateFunctions[instructionValue.LValue.Identifier] = true
 					unconditionalSetStateFunctions[instruction.LValue.Identifier] = true
+				}
+				if castSetters[instructionValue.Value.Identifier] {
+					castSetters[instructionValue.LValue.Identifier] = true
+					castSetters[instruction.LValue.Identifier] = true
+				}
+
+			// A cast of a setter is still a setter to upstream, whose inference equates a cast's
+			// type with its operand's. Only the type crosses: a cast of a wrapper is not followed.
+			case *high_level_intermediate_representation.TypeCastExpression:
+				if castSetters[instructionValue.Value.Identifier] ||
+					isStateSetter(ruleContext, function, instructionValue.Value.Identifier) {
+					castSetters[instruction.LValue.Identifier] = true
 				}
 
 			// A nested function is analysed only when it closes over something that could be a
@@ -314,12 +342,13 @@ func reportSetStateInRender(
 				// The nested function names its captures with its own identifier ids, so the set
 				// built in this function's namespace means nothing inside it. Translate across the
 				// boundary rather than passing the map down; see setterCapturesOf.
-				nestedSetters, capturesOne := setterCapturesOf(
+				nestedSetters, nestedCastSetters, capturesOne := setterCapturesOf(
 					ruleContext,
 					function,
 					instructionValue,
 					nested,
 					unconditionalSetStateFunctions,
+					castSetters,
 				)
 
 				// A `useMemo` callback is analysed whatever it captures, and this is not an
@@ -352,7 +381,14 @@ func reportSetStateInRender(
 				// A `useCallback` callback is replaced by a LoadLocal instead, so it is never
 				// invoked during render and reports nothing. That asymmetry is measured, not
 				// guessed; see the rule comment.
-				if reportSetStateInRender(ruleContext, nested, compiledUnit, emitFromNested, nestedSetters) {
+				if reportSetStateInRender(
+					ruleContext,
+					nested,
+					compiledUnit,
+					emitFromNested,
+					nestedSetters,
+					nestedCastSetters,
+				) {
 					unconditionalSetStateFunctions[instruction.LValue.Identifier] = true
 				}
 
@@ -362,7 +398,8 @@ func reportSetStateInRender(
 					continue
 				}
 				if !isStateSetter(ruleContext, function, instructionValue.Callee.Identifier) &&
-					!unconditionalSetStateFunctions[instructionValue.Callee.Identifier] {
+					!unconditionalSetStateFunctions[instructionValue.Callee.Identifier] &&
+					!castSetters[instructionValue.Callee.Identifier] {
 					continue
 				}
 				// The memoized test comes first, matching upstream's branch order, so a call inside
@@ -409,8 +446,11 @@ func nestedFunction(
 
 // setterCapturesOf translates the known-setter set across a function boundary.
 //
-// It returns the set expressed in the nested function's identifier namespace, plus whether that set
-// is non-empty, which is upstream's `has_set_state_operand` guard.
+// It returns the set expressed in the nested function's identifier namespace, the captured setters
+// a cast hid from the checker in the same namespace, and whether the first set is non-empty, which
+// is upstream's `has_set_state_operand` guard. A setter a cast hid joins the first set like one the
+// checker sees, and the second set carries its type further, through a cast written inside the
+// nested function, which a wrapper in the first set does not cross.
 //
 // # Two identifier namespaces, and why passing the map down is wrong
 //
@@ -449,10 +489,13 @@ func setterCapturesOf(
 	value *high_level_intermediate_representation.FunctionExpression,
 	nested *high_level_intermediate_representation.Function,
 	unconditionalSetStateFunctions map[static_single_assignment.IdentifierId]bool,
-) (map[static_single_assignment.IdentifierId]bool, bool) {
+	castSetters map[static_single_assignment.IdentifierId]bool,
+) (map[static_single_assignment.IdentifierId]bool, map[static_single_assignment.IdentifierId]bool, bool) {
 	translated := map[static_single_assignment.IdentifierId]bool{}
+	translatedCasts := map[static_single_assignment.IdentifierId]bool{}
 	for index, captured := range value.Captures {
-		isSetter := unconditionalSetStateFunctions[captured.Identifier] ||
+		isCast := castSetters[captured.Identifier]
+		isSetter := unconditionalSetStateFunctions[captured.Identifier] || isCast ||
 			isStateSetter(ruleContext, enclosing, captured.Identifier)
 		if !isSetter {
 			continue
@@ -463,8 +506,13 @@ func setterCapturesOf(
 			continue
 		}
 		translated[nested.Context[index].Identifier] = true
+		// A setter the checker does see needs no entry: inside, the load of it is typed at its use,
+		// so a cast there is asked the checker's question directly. One a cast hid has only this.
+		if isCast {
+			translatedCasts[nested.Context[index].Identifier] = true
+		}
 	}
-	return translated, len(translated) > 0
+	return translated, translatedCasts, len(translated) > 0
 }
 
 // isStateSetter reports whether a value's type is a React state setter.
