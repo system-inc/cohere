@@ -11789,7 +11789,7 @@
             "origin": "core",
             "upstreamName": "no-import-assign",
             "typeAware": true,
-            "messageIds": ["noImportAssign"],
+            "messageIds": ["readonly", "readonlyMember"],
             "sets": [
                 {
                     "set": "cohere:adamic",
