@@ -2,8 +2,10 @@
 // snapshot of tailwindcss 4.3.3 in testdata, so those tests run on any machine instead of only where ahra's
 // node_modules happens to be (#sycrdr6).
 //
-// Only the files the design-system loader reads are kept: index.css and the stylesheets it imports
-// (theme.css, preflight.css, utilities.css), with package.json and the package's MIT LICENSE beside them.
+// Only the files the design-system loader reads are kept: index.css, which `@import 'tailwindcss'` names and
+// which holds the framework's layers inline, theme.css, the default theme a design system with no stylesheet of
+// its own falls back to, and utilities.css, with package.json and the package's MIT LICENSE beside them.
+// preflight.css is left out: index.css carries the base styles itself, and no test theme imports it.
 // See testdata/README.md for the source and how to refresh it.
 package vendored
 
