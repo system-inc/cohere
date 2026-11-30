@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // listingFiles are a project module of three packages and a module beside it the project replaces by path, outside
@@ -318,9 +320,7 @@ func TestAModuleAGoWorkUsesThroughASymbolicLinkIsRead(test *testing.T) {
 		"elsewhere/lib/lib.go": listingFiles["outside/lib/lib.go"],
 	})
 	project := filepath.Join(root, "project")
-	if linkError := os.Symlink(filepath.Join(root, "elsewhere"), filepath.Join(project, "outside")); linkError != nil {
-		test.Fatalf("linking the module: %v", linkError)
-	}
+	temporary_links.Make(test, filepath.Join(root, "elsewhere"), filepath.Join(project, "outside"))
 	listings := &listingMap{listings: map[[sha256.Size]byte][]byte{}}
 	loadSummary(test, project, nil, listings)
 	if _, kept := loadSummary(test, project, nil, listings); !kept {
