@@ -1,0 +1,6 @@
+[
+    {
+        "name": "public",
+        "path": "internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css"
+    }
+]

@@ -142,11 +142,8 @@ func variantOrderVariantFromFixture(fixture *variantOrderShapeFixture) *ParsedVa
 func loadVariantOrderCorpus(test *testing.T) variantOrderCorpus {
 	test.Helper()
 
-	path := filepath.Join("testdata", "variant_fixtures.json")
-	contents, readError := os.ReadFile(path)
-	if readError != nil {
-		test.Fatalf("read %s: %v", path, readError)
-	}
+	path := filepath.Join("testdata", "variant_fixtures")
+	contents := oracleFixture(test, "variant_fixtures.json")
 
 	var corpus variantOrderCorpus
 	if decodeError := json.Unmarshal(contents, &corpus); decodeError != nil {

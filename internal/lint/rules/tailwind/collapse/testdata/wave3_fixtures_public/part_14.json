@@ -1,0 +1,20 @@
+{
+ "part": 14,
+ "parts": 14,
+ "continues": ["cases"],
+ "value": {
+  "cases": [
+   {"root":"transform","className":"transform-7/3","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-red-500","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-red-500/50","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-current","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-inherit","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-transparent","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-xs","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-2xl","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-md","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"transform-lg/none","parsedRoot":"transform","fromRegistry":false,"reading":null},
+   {"root":"transform","className":"-transform-3","parsedRoot":null,"fromRegistry":false,"reading":null}
+  ]
+ }
+}

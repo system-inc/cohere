@@ -1,0 +1,22 @@
+{
+ "part": 2,
+ "parts": 2,
+ "continues": ["cases"],
+ "value": {
+  "cases": [
+   {"root":"underline-offset","className":"underline-offset-sm","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset-none","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset-linear","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset-[3px]","parsedRoot":"underline-offset","reading":{"order":[306],"count":1}},
+   {"root":"underline-offset","className":"underline-offset-[var(--a)]","parsedRoot":"underline-offset","reading":{"order":[306],"count":1}},
+   {"root":"underline-offset","className":"underline-offset-2.5","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset-1.3","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset/50","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset-16/9","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset-3/2","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset-1.3/2","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"underline-offset-7/3","parsedRoot":"underline-offset","reading":null},
+   {"root":"underline-offset","className":"-underline-offset-3","parsedRoot":"-underline-offset","reading":{"order":[306],"count":1}}
+  ]
+ }
+}

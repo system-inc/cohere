@@ -10,7 +10,8 @@ import (
 )
 
 // The fixture is what the shipped Tailwind 4.3.3 parser built for every stylesheet in the corpus,
-// captured by internal/lint/rules/tailwind/tools/generate_css_parser and checked in next to this test.
+// captured by internal/lint/rules/tailwind/tools/generate_css_parser and checked in next to this test as the
+// plain parts of testdata/cssparser_fixtures/, which oracleFixture joins.
 //
 // Measured rather than transcribed, because the two are different claims and the custom-property
 // branch is where they part. Reading `css-parser.ts` suggests a `--foo` declaration is normalized
@@ -78,14 +79,9 @@ type cssFixtureNode struct {
 func loadCssParserCorpus(test *testing.T) cssParserCorpus {
 	test.Helper()
 
-	path := filepath.Join("testdata", "cssparser_fixtures.json")
-	contents, readError := os.ReadFile(path)
-	if readError != nil {
-		test.Fatalf("read %s: %v", path, readError)
-	}
-
+	path := filepath.Join("testdata", "cssparser_fixtures")
 	var corpus cssParserCorpus
-	if decodeError := json.Unmarshal(contents, &corpus); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, "cssparser_fixtures.json"), &corpus); decodeError != nil {
 		test.Fatalf("parse %s: %v", path, decodeError)
 	}
 	if len(corpus.Cases) == 0 {

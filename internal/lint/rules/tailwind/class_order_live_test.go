@@ -10,6 +10,7 @@ import (
 
 	tailwindcollapse "github.com/system-inc/cohere/internal/lint/rules/tailwind/collapse"
 	"github.com/system-inc/cohere/internal/lint/rules/tailwind/vendored"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // The acceptance suite for the live class-order sort, measured against Tailwind's own answers.
@@ -32,8 +33,9 @@ import (
 //
 // # The ground truth
 //
-// `internal/lint/rules/tailwind/collapse/testdata/variant_fixtures.json` holds 2,400 repository class
-// lists and synthetic cases built to separate rules that agree on ordinary input, each class list
+// `internal/lint/rules/tailwind/collapse/testdata/variant_fixtures/`, read through recorded.Join, holds
+// 2,400 repository class lists and synthetic cases built to separate rules that agree on ordinary input,
+// each class list
 // captured from `designSystem.getClassOrder(classes)`. `sorted` is what Tailwind returned. Nothing here
 // asserts against what the Go code produces; the fixture is the authority and the Go side is the thing
 // under test. The repository lists are two repositories written in cohere, `planted` and `public`, each a
@@ -89,10 +91,10 @@ func (list classOrderLiveList) systemKey() string {
 func classOrderLiveLoadCorpus(test *testing.T) []classOrderLiveList {
 	test.Helper()
 
-	path := filepath.Join("collapse", "testdata", "variant_fixtures.json")
-	contents, readError := os.ReadFile(path)
-	if readError != nil {
-		test.Fatalf("read %s: %v", path, readError)
+	path := filepath.Join("collapse", "testdata", "variant_fixtures")
+	contents, joinError := recorded.Join(path)
+	if joinError != nil {
+		test.Fatalf("read %s: %v", path, joinError)
 	}
 
 	var fixture classOrderLiveCorpus

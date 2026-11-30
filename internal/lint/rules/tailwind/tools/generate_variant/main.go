@@ -5,7 +5,11 @@
 // Usage:
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_variant \
-//	    -package-root <tailwindcss package> [-corpus <corpus.json>] [-output <file.json>] [-check]
+//	    -package-root <tailwindcss package> [-corpus <corpus.json>] [-output <directory>] [-check]
+//
+// The fixture is kept as plain parts under 50 KB, as every recorded file is (#7nf1r8v): the document
+// the Node side prints is cut by recorded.Split into part_<n>.json files in the -output directory,
+// collapse/testdata/variant_fixtures by default, which the tests read back through recorded.Join.
 //
 // The distinction this tool enforces is the one generate_theme enforces, and for this component
 // it lands on `getVariantOrder`. Reading `variants.ts` suggests every variant holds a fixed
@@ -24,7 +28,8 @@
 // which once named a checkout through the environment, is refused with an error that asks for the
 // checkout's path.
 //
-// `-check` regenerates and fails when the committed fixture disagrees, which is what makes a
+// `-check` regenerates and fails when any committed part differs from what the document splits into
+// now, or a part is left past them, which is what makes a
 // Tailwind upgrade that changes variant ordering show up as a failing gate instead of a silent
 // behaviour change. Like the other internal/lint/rules/tailwind/tools/generate_* tools, nothing invokes it
 // automatically; it is a manual gate.
@@ -45,6 +50,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/lint/ecmascript/text"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
@@ -61,11 +67,11 @@ func main() {
 	)
 	output := flag.String(
 		"output",
-		filepath.Join("internal", "tailwind", "testdata", "variant_fixtures.json"),
-		"where to write the fixture",
+		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "variant_fixtures"),
+		"the directory to write the fixture's parts into",
 	)
 	maximumClassLists := flag.Int("max-class-lists", 1200, "how many harvested class lists to keep per repository")
-	check := flag.Bool("check", false, "regenerate and fail if the committed fixture disagrees")
+	check := flag.Bool("check", false, "regenerate and fail if the committed parts disagree")
 	flag.Parse()
 
 	if *packageRoot == "" {
@@ -81,29 +87,25 @@ func main() {
 		os.Exit(1)
 	}
 
+	parts, splitError := recorded.Split(generated, recorded.PartLimit)
+	if splitError != nil {
+		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+		fmt.Fprintf(os.Stderr, "split: %v\n", splitError)
+		os.Exit(1)
+	}
+
 	if *check {
-		committed, readError := os.ReadFile(*output)
-		if readError != nil {
+		if checkError := recorded.CheckParts(*output, parts); checkError != nil {
 			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(os.Stderr, "read committed fixture: %v\n", readError)
-			os.Exit(1)
-		}
-		// Go whitespace: this tool comparing its own committed fixture with its own output.
-		if !bytes.Equal(bytes.TrimSpace(committed), bytes.TrimSpace(generated)) {
-			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(
-				os.Stderr,
-				"%s is stale: Tailwind now orders variants differently. Re-run without -check and read the diff.\n",
-				*output,
-			)
+			fmt.Fprintf(os.Stderr, "%v; rerun without -check and read the diff\n", checkError)
 			os.Exit(1)
 		}
 		// Ignored: the check has passed, and the exit code says so whether or not this lands.
-		fmt.Fprintf(os.Stderr, "%s matches Tailwind\n", *output)
+		fmt.Fprintf(os.Stderr, "%s matches Tailwind, %d parts\n", *output, len(parts))
 		return
 	}
 
-	if writeError := os.WriteFile(*output, generated, 0o644); writeError != nil {
+	if writeError := recorded.WriteParts(*output, parts); writeError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "write %s: %v\n", *output, writeError)
 		os.Exit(1)
@@ -135,8 +137,8 @@ func main() {
 	// Ignored: what it reports is already written, and a summary that cannot reach the terminal changes none of it.
 	fmt.Fprintf(
 		os.Stderr,
-		"wrote %s: tailwind %s, %d synthetic and %d repository cases\n",
-		*output, summary.TailwindVersion, summary.SyntheticCaseCount, summary.RepositoryCaseCount,
+		"wrote %s in %d parts: tailwind %s, %d synthetic and %d repository cases\n",
+		*output, len(parts), summary.TailwindVersion, summary.SyntheticCaseCount, summary.RepositoryCaseCount,
 	)
 	// The per-repository line is what the divergence question argues from: two repositories'
 	// registries differ, and the count of real class lists is the population any agreement

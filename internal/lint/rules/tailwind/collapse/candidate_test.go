@@ -3,14 +3,14 @@ package tailwind
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
 // The fixture is what the shipped Tailwind 4.3.3 candidate parser read for every class in the
-// corpus, captured by internal/lint/rules/tailwind/tools/generate_candidate and checked in next to this test.
+// corpus, captured by internal/lint/rules/tailwind/tools/generate_candidate and checked in next to this test
+// as the plain parts of testdata/candidate_fixtures/, which oracleFixture joins.
 // It is captured on the planted theme, testdata/planted_repository/styles, and its repository classes
 // are the 4,750 distinct classes the source tree generated beside that theme writes, so the parser is
 // tested on a theme that declares its own utilities and variants.
@@ -131,14 +131,9 @@ type fixtureVariantValue struct {
 func loadCandidateCorpus(test *testing.T) candidateCorpus {
 	test.Helper()
 
-	path := filepath.Join("testdata", "candidate_fixtures.json")
-	contents, readError := os.ReadFile(path)
-	if readError != nil {
-		test.Fatalf("read %s: %v", path, readError)
-	}
-
+	path := filepath.Join("testdata", "candidate_fixtures")
 	var corpus candidateCorpus
-	if decodeError := json.Unmarshal(contents, &corpus); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, "candidate_fixtures.json"), &corpus); decodeError != nil {
 		test.Fatalf("parse %s: %v", path, decodeError)
 	}
 	if len(corpus.Cases) == 0 {
