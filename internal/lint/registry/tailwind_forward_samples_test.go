@@ -3,12 +3,12 @@ package registry
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/lint/rule"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // tailwindPortedOptions are the better-tailwindcss options cohere honors, by rule, keyed by the option
@@ -43,12 +43,17 @@ var tailwindAcceptedBefore = map[string][]string{
 // cohere's real decoders. A list whose every key is ported (or was accepted before) must load; a list
 // setting any option not yet ported must still be refused. The second half is the point as much as the first: it is
 // what stops an option from being accepted before it does anything.
+//
+// The samples were recorded once from the sweep, and no generator in cohere writes them, so they were converted
+// once by tools/fixture_parts into testdata/better-tailwindcss-forward-samples/, plain parts under 50 KB read
+// through recorded.Join (#7nf1r8v). A part missing or out of place fails the test naming the file.
 func TestTailwindForwardSamplesLoadOncePorted(test *testing.T) {
 	test.Parallel()
 
-	data, readError := os.ReadFile(filepath.Join("testdata", "better-tailwindcss-forward-samples.json"))
-	if readError != nil {
-		test.Fatal(readError)
+	samplesDirectory := filepath.Join("testdata", "better-tailwindcss-forward-samples")
+	data, joinError := recorded.Join(samplesDirectory)
+	if joinError != nil {
+		test.Fatalf("read samples %s: %v", samplesDirectory, joinError)
 	}
 	var file struct {
 		Samples []struct {
