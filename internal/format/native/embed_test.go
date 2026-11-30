@@ -27,28 +27,28 @@ func TestEmbeddedCodeMatchesTheFork(test *testing.T) {
 	options := format_options.Default()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
-	expected, formatError := oracle.Format("Probe.md", source)
+	expected := oracle.Format("Probe.md", source)
+	if expected.Refused() {
+		test.Fatalf("the oracle failed: %v", expected)
+	}
+	actual, formatError := Formatter{Options: options}.Format("Probe.md", source)
 	if formatError != nil {
 		test.Fatal(formatError)
 	}
-	// The fork's own output, asserted, so a native printer and an oracle that both lost the rule cannot
-	// agree their way past it: the lone JSX elements have no semicolon, the two statements keep theirs.
+	if !expected.Is(actual) {
+		test.Fatal(expected.Against(actual))
+	}
+	// The fork's own output, which ours is now, asserted, so a native printer and an oracle that both lost the
+	// rule cannot agree their way past it: the lone JSX elements have no semicolon, the two statements keep theirs.
 	for _, substring := range []string{
 		"onChange={(value) => setValue(value)} />\n```",
 		"<div className=\"x\">{value}</div>\n```",
 		"const a = <A />;\nconst b = 1;",
 		"    <Nested prop={1} />\n    ```",
 	} {
-		if !strings.Contains(expected, substring) {
-			test.Fatalf("the fork's output lacks %q:\n%s", substring, expected)
+		if !strings.Contains(actual, substring) {
+			test.Fatalf("the fork's output lacks %q:\n%s", substring, actual)
 		}
-	}
-	actual, formatError := Formatter{Options: options}.Format("Probe.md", source)
-	if formatError != nil {
-		test.Fatal(formatError)
-	}
-	if actual != expected {
-		test.Fatalf("--- fork\n%s--- native\n%s", expected, actual)
 	}
 }
 
@@ -125,22 +125,22 @@ func TestCssTemplatesMatchTheFork(test *testing.T) {
 		options := format_options.Default()
 		options.PrintWidth = width
 		oracle := golden.Formatter(options)
-		expected, formatError := oracle.Format("Probe.tsx", cssTemplatesSource)
-		if formatError != nil {
-			test.Fatal(formatError)
-		}
-		// The fork really formatted the CSS.
-		for _, substring := range []string{"    color: red;\n", "font-size: 2em;", "const empty = css``;"} {
-			if !strings.Contains(expected, substring) {
-				test.Fatalf("printWidth %d: the fork's output lacks %q:\n%s", width, substring, expected)
-			}
+		expected := oracle.Format("Probe.tsx", cssTemplatesSource)
+		if expected.Refused() {
+			test.Fatalf("printWidth %d: the oracle failed: %v", width, expected)
 		}
 		actual, formatError := Formatter{Options: options}.Format("Probe.tsx", cssTemplatesSource)
 		if formatError != nil {
 			test.Fatal(formatError)
 		}
-		if actual != expected {
-			test.Fatalf("printWidth %d:\n--- fork\n%s--- native\n%s", width, expected, actual)
+		if !expected.Is(actual) {
+			test.Fatalf("printWidth %d: %s", width, expected.Against(actual))
+		}
+		// The fork really formatted the CSS, asked of its output, which ours is now.
+		for _, substring := range []string{"    color: red;\n", "font-size: 2em;", "const empty = css``;"} {
+			if !strings.Contains(actual, substring) {
+				test.Fatalf("printWidth %d: the fork's output lacks %q:\n%s", width, substring, actual)
+			}
 		}
 	}
 }
@@ -156,26 +156,27 @@ func TestGraphqlTemplatesMatchTheFork(test *testing.T) {
 		options := format_options.Default()
 		options.PrintWidth = width
 		oracle := golden.Formatter(options)
-		expected, formatError := oracle.Format("Probe.ts", graphqlTemplatesSource)
-		if formatError != nil {
-			test.Fatal(formatError)
-		}
-		// The fork really formatted the GraphQL: the cramped fragment is broken out.
-		for _, substring := range []string{
-			"fragment UserFields on User {\n",
-			"mutation ($input: CreatePostInput!) {",
-			"const blank = gql``;",
-		} {
-			if !strings.Contains(expected, substring) {
-				test.Fatalf("printWidth %d: the fork's output lacks %q:\n%s", width, substring, expected)
-			}
+		expected := oracle.Format("Probe.ts", graphqlTemplatesSource)
+		if expected.Refused() {
+			test.Fatalf("printWidth %d: the oracle failed: %v", width, expected)
 		}
 		actual, formatError := Formatter{Options: options}.Format("Probe.ts", graphqlTemplatesSource)
 		if formatError != nil {
 			test.Fatal(formatError)
 		}
-		if actual != expected {
-			test.Fatalf("printWidth %d:\n--- fork\n%s--- native\n%s", width, expected, actual)
+		if !expected.Is(actual) {
+			test.Fatalf("printWidth %d: %s", width, expected.Against(actual))
+		}
+		// The fork really formatted the GraphQL, asked of its output, which ours is now: the cramped fragment is
+		// broken out.
+		for _, substring := range []string{
+			"fragment UserFields on User {\n",
+			"mutation ($input: CreatePostInput!) {",
+			"const blank = gql``;",
+		} {
+			if !strings.Contains(actual, substring) {
+				test.Fatalf("printWidth %d: the fork's output lacks %q:\n%s", width, substring, actual)
+			}
 		}
 	}
 }
@@ -222,16 +223,16 @@ func TestCssYamlFrontMatterMatchesTheFork(test *testing.T) {
 			if readError != nil {
 				test.Fatal(readError)
 			}
-			expected, oracleError := oracle.Format("Probe.css", string(contents))
+			expected := oracle.Format("Probe.css", string(contents))
 			actual, nativeError := formatter.Format("Probe.css", string(contents))
 			switch {
-			case oracleError != nil && nativeError != nil:
-			case oracleError != nil:
-				test.Errorf("%s (%s): the fork refused it (%v) and native printed it", file, name, oracleError)
+			case expected.Refused() && nativeError != nil:
+			case expected.Refused():
+				test.Errorf("%s (%s): the fork refused it (%v) and native printed it", file, name, expected)
 			case nativeError != nil:
 				test.Errorf("%s (%s): native refused what the fork prints: %v", file, name, nativeError)
-			case actual != expected:
-				test.Errorf("%s (%s):\n--- fork\n%s--- native\n%s", file, name, expected, actual)
+			case !expected.Is(actual):
+				test.Errorf("%s (%s): %s", file, name, expected.Against(actual))
 			default:
 				printed++
 			}

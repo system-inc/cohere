@@ -37,24 +37,24 @@ var widthCases = []string{
 
 // TestStringWidthAgreesWithUpstream measures the port against the fork's own getStringWidth. Its answers are
 // what the fork's standalone bundle, run in-process, gave as prettier.util.getStringWidth, recorded (see
-// oracle_testing). A case where that answer differs from node's is left out (see widthCases).
+// oracle_testing) as the fingerprint of the width in decimal. A case where that answer differs from node's is
+// left out (see widthCases).
 func TestStringWidthAgreesWithUpstream(test *testing.T) {
 	test.Parallel()
 	golden := oracle_testing.Open(test, test.Name())
 	wide := 0
 	for _, input := range widthCases {
-		answer, answerError := golden.Answer(oracle_testing.Key("getStringWidth", input))
-		if answerError != nil {
-			test.Fatalf("the oracle failed on %q: %v", input, answerError)
+		answer := golden.Answer(oracle_testing.Key("getStringWidth", input))
+		if answer.Refused() {
+			test.Fatalf("the oracle failed on %q: %v", input, answer)
 		}
-		expected, atoiError := strconv.Atoi(answer)
-		if atoiError != nil {
-			test.Fatalf("the oracle answered %q for %q, not a width", answer, input)
+		got := StringWidth(input)
+		if !answer.Is(strconv.Itoa(got)) {
+			test.Errorf("StringWidth(%q) = %d, and upstream's width is %v", input, got, answer)
+			continue
 		}
-		if got := StringWidth(input); got != expected {
-			test.Errorf("StringWidth(%q) = %d, upstream %d", input, got, expected)
-		}
-		if expected > len([]rune(input)) {
+		// The port's width is upstream's now.
+		if got > len([]rune(input)) {
 			wide++
 		}
 	}

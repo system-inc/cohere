@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
@@ -105,9 +104,9 @@ func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 		inputs := []struct{ label, text string }{{"as written", string(contents)}, {"perturbed", perturbed}}
 		for _, input := range inputs {
 			for _, options := range []format_options.Options{defaults, narrow, tabs} {
-				expected, oracleError := golden.Formatter(options).Format(name, input.text)
-				if oracleError != nil {
-					test.Fatalf("the oracle failed on %s %s: %v", name, input.label, oracleError)
+				expected := golden.Formatter(options).Format(name, input.text)
+				if expected.Refused() {
+					test.Fatalf("the oracle failed on %s %s: %v", name, input.label, expected)
 				}
 				actual, formatError := (Formatter{Options: options}).Format(name, input.text)
 				if formatError != nil {
@@ -115,9 +114,9 @@ func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 						options.UseTabs, formatError)
 					continue
 				}
-				if actual != expected {
+				if !expected.Is(actual) {
 					test.Errorf("%s %s (printWidth %d, useTabs %v): %s", name, input.label, options.PrintWidth,
-						options.UseTabs, differential.FirstDifference(expected, actual))
+						options.UseTabs, expected.Against(actual))
 				}
 			}
 		}

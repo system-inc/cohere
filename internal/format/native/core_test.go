@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
@@ -46,17 +45,17 @@ func TestByteOrderMarksAndCarriageReturnsMatchTheForkInEveryLanguage(test *testi
 		}
 		for variantName, variant := range variants {
 			input := variant(source)
-			expected, formatError := oracle.Format(fileName, input)
-			if formatError != nil {
-				test.Fatalf("the oracle failed on %s, %s: %v", fileName, variantName, formatError)
+			expected := oracle.Format(fileName, input)
+			if expected.Refused() {
+				test.Fatalf("the oracle failed on %s, %s: %v", fileName, variantName, expected)
 			}
 			actual, formatError := formatter.Format(fileName, input)
 			if formatError != nil {
 				test.Errorf("%s, %s: %v", fileName, variantName, formatError)
 				continue
 			}
-			if actual != expected {
-				test.Errorf("%s, %s: %s", fileName, variantName, differential.FirstDifference(expected, actual))
+			if !expected.Is(actual) {
+				test.Errorf("%s, %s: %s", fileName, variantName, expected.Against(actual))
 			}
 			compared++
 		}

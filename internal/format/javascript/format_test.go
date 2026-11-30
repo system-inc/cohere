@@ -179,34 +179,35 @@ func TestFormatMatchesTheFork(test *testing.T) {
 	for _, options := range []format_options.Options{format_options.Default(), sameLine} {
 		oracle := golden.Formatter(options)
 		for _, testCase := range formatCases {
-			expected, formatError := oracle.Format(testCase.fileName, testCase.source)
-			if formatError != nil {
-				test.Fatalf("%s: the oracle failed: %v", testCase.name, formatError)
+			expected := oracle.Format(testCase.fileName, testCase.source)
+			if expected.Refused() {
+				test.Fatalf("%s: the oracle failed: %v", testCase.name, expected)
 			}
-			if expected == testCase.source {
+			if expected.Is(testCase.source) {
 				test.Fatalf(
 					"%s: the oracle left the snippet unchanged, so an identity printer would pass",
 					testCase.name,
 				)
-			}
-			for _, substring := range testCase.contains {
-				if !strings.Contains(expected, substring) {
-					test.Errorf("%s: the fork's output lacks %q:\n%s", testCase.name, substring, expected)
-				}
 			}
 			actual, formatError := formatFor(testCase.fileName)(testCase.fileName, testCase.source, options)
 			if formatError != nil {
 				test.Errorf("%s (bracketSameLine %v): %v", testCase.name, options.BracketSameLine, formatError)
 				continue
 			}
-			if actual != expected {
+			if !expected.Is(actual) {
 				test.Errorf(
-					"%s (bracketSameLine %v):\n--- fork\n%s--- native\n%s",
+					"%s (bracketSameLine %v): %s",
 					testCase.name,
 					options.BracketSameLine,
-					expected,
-					actual,
+					expected.Against(actual),
 				)
+				continue
+			}
+			// Ours is the fork's output now, held to what the case is about.
+			for _, substring := range testCase.contains {
+				if !strings.Contains(actual, substring) {
+					test.Errorf("%s: the fork's output lacks %q:\n%s", testCase.name, substring, actual)
+				}
 			}
 		}
 	}
