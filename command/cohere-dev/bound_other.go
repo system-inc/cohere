@@ -17,6 +17,15 @@ var errorUnbounded = errors.New("a bounded run runs on macOS and Linux, which co
 // backstopFactor is unused here, where a bounded run is refused.
 const backstopFactor = 1
 
+// kernelScopes is unused here, where a bounded run is refused.
+const kernelScopes = false
+
+// marginNoun is what a bounded run's margin would count here, where one is refused.
+const marginNoun = "processes"
+
+// platformBoundedMargin is unused here, where a bounded run is refused.
+const platformBoundedMargin = defaultBoundedMargin
+
 func groupProcessCount(int) (int, error) {
 	return 0, errorUnbounded
 }
