@@ -113,8 +113,25 @@ var wholeTreeReaders = []wholeTreeReader{
 	},
 	{
 		directory: "internal/go_language/load",
-		reason: "the in-process lister and the census over cohere's own workspace, which judge embedded files and " +
-			"directories by name and type; it stays in Tests until its own unit keys it (#tbhxvrw)",
+		keyed:     true,
+		judges: []string{"**/*.go", "**/*.c", "**/*.h", "**/*.s", "**/go.mod", "**/go.sum", "**/go.work",
+			"**/go.work.sum", "CohereSettings.json", "**/.gitignore", "TypeScript"},
+		environment: []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
+		startsGo: "its listing tests run go list and go env over cohere's workspace and its fixtures, and hold the " +
+			"in-process lister to go's answer",
+		startsCc: "its cgo fixtures compile C through go, and its -race doubt turns on cgo; the key stands on cc, " +
+			"the SDK and the CGO_ settings, since the headers cc reads are the child's and no test log shows them",
+		startsGit: "project.ReadWorkspace at a go.work root lists the gitlinks with git ls-files --stage -z, reading " +
+			"each one's path and mode and never its pin, which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds",
+		gitArguments: [][]string{{"ls-files", "--stage", "-z"}},
+		readsRepository: "project's census reads the tree as a run does, through internal/gitignore, which reads the " +
+			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
+		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +
+			"directory's entries by name and type, the header of every file go/build reads one of, the module " +
+			"files, CohereSettings.json and every ignore file, the census's walk, and the TypeScript submodule " +
+			"go.work uses, by its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
+			"are each below a package that embeds, so its go child's reads key them by content (goChildReads) " +
+			"(#tbhxvrw)",
 	},
 	{
 		directory: "internal/testing/guard",
