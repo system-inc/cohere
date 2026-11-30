@@ -32,6 +32,10 @@ const (
 	// dependency's key, so the closure the look read is the closure the entry is restored into (cache.keyer.key).
 	readHostNamed = "the build's own object for a function the host named: who lints a body, checked by the " +
 		"differential, its closure in the entry's key"
+	// readMarkedNever is a read of another package no recorded read could name, as every name of its scope, where the
+	// rule that reads it marks the judged package never restorable (build_reads.Reads.MarkNever), so no build restores
+	// the package over it and its dependence is its whole import closure.
+	readMarkedNever = "marks the judged package never restorable where it reads another's"
 )
 
 // listedRead is why one function's reads of a scope or of imports are covered: its class, and what the class leaves
@@ -86,6 +90,11 @@ var listedCrossPackageReads = map[string]listedRead{
 	"correctness_no_caller_data_mutation/analyzer.go:findIoReader": {
 		class:  readRecorded,
 		reason: "hands the judged package's imports to build_reads.ClosureInterface and records what it found",
+	},
+	"correctness_require_every_sealed_variant/sealing_package.go:sealingPackageOf": {
+		class: readMarkedNever,
+		reason: "reads every type name the sealing package declares, the judged package's own or another's, and " +
+			"judgeSwitch marks the judged package never restorable before it reads another's",
 	},
 	"standing_facts/function_finder.go:(*functionFinder).packageAt": {
 		class:  readHostNamed,
@@ -211,7 +220,7 @@ func expressionText(fileSet *token.FileSet, expression ast.Expr) string {
 }
 
 // crossPackageReadProblems is each read of found in a function listed does not name, each listed function of a class
-// that is none of the five, and each listed function with no such read left, so the list neither misses a new read
+// that is none of the six, and each listed function with no such read left, so the list neither misses a new read
 // nor keeps a stale entry.
 func crossPackageReadProblems(found []crossPackageRead, listed map[string]listedRead) []string {
 	problems := []string{}
@@ -224,11 +233,11 @@ func crossPackageReadProblems(found []crossPackageRead, listed map[string]listed
 				"with its class", read.position, read.call, read.key))
 		}
 	}
-	classes := []string{readRecorded, readOwnPackage, readDirectImports, readUnsafe, readHostNamed}
+	classes := []string{readRecorded, readOwnPackage, readDirectImports, readUnsafe, readHostNamed, readMarkedNever}
 	for _, key := range slices.Sorted(maps.Keys(listed)) {
 		if !slices.Contains(classes, listed[key].class) {
 			problems = append(problems, fmt.Sprintf("listedCrossPackageReads gives %s the class %q, which is none of "+
-				"the five", key, listed[key].class))
+				"the six", key, listed[key].class))
 		}
 		if !seen[key] {
 			problems = append(problems, fmt.Sprintf("listedCrossPackageReads names %s, which makes no such call any "+
@@ -241,7 +250,8 @@ func crossPackageReadProblems(found []crossPackageRead, listed map[string]listed
 // TestEveryCrossPackageReadOfARuleIsRecordedOrListed holds the rules to the recorder (#b2t9xmf): an extra build
 // restores a package only while everything its rules read of other packages holds there, so every call under rules
 // that looks a name up in a package's scope, or walks a package's imports, goes through the recorder or is listed with
-// its class: recorded where its answers are used, the judged package's own, its direct imports only, or unsafe's.
+// its class: recorded where its answers are used, the judged package's own, its direct imports only, unsafe's, or a
+// read that marks the judged package never restorable.
 // Method-set and field lookups through an expression's type are not guarded here: the restore's rendering of each
 // recorded object's type, methods and fields included, covers them. The check also runs over a planted file, to prove
 // it can fail.
