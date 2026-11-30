@@ -1,11 +1,9 @@
 package core
 
 import (
-	"strings"
 	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/lint/ecmascript/text"
 	"github.com/system-inc/cohere/internal/lint/rule"
 )
 
@@ -206,6 +204,11 @@ func (reporter booleanCastReporter) realParent(node *ast.Node) *ast.Node {
 }
 
 // replacementText renders the unwrapped expression, parenthesised when precedence demands it.
+//
+// Both callers skip the replacement's own parentheses before reading its text, so the text never
+// carries an outer pair and is wrapped whenever needsParentheses says so, as oxc's version is. It
+// once asked the text instead, treating a leading `(` and a trailing `)` as one pair, and `(a) + (b)`
+// has both without being one: `!Boolean((a) + (b))` was fixed to `!(a) + (b)`, negating `a` alone.
 func (reporter booleanCastReporter) replacementText(
 	replacement *ast.Node,
 	target *ast.Node,
@@ -213,10 +216,7 @@ func (reporter booleanCastReporter) replacementText(
 ) string {
 	result := expressionText
 	if reporter.needsParentheses(replacement, target) {
-		trimmed := text.TrimWhitespace(expressionText)
-		if !(strings.HasPrefix(trimmed, "(") && strings.HasSuffix(trimmed, ")")) {
-			result = "(" + expressionText + ")"
-		}
+		result = "(" + expressionText + ")"
 	}
 	return reporter.padForTokenBoundary(target, result)
 }
