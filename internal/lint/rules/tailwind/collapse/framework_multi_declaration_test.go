@@ -1,27 +1,10 @@
 package tailwind
 
 import (
-	"encoding/json"
 	"sort"
 	"strings"
 	"testing"
 )
-
-type wave2bFixture struct {
-	EntryPoint string `json:"entryPoint"`
-	RootCount  int    `json:"rootCount"`
-	CaseCount  int    `json:"caseCount"`
-	Answered   int    `json:"answered"`
-	Rejected   int    `json:"rejected"`
-	Cases      []struct {
-		Root      string `json:"root"`
-		ClassName string `json:"className"`
-		Reading   *struct {
-			Order []int `json:"order"`
-			Count int   `json:"count"`
-		} `json:"reading"`
-	} `json:"cases"`
-}
 
 // TestFrameworkMultiDeclarationUtilitiesMatchTailwind is the wave-2b acceptance test.
 //
@@ -29,7 +12,7 @@ type wave2bFixture struct {
 // because a table that stopped answering scores perfectly on any comparison that folds the two.
 //
 // Each wave's readings are the public theme's readings oracle (#1mcvp3r), compared over the design system
-// it records; the waves not yet moved read their own fixture.
+// it records.
 func TestFrameworkMultiDeclarationUtilitiesMatchTailwind(test *testing.T) {
 	test.Parallel()
 	// Each count is every case the wave's roots and suffixes made when they were moved into Go, which
@@ -41,22 +24,12 @@ func TestFrameworkMultiDeclarationUtilitiesMatchTailwind(test *testing.T) {
 		{name: "wave2b", cases: 423},
 		{name: "wave2c", cases: 459},
 		{name: "wave4", cases: 2965},
+		{name: "wave5", cases: 5248},
 	} {
 		test.Run(wave.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := loadReadingsWave(test, wave.name, wave.cases)
 			runMultiDeclarationComparison(test, fixture, oracleSystem(test, fixture.EntryPoint))
-		})
-	}
-	for _, name := range []string{
-		"wave5_fixtures.json",
-	} {
-		test.Run(name, func(test *testing.T) {
-			test.Parallel()
-			forEachOracleCopy(test, name, func(test *testing.T, fixtureName string) {
-				fixture := loadWave2bFixture(test, fixtureName)
-				runMultiDeclarationComparison(test, fixture, oracleSystem(test, fixture.EntryPoint))
-			})
 		})
 	}
 }
@@ -231,40 +204,4 @@ func TestFrameworkMultiDeclarationLiteralReadingsBeatTheTheme(test *testing.T) {
 			reading.Count,
 		)
 	}
-}
-
-// loadWave2bFixture reads a wave not yet moved onto the readings oracle, in the shape the oracle's waves
-// are compared in.
-func loadWave2bFixture(test *testing.T, name string) readingsWave {
-	test.Helper()
-	var fixture wave2bFixture
-	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
-		test.Fatalf("parse %s: %v", name, decodeError)
-	}
-	if fixture.CaseCount == 0 || fixture.Answered == 0 {
-		test.Fatalf(
-			"%s carries %d cases and %d answered; a comparison over it would pass by comparing nothing",
-			name,
-			fixture.CaseCount,
-			fixture.Answered,
-		)
-	}
-	wave := readingsWave{
-		EntryPoint: fixture.EntryPoint,
-		RootCount:  fixture.RootCount,
-		CaseCount:  fixture.CaseCount,
-		Answered:   fixture.Answered,
-	}
-	for _, recordedCase := range fixture.Cases {
-		var reading *readingsOracleReading
-		if recordedCase.Reading != nil {
-			reading = &readingsOracleReading{Order: recordedCase.Reading.Order, Count: recordedCase.Reading.Count}
-		}
-		wave.Cases = append(wave.Cases, readingsWaveCase{
-			Root:      recordedCase.Root,
-			ClassName: recordedCase.ClassName,
-			Reading:   reading,
-		})
-	}
-	return wave
 }
