@@ -519,6 +519,28 @@ jobs:
               # the publish job. The script stamps the version and checks the .vsix it made.
               run: bash .github/scripts/package-vscode-extension.sh "${{ needs.plan.outputs.version }}" dist
 
+            - name: Write the release's notes, what its rule sets changed since the release before
+              # A release has no CHANGELOG.md section of its own: its series' section says what changed outside
+              # the sets, and these notes, the GitHub release's, say what each set changed since the newest release
+              # below this one, generated from the sets by the changelog tool (#xf57an5). They ride the tar to the
+              # publish job. A prerelease is diffed as the release it leads to.
+              env:
+                  VERSION: ${{ needs.plan.outputs.version }}
+              run: |
+                  release=${VERSION%%-*}
+                  previous=$( (git tag --list 'v*' | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p'; echo "$release") |
+                      sort -t. -k1,1n -k2,2n -k3,3n -u | grep -B1 -x "$release" | grep -vx "$release" || true)
+                  if [ -n "$previous" ]; then
+                      go run ./internal/release/tools/changelog --version "$release" --previous "$previous" > dist/release-notes.md
+                  else
+                      go run ./internal/release/tools/changelog --version "$release" > dist/release-notes.md
+                  fi
+                  {
+                      echo
+                      echo "Install with \`npm install --save-dev @system-inc/cohere@$VERSION\`. What changed outside the rule sets is in CHANGELOG.md, and how to verify what you installed is under \"Verifying a release\" in README.md."
+                  } >> dist/release-notes.md
+                  cat dist/release-notes.md
+
             - name: Attest every binary, the checksums and the extension
               # A build attestation per file, signed through Sigstore with this run's identity and stored on
               # the repository, so `gh attestation verify <file> --repo system-inc/cohere` traces any of them
@@ -836,7 +858,7 @@ jobs:
                   gh release create "v$VERSION" dist/SHA256SUMS "${tag[@]}" \
                       --repo "$GITHUB_REPOSITORY" \
                       --title "cohere $VERSION" \
-                      --notes "Install with \`npm install --save-dev @system-inc/cohere@$VERSION\`. What changed is in CHANGELOG.md, and how to verify what you installed is under \"Verifying a release\" in README.md."
+                      --notes-file dist/release-notes.md
 
     # A consumer's CI, installing what the registry now serves: npm and pnpm on fresh macOS, Linux and
     # Windows runners with no Go and no checkout, each gating a project with `cohere --no-fix`, straight after the
