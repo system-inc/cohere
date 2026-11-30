@@ -164,6 +164,27 @@ func TestSetStateInEffectFires(test *testing.T) {
 		// upstream would call it a bug.
 		//
 		// Pinned as reporting for the same reason as the case above.
+		// A setter cast before the effect, inside it, and to its own signature (#n6p74sr). Upstream's
+		// type inference gives a cast's result the type of what it casts, so all three report on
+		// React 7.1.1, measured on these strings; the checker reads the annotation instead, and the
+		// rule missed all three until it followed the cast itself. Only the type crosses a cast,
+		// which the silent twins `wrapperCastIsNotFollowed` and `effectCallbackCastIsNotFollowed` pin.
+		{
+			name:   "setterCastBeforeTheEffectReports",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  const set = setState as any;\n  useEffect(() => {\n    set(1);\n  });\n  return state;\n}\n",
+		},
+		{
+			name:   "setterCastInsideTheEffectReports",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  useEffect(() => {\n    (setState as any)(1);\n  });\n  return state;\n}\n",
+		},
+		{
+			name:   "setterCastTwiceAcrossTheEffectReports",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  const set = setState as any;\n  useEffect(() => {\n    (set as any)(1);\n  });\n  return state;\n}\n",
+		},
+		{
+			name:   "setterCastToItsOwnSignatureReports",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  const set = setState as (value: number) => void;\n  useEffect(() => {\n    set(1);\n  });\n  return state;\n}\n",
+		},
 		{
 			name:   "setterLaunderedThroughACustomHookIsAKnownDivergence",
 			source: "import {useEffect, useState} from \"./react\";\nfunction useThing() {\n  const [value, setValue] = useState(0);\n  return [value, setValue] as const;\n}\nfunction Component() {\n  const [value, setValue] = useThing();\n  useEffect(() => {\n    setValue(1);\n  });\n  return value;\n}\n",
@@ -272,6 +293,29 @@ func TestSetStateInEffectStaysSilent(test *testing.T) {
 		// A degenerate call with no arguments at all. Written from reading our own code rather than from
 		// 	// the corpus: `firstIdentifierArgument` returns false on an empty slice, and without that guard
 		// 	// this input would index out of range.
+		// Measured: clean. Upstream's `setStateFunctions` follows `LoadLocal` and `StoreLocal` and
+		// nothing else, so a wrapper cast before the effect calls it, and an effect callback cast
+		// before it is passed, both drop out of the map; only a setter's type crosses a cast
+		// (#n6p74sr).
+		{
+			name:   "wrapperCastIsNotFollowed",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  const f = (() => setState(1)) as () => void;\n  useEffect(() => {\n    f();\n  });\n  return state;\n}\n",
+		},
+		{
+			name:   "effectCallbackCastIsNotFollowed",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  const f = () => setState(1);\n  useEffect(f as any);\n  return state;\n}\n",
+		},
+		// Measured: clean. A binding a closure reassigns is shared rather than local, lowered through
+		// `StoreContext`, and upstream reads the type of a shared binding as unknown, so a setter
+		// stored into one is no longer a setter there, from inside the effect or from the render.
+		{
+			name:   "setterStoredIntoACapturedBindingInsideTheEffect",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  let f: any = null;\n  useEffect(() => {\n    f = setState;\n    f(1);\n  });\n  return state;\n}\n",
+		},
+		{
+			name:   "setterReassignedIntoACapturedBinding",
+			source: "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  let f: any = null;\n  f = setState;\n  useEffect(() => {\n    f(1);\n  });\n  return state;\n}\n",
+		},
 		{
 			name:   "effectWithNoArgumentsIsClean",
 			source: "import {useEffect} from \"./react\";\nfunction Component() {\n  useEffect();\n  return 1;\n}\n",
@@ -341,6 +385,18 @@ func TestSetStateInEffectPointsAtTheSetterCall(test *testing.T) {
 			name:     "callUnderALineComment",
 			source:   "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  useEffect(() => {\n    // a note about the next line\n    setState(1);\n  });\n  return state;\n}\n",
 			wantText: "setState",
+		},
+		// Through a cast React underlines the name called, or the whole cast when it is written at
+		// the call (#n6p74sr).
+		{
+			name:     "callThroughACastAlias",
+			source:   "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  const set = setState as any;\n  useEffect(() => {\n    set(1);\n  });\n  return state;\n}\n",
+			wantText: "set",
+		},
+		{
+			name:     "callThroughACastAtTheCall",
+			source:   "import {useEffect, useState} from \"./react\";\nfunction Component() {\n  const [state, setState] = useState(0);\n  useEffect(() => {\n    (setState as any)(1);\n  });\n  return state;\n}\n",
+			wantText: "setState as any",
 		},
 		{
 			name:     "callAfterABlockComment",
