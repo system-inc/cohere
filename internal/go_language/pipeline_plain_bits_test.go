@@ -196,10 +196,16 @@ func TestAPlainRunsDeclarationsRecordsStandInTheStore(test *testing.T) {
 // package reads os, and so syscall: a census run over a cold system cache checks the standard library from source and
 // writes each package's record beside its entry there, and the next reads every one back, syscall among them, side
 // loading nothing. A system cache a run without the census filled holds no record: the census run side-loads its
-// standard library, syscall among it, and writes the records, and the next reads them. A run under `--no-cache` writes
-// no cache counts, so the records are told by the graph, which says which packages it took from one. Every census run
-// writes the whole graph's census, nothing answered wide. Read no system record, and syscall is side-loaded again on
-// every run.
+// standard library, syscall among it, and writes the records, and the next reads them. A cached run after them reads
+// the same records, the one record every project and every mode reads (StandardLibraryDeclarationsRecordKey). A run
+// under `--no-cache` writes no cache counts, so the records are told by the graph, which says which packages it took
+// from one. Every census run writes the whole graph's census, nothing answered wide. Read no system record, and syscall
+// is side-loaded again on every run; key a record by the project's identity, which a run under `--no-cache` has none
+// of, and the cached run side-loads syscall again.
+//
+// About 8 s: eight engine runs over the fixture (the reference, the fill, and three over each of the two system
+// caches), four of which check the standard library from source: the reference, the fill, and the first over each
+// cache. Each cache's three runs read what the run before wrote, so they can't be shared or run apart.
 func TestAPlainRunsStandardLibraryRecordsStandInTheSystemCache(test *testing.T) {
 	test.Parallel()
 
@@ -208,13 +214,13 @@ func TestAPlainRunsStandardLibraryRecordsStandInTheSystemCache(test *testing.T) 
 		func(pipeline *pipeline) { pipeline.mustCheckCensus = reference }, "--no-cache", "--no-system-cache",
 		"--build-dependence")
 	want := censusFiles(test, reference)
-	censusRun := func(systemCache string) (*pipeline, map[string]string) {
+	censusRun := func(systemCache string, flags ...string) (*pipeline, map[string]string) {
 		directory := test.TempDir()
 		pipeline, _ := runOverConfigured(test, copyFixture(test, filepath.Join("testdata", "build-dependence")),
 			exitClean, func(pipeline *pipeline) {
 				sharingSystemCache(systemCache)(pipeline)
 				pipeline.mustCheckCensus = directory
-			}, "--no-cache")
+			}, flags...)
 		return pipeline, censusFiles(test, directory)
 	}
 
@@ -226,9 +232,10 @@ func TestAPlainRunsStandardLibraryRecordsStandInTheSystemCache(test *testing.T) 
 		systemCache string
 		sideLoads   bool
 	}{{"a cold system cache", checkedCache, false}, {"one filled without the census", filledCache, true}} {
-		first, firstCensus := censusRun(side.systemCache)
-		second, secondCensus := censusRun(side.systemCache)
-		for _, census := range []map[string]string{firstCensus, secondCensus} {
+		first, firstCensus := censusRun(side.systemCache, "--no-cache")
+		second, secondCensus := censusRun(side.systemCache, "--no-cache")
+		cached, cachedCensus := censusRun(side.systemCache)
+		for _, census := range []map[string]string{firstCensus, secondCensus, cachedCensus} {
 			if !maps.Equal(census, want) {
 				test.Errorf("%s: the census is\n%v\nwant the whole graph's\n%v", side.name, census, want)
 			}
@@ -246,10 +253,16 @@ func TestAPlainRunsStandardLibraryRecordsStandInTheSystemCache(test *testing.T) 
 			test.Errorf("%s: want syscall side-loaded %t by the first run, got %t", side.name, side.sideLoads,
 				sideLoaded)
 		}
-		if !second.plainBits.declarations.fromRecord("syscall") || len(second.plainBits.sideLoaded) != 0 {
-			test.Errorf("%s: want syscall from its record on the second run and nothing side-loaded, got from a "+
-				"record %t, side-loaded %q", side.name, second.plainBits.declarations.fromRecord("syscall"),
-				second.plainBits.sideLoaded)
+		for _, after := range []struct {
+			name     string
+			pipeline *pipeline
+		}{{"the second run", second}, {"the cached run", cached}} {
+			if !after.pipeline.plainBits.declarations.fromRecord("syscall") ||
+				len(after.pipeline.plainBits.sideLoaded) != 0 {
+				test.Errorf("%s: want syscall from its record on %s and nothing side-loaded, got from a record %t, "+
+					"side-loaded %q", side.name, after.name,
+					after.pipeline.plainBits.declarations.fromRecord("syscall"), after.pipeline.plainBits.sideLoaded)
+			}
 		}
 	}
 }
