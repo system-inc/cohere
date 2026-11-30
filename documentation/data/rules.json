@@ -10686,7 +10686,7 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["condAssign"],
+            "messageIds": ["missing", "unexpected"],
             "sets": [
                 {
                     "set": "cohere:next",
