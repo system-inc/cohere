@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -51,5 +52,26 @@ func TestTheHeadingsAndTheSummariesSayTheKindsLabel(test *testing.T) {
 	if footer := overallFooter(overallFactsOf(runs, time.Second), plain); !strings.Contains(footer,
 		"2 projects: 1 Formats, 1 Go") {
 		test.Errorf("the overall footer is %q, want it to count 1 Formats, 1 Go", footer)
+	}
+}
+
+// A kind's summary language is the one its own run's `--json` summary names, and a project's run that never finished
+// is said under `--json` by a failed summary in that language, so the format-only run alone in a directory, its label
+// the directory's, still reads as a format run and never as a project (the Go Square's should on #377).
+func TestARunThatNeverFinishedSaysItsKindsLanguage(test *testing.T) {
+	test.Parallel()
+	for kind, language := range map[projectKind]string{
+		projectKindTypeScriptProgram: "TypeScript",
+		projectKindSwiftPackage:      "Swift",
+		projectKindGoModule:          "Go",
+		projectKindFolder:            "Format",
+	} {
+		line := unfinishedSummaryJson(projectRun{project: discoveredProject{Directory: "documentation", Kind: kind},
+			label: "documentation", elapsed: time.Second}, errors.New("the run did not finish"))
+		if kind.summaryLanguage() != language || line.Language != language || line.Label != "documentation" ||
+			line.Verdict != "fail" || line.Error == "" {
+			test.Errorf("%s's unfinished run says %+v, its kind's language %q, want the language %q, failed",
+				kind, line, kind.summaryLanguage(), language)
+		}
 	}
 }

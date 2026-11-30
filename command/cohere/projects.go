@@ -708,12 +708,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 			failureLine(invocation, out, unfinished)
 			// Under `--json` the project's record says it too, since a run that never finished printed none.
 			if invocation.output.Mode == outputJson {
-				unfinishedSummary := runSummary{Label: checked.label, Total: checked.elapsed}
-				unfinishedSummary.Gaps.PhasesNotRun = unfinishedSummary.phasesNotRun()
-				line := summaryAsJson(unfinishedSummary)
-				line.Verdict = "fail"
-				line.Error = sentence.FromError(unfinished)
-				writeJsonLine(invocation, out, line)
+				writeJsonLine(invocation, out, unfinishedSummaryJson(checked, unfinished))
 			}
 		}
 		// Each project's stderr where its section is, as when it was written straight to the terminal.
@@ -824,6 +819,19 @@ func makeRunRootCacheDirectory(root string, projects []discoveredProject) {
 	}
 	// Ignored: a root's folder that can't be made is said by the first run that writes there.
 	_ = cache_directory.Make(cache_directory.For(root, "."))
+}
+
+// unfinishedSummaryJson is the summary `--json` says for checked, a project's run that never finished, unfinished
+// saying why: failed, every phase not run, and its label and its kind's language as its own run's summary would say
+// them, so a reader that sorts summaries by language reads it as the run it stands in for.
+func unfinishedSummaryJson(checked projectRun, unfinished error) summaryJson {
+	unfinishedSummary := runSummary{Label: checked.label, Total: checked.elapsed}
+	unfinishedSummary.Gaps.PhasesNotRun = unfinishedSummary.phasesNotRun()
+	line := summaryAsJson(unfinishedSummary)
+	line.Language = checked.project.Kind.summaryLanguage()
+	line.Verdict = "fail"
+	line.Error = sentence.FromError(unfinished)
+	return line
 }
 
 // failRunProjects says why the projects could not be run at all: as a failure line, and under `--json` as a
