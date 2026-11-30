@@ -64,6 +64,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/correctness_require_checked_assertion"
 	"github.com/system-inc/cohere/internal/go_language/rules/correctness_require_declared_walk"
 	"github.com/system-inc/cohere/internal/go_language/rules/correctness_require_drained_child_output"
+	"github.com/system-inc/cohere/internal/go_language/rules/correctness_require_every_sealed_variant"
 	"github.com/system-inc/cohere/internal/go_language/rules/correctness_require_handled_error"
 	"github.com/system-inc/cohere/internal/go_language/rules/correctness_require_invariant_reason"
 	"github.com/system-inc/cohere/internal/go_language/rules/correctness_require_response_status_check"
@@ -644,6 +645,7 @@ func House() []rule.Rule {
 		correctness_require_checked_assertion.Rule,
 		correctness_require_declared_walk.Rule,
 		correctness_require_drained_child_output.Rule,
+		correctness_require_every_sealed_variant.Rule,
 		correctness_require_handled_error.Rule,
 		correctness_require_invariant_reason.Rule,
 		correctness_require_response_status_check.Rule,
