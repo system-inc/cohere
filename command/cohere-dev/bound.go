@@ -29,6 +29,15 @@ import (
 // let a spawner start all 400 of its sleeps under a margin of 32 (#acdf5mc). The group's count belongs to this
 // run alone.
 //
+// On Linux a watchdog that looks every 10ms is too late on a loaded box: on Home a spawner started 116 sleeps
+// under a margin of 32 before it was stopped. So there the command runs in a systemd user scope of its own whose
+// task limit the kernel holds near the margin, refusing forks and threads past it (bound_scope.go, #pvey02a), and
+// the watchdog still names the margin when the group passes it. On Linux the margin is counted in tasks, threads
+// included, as the kernel counts them and as pid exhaustion is, so Linux has a wider default margin of its own
+// (platformBoundedMargin). Every task the kernel refused is named when the run ends, whatever else happened. Where
+// no user scope can be made, a box with no user manager, the run is bounded by the watchdog alone and says so in
+// one line. macOS has no scope, and its watchdog holds a run near its margin.
+//
 // Behind the watchdog stands the kernel's process limit, set wider, as a backstop for what the watchdog can't
 // see: a process that leaves the group, and the forks a storm makes between two of its looks. It is the
 // account's count when the run begins plus backstopFactor times the margin. The kernel counts every process
@@ -43,12 +52,14 @@ import (
 // a group the terminal is not waiting on would be stopped by reading it.
 //
 // What the group cannot hold is a process that leaves it, by starting a session or a group of its own; the
-// backstop still counts that one.
+// backstop still counts that one, and on Linux so does the scope, which a process can't leave by changing group.
 
 // boundedFlag bounds a run with the default margin and deadline.
 const boundedFlag = "--bounded"
 
-// boundedMarginFlag bounds a run and sets its margin: how many processes its group may hold at once.
+// boundedMarginFlag bounds a run and sets its margin: how many processes its group may hold at once, and on Linux,
+// where the kernel holds the group's tasks, how many tasks, threads included. A margin given is used as given on
+// both, in place of either platform's default.
 const boundedMarginFlag = "--bounded-margin"
 
 // boundedDeadlineFlag bounds a run and sets its deadline, in Go's duration form: 30s, 5m.
@@ -56,7 +67,7 @@ const boundedDeadlineFlag = "--bounded-deadline"
 
 // defaultBoundedMargin is the processes a bounded run's group may hold at once: 512, about one fifteenth of the
 // 7,700 the storm reached, and room for a test of command/cohere, whose tests start builds and runs of cohere two
-// at a time.
+// at a time. Linux, which holds tasks rather than processes, has a wider default of its own, platformBoundedMargin.
 const defaultBoundedMargin = 512
 
 // defaultBoundedDeadline is Go's own per-binary test timeout of 10 minutes, with 5 more for the build before
@@ -81,11 +92,17 @@ const deadlineExitCode = 124
 
 // bound is a bounded run's process limit and deadline. A nil bound is an unbounded run.
 type bound struct {
-	margin   int
-	deadline time.Duration
+	margin int
+	// marginGiven is a margin --bounded-margin set, used as given; without it the margin is the platform's default,
+	// which a Linux run with no scope narrows to macOS's.
+	marginGiven bool
+	deadline    time.Duration
 	// until is when the deadline passes, set by begin: one deadline for every command of the run, as the fast
 	// tier's go list and go test share one.
 	until time.Time
+	// scope is the systemd-run that holds the run's command in a user scope under a kernel limit, set by begin on
+	// Linux when a scope can be made, and "" when the watchdog bounds the run alone (bound_scope.go).
+	scope string
 }
 
 // withoutBoundedFlags takes this wrapper's bounded flags out of the arguments, so none reaches go, and returns
@@ -97,7 +114,7 @@ func withoutBoundedFlags(arguments []string, leading bool) ([]string, *bound, er
 	var asked *bound
 	ask := func() *bound {
 		if asked == nil {
-			asked = &bound{margin: defaultBoundedMargin, deadline: defaultBoundedDeadline}
+			asked = &bound{margin: platformBoundedMargin, deadline: defaultBoundedDeadline}
 		}
 		return asked
 	}
@@ -135,6 +152,7 @@ func withoutBoundedFlags(arguments []string, leading bool) ([]string, *bound, er
 				return nil, nil, fmt.Errorf("%s is %q, want a whole number of processes of at least 1", name, value)
 			}
 			ask().margin = margin
+			asked.marginGiven = true
 			continue
 		}
 		deadline, parseError := time.ParseDuration(value)
@@ -148,7 +166,8 @@ func withoutBoundedFlags(arguments []string, leading bool) ([]string, *bound, er
 
 // begin holds this process, and so everything it starts, to the backstop, the account's process count now plus
 // backstopFactor times the margin, and starts the deadline. It says what it set, since the backstop depends on
-// the machine at that moment. The margin itself is held by run's watchdog. A nil bound does nothing.
+// the machine at that moment. The margin itself is held by run's watchdog, and on Linux by a user scope's task
+// limit too, which begin asks once whether it can make. A nil bound does nothing.
 func (limit *bound) begin() error {
 	if limit == nil {
 		return nil
@@ -162,15 +181,24 @@ func (limit *bound) begin() error {
 	if countError != nil {
 		return fmt.Errorf("counting this account's processes for a bounded run: %w", countError)
 	}
+	// Asked before the backstop is set, since a run the watchdog bounds alone may narrow its margin.
+	if kernelScopes {
+		limit.askScope(os.Getenv("PATH"), streams.Errors)
+	}
 	backstop := count + backstopFactor*limit.margin
 	if limitError := holdProcessLimit(backstop); limitError != nil {
 		return fmt.Errorf("setting a bounded run's backstop process limit to %d: %w", backstop, limitError)
 	}
 	limit.until = time.Now().Add(limit.deadline)
+	// A scope's margin is held in tasks, by the kernel; the watchdog alone holds it in processes.
+	held := "processes"
+	if limit.scope != "" {
+		held = "tasks, threads included,"
+	}
 	fmt.Fprintf(streams.Errors,
-		"cohere-dev: bounded: this run's process group may hold %d processes and stops at %s; this account has "+
+		"cohere-dev: bounded: this run's process group may hold %d %s and stops at %s; this account has "+
 			"%d %s, and the backstop limit is %d\n",
-		limit.margin, limit.deadline, count, processNoun, backstop)
+		limit.margin, held, limit.deadline, count, processNoun, backstop)
 	return nil
 }
 
@@ -181,7 +209,18 @@ func runAttached(limit *bound, directory string, environment []string, name stri
 	if name == "go" && len(arguments) > 0 {
 		what = "go " + arguments[0]
 	}
-	command := exec.Command(name, arguments...)
+	program, words, tasks := name, arguments, 0
+	if limit != nil && limit.scope != "" {
+		scopeEnvironment := environment
+		if scopeEnvironment == nil {
+			scopeEnvironment = os.Environ()
+		}
+		tasks = scopeTasks(limit.margin, scopeEnvironment)
+		fmt.Fprintf(streams.Errors, "cohere-dev: bounded by a kernel limit: %s runs in a user scope that may hold %d "+
+			"tasks, its threads counted\n", what, tasks)
+		program, words = limit.scope, scopeArguments(tasks, name, arguments)
+	}
+	command := exec.Command(program, words...)
 	command.Dir, command.Env = directory, environment
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.
@@ -193,18 +232,36 @@ func runAttached(limit *bound, directory string, environment []string, name stri
 	// A bounded command reads no terminal (the file's opening comment says why) and leads a group of its own.
 	command.Stdin = nil
 	command.SysProcAttr = ownGroup()
-	return attachedExitCode(what, limit.run(what, command))
+	var hold *scopeHold
+	if tasks > 0 {
+		var holdError error
+		if hold, holdError = holdScope(); holdError != nil {
+			return attachedExitCode(what, fmt.Errorf("making the pipes that hold its scope: %w", holdError))
+		}
+		command.ExtraFiles = hold.given
+	}
+	return attachedExitCode(what, limit.run(what, command, hold))
 }
 
 // run runs a bounded command runAttached made, and returns its wait's error: the group is stopped when it holds
-// more than the margin, at the deadline, on an interrupt, and once the command ends.
-func (limit *bound) run(name string, command *exec.Cmd) error {
+// more than the margin, at the deadline, on an interrupt, and once the command ends. A scoped command's hold says
+// what the kernel refused it once the group is stopped; hold is nil for a command the watchdog bounds alone.
+func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 	// Asked for before the start, so an interrupt that arrives while the command starts is held for the group.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(signals)
 	if startError := command.Start(); startError != nil {
+		if hold != nil {
+			hold.abandoned()
+		}
 		return startError
+	}
+	if hold != nil {
+		hold.started()
+		// Deferred, so it is said after the group is stopped, whatever stopped it, and before the margin or the
+		// deadline is named.
+		defer hold.release(limit.margin, streams.Errors)
 	}
 	// A group of its own takes its leader's pid as its id.
 	group := command.Process.Pid
@@ -230,6 +287,13 @@ func (limit *bound) run(name string, command *exec.Cmd) error {
 	var waitError error
 	select {
 	case waitError = <-finished:
+		// A command the kernel refused a fork may end between two of the watchdog's looks, leaving its group past
+		// the margin, so the group is counted once more, and a group past it is named and stopped as the watchdog
+		// would have.
+		if held, countError := groupProcessCount(group); countError == nil && held > limit.margin {
+			signalGroup(group, syscall.SIGKILL)
+			waitError = &marginPassed{name: name, margin: limit.margin, held: held}
+		}
 	case received := <-signals:
 		forwarded, isSignal := received.(syscall.Signal)
 		if !isSignal {

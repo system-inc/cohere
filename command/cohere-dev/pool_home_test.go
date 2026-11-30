@@ -51,12 +51,22 @@ func TestARunUnderAScratchHomeUsesTheMachinesPool(test *testing.T) {
 // A test that reaches the pool in its own process reaches the process's own, never the person's live pool under the
 // account's user cache directory, and the process's home is its own, under the temporary directory (#nxycmsy).
 // TestTheFastTierRefusesCountOnce is such a test: run makes the pool's directory before it refuses `-count=1`. It runs
-// here as a child of this test binary, from TestMain on, with whatever pool home the run that started this one named
-// taken out, and its test log must name a pool and none under the account's home.
+// here as a child of this test binary, and its test log must name a pool and none under the account's home. Go logs a
+// test's reads only from m.Run on, so a read before it, at package level or early in TestMain, would never show
+// there: the child is handed a pool home of the test's in place of the run's, which TestMain replaces with its own, so
+// a read made before that lands in the test's home, which must stay empty. Nor is the process's own pool due a trim,
+// which would start this test binary as the trim (sealedPoolHome).
 func TestATestReachesAPoolOfItsProcesssOwn(test *testing.T) {
 	test.Parallel()
 	if home := os.Getenv(homeVariable); !strings.HasPrefix(home, os.TempDir()) {
 		test.Errorf("this process's pool hangs from %q, not a home of its own under %s", home, os.TempDir())
+	}
+	directory, poolDirectoryError := poolDirectory()
+	if poolDirectoryError != nil {
+		test.Fatal(poolDirectoryError)
+	}
+	if claimCacheLook(directory, time.Now()) {
+		test.Errorf("this process's pool %s was due a trim, which would start the test binary as one", directory)
 	}
 	account, currentError := user.Current()
 	if currentError != nil {
@@ -68,9 +78,14 @@ func TestATestReachesAPoolOfItsProcesssOwn(test *testing.T) {
 	}
 	log := filepath.Join(test.TempDir(), "testlog.txt")
 	child := exec.Command(executable, "-test.run=^TestTheFastTierRefusesCountOnce$", "-test.testlogfile="+log)
-	child.Env = outsideThePool(os.Environ())
+	beforeTestMain := test.TempDir()
+	child.Env = append(outsideThePool(os.Environ()), homeVariable+"="+beforeTestMain)
 	if output, runError := child.CombinedOutput(); runError != nil {
 		test.Fatalf("the fast tier's refusal, run alone: %v\n%s", runError, output)
+	}
+	if entries, readDirectoryError := os.ReadDir(beforeTestMain); readDirectoryError != nil || len(entries) > 0 {
+		test.Errorf("the child reached a pool before TestMain hung its own (%v): %s holds %v", readDirectoryError,
+			beforeTestMain, entries)
 	}
 	contents, readError := os.ReadFile(log)
 	if readError != nil {

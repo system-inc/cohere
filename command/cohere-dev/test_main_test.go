@@ -2,10 +2,12 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
@@ -50,12 +52,27 @@ func TestMain(suite *testing.M) {
 // as run does before it refuses an argument, reads and writes no pool but this one, never the person's live pool under
 // their user cache directory, nor an integrate job's (#nxycmsy). A test about the machine's pool reaches it on
 // purpose, and a child started with outsideThePool's environment finds the account's home as any run does.
+//
+// The pool it makes has just looked at the Go cache: a fresh pool is due a trim, and the first in-process run to reach
+// the end of its token would start os.Executable(), this test binary, as the trim, which reads no flag and so runs
+// every test in the background with its output nowhere. claimCacheLook stamps the look, so none is due for the
+// interval, longer than any run of this package.
 func sealedPoolHome() (string, error) {
 	home, temporaryError := os.MkdirTemp("", "cohere-dev-test-pool-")
 	if temporaryError != nil {
 		return "", temporaryError
 	}
-	return home, os.Setenv(homeVariable, home)
+	if setError := os.Setenv(homeVariable, home); setError != nil {
+		return home, setError
+	}
+	directory, poolDirectoryError := poolDirectory()
+	if poolDirectoryError != nil {
+		return home, poolDirectoryError
+	}
+	if !claimCacheLook(directory, time.Now()) {
+		return home, fmt.Errorf("the sealed pool %s couldn't stamp its look at the Go cache", directory)
+	}
+	return home, nil
 }
 
 // exitedWith is the error a program that exited with code returns from Run: this test binary run again as a child
