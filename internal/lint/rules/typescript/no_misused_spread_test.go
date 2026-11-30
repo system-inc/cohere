@@ -286,496 +286,508 @@ func TestNoMisusedSpreadStaysSilent(test *testing.T) {
 	}
 }
 
-// TestNoMisusedSpreadFires is upstream's invalid list, with the ids it records per case.
+// TestNoMisusedSpreadFires is upstream's invalid list, with the ids it records per case and, where
+// upstream records them, the span a finding covers and the output of a suggested repair.
 //
 // Upstream invalid 0 through 13 are absent: they are the string branch, which cohere drops on
 // purpose, and they sit in TestNoMisusedSpreadLeavesStringSpreadAlone as must-stay-silent rows.
 //
-// Seven of the rule's nine message ids appear here; the other two are the suggestion ids, which no
-// finding carries and which the suggestion test below asserts instead.
+// Seven of the rule's nine message ids are finding ids; the other two are the suggestion ids, which
+// no finding carries and which wantSuggestionId asserts instead.
 //
 // The ordering of the object cascade is what most of these rows really pin. A Map is iterable, an
 // array is iterable, and a class instance can be, so several of these inputs satisfy two arms at
 // once and the id recorded is the one the earlier arm produces.
+//
+// wantSpans says where each finding points, which no id assertion can see. The span is the whole
+// spread, including the three dots, rather than the argument. The JSX rows are the sharper half:
+// there the span includes the surrounding braces, so `{...A}` and not `...A` and not `A`, which pins
+// that a JSX spread attribute is reported as its own node rather than being routed through the
+// object-literal shape it otherwise behaves like. Fourteen rows carry one: one per message id, plus
+// every JSX shape, all taken from upstream's recorded columns.
+//
+// wantSuggestionId and wantOutput apply a suggested repair and compare the whole rewritten file
+// against the output upstream records for it. Every repair this rule offers is a suggestion, which
+// the fix pass never applies unattended, so ExpectFixedSource cannot be used and the applier is the
+// one await-thenable already needed. The 21 rows that carry one are where this rule can be wrong
+// invisibly, and they cover both fixers. The await rows split on precedence: an argument that binds
+// tighter than `await` takes the keyword alone, while `(promise || {})` has to be wrapped or the
+// await would attach to the wrong operand. The Map rows split on whether the spread is the object's
+// only property, and two of them turn on parentheses in opposite directions, since `{ ...(map) }`
+// must lose them and `{ ...(map, map) }` must keep them.
 func TestNoMisusedSpreadFires(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
-		name       string
-		fileName   string
-		sourceText string
-		options    rule.Given[NoMisusedSpreadOptions]
-		wantIds    []string
+		name             string
+		fileName         string
+		sourceText       string
+		options          rule.Given[NoMisusedSpreadOptions]
+		wantIds          []string
+		wantSpans        []string
+		wantSuggestionId string
+		wantOutput       string
 	}{
 		{
-			"upstream invalid 14",
-			"file.ts",
-			"const o = { ...[1, 2, 3] };",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 14",
+			fileName:   "file.ts",
+			sourceText: "const o = { ...[1, 2, 3] };",
+			wantIds:    []string{"noArraySpreadInObject"},
+			wantSpans:  []string{"...[1, 2, 3]"},
 		},
 		{
-			"upstream invalid 15",
-			"file.ts",
-			"\nconst arr = [1, 2, 3];\nconst o = { ...arr };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 15",
+			fileName:   "file.ts",
+			sourceText: "\nconst arr = [1, 2, 3];\nconst o = { ...arr };\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
 		},
 		{
-			"upstream invalid 16",
-			"file.ts",
-			"\nconst arr = [1, 2, 3] as const;\nconst o = { ...arr };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 16",
+			fileName:   "file.ts",
+			sourceText: "\nconst arr = [1, 2, 3] as const;\nconst o = { ...arr };\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
 		},
 		{
-			"upstream invalid 17",
-			"file.ts",
-			"\ndeclare const arr: number[];\nconst o = { ...arr };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 17",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const arr: number[];\nconst o = { ...arr };\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
 		},
 		{
-			"upstream invalid 18",
-			"file.ts",
-			"\ndeclare const arr: readonly number[];\nconst o = { ...arr };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 18",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const arr: readonly number[];\nconst o = { ...arr };\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
 		},
 		{
-			"upstream invalid 19",
-			"file.ts",
-			"\ndeclare const arr: number[] | string[];\nconst o = { ...arr };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 19",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const arr: number[] | string[];\nconst o = { ...arr };\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
 		},
 		{
-			"upstream invalid 20",
-			"file.ts",
-			"\ndeclare const arr: number[] & string[];\nconst o = { ...arr };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 20",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const arr: number[] & string[];\nconst o = { ...arr };\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
 		},
 		{
-			"upstream invalid 21",
-			"file.ts",
-			"\ndeclare function getArray(): number[];\nconst o = { ...getArray() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 21",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare function getArray(): number[];\nconst o = { ...getArray() };\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
 		},
 		{
-			"upstream invalid 22",
-			"file.ts",
-			"\ndeclare function getArray(): readonly number[];\nconst o = { ...getArray() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 22",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare function getArray(): readonly number[];\nconst o = { ...getArray() };\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
 		},
 		{
-			"upstream invalid 23",
-			"file.ts",
-			"const o = { ...new Set([1, 2, 3]) };",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 23",
+			fileName:   "file.ts",
+			sourceText: "const o = { ...new Set([1, 2, 3]) };",
+			wantIds:    []string{"noIterableSpreadInObject"},
+			wantSpans:  []string{"...new Set([1, 2, 3])"},
 		},
 		{
-			"upstream invalid 24",
-			"file.ts",
-			"\nconst set = new Set([1, 2, 3]);\nconst o = { ...set };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 24",
+			fileName:   "file.ts",
+			sourceText: "\nconst set = new Set([1, 2, 3]);\nconst o = { ...set };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 25",
-			"file.ts",
-			"\ndeclare const set: Set<number>;\nconst o = { ...set };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 25",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const set: Set<number>;\nconst o = { ...set };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 26",
-			"file.ts",
-			"\ndeclare const set: WeakSet<object>;\nconst o = { ...set };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassInstanceSpreadInObject"},
+			name:       "upstream invalid 26",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const set: WeakSet<object>;\nconst o = { ...set };\n      ",
+			wantIds:    []string{"noClassInstanceSpreadInObject"},
+			wantSpans:  []string{"...set"},
 		},
 		{
-			"upstream invalid 27",
-			"file.ts",
-			"\ndeclare const set: ReadonlySet<number>;\nconst o = { ...set };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 27",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const set: ReadonlySet<number>;\nconst o = { ...set };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 28",
-			"file.ts",
-			"\ndeclare const set: Set<number> | { a: number };\nconst o = { ...set };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 28",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const set: Set<number> | { a: number };\nconst o = { ...set };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 29",
-			"file.ts",
-			"\ndeclare function getSet(): Set<number>;\nconst o = { ...getSet() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 29",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare function getSet(): Set<number>;\nconst o = { ...getSet() };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 30",
-			"file.ts",
-			"\nconst o = {\n  ...new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ]),\n};\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
-		},
-		{
-			"upstream invalid 31",
-			"file.ts",
-			"\nconst map = new Map([\n  ['test-1', 1],\n  ['test-2', 2],\n]);\n\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
-		},
-		{
-			"upstream invalid 32",
-			"file.ts",
-			"\ndeclare const map: Map<string, number>;\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
-		},
-		{
-			"upstream invalid 33",
-			"file.ts",
-			"\n        declare const map: Map<string, number>;\n        const o = { ...(map) };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
-		},
-		{
-			"upstream invalid 34",
-			"file.ts",
-			"\ndeclare const map: Map<string, number>;\nconst o = { ...(map, map) };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
-		},
-		{
-			"upstream invalid 35",
-			"file.ts",
-			"\ndeclare const map: Map<string, number>;\nconst others = { a: 1 };\nconst o = { ...map, ...others };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
-		},
-		{
-			"upstream invalid 36",
-			"file.ts",
-			"\ndeclare const map: Map<string, number>;\nconst o = { other: 1, ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
-		},
-		{
-			"upstream invalid 37",
-			"file.ts",
-			"\ndeclare const map: ReadonlyMap<string, number>;\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
-		},
+			name:             "upstream invalid 30",
+			fileName:         "file.ts",
+			sourceText:       "\nconst o = {\n  ...new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ]),\n};\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSpans:        []string{"...new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ])"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\nconst o = Object.fromEntries(new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ]));\n      ",
+		},
+		{
+			name:             "upstream invalid 31",
+			fileName:         "file.ts",
+			sourceText:       "\nconst map = new Map([\n  ['test-1', 1],\n  ['test-2', 2],\n]);\n\nconst o = { ...map };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\nconst map = new Map([\n  ['test-1', 1],\n  ['test-2', 2],\n]);\n\nconst o = Object.fromEntries(map);\n      ",
+		},
+		{
+			name:             "upstream invalid 32",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const map: Map<string, number>;\nconst o = { ...map };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare const map: Map<string, number>;\nconst o = Object.fromEntries(map);\n      ",
+		},
+		{
+			name:             "upstream invalid 33",
+			fileName:         "file.ts",
+			sourceText:       "\n        declare const map: Map<string, number>;\n        const o = { ...(map) };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\n        declare const map: Map<string, number>;\n        const o = Object.fromEntries(map);\n      ",
+		},
+		{
+			name:             "upstream invalid 34",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const map: Map<string, number>;\nconst o = { ...(map, map) };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare const map: Map<string, number>;\nconst o = Object.fromEntries((map, map));\n      ",
+		},
+		{
+			name:             "upstream invalid 35",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const map: Map<string, number>;\nconst others = { a: 1 };\nconst o = { ...map, ...others };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare const map: Map<string, number>;\nconst others = { a: 1 };\nconst o = { ...Object.fromEntries(map), ...others };\n      ",
+		},
+		{
+			name:             "upstream invalid 36",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const map: Map<string, number>;\nconst o = { other: 1, ...map };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare const map: Map<string, number>;\nconst o = { other: 1, ...Object.fromEntries(map) };\n      ",
+		},
+		{
+			name:             "upstream invalid 37",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const map: ReadonlyMap<string, number>;\nconst o = { ...map };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare const map: ReadonlyMap<string, number>;\nconst o = Object.fromEntries(map);\n      ",
+		},
+		{
+			name:             "upstream invalid 38",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const map: WeakMap<{ a: number }, string>;\nconst o = { ...map };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare const map: WeakMap<{ a: number }, string>;\nconst o = Object.fromEntries(map);\n      ",
+		},
 		{
-			"upstream invalid 38",
-			"file.ts",
-			"\ndeclare const map: WeakMap<{ a: number }, string>;\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
+			name:       "upstream invalid 39",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const map: Map<string, number> | { a: number };\nconst o = { ...map };\n      ",
+			wantIds:    []string{"noMapSpreadInObject"},
 		},
 		{
-			"upstream invalid 39",
-			"file.ts",
-			"\ndeclare const map: Map<string, number> | { a: number };\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
+			name:             "upstream invalid 40",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare function getMap(): Map<string, number>;\nconst o = { ...getMap() };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare function getMap(): Map<string, number>;\nconst o = Object.fromEntries(getMap());\n      ",
 		},
 		{
-			"upstream invalid 40",
-			"file.ts",
-			"\ndeclare function getMap(): Map<string, number>;\nconst o = { ...getMap() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
+			name:             "upstream invalid 41",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const a: Map<boolean, string> & Set<number>;\nconst o = { ...a };\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare const a: Map<boolean, string> & Set<number>;\nconst o = Object.fromEntries(a);\n      ",
 		},
 		{
-			"upstream invalid 41",
-			"file.ts",
-			"\ndeclare const a: Map<boolean, string> & Set<number>;\nconst o = { ...a };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
+			name:       "upstream invalid 42",
+			fileName:   "file.ts",
+			sourceText: "\nconst ref = new WeakRef({ a: 1 });\nconst o = { ...ref };\n      ",
+			wantIds:    []string{"noClassInstanceSpreadInObject"},
 		},
 		{
-			"upstream invalid 42",
-			"file.ts",
-			"\nconst ref = new WeakRef({ a: 1 });\nconst o = { ...ref };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassInstanceSpreadInObject"},
+			name:             "upstream invalid 43",
+			fileName:         "file.ts",
+			sourceText:       "\nconst promise = new Promise(() => {});\nconst o = { ...promise };\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSpans:        []string{"...promise"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\nconst promise = new Promise(() => {});\nconst o = { ...await promise };\n      ",
 		},
 		{
-			"upstream invalid 43",
-			"file.ts",
-			"\nconst promise = new Promise(() => {});\nconst o = { ...promise };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
+			name:             "upstream invalid 44",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const promise: Promise<{ a: 1 }>;\nasync function foo() {\n  return { ...(promise || {}) };\n}\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\ndeclare const promise: Promise<{ a: 1 }>;\nasync function foo() {\n  return { ...(await (promise || {})) };\n}\n      ",
 		},
 		{
-			"upstream invalid 44",
-			"file.ts",
-			"\ndeclare const promise: Promise<{ a: 1 }>;\nasync function foo() {\n  return { ...(promise || {}) };\n}\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
+			name:             "upstream invalid 45",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const promise: Promise<any>;\nasync function foo() {\n  return { ...(Math.random() < 0.5 ? promise : {}) };\n}\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\ndeclare const promise: Promise<any>;\nasync function foo() {\n  return { ...(await (Math.random() < 0.5 ? promise : {})) };\n}\n      ",
 		},
 		{
-			"upstream invalid 45",
-			"file.ts",
-			"\ndeclare const promise: Promise<any>;\nasync function foo() {\n  return { ...(Math.random() < 0.5 ? promise : {}) };\n}\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
+			name:             "upstream invalid 46",
+			fileName:         "file.ts",
+			sourceText:       "\nfunction withPromise<P extends Promise<void>>(promise: P) {\n  return { ...promise };\n}\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\nfunction withPromise<P extends Promise<void>>(promise: P) {\n  return { ...await promise };\n}\n      ",
 		},
 		{
-			"upstream invalid 46",
-			"file.ts",
-			"\nfunction withPromise<P extends Promise<void>>(promise: P) {\n  return { ...promise };\n}\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
+			name:             "upstream invalid 47",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const maybePromise: Promise<number> | { a: number };\nconst o = { ...maybePromise };\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\ndeclare const maybePromise: Promise<number> | { a: number };\nconst o = { ...await maybePromise };\n      ",
 		},
 		{
-			"upstream invalid 47",
-			"file.ts",
-			"\ndeclare const maybePromise: Promise<number> | { a: number };\nconst o = { ...maybePromise };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
+			name:             "upstream invalid 48",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare const promise: Promise<number> & { a: number };\nconst o = { ...promise };\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\ndeclare const promise: Promise<number> & { a: number };\nconst o = { ...await promise };\n      ",
 		},
 		{
-			"upstream invalid 48",
-			"file.ts",
-			"\ndeclare const promise: Promise<number> & { a: number };\nconst o = { ...promise };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
+			name:             "upstream invalid 49",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare function getPromise(): Promise<number>;\nconst o = { ...getPromise() };\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\ndeclare function getPromise(): Promise<number>;\nconst o = { ...await getPromise() };\n      ",
 		},
 		{
-			"upstream invalid 49",
-			"file.ts",
-			"\ndeclare function getPromise(): Promise<number>;\nconst o = { ...getPromise() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
+			name:             "upstream invalid 50",
+			fileName:         "file.ts",
+			sourceText:       "\ndeclare function getPromise<T extends Promise<number>>(arg: T): T;\nconst o = { ...getPromise() };\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\ndeclare function getPromise<T extends Promise<number>>(arg: T): T;\nconst o = { ...await getPromise() };\n      ",
 		},
 		{
-			"upstream invalid 50",
-			"file.ts",
-			"\ndeclare function getPromise<T extends Promise<number>>(arg: T): T;\nconst o = { ...getPromise() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
+			name:       "upstream invalid 51",
+			fileName:   "file.ts",
+			sourceText: "\nfunction f() {}\n\nconst o = { ...f };\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
+			wantSpans:  []string{"...f"},
 		},
 		{
-			"upstream invalid 51",
-			"file.ts",
-			"\nfunction f() {}\n\nconst o = { ...f };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 52",
+			fileName:   "file.ts",
+			sourceText: "\ninterface FunctionWithProps {\n  (): string;\n  prop: boolean;\n}\n\ntype FunctionWithoutProps = () => string;\n\ndeclare const obj: FunctionWithProps | FunctionWithoutProps | object;\n\nconst o = { ...obj };\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
 		},
 		{
-			"upstream invalid 52",
-			"file.ts",
-			"\ninterface FunctionWithProps {\n  (): string;\n  prop: boolean;\n}\n\ntype FunctionWithoutProps = () => string;\n\ndeclare const obj: FunctionWithProps | FunctionWithoutProps | object;\n\nconst o = { ...obj };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 53",
+			fileName:   "file.ts",
+			sourceText: "\nconst f = () => {};\n\nconst o = { ...f };\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
 		},
 		{
-			"upstream invalid 53",
-			"file.ts",
-			"\nconst f = () => {};\n\nconst o = { ...f };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 54",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare function f(): void;\n\nconst o = { ...f };\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
 		},
 		{
-			"upstream invalid 54",
-			"file.ts",
-			"\ndeclare function f(): void;\n\nconst o = { ...f };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 55",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare function getFunction(): () => void;\n\nconst o = { ...getFunction() };\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
 		},
 		{
-			"upstream invalid 55",
-			"file.ts",
-			"\ndeclare function getFunction(): () => void;\n\nconst o = { ...getFunction() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 56",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const f: () => void;\n\nconst o = { ...f };\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
 		},
 		{
-			"upstream invalid 56",
-			"file.ts",
-			"\ndeclare const f: () => void;\n\nconst o = { ...f };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 57",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const f: () => void | { a: number };\n\nconst o = { ...f };\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
 		},
 		{
-			"upstream invalid 57",
-			"file.ts",
-			"\ndeclare const f: () => void | { a: number };\n\nconst o = { ...f };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 58",
+			fileName:   "file.ts",
+			sourceText: "\nfunction* generator() {}\n\nconst o = { ...generator };\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
 		},
 		{
-			"upstream invalid 58",
-			"file.ts",
-			"\nfunction* generator() {}\n\nconst o = { ...generator };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 59",
+			fileName:   "file.ts",
+			sourceText: "\nconst iterator = {\n  *[Symbol.iterator]() {\n    yield 'test';\n  },\n};\n\nconst o = { ...iterator };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 59",
-			"file.ts",
-			"\nconst iterator = {\n  *[Symbol.iterator]() {\n    yield 'test';\n  },\n};\n\nconst o = { ...iterator };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 60",
+			fileName:   "file.ts",
+			sourceText: "\ntype CustomIterable = {\n  [Symbol.iterator]: () => Generator<string>;\n};\n\nconst iterator: CustomIterable = {\n  *[Symbol.iterator]() {\n    yield 'test';\n  },\n};\n\nconst a = { ...iterator };\n      ",
+			options:    rule.Configured(NoMisusedSpreadOptions{AllowInline: []string{"AnotherIterable"}}),
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 60",
-			"file.ts",
-			"\ntype CustomIterable = {\n  [Symbol.iterator]: () => Generator<string>;\n};\n\nconst iterator: CustomIterable = {\n  *[Symbol.iterator]() {\n    yield 'test';\n  },\n};\n\nconst a = { ...iterator };\n      ",
-			rule.Configured(NoMisusedSpreadOptions{AllowInline: []string{"AnotherIterable"}}),
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 62",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const iterator: Iterable<string>;\n\nconst o = { ...iterator };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 62",
-			"file.ts",
-			"\ndeclare const iterator: Iterable<string>;\n\nconst o = { ...iterator };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 63",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const iterator: Iterable<string> | { a: number };\n\nconst o = { ...iterator };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 63",
-			"file.ts",
-			"\ndeclare const iterator: Iterable<string> | { a: number };\n\nconst o = { ...iterator };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 64",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare function getIterable(): Iterable<string>;\n\nconst o = { ...getIterable() };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 64",
-			"file.ts",
-			"\ndeclare function getIterable(): Iterable<string>;\n\nconst o = { ...getIterable() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 65",
+			fileName:   "file.ts",
+			sourceText: "\nclass A {\n  [Symbol.iterator]() {\n    return {\n      next() {\n        return { done: true, value: undefined };\n      },\n    };\n  }\n}\n\nconst a = { ...new A() };\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			"upstream invalid 65",
-			"file.ts",
-			"\nclass A {\n  [Symbol.iterator]() {\n    return {\n      next() {\n        return { done: true, value: undefined };\n      },\n    };\n  }\n}\n\nconst a = { ...new A() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:       "upstream invalid 66",
+			fileName:   "file.ts",
+			sourceText: "\nconst o = { ...new Date() };\n      ",
+			wantIds:    []string{"noClassInstanceSpreadInObject"},
 		},
 		{
-			"upstream invalid 66",
-			"file.ts",
-			"\nconst o = { ...new Date() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassInstanceSpreadInObject"},
+			name:       "upstream invalid 67",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare class HTMLElementLike {}\ndeclare const element: HTMLElementLike;\nconst o = { ...element };\n      ",
+			wantIds:    []string{"noClassInstanceSpreadInObject"},
 		},
 		{
-			"upstream invalid 67",
-			"file.ts",
-			"\ndeclare class HTMLElementLike {}\ndeclare const element: HTMLElementLike;\nconst o = { ...element };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassInstanceSpreadInObject"},
+			name:       "upstream invalid 68",
+			fileName:   "file.ts",
+			sourceText: "\ndeclare const regex: RegExp;\nconst o = { ...regex };\n      ",
+			wantIds:    []string{"noClassInstanceSpreadInObject"},
 		},
 		{
-			"upstream invalid 68",
-			"file.ts",
-			"\ndeclare const regex: RegExp;\nconst o = { ...regex };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassInstanceSpreadInObject"},
+			name:       "upstream invalid 77",
+			fileName:   "file.ts",
+			sourceText: "\nclass A {}\n\nconst o = { ...A };\n      ",
+			wantIds:    []string{"noClassDeclarationSpreadInObject"},
+			wantSpans:  []string{"...A"},
 		},
 		{
-			"upstream invalid 77",
-			"file.ts",
-			"\nclass A {}\n\nconst o = { ...A };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassDeclarationSpreadInObject"},
+			name:       "upstream invalid 78",
+			fileName:   "file.ts",
+			sourceText: "\nconst A = class {};\n\nconst o = { ...A };\n      ",
+			wantIds:    []string{"noClassDeclarationSpreadInObject"},
 		},
 		{
-			"upstream invalid 78",
-			"file.ts",
-			"\nconst A = class {};\n\nconst o = { ...A };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassDeclarationSpreadInObject"},
+			name:       "upstream invalid 79",
+			fileName:   "file.ts",
+			sourceText: "\nclass Declaration {\n  declaration?: boolean;\n}\nconst Expression = class {\n  expression?: boolean;\n};\n\ndeclare const either: typeof Declaration | typeof Expression;\n\nconst o = { ...either };\n      ",
+			wantIds:    []string{"noClassDeclarationSpreadInObject"},
 		},
 		{
-			"upstream invalid 79",
-			"file.ts",
-			"\nclass Declaration {\n  declaration?: boolean;\n}\nconst Expression = class {\n  expression?: boolean;\n};\n\ndeclare const either: typeof Declaration | typeof Expression;\n\nconst o = { ...either };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassDeclarationSpreadInObject"},
+			name:       "upstream invalid 80",
+			fileName:   "file.ts",
+			sourceText: "\nconst A = Set<number>;\n\nconst o = { ...A };\n      ",
+			wantIds:    []string{"noClassDeclarationSpreadInObject"},
 		},
 		{
-			"upstream invalid 80",
-			"file.ts",
-			"\nconst A = Set<number>;\n\nconst o = { ...A };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassDeclarationSpreadInObject"},
+			name:       "upstream invalid 81",
+			fileName:   "file.ts",
+			sourceText: "\nconst a = {\n  ...class A {\n    static value = 1;\n    nonStatic = 2;\n  },\n};\n      ",
+			wantIds:    []string{"noClassDeclarationSpreadInObject"},
 		},
 		{
-			"upstream invalid 81",
-			"file.ts",
-			"\nconst a = {\n  ...class A {\n    static value = 1;\n    nonStatic = 2;\n  },\n};\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassDeclarationSpreadInObject"},
+			name:       "upstream invalid 82",
+			fileName:   "file.ts",
+			sourceText: "\n        const a = { ...(class A { static value = 1 }) }\n      ",
+			wantIds:    []string{"noClassDeclarationSpreadInObject"},
 		},
 		{
-			"upstream invalid 82",
-			"file.ts",
-			"\n        const a = { ...(class A { static value = 1 }) }\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassDeclarationSpreadInObject"},
+			name:       "upstream invalid 84",
+			fileName:   "file.tsx",
+			sourceText: "\nconst o = <div {...[1, 2, 3]} />;\n      ",
+			wantIds:    []string{"noArraySpreadInObject"},
+			wantSpans:  []string{"{...[1, 2, 3]}"},
 		},
 		{
-			"upstream invalid 84",
-			"file.tsx",
-			"\nconst o = <div {...[1, 2, 3]} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noArraySpreadInObject"},
+			name:       "upstream invalid 85",
+			fileName:   "file.tsx",
+			sourceText: "\nclass A {}\n\nconst o = <div {...A} />;\n      ",
+			wantIds:    []string{"noClassDeclarationSpreadInObject"},
+			wantSpans:  []string{"{...A}"},
 		},
 		{
-			"upstream invalid 85",
-			"file.tsx",
-			"\nclass A {}\n\nconst o = <div {...A} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassDeclarationSpreadInObject"},
+			name:       "upstream invalid 86",
+			fileName:   "file.tsx",
+			sourceText: "\nconst o = <div {...new Date()} />;\n      ",
+			wantIds:    []string{"noClassInstanceSpreadInObject"},
+			wantSpans:  []string{"{...new Date()}"},
 		},
 		{
-			"upstream invalid 86",
-			"file.tsx",
-			"\nconst o = <div {...new Date()} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noClassInstanceSpreadInObject"},
+			name:       "upstream invalid 87",
+			fileName:   "file.tsx",
+			sourceText: "\nfunction f() {}\n\nconst o = <div {...f} />;\n      ",
+			wantIds:    []string{"noFunctionSpreadInObject"},
+			wantSpans:  []string{"{...f}"},
 		},
 		{
-			"upstream invalid 87",
-			"file.tsx",
-			"\nfunction f() {}\n\nconst o = <div {...f} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noFunctionSpreadInObject"},
+			name:       "upstream invalid 88",
+			fileName:   "file.tsx",
+			sourceText: "\nconst o = <div {...new Set([1, 2, 3])} />;\n      ",
+			wantIds:    []string{"noIterableSpreadInObject"},
+			wantSpans:  []string{"{...new Set([1, 2, 3])}"},
 		},
 		{
-			"upstream invalid 88",
-			"file.tsx",
-			"\nconst o = <div {...new Set([1, 2, 3])} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noIterableSpreadInObject"},
+			name:             "upstream invalid 89",
+			fileName:         "file.tsx",
+			sourceText:       "\ndeclare const map: Map<string, number>;\n\nconst o = <div {...map} />;\n      ",
+			wantIds:          []string{"noMapSpreadInObject"},
+			wantSpans:        []string{"{...map}"},
+			wantSuggestionId: "replaceMapSpreadInObject",
+			wantOutput:       "\ndeclare const map: Map<string, number>;\n\nconst o = <div {...Object.fromEntries(map)} />;\n      ",
 		},
 		{
-			"upstream invalid 89",
-			"file.tsx",
-			"\ndeclare const map: Map<string, number>;\n\nconst o = <div {...map} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noMapSpreadInObject"},
+			name:             "upstream invalid 90",
+			fileName:         "file.tsx",
+			sourceText:       "\nconst promise = new Promise(() => {});\n\nconst o = <div {...promise} />;\n      ",
+			wantIds:          []string{"noPromiseSpreadInObject"},
+			wantSpans:        []string{"{...promise}"},
+			wantSuggestionId: "addAwait",
+			wantOutput:       "\nconst promise = new Promise(() => {});\n\nconst o = <div {...await promise} />;\n      ",
 		},
-		{
-			"upstream invalid 90",
-			"file.tsx",
-			"\nconst promise = new Promise(() => {});\n\nconst o = <div {...promise} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			[]string{"noPromiseSpreadInObject"},
-		}}
+	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
@@ -787,6 +799,43 @@ func TestNoMisusedSpreadFires(test *testing.T) {
 				testCase.options,
 			)
 			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+
+			// The harness trims the fixture before building the program, so the offsets a finding or a
+			// fix carries are against the trimmed text rather than against the literal written above.
+			source := strings.TrimSpace(testCase.sourceText) + "\n"
+
+			if testCase.wantSpans != nil {
+				if len(result.Diagnostics) != len(testCase.wantSpans) {
+					test.Fatalf("want %d findings, got %d", len(testCase.wantSpans), len(result.Diagnostics))
+				}
+				for index, want := range testCase.wantSpans {
+					reported := source[result.Diagnostics[index].Range.Pos():result.Diagnostics[index].Range.End()]
+					if reported != want {
+						test.Errorf("finding %d points at %q, want %q", index, reported, want)
+					}
+				}
+			}
+
+			if testCase.wantSuggestionId == "" {
+				return
+			}
+			want := strings.TrimSpace(testCase.wantOutput) + "\n"
+			matchedTheId := false
+			for _, diagnostic := range result.Diagnostics {
+				for _, candidate := range diagnostic.Suggestions {
+					if candidate.Message.Id != testCase.wantSuggestionId {
+						continue
+					}
+					matchedTheId = true
+					if applySuggestion(test, source, candidate) == want {
+						return
+					}
+				}
+			}
+			if !matchedTheId {
+				test.Fatalf("no suggestion with id %q among the findings", testCase.wantSuggestionId)
+			}
+			test.Errorf("no suggestion with id %q produced\n%q", testCase.wantSuggestionId, want)
 		})
 	}
 }
@@ -884,330 +933,6 @@ func TestNoMisusedSpreadLeavesStringSpreadAlone(test *testing.T) {
 		rule_testing.ExpectFindings(test, rule_testing.RunTyped(test, NoMisusedSpread, noMisusedSpreadFile,
 			"declare const s: string;\nconst x = [...s];\nconst o = { ...[...s] };"), "noArraySpreadInObject")
 	})
-}
-
-// TestNoMisusedSpreadSuggestions applies each suggested repair and compares the whole rewritten file
-// against the output upstream records for it.
-//
-// Every repair this rule offers is a suggestion, which the fix pass never applies unattended, so
-// ExpectFixedSource cannot be used and the applier is the one await-thenable already needed.
-//
-// These 21 rows are where this rule can be wrong invisibly, and they cover both fixers. The await
-// rows split on precedence: an argument that binds tighter than `await` takes the keyword alone,
-// while `(promise || {})` has to be wrapped or the await would attach to the wrong operand. The Map
-// rows split on whether the spread is the object's only property, and two of them turn on
-// parentheses in opposite directions, since `{ ...(map) }` must lose them and `{ ...(map, map) }`
-// must keep them.
-func TestNoMisusedSpreadSuggestions(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		name       string
-		fileName   string
-		sourceText string
-		options    rule.Given[NoMisusedSpreadOptions]
-		wantId     string
-		wantOutput string
-	}{
-		{
-			"upstream invalid 30",
-			"file.ts",
-			"\nconst o = {\n  ...new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ]),\n};\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\nconst o = Object.fromEntries(new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ]));\n      ",
-		},
-		{
-			"upstream invalid 31",
-			"file.ts",
-			"\nconst map = new Map([\n  ['test-1', 1],\n  ['test-2', 2],\n]);\n\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\nconst map = new Map([\n  ['test-1', 1],\n  ['test-2', 2],\n]);\n\nconst o = Object.fromEntries(map);\n      ",
-		},
-		{
-			"upstream invalid 32",
-			"file.ts",
-			"\ndeclare const map: Map<string, number>;\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare const map: Map<string, number>;\nconst o = Object.fromEntries(map);\n      ",
-		},
-		{
-			"upstream invalid 33",
-			"file.ts",
-			"\n        declare const map: Map<string, number>;\n        const o = { ...(map) };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\n        declare const map: Map<string, number>;\n        const o = Object.fromEntries(map);\n      ",
-		},
-		{
-			"upstream invalid 34",
-			"file.ts",
-			"\ndeclare const map: Map<string, number>;\nconst o = { ...(map, map) };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare const map: Map<string, number>;\nconst o = Object.fromEntries((map, map));\n      ",
-		},
-		{
-			"upstream invalid 35",
-			"file.ts",
-			"\ndeclare const map: Map<string, number>;\nconst others = { a: 1 };\nconst o = { ...map, ...others };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare const map: Map<string, number>;\nconst others = { a: 1 };\nconst o = { ...Object.fromEntries(map), ...others };\n      ",
-		},
-		{
-			"upstream invalid 36",
-			"file.ts",
-			"\ndeclare const map: Map<string, number>;\nconst o = { other: 1, ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare const map: Map<string, number>;\nconst o = { other: 1, ...Object.fromEntries(map) };\n      ",
-		},
-		{
-			"upstream invalid 37",
-			"file.ts",
-			"\ndeclare const map: ReadonlyMap<string, number>;\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare const map: ReadonlyMap<string, number>;\nconst o = Object.fromEntries(map);\n      ",
-		},
-		{
-			"upstream invalid 38",
-			"file.ts",
-			"\ndeclare const map: WeakMap<{ a: number }, string>;\nconst o = { ...map };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare const map: WeakMap<{ a: number }, string>;\nconst o = Object.fromEntries(map);\n      ",
-		},
-		{
-			"upstream invalid 40",
-			"file.ts",
-			"\ndeclare function getMap(): Map<string, number>;\nconst o = { ...getMap() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare function getMap(): Map<string, number>;\nconst o = Object.fromEntries(getMap());\n      ",
-		},
-		{
-			"upstream invalid 41",
-			"file.ts",
-			"\ndeclare const a: Map<boolean, string> & Set<number>;\nconst o = { ...a };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare const a: Map<boolean, string> & Set<number>;\nconst o = Object.fromEntries(a);\n      ",
-		},
-		{
-			"upstream invalid 43",
-			"file.ts",
-			"\nconst promise = new Promise(() => {});\nconst o = { ...promise };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\nconst promise = new Promise(() => {});\nconst o = { ...await promise };\n      ",
-		},
-		{
-			"upstream invalid 44",
-			"file.ts",
-			"\ndeclare const promise: Promise<{ a: 1 }>;\nasync function foo() {\n  return { ...(promise || {}) };\n}\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\ndeclare const promise: Promise<{ a: 1 }>;\nasync function foo() {\n  return { ...(await (promise || {})) };\n}\n      ",
-		},
-		{
-			"upstream invalid 45",
-			"file.ts",
-			"\ndeclare const promise: Promise<any>;\nasync function foo() {\n  return { ...(Math.random() < 0.5 ? promise : {}) };\n}\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\ndeclare const promise: Promise<any>;\nasync function foo() {\n  return { ...(await (Math.random() < 0.5 ? promise : {})) };\n}\n      ",
-		},
-		{
-			"upstream invalid 46",
-			"file.ts",
-			"\nfunction withPromise<P extends Promise<void>>(promise: P) {\n  return { ...promise };\n}\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\nfunction withPromise<P extends Promise<void>>(promise: P) {\n  return { ...await promise };\n}\n      ",
-		},
-		{
-			"upstream invalid 47",
-			"file.ts",
-			"\ndeclare const maybePromise: Promise<number> | { a: number };\nconst o = { ...maybePromise };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\ndeclare const maybePromise: Promise<number> | { a: number };\nconst o = { ...await maybePromise };\n      ",
-		},
-		{
-			"upstream invalid 48",
-			"file.ts",
-			"\ndeclare const promise: Promise<number> & { a: number };\nconst o = { ...promise };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\ndeclare const promise: Promise<number> & { a: number };\nconst o = { ...await promise };\n      ",
-		},
-		{
-			"upstream invalid 49",
-			"file.ts",
-			"\ndeclare function getPromise(): Promise<number>;\nconst o = { ...getPromise() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\ndeclare function getPromise(): Promise<number>;\nconst o = { ...await getPromise() };\n      ",
-		},
-		{
-			"upstream invalid 50",
-			"file.ts",
-			"\ndeclare function getPromise<T extends Promise<number>>(arg: T): T;\nconst o = { ...getPromise() };\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\ndeclare function getPromise<T extends Promise<number>>(arg: T): T;\nconst o = { ...await getPromise() };\n      ",
-		},
-		{
-			"upstream invalid 89",
-			"file.tsx",
-			"\ndeclare const map: Map<string, number>;\n\nconst o = <div {...map} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"replaceMapSpreadInObject",
-			"\ndeclare const map: Map<string, number>;\n\nconst o = <div {...Object.fromEntries(map)} />;\n      ",
-		},
-		{
-			"upstream invalid 90",
-			"file.tsx",
-			"\nconst promise = new Promise(() => {});\n\nconst o = <div {...promise} />;\n      ",
-			rule.Given[NoMisusedSpreadOptions]{},
-			"addAwait",
-			"\nconst promise = new Promise(() => {});\n\nconst o = <div {...await promise} />;\n      ",
-		}}
-	for _, testCase := range cases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunTypedGiven(
-				test,
-				NoMisusedSpread,
-				testCase.fileName,
-				testCase.sourceText,
-				testCase.options,
-			)
-			if len(result.Diagnostics) == 0 {
-				test.Fatal("want at least one finding, got none")
-			}
-			// The harness trims the fixture before building the program, so the offsets a fix
-			// carries are against the trimmed text rather than against the literal written above.
-			source := strings.TrimSpace(testCase.sourceText) + "\n"
-			want := strings.TrimSpace(testCase.wantOutput) + "\n"
-
-			matchedTheId := false
-			for _, diagnostic := range result.Diagnostics {
-				for _, candidate := range diagnostic.Suggestions {
-					if candidate.Message.Id != testCase.wantId {
-						continue
-					}
-					matchedTheId = true
-					if applySuggestion(test, source, candidate) == want {
-						return
-					}
-				}
-			}
-			if !matchedTheId {
-				test.Fatalf("no suggestion with id %q among the findings", testCase.wantId)
-			}
-			test.Errorf("no suggestion with id %q produced\n%q", testCase.wantId, want)
-		})
-	}
-}
-
-// TestNoMisusedSpreadSpans asserts where each finding points, which no id assertion can see.
-//
-// The span is the whole spread, including the three dots, rather than the argument. The JSX rows are
-// the sharper half: there the span includes the surrounding braces, so `{...A}` and not `...A` and
-// not `A`, which pins that a JSX spread attribute is reported as its own node rather than being
-// routed through the object-literal shape it otherwise behaves like.
-//
-// One row per message id, plus every JSX shape, all taken from upstream's recorded columns.
-func TestNoMisusedSpreadSpans(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		name       string
-		fileName   string
-		sourceText string
-		wantSpans  []string
-	}{
-		{"upstream invalid 14", "file.ts", "const o = { ...[1, 2, 3] };", []string{"...[1, 2, 3]"}},
-		{"upstream invalid 23", "file.ts", "const o = { ...new Set([1, 2, 3]) };", []string{"...new Set([1, 2, 3])"}},
-		{
-			"upstream invalid 26",
-			"file.ts",
-			"\ndeclare const set: WeakSet<object>;\nconst o = { ...set };\n      ",
-			[]string{"...set"},
-		},
-		{
-			"upstream invalid 30",
-			"file.ts",
-			"\nconst o = {\n  ...new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ]),\n};\n      ",
-			[]string{"...new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ])"},
-		},
-		{
-			"upstream invalid 43",
-			"file.ts",
-			"\nconst promise = new Promise(() => {});\nconst o = { ...promise };\n      ",
-			[]string{"...promise"},
-		},
-		{"upstream invalid 51", "file.ts", "\nfunction f() {}\n\nconst o = { ...f };\n      ", []string{"...f"}},
-		{"upstream invalid 77", "file.ts", "\nclass A {}\n\nconst o = { ...A };\n      ", []string{"...A"}},
-		{"upstream invalid 84", "file.tsx", "\nconst o = <div {...[1, 2, 3]} />;\n      ", []string{"{...[1, 2, 3]}"}},
-		{"upstream invalid 85", "file.tsx", "\nclass A {}\n\nconst o = <div {...A} />;\n      ", []string{"{...A}"}},
-		{
-			"upstream invalid 86",
-			"file.tsx",
-			"\nconst o = <div {...new Date()} />;\n      ",
-			[]string{"{...new Date()}"},
-		},
-		{
-			"upstream invalid 87",
-			"file.tsx",
-			"\nfunction f() {}\n\nconst o = <div {...f} />;\n      ",
-			[]string{"{...f}"},
-		},
-		{
-			"upstream invalid 88",
-			"file.tsx",
-			"\nconst o = <div {...new Set([1, 2, 3])} />;\n      ",
-			[]string{"{...new Set([1, 2, 3])}"},
-		},
-		{
-			"upstream invalid 89",
-			"file.tsx",
-			"\ndeclare const map: Map<string, number>;\n\nconst o = <div {...map} />;\n      ",
-			[]string{"{...map}"},
-		},
-		{
-			"upstream invalid 90",
-			"file.tsx",
-			"\nconst promise = new Promise(() => {});\n\nconst o = <div {...promise} />;\n      ",
-			[]string{"{...promise}"},
-		}}
-	for _, testCase := range cases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunTyped(
-				test,
-				NoMisusedSpread,
-				testCase.fileName,
-				testCase.sourceText,
-			)
-			if len(result.Diagnostics) != len(testCase.wantSpans) {
-				test.Fatalf("want %d findings, got %d", len(testCase.wantSpans), len(result.Diagnostics))
-			}
-			// The harness trims the fixture, so slice the text it actually wrote.
-			source := strings.TrimSpace(testCase.sourceText) + "\n"
-			for index, want := range testCase.wantSpans {
-				reported := source[result.Diagnostics[index].Range.Pos():result.Diagnostics[index].Range.End()]
-				if reported != want {
-					test.Errorf("finding %d points at %q, want %q", index, reported, want)
-				}
-			}
-		})
-	}
 }
 
 // TestNoMisusedSpreadCaseThatCannotBeExpressedHere records the one upstream invalid case absent from
