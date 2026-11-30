@@ -875,6 +875,11 @@ export namespace A {
 // upstream's v8.71.0 test file that carries a comment or the pattern, the six tsgolint skipped, and
 // the rest are edge rows for each shape the comment lookup has to get right. Each was run through the
 // installed rule on a typed scratch project and the findings written here, id and span.
+//
+// The spans are also what pin the rule's two report anchors, which no id assertion can see:
+// `switchIsNotExhaustive` covers exactly the discriminant, not the switch statement, and
+// `dangerousDefaultCase` covers exactly the default clause with its body, starting at `default:`
+// rather than at the trivia before it.
 func TestSwitchExhaustivenessCheckReadsTheDefaultCaseComment(test *testing.T) {
 	test.Parallel()
 
@@ -1148,90 +1153,6 @@ switch (literal) {
 				len(diagnostic.Suggestions),
 			)
 		}
-	}
-}
-
-// TestSwitchExhaustivenessCheckReportsTheDiscriminantNotTheStatement asserts the span.
-//
-// `upstream.Adapt` was passing raw `node.Loc`, which includes leading trivia, so an indented
-// finding began at the end of the previous line and carried a newline and the indentation into its
-// rendered text. Fixed in 8bdd70b, and invisible to every message-id fixture in these tests: the id
-// and the count are both correct either way, and only slicing the source with the finding's own
-// range shows it. It reaches a user as a caret pointing at the wrong line.
-//
-// The anchor matters as much as the trim. Two of this rule's three checks report on
-// `node.Expression`, the discriminant, not on the switch statement and not on the case clause. A
-// port that reported the statement would produce a finding spanning the entire switch body, which
-// no id assertion could see, so this pins the exact text.
-func TestSwitchExhaustivenessCheckReportsTheDiscriminantNotTheStatement(test *testing.T) {
-	test.Parallel()
-
-	const sourceText = `
-declare const someDiscriminant: 'a' | 'b';
-function run() {
-  switch (someDiscriminant) {
-    case 'a':
-      break;
-  }
-}
-`
-
-	result := rule_testing.RunTyped(
-		test,
-		SwitchExhaustivenessCheck,
-		switchExhaustivenessFile,
-		sourceText,
-	)
-	rule_testing.ExpectFindings(test, result, "switchIsNotExhaustive")
-
-	// The harness trims the source before writing it, so offsets are against the trimmed text.
-	trimmed := strings.TrimSpace(sourceText)
-	finding := result.Diagnostics[0]
-	reported := trimmed[finding.Range.Pos():finding.Range.End()]
-
-	if reported != "someDiscriminant" {
-		test.Fatalf("expected the finding to span the discriminant, got %q", reported)
-	}
-}
-
-// TestSwitchExhaustivenessCheckReportsTheDefaultClauseForADangerousDefault pins the other anchor.
-//
-// `checkSwitchUnnecessaryDefaultCase` reports on the default clause rather than on the
-// discriminant, so this rule has two distinct report anchors and an id assertion cannot tell them
-// apart. Pinning only the discriminant would leave the second one free to point anywhere.
-//
-// The span is the clause including its body, not just the `default` keyword, because upstream
-// reports the whole `CaseOrDefaultClause` node.
-func TestSwitchExhaustivenessCheckReportsTheDefaultClauseForADangerousDefault(test *testing.T) {
-	test.Parallel()
-
-	const sourceText = `
-declare const literal: 'a' | 'b';
-switch (literal) {
-  case 'a':
-    break;
-  case 'b':
-    break;
-  default:
-    break;
-}
-`
-
-	result := rule_testing.RunTypedWithOptions(
-		test, SwitchExhaustivenessCheck, switchExhaustivenessFile, sourceText,
-		SwitchExhaustivenessCheckOptions{AllowDefaultCaseForExhaustiveSwitch: type_checking.Reference(false)},
-	)
-	rule_testing.ExpectFindings(test, result, "dangerousDefaultCase")
-
-	trimmed := strings.TrimSpace(sourceText)
-	finding := result.Diagnostics[0]
-	reported := trimmed[finding.Range.Pos():finding.Range.End()]
-
-	if !strings.HasPrefix(reported, "default:") {
-		test.Fatalf("expected the finding to start at the default clause, got %q", reported)
-	}
-	if strings.Contains(reported, "case 'a'") {
-		test.Fatalf("the finding span reached back over the earlier cases: %q", reported)
 	}
 }
 
