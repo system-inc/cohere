@@ -33,7 +33,10 @@ func TestAWaiterNamesEachNewHolder(test *testing.T) {
 	wrapper := cohereDevBinary(test)
 	home := privatePool(test)
 	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
-	environment := append(outsideThePool(os.Environ()), homeVariable+"="+home, tokensVariable+"=1")
+	// Each waiter looks at the line every 10ms rather than every second, so the token passing to the second run, and
+	// the third seeing it, cost no wall time; every wait below ends at the event it watches for, whatever the interval.
+	environment := append(outsideThePool(os.Environ()), homeVariable+"="+home, tokensVariable+"=1",
+		lineLookVariable+"=10ms")
 
 	first, takeSlotError := takeSlot(slots, 1, "the first holder, which the test lets go")
 	if takeSlotError != nil || first == nil {
