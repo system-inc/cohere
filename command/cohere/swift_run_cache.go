@@ -41,8 +41,8 @@ func beginSwiftRunCache(invocation *cohereInvocation, location projectLocation) 
 	}
 	anchor := program.NewPathAnchor(location.Root)
 	facts := swiftRunCacheFacts(anchor, location.LintConfigFileName, invocation.output.Style.color,
-		activeProjectYieldFingerprint(), swiftBinaryChoice(os.Getenv(dispatch.SwiftBinaryOverrideVariable),
-			release.Current()), workingTreeModified, os.Environ(), exec.LookPath, os.Readlink)
+		projectYieldFingerprint(invocation), swiftBinaryChoice(os.Getenv(dispatch.SwiftBinaryOverrideVariable),
+			release.Current()), workingTreeModified, invocation.childEnvironment(), exec.LookPath, os.Readlink)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk.
 	session, replay := beginRunCacheSession(invocation, location.Root, anchor, program.CacheTableSections{}, facts...)
 	if session != nil {

@@ -55,9 +55,8 @@ func runContractBinaryUntil(
 	interrupts <-chan os.Signal,
 ) (int, error) {
 	command := exec.Command(binaryPath, arguments...)
-	if len(run.childEnvironment) > 0 {
-		command.Env = append(os.Environ(), run.childEnvironment...)
-	}
+	command.Env = append(invocation.childEnvironment(), run.childEnvironment...)
+	command.Dir = invocation.workingDirectory
 	command.Stderr = standardError
 	startInOwnProcessGroup(command)
 	command.WaitDelay = contractWaitDelay
@@ -128,7 +127,7 @@ func forwardInterrupts(childGroup int, interrupts <-chan os.Signal) (stop func()
 // (go_stdin.go), with input on its standard input. The text is returned whole once the child has ended, never
 // streamed, so a save is handed all of it or none; its stderr is passed through untouched. It runs as runContractBinary
 // runs a child, in a process group of its own with the terminal's interrupts passed on, and environment is what its
-// process gets beyond this one's, each `NAME=value`.
+// process gets beyond the run's own, each `NAME=value`.
 func runContractForText(
 	invocation *cohereInvocation,
 	binaryPath string,
@@ -142,9 +141,8 @@ func runContractForText(
 	defer signal.Stop(interrupts)
 
 	command := exec.Command(binaryPath, arguments...)
-	if len(environment) > 0 {
-		command.Env = append(os.Environ(), environment...)
-	}
+	command.Env = append(invocation.childEnvironment(), environment...)
+	command.Dir = invocation.workingDirectory
 	command.Stdin = bytes.NewReader(input)
 	var output bytes.Buffer
 	command.Stdout = &output

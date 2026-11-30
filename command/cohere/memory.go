@@ -36,6 +36,8 @@ var activeMemoryPolicy = func() memoryPolicy {
 	return decideMemoryPolicy(os.LookupEnv, availableMemory)
 }()
 
+// Process-wide, and fine for one run: the collector's percent and the memory limit belong to the process, decided
+// once at initialization from the machine, so every run in the process shares the one policy.
 func init() {
 	activeMemoryPolicy.apply()
 }
