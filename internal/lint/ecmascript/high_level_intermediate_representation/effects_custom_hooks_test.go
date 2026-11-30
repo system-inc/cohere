@@ -159,6 +159,8 @@ func TestCalleeProducersAreBuiltOncePerFunction(test *testing.T) {
 						switch instruction.Value.(type) {
 						case *CallExpression, *MethodCall:
 							calls++
+						default:
+							// Only a call or a method call counts toward the five calls the fixture makes.
 						}
 					}
 					builds = append(builds, producers.builds)

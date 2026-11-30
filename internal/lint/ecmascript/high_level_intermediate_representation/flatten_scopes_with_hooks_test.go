@@ -61,6 +61,8 @@ func flattenHooksIn(test *testing.T, source string) hookFlattening {
 							result.labels++
 						case *Scope:
 							result.scopesLeft++
+						default:
+							// Only labels and scope terminals are what the hook flatten rewrites or leaves.
 						}
 					}
 					result.labels -= labelsBefore

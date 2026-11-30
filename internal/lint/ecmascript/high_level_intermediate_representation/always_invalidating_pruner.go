@@ -122,6 +122,9 @@ func (pruner *alwaysInvalidatingPruner) visitInstruction(instruction *ReactiveIn
 		if pruner.unmemoized[shape.Place.Identifier] {
 			pruner.unmemoized[instruction.LValue.Identifier] = true
 		}
+
+	default:
+		// Only the five allocations seed and only a local store or load copies; the rest do neither.
 	}
 }
 
@@ -190,5 +193,7 @@ func (pruner *alwaysInvalidatingPruner) walkTerminal(statement *ReactiveTerminal
 	case *ReactiveTry:
 		pruner.walk(shape.Block, withinScope)
 		pruner.walk(shape.Handler, withinScope)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// Break, continue, return and throw hold no block to descend into.
 	}
 }

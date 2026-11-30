@@ -53,6 +53,8 @@ func javaScriptString(value ScalarValue) string {
 		return numberToString(float64(typed))
 	case ScalarString:
 		return string(typed)
+	case Binary, Date, *MergeKey:
+		// Objects have no primitive string form, and the invariant below keeps them from ever getting here.
 	}
 	// Invariant: the one caller, omapTag, converts a key's value only once containsSameValueZero has
 	// found it among the earlier keys, and a MergeKey, Date or Binary is a fresh object for every scalar,

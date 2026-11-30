@@ -469,6 +469,9 @@ func eachTerminalValue(terminal ReactiveTerminal, visit func(ReactiveValue)) {
 		visit(shape.Test)
 	case *ReactiveForIn:
 		visit(shape.Init)
+	case *ReactiveIf, *ReactiveSwitch, *ReactiveLabelTerminal, *ReactiveTry,
+		*ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// None of these holds a value block; `if` and `switch` test a bare `Place`.
 	}
 }
 
@@ -953,6 +956,9 @@ func (reactiveContext *reactiveContext) visitValueBlockTerminal(terminal Termina
 			continuation: shape.Fallthrough,
 			order:        shape.Order,
 		}, true
+
+	default:
+		// Only sequence, optional, logical and ternary build a composite value; any other terminal declines.
 	}
 	return reactiveValueTerminalResult{}, false
 }
@@ -1064,6 +1070,9 @@ func (reactiveContext *reactiveContext) visitValueBlock(
 			},
 			order: final.order,
 		}, true
+
+	default:
+		// A value block ends in a branch, a goto or a value terminal; any other terminal declines it.
 	}
 	return reactiveValueBlockResult{}, false
 }

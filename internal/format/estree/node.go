@@ -137,11 +137,15 @@ func (node *Node) Field(name string) printing.Value[*Node] {
 				values[index] = printing.NodeValue(typedElement)
 			case String:
 				values[index] = printing.LeafValue[*Node](string(typedElement))
+			default:
+				// Only a node or a string is an element the core reads; any other element stays missing.
 			}
 		}
 		return printing.MixedListValue(values)
 	case String:
 		return printing.LeafValue[*Node](string(typed))
+	default:
+		// The core reads no flag, number, record, regex or template value, so each reads as missing.
 	}
 	return printing.Value[*Node]{}
 }
@@ -175,6 +179,8 @@ func (node *Node) Set(key string, value Value) {
 		if typed == nil {
 			stored = nil
 		}
+	case Boolean, Integer, Nodes, Number, Record, *Regex, String, Values:
+		// No scalar can be nil, a nil array or record is still present, and a regex is never built nil.
 	}
 	for index := range node.properties {
 		if node.properties[index].key == key {
@@ -287,6 +293,8 @@ func ChildNodes(node *Node) []*Node {
 					children = append(children, child)
 				}
 			}
+		case Boolean, Integer, Number, Record, *Regex, String, *TemplateValue, Values:
+			// A scalar, a regex or a template value holds no node, and css's lists and records are not walked here.
 		}
 	}
 	return children

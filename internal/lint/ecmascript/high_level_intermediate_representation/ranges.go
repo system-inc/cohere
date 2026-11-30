@@ -141,6 +141,8 @@ func MutationSites(function *Function) []MutationSite {
 					Target:      shape.Receiver.Identifier,
 					Kind:        MutationSiteCall,
 				})
+			default:
+				// Only the shapes `MutationSiteKind` names are sites; any other kind has no category to report.
 			}
 		}
 	}

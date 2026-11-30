@@ -326,6 +326,8 @@ func terminalTestSatisfies(terminal Terminal, isControlValue func(place Place) b
 				return true
 			}
 		}
+	default:
+		// Only if, branch and switch test a place; any other terminal's test is a block ending in a branch.
 	}
 	return false
 }

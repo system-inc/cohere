@@ -386,6 +386,8 @@ func (hasher *functionHasher) terminal(
 		return result.Sum(), nil
 	case *high_level_intermediate_representation.Unsupported:
 		return duplicate_functions.Digest{}, refuse(duplicate_functions.RefusalUnsupportedNode, "terminal")
+	default:
+		// Every other terminal hashes as a goto when singleSuccessor finds it one straight edge, and is refused if not.
 	}
 	successor, straight := singleSuccessor(terminal)
 	if !straight {

@@ -480,6 +480,8 @@ func TestLowerDestructuring(test *testing.T) {
 			objectPattern = pattern
 		case *ArrayPattern:
 			arrayPattern = pattern
+		default:
+			// Only the object and array patterns are the two destructures the fixture writes.
 		}
 	}
 
@@ -813,6 +815,8 @@ func TestLowerShorthandPropertyReadsLocalBinding(test *testing.T) {
 					shorthandFound = true
 				}
 			}
+		default:
+			// Only the local's store and the object literal hold the two ends of the shorthand read.
 		}
 	}
 	if !localFound || !shorthandFound {

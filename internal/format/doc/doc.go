@@ -60,6 +60,8 @@ func Parts(document Doc) ([]Doc, bool) {
 		return typed, true
 	case *Sequence:
 		return typed.Parts, true
+	default:
+		// Every other kind is a single node rather than an array, so it has no parts.
 	}
 	return nil, false
 }
