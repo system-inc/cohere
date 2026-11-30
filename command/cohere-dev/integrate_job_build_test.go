@@ -24,7 +24,8 @@ import (
 const integrateJobFixtureBuilt = "2 compiled, 0 up to date, 1 test mains; -race none"
 
 // The build is the tests' own script, handed the tests' own arguments, but for its build mode, so it runs in their
-// environment and their compiles are its (#kyrtfvq), and the account says what it built.
+// environment and their compiles are its (#kyrtfvq), and the account says what it built. The tests' script alone says
+// the forecast's way for their parts (macBoxBesideLine), which the build ends before reading.
 func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -35,6 +36,9 @@ func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 	}
 	script := string(readMaybeMissing(test, filepath.Join(fixture.replies, "tests.script")))
 	building := string(readMaybeMissing(test, filepath.Join(fixture.replies, "build.script")))
+	for _, setting := range []testsForecast{{beside: true}, {beside: false}} {
+		script = strings.Replace(script, "\n"+setting.setting()+"\n", "\n"+macBoxBesideLine+"\n", 1)
+	}
 	if strings.Replace(building, "\n"+macBoxBuildOnlySetting+"\n", "\n"+macBoxBuildOnlyLine+"\n", 1) != script ||
 		building == script {
 		test.Errorf("the build's script isn't the tests' own in its build mode:\n%.600s", building)
