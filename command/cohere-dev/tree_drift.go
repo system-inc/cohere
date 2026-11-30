@@ -48,7 +48,7 @@ func treeOffTheStamp(tree string) ([]string, error) {
 		case kind == "commit" || mode == "120000":
 			passed[path] = true
 		case kind == "tree":
-			// Stamped by the names in it, which directoryTimes read above.
+			// Stamped by the names and kinds in it, which directoryTimes read above.
 		default:
 			stamp, timeError := objectTime(id)
 			if timeError != nil {
