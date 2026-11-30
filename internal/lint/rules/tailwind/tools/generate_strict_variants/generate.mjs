@@ -12,10 +12,17 @@
  *
  * # The classes
  *
- * Every class in the two source trees generated in cohere, collapse/testdata/public_repository/source and
- * collapse/testdata/planted_repository/source, that carries a variant, harvested the way the corpus generators
- * harvest them, plus the edge cases below, which no generated tree writes: arbitrary selectors, `&:is(...)`, named
- * groups, container queries, the `(--x)` shorthand, and strings that do not parse at all and reach the fallback.
+ * The edge cases below, which no generated tree writes: arbitrary selectors, `&:is(...)`, named groups, container
+ * queries, the `(--x)` shorthand, and strings that do not parse at all and reach the fallback. Then every class in
+ * the two source trees generated in cohere, collapse/testdata/public_repository/source and
+ * collapse/testdata/planted_repository/source, harvested the way the corpus generators harvest them, whose
+ * variants are not what the colon fallback alone would answer (#1mcvp3r).
+ *
+ * A tree class the fallback answers alike says nothing about parsing or printing: a reading that never parsed it
+ * gives the same golden. Of the 6,143 variant-bearing tree classes, 82 read otherwise, all with a colon inside
+ * brackets (`supports-[display:grid]:`, `[mask-type:luminance]`), and those are kept. Measured by planting 22
+ * mutants in strictVariantsOf and PrintVariant: every one the whole tree half killed, the edge cases killed on
+ * both themes, so the rest of the trees caught nothing the edges did not.
  *
  * # The theme
  *
@@ -152,6 +159,11 @@ function strictVariantsOf(designSystem, className) {
     );
 }
 
+/* The colon fallback alone, the reading a class gets when it does not parse. */
+function fallbackVariantsOf(className) {
+    return className.match(/^(.*):/)?.[1]?.split(':') ?? [];
+}
+
 /* Every distinct `className="..."` token under a tree, as tools/generate_class_order harvests a corpus. */
 function harvest(treeArgument) {
     const classNames = new Set();
@@ -187,11 +199,19 @@ const { designSystem, tailwindVersion, recordedEntryPoint } = await loadDesignSy
 const crossCheck = await loadDesignSystem(crossCheckThemeArgument, resolveRootArgument);
 
 const candidates = new Set(edgeCases);
+const fallbackAlike = new Set();
 let treeClasses = 0;
 for(const treeArgument of treeArguments) {
     for(const className of harvest(treeArgument)) {
-        // A tree class is a golden only when it carries a variant; one without has nothing to group by.
-        if(strictVariantsOf(designSystem, className).length === 0) continue;
+        // A tree class is a golden only when it carries a variant, since one without has nothing to group by, and
+        // only when parsing it answers otherwise than the fallback would, since otherwise it proves nothing a
+        // reading that never parsed it would not.
+        const variants = strictVariantsOf(designSystem, className);
+        if(variants.length === 0) continue;
+        if(variants.join('\u0000') === fallbackVariantsOf(className).join('\u0000')) {
+            fallbackAlike.add(className);
+            continue;
+        }
         if(!candidates.has(className)) treeClasses++;
         candidates.add(className);
     }
@@ -220,7 +240,8 @@ if(missingEdgeCases.length > 0) {
 
 process.stderr.write(
     `generate.mjs: ${classes.length} goldens on tailwind ${tailwindVersion}, ${treeClasses} from the trees and ` +
-        `${edgeCases.length} edge cases; ${unshared.length} tree classes left out for reading differently on ` +
+        `${edgeCases.length} edge cases; ${fallbackAlike.size} tree classes left out for reading as the fallback ` +
+        `does; ${unshared.length} tree classes left out for reading differently on ` +
         `${crossCheck.recordedEntryPoint}${unshared.length > 0 ? `: ${unshared.slice(0, 10).join(' ')}` : ''}\n`,
 );
 

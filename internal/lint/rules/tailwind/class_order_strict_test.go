@@ -19,11 +19,14 @@ import (
 //	    ?? className.match(/^(.*):/)?.[1]?.split(':') ?? [];
 //
 // tools/generate_strict_variants runs it on the planted theme into testdata/strict_variants/, plain parts
-// under 50 KB read through recorded.Join (#7nf1r8v), over
-// every variant-bearing class in the two generated trees, collapse/testdata/public_repository and
-// collapse/testdata/planted_repository, and 58 edge cases no tree writes (arbitrary selectors,
-// `&:is(…)`, named groups, container queries, the `(--x)` shorthand, and strings that do not parse).
-// The reading first reproduced all 559 goldens of a capture on a consumer's theme, on both themes here.
+// under 50 KB read through recorded.Join (#7nf1r8v), over 58 edge cases no tree writes (arbitrary
+// selectors, `&:is(…)`, named groups, container queries, the `(--x)` shorthand, and strings that do not
+// parse) and the classes of the two generated trees, collapse/testdata/public_repository and
+// collapse/testdata/planted_repository, whose variants are not what the colon fallback alone answers
+// (#1mcvp3r). The other 6,061 tree classes were dropped: a reading that never parsed them gives the same
+// golden, and of 22 mutants planted in strictVariantsOf and PrintVariant, the edge cases kill every one
+// the whole tree half killed, on both themes. The reading first reproduced all 559 goldens of a capture on
+// a consumer's theme, on both themes here.
 //
 // The goldens are asked of both systems, since the reading is `parseCandidate` and `printVariant`,
 // which neither theme changes for a class both read alike. The generator checks each class on the
@@ -53,8 +56,8 @@ func expectStrictVariantsMatchUpstream(test *testing.T, designSystem DesignSyste
 	if decodeError := json.Unmarshal(data, &file); decodeError != nil {
 		test.Fatal(decodeError)
 	}
-	// 6,201 goldens, 58 of them edge cases, so a file that lost its edge cases or a tree falls below.
-	if len(file.Classes) < 6150 {
+	// 140 goldens, 58 edge cases and 82 tree classes, so a file that lost either half falls below.
+	if len(file.Classes) < 130 {
 		test.Fatalf("only %d classes in the goldens, too few to speak for the printer", len(file.Classes))
 	}
 

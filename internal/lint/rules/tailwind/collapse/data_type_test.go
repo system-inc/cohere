@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 )
 
@@ -38,9 +39,10 @@ type dataTypeCase struct {
 	// own fixed order rather than the caller's, which would agree with All on every value and
 	// disagree here on every value matching more than one type.
 	Reversed DataType `json:"reversed"`
-	// PerType isolates each predicate, so a wrong check cannot hide behind an earlier type that
-	// also matched.
-	PerType map[DataType]DataType `json:"perType"`
+	// Matches isolates each predicate, so a wrong check cannot hide behind an earlier type that
+	// also matched: the types that answer themselves when asked alone, in the list's order. Asked of
+	// one type Tailwind answers that type or nothing, so the set holds every answer.
+	Matches []DataType `json:"matches"`
 	// IsLength and IsPositiveInteger are the two exported helpers, asked directly.
 	IsLength          bool `json:"isLength"`
 	IsPositiveInteger bool `json:"isPositiveInteger"`
@@ -102,7 +104,10 @@ func TestInferDataTypeMatchesTailwind(test *testing.T) {
 		comparisons++
 
 		for _, dataType := range corpus.Types {
-			want := testCase.PerType[dataType]
+			var want DataType
+			if slices.Contains(testCase.Matches, dataType) {
+				want = dataType
+			}
 			if got := InferDataType(testCase.Value, []DataType{dataType}); got != want {
 				test.Errorf("InferDataType(%q, [%q]) = %q, Tailwind says %q", testCase.Value, dataType, got, want)
 			}

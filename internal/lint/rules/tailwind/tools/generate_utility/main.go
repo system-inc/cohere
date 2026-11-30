@@ -34,6 +34,20 @@
 // Running the repository half invokes generate_descriptors, which takes several minutes. That is
 // the right place to pay for the exception set being defined by the tool that measured it.
 //
+// # What is recorded, and what is generated (#1mcvp3r)
+//
+// Node runs twice. `--inputs-only` prints the `@utility` blocks and the theme's namespaces, from which
+// collapse.UtilitySweepClasses builds the shape sweep, and the second run measures that sweep beside the
+// registry classes. The sweep is about five thousand classes and as many answers, most of them a
+// rejection, so it is recorded by place: the population's size and digest, which utility_test.go holds
+// the sweep it builds from the same blocks and namespaces to, and for each class in order an index into a
+// table of Tailwind's distinct parses and one into its distinct readings. The registry classes the sweep
+// does not hold are recorded whole.
+//
+// Every synthetic system imports the framework's default theme, about four hundred entries, and records
+// only the entries it adds or changes; the default's size and digest are recorded once, and the test
+// reads the default from the vendored tailwindcss and holds it to them.
+//
 // `-check` regenerates and fails when any committed part differs from what the document splits into
 // now, or a part is left past them, which is what makes a
 // Tailwind upgrade that changes utility evaluation show up as a failing gate instead of a silent
@@ -51,7 +65,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
+	tailwind "github.com/system-inc/cohere/internal/lint/rules/tailwind/collapse"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -80,7 +96,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	generated, enumerateError := enumerate(*theme, *resolveRoot)
+	generated, enumerateError := generate(*theme, *resolveRoot)
 	if enumerateError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "enumerate: %v\n", enumerateError)
@@ -117,8 +133,11 @@ func main() {
 		KnownExceptions     []json.RawMessage `json:"knownExceptions"`
 		ShadowQuirkProbes   []json.RawMessage `json:"shadowQuirkProbes"`
 		SyntheticCases      []json.RawMessage `json:"syntheticCases"`
-		Cases               []json.RawMessage `json:"cases"`
-		NullReadings        int               `json:"nullReadings"`
+		Sweep               struct {
+			Count int `json:"count"`
+		} `json:"sweep"`
+		Cases        []json.RawMessage `json:"cases"`
+		NullReadings int               `json:"nullReadings"`
 	}
 	if decodeError := json.Unmarshal(generated, &summary); decodeError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
@@ -134,7 +153,8 @@ func main() {
 		os.Stderr,
 		"wrote %s in %d parts: tailwind %s, %d @utility blocks, %d roots resolving per declaration, "+
 			"%d registry classes the descriptor model declines, %d shadow-quirk probes recorded and not modelled, "+
-			"%d synthetic design systems, %d measured classes of which %d Tailwind rejects\n",
+			"%d synthetic design systems, %d measured classes (%d swept, %d more from the registry) of which %d "+
+			"Tailwind rejects\n",
 		*output,
 		len(parts),
 		summary.TailwindVersion,
@@ -143,17 +163,74 @@ func main() {
 		len(summary.KnownExceptions),
 		len(summary.ShadowQuirkProbes),
 		len(summary.SyntheticCases),
+		summary.Sweep.Count+len(summary.Cases),
+		summary.Sweep.Count,
 		len(summary.Cases),
 		summary.NullReadings,
 	)
 }
 
-// enumerate runs the Node side and returns its JSON.
+// generate asks Node for the inputs, builds the sweep, has Node measure it, and writes the record.
+func generate(theme string, resolveRoot string) ([]byte, error) {
+	inputsDocument, inputsError := runNode(theme, resolveRoot, "--inputs-only")
+	if inputsError != nil {
+		return nil, inputsError
+	}
+	var inputs struct {
+		KeysByNamespace map[string][]string `json:"keysByNamespace"`
+		UtilityBlocks   []struct {
+			Name string `json:"name"`
+		} `json:"utilityBlocks"`
+	}
+	if decodeError := json.Unmarshal(inputsDocument, &inputs); decodeError != nil {
+		return nil, fmt.Errorf("decoding the inputs: %w", decodeError)
+	}
+	var roots []string
+	for _, block := range inputs.UtilityBlocks {
+		if root, isFunctional := strings.CutSuffix(block.Name, "-*"); isFunctional {
+			roots = append(roots, root)
+		}
+	}
+	sweep, sweepError := tailwind.UtilitySweepClasses(roots, inputs.KeysByNamespace)
+	if sweepError != nil {
+		return nil, sweepError
+	}
+
+	scratch, scratchError := os.MkdirTemp("", "generate-utility-")
+	if scratchError != nil {
+		return nil, scratchError
+	}
+	populationPath := filepath.Join(scratch, "sweep.json")
+	defer func() {
+		// Ignored: a temporary file left behind is the system's to clear, and the record is unaffected.
+		_ = os.Remove(populationPath)
+		// Ignored: as above, and a directory still holding a file it could not remove stays with it.
+		_ = os.Remove(scratch)
+	}()
+	classNames := make([]string, 0, len(sweep))
+	for _, class := range sweep {
+		classNames = append(classNames, class.ClassName)
+	}
+	population, encodeError := json.Marshal(classNames)
+	if encodeError != nil {
+		return nil, encodeError
+	}
+	if writeError := os.WriteFile(populationPath, population, 0o644); writeError != nil {
+		return nil, writeError
+	}
+	measured, measureError := runNode(theme, resolveRoot, "--population", populationPath)
+	if measureError != nil {
+		return nil, measureError
+	}
+	return record(measured, sweep)
+}
+
+// runNode runs enumerate.mjs and returns what it prints.
 //
 // Tailwind is JavaScript and there is no faithful way to ask it these questions from Go. The
 // boundary is here, at generation time, and never at lint time: the committed fixture is what the
 // test reads.
-func enumerate(theme string, resolveRoot string) ([]byte, error) {
+func runNode(theme string, resolveRoot string, extra ...string) ([]byte, error) {
 	directory, toolDirectoryError := toolDirectory()
 	if toolDirectoryError != nil {
 		return nil, toolDirectoryError
@@ -164,6 +241,7 @@ func enumerate(theme string, resolveRoot string) ([]byte, error) {
 	if resolveRoot != "" {
 		arguments = append(arguments, "--resolve-root", resolveRoot)
 	}
+	arguments = append(arguments, extra...)
 	command := exec.Command("node", arguments...)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
