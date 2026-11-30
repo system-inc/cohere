@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
@@ -186,6 +187,10 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 // integrateJobRun is one integrate job as its steps carry it.
 type integrateJobRun struct {
 	options integrateJobOptions
+	// account is the stream the job's account lines are said on (say), the job's log, streams.Errors, when nil. A test
+	// hands its run one of its own, since a bufio.Writer is safe from one goroutine alone, and parallel tests that
+	// said through the one stream raced on it (#nxycmsy, J-ek1r1wf).
+	account *bufio.Writer
 	started time.Time
 	// running is the commit the job runs at, main as the merge's first parent must be, and candidate its second. A fill
 	// judges running itself, so merge is running and there is no candidate.
