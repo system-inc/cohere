@@ -4,12 +4,10 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 )
 
@@ -254,7 +252,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 // Mutates: invocation the run notes it printed its summary, so a failure after prints no second one
 func summaryJsonLine(invocation *cohereInvocation, summary summaryJson) string {
 	invocation.summaryWritten = true
-	return jsonLine(summary)
+	return jsonLine(invocation, summary)
 }
 
 // writeSummaryLine prints the summary as the last line and notes that it did.
@@ -273,8 +271,8 @@ func writeFailedRunSummary(invocation *cohereInvocation, out *bufio.Writer, runE
 		return
 	}
 	summary := invocation.summary
-	summary.Total = time.Since(processStart)
-	if label := os.Getenv(projectLabelVariable); label != "" {
+	summary.Total = time.Since(invocation.started)
+	if label := invocation.environmentValue(projectLabelVariable); label != "" {
 		summary.Label = label
 	}
 	summary.Gaps.PhasesNotRun = summary.phasesNotRun()
@@ -284,18 +282,18 @@ func writeFailedRunSummary(invocation *cohereInvocation, out *bufio.Writer, runE
 	writeSummaryLine(invocation, out, line)
 }
 
-// writeJsonLine writes one object as one line.
-func writeJsonLine[Value any](out *bufio.Writer, value Value) {
-	fmt.Fprint(out, jsonLine(value))
+// writeJsonLine writes one object as one line, a value that does not encode reported to the run (see jsonLine).
+func writeJsonLine[Value any](invocation *cohereInvocation, out *bufio.Writer, value Value) {
+	fmt.Fprint(out, jsonLine(invocation, value))
 }
 
 // jsonLine is one object as one line, newline included. A value that does not encode is a line the reader never
-// gets, so it is reported to package streams, and the run exits nonzero saying so, rather than printing a
+// gets, so it is reported to the run's delivery, and the run exits nonzero saying so, rather than printing a
 // stream with a record missing; the line is then empty.
-func jsonLine[Value any](value Value) string {
+func jsonLine[Value any](invocation *cohereInvocation, value Value) string {
 	line, marshalError := json.Marshal(value)
 	if marshalError != nil {
-		streams.Report(fmt.Errorf("encoding a line of --json: %w", marshalError))
+		invocation.streams.delivery.Report(fmt.Errorf("encoding a line of --json: %w", marshalError))
 		return ""
 	}
 	return string(line) + "\n"

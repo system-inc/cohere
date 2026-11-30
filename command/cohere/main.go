@@ -32,44 +32,53 @@ import (
 // anything down, and it has exactly one writer, there.
 var processStart = time.Now()
 
-// main is the one place the process exits: everything beneath it returns its exit code here, so a run can be
-// called and returned from, and the code goes through finishProcess, since os.Exit runs no deferred call.
+// main is the one place the process exits, and the one place a run reads the process: it hands runRequest the
+// process's command line, environment, working directory, executable and standard files, and exits with the code
+// runRequest returns, which went through finishProcess, since os.Exit runs no deferred call.
 func main() {
 	// The dispatcher's verdict descriptor, taken first, whatever this process goes on to be, as the package's
-	// initializer took it: marked close-on-exec and its variable unset, so no process this one starts, cohere-go's
-	// children among them, holds the descriptor or finds the variable naming it. See takeVerdictFile.
-	verdictFile := takeVerdictFile()
+	// initializer took it: marked close-on-exec, and its variable unset in the process's environment, so no process
+	// this one starts, cohere-go's children and the tools dispatch runs among them, holds the descriptor or finds the
+	// variable naming it. main is the process's boundary, and this is the one write of the process's environment
+	// it makes, before anything runs; a run never writes it.
+	verdictFile := takeVerdictFile(os.Getenv(VerdictVariable))
+	// Ignored: Unsetenv fails only for a name holding "=" or a NUL, and VerdictVariable holds neither.
+	_ = os.Unsetenv(VerdictVariable)
 	// cohere-go is this binary in a hidden mode, matched before anything reads the command line or starts
 	// a run cache, since a child is neither a front door nor a run of its own. So it is handed the process's own
 	// streams, never a run's, and finishes package streams' pair, as cohere-dev and cohere-dispatch do.
 	if len(os.Args) > 1 && os.Args[1] == goLanguageVerb {
 		os.Exit(streams.Finish(runGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}
-	invocation := newCohereInvocation(newRunStreams(os.Stdin, os.Stdout, os.Stderr), verdictFile)
-	ending, runError := run(invocation)
-	if runError != nil {
-		// A failure of the tool is never recorded by the run cache, and the recording stops before the
-		// error prints so the message reaches the terminal rather than a pipe nobody is reading.
-		abandonRunCache(invocation)
-		if invocation.open != nil {
-			invocation.open.Checked = false
-		}
-		// The chain is lowercase clauses until here, the one place a person reads it, where it becomes a
-		// sentence (see package sentence).
-		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.FromError(runError))
-		writeFailedRunSummary(invocation, invocation.streams.output, runError)
-		os.Exit(finishProcess(invocation, 1))
-	}
-	if !ending.skipsRunCache {
-		finishRunCache(invocation, ending.exitCode)
-	}
-	os.Exit(finishProcess(invocation, ending.exitCode))
+	// Everything else is a run, handed what it reads of the process here and nowhere beneath (see cohereRequest).
+	workingDirectory, workingDirectoryError := os.Getwd()
+	executable, executableError := os.Executable()
+	os.Exit(runRequest(cohereRequest{
+		arguments:             os.Args,
+		environment:           os.Environ(),
+		workingDirectory:      workingDirectory,
+		workingDirectoryError: workingDirectoryError,
+		executable:            executable,
+		executableError:       executableError,
+		input:                 os.Stdin,
+		output:                os.Stdout,
+		errors:                os.Stderr,
+		verdictFile:           verdictFile,
+		started:               processStart,
+		provenance:            release.Current(),
+	}))
 }
 
 // Mutates: invocation the run is what fills its own state, from its flags on
 func run(invocation *cohereInvocation) (runEnd, error) {
-	// First, before anything reads them or starts a process that would inherit them. See swift_toolchain.go.
-	trustInheritedSwiftResolution()
+	// A verdict descriptor the run's own environment names, taken before anything could start a child that would be
+	// given its variable: a run in process handed one. In cohere's own process main took it already. See
+	// takeRunVerdictFile.
+	if file := takeRunVerdictFile(invocation); file != nil {
+		invocation.verdictFile = file
+	}
+	// First, before anything reads them or starts a process that would be given them. See swift_toolchain.go.
+	trustInheritedSwiftResolution(invocation)
 	// A subcommand is matched before the flags are parsed, because the flag package stops at the first
 	// argument it does not recognize and would hand `rename` back as a positional while
 	// swallowing the flags meant for it. The dispatcher forwards unknown arguments untouched, so the
@@ -78,8 +87,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// This is a verb rather than a flag on the pipeline for the reason set out on runRenameVerb: a
 	// rename is imperative where every other write here is reactive, and it must not inherit the
 	// default-on mutation that `--fix` correctly has.
-	if isRenameVerb(os.Args[1:]) {
-		return runEnd{}, runRenameVerb(invocation, os.Args[2:])
+	if isRenameVerb(invocation.commandArguments()) {
+		return runEnd{}, runRenameVerb(invocation, invocation.commandArguments()[1:])
 	}
 
 	commandLine := newRunFlags(invocation)
@@ -261,7 +270,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		false,
 		"print newline-delimited JSON for a program to read, described by schema/CohereOutput.schema.json",
 	)
-	if ending, parsed := parseRunFlags(commandLine, os.Args[1:]); !parsed {
+	if ending, parsed := parseRunFlags(commandLine, invocation.commandArguments()); !parsed {
 		return ending, nil
 	}
 	flagValue := flagValueOf(commandLine)
@@ -277,10 +286,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 	invocation.adamicReadinessRequested = *adamicReadiness
 	invocation.summary.AdamicRequested = *adamicReadiness
+	_, noColor := invocation.lookupEnvironment("NO_COLOR")
 	invocation.output = outputSettings{
 		Mode:   outputHuman,
 		Phases: *showPhases,
-		Style:  styleFor(invocation.streams.outputFile),
+		Style:  styleFor(invocation.streams.outputFile, noColor),
 	}
 	switch {
 	case *verbose:
@@ -303,9 +313,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	//
 	// Decided before the listings rather than after them, because inside a Swift package every one of
 	// them is cohere-swift's question: `cohere --rules` there lists the rules that would run there.
-	workingDirectory, workingDirectoryError := os.Getwd()
-	if workingDirectoryError != nil {
-		return runEnd{}, fmt.Errorf("resolving the working directory: %w", workingDirectoryError)
+	workingDirectory := invocation.workingDirectory
+	if invocation.workingDirectoryError != nil {
+		return runEnd{}, fmt.Errorf("resolving the working directory: %w", invocation.workingDirectoryError)
 	}
 	given := map[string]bool{}
 	commandLine.Visit(func(set *flag.Flag) { given[set.Name] = true })
@@ -320,14 +330,14 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		ConfigFileNameGiven:     given["tsconfig"],
 		LintConfigFileName:      *lintConfigFileName,
 		LintConfigFileNameGiven: given["lint-config"],
-		Kind:                    projectKind(os.Getenv(projectKindVariable)),
+		Kind:                    projectKind(invocation.environmentValue(projectKindVariable)),
 	})
 
 	startRunCacheClock(invocation, location, locateError, given)
 
 	// A root holding more than one project, TypeScript and Swift side by side or nested, checks each with
 	// its own child and reports them as one (#f9nftxz). One project is checked here, as it always was.
-	atNamedDirectory := namedDirectoryHoldsSeveral(given, commandLine.Args(), location, locateError)
+	atNamedDirectory := namedDirectoryHoldsSeveral(invocation, given, commandLine.Args(), location, locateError)
 	discovers := discoveryApplies(given, commandLine.Args()) || atNamedDirectory
 	if chooseError := chooseNamedRunLanguages(invocation, discovers, choice, location, locateError, commandLine.Args(),
 		flagValue("stdin-filepath")); chooseError != nil {
@@ -343,10 +353,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	formats := !given["no-format"] && (given["format"] || given["format-all"] || given["format-only"] ||
 		given["fix"] || !(given["types"] || given["lint"]))
 	// Parsing stops at the first path, so the paths are the arguments' tail.
-	flags := os.Args[1 : len(os.Args)-len(commandLine.Args())]
+	flags := invocation.arguments[1 : len(invocation.arguments)-len(commandLine.Args())]
 	// A named path goes to the project that owns it, as the run naming none gives it (#sx0kc64). When that is the
 	// located project for every one, the run goes on in this process below, as it always did.
-	if !discovers && routesNamedPaths(given, commandLine.Args(), location, locateError, choice) {
+	if !discovers && routesNamedPaths(invocation, given, commandLine.Args(), location, locateError, choice) {
 		exitCode, routed, checkNamedPathOwnersError := checkNamedPathOwners(
 			invocation,
 			location,
@@ -385,16 +395,16 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// A test instrument: a file created in the moment after discovery listed the tree and before anything else
 		// reads it, holding COHERE_TEST_CREATE_AFTER_DISCOVERY_TEXT when that is set. See
 		// TestAFileCreatedAfterDiscoveryIsNeverReplayedOver and TestAFileCreatedAfterDiscoveryIsFormattedNextRun.
-		if created := os.Getenv("COHERE_TEST_CREATE_AFTER_DISCOVERY"); created != "" {
+		if created := invocation.environmentValue("COHERE_TEST_CREATE_AFTER_DISCOVERY"); created != "" {
 			text := "export const late: number = \"x\";\n"
-			if given, set := os.LookupEnv("COHERE_TEST_CREATE_AFTER_DISCOVERY_TEXT"); set {
+			if given, set := invocation.lookupEnvironment("COHERE_TEST_CREATE_AFTER_DISCOVERY_TEXT"); set {
 				text = given
 			}
 			if writeError := os.WriteFile(created, []byte(text), 0o644); writeError != nil {
 				return runEnd{}, writeError
 			}
 		}
-	} else if lintsWholeLocatedProject(given, commandLine.Args(), locateError, location) {
+	} else if lintsWholeLocatedProject(invocation, given, commandLine.Args(), locateError, location) {
 		// A narrowed run of a whole project judges its folders as discovery would (#zyq63kk), and so does one given
 		// its root as its path, which is the bare run (#xd2q11d).
 		exitCode, reported, checkNarrowedProjectFoldersError := checkNarrowedProjectFolders(
@@ -411,7 +421,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if reported {
 			return runEnd{exitCode: exitCode, skipsRunCache: true}, nil
 		}
-	} else if len(commandLine.Args()) > 0 && lintsLocatedProject(given, locateError) {
+	} else if len(commandLine.Args()) > 0 && lintsLocatedProject(invocation, given, locateError) {
 		// Paths below the root: the folder check is skipped, and the summary names it (#xd2q11d).
 		if noteFolderCheckSkippedError := noteFolderCheckSkipped(
 			invocation,
@@ -455,7 +465,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// with the number a reader carries away rather than sitting one command to the side.
 		//
 		// It goes to stderr so the rule list on stdout stays diffable between two binaries.
-		if provenance := release.Current(); provenance.IsDevelopment() {
+		if provenance := invocation.provenance; provenance.IsDevelopment() {
 			fmt.Fprintln(invocation.streams.errors, rulesProvenanceNote(provenance, len(names)))
 		}
 		return runEnd{}, nil
@@ -555,7 +565,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The full provenance rather than a bare number, because the number alone does not identify
 		// what ran: the pinned typescript-go commit is most of the code in this binary and moves
 		// independently of the version. A bug report that names all of it is reproducible.
-		fmt.Fprintln(invocation.streams.output, versionReport())
+		fmt.Fprintln(invocation.streams.output, versionReport(invocation))
 		return runEnd{}, nil
 	}
 
@@ -723,7 +733,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	var formatter fileFormatter
 	var formatterError error
 	if runFix {
-		formatter, formatterError = configuredFormatter(!*noFormat && (*explainFile == "" || *format || *formatAll))
+		formatter, formatterError = configuredFormatter(
+			workingDirectory,
+			!*noFormat && (*explainFile == "" || *format || *formatAll),
+		)
 	}
 	// And the repository the run may write: the project's, or, for a run started inside a library that is a
 	// repository of its own (libraries/structure in ahra), that library's. Writes stay inside one
@@ -753,9 +766,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 
 	// What this run leaves to nearer projects, when it is one project of several (see ownership.go).
-	yield, activeProjectYieldError := activeProjectYield()
-	if activeProjectYieldError != nil {
-		return runEnd{}, activeProjectYieldError
+	yield, yieldError := invocation.yield()
+	if yieldError != nil {
+		return runEnd{}, yieldError
 	}
 
 	// Under --timing the build says what it was made of, not only how long it took (#cazsft3).
@@ -808,7 +821,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			early.programs.offer(graph)
 		}
 		// A test instrument: every file walked on a checker other than its own. See program.walkQueue.
-		graph.WalkOnForeignCheckers = os.Getenv("COHERE_TEST_FOREIGN_CHECKERS") != ""
+		graph.WalkOnForeignCheckers = invocation.environmentValue("COHERE_TEST_FOREIGN_CHECKERS") != ""
 
 		// The checkers are created now, alongside the work before the walk, rather than by the walk's first
 		// lookup: 74 to 95ms on ahra that otherwise sits on the path to the first worker (#zqsdzbq, lever B).
@@ -938,7 +951,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	report := &pipelineReport{
 		invocation:     invocation,
 		graph:          buildDuration,
-		processStart:   processStart,
+		processStart:   invocation.started,
 		filesInScope:   len(projectFiles),
 		filesInProgram: wholeProgramCount,
 		graphSkipped:   graph == nil,
@@ -1432,7 +1445,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 	}
 
-	releaseEarlyTypeCheck()
+	releaseEarlyTypeCheck(invocation)
 
 	// The files the type phase reported in, which no readiness can call ready. See readiness.go.
 	typeErrorFiles := map[string]bool{}

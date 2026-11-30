@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -35,6 +36,14 @@ type packageState struct {
 	summaryWritten            bool
 	verdictSent               bool
 	verdictFile               *os.File
+	workingDirectory          string
+	workingDirectoryError     error
+	arguments                 []string
+	executable                string
+	executableError           error
+	provenance                release.Provenance
+	started                   time.Time
+	environment               []string
 }
 
 // restorePackageStateAfter snapshots each field of testInvocation a run writes and puts each back when the test
@@ -49,8 +58,11 @@ func restorePackageStateAfter(test *testing.T) {
 	test.Cleanup(kept.restore)
 }
 
-// capturePackageState reads each field of testInvocation packageState names, as it stands now.
+// capturePackageState reads each field of testInvocation packageState names, as it stands now, the environment under
+// its lock.
 func capturePackageState() packageState {
+	testInvocation.environmentLock.Lock()
+	defer testInvocation.environmentLock.Unlock()
 	return packageState{
 		summary:                   testInvocation.summary,
 		output:                    testInvocation.output,
@@ -74,10 +86,20 @@ func capturePackageState() packageState {
 		summaryWritten:            testInvocation.summaryWritten,
 		verdictSent:               testInvocation.verdictSent,
 		verdictFile:               testInvocation.verdictFile,
+		workingDirectory:          testInvocation.workingDirectory,
+		workingDirectoryError:     testInvocation.workingDirectoryError,
+		arguments:                 testInvocation.arguments,
+		executable:                testInvocation.executable,
+		executableError:           testInvocation.executableError,
+		provenance:                testInvocation.provenance,
+		started:                   testInvocation.started,
+		environment:               testInvocation.environment,
 	}
 }
 
-// restore puts each field of testInvocation back as the state read it.
+// restore puts each field of testInvocation back as the state read it, the environment under its lock, and arms the
+// run's onces afresh over it: a once a test fired published into the environment restore puts back, and left fired it
+// would publish nothing again, so every later child would go without the Swift resolution.
 func (state packageState) restore() {
 	testInvocation.summary = state.summary
 	testInvocation.output = state.output
@@ -101,4 +123,41 @@ func (state packageState) restore() {
 	testInvocation.summaryWritten = state.summaryWritten
 	testInvocation.verdictSent = state.verdictSent
 	testInvocation.verdictFile = state.verdictFile
+	testInvocation.workingDirectory = state.workingDirectory
+	testInvocation.workingDirectoryError = state.workingDirectoryError
+	testInvocation.arguments = state.arguments
+	testInvocation.executable = state.executable
+	testInvocation.executableError = state.executableError
+	testInvocation.provenance = state.provenance
+	testInvocation.started = state.started
+	testInvocation.environmentLock.Lock()
+	testInvocation.environment = state.environment
+	testInvocation.environmentLock.Unlock()
+	testInvocation.armOnces()
+}
+
+// A restore puts testInvocation's environment back and arms its onces afresh over it, so a once a test fired, which
+// read the environment the test changed, answers from the environment put back rather than the test's (#5e6zvke). The
+// yield stands in for the onces: it reads the file the environment names, as swiftVersionOutput reads and writes the
+// Swift resolution there.
+// Not parallel: it sets testInvocation's environment and fires its yield, which every run in this process reads.
+func TestARestoreArmsTheOncesAfreshOverTheEnvironmentItPutsBack(test *testing.T) {
+	kept := capturePackageState()
+	// Fresh, so a yield an earlier test fired without restoring answers nothing here; the restore arms them again.
+	testInvocation.armOnces()
+	yieldFile, writeError := writeProjectYield(projectYield{Directories: []string{"elsewhere"}}, test.TempDir())
+	if writeError != nil {
+		test.Fatal(writeError)
+	}
+	testInvocation.setEnvironment(projectYieldVariable, yieldFile)
+	fired, firedError := testInvocation.yield()
+	if firedError != nil || len(fired.Directories) != 1 {
+		kept.restore()
+		test.Fatalf("the yield the test named was not read (%v, %v), so this proves nothing", fired, firedError)
+	}
+	kept.restore()
+	if after, afterError := testInvocation.yield(); afterError != nil || len(after.Directories) != 0 {
+		test.Errorf("after the restore the yield still answers %v (%v), from the environment the test changed", after,
+			afterError)
+	}
 }

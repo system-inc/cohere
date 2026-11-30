@@ -169,7 +169,7 @@ func TestASwiftWorktreeThatIsNotThisRepositorysIsRemovedAndMadeAgain(test *testi
 			worktree := fixture.paths.SwiftSourceWorktree()
 			shape.answer(test, fixture, worktree)
 
-			checkOutWorktreeError := checkOutWorktree(fixture.paths, worktree, recoveryCommit)
+			checkOutWorktreeError := checkOutWorktree(Report, fixture.paths, worktree, recoveryCommit)
 			fixture.requireOutsideKept(test)
 			if checkOutWorktreeError != nil {
 				test.Fatalf("the run did not recover: %v", checkOutWorktreeError)
@@ -215,6 +215,7 @@ func TestAWorkingSwiftWorktreeOfThisRepositoryIsKept(test *testing.T) {
 	fixture.replay.answer("{worktree}", []byte(recoveryCommit+"\n"), "rev-parse", "HEAD")
 
 	if checkOutWorktreeError := checkOutWorktree(
+		Report,
 		fixture.paths,
 		worktree,
 		recoveryCommit,

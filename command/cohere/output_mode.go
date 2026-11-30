@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/lint/rule"
-	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // How a run prints. The default is the human view: the files cohere rewrote, the findings, and one
@@ -68,12 +66,12 @@ func discardedOutput() *bufio.Writer {
 // as `path:line:col severity rule message` in the human view, as a line of JSON under `--json`. Each is shown
 // as it is printed, since what follows a finding is often seconds of work, and a person watches them arrive.
 func printFinding(invocation *cohereInvocation, out *bufio.Writer, finding runFinding, verboseLine string) {
-	invocation.open.add(finding.Path)
+	invocation.open.add(invocation.workingDirectory, finding.Path)
 	switch invocation.output.Mode {
 	case outputVerbose:
 		fmt.Fprint(out, verboseLine)
 	case outputJson:
-		writeJsonLine(out, findingAsJson(finding))
+		writeJsonLine(invocation, out, findingAsJson(finding))
 	default:
 		fmt.Fprintln(out, findingLine(finding, invocation.output.Style))
 	}
@@ -145,7 +143,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	// Decided here, once the phases are known, and kept: a replay prints this count rather than judging the
 	// skips again against phases it did not run.
 	summary.Gaps.RulesSkippingEverything = summary.uncoveredSkips()
-	summary.Gaps.ModifiedBuild = release.Current().SourceTreeModified || report.contractSourceTreeModified
+	summary.Gaps.ModifiedBuild = invocation.provenance.SourceTreeModified || report.contractSourceTreeModified
 	// The phase line's sentence points at notes only --verbose prints, so the footer says the gap itself:
 	// each path that finds one sets Gaps with its count. A gap nothing counted still shows, saying where
 	// to look, so no run falls short in silence.
@@ -159,7 +157,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	// Recorded, since the key covers the paths and the settings that decide it, so a replay names it too.
 	summary.Gaps.FolderCheckSkipped = invocation.folderCheckSkipped
 	// In a repository with several projects each is its own run, told its path, the root's as ".".
-	if label := os.Getenv(projectLabelVariable); label != "" {
+	if label := invocation.environmentValue(projectLabelVariable); label != "" {
 		summary.Label = label
 	}
 	if invocation.open != nil {
@@ -191,7 +189,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 			invocation,
 			out,
 			"%s",
-			programBuildLines(summary.ProgramBuilds)+summaryJsonLine(invocation, summaryAsJson(summary)),
+			programBuildLines(invocation, summary.ProgramBuilds)+summaryJsonLine(invocation, summaryAsJson(summary)),
 		)
 	default:
 		writeDiscoveredIgnores(invocation, out)
@@ -235,7 +233,7 @@ func printChangedFiles(invocation *cohereInvocation, out *bufio.Writer, changed 
 	switch invocation.output.Mode {
 	case outputJson:
 		for _, line := range changedFilesAsJson(changed) {
-			writeJsonLine(out, line)
+			writeJsonLine(invocation, out, line)
 		}
 	case outputHuman:
 		for _, line := range changedFileLines(changed, invocation.output.Style) {

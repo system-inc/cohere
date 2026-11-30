@@ -135,7 +135,7 @@ func TestGoRunCacheFactsMoveWithWhatALoadReads(test *testing.T) {
 	}
 	key := func(environment []string, lookPath func(string) (string, error)) string {
 		test.Helper()
-		parts, partsError := program.RunCacheKeyPartsOf(nil, anchor.Resolved(),
+		parts, partsError := program.RunCacheKeyPartsOf(testInvocation.executable, nil, anchor.Resolved(),
 			goRunCacheFacts(anchor, settingsFile, false, environment, lookPath)...)
 		if partsError != nil {
 			test.Fatal(partsError)

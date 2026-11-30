@@ -25,7 +25,7 @@ func writeRootOf(test testing.TB, root string) write_root.WriteRoot {
 	return writeRoot
 }
 
-// The shapes codebase's probe on #hwz114g found, run through the binary as a person would (#td3zta2): a root
+// The shapes codebase's probe on #hwz114g found, run through the whole command, in process (#td3zta2): a root
 // with a directory linked to one outside it, a file linked to a file outside it, a file linked to one inside
 // it, and a plain file, each holding a `let` prefer-const rewrites. `--fix` and a bare run fix and format the
 // plain file and write the inside link's target through it; they leave both outside files byte for byte as
@@ -34,7 +34,6 @@ func writeRootOf(test testing.TB, root string) write_root.WriteRoot {
 // named nothing.
 func TestAFixRunNeverWritesThroughALinkOutsideTheRoot(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	for _, arguments := range [][]string{{"--fix"}, {}, {"--fix", "--json"}} {
 		asJson := len(arguments) == 2
 		base := test.TempDir()
@@ -58,7 +57,7 @@ func TestAFixRunNeverWritesThroughALinkOutsideTheRoot(test *testing.T) {
 			}
 		}
 
-		output, _ := runCohere(test, binary, root, arguments...)
+		output, _ := runCohereInProcess(test, root, arguments...)
 		// LinkedIn.ts and real/Inside.ts are one file: fixed under both names, the second applied proposals
 		// measured against the text the first replaced, and the parse guard refused it.
 		if !asJson && !strings.Contains(output, ", 0 refused") {

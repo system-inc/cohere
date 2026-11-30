@@ -14,7 +14,6 @@ import (
 	"github.com/system-inc/cohere/internal/duplicate_functions"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/go_language/contract"
-	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -25,8 +24,8 @@ const contractVersion = 4
 // contract it speaks, on every platform and every build, since it is true of each. The release reads
 // that line from the cohere it stages and refuses a cohere-swift that will not speak the same version,
 // so the number comes from the binary that ships rather than from a copy that could drift.
-func versionReport() string {
-	return fmt.Sprintf("%s\n  swift contract: %d", release.Current(), contractVersion)
+func versionReport(invocation *cohereInvocation) string {
+	return fmt.Sprintf("%s\n  swift contract: %d", invocation.provenance, contractVersion)
 }
 
 // contractMode is which question a child run answers, and so which records it may carry.
@@ -320,9 +319,9 @@ type contractRun struct {
 	// that renders a stream with no command line, checks nothing.
 	requested map[phaseName]bool
 
-	// childEnvironment is what the child's process gets in its environment beyond this one's, each
+	// childEnvironment is what the child's process gets in its environment beyond the run's own, each
 	// `NAME=value`: cohere-go's child mark (goChildVariable). Empty for a child that needs
-	// nothing more, which inherits this process's environment as it is.
+	// nothing more, which is given the run's environment as it is.
 	childEnvironment []string
 
 	// yieldedDirectories are the directories of the Swift projects below this one that run on their own,
@@ -1469,7 +1468,7 @@ func (run *contractRun) acceptTiming(record *contract.TimingRecord) error {
 	}
 	run.timingReceived = true
 	if run.invocation.output.Mode == outputJson {
-		writeJsonLine(run.out, timingAsJson(*record))
+		writeJsonLine(run.invocation, run.out, timingAsJson(*record))
 	} else {
 		printContractTimings(run.out, record)
 	}
@@ -1504,7 +1503,7 @@ func (run *contractRun) acceptTimeline(record *contract.TimelineRecord) error {
 	}
 	run.timelineReceived = true
 	if run.invocation.output.Mode == outputJson {
-		writeJsonLine(run.out, timelineAsJson(*record))
+		writeJsonLine(run.invocation, run.out, timelineAsJson(*record))
 	} else {
 		printGoTimeline(run.out, record)
 	}
@@ -1656,7 +1655,7 @@ func (run *contractRun) finish(childExit int, ended string) (int, error) {
 		if childExit != 0 || run.provenance == nil {
 			return 1, fmt.Errorf("%s %s without stating its version", run.language.programName(), ended)
 		}
-		fmt.Fprintln(run.out, versionReport())
+		fmt.Fprintln(run.out, versionReport(run.invocation))
 		for _, line := range run.language.VersionLines(run.provenance, run.swiftSourceCommit) {
 			fmt.Fprintln(run.out, line)
 		}

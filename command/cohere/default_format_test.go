@@ -6,12 +6,11 @@ import (
 	"testing"
 )
 
-// TestABareRunFormats is Kirk's ruling through the binary (#b1sjy7b, 2026-10-04: "running cohere should
+// TestABareRunFormats is Kirk's ruling through the run, in process (#b1sjy7b, 2026-10-04: "running cohere should
 // type check lint fix format all in one call"): a bare cohere formats, --fix formats, --no-fix reports
 // formatting and exits on it, and --no-format leaves it out of all three.
 func TestABareRunFormats(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	unformatted := "export const ugly   =   1;\n"
 	formatted := "export const ugly = 1;\n"
 	fixture := func(test *testing.T) string {
@@ -33,7 +32,7 @@ func TestABareRunFormats(test *testing.T) {
 		test.Run("cohere "+strings.Join(arguments, " ")+" formats", func(test *testing.T) {
 			test.Parallel()
 			root := fixture(test)
-			output, _ := runCohere(test, binary, root, arguments...)
+			output, _ := runCohereInProcess(test, root, arguments...)
 			if got := readForTest(test, ugly(root)); got != formatted {
 				test.Fatalf("the file was left unformatted:\n%q\n%s", got, output)
 			}
@@ -48,9 +47,9 @@ func TestABareRunFormats(test *testing.T) {
 	test.Run("a warm bare run still replays", func(test *testing.T) {
 		test.Parallel()
 		root := fixture(test)
-		runCohere(test, binary, root)
-		runCohere(test, binary, root)
-		output, code := runCohere(test, binary, root)
+		runCohereInProcess(test, root)
+		runCohereInProcess(test, root)
+		output, code := runCohereInProcess(test, root)
 		if code != 0 || !strings.HasPrefix(output, "cached: ") {
 			test.Fatalf("a warm bare run over a formatted tree did not replay, exit %d:\n%s", code, output)
 		}
@@ -59,7 +58,7 @@ func TestABareRunFormats(test *testing.T) {
 	test.Run("cohere --no-fix reports the misformat and exits on it", func(test *testing.T) {
 		test.Parallel()
 		root := fixture(test)
-		output, code := runCohere(test, binary, root, "--no-fix")
+		output, code := runCohereInProcess(test, root, "--no-fix")
 		if code == 0 ||
 			!strings.Contains(output, ugly(root)+":1:1 - --fix would rewrite this file: format [fix/would-change]") {
 			test.Fatalf("exit %d, and the misformat was not a finding:\n%s", code, output)
@@ -73,7 +72,7 @@ func TestABareRunFormats(test *testing.T) {
 		test.Run("cohere "+strings.Join(arguments, " ")+" leaves formatting out", func(test *testing.T) {
 			test.Parallel()
 			root := fixture(test)
-			output, _ := runCohere(test, binary, root, arguments...)
+			output, _ := runCohereInProcess(test, root, arguments...)
 			if got := readForTest(test, ugly(root)); got != unformatted {
 				test.Fatalf("--no-format formatted the file:\n%s", got)
 			}
@@ -90,7 +89,7 @@ func TestABareRunFormats(test *testing.T) {
 		test.Parallel()
 		root := fixture(test)
 		for _, other := range []string{"--format", "--format-all", "--format-only"} {
-			output, code := runCohere(test, binary, root, "--no-format", other)
+			output, code := runCohereInProcess(test, root, "--no-format", other)
 			if code == 0 || !strings.Contains(output, "--no-format and "+other+" contradict each other") {
 				test.Fatalf("--no-format with %s was not refused by name, exit %d:\n%s", other, code, output)
 			}

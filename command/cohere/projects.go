@@ -69,12 +69,16 @@ func discoveryApplies(given map[string]bool, arguments []string) bool {
 // TypeScript's alone and checked nothing else, in silence. A child run, which names the child, is one project as
 // ever: it never discovers, so a project's run never starts runs of its own.
 func namedDirectoryHoldsSeveral(
+	invocation *cohereInvocation,
 	given map[string]bool,
 	arguments []string,
 	location projectLocation,
 	locateError error,
 ) bool {
-	if !given["directory"] || len(arguments) > 0 || locateError != nil || os.Getenv(projectKindVariable) != "" {
+	if !given["directory"] ||
+		len(arguments) > 0 ||
+		locateError != nil ||
+		invocation.environmentValue(projectKindVariable) != "" {
 		return false
 	}
 	if slices.ContainsFunc(narrowingFlags, func(name string) bool { return given[name] }) {
@@ -216,19 +220,19 @@ func checkDiscoveredProjects(
 	// so the list is a record of this run's, once.
 	writeDiscoveredIgnores(invocation, invocation.streams.output)
 	if invocation.output.Mode == outputJson && len(invocation.discoveredIgnores) > 0 {
-		writeJsonLine(invocation.streams.output,
+		writeJsonLine(invocation, invocation.streams.output,
 			ignorePatternsJson{Kind: "ignorePatterns", IgnorePatterns: invocation.discoveredIgnores})
 	}
 	if invocation.output.Mode == outputJson && choice != nil {
 		for _, record := range choiceJsonsOf(choice, found) {
-			writeJsonLine(invocation.streams.output, record)
+			writeJsonLine(invocation, invocation.streams.output, record)
 		}
 	}
 	showWarning(invocation)
 	return runProjects(
 			invocation,
 			found,
-			childArguments(os.Args[1:], lintConfigFileName, atNamedDirectory),
+			childArguments(invocation.commandArguments(), lintConfigFileName, atNamedDirectory),
 			invocation.streams.output,
 		),
 		true, nil
@@ -282,9 +286,13 @@ func withoutValuedFlags(arguments []string, dropped []string) []string {
 // lintsLocatedProject reports whether a run discovery does not apply to lints its located project, whole or by named
 // paths: not one of discovery's children, which its parent already judged, nor a run that only answers, explains
 // one file or formats one from standard input (#zyq63kk).
-func lintsLocatedProject(given map[string]bool, locateError error) bool {
-	return locateError == nil && os.Getenv(projectKindVariable) == "" && runLints(given) && !answersOnly(given) &&
-		!given["explain"] && !given["stdin-filepath"]
+func lintsLocatedProject(invocation *cohereInvocation, given map[string]bool, locateError error) bool {
+	return locateError == nil &&
+		invocation.environmentValue(projectKindVariable) == "" &&
+		runLints(given) &&
+		!answersOnly(given) &&
+		!given["explain"] &&
+		!given["stdin-filepath"]
 }
 
 // lintsWholeLocatedProject reports whether such a run lints its project whole: one given `--directory` into one
@@ -292,12 +300,13 @@ func lintsLocatedProject(given map[string]bool, locateError error) bool {
 // is the bare run (#xd2q11d). A path below the root narrows the run to those files, partial by its nature, so its
 // folders are not judged, and the run says so (noteFolderCheckSkipped).
 func lintsWholeLocatedProject(
+	invocation *cohereInvocation,
 	given map[string]bool,
 	arguments []string,
 	locateError error,
 	location projectLocation,
 ) bool {
-	return lintsLocatedProject(given, locateError) &&
+	return lintsLocatedProject(invocation, given, locateError) &&
 		(len(arguments) == 0 || namesOnlyTheRoot(arguments, location.ArgumentBase, location.Root))
 }
 
@@ -496,7 +505,7 @@ type projectRun struct {
 //
 // Mutates: invocation the run's open report is settled from what each project's run checked
 func runProjects(invocation *cohereInvocation, found discovery, arguments []string, out *bufio.Writer) int {
-	if depth := os.Getenv(runDepthVariable); depth != "" {
+	if depth := invocation.environmentValue(runDepthVariable); depth != "" {
 		// Exit 2, "did not run", so the run above reports this project as not checked.
 		failRunProjects(
 			invocation,
@@ -508,12 +517,13 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 		)
 		return 2
 	}
-	executable, executableError := os.Executable()
+	executable, executableError := invocation.cohereExecutable()
 	if executableError != nil {
 		failRunProjects(invocation, out, fmt.Errorf("finding this binary to run each project: %w", executableError))
 		return 1
 	}
-	yieldDirectory, temporaryDirectoryError := os.MkdirTemp("", "cohere-yield-")
+	// In the run's temporary directory, as os.TempDir would name it from the run's environment.
+	yieldDirectory, temporaryDirectoryError := os.MkdirTemp(invocation.temporaryDirectory(), "cohere-yield-")
 	if temporaryDirectoryError != nil {
 		failRunProjects(
 			invocation,
@@ -605,7 +615,8 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 			defer group.Done()
 			running <- struct{}{}
 			defer func() { <-running }()
-			runs[launch.index] = runProject(executable, found.Root, launch.project, labels[launch.index],
+			runs[launch.index] = runProject(executable, invocation.childEnvironment(), found.Root, launch.project,
+				labels[launch.index],
 				launch.arguments, launch.yieldFile, launch.openPath, launch.summaryPath, shares[position], children,
 				invocation.output.Mode == outputJson)
 		}()
@@ -627,7 +638,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 			if checked.open != nil {
 				invocation.open.HasFindings = invocation.open.HasFindings || checked.open.HasFindings
 				for _, path := range checked.open.Paths {
-					invocation.open.add(path)
+					invocation.open.add(invocation.workingDirectory, path)
 				}
 			}
 		}
@@ -649,7 +660,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 				line := summaryAsJson(unfinishedSummary)
 				line.Verdict = "fail"
 				line.Error = sentence.FromError(unfinished)
-				writeJsonLine(out, line)
+				writeJsonLine(invocation, out, line)
 			}
 		}
 		// Each project's stderr where its section is, as when it was written straight to the terminal.
@@ -687,7 +698,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 	fmt.Fprintln(account, summaryLine(found, runs))
 	// The overall verdict, last, in the human views. Under `--json` each project's own summary line, with its
 	// label, is the record, and a program reads the worst from them.
-	facts := overallFactsOf(runs, time.Since(processStart))
+	facts := overallFactsOf(runs, time.Since(invocation.started))
 	facts.UnusedIgnores = unusedIgnoreCount(invocation.discoveredIgnores)
 	facts.CoverageUnknown = len(found.SwiftCoverage.FailedQueries)
 	facts.FolderFindings, facts.FolderWarnings = folderSummary.Findings, folderSummary.WarningFindings
@@ -701,7 +712,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 		fmt.Fprintln(out, overallFooter(facts, invocation.output.Style))
 	default:
 		// A build this run made before its projects ran, as a coverage query does, is a record of its own.
-		fmt.Fprint(out, programBuildLines(facts.ProgramBuilds))
+		fmt.Fprint(out, programBuildLines(invocation, facts.ProgramBuilds))
 	}
 	// A run stopped by a signal ends the way the signal would have ended it, after every child has, so the
 	// caller that sent it reads it as stopped and not as a verdict.
@@ -865,8 +876,11 @@ func withMemoryShare(environment []string, share int) []string {
 //
 // separateStandardError keeps the child's stderr apart from its stdout, for `--json`, whose stdout a program
 // reads one record per line. The human views keep the two together, in the order the child wrote them.
+//
+// environment is the run's, which the child is given less the verdict descriptor and this run's yield.
 func runProject(
 	executable string,
+	environment []string,
 	root string,
 	project discoveredProject,
 	label string,
@@ -886,8 +900,11 @@ func runProject(
 	child := exec.Command(executable, append(prefix, arguments...)...)
 	// Started in the project, so its report does not add that it checked somewhere other than where it
 	// started: the section's heading already says which project it is.
-	child.Dir = directory
-	child.Env = projectChildEnvironment(os.Environ(), project, label, yieldFile, openPath, summaryPath, memoryShare)
+	placeChild(
+		child,
+		projectChildEnvironment(environment, project, label, yieldFile, openPath, summaryPath, memoryShare),
+		directory,
+	)
 	var output bytes.Buffer
 	var standardError bytes.Buffer
 	child.Stdout = &output
@@ -924,11 +941,13 @@ func runProject(
 	return run
 }
 
-// withoutVariable is an environment with one variable removed.
+// withoutVariable is an environment with one variable removed, its name matched as this system matches one
+// (variableNamesMatch).
 func withoutVariable(environment []string, name string) []string {
 	kept := make([]string, 0, len(environment))
 	for _, entry := range environment {
-		if !strings.HasPrefix(entry, name+"=") {
+		if entryName, _, hasValue := strings.Cut(entry, "="); !hasValue ||
+			!variableNamesMatch(runtime.GOOS, entryName, name) {
 			kept = append(kept, entry)
 		}
 	}

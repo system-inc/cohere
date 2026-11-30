@@ -40,9 +40,17 @@ func beginSwiftRunCache(invocation *cohereInvocation, location projectLocation) 
 		return runCacheReplay{}
 	}
 	anchor := program.NewPathAnchor(location.Root)
-	facts := swiftRunCacheFacts(anchor, location.LintConfigFileName, invocation.output.Style.color,
-		activeProjectYieldFingerprint(), swiftBinaryChoice(os.Getenv(dispatch.SwiftBinaryOverrideVariable),
-			release.Current()), workingTreeModified, os.Environ(), exec.LookPath, os.Readlink)
+	facts := swiftRunCacheFacts(
+		anchor,
+		location.LintConfigFileName,
+		invocation.output.Style.color,
+		projectYieldFingerprint(invocation),
+		swiftBinaryChoice(invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable), invocation.provenance),
+		func() bool { return workingTreeModified(invocation) },
+		invocation.childEnvironment(),
+		exec.LookPath,
+		os.Readlink,
+	)
 	// No section beyond the run's own: the findings, shapes and types sections serve a TypeScript graph's walk.
 	session, replay := beginRunCacheSession(invocation, location.Root, anchor, program.CacheTableSections{}, facts...)
 	if session != nil {
@@ -139,12 +147,16 @@ func swiftRunCacheFacts(
 // workingTreeModified is whether the checkout a child built from the working tree comes from has uncommitted changes,
 // the state that cohere-swift is built and stamped with. A checkout that can't be found reads as modified, as a git
 // that can't answer does in dispatch.SwiftPackageTreeModified: nothing then vouches for the tree.
-func workingTreeModified() bool {
-	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectory()
+func workingTreeModified(invocation *cohereInvocation) bool {
+	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectoryFrom(
+		invocation.executable,
+		invocation.workingDirectory,
+	)
 	if findModuleDirectoryError != nil {
 		return true
 	}
-	return dispatch.SwiftPackageTreeModified(moduleDirectory)
+	// The run's environment for this git, as every child the run starts is given.
+	return dispatch.SwiftPackageTreeModified(invocation.childEnvironment(), moduleDirectory)
 }
 
 // swiftBinaryChoice is how this run will choose the child, in the order resolveSwiftBinary chooses, read with
@@ -187,8 +199,9 @@ func declareSwiftRunCacheInputs(
 	session.recordedWithin = []string{}
 	declareFileOrAbsent(invocation, binaryPath)
 	if swift, lookPathError := exec.LookPath("swift"); lookPathError == nil {
-		if absolute, absoluteError := filepath.Abs(swift); absoluteError == nil {
-			declareFileOrAbsent(invocation, absolute)
+		// Absolute, as exec.LookPath answers one, refusing a name found through a relative PATH entry.
+		if filepath.IsAbs(swift) {
+			declareFileOrAbsent(invocation, filepath.Clean(swift))
 		}
 	}
 	if choice == swiftBinaryFromWorkingTree {
@@ -202,7 +215,10 @@ func declareSwiftRunCacheInputs(
 // dispatch.ResolveSwiftBinary hashes it: the child package's manifest and resolved file, and every file and directory
 // under its `Sources`. Empty when declared, and otherwise why not.
 func declareSwiftPackageSources(invocation *cohereInvocation) string {
-	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectory()
+	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectoryFrom(
+		invocation.executable,
+		invocation.workingDirectory,
+	)
 	if findModuleDirectoryError != nil {
 		return "cohere-swift's sources could not be found to declare: " + findModuleDirectoryError.Error()
 	}
