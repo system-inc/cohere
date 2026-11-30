@@ -184,7 +184,7 @@ func TestARealGoRunUnderTheTimelinePrintsIt(test *testing.T) {
 }
 
 // TestANarrowedRunOfNoGoProjectRefusesAGoOnlySwitch: a run given `--directory` into a TypeScript project whose folder
-// check finds a folder runs the project as a child of its own (checkNarrowedProjectFolders), which is handed no switch
+// check finds a folder runs the project as a child of its own (checkNarrowedProjectRoot), which is handed no switch
 // only a Go run takes, so `--timeline` and `--host-build-only` there would reach no run and the run would read as one
 // that did what was asked. Each is refused before the project runs, by name, and the same run without either judges
 // the folder, so the refusal is that path's.

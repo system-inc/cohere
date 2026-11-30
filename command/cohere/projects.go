@@ -310,25 +310,60 @@ func lintsWholeLocatedProject(
 		(len(arguments) == 0 || namesOnlyTheRoot(arguments, location.ArgumentBase, location.Root))
 }
 
-// checkNarrowedProjectFolders judges the folders of a located project a narrowed run lints whole, as discovery
-// judges a root's (#zyq63kk): the same walk from the project's root, its gaps, and judgeFolder. A person running
-// cohere in their project with `--directory` or `--tsconfig` expects its folders judged, and before this such a run
-// printed green over a docs/. With a finding standing, the project runs in its own process, as one of several
-// projects would, and this run prints the folders, counts them in the footer and fails, exactly as the discovery
-// path does; reported is then true. With none, the run goes on in this process as it always did.
+// formatsWholeLocatedRoot reports whether a run discovery does not apply to formats the whole of a located project
+// no TypeScript program is, a Go or Swift project's: one given `--directory` into one child's project or `--profile`,
+// with no path argument or only the project's root as its path, and no language choice, under which a named run
+// checks its one project's language alone (chooseNamedRunLanguages). Such a root's JSON and Markdown are formatted
+// by its format project and nothing else, which only discovery added, so `cohere --directory .` at cohere's own root
+// ran the Go project alone and read green over a misformatted policy/Shouting.json (#gzngx0d).
+func formatsWholeLocatedRoot(
+	invocation *cohereInvocation,
+	given map[string]bool,
+	arguments []string,
+	locateError error,
+	location projectLocation,
+	formats bool,
+	choice languageChoice,
+) bool {
+	return locateError == nil &&
+		formats &&
+		choice == nil &&
+		location.Kind != projectKindTypeScriptProgram &&
+		invocation.environmentValue(projectKindVariable) == "" &&
+		!answersOnly(given) &&
+		!given["explain"] &&
+		!given["stdin-filepath"] &&
+		(len(arguments) == 0 || namesOnlyTheRoot(arguments, location.ArgumentBase, location.Root))
+}
+
+// checkNarrowedProjectRoot judges the root of a located project a narrowed run checks whole, as discovery judges a
+// root's, from the same walk of the project's root: its folders when the run lints the project whole (#zyq63kk), and
+// its format project when the run formats the whole of a project no TypeScript program is (#gzngx0d).
+//
+// The folders are discovery's gaps and judgeFolder's. A person running cohere in their project with `--directory` or
+// `--tsconfig` expects its folders judged, and before this such a run printed green over a docs/. The format project
+// is addRootFormatProject's: a Go or Swift project's run formats its own language alone, so without it a narrowed run
+// at such a root judged its JSON and Markdown by nothing, where a run naming no directory formats them.
+//
+// With a folder finding standing or a format project added, the project runs in its own process, as one of several
+// projects would, beside the format project, and this run prints the folders, counts them in the footer and fails on
+// either, exactly as the discovery path does; reported is then true. With neither, the run goes on in this process as
+// it always did.
 //
 // flags are the run's arguments less its paths, which are the root's alone when it has any, and which the project's
 // run, named by its directory, needs no more. given is the flags the run was typed, and flagValue reads one's value,
 // both read for a switch only a Go run takes, which a project that is no Go one's refuses here rather than run
 // without (refuseGoOnlySwitchesWithoutGo): the project's run is handed none of them, and would read as one that did
-// what was asked.
-func checkNarrowedProjectFolders(
+// what was asked. lintsWhole is lintsWholeLocatedProject's answer and formatsRoot formatsWholeLocatedRoot's.
+func checkNarrowedProjectRoot(
 	invocation *cohereInvocation,
 	location projectLocation,
 	lintConfigFileName string,
 	flags []string,
 	given map[string]bool,
 	flagValue func(name string) string,
+	lintsWhole bool,
+	formatsRoot bool,
 ) (int, bool, error) {
 	ignoreEntries, rootIgnoreEntriesError := rootIgnoreEntries(location.Root)
 	if rootIgnoreEntriesError != nil {
@@ -338,28 +373,46 @@ func checkNarrowedProjectFolders(
 	if discoverProjectsError != nil {
 		return 0, false, discoverProjectsError
 	}
-	if len(walked.Folders) == 0 {
-		return 0, false, nil
-	}
-	severity, folderCheckSeverityError := folderCheckSeverity(location.Root, location.LintConfigFileName)
-	if folderCheckSeverityError != nil {
-		return 0, false, folderCheckSeverityError
-	}
-	if severity == configuration.SeverityOff {
-		return 0, false, nil
-	}
 	located := discoveredProject{Directory: ".", Kind: location.Kind}
 	if base := filepath.Base(
 		location.ConfigFileName,
 	); location.Kind == projectKindTypeScriptProgram && base != projectMarker {
 		located.ConfigFile = base
 	}
-	// Only the located project and the folders: what else the walk found is not this run's to check or name.
-	found := discovery{
-		Root:           location.Root,
-		Projects:       []discoveredProject{located},
-		Folders:        walked.Folders,
-		FolderSeverity: severity,
+	// Only the located project, the folders and the format project: what else the walk found is not this run's to
+	// check or name.
+	found := discovery{Root: location.Root, Projects: []discoveredProject{located}}
+	if lintsWhole && len(walked.Folders) > 0 {
+		severity, folderCheckSeverityError := folderCheckSeverity(location.Root, location.LintConfigFileName)
+		if folderCheckSeverityError != nil {
+			return 0, false, folderCheckSeverityError
+		}
+		if severity != configuration.SeverityOff {
+			found.Folders, found.FolderSeverity = walked.Folders, severity
+		}
+	}
+	if formatsRoot && len(walked.Projects) > 0 {
+		// The programs that run, as discovery decides them before it adds the format project, so this one leaves out
+		// the directories that one does.
+		if _, resolveOwnershipError := resolveOwnership(&walked); resolveOwnershipError != nil {
+			return 0, false, resolveOwnershipError
+		}
+		walked.addRootFormatProject()
+		if slices.ContainsFunc(walked.Projects, func(project discoveredProject) bool {
+			return project.Kind == projectKindFolder
+		}) {
+			found.Projects = append(found.Projects, discoveredProject{Directory: ".", Kind: projectKindFolder})
+			// Not run, and still where their directories' files belong: the format project leaves each TypeScript
+			// program's directory to that program's run, as it does in a run naming no directory (formatYield).
+			for _, project := range walked.Projects {
+				if project.Kind == projectKindTypeScriptProgram {
+					found.LeftOut = append(found.LeftOut, project)
+				}
+			}
+		}
+	}
+	if len(found.Folders) == 0 && len(found.Projects) == 1 {
+		return 0, false, nil
 	}
 	if refuseError := refuseGoOnlySwitchesWithoutGo(found, given, flagValue); refuseError != nil {
 		return 0, false, refuseError
