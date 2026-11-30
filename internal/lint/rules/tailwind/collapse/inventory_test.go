@@ -31,6 +31,12 @@ import (
 // `composedAggregateValues` and `FrameworkVariantComparisonGroups` are each read by one function in
 // the file that declares them and are part of that function's definition.
 //
+// The readings oracle's questions. `ReadingsPopulationNames`, `ReadingsWaves`, `readingsSuffixesBase`,
+// `readingsSuffixesFractions`, `readingsSuffixesSpacing`, `ReadingsDescriptorArbitraryShapes`,
+// `ReadingsDescriptorBareShapes` and `ReadingsDescriptorProperties` are the roots and shapes the tests
+// ask Tailwind about, not answers to anything: no rule reads them, and tools/generate_readings checks the
+// populations built from them against Tailwind's own build of the same populations (#1mcvp3r).
+//
 // An entry here is a claim that a table cannot go stale against a repository. Adding one to silence
 // a failure rather than because that claim is true is the failure mode, and it is not defended
 // against: measured, adding a two-entry table to this package and an exemption for it turns the
@@ -64,6 +70,15 @@ var tablesExemptFromTheInventory = map[string]bool{
 	"themedModifierValues":             true,
 	"composedAggregateValues":          true,
 	"FrameworkVariantComparisonGroups": true,
+
+	"ReadingsPopulationNames":           true,
+	"ReadingsWaves":                     true,
+	"readingsSuffixesBase":              true,
+	"readingsSuffixesFractions":         true,
+	"readingsSuffixesSpacing":           true,
+	"ReadingsDescriptorArbitraryShapes": true,
+	"ReadingsDescriptorBareShapes":      true,
+	"ReadingsDescriptorProperties":      true,
 }
 
 // TestEveryTableIsTailwindsOrHasAStatedReason is the inventory this package owes its reader.

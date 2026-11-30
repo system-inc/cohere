@@ -39,6 +39,7 @@ import (
 //	node $T/generate_descriptor_table/context.mjs $P --resolve-root $R > $D/descriptor_context_public.json
 //	node $T/generate_utility/enumerate.mjs $P --resolve-root $R | go run ./$T/fixture_parts $D/utility_fixtures_public
 //	node $T/generate_functional/enumerate.mjs $P --resolve-root $R > $D/functional_fixtures_public.json
+//	go run ./command/cohere-dev exec -- go run ./$T/generate_readings -resolve-root $R
 var oracleCopies = []struct {
 	name   string
 	suffix string
