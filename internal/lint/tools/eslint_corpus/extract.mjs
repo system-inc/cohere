@@ -286,10 +286,14 @@ function coreFamily() {
             if(languageOptions.parser && languageOptions.parser !== typeScriptParser) {
                 return { skipped: 'a custom parser' };
             }
+            // As ESLint's RuleTester serves it, under rule-to-test, so a row's directive naming
+            // rule-to-test/<rule> silences it and one naming the core rule configures another instance
+            const ruleId = `rule-to-test/${ruleName}`;
             return {
                 filename: 'Case.ts',
                 configuration: {
                     files: ['**/*.ts'],
+                    plugins: { 'rule-to-test': { rules: { [ruleName]: builtinRules.get(ruleName) } } },
                     languageOptions: {
                         ecmaVersion: 'latest',
                         globals: languageOptions.globals ?? {},
@@ -299,9 +303,9 @@ function coreFamily() {
                     },
                     // A row's directive that suppresses nothing is no verdict of the rule, so it is not reported
                     linterOptions: { reportUnusedDisableDirectives: 'off' },
-                    rules: { [ruleName]: ['error', ...(row.options ?? [])] },
+                    rules: { [ruleId]: ['error', ...(row.options ?? [])] },
                 },
-                ruleId: ruleName,
+                ruleId,
                 usesGlobals: Boolean(row.languageOptions?.globals || base.languageOptions?.globals),
             };
         },
@@ -474,6 +478,7 @@ function reactFamily() {
                 ruleId,
                 usesGlobals: Object.keys(globals).length > 0,
                 settings,
+                sourceType: parserOptions.sourceType,
                 parserOptions: extraParserOptions(parserOptions, ['ecmaVersion', 'sourceType']),
             };
         },
@@ -600,11 +605,16 @@ function reactHooksFamily() {
                 ),
                 ruleId,
                 settings: row.settings,
+                sourceType: parserOptions.sourceType,
                 parserOptions: extraParserOptions(parserOptions, ['ecmaVersion', 'sourceType']),
             };
         },
     };
 }
+
+// The helper rules typescript-eslint's tests define that change the rule under test's verdict: use-every-a marks
+// every `a` used
+const verdictHelperRules = new Set(['use-every-a']);
 
 // typescript-eslint, whose tests are TypeScript run by its own RuleTester against a fixtures directory
 function typeScriptEslintFamily() {
@@ -779,6 +789,13 @@ function typeScriptEslintFamily() {
             const rowLanguage = row.languageOptions ?? {};
             const parser = rowLanguage.parser ?? baseLanguage.parser;
             if(parser && parser !== typeScriptParser) return { skipped: 'a custom parser' };
+            // A rule the test defines beside its own that changes the verdict, which a row turns on with an inline
+            // comment. cohere has no counterpart for a tester's helper rule. collect-unused-vars only runs the
+            // analysis early and changes nothing, so its row replays.
+            const helperRule = Object.keys(base.definedRules ?? {}).find(
+                (name) => verdictHelperRules.has(name) && row.code.includes(`@rule-tester/${name}`),
+            );
+            if(helperRule) return { skipped: `it turns on the tester's helper rule @rule-tester/${helperRule}` };
             const parserOptions = deepMerge(baseLanguage.parserOptions ?? {}, rowLanguage.parserOptions ?? {});
             const typed = Boolean(parserOptions.project || parserOptions.projectService);
             const rootDirectory = parserOptions.tsconfigRootDir ?? fixturesDirectory;
@@ -820,6 +837,7 @@ function typeScriptEslintFamily() {
                 ruleId,
                 usesGlobals: Object.keys(globals).length > 0,
                 settings,
+                sourceType: parserOptions.sourceType ?? rowLanguage.sourceType ?? baseLanguage.sourceType,
                 parserOptions: extraParserOptions(parserOptions, [
                     'ecmaVersion',
                     'sourceType',
@@ -988,6 +1006,9 @@ for(const ruleName of ruleNames) {
         if(family !== 'core' && filename && filename !== familyDefinition.defaultFilename) vendored.filename = filename;
         if(input.tsconfig && input.tsconfig !== 'tsconfig.json') vendored.tsconfig = input.tsconfig;
         if(input.settings && Object.keys(input.settings).length > 0) vendored.settings = input.settings;
+        // The source type the parser analyzes the row as, where it is not a module: a script declares its
+        // top-level names in the global scope, so the same code can answer differently as each
+        if(input.sourceType && input.sourceType !== 'module') vendored.sourceType = input.sourceType;
         if(input.parserOptions) vendored.parserOptions = input.parserOptions;
         if(input.usesGlobals) vendored.usesGlobals = true;
         if(verdict.skipped) {
