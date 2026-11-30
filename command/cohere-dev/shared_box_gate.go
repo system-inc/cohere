@@ -131,9 +131,10 @@ const sharedBoxSystemPathAfter = `export PATH="$PATH:` + sharedBoxSystemPath + `
 // sharedBoxToolchainCheck refuses, through the refuse its script defines first, a Go toolchain at goroot that isn't the
 // one digest pins: none there, one holding a link, or one whose files digest to another. It runs before anything of the
 // toolchain does, in the gate (sharedBoxGate) and in the landing's measurement on Shackler (performance.go), which
-// builds the binary it times with it.
+// builds the binary it times with it. The first link is found by find alone, never through a pipe to head, which
+// under pipefail ended the script with find's broken pipe before the refusal was said (#zhkwys7).
 const sharedBoxToolchainCheck = `[ -x "$goroot/bin/go" ] || refuse "there is no go at $goroot"
-link=$(find -P "$goroot" -type l | head -n 1)
+link=$(find -P "$goroot" -type l -print -quit)
 [ -z "$link" ] || refuse "the Go toolchain at $goroot holds a link, $link, which its digest can't vouch for"
 found=$(cd "$goroot" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
 [ "$found" = "$digest" ] || refuse "the Go toolchain at $goroot digests to $found, not the pinned $digest"
