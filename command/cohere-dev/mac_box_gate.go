@@ -63,6 +63,12 @@ const (
 	macBoxBuildOnlySetting = `buildOnly=1`
 )
 
+// macBoxWholeTreeLine is macBoxScript's line for the whole tree readers (wholeTreeReaders): empty on a gate box, which
+// runs every package in its one go test. In an integrate job it is replaced twice. Once with wholeTreeBuild, the folder
+// the script builds each keyed reader's test binary into and then ends, testing nothing (wholeTreeBinaries). Then with
+// the due readers' import paths and the wrapper that runs each one's keyed binary (integrateJobRun.wholeTree).
+const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeBuild=""`
+
 // macBoxTemporaryBlock makes gatetemp, the tests' temporary directory: a new one each run on a gate box, under the
 // account's `TMPDIR`, and in an integrate job one path every job, made empty first: inside the kept cache when one is
 // kept, else under the script's base, which the integrate kind's fixed home holds at one path (#e94a6r4). go test's
@@ -131,6 +137,7 @@ commit="$1"; pin="$2"; races="$3"; shift 3
 ` + macBoxTestWorkLine + `
 ` + macBoxBesideLine + `
 ` + macBoxBuildOnlyLine + `
+` + macBoxWholeTreeLine + `
 base=` + macBoxScratch + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
