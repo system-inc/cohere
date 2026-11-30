@@ -254,9 +254,11 @@ func TestChildArgumentsCarryTheLintConfigAbsolute(test *testing.T) {
 // the run started still discovers, and every project's run reads it; a file two tsconfigs include is
 // reported once, by the nearer; a solution root runs what it references; and the format walk leaves a
 // nested project's directory to its own run, so a file is reported as unformatted once.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	settings := `{"rules":{"no-debugger":"error"}}`
 	debugger := "export function value(): number {\n  debugger;\n  return 1;\n}\n"
 	root := newRepository(test, map[string]string{
@@ -269,7 +271,8 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 		"packages/a/CohereSettings.json": `{"rules":{}}`,
 	})
 
-	output, code := runWithSwiftBinary(test, binary, "", root, "--no-fix", "--lint-config", "settings/Cohere.json")
+	output, code := runInProcessWithSwiftBinary(test, withChildren, "", root, "--no-fix", "--lint-config",
+		"settings/Cohere.json")
 	if code == 0 {
 		test.Fatalf("a debugger statement passed the run:\n%s", output)
 	}
@@ -302,7 +305,7 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 		"src/main.ts":         debugger,
 		"CohereSettings.json": settings,
 	})
-	output, code = runWithSwiftBinary(test, binary, "", solution, "--no-fix", "--no-format")
+	output, code = runInProcessWithSwiftBinary(test, withChildren, "", solution, "--no-fix", "--no-format")
 	if code == 0 ||
 		!strings.Contains(output, "main.ts:2:3") ||
 		!strings.Contains(output, ". not run: a solution tsconfig") {
