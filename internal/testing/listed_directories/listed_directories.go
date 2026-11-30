@@ -111,9 +111,13 @@ func Open(workspace string, patterns []string, packages []Package) {
 	}
 }
 
-// OpenWalkedTests opens, in each directory a wildcard among patterns walks, every test file there, for a caller
-// that reads the packages' tests: a test file whose constraint flips in place changes the tests it reads, in a
-// directory that holds a package or one that holds only tests, and moves no directory's stat.
+// OpenWalkedTests reads, in this process, what a go list of patterns from workspace read of the packages' tests,
+// for a caller that reads them: it states each directory a wildcard among patterns walks, as Open does, and opens
+// every test file there, a root's or one in a directory that holds no package, since a test file whose constraint
+// flips in place changes the tests the caller reads, or makes a package of tests where there was none, and moves no
+// directory's stat (#grd6pka). It is apart from Open because a caller that judges no test reads none: keyed on
+// every test file below a wildcard, it would rerun on an edit to one it never judges (#pp8rm6e). Where the walk
+// cannot read a directory unlogged, it opens the directory, as Open does.
 func OpenWalkedTests(workspace string, patterns []string, packages []Package) {
 	reads := loggedReads{read: map[string]bool{}}
 	reads.walk(workspace, patterns, packages, TestFiles)
