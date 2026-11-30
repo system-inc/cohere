@@ -20,7 +20,7 @@
 // Everything else is unknown: a modifier, any other gap arm, a root both the framework and the
 // repository register (upstream compiles both bodies and this compiles one), and a class two of whose
 // readings compile. TestSignatureAgreesWithTailwind holds every exact answer to upstream's signature on
-// three themes.
+// the public theme, by digest per root in testdata/signature_record_public.txt.
 package tailwind
 
 import (
@@ -228,8 +228,9 @@ func prefixedClass(className string, system *LoadedDesignSystem) string {
 // wraps it in an expression this port does not hold: the filter functions (`blur(8px)` where the emitter
 // writes `8px`), `span n / span n`, the reverse-aware `calc()` chains of space and divide, the degree
 // suffix and sign of skew and the mask angles, line-clamp's five declarations and the container's
-// breakpoints. Each disagreed with upstream's signature on every theme TestSignatureAgreesWithTailwind
-// reads, and every other root agreed, so these answer unknown.
+// breakpoints. Each disagreed with upstream's signature on the three themes TestSignatureAgreesWithTailwind
+// read when they were measured, and every other root agreed, so these answer unknown. It reads the public
+// theme today, where every other root still agrees.
 var signatureValueUnportedRoots = map[string]bool{
 	"backdrop-blur": true, "backdrop-brightness": true, "backdrop-contrast": true, "backdrop-grayscale": true,
 	"backdrop-hue-rotate": true, "backdrop-invert": true, "backdrop-opacity": true, "backdrop-saturate": true,

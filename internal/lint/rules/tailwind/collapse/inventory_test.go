@@ -116,7 +116,7 @@ var tablesExemptFromTheInventory = map[string]bool{
 //	FrameworkRootProperties        315   every property a functional root's classes declare in a
 //	                                     signature, by arm, probed from Tailwind; the bound a class
 //	                                     this port cannot compile is held to, checked class by class
-//	                                     on three themes
+//	                                     on the public theme
 //	signatureVariadicExpansions     11   expand-declaration.ts's VARIADIC_EXPANSION_MAP
 //	signatureVariadicLogicalExpansions
 //	                                10   its VARIADIC_LOGICAL_EXPANSION_MAP
@@ -148,7 +148,8 @@ var tablesExemptFromTheInventory = map[string]bool{
 //	                              expression this port does not hold, `blur(8px)` and `span 2 / span 2`
 //	                              among them. A signature answers unknown for them rather than a string
 //	                              that differs from upstream's. Measured: every other root's signature
-//	                              agreed with upstream's on all three themes the differential reads.
+//	                              agreed with upstream's on the three themes the differential read
+//	                              then, and agrees on the public theme it reads today.
 //	CollapseFamilies        243   which pairs canonicalize into one root, a third or the survivor of
 //	                              an absorption, `px + pl => px`. Upstream does ship
 //	                              shorthand data, which this entry used to deny: two maps keyed on

@@ -17,8 +17,8 @@
 // carry recipes of their own, which upstream records while registering them; that tracking is
 // repositorySuggestionGroups.
 //
-// TestClassListAgreesWithTailwind holds the result to `getClassList()` on the public theme, ahra and
-// www-connected-app, entry for entry, modifiers included.
+// TestClassListAgreesWithTailwind holds the result to `getClassList()` on the public theme and a synthetic
+// one, entry for entry, modifiers included, through a digest per root.
 package tailwind
 
 import (

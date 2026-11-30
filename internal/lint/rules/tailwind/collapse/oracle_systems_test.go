@@ -1,7 +1,6 @@
 package tailwind
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,24 +93,6 @@ func oracleFixture(test *testing.T, name string) []byte {
 		test.Fatalf("read fixture %s: %v", name, joinError)
 	}
 	return joined
-}
-
-// oracleLines is the lines of the fixture named name, a document `{"lines": [...]}` kept as parts as
-// oracleFixture reads them: a capture of one record to a line, as the class list and signature oracles
-// are, which were gzipped text before compressed fixtures left cohere (#7nf1r8v). A fixture with no lines
-// fails the test.
-func oracleLines(test *testing.T, name string) []string {
-	test.Helper()
-	var document struct {
-		Lines []string `json:"lines"`
-	}
-	if decodeError := json.Unmarshal(oracleFixture(test, name), &document); decodeError != nil {
-		test.Fatalf("decode fixture %s: %v", name, decodeError)
-	}
-	if len(document.Lines) == 0 {
-		test.Fatalf("%s holds no lines", name)
-	}
-	return document.Lines
 }
 
 // oracleSystem is the design system an oracle was captured from, by the entry point its fixture
