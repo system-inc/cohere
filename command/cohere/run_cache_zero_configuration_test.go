@@ -12,10 +12,10 @@ import (
 // ever replayed. The file is an input by its absence, since creating one changes what runs.
 func TestAZeroConfigProjectReplaysAndNoticesASettingsFileCreated(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	fixture.remove("CohereSettings.json")
 	fixture.write("source/debug.ts", "export function stop(): void {\n    debugger;\n}\n")
-	fixture.commit("zero config")
+	fixture.commit()
 
 	// A run over files written this second is not recorded, so the second run records and the third replays.
 	fixture.run(true, "--no-fix")

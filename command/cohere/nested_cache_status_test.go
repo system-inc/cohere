@@ -7,27 +7,27 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 )
 
 // A run gives a library whose own rules say nothing of `.cache` its cache, and leaves both the library's git status
 // and the root's as they were (#f6y78ws): the directory is made inside another repository's checkout, so the
 // library's own status is the one that says whether it was left dirty, and the root sees the library as a submodule
 // whose content changed when it was. A file in the cache is ignored with it, and the control takes the library's
-// ignore file away, where both show it.
+// ignore file away, where both show it. Each status is read as git reads it, without git (untrackedPaths).
 func TestALibrarysCacheLeavesBothRepositoriesClean(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root, library := libraryFixture(test)
 	status := func(repository string) string {
 		test.Helper()
-		return gitInRepository(test, repository, "status", "--porcelain", "--untracked-files=all")
+		return strings.Join(untrackedPaths(test, repository), "\n")
 	}
 	if before := status(root) + status(library); before != "" {
 		test.Fatalf("the fixture is not clean before the run:\n%s", before)
 	}
 
 	// The fixtures' JSON is not in the house format, and formatting is not this test's subject.
-	output, exitCode := runCohereWithEnvironment(test, binary, root, nil, "--no-fix", "--no-format")
+	output, exitCode := runCohereInProcessWithEnvironment(test, root, nil, "--no-fix", "--no-format")
 	if exitCode != 0 {
 		test.Fatalf("exit %d from a clean fixture:\n%s", exitCode, output)
 	}
@@ -70,32 +70,30 @@ func TestALibrarysCacheLeavesBothRepositoriesClean(test *testing.T) {
 }
 
 // libraryFixture is a committed root holding a TypeScript project and a library as a committed submodule, both
-// repositories clean, the library's own rules saying nothing of `.cache`. It returns the root and the library.
+// repositories clean, the library's own rules saying nothing of `.cache`. Each repository is its index, written
+// without git (git_index_testing), the root's tracking the library as a submodule by its gitlink. It returns the root
+// and the library.
 func libraryFixture(test *testing.T) (string, string) {
 	test.Helper()
 	root := test.TempDir()
 	library := filepath.Join(root, "library")
 	writeTree(test, library, map[string]string{"Library.ts": "export const library = 1;\n"})
-	commit := func(repository string) {
-		test.Helper()
-		gitInRepository(test, repository, "-c", "user.name=cohere", "-c", "user.email=cohere@example.com",
-			"commit", "--quiet", "-m", "fixture")
+	if writeError := git_index_testing.Write(filepath.Join(library, ".git"), "Library.ts"); writeError != nil {
+		test.Fatalf("writing the library's index: %v", writeError)
 	}
-	gitInRepository(test, library, "init", "--quiet")
-	gitInRepository(test, library, "add", "--all")
-	commit(library)
-	libraryCommit := strings.TrimSpace(gitInRepository(test, library, "rev-parse", "HEAD"))
-
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration,
 		"CohereSettings.json": "{ \"rules\": {} }\n",
 		"index.ts":            "export const value = 1;\n",
 		".gitmodules":         "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
 	})
-	gitInRepository(test, root, "init", "--quiet")
-	gitInRepository(test, root, "add", "tsconfig.json", "CohereSettings.json", "index.ts", ".gitmodules")
-	gitInRepository(test, root, "update-index", "--add", "--cacheinfo", "160000,"+libraryCommit+",library")
-	commit(root)
+	entries := []git_index_testing.Entry{{Path: "library", Mode: git_index_testing.GitlinkMode}}
+	for _, path := range []string{"tsconfig.json", "CohereSettings.json", "index.ts", ".gitmodules"} {
+		entries = append(entries, git_index_testing.Entry{Path: path})
+	}
+	if writeError := git_index_testing.WriteEntries(filepath.Join(root, ".git"), entries...); writeError != nil {
+		test.Fatalf("writing the root's index: %v", writeError)
+	}
 	return root, library
 }
 
@@ -105,12 +103,11 @@ func libraryFixture(test *testing.T) (string, string) {
 // the night. A checking run still makes it, which TestALibrarysCacheLeavesBothRepositoriesClean holds.
 func TestARunThatOnlyAnswersMakesNoCacheInALibrary(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	for _, flag := range answerOnlyFlags {
 		test.Run(flag, func(test *testing.T) {
 			test.Parallel()
 			root, library := libraryFixture(test)
-			output, _ := runCohereWithEnvironment(test, binary, root, nil, "--"+flag)
+			output, _ := runCohereInProcessWithEnvironment(test, root, nil, "--"+flag)
 			for _, repository := range []string{library, root} {
 				if _, statError := os.Stat(filepath.Join(repository, ".cache")); statError == nil {
 					test.Errorf("cohere --%s made %s's .cache:\n%s", flag, repository, output)

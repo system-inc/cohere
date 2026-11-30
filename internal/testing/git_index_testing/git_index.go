@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 )
 
 // entryStatBytes is the stat data and mode opening every index entry: ten 32-bit fields.
@@ -20,18 +22,55 @@ const nameLengthMask = 0x0FFF
 
 // Write writes a version 2 index of paths, each slash separated and relative to the repository's root, a regular file
 // at stage 0, as gitDirectory's index, with SHA-1 object names and the checksum git writes, making gitDirectory when it
-// is not there.
+// is not there. Each entry's stat data is zero, as no file's is.
 func Write(gitDirectory string, paths ...string) error {
-	sorted := slices.Clone(paths)
-	slices.Sort(sorted)
+	entries := make([]Entry, 0, len(paths))
+	for _, path := range paths {
+		entries = append(entries, Entry{Path: path})
+	}
+	return WriteEntries(gitDirectory, entries...)
+}
+
+// Entry is one path an index tracks, slash separated and relative to the repository's root, with the modification time
+// its stat data records, as `git status` refreshes it: an index whose entries are the same but one's time is another's
+// bytes, deciding nothing new. Mode is the entry's, a regular file's (RegularMode) when it names none.
+type Entry struct {
+	Path     string
+	Modified time.Time
+	Mode     uint32
+}
+
+// The entry modes git writes: a regular file, an executable one, and a submodule, a repository of its own at the
+// entry's path (git's S_IFGITLINK).
+const (
+	RegularMode    = 0o100644
+	ExecutableMode = 0o100755
+	GitlinkMode    = 0o160000
+)
+
+// WriteEntries is Write for entries, each one's modification time its stat data's change and modification times.
+func WriteEntries(gitDirectory string, entries ...Entry) error {
+	sorted := slices.Clone(entries)
+	slices.SortFunc(sorted, func(left Entry, right Entry) int { return strings.Compare(left.Path, right.Path) })
 	contents := []byte("DIRC")
 	contents = binary.BigEndian.AppendUint32(contents, 2)
 	contents = binary.BigEndian.AppendUint32(contents, uint32(len(sorted)))
-	for _, path := range sorted {
+	for _, tracked := range sorted {
 		entry := make([]byte, entryStatBytes+sha1.Size)
-		binary.BigEndian.PutUint32(entry[24:28], 0o100644)
-		entry = binary.BigEndian.AppendUint16(entry, uint16(min(len(path), nameLengthMask)))
-		entry = append(entry, path...)
+		if !tracked.Modified.IsZero() {
+			// The change time, then the modification time, each seconds and nanoseconds.
+			for offset := 0; offset < 16; offset += 8 {
+				binary.BigEndian.PutUint32(entry[offset:offset+4], uint32(tracked.Modified.Unix()))
+				binary.BigEndian.PutUint32(entry[offset+4:offset+8], uint32(tracked.Modified.Nanosecond()))
+			}
+		}
+		mode := tracked.Mode
+		if mode == 0 {
+			mode = RegularMode
+		}
+		binary.BigEndian.PutUint32(entry[24:28], mode)
+		entry = binary.BigEndian.AppendUint16(entry, uint16(min(len(tracked.Path), nameLengthMask)))
+		entry = append(entry, tracked.Path...)
 		// One to eight NUL bytes, to a multiple of eight.
 		entry = append(entry, make([]byte, 8-len(entry)%8)...)
 		contents = append(contents, entry...)
