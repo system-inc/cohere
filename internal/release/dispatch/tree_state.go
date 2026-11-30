@@ -3,6 +3,8 @@ package dispatch
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // A binary built from the working tree says whether that tree had uncommitted changes: cohere-swift
@@ -12,45 +14,32 @@ import (
 // built clean and claim a clean build that never happened. So the state is read fresh on every resolve,
 // keyed into the binary's name, and handed to the build, and the binary reports what its name holds.
 
-// SwiftPackageTreeModified reports whether cohere-swift's own inputs, swiftPackageInputs, have uncommitted changes in
-// the checkout at moduleDirectory: the state a binary built from that working tree is built and stamped with, and
-// reports as `sourceTreeModified`. The one call site of that meaning, so the resolver that builds cohere-swift and the
-// run cache that keys a replay on it ask the same question (#s5z3n30).
+// SwiftPackageTreeModified reports whether cohere-swift's own inputs, release.SwiftPackageInputs, have uncommitted
+// changes in the checkout at moduleDirectory: the state a binary built from that working tree is built and stamped
+// with, and reports as `sourceTreeModified`. The one call site of that meaning, so the resolver that builds
+// cohere-swift and the run cache that keys a replay on it ask the same question (#s5z3n30).
 func SwiftPackageTreeModified(moduleDirectory string) bool {
-	return workingTreeModified(Paths{ModuleDirectory: moduleDirectory}, moduleDirectory, swiftPackageInputs...)
+	return workingTreeModified(Paths{ModuleDirectory: moduleDirectory}, moduleDirectory, release.SwiftPackageInputs...)
 }
 
 // workingTreeModified reports whether repository has uncommitted changes, tracked or untracked, ignored
 // files never counting, under pathspecs when any are given and in the whole repository otherwise. It asks the git
-// paths runs.
+// paths runs, in release.WorkingTreeStatusArguments' words, the question a release asks of cohere-swift's inputs too.
 //
 // Each binary's bit covers its own inputs, the files its hash reads. The `--dev` cohere's are the whole
-// module, as Go's `vcs.modified` was, so it asks with no pathspec. cohere-swift's are swiftPackageInputs,
+// module, as Go's `vcs.modified` was, so it asks with no pathspec. cohere-swift's are release.SwiftPackageInputs,
 // so a member's edit elsewhere in the repository never marks cohere-swift modified (#50wtb2s).
 //
-// Submodules are left out, as cohere-dev's worktree checks leave them: most of the house's worktrees have TypeScript as
-// a symlink to another checkout's, and git status refuses that tree outright. A caller whose binary holds
-// a submodule's code asks about it apart (see developmentTreeState).
+// Submodules are left out, as cohere-dev's worktree checks leave them, so a worktree whose TypeScript is a symlink
+// still answers. A caller whose binary holds a submodule's code asks about it apart (see developmentTreeState).
 //
 // A git that cannot answer reads as modified. Nothing then vouches for the tree, and that is the answer
 // the manifest gives a package with no git context at all.
 //
 // Measured on 2026-11-12, median of five on a warm index: the whole repository took 116 ms on cohere's
 // checkout and 72 ms on ahra's, and cohere-swift's inputs 14 ms on cohere's.
-//
-// No optional locks, so a run never takes the index lock from a member staging a commit beside it.
 func workingTreeModified(paths Paths, repository string, pathspecs ...string) bool {
-	arguments := []string{
-		"--no-optional-locks",
-		"status",
-		"--porcelain=v1",
-		"--untracked-files=normal",
-		"--ignore-submodules=all",
-	}
-	if len(pathspecs) > 0 {
-		arguments = append(append(arguments, "--"), pathspecs...)
-	}
-	status, gitOutputError := askGit(paths, repository, arguments...)
+	status, gitOutputError := askGit(paths, repository, release.WorkingTreeStatusArguments(pathspecs...)...)
 	return gitOutputError != nil || strings.TrimSpace(status) != ""
 }
 

@@ -1,9 +1,11 @@
 package release
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -168,6 +170,100 @@ func TestTheReleasesSwiftPmCallsAreGivenExactlyTheirArguments(test *testing.T) {
 		"--disable-automatic-resolution", "-Xswiftc", "-DCOHERE_RELEASE_STAMP"}
 	if arguments := swiftBuildArguments("arm64"); !slices.Equal(arguments, want) {
 		test.Errorf("swift is asked to build cohere-swift with %q, want %q", arguments, want)
+	}
+}
+
+// TestTheSwiftTreeStateIsAskedOfTheSwiftPackagesInputs holds the arguments readSwiftTreeState gives git, since no test
+// starts git: the module's own status under cohere-swift's three inputs, submodules left out, which is the question
+// the answers below were recorded for.
+func TestTheSwiftTreeStateIsAskedOfTheSwiftPackagesInputs(test *testing.T) {
+	test.Parallel()
+
+	want := []string{"-C", "the module", "--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=normal",
+		"--ignore-submodules=all", "--", "swift_language/Package.swift", "swift_language/Package.resolved",
+		"swift_language/Sources"}
+	if arguments := swiftTreeStateArguments("the module"); !slices.Equal(arguments, want) {
+		test.Errorf("git is asked %q, want %q", arguments, want)
+	}
+}
+
+// git's answers to swiftTreeStateArguments, recorded on 2026-11-29 with git 2.54.0 (Apple Git-157) on macOS 27.2.1 by
+// running `git -C <directory>` and the arguments the test above holds. The first three are a cohere-dev worktree at
+// 419073c6 whose TypeScript is a symbolic link to the main checkout's: as checked out, it printed nothing on either
+// stream and exited 0; with a line appended to ProgramVersion.swift and an untracked Uncommitted.swift beside it, the
+// two lines of gitModifiedSwiftTree and exit 0. Asked in a directory outside any repository, it printed
+// gitNotARepository on standard error and exited 128. In that same worktree `git status --porcelain`, the whole
+// tree with submodules counted, printed gitSymbolicLinkRefused on standard error and exited 128, which is how git
+// fails a question about that tree.
+const (
+	gitModifiedSwiftTree = " M swift_language/Sources/CohereSwift/Command/ProgramVersion.swift\n" +
+		"?? swift_language/Sources/CohereSwift/Command/Uncommitted.swift\n"
+
+	gitNotARepository = "fatal: not a git repository (or any of the parent directories): .git\n"
+
+	gitSymbolicLinkRefused = "error: expected submodule path 'TypeScript' not to be a symbolic link\n"
+)
+
+// TestGitsSwiftTreeStateAnswersAreJudged holds the mapping from git's answer to the state a release states: nothing
+// printed is clean, a change printed is modified, and a git that failed, or never ran, is a refusal carrying git's
+// words, never clean. The exit 128 is this test binary's own (exitedWith), the *exec.ExitError a real git gives.
+func TestGitsSwiftTreeStateAnswersAreJudged(test *testing.T) {
+	test.Parallel()
+
+	if modified, judgeError := judgeSwiftTreeState(nil, nil, nil); judgeError != nil || modified {
+		test.Errorf("a worktree git called clean was judged modified %v (%v), want clean", modified, judgeError)
+	}
+	if modified, judgeError := judgeSwiftTreeState(
+		nil,
+		[]byte(gitModifiedSwiftTree),
+		nil,
+	); judgeError != nil || !modified {
+		test.Errorf("a worktree git called modified was judged modified %v (%v), want modified", modified, judgeError)
+	}
+
+	exited := exitedWith(test, 128)
+	for _, testCase := range []struct {
+		outputError    error
+		standardError  string
+		gitPrintedThis string
+	}{
+		{exited, gitSymbolicLinkRefused, "expected submodule path 'TypeScript' not to be a symbolic link"},
+		{exited, gitNotARepository, "not a git repository"},
+		{errors.New("exec: \"git\": executable file not found in $PATH"), "", "executable file not found"},
+	} {
+		modified, judgeError := judgeSwiftTreeState(testCase.outputError, nil, []byte(testCase.standardError))
+		if judgeError == nil {
+			test.Errorf("git's %v (%q) was judged modified %v with no error, so a git that told nothing could "+
+				"stamp the tree", testCase.outputError, testCase.standardError, modified)
+			continue
+		}
+		if !errors.Is(judgeError, testCase.outputError) ||
+			!strings.Contains(judgeError.Error(), testCase.gitPrintedThis) {
+			test.Errorf("the refusal drops git's exit or its words %q: %v", testCase.gitPrintedThis, judgeError)
+		}
+	}
+}
+
+// TestEverySwiftPmCallOfAReleaseStatesTheTreeState holds the environment of each SwiftPM call buildSwiftBinary makes:
+// what it inherited, with the tree's state stated once as staging read it, and a statement it inherited taken out.
+// Without the statement the manifest reads git itself, and a git that fails reads as clean there.
+func TestEverySwiftPmCallOfAReleaseStatesTheTreeState(test *testing.T) {
+	test.Parallel()
+
+	for _, modified := range []bool{true, false} {
+		inherited := []string{"PATH=/the/path", SwiftSourceTreeModifiedVariable + "=" + strconv.FormatBool(!modified)}
+		command := swiftCommand(inherited, modified, "build", "--product", SwiftBinaryFileName)
+
+		want := []string{"PATH=/the/path", SwiftSourceTreeModifiedVariable + "=" + strconv.FormatBool(modified)}
+		if !slices.Equal(command.Env, want) {
+			test.Errorf("a tree read as modified %v was stated to swift as %q, want %q", modified, command.Env, want)
+		}
+		if wantArguments := []string{"swift", "build", "--product", SwiftBinaryFileName}; !slices.Equal(
+			command.Args,
+			wantArguments,
+		) {
+			test.Errorf("swift is run as %q, want %q", command.Args, wantArguments)
+		}
 	}
 }
 

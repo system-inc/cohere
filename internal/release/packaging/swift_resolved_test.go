@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -145,37 +146,52 @@ func TestALaidSwiftSetThatCantBeCopiedIsRefused(test *testing.T) {
 }
 
 // A release's build of cohere-swift carries the two flags on each of its SwiftPM calls, the resolve, the build and its
-// `--show-bin-path`, when a laid set is named, and none of them when none is. The swift on the path here records each
-// call's arguments, a line each, and names a directory holding a product, which is no executable, so the build is
-// refused after its SwiftPM calls, at the product's checks.
+// `--show-bin-path`, when a laid set is named, and none of them when none is, and states the tree's state on each, the
+// answer the tree was read as, in place of one this process inherited. The swift on the path here records each
+// call's arguments and the state it was stated, a line each, and names a directory holding a product, which is no
+// executable, so the build is refused after its SwiftPM calls, at the product's checks. The tree is read by a reader
+// of the test's own, since no test here starts git; set modified when the set is named, so each answer is stated once.
 //
-// Not parallel: it puts a fake swift first on PATH and names the set, with test.Setenv.
+// Not parallel: it puts a fake swift first on PATH, names the set and states a tree's state, with test.Setenv.
 func TestAReleasesSwiftPmCallsCarryTheLaidSetsFlags(test *testing.T) {
 	bin := test.TempDir()
 	product := test.TempDir()
 	calls := filepath.Join(test.TempDir(), "calls")
+	stated := filepath.Join(test.TempDir(), "stated")
 	writeFile(test, filepath.Join(product, SwiftBinaryFileName), "#!/bin/sh\n")
-	fake := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\ncase \"$*\" in\n*--show-bin-path*) echo " + product + " ;;\n" +
-		"esac\n"
+	fake := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\n" +
+		"echo \"${" + SwiftSourceTreeModifiedVariable + "-unset}\" >> '" + stated + "'\n" +
+		"case \"$*\" in\n*--show-bin-path*) echo " + product + " ;;\nesac\n"
 	if writeError := executable_testing.WriteFile(filepath.Join(bin, "swift"), []byte(fake), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	test.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	test.Setenv(SwiftSourceTreeModifiedVariable, "inherited")
 	set := layResolvedSet(test)
 
 	for _, named := range []bool{false, true} {
 		test.Setenv(SwiftResolvedVariable, map[bool]string{false: "", true: set}[named])
-		if removeError := os.Remove(calls); removeError != nil && !os.IsNotExist(removeError) {
-			test.Fatal(removeError)
+		for _, recording := range []string{calls, stated} {
+			if removeError := os.Remove(recording); removeError != nil && !os.IsNotExist(removeError) {
+				test.Fatal(removeError)
+			}
 		}
 		module := test.TempDir()
 		if makeError := os.MkdirAll(filepath.Join(module, "swift_language", "Sources", "CohereSwift", "Command"),
 			0o755); makeError != nil {
 			test.Fatal(makeError)
 		}
+		asked := ""
+		readTreeState := func(moduleDirectory string) (bool, error) {
+			asked = moduleDirectory
+			return named, nil
+		}
 		buildError := buildSwiftBinary(module, test.TempDir(), Target{GoOperatingSystem: "darwin",
 			GoArchitecture: runtime.GOARCH}, filepath.Join(test.TempDir(), SwiftBinaryFileName), "0.2.0",
-			"0123456789abcdef")
+			"0123456789abcdef", readTreeState)
+		if asked != module {
+			test.Fatalf("the tree's state was asked of %q, and the module is %s", asked, module)
+		}
 		if buildError == nil || strings.Contains(buildError.Error(), "cohere-swift's dependencies") ||
 			strings.Contains(buildError.Error(), "building cohere-swift") ||
 			strings.Contains(buildError.Error(), "asking SwiftPM") {
@@ -196,6 +212,15 @@ func TestAReleasesSwiftPmCallsCarryTheLaidSetsFlags(test *testing.T) {
 			if named && !flagged || !named && !unflagged {
 				test.Errorf("with a set named %v, SwiftPM was called %q", named, line)
 			}
+		}
+		statedRecording, readError := os.ReadFile(stated)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		statedLines := strings.Split(strings.TrimSpace(string(statedRecording)), "\n")
+		want := strconv.FormatBool(named)
+		if len(statedLines) != 3 || statedLines[0] != want || statedLines[1] != want || statedLines[2] != want {
+			test.Errorf("a tree read as modified %v was stated to its three SwiftPM calls as %q", named, statedLines)
 		}
 	}
 }
