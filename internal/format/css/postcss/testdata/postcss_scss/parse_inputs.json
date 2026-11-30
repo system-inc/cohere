@@ -1,5 +1,5 @@
 {
-  "about": "The inline inputs of TestParseScssAgreesWithPostcssScss (scss_oracle_test.go) and TestParseScssNeverPanics (scss_parse_test.go). postcss-scss 4.0.9's answers for them and for template_inputs.json are recorded in parse_answers.json.gz, and for the vendored scss fixtures in ../../../testdata/prettier/scss in vendored_answers.json.gz, by record-postcss-scss.mjs, attached to #yah3d69; a changed or added input is recorded again there. malformed says postcss-scss refuses the whole text.",
+  "about": "The inline inputs of TestParseScssAgreesWithPostcssScss (scss_oracle_test.go) and TestParseScssNeverPanics (scss_parse_test.go). postcss-scss 4.0.9's answers for them are recorded in parse_answers.json, and for the vendored scss fixtures in ../../../testdata/prettier/scss in vendored_answers.json, by record-postcss-scss.mjs, attached to #yah3d69; a changed or added input is recorded again there. malformed says postcss-scss refuses the whole text.",
   "inputs": [
     {"name":"inline comment at top","text":"// top\na{}"},
     {"name":"inline comment ending the file","text":"a{}\n// last"},

@@ -1,5 +1,5 @@
 {
-  "about": "The inputs of TestParseAgreesWithPostcss (oracle_test.go) and TestParseNeverPanics (parse_test.go). postcss 8.5.16's answers for them are recorded in parse_answers.json.gz by record-postcss.mjs, attached to #yah3d69; a changed or added input is recorded again there. malformed says postcss refuses the whole text.",
+  "about": "The inputs of TestParseAgreesWithPostcss (oracle_test.go) and TestParseNeverPanics (parse_test.go). postcss 8.5.16's answers for them are recorded in parse_answers.json by record-postcss.mjs, attached to #yah3d69; a changed or added input is recorded again there. malformed says postcss refuses the whole text.",
   "inputs": [
     {"name":"one rule","text":"a{b:c}"},
     {"name":"nested rules","text":".a {\n  color: red;\n  .b { color: blue }\n  &:hover { x: y; }\n  > li { a: b }\n}\n"},

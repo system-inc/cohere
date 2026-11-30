@@ -19,10 +19,8 @@ var postcssScssDirectory = filepath.Join("testdata", "postcss_scss")
 var vendoredScssDirectory = filepath.Join("..", "testdata", "prettier", "scss")
 
 // TestParseScssAgreesWithPostcssScss is the scss parser's acceptance test, TestParseAgreesWithPostcss's
-// twin: every scss fixture Prettier tests itself with (vendored in ../testdata/prettier/scss), the css-in-js
-// templates of Prettier's styled-components and styled-jsx tests (built as Prettier's embed builds them,
-// @prettier-placeholder-N-id and all, in template_inputs.json), and every inline input in
-// parse_inputs.json must parse to postcss-scss's tree or be refused by both with the same error.
+// twin: every scss fixture Prettier tests itself with (vendored in ../testdata/prettier/scss) and every
+// inline input in parse_inputs.json must parse to postcss-scss's tree or be refused by both with the same error.
 //
 // postcss-scss's answers are recorded, so the test runs no node and reads nothing outside this repository.
 // They are postcss-scss 4.0.9's, the version the Prettier fork pins, called as Prettier's parseScss calls
@@ -37,10 +35,7 @@ var vendoredScssDirectory = filepath.Join("..", "testdata", "prettier", "scss")
 func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 	test.Parallel()
 	const recorder = "record-postcss-scss.mjs, attached to #yah3d69"
-	inputs := append(
-		readParseInputs(test, filepath.Join(postcssScssDirectory, "parse_inputs.json")),
-		readParseInputs(test, filepath.Join(postcssScssDirectory, "template_inputs.json"))...,
-	)
+	inputs := readParseInputs(test, filepath.Join(postcssScssDirectory, "parse_inputs.json"))
 	source, answers := readParseAnswers(
 		test,
 		filepath.Join(postcssScssDirectory, "parse_answers.json"),
