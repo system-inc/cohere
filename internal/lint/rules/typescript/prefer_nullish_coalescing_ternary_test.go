@@ -133,11 +133,9 @@ func TestPreferNullishCoalescingTernaryAndIfMessages(test *testing.T) {
 
 // preferNullishCoalescingTernaryAndIfCases are upstream's invalid cases that report from the ternary
 // or if-statement path, generated from the replay described on TestPreferNullishCoalescingTernaryAndIfFire.
-// Each path's table lives in files of its own, the ternary's in two split at invalid[95], since one would
-// pass the long-file limit by itself, and this joins them in upstream's order.
-var preferNullishCoalescingTernaryAndIfCases = append(append(append([]preferNullishCoalescingReplayedCase(nil),
-	preferNullishCoalescingTernaryComparisonCases...), preferNullishCoalescingTernaryDeclaredCases...),
-	preferNullishCoalescingIfCases...)
+// Each path's table lives in a file of its own, and this joins them in upstream's order.
+var preferNullishCoalescingTernaryAndIfCases = append(append([]preferNullishCoalescingReplayedCase(nil),
+	preferNullishCoalescingTernaryCases...), preferNullishCoalescingIfCases...)
 
 // TestPreferNullishCoalescingTernaryAndIfFire runs every upstream invalid case that reports from the
 // ternary or the if-statement path, 221 of them, two of which also report a `||`.
@@ -174,8 +172,16 @@ func TestPreferNullishCoalescingTernaryAndIfFire(test *testing.T) {
 			for index, expected := range testCase.findings {
 				diagnostic := result.Diagnostics[index]
 
+				// The replayed range is read against the source before the finding is held to it. A
+				// position and a length alone pass a row whose recorded text drifted to another of the
+				// same width, a `x ? x : y` recorded as `x ? x : z`, so the text itself is compared.
 				start := preferNullishCoalescingOffsetOf(test, testCase.source, expected.line, expected.column)
-				if diagnostic.Range.Pos() != start || diagnostic.Range.End() != start+len(expected.reported) {
+				end := start + len(expected.reported)
+				if replayed := text[min(start, len(text)):min(end, len(text))]; replayed != expected.reported {
+					test.Errorf("finding %d: line %d column %d reads %q in the source, upstream reported %q",
+						index, expected.line, expected.column, replayed, expected.reported)
+				}
+				if diagnostic.Range.Pos() != start || diagnostic.Range.End() != end {
 					test.Errorf("finding %d: expected the span %q at line %d column %d, got %q",
 						index, expected.reported, expected.line, expected.column,
 						text[diagnostic.Range.Pos():diagnostic.Range.End()])

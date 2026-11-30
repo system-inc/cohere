@@ -262,656 +262,411 @@ func TestReturnAwaitStaysSilent(test *testing.T) {
 
 // returnAwaitFinding is one expected finding with every layer it can be wrong at.
 type returnAwaitFinding struct {
-	wantSpan    string
-	wantId      string
-	wantMessage string
+	wantSpan string
+	wantId   string
 }
 
-// TestReturnAwaitFires is upstream's fifty two reporting cases verbatim.
+// returnAwaitMessages is the text each id renders, typed here rather than read from the rule, so a
+// finding is checked against words the rule did not build.
+var returnAwaitMessages = map[string]string{
+	"disallowedPromiseAwait": "Returning an awaited promise is not allowed in this context.",
+	"nonPromiseAwait":        "Returning an awaited value that is not a promise is not allowed.",
+	"requiredPromiseAwait":   "Returning an awaited promise is required in this context.",
+}
+
+// TestReturnAwaitFires is upstream's fifty two reporting cases verbatim, each with every layer it can be
+// wrong at.
 //
 // Every row asserts the span, the id and the whole rendered message. The id carries the judgment:
 // `requiredPromiseAwait` and `disallowedPromiseAwait` are opposite verdicts on the same syntax,
 // separated only by whether the position affects error handling, and `nonPromiseAwait` is a third
 // answer about the type rather than the context.
 //
-// Cases whose repair upstream ships as a fix assert the rewritten file in TestReturnAwaitFixes
-// below. Cases whose repair is a suggestion are asserted separately, because the harness applies
-// fixes and not suggestions, and collapsing the two would have the fix pass rewriting which
-// frame catches a rejection.
+// Then the repair. A row upstream fixes unattended carries the whole rewritten file, replayed through
+// ExpectFixedSource. A row whose repair is a suggestion carries the suggestion texts and must carry no
+// fix: where the position affects error handling, adding or removing the await changes which frame
+// catches a rejection, and a fix would have the fix pass rewriting control flow unattended.
+//
+// Four fixed outputs come from the clone rather than the installed build, the only four where the two
+// disagree. Removing `await` from an arrow body that begins with `{` leaves source parsing as a
+// Block rather than an object literal, so the function silently stops returning anything; the installed
+// 8.67 build produces exactly that, and these rows assert 8.68's corrected output.
 func TestReturnAwaitFires(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
-		sourceText   string
-		optionsJson  string
-		wantFindings []returnAwaitFinding
+		sourceText      string
+		optionsJson     string
+		wantFindings    []returnAwaitFinding
+		wantFixed       string
+		wantSuggestions []string
 	}{
 		{
-			sourceText:  "async function test() {\n  return await 1;\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "async function test() {\n  return await 1;\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await 1", "nonPromiseAwait"}},
+			wantFixed:    "async function test() {\n  return 1;\n}\n",
 		},
 		{
-			sourceText:  "async function test() {\n  const foo = 1;\n  return await { foo };\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await { foo }",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "async function test() {\n  const foo = 1;\n  return await { foo };\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await { foo }", "nonPromiseAwait"}},
+			wantFixed:    "async function test() {\n  const foo = 1;\n  return { foo };\n}\n",
 		},
 		{
-			sourceText:  "async function test() {\n  const foo = 1;\n  return await foo;\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await foo",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "async function test() {\n  const foo = 1;\n  return await foo;\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await foo", "nonPromiseAwait"}},
+			wantFixed:    "async function test() {\n  const foo = 1;\n  return foo;\n}\n",
 		},
 		{
-			sourceText:  "const test = async () => await 1;\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "const test = async () => await 1;\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await 1", "nonPromiseAwait"}},
+			wantFixed:    "const test = async () => 1;\n",
 		},
 		{
-			sourceText:  "const test = async () => await { a: 1 };\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await { a: 1 }",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "const test = async () => await { a: 1 };\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await { a: 1 }", "nonPromiseAwait"}},
+			wantFixed:    "const test = async () => ({ a: 1 });\n",
 		},
 		{
-			sourceText:  "const test = async () => await { a: 1 }.a;\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await { a: 1 }.a",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "const test = async () => await { a: 1 }.a;\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await { a: 1 }.a", "nonPromiseAwait"}},
+			wantFixed:    "const test = async () => ({ a: 1 }.a);\n",
 		},
 		{
-			sourceText:  "const test = async () => await ({ a: 1 });\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await ({ a: 1 })",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "const test = async () => await ({ a: 1 });\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await ({ a: 1 })", "nonPromiseAwait"}},
+			wantFixed:    "const test = async () => ({ a: 1 });\n",
 		},
 		{
-			sourceText:  "const test = async () => (await { a: 1 });\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await { a: 1 }",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "const test = async () => (await { a: 1 });\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await { a: 1 }", "nonPromiseAwait"}},
+			wantFixed:    "const test = async () => ({ a: 1 });\n",
 		},
 		{
-			sourceText:  "declare const cond: boolean;\nconst test = async () => (cond ? await { a: 1 } : 2);\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await { a: 1 }",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "declare const cond: boolean;\nconst test = async () => (cond ? await { a: 1 } : 2);\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await { a: 1 }", "nonPromiseAwait"}},
+			wantFixed:    "declare const cond: boolean;\nconst test = async () => (cond ? { a: 1 } : 2);\n",
 		},
 		{
-			sourceText:  "const test = async () => await /* comment */ 1;\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await /* comment */ 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "const test = async () => await /* comment */ 1;\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await /* comment */ 1", "nonPromiseAwait"}},
+			wantFixed:    "const test = async () => /* comment */ 1;\n",
 		},
 		{
-			sourceText:  "const test = async () => await /* comment */ { a: 1 };\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await /* comment */ { a: 1 }",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "const test = async () => await /* comment */ { a: 1 };\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await /* comment */ { a: 1 }", "nonPromiseAwait"}},
+			wantFixed:    "const test = async () => /* comment */ ({ a: 1 });\n",
 		},
 		{
-			sourceText:  "const test = async () => await Promise.resolve(1);\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await Promise.resolve(1)",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-			},
+			sourceText:   "const test = async () => await Promise.resolve(1);\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await Promise.resolve(1)", "disallowedPromiseAwait"}},
+			wantFixed:    "const test = async () => Promise.resolve(1);\n",
 		},
 		{
-			sourceText:  "const test = async () => await { then(cb: () => void) {} };\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await { then(cb: () => void) {} }",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-			},
+			sourceText:   "const test = async () => await { then(cb: () => void) {} };\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await { then(cb: () => void) {} }", "disallowedPromiseAwait"}},
+			wantFixed:    "const test = async () => ({ then(cb: () => void) {} });\n",
 		},
 		{
 			sourceText:  "async function test() {\n  try {\n    return Promise.resolve(1);\n  } catch (e) {\n    return Promise.resolve(2);\n  } finally {\n    console.log('cleanup');\n  }\n}\n",
 			optionsJson: "\"error-handling-correctness-only\"",
 			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve(1)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-				{
-					wantSpan:    "Promise.resolve(2)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+				{"Promise.resolve(1)", "requiredPromiseAwait"},
+				{"Promise.resolve(2)", "requiredPromiseAwait"},
+			},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
 			sourceText:  "async function test() {\n  try {\n    return Promise.resolve(1);\n  } catch (e) {\n    return Promise.resolve(2);\n  } finally {\n    console.log('cleanup');\n  }\n}\n",
 			optionsJson: "\"always\"",
 			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve(1)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-				{
-					wantSpan:    "Promise.resolve(2)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+				{"Promise.resolve(1)", "requiredPromiseAwait"},
+				{"Promise.resolve(2)", "requiredPromiseAwait"},
+			},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
 			sourceText:  "async function test() {\n  try {\n    return Promise.resolve(1);\n  } catch (e) {\n    return Promise.resolve(2);\n  } finally {\n    console.log('cleanup');\n  }\n}\n",
 			optionsJson: "\"in-try-catch\"",
 			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve(1)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-				{
-					wantSpan:    "Promise.resolve(2)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+				{"Promise.resolve(1)", "requiredPromiseAwait"},
+				{"Promise.resolve(2)", "requiredPromiseAwait"},
+			},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function test() {\n  return await Promise.resolve(1);\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await Promise.resolve(1)",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-			},
+			sourceText:   "async function test() {\n  return await Promise.resolve(1);\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await Promise.resolve(1)", "disallowedPromiseAwait"}},
+			wantFixed:    "async function test() {\n  return Promise.resolve(1);\n}\n",
 		},
 		{
-			sourceText:  "async function test() {\n  return await 1;\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "async function test() {\n  return await 1;\n}\n",
+			optionsJson:  "\"in-try-catch\"",
+			wantFindings: []returnAwaitFinding{{"await 1", "nonPromiseAwait"}},
+			wantFixed:    "async function test() {\n  return 1;\n}\n",
 		},
 		{
-			sourceText:  "const test = async () => await 1;\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "const test = async () => await 1;\n",
+			optionsJson:  "\"in-try-catch\"",
+			wantFindings: []returnAwaitFinding{{"await 1", "nonPromiseAwait"}},
+			wantFixed:    "const test = async () => 1;\n",
 		},
 		{
-			sourceText:  "const test = async () => await Promise.resolve(1);\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await Promise.resolve(1)",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-			},
+			sourceText:   "const test = async () => await Promise.resolve(1);\n",
+			optionsJson:  "\"in-try-catch\"",
+			wantFindings: []returnAwaitFinding{{"await Promise.resolve(1)", "disallowedPromiseAwait"}},
+			wantFixed:    "const test = async () => Promise.resolve(1);\n",
 		},
 		{
-			sourceText:  "async function test() {\n  return await Promise.resolve(1);\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await Promise.resolve(1)",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-			},
+			sourceText:   "async function test() {\n  return await Promise.resolve(1);\n}\n",
+			optionsJson:  "\"in-try-catch\"",
+			wantFindings: []returnAwaitFinding{{"await Promise.resolve(1)", "disallowedPromiseAwait"}},
+			wantFixed:    "async function test() {\n  return Promise.resolve(1);\n}\n",
 		},
 		{
-			sourceText:  "async function test() {\n  return await 1;\n}\n",
-			optionsJson: "\"never\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "async function test() {\n  return await 1;\n}\n",
+			optionsJson:  "\"never\"",
+			wantFindings: []returnAwaitFinding{{"await 1", "nonPromiseAwait"}},
+			wantFixed:    "async function test() {\n  return 1;\n}\n",
 		},
 		{
 			sourceText:  "async function test() {\n  try {\n    return await Promise.resolve(1);\n  } catch (e) {\n    return await Promise.resolve(2);\n  } finally {\n    console.log('cleanup');\n  }\n}\n",
 			optionsJson: "\"never\"",
 			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await Promise.resolve(1)",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-				{
-					wantSpan:    "await Promise.resolve(2)",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
+				{"await Promise.resolve(1)", "disallowedPromiseAwait"},
+				{"await Promise.resolve(2)", "disallowedPromiseAwait"},
+			},
+			wantSuggestions: []string{
+				"Remove `await` before the expression. Use caution as this may impact control flow.",
+				"Remove `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function test() {\n  return await Promise.resolve(1);\n}\n",
-			optionsJson: "\"never\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await Promise.resolve(1)",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-			},
+			sourceText:   "async function test() {\n  return await Promise.resolve(1);\n}\n",
+			optionsJson:  "\"never\"",
+			wantFindings: []returnAwaitFinding{{"await Promise.resolve(1)", "disallowedPromiseAwait"}},
+			wantFixed:    "async function test() {\n  return Promise.resolve(1);\n}\n",
 		},
 		{
-			sourceText:  "async function test() {\n  return await 1;\n}\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "async function test() {\n  return await 1;\n}\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"await 1", "nonPromiseAwait"}},
+			wantFixed:    "async function test() {\n  return 1;\n}\n",
 		},
 		{
-			sourceText:  "async function test() {\n  return Promise.resolve(1);\n}\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve(1)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
+			sourceText:   "async function test() {\n  return Promise.resolve(1);\n}\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"Promise.resolve(1)", "requiredPromiseAwait"}},
+			wantFixed:    "async function test() {\n  return await Promise.resolve(1);\n}\n",
 		},
 		{
-			sourceText:  "const test = async () => Promise.resolve(1);\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve(1)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
+			sourceText:   "const test = async () => Promise.resolve(1);\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"Promise.resolve(1)", "requiredPromiseAwait"}},
+			wantFixed:    "const test = async () => await Promise.resolve(1);\n",
 		},
 		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo()) ? bar() : baz();\n}\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-				{
-					wantSpan:    "baz()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
+			sourceText:   "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo()) ? bar() : baz();\n}\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"bar()", "requiredPromiseAwait"}, {"baz()", "requiredPromiseAwait"}},
+			wantFixed:    "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo()) ? await bar() : await baz();\n}\n",
 		},
 		{
 			sourceText:  "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo())\n    ? (\n      bar ? bar() : baz()\n    ) : baz ? baz() : bar();\n}\n",
 			optionsJson: "\"always\"",
 			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-				{
-					wantSpan:    "baz()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-				{
-					wantSpan:    "baz()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-				{
-					wantSpan:    "bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+				{"bar()", "requiredPromiseAwait"},
+				{"baz()", "requiredPromiseAwait"},
+				{"baz()", "requiredPromiseAwait"},
+				{"bar()", "requiredPromiseAwait"},
+			},
+			wantFixed: "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo())\n    ? (\n      bar ? await bar() : await baz()\n    ) : baz ? await baz() : await bar();\n}\n",
+		},
+		{
+			sourceText:   "async function foo() {}\nasync function bar() {}\nasync function buzz() {\n  return (await foo()) ? await 1 : bar();\n}\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"await 1", "nonPromiseAwait"}, {"bar()", "requiredPromiseAwait"}},
+			wantFixed:    "async function foo() {}\nasync function bar() {}\nasync function buzz() {\n  return (await foo()) ? 1 : await bar();\n}\n",
+		},
+		{
+			sourceText:   "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nconst buzz = async () => ((await foo()) ? bar() : baz());\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"bar()", "requiredPromiseAwait"}, {"baz()", "requiredPromiseAwait"}},
+			wantFixed:    "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nconst buzz = async () => ((await foo()) ? await bar() : await baz());\n",
+		},
+		{
+			sourceText:   "async function foo() {}\nasync function bar() {}\nconst buzz = async () => ((await foo()) ? await 1 : bar());\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"await 1", "nonPromiseAwait"}, {"bar()", "requiredPromiseAwait"}},
+			wantFixed:    "async function foo() {}\nasync function bar() {}\nconst buzz = async () => ((await foo()) ? 1 : await bar());\n",
+		},
+		{
+			sourceText:   "async function test<T>(): Promise<T> {\n  const res = await fetch('...');\n  try {\n    return res.json() as Promise<T>;\n  } catch (err) {\n    throw Error('Request Failed.');\n  }\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"res.json() as Promise<T>", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nasync function buzz() {\n  return (await foo()) ? await 1 : bar();\n}\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-				{
-					wantSpan:    "bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "async function test() {\n  try {\n    const callback1 = function () {};\n    const callback2 = async function () {};\n    function callback3() {}\n    async function callback4() {}\n    const callback5 = () => {};\n    const callback6 = async () => {};\n    return Promise.resolve('try');\n  } finally {\n    return Promise.resolve('finally');\n  }\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"Promise.resolve('try')", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nconst buzz = async () => ((await foo()) ? bar() : baz());\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-				{
-					wantSpan:    "baz()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "async function bar() {}\nasync function foo() {\n  try {\n    return undefined || bar();\n  } catch {}\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"undefined || bar()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nconst buzz = async () => ((await foo()) ? await 1 : bar());\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await 1",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-				{
-					wantSpan:    "bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "async function bar() {}\nasync function foo() {\n  try {\n    return bar() || undefined || bar();\n  } catch {}\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"bar() || undefined || bar()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function test<T>(): Promise<T> {\n  const res = await fetch('...');\n  try {\n    return res.json() as Promise<T>;\n  } catch (err) {\n    throw Error('Request Failed.');\n  }\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "res.json() as Promise<T>",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "async function bar() {}\nasync function func1() {\n  try {\n    return null ?? bar();\n  } catch {}\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"null ?? bar()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function test() {\n  try {\n    const callback1 = function () {};\n    const callback2 = async function () {};\n    function callback3() {}\n    async function callback4() {}\n    const callback5 = () => {};\n    const callback6 = async () => {};\n    return Promise.resolve('try');\n  } finally {\n    return Promise.resolve('finally');\n  }\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve('try')",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "async function bar() {}\nasync function func2() {\n  try {\n    return 1 && bar();\n  } catch {}\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"1 && bar()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function bar() {}\nasync function foo() {\n  try {\n    return undefined || bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "undefined || bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "const foo = {\n  bar: async function () {},\n};\nasync function func3() {\n  try {\n    return foo.bar();\n  } catch {}\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"foo.bar()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function bar() {}\nasync function foo() {\n  try {\n    return bar() || undefined || bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "bar() || undefined || bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "class X {\n  async bar() {\n    return;\n  }\n  async func2() {\n    try {\n      return this.bar();\n    } catch {}\n  }\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"this.bar()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function bar() {}\nasync function func1() {\n  try {\n    return null ?? bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "null ?? bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "async function test() {\n  const res = await Promise.resolve('{}');\n  try {\n    async function nested() {\n      return Promise.resolve('ok');\n    }\n    return await nested();\n  } catch (error) {\n    return await Promise.resolve('error');\n  }\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await Promise.resolve('error')", "disallowedPromiseAwait"}},
+			wantFixed:    "async function test() {\n  const res = await Promise.resolve('{}');\n  try {\n    async function nested() {\n      return Promise.resolve('ok');\n    }\n    return await nested();\n  } catch (error) {\n    return Promise.resolve('error');\n  }\n}\n",
+		},
+		{
+			sourceText:   "async function f() {\n  try {\n    try {\n    } finally {\n      // affects error handling of outer catch\n      return Promise.reject();\n    }\n  } catch {}\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"Promise.reject()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function bar() {}\nasync function func2() {\n  try {\n    return 1 && bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "1 && bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "async function f() {\n  try {\n    try {\n    } catch {\n      // affects error handling of outer catch\n      return Promise.reject();\n    }\n  } catch {}\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"Promise.reject()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "const foo = {\n  bar: async function () {},\n};\nasync function func3() {\n  try {\n    return foo.bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "foo.bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "async function f() {\n  try {\n  } catch {\n    try {\n    } finally {\n      try {\n      } catch {\n        return Promise.reject();\n      }\n    }\n  } finally {\n  }\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"Promise.reject()", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "class X {\n  async bar() {\n    return;\n  }\n  async func2() {\n    try {\n      return this.bar();\n    } catch {}\n  }\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "this.bar()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
+			sourceText:   "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    using something = bleh;\n    if (anotherCondition) {\n      return Promise.resolve(2);\n    }\n  }\n}\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"Promise.resolve(2)", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function test() {\n  const res = await Promise.resolve('{}');\n  try {\n    async function nested() {\n      return Promise.resolve('ok');\n    }\n    return await nested();\n  } catch (error) {\n    return await Promise.resolve('error');\n  }\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await Promise.resolve('error')",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
+			sourceText:   "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    await using something = bleh;\n    if (anotherCondition) {\n      return Promise.resolve(2);\n    }\n  }\n}\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"Promise.resolve(2)", "requiredPromiseAwait"}},
+			wantSuggestions: []string{
+				"Add `await` before the expression. Use caution as this may impact control flow.",
 			},
 		},
 		{
-			sourceText:  "async function f() {\n  try {\n    try {\n    } finally {\n      // affects error handling of outer catch\n      return Promise.reject();\n    }\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.reject()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
+			sourceText:   "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    using something = bleh;\n  } else if (anotherCondition) {\n    return Promise.resolve(2);\n  }\n}\n",
+			optionsJson:  "\"always\"",
+			wantFindings: []returnAwaitFinding{{"Promise.resolve(2)", "requiredPromiseAwait"}},
+			wantFixed:    "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    using something = bleh;\n  } else if (anotherCondition) {\n    return await Promise.resolve(2);\n  }\n}\n",
 		},
 		{
-			sourceText:  "async function f() {\n  try {\n    try {\n    } catch {\n      // affects error handling of outer catch\n      return Promise.reject();\n    }\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.reject()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
+			sourceText:   "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  async function innerFunction() {\n    return await asyncFn();\n  }\n}\n",
+			optionsJson:  "\"in-try-catch\"",
+			wantFindings: []returnAwaitFinding{{"await asyncFn()", "disallowedPromiseAwait"}},
+			wantFixed:    "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  async function innerFunction() {\n    return asyncFn();\n  }\n}\n",
 		},
 		{
-			sourceText:  "async function f() {\n  try {\n  } catch {\n    try {\n    } finally {\n      try {\n      } catch {\n        return Promise.reject();\n      }\n    }\n  } finally {\n  }\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.reject()",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
+			sourceText:   "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  const innerFunction = async () => await asyncFn();\n}\n",
+			optionsJson:  "\"in-try-catch\"",
+			wantFindings: []returnAwaitFinding{{"await asyncFn()", "disallowedPromiseAwait"}},
+			wantFixed:    "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  const innerFunction = async () => asyncFn();\n}\n",
 		},
 		{
-			sourceText:  "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    using something = bleh;\n    if (anotherCondition) {\n      return Promise.resolve(2);\n    }\n  }\n}\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve(2)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
+			sourceText:   "async function wrapper<T extends number>(value: T) {\n  return await value;\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await value", "nonPromiseAwait"}},
+			wantFixed:    "async function wrapper<T extends number>(value: T) {\n  return value;\n}\n",
 		},
 		{
-			sourceText:  "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    await using something = bleh;\n    if (anotherCondition) {\n      return Promise.resolve(2);\n    }\n  }\n}\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve(2)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
+			sourceText:   "class C<T> {\n  async wrapper<T extends string>(value: T) {\n    return await value;\n  }\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await value", "nonPromiseAwait"}},
+			wantFixed:    "class C<T> {\n  async wrapper<T extends string>(value: T) {\n    return value;\n  }\n}\n",
 		},
 		{
-			sourceText:  "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    using something = bleh;\n  } else if (anotherCondition) {\n    return Promise.resolve(2);\n  }\n}\n",
-			optionsJson: "\"always\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "Promise.resolve(2)",
-					wantId:      "requiredPromiseAwait",
-					wantMessage: "Returning an awaited promise is required in this context.",
-				},
-			},
-		},
-		{
-			sourceText:  "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  async function innerFunction() {\n    return await asyncFn();\n  }\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await asyncFn()",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-			},
-		},
-		{
-			sourceText:  "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  const innerFunction = async () => await asyncFn();\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await asyncFn()",
-					wantId:      "disallowedPromiseAwait",
-					wantMessage: "Returning an awaited promise is not allowed in this context.",
-				},
-			},
-		},
-		{
-			sourceText:  "async function wrapper<T extends number>(value: T) {\n  return await value;\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await value",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
-		},
-		{
-			sourceText:  "class C<T> {\n  async wrapper<T extends string>(value: T) {\n    return await value;\n  }\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await value",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
-		},
-		{
-			sourceText:  "class C<R extends number> {\n  async wrapper<T extends R>(value: T) {\n    return await value;\n  }\n}\n",
-			optionsJson: "",
-			wantFindings: []returnAwaitFinding{
-				{
-					wantSpan:    "await value",
-					wantId:      "nonPromiseAwait",
-					wantMessage: "Returning an awaited value that is not a promise is not allowed.",
-				},
-			},
+			sourceText:   "class C<R extends number> {\n  async wrapper<T extends R>(value: T) {\n    return await value;\n  }\n}\n",
+			optionsJson:  "",
+			wantFindings: []returnAwaitFinding{{"await value", "nonPromiseAwait"}},
+			wantFixed:    "class C<R extends number> {\n  async wrapper<T extends R>(value: T) {\n    return value;\n  }\n}\n",
 		},
 	}
 	for index, testCase := range cases {
@@ -926,388 +681,24 @@ func TestReturnAwaitFires(test *testing.T) {
 			}
 			rule_testing.ExpectFindings(test, result, wantIds...)
 
-			// The harness writes the fixture trimmed, so span slices are against that text rather
-			// than the Go literal above.
+			// The harness writes the fixture trimmed, so span slices and the expected rewrite are
+			// against that text rather than the Go literal above.
 			onDisk := strings.TrimSpace(testCase.sourceText) + "\n"
 			for position, want := range testCase.wantFindings {
 				diagnostic := result.Diagnostics[position]
-
-				gotSpan := onDisk[diagnostic.Range.Pos():diagnostic.Range.End()]
-				if gotSpan != want.wantSpan {
+				if gotSpan := onDisk[diagnostic.Range.Pos():diagnostic.Range.End()]; gotSpan != want.wantSpan {
 					test.Fatalf("finding %d span: expected %q, got %q", position, want.wantSpan, gotSpan)
 				}
-				if diagnostic.Message.Id != want.wantId {
-					test.Fatalf("finding %d id: expected %q, got %q", position, want.wantId,
-						diagnostic.Message.Id)
-				}
-				if diagnostic.Message.Description != want.wantMessage {
-					test.Fatalf("finding %d message: expected %q, got %q", position, want.wantMessage,
-						diagnostic.Message.Description)
+				if diagnostic.Message.Description != returnAwaitMessages[want.wantId] {
+					test.Fatalf("finding %d message: expected %q, got %q", position,
+						returnAwaitMessages[want.wantId], diagnostic.Message.Description)
 				}
 			}
-		})
-	}
-}
 
-// TestReturnAwaitFixes asserts the repair on every case upstream applies unattended.
-//
-// These go through rule_testing.ExpectFixedSource, which replays the fixes into the source and
-// compares the whole rewritten file, so a repair that edits the right span with the wrong text or
-// the wrong span with the right text both fail here and neither is visible to a message id.
-//
-// Four rows below take their expected output from the clone rather than from the installed build,
-// and they are the only four where the two disagree. Enumerated rather than assumed: every other
-// fix vector is byte-identical between 8.67 and 8.68.
-//
-// The parenthesis rows are the reason this port follows the 8.68 clone rather than the installed
-// 8.67 build. Removing `await` from an arrow body that begins with `{` leaves source parsing as a
-// Block rather than an object literal, so the function silently stops returning anything. The
-// installed build produces exactly that; these rows assert the corrected output.
-func TestReturnAwaitFixes(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		sourceText  string
-		optionsJson string
-		wantFixed   string
-	}{
-		{
-			sourceText:  "async function test() {\n  return await 1;\n}\n",
-			optionsJson: "",
-			wantFixed:   "async function test() {\n  return 1;\n}\n",
-		},
-		{
-			sourceText:  "async function test() {\n  const foo = 1;\n  return await { foo };\n}\n",
-			optionsJson: "",
-			wantFixed:   "async function test() {\n  const foo = 1;\n  return { foo };\n}\n",
-		},
-		{
-			sourceText:  "async function test() {\n  const foo = 1;\n  return await foo;\n}\n",
-			optionsJson: "",
-			wantFixed:   "async function test() {\n  const foo = 1;\n  return foo;\n}\n",
-		},
-		{
-			sourceText:  "const test = async () => await 1;\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => 1;\n",
-		},
-		{
-			sourceText:  "const test = async () => await { a: 1 };\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => ({ a: 1 });\n",
-		},
-		{
-			sourceText:  "const test = async () => await { a: 1 }.a;\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => ({ a: 1 }.a);\n",
-		},
-		{
-			sourceText:  "const test = async () => await ({ a: 1 });\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => ({ a: 1 });\n",
-		},
-		{
-			sourceText:  "const test = async () => (await { a: 1 });\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => ({ a: 1 });\n",
-		},
-		{
-			sourceText:  "declare const cond: boolean;\nconst test = async () => (cond ? await { a: 1 } : 2);\n",
-			optionsJson: "",
-			wantFixed:   "declare const cond: boolean;\nconst test = async () => (cond ? { a: 1 } : 2);\n",
-		},
-		{
-			sourceText:  "const test = async () => await /* comment */ 1;\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => /* comment */ 1;\n",
-		},
-		{
-			sourceText:  "const test = async () => await /* comment */ { a: 1 };\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => /* comment */ ({ a: 1 });\n",
-		},
-		{
-			sourceText:  "const test = async () => await Promise.resolve(1);\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => Promise.resolve(1);\n",
-		},
-		{
-			sourceText:  "const test = async () => await { then(cb: () => void) {} };\n",
-			optionsJson: "",
-			wantFixed:   "const test = async () => ({ then(cb: () => void) {} });\n",
-		},
-		{
-			sourceText:  "async function test() {\n  return await Promise.resolve(1);\n}\n",
-			optionsJson: "",
-			wantFixed:   "async function test() {\n  return Promise.resolve(1);\n}\n",
-		},
-		{
-			sourceText:  "async function test() {\n  return await 1;\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFixed:   "async function test() {\n  return 1;\n}\n",
-		},
-		{
-			sourceText:  "const test = async () => await 1;\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFixed:   "const test = async () => 1;\n",
-		},
-		{
-			sourceText:  "const test = async () => await Promise.resolve(1);\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFixed:   "const test = async () => Promise.resolve(1);\n",
-		},
-		{
-			sourceText:  "async function test() {\n  return await Promise.resolve(1);\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFixed:   "async function test() {\n  return Promise.resolve(1);\n}\n",
-		},
-		{
-			sourceText:  "async function test() {\n  return await 1;\n}\n",
-			optionsJson: "\"never\"",
-			wantFixed:   "async function test() {\n  return 1;\n}\n",
-		},
-		{
-			sourceText:  "async function test() {\n  return await Promise.resolve(1);\n}\n",
-			optionsJson: "\"never\"",
-			wantFixed:   "async function test() {\n  return Promise.resolve(1);\n}\n",
-		},
-		{
-			sourceText:  "async function test() {\n  return await 1;\n}\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "async function test() {\n  return 1;\n}\n",
-		},
-		{
-			sourceText:  "async function test() {\n  return Promise.resolve(1);\n}\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "async function test() {\n  return await Promise.resolve(1);\n}\n",
-		},
-		{
-			sourceText:  "const test = async () => Promise.resolve(1);\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "const test = async () => await Promise.resolve(1);\n",
-		},
-		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo()) ? bar() : baz();\n}\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo()) ? await bar() : await baz();\n}\n",
-		},
-		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo())\n    ? (\n      bar ? bar() : baz()\n    ) : baz ? baz() : bar();\n}\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nasync function qux() {}\nasync function buzz() {\n  return (await foo())\n    ? (\n      bar ? await bar() : await baz()\n    ) : baz ? await baz() : await bar();\n}\n",
-		},
-		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nasync function buzz() {\n  return (await foo()) ? await 1 : bar();\n}\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "async function foo() {}\nasync function bar() {}\nasync function buzz() {\n  return (await foo()) ? 1 : await bar();\n}\n",
-		},
-		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nconst buzz = async () => ((await foo()) ? bar() : baz());\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "async function foo() {}\nasync function bar() {}\nasync function baz() {}\nconst buzz = async () => ((await foo()) ? await bar() : await baz());\n",
-		},
-		{
-			sourceText:  "async function foo() {}\nasync function bar() {}\nconst buzz = async () => ((await foo()) ? await 1 : bar());\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "async function foo() {}\nasync function bar() {}\nconst buzz = async () => ((await foo()) ? 1 : await bar());\n",
-		},
-		{
-			sourceText:  "async function test() {\n  const res = await Promise.resolve('{}');\n  try {\n    async function nested() {\n      return Promise.resolve('ok');\n    }\n    return await nested();\n  } catch (error) {\n    return await Promise.resolve('error');\n  }\n}\n",
-			optionsJson: "",
-			wantFixed:   "async function test() {\n  const res = await Promise.resolve('{}');\n  try {\n    async function nested() {\n      return Promise.resolve('ok');\n    }\n    return await nested();\n  } catch (error) {\n    return Promise.resolve('error');\n  }\n}\n",
-		},
-		{
-			sourceText:  "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    using something = bleh;\n  } else if (anotherCondition) {\n    return Promise.resolve(2);\n  }\n}\n",
-			optionsJson: "\"always\"",
-			wantFixed:   "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    using something = bleh;\n  } else if (anotherCondition) {\n    return await Promise.resolve(2);\n  }\n}\n",
-		},
-		{
-			sourceText:  "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  async function innerFunction() {\n    return await asyncFn();\n  }\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFixed:   "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  async function innerFunction() {\n    return asyncFn();\n  }\n}\n",
-		},
-		{
-			sourceText:  "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  const innerFunction = async () => await asyncFn();\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantFixed:   "declare function asyncFn(): Promise<unknown>;\nasync function outerFunction() {\n  using _ = {\n    [Symbol.dispose]: () => {\n      console.log('dispose');\n    },\n  };\n\n  const innerFunction = async () => asyncFn();\n}\n",
-		},
-		{
-			sourceText:  "async function wrapper<T extends number>(value: T) {\n  return await value;\n}\n",
-			optionsJson: "",
-			wantFixed:   "async function wrapper<T extends number>(value: T) {\n  return value;\n}\n",
-		},
-		{
-			sourceText:  "class C<T> {\n  async wrapper<T extends string>(value: T) {\n    return await value;\n  }\n}\n",
-			optionsJson: "",
-			wantFixed:   "class C<T> {\n  async wrapper<T extends string>(value: T) {\n    return value;\n  }\n}\n",
-		},
-		{
-			sourceText:  "class C<R extends number> {\n  async wrapper<T extends R>(value: T) {\n    return await value;\n  }\n}\n",
-			optionsJson: "",
-			wantFixed:   "class C<R extends number> {\n  async wrapper<T extends R>(value: T) {\n    return value;\n  }\n}\n",
-		},
-	}
-	for index, testCase := range cases {
-		test.Run(returnAwaitCaseName(index), func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, ReturnAwait, returnAwaitFile,
-				testCase.sourceText, returnAwaitOptionsFor(test, testCase.optionsJson))
-
-			// The harness writes the fixture trimmed, so the expected rewrite is transformed the
-			// same way the input was rather than compared against the Go literal.
-			rule_testing.ExpectFixedSource(test, result, strings.TrimSpace(testCase.wantFixed)+"\n")
-		})
-	}
-}
-
-// TestReturnAwaitOffersSuggestionsRatherThanFixes covers the half the harness cannot apply.
-//
-// Where the position affects error handling, upstream ships the same edit as a suggestion rather
-// than a fix, because adding or removing the await changes which frame catches a rejection. That
-// distinction is the whole safety property of this rule: shipping these as fixes would have the
-// fix pass silently rewriting control flow.
-//
-// ExpectFixedSource cannot see a suggestion, so these rows assert that the finding carries a
-// suggestion and no fix, plus the suggestion text. A row that arrived as a fix would pass every
-// message-id assertion in the firing test above.
-func TestReturnAwaitOffersSuggestionsRatherThanFixes(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		sourceText      string
-		optionsJson     string
-		wantSuggestions []string
-	}{
-		{
-			sourceText:  "async function test() {\n  try {\n    return Promise.resolve(1);\n  } catch (e) {\n    return Promise.resolve(2);\n  } finally {\n    console.log('cleanup');\n  }\n}\n",
-			optionsJson: "\"error-handling-correctness-only\"",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function test() {\n  try {\n    return Promise.resolve(1);\n  } catch (e) {\n    return Promise.resolve(2);\n  } finally {\n    console.log('cleanup');\n  }\n}\n",
-			optionsJson: "\"always\"",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function test() {\n  try {\n    return Promise.resolve(1);\n  } catch (e) {\n    return Promise.resolve(2);\n  } finally {\n    console.log('cleanup');\n  }\n}\n",
-			optionsJson: "\"in-try-catch\"",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function test() {\n  try {\n    return await Promise.resolve(1);\n  } catch (e) {\n    return await Promise.resolve(2);\n  } finally {\n    console.log('cleanup');\n  }\n}\n",
-			optionsJson: "\"never\"",
-			wantSuggestions: []string{
-				"Remove `await` before the expression. Use caution as this may impact control flow.",
-				"Remove `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function test<T>(): Promise<T> {\n  const res = await fetch('...');\n  try {\n    return res.json() as Promise<T>;\n  } catch (err) {\n    throw Error('Request Failed.');\n  }\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function test() {\n  try {\n    const callback1 = function () {};\n    const callback2 = async function () {};\n    function callback3() {}\n    async function callback4() {}\n    const callback5 = () => {};\n    const callback6 = async () => {};\n    return Promise.resolve('try');\n  } finally {\n    return Promise.resolve('finally');\n  }\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function bar() {}\nasync function foo() {\n  try {\n    return undefined || bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function bar() {}\nasync function foo() {\n  try {\n    return bar() || undefined || bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function bar() {}\nasync function func1() {\n  try {\n    return null ?? bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function bar() {}\nasync function func2() {\n  try {\n    return 1 && bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "const foo = {\n  bar: async function () {},\n};\nasync function func3() {\n  try {\n    return foo.bar();\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "class X {\n  async bar() {\n    return;\n  }\n  async func2() {\n    try {\n      return this.bar();\n    } catch {}\n  }\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function f() {\n  try {\n    try {\n    } finally {\n      // affects error handling of outer catch\n      return Promise.reject();\n    }\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function f() {\n  try {\n    try {\n    } catch {\n      // affects error handling of outer catch\n      return Promise.reject();\n    }\n  } catch {}\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "async function f() {\n  try {\n  } catch {\n    try {\n    } finally {\n      try {\n      } catch {\n        return Promise.reject();\n      }\n    }\n  } finally {\n  }\n}\n",
-			optionsJson: "",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    using something = bleh;\n    if (anotherCondition) {\n      return Promise.resolve(2);\n    }\n  }\n}\n",
-			optionsJson: "\"always\"",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-		{
-			sourceText:  "declare const bleh: any;\nasync function f() {\n  if (cond) {\n    await using something = bleh;\n    if (anotherCondition) {\n      return Promise.resolve(2);\n    }\n  }\n}\n",
-			optionsJson: "\"always\"",
-			wantSuggestions: []string{
-				"Add `await` before the expression. Use caution as this may impact control flow.",
-			},
-		},
-	}
-	for index, testCase := range cases {
-		test.Run(returnAwaitCaseName(index), func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, ReturnAwait, returnAwaitFile,
-				testCase.sourceText, returnAwaitOptionsFor(test, testCase.optionsJson))
-
+			if testCase.wantFixed != "" {
+				rule_testing.ExpectFixedSource(test, result, strings.TrimSpace(testCase.wantFixed)+"\n")
+				return
+			}
 			var got []string
 			for _, diagnostic := range result.Diagnostics {
 				if len(diagnostic.Fixes) != 0 {
@@ -1318,14 +709,9 @@ func TestReturnAwaitOffersSuggestionsRatherThanFixes(test *testing.T) {
 					got = append(got, suggestion.Message.Description)
 				}
 			}
-			if len(got) != len(testCase.wantSuggestions) {
-				test.Fatalf("expected %d suggestions %q, got %d %q", len(testCase.wantSuggestions),
-					testCase.wantSuggestions, len(got), got)
-			}
-			for position, want := range testCase.wantSuggestions {
-				if got[position] != want {
-					test.Fatalf("suggestion %d: expected %q, got %q", position, want, got[position])
-				}
+			if strings.Join(got, "\n") != strings.Join(testCase.wantSuggestions, "\n") ||
+				len(got) != len(testCase.wantSuggestions) {
+				test.Fatalf("expected suggestions %q, got %q", testCase.wantSuggestions, got)
 			}
 		})
 	}
