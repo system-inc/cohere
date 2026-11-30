@@ -100,14 +100,31 @@ func DecodeNoElseReturnOptions(raw []byte) (NoElseReturnSettings, error) {
 // what follows starts with one of the continuation characters, or simply sits on the same line, the
 // two rejoin. `function foo() { if (foo) return bar; else { baz() } qaz() }` is upstream's case.
 //
-// # Where the fix is deliberately not ported
+// # The fix retains its whole function
 //
 // Upstream wraps its replacement in a `FixTracker` that extends the edited range to the whole
-// enclosing function, to avoid conflicting with `no-useless-return` and with a second `else` block
-// in the same function. We have no such tracker, and widening a repair to a whole function by hand
-// is the kind of range this project has already been burned by. The narrow replacement is what ships
-// and the conflict case is left to the fix pass, which sees every proposal at once and is the
-// only component that can reason about two overlapping ones.
+// enclosing function (no-else-return.js:294-299 at 10.8.1), to avoid conflicting with
+// `no-useless-return` and with a second `else` block in the same function. This port first shipped the
+// narrow replacement and left the conflict to the fix pass, on the reasoning that the pass sees every
+// proposal at once. It sees only their ranges, and two narrow ranges do not overlap: two `else` blocks
+// each declaring `let x` were unwrapped in one pass into one scope, two declarations of one name that
+// parse and do not compile, and `if (ready) { return; } else { work(); }` lost its return to
+// no-useless-return in the same pass as its `else`, so `work()` ran on both paths (#sxkq7wk). Each fix
+// was sound alone and judged against a function the other was changing. Retained to the function, one
+// lands per pass and the next pass judges the rest against what landed, which is where the collision
+// check declines the second `let x`.
+//
+// One difference in what a pass lands is left, and it is recorded here rather than matched. Where two
+// `else` blocks of one function are both repaired, their retained ranges are the same, and the tie goes
+// to the finding first in ESLint's list, which its linter sorts by place (lib/linter/linter.js, then
+// source-code-fixer.js:124 at 10.8.1), and to the first reported here, since the fix pass keeps report
+// order on a tie. The walk visits an outer `if` before the `if` inside its consequent, so an outer
+// `else` lands first where ESLint lands the inner one. Both are sound, each judged alone against the
+// text in hand, and the other lands a pass later: the nested pairs in ESLint's corpus (29e3e2a90003,
+// 4138531de5eb, b82d9ad3b2da) differ from its recorded one pass and reach its verifyAndFix text, and
+// TestNoElseReturnNestedPairReachesEsLintsFixpoint pins one written fresh. Matching the pass would
+// mean reporting in source order, which a listener called in walk order cannot do without holding
+// every finding to the end of the file.
 //
 // # A TypeScript hazard upstream's corpus cannot express
 //
@@ -260,10 +277,12 @@ func naiveHasReturn(node *ast.Node) bool {
 	return node.Kind == ast.KindReturnStatement
 }
 
-// reportElse reports the else and offers the repair when it can be shown safe.
+// reportElse reports the else and offers the repair when it can be shown safe, retained to the whole
+// enclosing function as the rule's doc comment says.
 func reportElse(ruleContext rule.Context, ifStatement *ast.Node, alternate *ast.Node) {
 	if repair, ok := elseUnwrapFix(ruleContext, ifStatement, alternate); ok {
-		ruleContext.ReportNodeWithFixes(alternate, messageNoElseReturn, repair)
+		ruleContext.ReportNodeWithFixes(alternate, messageNoElseReturn,
+			ruleContext.RetainEnclosingFunction(alternate, repair))
 		return
 	}
 	ruleContext.ReportNode(alternate, messageNoElseReturn)
