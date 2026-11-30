@@ -1,22 +1,30 @@
 {
     "rule": "react-hooks/preserve-manual-memoization",
     "firing": {
-        "file": "/stringEscape.tsx",
-        "source": "import React from 'react'; import {useField} from './field';\nfunction Component() {\nconst field=useField();\nconst seeded=React['use\\x4Demo'](()=>field.value ? {value:field.value.value} : {value:undefined},[]);\nconst [value]=React.useState(seeded.value);\nreturn <div>{value}</div>;\n}\n",
+        "file": "/reassignedAfterTheMemo.tsx",
+        "source": "import {useCallback} from 'react';\n\nfunction Component(props) {\n  let items = [];\n  items.push(props.item);\n  const getItems = useCallback(() => items, [items]);\n  items = [];\n  return <List getItems={getItems} />;\n}\n",
         "findings": [
             {
-                "line": 3,
+                "line": 4,
                 "column": 7,
-                "endLine": 3,
+                "endLine": 4,
                 "endColumn": 12,
+                "messageId": "preserveManualMemoizationDependencyMutable",
+                "message": "This dependency may be modified after the memo block that reads it, so the memoized value cannot be trusted. A dependency array is a claim that the cached value stays correct until one of these entries changes; a later mutation of the entry itself changes what the value should be without changing what the array compares, so the stale value survives. Finish mutating the value before the memo block reads it, or depend on something that is not mutated afterwards."
+            },
+            {
+                "line": 6,
+                "column": 32,
+                "endLine": 6,
+                "endColumn": 43,
                 "messageId": "preserveManualMemoizationValueUnmemoized",
                 "message": "This value was memoized in source but not in the compiled output, so the stability the `useMemo` or `useCallback` promised is gone. Code downstream that compares this value by identity, a dependency array, a `memo` boundary, or an effect that should not re-run, will now see a fresh value on renders where it used to see the same one. React Compiler reports this rather than compiling the component, because quietly weakening a guarantee the code already relies on is worse than not optimizing it. Simplify what the callback captures so the memoization can be preserved."
             }
         ]
     },
     "clean": {
-        "file": "/hook.tsx",
-        "source": "import * as React from 'react';\ndeclare function makeObserver(): { subscribe: (listener: () => void) => () => void; get: () => number };\nexport function useStore() {\n  const [observer] = React.useState(() => makeObserver());\n  return React.useSyncExternalStore(\n    React.useCallback((onStoreChange: () => void) => observer.subscribe(onStoreChange), [observer]),\n    () => observer.get(),\n  );\n}\n"
+        "file": "/neverReassigned.tsx",
+        "source": "import {useCallback} from 'react';\n\nfunction Component(props) {\n  let items = [];\n  items.push(props.item);\n  const getItems = useCallback(() => items, [items]);\n  return <List getItems={getItems} />;\n}\n"
     },
     "assertedMessageIds": ["preserveManualMemoizationDependencyMutable", "preserveManualMemoizationValueUnmemoized"]
 }
