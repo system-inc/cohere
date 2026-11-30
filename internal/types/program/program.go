@@ -12,8 +12,10 @@ package program
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -63,6 +65,14 @@ type Options struct {
 	// Nil reads everything from disk.
 	Overlay map[string]string
 
+	// ExtraRoots are declarations an embedder hands the program by content, in order, beside the files the
+	// tsconfig names: Adamic's prelude, which declares what every Adamic file may call and which adamic holds,
+	// never cohere (#d0m9ewb, Adamic's ruling on #m9d6b0p). Each is a declaration and nothing else. Its name is
+	// an absolute path that is never read from disk, and it is served from memory as Overlay serves a file. It
+	// is no project file, so it is never counted against the files the tsconfig named and never handed to lint,
+	// format or a report, while every file the program checks sees what it declares. Nil hands none.
+	ExtraRoots []RootDeclaration
+
 	// Inputs, when set, is told every path the build reads or looks for on disk, so the run cache can
 	// record what this build depended on by observation rather than by a list. Nil records nothing and
 	// costs nothing.
@@ -101,6 +111,13 @@ type Options struct {
 	// than reading those directories again. Beneath the input recorder, so a run cache still records every
 	// listing the build asked for. Nil reads every listing from disk. See DirectoryListings.
 	Listings *DirectoryListings
+}
+
+// RootDeclaration is one declaration an embedder hands the program (Options.ExtraRoots): an absolute path that
+// names it in a diagnostic, and its text.
+type RootDeclaration struct {
+	Name     string
+	Contents []byte
 }
 
 // rootState is what the disk says about a file the config named, read now rather than from the build's
@@ -170,7 +187,7 @@ func Build(options Options) (*Graph, error) {
 			len(missing), graph.ConfigFileName, describeRoots(missing))
 	case rootsUnmatched:
 		return nil, errors.New(
-			projectFilesMismatchMessage(len(graph.Configuration.FileNames()), len(graph.projectFiles)),
+			projectFilesMismatchMessage(len(graph.namedRoots), len(graph.projectFiles)),
 		)
 	}
 	// After verifying, which holds the program to every file the config named, yielded ones included.
@@ -211,6 +228,26 @@ func inspectRootOnDisk(fileName string) rootState {
 	// Ignored: the file was opened read-only, only to learn whether it can be, so closing it loses nothing.
 	file.Close()
 	return rootReadable
+}
+
+// checkExtraRoots is the program root name of each extra declaration, refusing one whose name is not an absolute
+// path or names another's: a relative name would resolve against whichever directory a build ran in, and two of
+// one name would be one file the overlay keeps the last of.
+func checkExtraRoots(roots []RootDeclaration) ([]tspath.RootedFilePath, error) {
+	names := make([]tspath.RootedFilePath, 0, len(roots))
+	seen := make(map[string]bool, len(roots))
+	for _, root := range roots {
+		if !tspath.IsRootedDiskPath(root.Name) {
+			return nil, fmt.Errorf("an extra root declaration is named %q, which is not an absolute path", root.Name)
+		}
+		normalized := tspath.NormalizePath(root.Name)
+		if seen[normalized] {
+			return nil, fmt.Errorf("two extra root declarations are named %s", normalized)
+		}
+		seen[normalized] = true
+		names = append(names, tspath.RootedFilePath(normalized))
+	}
+	return names, nil
 }
 
 // describeRoots names the first few missing roots, so an error points at files rather than a count.
@@ -288,8 +325,19 @@ func buildOnce(options Options) (*Graph, error) {
 		disk = timedDisk
 	}
 	var fileSystem vfs.FS = cachedvfs.From(bundled.WrapFS(disk))
-	if len(options.Overlay) > 0 {
-		fileSystem = newOverlayFileSystem(fileSystem, options.Overlay)
+	extraRootNames, extraRootsError := checkExtraRoots(options.ExtraRoots)
+	if extraRootsError != nil {
+		return nil, extraRootsError
+	}
+	if len(options.Overlay) > 0 || len(options.ExtraRoots) > 0 {
+		overlay := maps.Clone(options.Overlay)
+		if overlay == nil {
+			overlay = make(map[string]string, len(options.ExtraRoots))
+		}
+		for _, root := range options.ExtraRoots {
+			overlay[root.Name] = string(root.Contents)
+		}
+		fileSystem = newOverlayFileSystem(fileSystem, overlay)
 	}
 
 	configurationStarted := time.Now()
@@ -333,6 +381,12 @@ func buildOnce(options Options) (*Graph, error) {
 	// is the distinction every silent-green failure in this project's history collapsed.
 	if len(parsedCommandLine.FileNames()) == 0 {
 		return nil, fmt.Errorf("%s matched no files: check its include, files, and exclude", configurationFileName)
+	}
+	// The config's own files, kept apart before the embedder's declarations join the program's roots, so the
+	// guard holds the program to what the tsconfig named and ProjectFiles is the project's alone.
+	namedRoots := parsedCommandLine.FileNames()
+	if len(extraRootNames) > 0 {
+		parsedCommandLine.ParsedConfig.FileNames = append(slices.Clone(namedRoots), extraRootNames...)
 	}
 	if options.Timing != nil {
 		options.Timing.Configuration += time.Since(configurationStarted)
@@ -430,6 +484,7 @@ func buildOnce(options Options) (*Graph, error) {
 		ConfigFileName: configurationFileName,
 		CompilerHost:   compilerHost,
 		Anchor:         NewPathAnchor(currentDirectory),
+		namedRoots:     namedRoots,
 		contentPack:    options.ContentPack,
 		readIdentities: identities,
 	}, nil
