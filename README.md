@@ -393,8 +393,9 @@ paths to check only those. Without `--no-fix`, `cohere --format-only` formats an
 
 ## Caching
 
-cohere keeps its cache in `.cache/cohere` at the project root, so a run reuses what an earlier run
-already established. When your tsconfig sets `incremental`, it also keeps TypeScript's build information
+cohere keeps its cache in `.cache/cohere` at the root it was run at, so a run reuses what an earlier run
+already established. In a repository of several projects that one folder holds every project's, each below
+the root under `.cache/cohere/projects/<path>`, so keeping or deleting it keeps or deletes them all. When your tsconfig sets `incremental`, it also keeps TypeScript's build information
 where the tsconfig says, and a `--no-fix` run leaves that file untouched. The run that creates
 `.cache/cohere` writes a `.gitignore` in it holding `*`, so the cache ignores itself and `git status` stays as it
 was, whatever your own `.gitignore` says. `--no-cache` reads nothing from those caches and writes nothing to them; use it when

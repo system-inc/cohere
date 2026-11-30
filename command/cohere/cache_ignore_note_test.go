@@ -38,7 +38,10 @@ func TestTheIgnoreNoteReadsTheRepositorysRules(test *testing.T) {
 		})
 		project := filepath.Join(root, "apps", "web")
 		if fixture.existing {
-			if createDirectoryError := os.MkdirAll(cache_directory.Of(project), 0o755); createDirectoryError != nil {
+			if createDirectoryError := os.MkdirAll(
+				cache_directory.For(project, "."),
+				0o755,
+			); createDirectoryError != nil {
 				test.Fatal(createDirectoryError)
 			}
 		}

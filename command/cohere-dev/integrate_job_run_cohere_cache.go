@@ -15,8 +15,9 @@ import (
 // runnerCohereCacheVariable is Loom's runner's name for the folder it keeps cohere's own cache in across integrate jobs
 // on Shackler (#0g9pbgt): `LOOM_CACHE_<NAME>_SHARED` for the cache it names `cohere`, as runnerSharedCacheVariable is
 // the Go cache's and release's SwiftEngineSharedVariable cohere-swift's binaries'. The self-check runs cohere at the
-// laid tree's root, which keeps its cache at `<tree>/.cache/cohere` (cache_directory.Of), and the lay cleans the tree,
-// so with none declared every self-check starts cold: about 229 s a job, where a Mac measured 222 s cold, most of it
+// laid tree's root, which keeps its cache at `<tree>/.cache/cohere` (cache_directory.For), every project's under it,
+// so this one link keeps swift_language's beside the root's (#f2dnhaz). The lay cleans the tree, so with none
+// declared every self-check starts cold: about 229 s a job, where a Mac measured 222 s cold, most of it
 // building cohere-swift into the cache's swift-build, and 1 s warm. Keeping it is safe: two builds of cohere from the
 // same source are the same bytes, and the run cache keys on the binary, so a change to cohere's own code runs cold.
 const runnerCohereCacheVariable = "LOOM_CACHE_COHERE_SHARED"
@@ -28,7 +29,7 @@ const runnerCohereCacheVariable = "LOOM_CACHE_COHERE_SHARED"
 // committed by what is judged, and refused rather than replaced. Unset or empty, nothing is made, and the self-check
 // runs on the tree's own cache, empty since the lay cleaned it. It returns the exit code.
 func (job *integrateJobRun) linkCohereCache() int {
-	place := cache_directory.Of(job.tree)
+	place := cache_directory.For(job.tree, ".")
 	declared := strings.TrimSpace(os.Getenv(runnerCohereCacheVariable))
 	if declared == "" {
 		job.say("cohere cache the tree's own, %s, emptied by the lay, so the self-check runs cold", place)
