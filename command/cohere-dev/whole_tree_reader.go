@@ -119,11 +119,6 @@ var wholeTreeReaders = []wholeTreeReader{
 			"editor extension reading one counts, so it reads every source language by design; it stays in Tests " +
 			"under go's own key, where an edit to any file reruns this package alone (#a7n5308)",
 	},
-	{
-		directory: "internal/bench_results",
-		reason: "the nightly guard's test lists the repository's root to lay a copy of the checkout for the " +
-			"script it runs (nightly_test.go); it stays in Tests under go's own key until a unit names what it reads",
-	},
 }
 
 // judgedBy is the first of reader's judges that matches entryPath, a slash-separated path from the repository's root,
