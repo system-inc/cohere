@@ -11,6 +11,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // committedTree commits files, each made executable when its name ends in .sh and executables holds it, into a
@@ -18,16 +21,19 @@ import (
 // its working tree what `HEAD` holds.
 func committedTree(test *testing.T, files map[string]string, executables ...string) (string, *treeListing) {
 	test.Helper()
-	return committedTreeWith(test, files, executables, nil)
+	return committedTreeWith(test, files, executables, nil, nil)
 }
 
 // committedTreeWith is committedTree with a gitlink at each path of gitlinks, pinned at its commit, as a submodule's
-// is recorded with no checkout.
+// is recorded with no checkout, and a symbolic link at each path of links to its target, read from the link's
+// directory, which git records with its own mode, 120000. Each link is made through temporary_links, after the
+// files, so its target is there to resolve and stays inside the test's root.
 func committedTreeWith(
 	test *testing.T,
 	files map[string]string,
 	executables []string,
 	gitlinks map[string]string,
+	links map[string]string,
 ) (string, *treeListing) {
 	test.Helper()
 	root := resolvedTemporary(test)
@@ -52,6 +58,9 @@ func committedTreeWith(
 		if chmodError := os.Chmod(filepath.Join(root, filepath.FromSlash(name)), mode); chmodError != nil {
 			test.Fatal(chmodError)
 		}
+	}
+	for link, target := range links {
+		temporary_links.Make(test, target, filepath.Join(root, filepath.FromSlash(link)))
 	}
 	git("add", "-A")
 	for gitlink, commit := range gitlinks {
@@ -190,7 +199,15 @@ func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 // module probe stats `<file>/go.mod`, is an absence (#tbhxvrw), though the disk answers it with `ENOTDIR`.
 func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 	test.Parallel()
-	root, listing := committedTree(test, keyedTree)
+	// The script is executable, and documentation/linked a link to a directory of the tree, so a read below each is
+	// held to the mode git records for it.
+	root, listing := committedTreeWith(test, keyedTree, []string{"scripts/run.sh"}, nil,
+		map[string]string{"documentation/linked": "../internal/reader"})
+	if listing.modes["documentation/linked"] != git_tree.ModeSymbolicLink || listing.modes["scripts/run.sh"] !=
+		git_tree.ModeExecutable {
+		test.Fatalf("the tree records the link as %s and the script as %s", listing.modes["documentation/linked"],
+			listing.modes["scripts/run.sh"])
+	}
 	stated := keyedReader
 	stated.statedByName = []string{"documentation/**"}
 	for _, read := range []struct {
@@ -214,6 +231,9 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 		{name: "a probe below a file of the tree", log: []string{"stat ../../documentation/guide.md/go.mod"}},
 		{name: "an open below a file of the tree", log: []string{"open ../../top.go/go.work"}},
 		{name: "a probe below a file its judges name", log: []string{"stat testdata/data.txt/go.mod"}},
+		{name: "a probe below an executable file of the tree", log: []string{"stat ../../scripts/run.sh/go.mod"}},
+		{name: "a read below a link to a directory, which exists", log: []string{
+			"stat ../../documentation/linked/reader_test.go"}, refused: true},
 		{name: "a path the disk holds and the tree doesn't", log: []string{"stat ../../.git"}, refused: true},
 		{name: "outside the tree", log: []string{"open /etc/hosts"}, refused: true},
 		{name: "a chdir followed", log: []string{"chdir ../..", "open documentation/guide.md"}, refused: true},
@@ -241,7 +261,7 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 func TestAReadInsideASubmoduleIsRefusedUnlessItsGitlinkIsJudged(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTreeWith(test, keyedTree, nil,
-		map[string]string{"vendor/library": strings.Repeat("5", 40)})
+		map[string]string{"vendor/library": strings.Repeat("5", 40)}, nil)
 	judging := keyedReader
 	judging.judges = append(slices.Clone(keyedReader.judges), "vendor/library")
 	for _, read := range []struct {

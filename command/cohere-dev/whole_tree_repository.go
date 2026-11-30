@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
+	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/gitignore"
 )
 
@@ -21,8 +24,10 @@ import (
 //     of it when it is a worktree's `gitdir:` file, which gitignore reads to find the git directory it names;
 //   - that git directory itself, by stat, the target of the `gitdir:` line;
 //   - `<git directory>/commondir`, which names the directory a worktree shares with its main checkout;
-//   - `<git directory>/index`, the tracked paths, vouched by the condition a skip is decided under: a laid tree that
-//     is its `HEAD` alone, whose index tracks exactly `HEAD`'s paths, which the names part keys;
+//   - `<git directory>/index`, the tracked paths, vouched only when gitignore reads it whole and it tracks exactly the
+//     paths of `HEAD`'s tree, which the names part keys (readWholeTreeRepository). A clean status alone says the
+//     second and not the first: gitignore falls back to the ignore files without a word on an index it can't read, a
+//     split or a sparse one, which would move what the census calls tracked under the same key;
 //   - `<common directory>/config`, of which gitignore reads the object format alone, keyed by that value
 //     (gitignore.ObjectFormat), so a remote or a worktree setting moves no key;
 //   - `<common directory>/info/exclude`, an ignore file of the repository's own, keyed by its content, absent or not
@@ -43,9 +48,10 @@ type wholeTreeRepository struct {
 	exclude         string
 }
 
-// readWholeTreeRepository is the repository of the tree at root as gitignore reads it, or why it has none a key could
-// hold: a root with no `.git`, or a config or info/exclude that can't be read.
-func readWholeTreeRepository(root string) (*wholeTreeRepository, error) {
+// readWholeTreeRepository is the repository of the tree at root, whose `HEAD` listing is, as gitignore reads it, or why
+// it has none a key could hold: a root with no `.git`, a config or info/exclude that can't be read, an index gitignore
+// can't read, split or sparse among them, or one whose tracked paths are not listing's.
+func readWholeTreeRepository(root string, listing *treeListing) (*wholeTreeRepository, error) {
 	marker := filepath.Join(root, ".git")
 	information, statError := os.Stat(marker)
 	if statError != nil {
@@ -63,6 +69,15 @@ func readWholeTreeRepository(root string) (*wholeTreeRepository, error) {
 		return nil, fmt.Errorf("the tree's repository: %w", formatError)
 	}
 	repository.objectFormat = objectFormat
+	// The index as gitignore reads it, never through a fallback: an index it can't read leaves the census deciding by
+	// ignore files alone, which no part of the key would say.
+	tracked, trackedError := gitignore.TrackedPaths(root)
+	if trackedError != nil {
+		return nil, fmt.Errorf("the tree's index isn't one gitignore reads whole: %w", trackedError)
+	}
+	if difference := trackedDifference(tracked, listing); difference != "" {
+		return nil, fmt.Errorf("the tree's index doesn't track exactly its `HEAD`'s paths: %s", difference)
+	}
 	contents, readError := os.ReadFile(excludePath)
 	switch {
 	case errors.Is(readError, fs.ErrNotExist):
@@ -74,6 +89,32 @@ func readWholeTreeRepository(root string) (*wholeTreeRepository, error) {
 		repository.exclude = hex.EncodeToString(hash[:])
 	}
 	return repository, nil
+}
+
+// trackedDifference is the first path tracked, the index's sorted by bytes, holds and listing's tree doesn't, or the
+// tree holds and tracked doesn't, said with which, empty when they are the same paths. The tree's directories are no
+// index entry, and a gitlink is one in both.
+func trackedDifference(tracked []string, listing *treeListing) string {
+	listed := []string{}
+	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
+		// The commit itself, which listing keeps under the empty path, is no path of the tree.
+		if entryPath != "" && listing.modes[entryPath] != git_tree.ModeTree {
+			listed = append(listed, entryPath)
+		}
+	}
+	for index := range max(len(tracked), len(listed)) {
+		switch {
+		case index >= len(listed):
+			return tracked[index] + " is tracked and not in the tree"
+		case index >= len(tracked):
+			return listed[index] + " is in the tree and not tracked"
+		case tracked[index] < listed[index]:
+			return tracked[index] + " is tracked and not in the tree"
+		case tracked[index] > listed[index]:
+			return listed[index] + " is in the tree and not tracked"
+		}
+	}
+	return ""
 }
 
 // read is whether absolute lies in repository, at its `.git` marker or below its git or common directory, and if so

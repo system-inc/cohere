@@ -3,11 +3,14 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/gitignore"
 )
 
 // repositoryReader is keyedReader declaring that its test reads the repository.
@@ -77,7 +80,7 @@ func TestARepositoryIsReadOnlyAsGitignoreReadsIt(test *testing.T) {
 				"stat " + filepath.Join(root, ".git", "objects")},
 		},
 	} {
-		repository, repositoryError := readWholeTreeRepository(layout.root)
+		repository, repositoryError := readWholeTreeRepository(layout.root, layout.listing)
 		if repositoryError != nil {
 			test.Fatalf("%s: %v", layout.name, repositoryError)
 		}
@@ -107,25 +110,35 @@ func TestARepositoryIsReadOnlyAsGitignoreReadsIt(test *testing.T) {
 }
 
 // A reader that reads the repository is keyed by the object format its config names and the content of its
-// info/exclude (#tbhxvrw): an exclude written moves its key, and so does a config whose extensions.objectFormat turns
-// to sha256, while a config that gains a remote and a worktree setting, which gitignore never reads, leaves it where
-// it was. A reader that reads none is keyed without them, and one that reads the repository with none read gets no
-// key.
+// info/exclude (#tbhxvrw): an exclude written moves its key, and so does an object format of sha256, while a config
+// that gains a remote and a worktree setting, which gitignore never reads, leaves it where it was. The sha256 format is
+// set on the repository read rather than in its config, since a sha1 index under a sha256 config is one gitignore
+// can't read, which gives no repository at all (TestARepositoryWhoseIndexGitignoreCantReadWholeGetsNoKey); reading the
+// format from the config is gitignore's own test's. A reader that reads none is keyed without them, and one that
+// reads the repository with none read gets no key.
 func TestAReaderThatReadsTheRepositoryIsKeyedByItsObjectFormatAndExclude(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
-	key := func(reader wholeTreeReader) string {
+	read := func() *wholeTreeRepository {
 		test.Helper()
-		repository, repositoryError := readWholeTreeRepository(root)
+		repository, repositoryError := readWholeTreeRepository(root, listing)
 		if repositoryError != nil {
 			test.Fatal(repositoryError)
 		}
+		return repository
+	}
+	keyWith := func(reader wholeTreeReader, repository *wholeTreeRepository) string {
+		test.Helper()
 		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", nil, nil, nil,
 			repository, nil)
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
 		return key
+	}
+	key := func(reader wholeTreeReader) string {
+		test.Helper()
+		return keyWith(reader, read())
 	}
 	base, nothingBase := key(repositoryReader()), key(keyedReader)
 	writeFixtureFile(test, filepath.Join(root, ".git", "info", "exclude"), "*.local\n")
@@ -143,9 +156,9 @@ func TestAReaderThatReadsTheRepositoryIsKeyedByItsObjectFormatAndExclude(test *t
 		test.Error("a remote and a worktree setting, which gitignore never reads, moved the key of a reader that " +
 			"reads the repository")
 	}
-	writeFixtureFile(test, filepath.Join(root, ".git", "config"), string(configuration)+
-		"[extensions]\n\tobjectFormat = sha256\n")
-	if key(repositoryReader()) == excluded {
+	turned := *read()
+	turned.objectFormat = "sha256"
+	if keyWith(repositoryReader(), &turned) == excluded {
 		test.Error("an object format turned to sha256 left the key of a reader that reads the repository where it was")
 	}
 	if key(keyedReader) != nothingBase {
@@ -154,5 +167,52 @@ func TestAReaderThatReadsTheRepositoryIsKeyedByItsObjectFormatAndExclude(test *t
 	if key, _, keyError := wholeTreeKey(listing, repositoryReader(), func(string) string { return "v" }, "b", "r", nil,
 		nil, nil, nil, nil); keyError == nil {
 		test.Errorf("a reader that reads the repository with none read keyed %s", key)
+	}
+}
+
+// A repository whose index gitignore can't read whole, or whose index tracks other paths than the tree's `HEAD`,
+// gives no repository, saying why, so a reader that reads it gets no key (#tbhxvrw): a split index, which gitignore
+// would pass over for the ignore files alone, a path added to the index and not committed, and one taken out of it.
+func TestARepositoryWhoseIndexGitignoreCantReadWholeGetsNoKey(test *testing.T) {
+	test.Parallel()
+	git := func(root string, arguments ...string) {
+		test.Helper()
+		command := exec.Command("git", arguments...)
+		command.Dir = root
+		command.Env = append(append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"),
+			gitWithoutMaintenance...)
+		if output, runError := command.CombinedOutput(); runError != nil {
+			test.Fatalf("git %v: %v\n%s", arguments, runError, output)
+		}
+	}
+	for _, row := range []struct {
+		name   string
+		change func(root string)
+		want   func(error) bool
+	}{
+		{"a split index", func(root string) {
+			git(root, "-c", "core.splitIndex=true", "update-index", "--split-index")
+		}, func(readError error) bool { return errors.Is(readError, gitignore.ErrSplitIndex) }},
+		{"a path added and not committed", func(root string) {
+			writeFixtureFile(test, filepath.Join(root, "added.go"), "package top\n")
+			git(root, "add", "added.go")
+		}, func(readError error) bool {
+			return readError != nil && strings.Contains(readError.Error(), "added.go is tracked and not in the tree")
+		}},
+		{"a path taken out of the index", func(root string) {
+			git(root, "rm", "-q", "--cached", "top.go")
+		}, func(readError error) bool {
+			return readError != nil && strings.Contains(readError.Error(), "top.go is in the tree and not tracked")
+		}},
+	} {
+		root, listing := committedTree(test, keyedTree)
+		if _, readError := readWholeTreeRepository(root, listing); readError != nil {
+			test.Fatalf("%s: before the change the repository didn't read: %v", row.name, readError)
+		}
+		row.change(root)
+		repository, readError := readWholeTreeRepository(root, listing)
+		if repository != nil || !row.want(readError) {
+			test.Errorf("%s: the repository read as %+v (%v), want none, saying why", row.name, repository, readError)
+		}
 	}
 }

@@ -169,7 +169,7 @@ func (job *integrateJobRun) wholeTree(
 	}
 	// The laid tree's repository, for the readers that read it; one that can't be read leaves repository nil, which
 	// keys no such reader (wholeTreeKey).
-	repository, repositoryError := readWholeTreeRepository(job.tree)
+	repository, repositoryError := readWholeTreeRepository(job.tree, listing)
 	if repositoryError != nil {
 		job.say("whole tree repository not read, so a reader that reads it runs in Tests: %v", repositoryError)
 	}
@@ -490,7 +490,7 @@ func (job *integrateJobRun) proveWholeTree(
 		}
 		allowed.tools = slices.Collect(maps.Keys(job.wholeTreeTools(each.reader)))
 		if each.reader.readsRepository != "" {
-			repository, repositoryError := readWholeTreeRepository(job.tree)
+			repository, repositoryError := readWholeTreeRepository(job.tree, listing)
 			if repositoryError != nil {
 				return fmt.Errorf("the repository %s reads couldn't be read to prove its reads: %w",
 					each.reader.directory, repositoryError)

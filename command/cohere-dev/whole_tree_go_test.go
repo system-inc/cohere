@@ -556,7 +556,7 @@ func TestAReaderThatStartsGoIsKeyedOnEveryGitlink(test *testing.T) {
 	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
 	key := func(reader wholeTreeReader, commit string) string {
 		test.Helper()
-		_, listing := committedTreeWith(test, keyedTree, nil, map[string]string{"vendor/library": commit})
+		_, listing := committedTreeWith(test, keyedTree, nil, map[string]string{"vendor/library": commit}, nil)
 		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", child, nil,
 			nil, nil, func(string) bool { return false })
 		if keyError != nil {
