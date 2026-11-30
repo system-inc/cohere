@@ -18,23 +18,24 @@ package differential
 
 import "testing"
 
-// Not a machine path: the tree root the copied output names, trimmed from it as text; no file is read.
-const ahraTreeRoot = "/Users/kirkouimet/Projects/ahra"
+// Not a machine path: the tree root the output below names, trimmed from it as text; no file is read. The copied
+// output named the root of the tree it ran on, rewritten to this one, so the parse sees the same relative paths.
+const treeRoot = "/work/tree"
 
 // TestParsesRealVerifyOutput uses cohere's own stdout, coverage lines and all, so the summary
 // lines have to be recognized as summaries rather than counted as unparsed findings.
 func TestParsesRealVerifyOutput(test *testing.T) {
 	test.Parallel()
-	// Not a machine path: cohere's output copied verbatim, whose tree root the parser trims. Its dashes are
-	// spelled as escapes between the raw pieces, since a raw string cannot hold one, so the bytes stay verbatim.
+	// Not a machine path: cohere's output copied verbatim but for its tree root, which the parser trims. Its dashes
+	// are spelled as escapes between the raw pieces, since a raw string cannot hold one, so the bytes stay verbatim.
 	output := "graph built in 1.752s \u2014" + ` 9973 files in the program, 3407 of them ours
-/Users/kirkouimet/Projects/ahra/modules/mcp/McpApi.ts:240:16 - Identifier "params" should not be abbreviated. Use "parameters" or a more descriptive name. [consistency-no-abbreviated-identifier/noParams]
+/work/tree/modules/mcp/McpApi.ts:240:16 - Identifier "params" should not be abbreviated. Use "parameters" or a more descriptive name. [consistency-no-abbreviated-identifier/noParams]
 lint: 1 findings ` + "\u2014" + ` 22 rules over 3407 files, 2098253 nodes visited, in 1.036s
   note: rule consistency-no-utils-folder listened to no files ` + "\u2014" + ` it ran, but it never looked
   suppressed: 279 findings silenced by a disable comment, 264 of them without a stated reason
   config: rule consistency-require-type-suffix scoped off for 6 files by the config`
 
-	result, parseCohereError := ParseCohere(output, ahraTreeRoot)
+	result, parseCohereError := ParseCohere(output, treeRoot)
 	if parseCohereError != nil {
 		test.Fatalf("parsing real cohere output: %v", parseCohereError)
 	}
@@ -76,7 +77,7 @@ func TestParsesRealGateOutput(test *testing.T) {
 	output := `app/(os-layout)/finance/_components/FinanceLedgerTable.tsx:49:5: error structure(react-component-no-multiple-primary): File contains a component with 108 lines.
 libraries/structure/source/components/files/FileCarousel.tsx:36:8: error structure(react-component-no-multiple-primary): File contains a component with 184 lines.`
 
-	result, parseGateError := ParseGate(output, ahraTreeRoot)
+	result, parseGateError := ParseGate(output, treeRoot)
 	if parseGateError != nil {
 		test.Fatalf("parsing real gate output: %v", parseGateError)
 	}
@@ -107,17 +108,17 @@ libraries/structure/source/components/files/FileCarousel.tsx:36:8: error structu
 // like, and it looks like working output.
 func TestTheTwoGatesAgreeOnOneFindingAfterParsing(test *testing.T) {
 	test.Parallel()
-	// Not a machine path: cohere's output copied verbatim, whose tree root the parser trims.
+	// Not a machine path: cohere's output copied verbatim but for its tree root, which the parser trims.
 	cohereResult, parseCohereError := ParseCohere(
-		`/Users/kirkouimet/Projects/ahra/app/Component.tsx:198:1 - File contains a component with 96 lines. [react-component-no-multiple-primary/tooMany]`,
-		ahraTreeRoot,
+		`/work/tree/app/Component.tsx:198:1 - File contains a component with 96 lines. [react-component-no-multiple-primary/tooMany]`,
+		treeRoot,
 	)
 	if parseCohereError != nil {
 		test.Fatalf("parsing cohere side: %v", parseCohereError)
 	}
 	gateResult, parseGateError := ParseGate(
 		`app/Component.tsx:198:1: error structure(react-component-no-multiple-primary): File contains a component with 96 lines.`,
-		ahraTreeRoot,
+		treeRoot,
 	)
 	if parseGateError != nil {
 		test.Fatalf("parsing gate side: %v", parseGateError)
