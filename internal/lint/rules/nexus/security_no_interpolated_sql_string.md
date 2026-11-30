@@ -20,10 +20,11 @@ types that count as quote-capable, and the one escape it accepts.
 
 ## Where it came from
 
-Two shapes in one tree. A contact search that splices each searched word into a `LIKE '%${term}%'`
-pattern, so a name with an apostrophe returns nothing. And a query that doubles quotes but not
-backslashes, on MySQL, where a trailing `\` escapes the closing quote. Found by the new-rules sweep
-(`#tevhg3f`), built as `#3nvwzjs`.
+Two shapes in one tree. A search that splices each searched word into a `LIKE '%${word}%'` pattern, so
+a name with an apostrophe returns nothing. And a count threshold that doubles quotes but not
+backslashes, on MySQL, where a trailing `\` escapes the closing quote. The tests model them as a library
+catalog's search and a weather archive's counter. Found by the new-rules sweep (`#tevhg3f`), built as
+`#3nvwzjs`.
 
 ## Reconciling with the research count
 
@@ -106,8 +107,8 @@ id.
 
 ## Verification
 
-- Fixtures both ways from the originating sites: the contact search before (4 findings: the three
-  search words and the phone digits) and after (bound parameters, silent); the MySQL query with quotes
+- Fixtures both ways for the two shapes: the catalog search before (4 findings: the three search
+  words and the book-number digits) and after (bound parameters, silent); the station counter with quotes
   doubled (2 findings) and with backslashes doubled as well (silent). Then 25 firing shapes and 36
   silent ones, and the no-checker decline.
 - Mutation check, 31 mutants, each through `go test -overlay` against a mutated copy, each killed:

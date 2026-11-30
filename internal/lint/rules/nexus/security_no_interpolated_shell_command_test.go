@@ -17,9 +17,10 @@ func securityNoInterpolatedShellCommandSource(lines ...string) string {
 }
 
 // securityNoInterpolatedShellCommandNodeTypes is the slice of `@types/node` the rule resolves
-// against, in the layout of 26.2.0 (ahra's): the functions live in `declare module
-// "node:child_process"` and `"child_process"` re-exports them, `exec` carries its `__promisify__`
-// overload in a namespace of the same name, and `util.promisify` returns that overload's type.
+// against, in the layout of 26.2.0, the version the rule was built on: the functions live in
+// `declare module "node:child_process"` and `"child_process"` re-exports them, `exec` carries its
+// `__promisify__` overload in a namespace of the same name, and `util.promisify` returns that
+// overload's type.
 var securityNoInterpolatedShellCommandNodeTypes = securityNoInterpolatedShellCommandSource(
 	`declare module "node:child_process" {`,
 	"    interface ExecSyncOptions { encoding?: string; timeout?: number; stdio?: unknown; shell?: string; maxBuffer?: number }",
@@ -99,28 +100,28 @@ func securityNoInterpolatedShellCommandExpectSpans(
 	}
 }
 
-// securityNoInterpolatedShellCommandContactsApi models `modules/apple/contacts/ContactsApi.ts` in
-// ahra on 2026-10-02, trimmed to the search at `:79`: the search words become `LIKE` conditions, the
-// conditions become the query, and the query and the database path are spliced into a shell
+// securityNoInterpolatedShellCommandStationSearch searches a weather network's station archives,
+// the shape the rule was built on in `#ednac8q`: the search words become `LIKE` conditions, the
+// conditions become the query, and the query and the archive path are spliced into a shell
 // command. The `runLine` argument is the call written at the site, before or after the fix.
-func securityNoInterpolatedShellCommandContactsApi(runLine string) string {
+func securityNoInterpolatedShellCommandStationSearch(runLine string) string {
 	return securityNoInterpolatedShellCommandSource(
 		"import * as NodeChildProcess from 'node:child_process';",
-		"declare function findAllDatabases(): string[];",
-		"export function searchContacts(searchText: string): string[] {",
+		"declare function findStationArchives(): string[];",
+		"export function searchStations(searchText: string): string[] {",
 		"    const found: string[] = [];",
 		"    const searchWords = searchText.toLowerCase().split(/\\s+/).filter(Boolean);",
-		"    for(const databasePath of findAllDatabases()) {",
+		"    for(const databasePath of findStationArchives()) {",
 		"        try {",
 		"            const wordConditions = searchWords",
 		"                .map(",
 		"                    (word) =>",
-		"                        `(LOWER(r.ZFIRSTNAME) LIKE '%${word}%' OR LOWER(r.ZLASTNAME) LIKE '%${word}%')`,",
+		"                        `(LOWER(s.NAME) LIKE '%${word}%' OR LOWER(s.REGION) LIKE '%${word}%')`,",
 		"                )",
 		"                .join(' AND ');",
 		"            const query = `",
-		"        SELECT r.Z_PK, r.ZFIRSTNAME, r.ZLASTNAME",
-		"        FROM ZABCDRECORD r",
+		"        SELECT s.STATION_ID, s.NAME, s.REGION",
+		"        FROM STATION s",
 		"        WHERE ${wordConditions}",
 		"      `;",
 		"            "+runLine,
@@ -138,12 +139,12 @@ func securityNoInterpolatedShellCommandContactsApi(runLine string) string {
 	)
 }
 
-// The real site, before the fix: the search words reach the shell through `query`, two `const`
+// The station search before the fix: the search words reach the shell through `query`, two `const`
 // bindings away from the call, and the finding is on the command.
-func TestSecurityNoInterpolatedShellCommandFiresOnContactsApi(test *testing.T) {
+func TestSecurityNoInterpolatedShellCommandFiresOnStationSearch(test *testing.T) {
 	test.Parallel()
 
-	sourceText := securityNoInterpolatedShellCommandContactsApi(
+	sourceText := securityNoInterpolatedShellCommandStationSearch(
 		"const result = NodeChildProcess.execSync(`sqlite3 \"${databasePath}\" \"${query}\"`, {",
 	)
 	result := securityNoInterpolatedShellCommandRun(test, sourceText)
@@ -157,10 +158,10 @@ func TestSecurityNoInterpolatedShellCommandFiresOnContactsApi(test *testing.T) {
 
 // The same search after the fix: `sqlite3` gets the path and the query as its own arguments, no
 // shell reads either, and nothing fires.
-func TestSecurityNoInterpolatedShellCommandStaysSilentOnFixedContactsApi(test *testing.T) {
+func TestSecurityNoInterpolatedShellCommandStaysSilentOnFixedStationSearch(test *testing.T) {
 	test.Parallel()
 
-	result := securityNoInterpolatedShellCommandRun(test, securityNoInterpolatedShellCommandContactsApi(
+	result := securityNoInterpolatedShellCommandRun(test, securityNoInterpolatedShellCommandStationSearch(
 		"const result = NodeChildProcess.execFileSync('sqlite3', [databasePath, query], {",
 	))
 	rule_testing.ExpectClean(test, result)
@@ -186,7 +187,7 @@ func TestSecurityNoInterpolatedShellCommandFires(test *testing.T) {
 			"    NodeChildProcess.execSync('open \"' + url + '\"');",
 			"}",
 		}, []string{"'open \"' + url + '\"'"}},
-		// `MacOsApi.ts:134`'s shape: the command is built into a `const` and passed by name.
+		// The command is built into a `const` and passed by name.
 		{"a command built into a const", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function convert(input: string) {",
@@ -220,16 +221,15 @@ func TestSecurityNoInterpolatedShellCommandFires(test *testing.T) {
 			"    return await execAsync(`git log ${branch}`);",
 			"}",
 		}, []string{"`git log ${branch}`"}},
-		// `iMessageApi.ts:789`: the single-quote escape is correct, and the command still reaches a
-		// shell (the doc comment gives the reasoning).
+		// A script wrapped in single quotes with each quote in it escaped: the escape is correct, and
+		// the command still reaches a shell (the doc comment gives the reasoning).
 		{"a hand-escaped script", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function run(pythonScript: string) {",
 			"    return NodeChildProcess.execSync(`python3 -c '${pythonScript.replace(/'/g, \"'\\\\''\")}'`, { encoding: 'utf-8' });",
 			"}",
 		}, []string{"`python3 -c '${pythonScript.replace(/'/g, \"'\\\\''\")}'`"}},
-		// `ConversationsBackup.ts:78`: JSON quoting escapes `\"` but leaves `$` and backticks live
-		// inside the double quotes it adds.
+		// JSON quoting escapes `\"` but leaves `$` and backticks live inside the double quotes it adds.
 		{
 			"a JSON-quoted path",
 			[]string{
@@ -247,12 +247,12 @@ func TestSecurityNoInterpolatedShellCommandFires(test *testing.T) {
 				"`tar -cf - . ` +\n            `| zstd ${compressionLevel} -q -o ${JSON.stringify(destinationPath)}`",
 			},
 		},
-		// `PlanetScaleApi.ts:380`: the SQL sits in a quoted heredoc and is safe there, but the
-		// database and branch are spliced unquoted into the opener line.
+		// The SQL sits in a quoted heredoc and is safe there, but the host and database are spliced
+		// unquoted into the opener line.
 		{"values on a heredoc's opener line", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
-			"export function pscaleShell(database: string, branch: string, sql: string) {",
-			"    const command = `cat <<'EOSQL' | pscale shell ${database} ${branch}\\n${sql}\\nEOSQL`;",
+			"export function queryReplica(host: string, database: string, sql: string) {",
+			"    const command = `cat <<'EOSQL' | psql -h ${host} -d ${database}\\n${sql}\\nEOSQL`;",
 			"    return NodeChildProcess.execSync(command, { encoding: 'utf-8', shell: '/bin/bash' });",
 			"}",
 		}, []string{"command"}},
@@ -260,9 +260,9 @@ func TestSecurityNoInterpolatedShellCommandFires(test *testing.T) {
 		{"a value in an unquoted heredoc's body", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function query(sql: string) {",
-			"    return NodeChildProcess.execSync(`cat <<EOSQL | pscale shell phi main\\n${sql}\\nEOSQL`, { encoding: 'utf-8' });",
+			"    return NodeChildProcess.execSync(`cat <<EOSQL | psql -d weather\\n${sql}\\nEOSQL`, { encoding: 'utf-8' });",
 			"}",
-		}, []string{"`cat <<EOSQL | pscale shell phi main\\n${sql}\\nEOSQL`"}},
+		}, []string{"`cat <<EOSQL | psql -d weather\\n${sql}\\nEOSQL`"}},
 		{"a value after a quoted heredoc has closed", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function query(sql: string, outputPath: string) {",
@@ -396,11 +396,11 @@ func TestSecurityNoInterpolatedShellCommandStaysSilent(test *testing.T) {
 			"    return NodeChildProcess.execSync(`ps -Ao pid=,command=`, { encoding: 'utf-8' });",
 			"}",
 		}},
-		// `AhraOsWatchers.ts:720`: a process id is a number, and a number has no shell syntax.
+		// A process id is a number, and a number has no shell syntax.
 		{"a number spliced in", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
-			"export function environment(candidate: { pid: number }) {",
-			"    return NodeChildProcess.execSync(`ps -Eww -o command= -p ${candidate.pid}`, { encoding: 'utf-8' });",
+			"export function startedAt(worker: { pid: number }) {",
+			"    return NodeChildProcess.execSync(`ps -o lstart= -p ${worker.pid}`, { encoding: 'utf-8' });",
 			"}",
 		}},
 		{"a number concatenated", []string{
@@ -428,13 +428,13 @@ func TestSecurityNoInterpolatedShellCommandStaysSilent(test *testing.T) {
 			"    NodeChildProcess.execSync(`git ${mode}`);",
 			"}",
 		}},
-		// `PhiAnalyticsApi.ts:262`: both paths are `const` string literals.
+		// Both paths are `const` string literals.
 		{"literal constants spliced in", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function trim() {",
-			"    const rawMapPath = '/tmp/phi-subscriber-map-raw.png';",
-			"    const mapPath = '/tmp/phi-subscriber-map.png';",
-			"    NodeChildProcess.execSync(`convert \"${rawMapPath}\" -trim +repage \"${mapPath}\"`);",
+			"    const rawChartPath = '/tmp/rainfall-chart-raw.png';",
+			"    const chartPath = '/tmp/rainfall-chart.png';",
+			"    NodeChildProcess.execSync(`convert \"${rawChartPath}\" -trim +repage \"${chartPath}\"`);",
 			"}",
 		}},
 		// The checker types a nested template as `string`; its own pieces are a literal and a
@@ -446,14 +446,14 @@ func TestSecurityNoInterpolatedShellCommandStaysSilent(test *testing.T) {
 			"    NodeChildProcess.execSync(`tree ${verbose ? `-a ${depthFlag}` : ''} .`);",
 			"}",
 		}},
-		// `i18n-conversion.ts:243`: the SQL sits in the body of a heredoc whose delimiter is
-		// quoted, so the shell expands nothing in it, and the opener line is all literal.
+		// The SQL sits in the body of a heredoc whose delimiter is quoted, so the shell expands
+		// nothing in it, and the opener line is all literal: the first draft's one false finding.
 		{"a value in a quoted heredoc's body", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
-			"const pscaleDatabase = 'connected';",
-			"const pscaleBranch = 'main';",
-			"export function pscaleQuery(sql: string) {",
-			"    const command = `cat <<'EOSQL' | pscale shell ${pscaleDatabase} ${pscaleBranch} --replica\\n${sql}\\nEOSQL`;",
+			"const replicaHost = 'replica.internal';",
+			"const archiveDatabase = 'weather';",
+			"export function queryArchive(sql: string) {",
+			"    const command = `cat <<'EOSQL' | psql -h ${replicaHost} -d ${archiveDatabase} --no-psqlrc\\n${sql}\\nEOSQL`;",
 			"    return NodeChildProcess.execSync(command, { encoding: 'utf-8', shell: '/bin/bash' });",
 			"}",
 		}},
@@ -479,7 +479,7 @@ func TestSecurityNoInterpolatedShellCommandStaysSilent(test *testing.T) {
 		{"a literal union that opens a heredoc", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function feed(opener: \"<<'EOSQL'\" | \"<<-'EOSQL'\", sql: string) {",
-			"    NodeChildProcess.execSync(`pscale shell phi main ${opener}\\n${sql}\\nEOSQL`);",
+			"    NodeChildProcess.execSync(`psql -d weather ${opener}\\n${sql}\\nEOSQL`);",
 			"}",
 		}},
 		// The branch's body runs on past the conditional, over `${sql}`, and the rule cannot know
@@ -487,17 +487,17 @@ func TestSecurityNoInterpolatedShellCommandStaysSilent(test *testing.T) {
 		{"a conditional branch that opens a heredoc", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function feed(fromStandardInput: boolean, batch: number, sql: string) {",
-			"    NodeChildProcess.execSync(`pscale shell phi main ${fromStandardInput ? `<<'EOSQL' # batch ${batch}` : `<<-'EOSQL'`}\\n${sql}\\nEOSQL`);",
+			"    NodeChildProcess.execSync(`psql -d weather ${fromStandardInput ? `<<'EOSQL' # batch ${batch}` : `<<-'EOSQL'`}\\n${sql}\\nEOSQL`);",
 			"}",
 		}},
-		// `PlanetScaleApi.ts:344`'s `run(command)`: an opaque command is not built at this call.
+		// A `run(command)` helper: an opaque command is not built at this call.
 		{"an opaque command parameter", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function run(command: string) {",
 			"    return NodeChildProcess.execSync(command, { encoding: 'utf-8' });",
 			"}",
 		}},
-		// `MacOsApi.ts:128`: a `let` may be reassigned, so it is opaque too.
+		// A `let` may be reassigned, so it is opaque too.
 		{"a command held in a let", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function capture(path: string) {",
@@ -512,11 +512,11 @@ func TestSecurityNoInterpolatedShellCommandStaysSilent(test *testing.T) {
 			"    return NodeChildProcess.execFileSync('sqlite3', [databasePath, `${query};`], { encoding: 'utf-8' });",
 			"}",
 		}},
-		// `FigmaMcpLauncher.ts:22`: a shell, but every argument is literal.
+		// A shell, but every argument is literal.
 		{"spawn with shell true and literal arguments", []string{
 			"import * as NodeChildProcess from 'node:child_process';",
 			"export function launch() {",
-			"    return NodeChildProcess.spawn('npx', ['-y', 'github:hyun1202/talk-to-figma-mcp'], { stdio: 'inherit', shell: true });",
+			"    return NodeChildProcess.spawn('npx', ['-y', 'github:example/station-tools'], { stdio: 'inherit', shell: true });",
 			"}",
 		}},
 		{"spawn with no shell", []string{

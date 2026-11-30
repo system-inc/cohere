@@ -33,7 +33,7 @@ establish element identity.
 Unknown calls, project methods with array-method names and arbitrary callbacks are not followed.
 A reassigned local element binding is followed when its initializer (if present) and every assignment
 are `shift()` or `pop()` calls returning elements from the same caller origin. This includes
-`for (let window = queue.shift(); window !== undefined; window = queue.shift())` and a `while` loop
+`for (let batch = queue.shift(); batch !== undefined; batch = queue.shift())` and a `while` loop
 that assigns `queue.pop()` to its element binding. A fresh-object assignment or a removal call on a
 fresh array invalidates that binding. Host-owned properties and the existing process-state and
 out-parameter exemptions retain their boundaries through aliases.
@@ -54,10 +54,10 @@ Examples below assume `entries` is caller data and `queue` is a shallow copy of 
 | Aliased selection or iteration             | `const entry = entries.slice()[0]!; entry.status = 'done'`; `for (const entry of entries.slice()) entry.position++` |
 | Record or collection elements              | `records.slice()[0]![key] = 1`; `arrays.slice().at(0)!.push(1)`                                                     |
 
-For example, `runJunkDeleteWindows` builds a queue with `state.windows.filter(...).sort(...)`,
-then repeatedly calls `queue.shift()` in a `for` header and update. Writes to `window.rowsDeleted`
-and `window.finished` still change the caller's progress record. Intentional writes can use disable
-comments explaining that the progress record is saved after each statement.
+For example, `shelveReturnBatches` builds a queue with `state.batches.filter(...).sort(...)`,
+then repeatedly calls `queue.shift()` in a `for` header and update. Writes to `batch.itemsShelved`
+and `batch.finished` still change the caller's progress record. Intentional writes can use disable
+comments explaining that the progress record is saved after each batch.
 
 The line between data and a host object is where the written property is declared. A property a source
 file declares is the caller's data. A property a declaration file declares (`lib.*.d.ts`, the DOM,
@@ -74,8 +74,8 @@ is handed, an observer, a registry. Writing through one is what it is for. Rathe
 every write, the type says so once, at its own declaration, with a doc tag and the reason:
 
 ```ts
-/** The kingdom's live hub, one per process. @processState every emit and watcher keeps it current in place */
-export interface KingdomLiveHubInterface { ... }
+/** The live hub, one per process. @processState every event and watcher keeps it current in place */
+export interface LiveHubInterface { ... }
 ```
 
 A write through a parameter whose declared type is that type is then exempt. The tag goes on an
@@ -90,8 +90,8 @@ interface, a class or a type alias.
 
 ## An out-parameter by contract: `@mutates <parameter> <why>`
 
-Some methods are handed a record to fill in, and that is their contract. Base's
-`OrmPersistedScheduledExecutable.run(entity, context)` is the case: the scheduler persists `entity` after
+Some methods are handed a record to fill in, and that is their contract. A scheduled job's abstract
+`run(entity, context)` in Base is the case: the scheduler persists `entity` after
 `run` returns, so every job's override writes its outcome onto it. The method that defines the
 contract can state it once for all overrides:
 

@@ -21,7 +21,7 @@ func correctnessNoProcessExitAfterOutputLines(lines ...string) string {
 }
 
 // correctnessNoProcessExitAfterOutputNodeTypes is the slice of `@types/node` the rule resolves
-// against, in the layout of 26.2.0 (ahra's): `process.d.ts` declares the global `process` and the
+// against, in the layout of 26.2.0: `process.d.ts` declares the global `process` and the
 // `NodeJS.Process` interface inside `declare module "node:process" { global { ... } }` and exports it
 // with `export =`, `globals.d.ts` declares the global again at the top of a script, and
 // `console.d.ts` keeps its `Console` interface in a namespace of `node:console`.
@@ -91,15 +91,15 @@ var correctnessNoProcessExitAfterOutputPrelude = correctnessNoProcessExitAfterOu
 	"declare const flag: boolean;",
 	"declare const output: string;",
 	"declare const rows: string[];",
-	"declare const report: { authorized: boolean; lines: string[] };",
-	"declare const result: { lines: string[]; exitCode: number; allOk: boolean; sources: { ok: boolean; label: string }[] };",
+	"declare const report: { catalogOpen: boolean; lines: string[] };",
+	"declare const result: { lines: string[]; exitCode: number; allOk: boolean; shelves: { ok: boolean; label: string }[] };",
 	"declare const fileConsole: Console;",
 	"declare const streams: { stdout: { write(text: string): void } };",
 	"declare const runner: { exit(code: number): void };",
 	"declare function run(): Promise<void>;",
 	"declare function use(value: unknown): void;",
 	"declare function printReport(): void;",
-	"declare function runLinkCommand(commandArguments: string[]): Promise<number>;",
+	"declare function runEnrollCommand(commandArguments: string[]): Promise<number>;",
 	"",
 )
 
@@ -146,16 +146,16 @@ func correctnessNoProcessExitAfterOutputExpect(test *testing.T, result rule_test
 	}
 }
 
-// correctnessNoProcessExitAfterOutputStatement models `runStatement` in ahra's
-// `modules/finance/FinanceConnectionsCommandLineInterface.ts:149` on 2026-10-03: every line of the
-// statement printed in a loop, then the exit. `fixed` sets the exit code and returns.
-func correctnessNoProcessExitAfterOutputStatement(fixed bool) string {
+// correctnessNoProcessExitAfterOutputInventory prints a library catalog's inventory report, every line
+// in a loop, then exits, the most common shape the rule was built on in `#gjs78wz`. `fixed` sets the
+// exit code and returns.
+func correctnessNoProcessExitAfterOutputInventory(fixed bool) string {
 	exit := "    process.exit(result.exitCode);"
 	if fixed {
 		exit = "    process.exitCode = result.exitCode;\n    return;"
 	}
 	return correctnessNoProcessExitAfterOutputSource(
-		"export function runStatement(commandArguments: string[]): void {",
+		"export function runInventoryReport(commandArguments: string[]): void {",
 		"    use(commandArguments);",
 		"    for(const line of result.lines) console.log(line);",
 		exit,
@@ -163,45 +163,45 @@ func correctnessNoProcessExitAfterOutputStatement(fixed bool) string {
 	)
 }
 
-// correctnessNoProcessExitAfterOutputSync models `runSync` in the same file, `:90`: a per-source
-// line to stdout or stderr, a note when there is nothing, then the exit.
-func correctnessNoProcessExitAfterOutputSync(fixed bool) string {
+// correctnessNoProcessExitAfterOutputShelfScan counts every shelf: a line to stdout or stderr for each,
+// a note when there are none, then the exit. Every write sits on a branch or in a loop, so the exit
+// is reached having written on some paths and not others.
+func correctnessNoProcessExitAfterOutputShelfScan(fixed bool) string {
 	exit := "    process.exit(result.allOk ? 0 : 1);"
 	if fixed {
 		exit = "    process.exitCode = result.allOk ? 0 : 1;"
 	}
 	return correctnessNoProcessExitAfterOutputSource(
-		"export async function runSync(commandArguments: string[]): Promise<void> {",
+		"export async function runShelfScan(commandArguments: string[]): Promise<void> {",
 		"    use(commandArguments);",
-		"    for(const source of result.sources) {",
-		"        if(source.ok) {",
-		"            console.log(`  ${source.label}: synced`);",
+		"    for(const shelf of result.shelves) {",
+		"        if(shelf.ok) {",
+		"            console.log(`  ${shelf.label}: counted`);",
 		"        }",
 		"        else {",
-		"            console.error(`RETRYABLE: ${source.label}`.trimEnd());",
+		"            console.error(`could not reach ${shelf.label}`.trimEnd());",
 		"        }",
 		"    }",
-		"    if(result.sources.length === 0) {",
-		"        console.log('  No connected sources.');",
+		"    if(result.shelves.length === 0) {",
+		"        console.log('  No shelves registered.');",
 		"    }",
 		exit,
 		"}",
 	)
 }
 
-// correctnessNoProcessExitAfterOutputCardBalances models `runQuickBooksCardBalances` in the same
-// file, `:186`: an early report and exit when QuickBooks is not linked, then the full report and a
-// second exit.
-func correctnessNoProcessExitAfterOutputCardBalances(fixed bool) string {
+// correctnessNoProcessExitAfterOutputOverdueNotices reports and exits early when the catalog is closed,
+// then prints the full report and exits a second time, so one function holds two findings.
+func correctnessNoProcessExitAfterOutputOverdueNotices(fixed bool) string {
 	early, late := "        process.exit(0);", "    process.exit(0);"
 	if fixed {
 		early, late = "        return;", ""
 	}
 	return correctnessNoProcessExitAfterOutputSource(
-		"export async function runQuickBooksCardBalances(): Promise<void> {",
+		"export async function runOverdueNotices(): Promise<void> {",
 		"    console.log('');",
-		"    if(!report.authorized) {",
-		"        console.log('  QuickBooks NOT linked. No balance captured, nothing written.');",
+		"    if(!report.catalogOpen) {",
+		"        console.log('  The catalog is closed. No notices printed, none sent.');",
 		"        console.log('');",
 		early,
 		"    }",
@@ -212,18 +212,17 @@ func correctnessNoProcessExitAfterOutputCardBalances(fixed bool) string {
 	)
 }
 
-// correctnessNoProcessExitAfterOutputGodword models `godwordRequireInteractiveTerminal` in ahra's
-// `modules/godword/GodwordEntropy.ts:162`, which reaches the process through `import * as
-// NodeProcess from 'node:process'`.
-func correctnessNoProcessExitAfterOutputGodword(fixed bool) string {
+// correctnessNoProcessExitAfterOutputPromptTerminal refuses to run without a keyboard, reaching the
+// process through `import * as NodeProcess from 'node:process'` rather than the global.
+func correctnessNoProcessExitAfterOutputPromptTerminal(fixed bool) string {
 	exit := "        NodeProcess.exit(1);"
 	if fixed {
 		exit = "        NodeProcess.exitCode = 1;\n        return;"
 	}
 	return correctnessNoProcessExitAfterOutputSource(
-		"export function godwordRequireInteractiveTerminal(): void {",
+		"export function requirePromptTerminal(): void {",
 		"    if(!NodeProcess.stdin.isTTY) {",
-		"        console.error('godword needs a human at a keyboard.');",
+		"        console.error('Shelf labeling asks its questions at a keyboard.');",
 		"        console.error('Run it in an interactive terminal.');",
 		exit,
 		"    }",
@@ -231,7 +230,7 @@ func correctnessNoProcessExitAfterOutputGodword(fixed bool) string {
 	)
 }
 
-func TestCorrectnessNoProcessExitAfterOutputRealSites(test *testing.T) {
+func TestCorrectnessNoProcessExitAfterOutputCatalogCommands(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
@@ -239,21 +238,21 @@ func TestCorrectnessNoProcessExitAfterOutputRealSites(test *testing.T) {
 		source func(fixed bool) string
 		want   []string
 	}{
-		{"runStatement", correctnessNoProcessExitAfterOutputStatement, []string{"process.exit(result.exitCode)"}},
-		{"runSync", correctnessNoProcessExitAfterOutputSync, []string{"process.exit(result.allOk ? 0 : 1)"}},
+		{"runInventoryReport", correctnessNoProcessExitAfterOutputInventory, []string{"process.exit(result.exitCode)"}},
+		{"runShelfScan", correctnessNoProcessExitAfterOutputShelfScan, []string{"process.exit(result.allOk ? 0 : 1)"}},
 		{
-			"runQuickBooksCardBalances",
-			correctnessNoProcessExitAfterOutputCardBalances,
+			"runOverdueNotices",
+			correctnessNoProcessExitAfterOutputOverdueNotices,
 			[]string{"process.exit(0)", "process.exit(0)"},
 		},
 		{
-			"godwordRequireInteractiveTerminal",
-			correctnessNoProcessExitAfterOutputGodword,
+			"requirePromptTerminal",
+			correctnessNoProcessExitAfterOutputPromptTerminal,
 			[]string{"NodeProcess.exit(1)"},
 		},
 	}
 	for _, testCase := range cases {
-		test.Run(testCase.name+" as it stands", func(test *testing.T) {
+		test.Run(testCase.name+" before the fix", func(test *testing.T) {
 			test.Parallel()
 			correctnessNoProcessExitAfterOutputExpect(
 				test,
@@ -318,7 +317,7 @@ func TestCorrectnessNoProcessExitAfterOutputFires(test *testing.T) {
 			"    process.exit(2);",
 			"}",
 		}, []string{"process.exit(2)"}},
-		{"stdout written through the namespace import, then the exit (GodwordEntropy.ts:146)", []string{
+		{"stdout written through the namespace import, then the exit", []string{
 			"export function onKey(data: Uint8Array): void {",
 			"    if(data.length === 1 && data[0] === 0x03) {",
 			"        NodeProcess.stdout.write('\\n');",
@@ -487,9 +486,9 @@ func TestCorrectnessNoProcessExitAfterOutputStaysSilent(test *testing.T) {
 			"    return;",
 			"}",
 		}},
-		{"the write in a callee (runLink, FinanceConnectionsCommandLineInterface.ts:79)", []string{
-			"export async function runLink(commandArguments: string[]): Promise<void> {",
-			"    process.exit(await runLinkCommand(commandArguments));",
+		{"the write in a declared callee, its result passed to the exit", []string{
+			"export async function runEnroll(commandArguments: string[]): Promise<void> {",
+			"    process.exit(await runEnrollCommand(commandArguments));",
 			"}",
 			"export function main(): void {",
 			"    printReport();",
@@ -599,10 +598,10 @@ const correctnessNoProcessExitAfterOutputHelpFile = "/repository/source/Help.ts"
 const correctnessNoProcessExitAfterOutputScriptFile = "/repository/source/ScriptHelp.ts"
 
 // correctnessNoProcessExitAfterOutputHelpModule is a module the cases import a writer from, statically
-// and through `import()`, as BackupCommandLineInterface.ts reaches reportFreshness.
+// and through `import()`, the second of the two hazards below.
 var correctnessNoProcessExitAfterOutputHelpModule = correctnessNoProcessExitAfterOutputLines(
 	"export function showModuleHelp(): void { console.log('usage'); }",
-	"export function reportFreshness(): void { console.error('stale'); }",
+	"export function reportShelfAges(): void { console.error('stale'); }",
 )
 
 // correctnessNoProcessExitAfterOutputScript is a global script, whose function no import reaches.
@@ -637,9 +636,8 @@ func correctnessNoProcessExitAfterOutputRunWithHelpers(test *testing.T, sourceTe
 
 // TestCorrectnessNoProcessExitAfterOutputReadsOneCallee covers #4pyyvfs: a call counts as a write
 // when its callee's own body writes, one level down, where the body can be read and surely runs
-// before the call returns. The two hazards the rule missed are modelled first: `showHelp()` then
-// `exit(0)` in AhraCommandLineInterface.ts, and `reportFreshness(...)` reached through `import()` in
-// BackupCommandLineInterface.ts.
+// before the call returns. The two hazards the rule missed are modelled first: a help printer called
+// in the same file before `exit(0)`, and a report reached through `import()` before `exit(1)`.
 func TestCorrectnessNoProcessExitAfterOutputReadsOneCallee(test *testing.T) {
 	test.Parallel()
 
@@ -667,10 +665,10 @@ func TestCorrectnessNoProcessExitAfterOutputReadsOneCallee(test *testing.T) {
 			"import { showModuleHelp } from './Help';",
 			"export function main(): void { showModuleHelp(); process.exit(0); }",
 		}},
-		{"a helper reached through import(), as reportFreshness", []string{
+		{"a helper reached through import()", []string{
 			"export async function main(): Promise<void> {",
-			"    const { reportFreshness } = await import('./Help');",
-			"    reportFreshness();",
+			"    const { reportShelfAges } = await import('./Help');",
+			"    reportShelfAges();",
 			"    process.exit(1);",
 			"}",
 		}},

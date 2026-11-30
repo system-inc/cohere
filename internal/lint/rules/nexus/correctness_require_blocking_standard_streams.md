@@ -1,14 +1,14 @@
 # `nexus/correctness-require-blocking-standard-streams`
 
-|                        |                                                                                                                                                                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, at `error`.** 1 finding on ahra today, 0 false. It replaces `nexus/correctness-no-process-exit-after-output`, which is registered `off`                                                                      |
-| Findings               | **ahra 1** at 11:16 on 2026-10-03, after step 1 landed (`modules/figma/FigmaMcpLauncher.ts:20`). **16** on the tree as it stood before step 1: the 15 unblocked entries of `ExitEntries.tsv` and the Figma launcher |
-| Measured precision     | 16 of 16 true: each file runs as a process, and on some path its load-time code writes and then exits with nothing blocked before                                                                                   |
-| Plugin                 | cohere-native, `nexus`                                                                                                                                                                                              |
-| Auto-fixable           | no                                                                                                                                                                                                                  |
-| Needs type information | yes, for `process.exit`, the console and Nexus's `blockStandardStreams` by symbol; reads other files (`ReadsOtherFiles`), so the findings cache never replays it                                                    |
-| Cost on ahra           | 403ms summed across workers, 51ms of it the program index; it listens on the 282 files that spell `exit`                                                                                                            |
+|                        |                                                                                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes, at `error`.** 1 finding on ahra today, 0 false. It replaces `nexus/correctness-no-process-exit-after-output`, which is registered `off`                                |
+| Findings               | **ahra 1** at 11:16 on 2026-10-03, after step 1 landed (a launcher script). **16** on the tree before step 1: the 15 unblocked entries of the task's census and that launcher |
+| Measured precision     | 16 of 16 true: each file runs as a process, and on some path its load-time code writes and then exits with nothing blocked before                                             |
+| Plugin                 | cohere-native, `nexus`                                                                                                                                                        |
+| Auto-fixable           | no                                                                                                                                                                            |
+| Needs type information | yes, for `process.exit`, the console and Nexus's `blockStandardStreams` by symbol; reads other files (`ReadsOtherFiles`), so the findings cache never replays it              |
+| Cost on ahra           | 403ms summed across workers, 51ms of it the program index; it listens on the 282 files that spell `exit`                                                                      |
 
 ## What it checks
 
@@ -38,8 +38,8 @@ every function handed to a call as an argument (`main().catch(function onFatal(.
 package): an exit reached, on some path through its function's control-flow graph, after a write in that
 function, with its `try`/`catch` forgetting and its guards. Cross-file reach is not followed. It is not needed
 on ahra: every one of the 15 entries has an exit after a write in its own file, reached at load. Following
-imports would only add sites inside entries already reported (`Process.ts:17` through
-`GraphQlUpdateSchemas.ts`; `StructureUtilities.ts:201` is imported but never called).
+imports would only add sites inside entries already reported (one helper reached through an entry, and one
+imported but never called).
 
 **Blocks first.** Decided with a program index built once per run (no checker): which files reach Nexus's
 `source/system/StandardStreams.ts` through imports, transitively, together with any file that loads a module
@@ -63,43 +63,43 @@ before its own `blockStandardStreams()`, is reported; the same guard below it is
 - **Exits reached only through another file**, a method, an object's property, or a dispatch table
   (`commands[name]()`). Missed findings.
 - **Writes and exits in different functions** (`showHelp(); process.exit(0);`), as the per-site rule.
-- **Anything after a possible block in a file that can block.** `StructureLintEngineParity.ts` as it stood had
-  three exits; its computed `await import(...)` may load anything, so only the first, before it, counts. The
-  entry is still reported.
+- **Anything after a possible block in a file that can block.** One spawned script before its fix had three
+  exits; its computed `await import(...)` may load anything, so only the first, before it, counts. The entry is
+  still reported.
 - **Two things it cannot see, either of which could make a finding false**: `blockStandardStreams` stored and
   called through a variable, property or registry (on ahra both Nexus functions are only ever called directly,
   checked by grep), and a `node --import` preload that blocks before the entry (ahra runs entries under `tsx`).
 
 ## Reconciling with the research count
 
-`ExitEntries.tsv` names 15 entries that block nothing and reach an exit site: Facets, the six step-1 scripts
-and workers in `modules/`, and eight Structure tools. Measured on a copy of the tree with each of those files
-at its version before step 1 (`git show c0269f0e~1`, `c2f95018~1`, Structure `fed59eb3~1`, everything else
-from HEAD), the rule reports all 15 and one more, `FigmaMcpLauncher.ts`, which the table lists as a script
-with no invoker. The 15 since received the call; on the live tree the count is 1.
+The task's census names 15 entries that block nothing and reach an exit site: one `#!` command with its own
+`main().catch(...)`, six step-1 scripts and workers, and eight Structure tools. Measured on a copy of the tree
+with each of those files at its version before step 1 (`c0269f0e~1`, `c2f95018~1`, Structure `fed59eb3~1`,
+everything else from HEAD), the rule reports all 15 and one more, a launcher script the census lists with no
+invoker. The 15 since received the call; on the live tree the count is 1.
 
-Per entry, the exits counted match the table's in-file `Exposed` sites, except `StructureLintEngineParity.ts`
-(1 of 3, above) and `LintTranslations.ts:258` (`process.exit(0)` with no write on its path, not a site).
+Per entry, the exits counted match the census's in-file exposed sites, except the spawned script above (one
+of its three) and one `process.exit(0)` with no write on its path, which is not a site.
 
-The table's other unblocked rows are correctly silent: `PensieveDailies.ts` / `PensieveWeeklies.ts` (imported
-by the pensieve module, and their `isMain` branch is dead), `InstallAhraShims.ts` and `icons/generate.ts` (no
-exit after a write), `ClaudeUsageApi.ts` (`#!`, no load-time work), the Next server, `instrumentation.ts` and
-the test runner (not files that run their own process's top level, and nothing qualifying at load).
+The census's other unblocked rows are correctly silent: two scripts another module imports (their run-as-main
+branch is dead), two generators with no exit after a write, a `#!` library with no load-time work, the Next
+server, an instrumentation hook and the test runner (not files that run their own process's top level, and
+nothing qualifying at load).
 
 ## The findings
 
-| Site                                               | Reading                                                                                                                                                                                                                                                                                                             |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `modules/figma/FigmaMcpLauncher.ts:20` (and `:43`) | **True.** Nothing imports it, its top level forks the socket server and spawns the MCP, and both `on('error', ...)` callbacks print to stderr and exit. Launched with stderr piped (an MCP server is), the message can be cut. No invoker in the repo or `~/.claude.json`: block at the top, or delete the launcher |
+| Site                                   | Reading                                                                                                                                                                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A launcher script, two exits in a file | **True.** Nothing imports it, its top level forks a socket server and spawns a second server, and both `on('error', ...)` callbacks print to stderr and exit. Launched with stderr piped, the message can be cut. No invoker found: block at the top, or delete the launcher |
 
 ## Verification
 
-- Fixtures from the real entries, both ways: Facets before and after c0269f0e (`#!`, `main().catch`, 3 exits in
-  the model, reported at the first with "the first of 3"), the forked `DataConversionShardWorker.ts`,
-  `PhiSocialUpload.ts`'s `main().catch(function onFatal(...))`, `StructureLintEngineParity.ts`, and
-  `NewMigration.ts`, each firing as it stood and silent with the call added; a `runCommandLineInterface` CLI,
-  silent as it stands and firing with a usage guard above the hand-off. 13 more firing shapes and 19 silent
-  ones, among them a library other files import, a script without `#!` that is imported, a `#!` file that is
+- Fixtures in the entries' shapes, both ways, written fresh as a weather station's tools: a `station` command
+  (`#!`, `main().catch`, 3 exits in the model, reported at the first with "the first of 3"), a forked tile
+  worker, an upload script's `main().catch(function onFatal(...))`, a spawned forecast comparison with a
+  computed `await import(...)`, and a `NewSensor` script, each firing unblocked and silent with the call added;
+  a `runCommandLineInterface` CLI, silent with no exit above the hand-off and firing with a usage guard above
+  it. 13 more firing shapes and 19 silent ones, among them a library other files import, a script without `#!` that is imported, a `#!` file that is
   imported (fires), an exported function nothing runs, and every way of blocking the walk honors.
 - Mutation check, 22 mutants each a copy through `go test -overlay -count=1`, 21 killed: the imported-by test,
   the `#!` test, functions handed on never walked, functions called never walked, a block not ending the path,

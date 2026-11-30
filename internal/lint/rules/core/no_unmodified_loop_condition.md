@@ -28,12 +28,10 @@ hold:
   hoisted declaration further out must be referenced somewhere. A write in an enclosing function's own
   body counts as it stands.
 
-The real sites that went silent, all three of the rule's findings in ahra and all three false:
-`modules/tasks/TasksWatchCommandLineInterface.ts:305` (`stopping`, set by a hoisted SIGINT handler),
-`modules/os/sensation/AhraOsMonitors.ts:548` (`abortRequested`, set by an `abort` closure beside the
-async IIFE that runs the loop), and `modules/os/boot-screens/RainbowMatrix.ts:689` (`stopped`, set by
-`teardown`, reached through the registered `onSignal`). 3 findings before, 0 after. None of ESLint's 37
-imported cases moved.
+Three sites went silent when this was built, all of the rule's findings then and all three false: a
+flag set by a hoisted SIGINT handler, a flag set by a `cancel` closure beside the async IIFE that runs
+the loop, and a flag set by a helper reached only through the registered handler. 3 findings before, 0
+after. None of ESLint's 37 imported cases moved.
 
 Fixtures: `TestNoUnmodifiedLoopConditionSeesAWriterThatRunsWhileTheLoopIsSuspended` in
 `no_unmodified_loop_condition_test.go`. Nine silent rows (the three sites, a generator `yield`, an
@@ -43,9 +41,9 @@ loop, a hoisted handler further out registered after the loop starts) and ten re
 keep the detector alive (an awaiting loop with no writer, a handler beside a loop that never
 suspends, an `await` in a nested function, an `await` only in a `for` initializer, a write in the
 loop's own activation, a closure created after the loop, hoisted writers never registered or
-registered too late, and a closure writing a shadowing binding). The three ahra sites were then
-rewritten so each flag is an AbortController (ahra ede7b594), whose `signal.aborted` is a member read
-both linters treat as dynamic, so neither reports them (#cn8sthd).
+registered too late, and a closure writing a shadowing binding). The three sites were then
+rewritten so each flag is an AbortController, whose `signal.aborted` is a member read both linters
+treat as dynamic, so neither reports them (#cn8sthd).
 
 ## Why this recommendation
 

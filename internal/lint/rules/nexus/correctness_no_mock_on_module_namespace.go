@@ -49,8 +49,8 @@ var correctnessNoMockOnModuleNamespaceMockMethods = map[string]bool{
 //
 // # Where it came from
 //
-// `modules/pensieve/PensieveTransportSecurity.test.ts` in ahra, before `d75fe890`: both transport
-// security tests called `test.mock.method(NodeChildProcess, 'execFileSync', ...)` on
+// A test file in ahra, before `d75fe890`: both of its tests called
+// `test.mock.method(NodeChildProcess, 'execFileSync', ...)` on
 // `import * as NodeChildProcess from 'node:child_process'`, and both threw before reaching an
 // assertion. The fix mocks the CommonJS exports object behind the namespace, reached through
 // `createRequire`, and calls `syncBuiltinESMExports` to push the mock into the live binding. Found by
