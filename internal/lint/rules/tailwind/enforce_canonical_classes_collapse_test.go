@@ -185,6 +185,26 @@ func TestCanonicalCollapseIsSpelledAsTailwindSpellsIt(test *testing.T) {
 	})
 }
 
+// TestCanonicalCornerCollapseIsSpelledAsTailwindSpellsIt is the same spelling over the radius scale. The
+// planted theme's `--radius-chip` is 0.375rem, `--radius-md`'s value, so `rounded-t-chip` and
+// `rounded-t-md` sign alike and upstream takes `rounded-t-chip`, which sorts first. The rule spelled it
+// `rounded-t-md`: `rounded-t-full` and `rounded-t-none` signed as unknown, which left every radius pool
+// uncertain, and an uncertain pool keeps the root swap. The public theme has no chip, so the pair is
+// `rounded-t-md` there.
+func TestCanonicalCornerCollapseIsSpelledAsTailwindSpellsIt(test *testing.T) {
+	test.Parallel()
+	expectCanonicalCollapses(test, plantedCanonicalTheme(test), []canonicalCollapseCase{
+		{source: "rounded-tl-md rounded-tr-md", outputs: []string{"rounded-t-chip"}},
+		{source: "rounded-bl-md rounded-br-md", outputs: []string{"rounded-b-chip"}},
+		{source: "rounded-ss-md rounded-es-md", outputs: []string{"rounded-s-chip"}},
+		{source: "rounded-tl-lg rounded-tr-lg", outputs: []string{"rounded-t-lg"}},
+	})
+	expectCanonicalCollapses(test, publicCanonicalTheme(test), []canonicalCollapseCase{
+		{source: "rounded-tl-md rounded-tr-md", outputs: []string{"rounded-t-md"}},
+		{source: "rounded-bl-md rounded-br-md", outputs: []string{"rounded-b-md"}},
+	})
+}
+
 // TestCanonicalCollapseOfClassesThatRewriteAlone is pairs whose classes Tailwind also rewrites on their
 // own. Upstream rewrites each before it collapses any, so `w-[1rem] h-[1rem]` collapses as `w-4 h-4`, to
 // `size-4` and not `size-[1rem]`, and `-ml-0 -mr-0` as `ml-0 mr-0`, to `mx-0`. The rule reaches the same

@@ -23,6 +23,14 @@ type FrameworkMultiDeclarationUtility struct {
 	// each emit a shorter list than their root's ordinary path. Those four have an entry in
 	// frameworkMultiLiteralEmitters; the rest deliberately do not.
 	LiteralReadings map[string]Reading
+	// LiteralValues are the values upstream's `staticValues` entries write, by keyword, for the
+	// literals whose declarations are the root's own with that value in place of a resolved one:
+	// `rounded-t-full` is `rounded-t`'s two radii at `calc(infinity * 1px)`. A literal absent here is
+	// emitted with an empty value, which substituteThemeFunctions refuses to sign, so its signature
+	// stays unknown rather than computed from a value this port does not hold. Carried for the radius
+	// roots and `translate-none`: an unknown `rounded-t-full` made every radius pool uncertain, so a
+	// collapse of corners could not be spelled as upstream spells it (#w6pn9wv).
+	LiteralValues map[string]string
 
 	ThemeKeys        []string
 	SupportsNegative bool
@@ -136,6 +144,12 @@ func (utility FrameworkMultiDeclarationUtility) readingOf(
 	}
 	sorted := PropertySort(nodes)
 	return Reading(sorted), true
+}
+
+// literalResolved is the resolved value a literal reading is emitted with: its LiteralValues entry,
+// or an empty value where this port carries none.
+func (utility FrameworkMultiDeclarationUtility) literalResolved(literal string) ResolvedUtilityValue {
+	return ResolvedUtilityValue{Value: utility.LiteralValues[literal]}
 }
 
 // Emit returns the declarations this root's handle body produces for a resolved value.
