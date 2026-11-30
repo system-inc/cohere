@@ -1321,6 +1321,28 @@ func TestNoMisusedSpreadCascadeOrdering(test *testing.T) {
 	}
 }
 
+// TestNoMisusedSpreadReadsATypeParameterThroughItsConstraint pins that the cascade asks about the
+// constraint of a type parameter rather than the parameter itself.
+//
+// Upstream reads `getConstrainedTypeAtLocation`, so a `T extends number[]` is judged as the array it
+// is bounded by and gets the array message. Read as the bare parameter, the array arm misses it and
+// the iterable arm answers instead, so the spread still reports under the wrong message. The imported
+// corpus spreads a type parameter into an object only where it is constrained to a Promise, which
+// both readings judge alike, so a mutant reading the plain type survived every row until this one.
+//
+// Replayed through the installed 8.73.0 build, which reports noArraySpreadInObject on the spread.
+func TestNoMisusedSpreadReadsATypeParameterThroughItsConstraint(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.RunTyped(
+		test,
+		NoMisusedSpread,
+		noMisusedSpreadFile,
+		"function f<T extends number[]>(t: T) {\n  return { ...t };\n}",
+	)
+	rule_testing.ExpectFindings(test, result, "noArraySpreadInObject")
+}
+
 // TestNoMisusedSpreadRequiresTheTypedHarness asserts the rule declares the checker and that the
 // plain harness cannot prove it, so a later revert to rule_testing.Run fails loudly.
 func TestNoMisusedSpreadRequiresTheTypedHarness(test *testing.T) {
