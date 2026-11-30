@@ -1,13 +1,14 @@
 {
  "part": 1,
- "parts": 2,
+ "parts": 3,
  "value": {
   "tailwindVersion": "4.3.3",
   "groundTruth": "compileAstNodes propertySort, via generate_descriptors' readingOf",
   "entryPoint": "internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css",
-  "populations": ["registry","descriptor","wave1","wave2b","wave2c","wave3","wave4","wave5"],
-  "classes": 95724,
-  "classesSha256": "ad667e7a77eabdec8a5c9028e1e5ed763d3c5a4c9ce89d481b28a703d89e9cfd",
+  "corpusRoot": "internal/lint/rules/tailwind/collapse/testdata/public_repository/source",
+  "populations": ["registry","descriptor","wave1","wave2b","wave2c","wave3","wave4","wave5","corpus"],
+  "classes": 99376,
+  "classesSha256": "64489f1c9760c916a162362136eddc25cdbaa1d497cc46593b8bd264f985902f",
   "readings": [
    {"order":[199,200],"count":2},
    {"order":[199,200],"count":3},
@@ -2449,12 +2450,7 @@
    [-1,1],
    [186,22],
    [-1,1],
-   [186,62],
-   [-1,1],
-   [186,146],
-   [-1,1],
-   [186,160],
-   [-1,1]
+   [186,62]
   ]
  }
 }

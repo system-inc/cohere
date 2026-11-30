@@ -24,6 +24,7 @@ var tsDecisionsAllowed = map[string]string{
 	"internal/edit/write.go: .ts": "TypeScriptParsable reads its list with source_name.TreatedAs(fileName)",
 
 	// A tool's disk walk with no program to ask, so it cannot tell Adamic source from a static library.
+	"internal/lint/rules/tailwind/collapse/readings_population.go: .ts":  "the readings oracle's corpus walk of a test tree, which readings.mjs repeats in Node and refuses unless the two agree, so it reads what that walk reads",
 	"internal/lint/rules/tailwind/tools/class_lists/class_lists.go: .ts": "the class list harvest's walk of a Tailwind consumer, which has no program",
 	"internal/lint/rules/tailwind/tsconfig_paths.go: .ts":                "tsconfig-paths-webpack-plugin's default extensions, which better-tailwindcss keeps; it resolves a stylesheet import and has never heard of .a",
 

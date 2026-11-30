@@ -32,6 +32,7 @@ type readingsOracleDocument struct {
 	TailwindVersion string                  `json:"tailwindVersion"`
 	GroundTruth     string                  `json:"groundTruth"`
 	EntryPoint      string                  `json:"entryPoint"`
+	CorpusRoot      string                  `json:"corpusRoot"`
 	Populations     []string                `json:"populations"`
 	Classes         int                     `json:"classes"`
 	ClassesSha256   string                  `json:"classesSha256"`
@@ -110,7 +111,12 @@ func pairReadingsOracle(theme string) (readingsOracle, error) {
 	if loadError != nil {
 		return readingsOracle{}, fmt.Errorf("readings_%s: load %s: %w", theme, document.EntryPoint, loadError)
 	}
-	populations, populationError := BuildReadingsPopulations(system, document.Populations)
+	// A theme with no corpus records none, and its populations then cannot hold one.
+	corpusRoot := ""
+	if document.CorpusRoot != "" {
+		corpusRoot = filepath.Join(root, filepath.FromSlash(document.CorpusRoot))
+	}
+	populations, populationError := BuildReadingsPopulations(system, document.Populations, corpusRoot)
 	if populationError != nil {
 		return readingsOracle{}, fmt.Errorf("readings_%s: %w", theme, populationError)
 	}

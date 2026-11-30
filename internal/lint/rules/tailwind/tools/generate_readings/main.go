@@ -7,29 +7,31 @@
 //	    -resolve-root $R [-themes <themes.json>] [-output <directory>] [-check]
 //
 // R is any directory whose node_modules holds tailwindcss 4.3.3, which records nothing of its own in the
-// output. themes.json, beside this command, names each theme's stylesheet and the populations its tests
-// read; the oracle for a theme is written to readings_<name> under -output, collapse/testdata by default,
-// as plain parts under 50 KB (#7nf1r8v) that the tests read back through recorded.Join.
+// output. themes.json, beside this command, names each theme's stylesheet, the tree its corpus is read
+// from, and the populations its tests read; the oracle for a theme is written to readings_<name> under
+// -output, collapse/testdata by default, as plain parts under 50 KB (#7nf1r8v) that the tests read back
+// through recorded.Join.
 //
 // # One question, asked once
 //
 // Ten fixtures once asked Tailwind for a class's reading, each over a population of its own: the
-// class-order differential over the registry, the descriptor lookup over roots times shapes, six waves of
-// framework roots, and more, and over their union no two answers differed. So the populations are built
-// in Go, by collapse's Readings*Population, the same functions the tests call, and Tailwind is asked
-// about their union once. The oracle records the populations' names, how many classes their union holds
-// and its digest, the distinct readings, and each class's answer as an index into them, run-length
-// encoded in the union's order. No class name is recorded: a test builds the population again and pairs
-// each answer with its class by place, after checking the digest.
+// class-order differential over the registry and each repository's corpus, the descriptor lookup over roots
+// times shapes, six waves of framework roots, and more, and over their union no two answers differed. So
+// the populations are built in Go, by collapse's Readings*Population, the same functions the tests call,
+// and Tailwind is asked about their union once. The oracle records the populations' names, how many classes
+// their union holds and its digest, the distinct readings, and each class's answer as an index into them,
+// run-length encoded in the union's order. No class name is recorded: a test builds the population again
+// and pairs each answer with its class by place, after checking the digest.
 //
 // # The populations are proven, every time
 //
 // Built in Go, a population could come out smaller than the one the old generators asked about, and
 // nothing would notice: a test reading the oracle would pass over fewer classes. So readings.mjs builds
 // every population again from Tailwind's own `getClassList()` and `parseCandidate()`, from the same root
-// and shape lists this command hands it, and refuses to answer unless each one, and their union, is the
-// Go side's class for class and in order. The shape lists live once, in Go; what is checked is the Go
-// class list, its upstream order, and the Go parser's roots.
+// and shape lists this command hands it, and the corpus from the same tree, and refuses to answer unless
+// each one, and their union, is the Go side's class for class and in order. The shape lists live once,
+// in Go; what is checked is the Go class list, its upstream order, the Go parser's roots, and the Go
+// corpus scan.
 //
 // `-check` regenerates and fails when any committed part differs from what the document splits into now,
 // or a part is left past them. Like every generate_* tool, nothing invokes it automatically.
@@ -55,7 +57,7 @@ func main() {
 	themesFile := flag.String(
 		"themes",
 		"",
-		"path to a JSON array of {name, path, populations}, path a stylesheet relative to the repository root (default: themes.json next to this command)",
+		"path to a JSON array of {name, path, corpusRoot, populations}, path a stylesheet and corpusRoot a tree, both relative to the repository root (default: themes.json next to this command)",
 	)
 	output := flag.String(
 		"output",
@@ -127,6 +129,9 @@ type theme struct {
 	Name string `json:"name"`
 	// Path is the theme's stylesheet, relative to the repository root, which is what the oracle records.
 	Path string `json:"path"`
+	// CorpusRoot is the tree the theme's corpus population is read from, relative to the repository root
+	// and recorded so, empty for a theme whose tests read no corpus.
+	CorpusRoot string `json:"corpusRoot,omitempty"`
 	// Populations are the populations the theme's tests read, names from
 	// tailwindcollapse.ReadingsPopulationNames.
 	Populations []string `json:"populations"`
@@ -155,8 +160,9 @@ type oracle struct {
 	// readingOf, rather than the weaker public `getClassOrder`.
 	GroundTruth string `json:"groundTruth"`
 	EntryPoint  string `json:"entryPoint"`
-	// Populations, Classes and ClassesSha256 say which classes the answers are for, in place of the
-	// classes themselves.
+	// CorpusRoot, Populations, Classes and ClassesSha256 say which classes the answers are for, in place
+	// of the classes themselves.
+	CorpusRoot    string   `json:"corpusRoot,omitempty"`
 	Populations   []string `json:"populations"`
 	Classes       int      `json:"classes"`
 	ClassesSha256 string   `json:"classesSha256"`
@@ -171,6 +177,7 @@ type oracle struct {
 // from, and their union, which is what it answers.
 type request struct {
 	EntryPoint       string                          `json:"entryPoint"`
+	CorpusRoot       string                          `json:"corpusRoot,omitempty"`
 	PopulationNames  []string                        `json:"populationNames"`
 	Populations      map[string]json.RawMessage      `json:"populations"`
 	DescriptorShapes descriptorShapes                `json:"descriptorShapes"`
@@ -212,7 +219,14 @@ func buildOracle(directory string, entry theme, resolveRoot string) ([]byte, str
 	if loadError != nil {
 		return nil, "", fmt.Errorf("load %s: %w", entry.Path, loadError)
 	}
-	built, populationError := tailwindcollapse.BuildReadingsPopulations(system, entry.Populations)
+	corpusRoot := ""
+	if entry.CorpusRoot != "" {
+		corpusRoot, absoluteError = filepath.Abs(entry.CorpusRoot)
+		if absoluteError != nil {
+			return nil, "", absoluteError
+		}
+	}
+	built, populationError := tailwindcollapse.BuildReadingsPopulations(system, entry.Populations, corpusRoot)
 	if populationError != nil {
 		return nil, "", populationError
 	}
@@ -227,6 +241,8 @@ func buildOracle(directory string, entry theme, resolveRoot string) ([]byte, str
 			encoded, encodeError = json.Marshal(built.Registry)
 		case "descriptor":
 			encoded, encodeError = json.Marshal(built.Descriptor)
+		case "corpus":
+			encoded, encodeError = json.Marshal(built.Corpus)
 		default:
 			encoded, encodeError = json.Marshal(built.Waves[name])
 		}
@@ -238,6 +254,7 @@ func buildOracle(directory string, entry theme, resolveRoot string) ([]byte, str
 
 	encodedRequest, encodeError := json.Marshal(request{
 		EntryPoint:      entry.Path,
+		CorpusRoot:      filepath.ToSlash(entry.CorpusRoot),
 		PopulationNames: tailwindcollapse.ReadingsPopulationNames,
 		Populations:     populations,
 		DescriptorShapes: descriptorShapes{
@@ -290,6 +307,7 @@ func buildOracle(directory string, entry theme, resolveRoot string) ([]byte, str
 		TailwindVersion: answered.TailwindVersion,
 		GroundTruth:     "compileAstNodes propertySort, via generate_descriptors' readingOf",
 		EntryPoint:      answered.EntryPoint,
+		CorpusRoot:      filepath.ToSlash(entry.CorpusRoot),
 		Populations:     entry.Populations,
 		Classes:         len(union),
 		ClassesSha256:   tailwindcollapse.ReadingsPopulationSha256(union),
