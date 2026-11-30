@@ -183,8 +183,8 @@ func crossEnumDeclaredTypes(tc *checker.Checker, node *ast.Node) []*checker.Type
 		seen := map[*checker.Type]bool{}
 		for _, receiverType := range crossEnumDeclaredTypes(tc, receiver) {
 			for _, part := range type_checking.UnionTypeParts(receiverType) {
-				if property := checker.Checker_getPropertyOfType(tc, part, key); property != nil {
-					slot := checker.Checker_getTypeOfSymbol(tc, property)
+				if property := checker.CheckerGetPropertyOfType(tc, part, key); property != nil {
+					slot := checker.CheckerGetTypeOfSymbol(tc, property)
 					if !seen[slot] {
 						seen[slot] = true
 						slots = append(slots, slot)
@@ -197,7 +197,7 @@ func crossEnumDeclaredTypes(tc *checker.Checker, node *ast.Node) []*checker.Type
 		}
 	}
 	if symbol := tc.GetSymbolAtLocation(unwrapped); symbol != nil && symbol.Flags&ast.SymbolFlagsAlias == 0 {
-		return []*checker.Type{checker.Checker_getTypeOfSymbol(tc, symbol)}
+		return []*checker.Type{checker.CheckerGetTypeOfSymbol(tc, symbol)}
 	}
 	return []*checker.Type{tc.GetTypeAtLocation(unwrapped)}
 }
@@ -208,7 +208,7 @@ func crossEnumOwner(tc *checker.Checker, literalType *checker.Type) *ast.Symbol 
 	if literalType == nil {
 		return nil
 	}
-	symbol := checker.Type_symbol(literalType)
+	symbol := checker.SymbolOfType(literalType)
 	if symbol == nil || symbol.Flags&ast.SymbolFlagsEnumMember == 0 {
 		return nil
 	}
@@ -220,5 +220,5 @@ func crossEnumOwner(tc *checker.Checker, literalType *checker.Type) *ast.Symbol 
 	if symbol.ValueDeclaration == nil || symbol.ValueDeclaration.Parent == nil {
 		return nil
 	}
-	return checker.Type_symbol(tc.GetTypeAtLocation(symbol.ValueDeclaration.Parent))
+	return checker.SymbolOfType(tc.GetTypeAtLocation(symbol.ValueDeclaration.Parent))
 }

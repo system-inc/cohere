@@ -664,7 +664,7 @@ func holdsAFunctionType(ruleContext rule.Context, name *ast.Node) bool {
 		for _, signature := range callSignatures {
 			if mayReturnAnElement(
 				ruleContext.TypeChecker,
-				checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature),
+				checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature),
 			) {
 				return false
 			}
@@ -702,7 +702,7 @@ func mayReturnAnElement(typeChecker *checker.Checker, returnType *checker.Type) 
 		}
 		hasEveryMember := true
 		for _, memberName := range elementMemberNames {
-			if checker.Checker_getPropertyOfType(typeChecker, part, memberName) == nil {
+			if checker.CheckerGetPropertyOfType(typeChecker, part, memberName) == nil {
 				hasEveryMember = false
 				break
 			}

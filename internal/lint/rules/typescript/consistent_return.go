@@ -268,7 +268,7 @@ func consistentReturnIsVoidOrThenableVoid(ruleContext rule.Context, scope *ast.N
 	isAsync := scope.ModifierFlags()&ast.ModifierFlagsAsync != 0
 
 	for _, signature := range type_checking.GetCallSignatures(ruleContext.TypeChecker, functionType) {
-		returnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature)
+		returnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature)
 		if returnType == nil {
 			continue
 		}
@@ -291,7 +291,7 @@ func consistentReturnIsVoidOrThenableVoid(ruleContext rule.Context, scope *ast.N
 // `Promise<Promise<void | undefined>>` is one of upstream's passing cases and only the recursion
 // reaches it.
 //
-// The type-reference guard is not defensive. `Checker_getTypeArguments` panics on a type that is not
+// The type-reference guard is not defensive. `CheckerGetTypeArguments` panics on a type that is not
 // a reference, reproduced directly in `internal/consistent_return_ext_probe` on a plain `void`
 // return type, and a panic costs every rule in the package its verdict on that file. Upstream gets
 // the same guard from `tsutils.isTypeReference` and can afford to treat it as a type narrowing;
@@ -312,7 +312,7 @@ func consistentReturnIsPromiseVoid(ruleContext rule.Context, node *ast.Node, sub
 		if !consistentReturnIsTypeReference(currentType) {
 			return false
 		}
-		arguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, currentType)
+		arguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, currentType)
 		if len(arguments) == 0 {
 			return false
 		}
@@ -329,10 +329,10 @@ func consistentReturnIsPromiseVoid(ruleContext rule.Context, node *ast.Node, sub
 }
 
 // consistentReturnIsTypeReference is `tsutils.isTypeReference`: an object type with the Reference
-// object flag, which is what makes `Checker_getTypeArguments` safe to call.
+// object flag, which is what makes `CheckerGetTypeArguments` safe to call.
 func consistentReturnIsTypeReference(subject *checker.Type) bool {
 	return type_checking.IsTypeFlagSet(subject, checker.TypeFlagsObject) &&
-		checker.Type_objectFlags(subject)&checker.ObjectFlagsReference != 0
+		checker.ObjectFlagsOfType(subject)&checker.ObjectFlagsReference != 0
 }
 
 // consistentReturnUnionFlagSet is typescript-eslint's `isTypeFlagSet`, which is not the shelf's.
@@ -354,7 +354,7 @@ func consistentReturnUnionFlagSet(subject *checker.Type, flags checker.TypeFlags
 		if part == nil {
 			continue
 		}
-		combined |= checker.Type_flags(part)
+		combined |= checker.FlagsOfType(part)
 	}
 	return combined&flags != 0
 }
@@ -395,5 +395,5 @@ func consistentReturnArgumentIsExactlyUndefined(ruleContext rule.Context, argume
 	if argumentType == nil {
 		return false
 	}
-	return checker.Type_flags(argumentType) == checker.TypeFlagsUndefined
+	return checker.FlagsOfType(argumentType) == checker.TypeFlagsUndefined
 }

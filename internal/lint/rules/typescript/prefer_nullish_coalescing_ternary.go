@@ -535,7 +535,7 @@ func preferNullishCoalescingUnionFlags(subject *checker.Type) checker.TypeFlags 
 	}
 	for part := range type_checking.UnionTypePartsSequence(subject) {
 		if part != nil {
-			combined |= checker.Type_flags(part)
+			combined |= checker.FlagsOfType(part)
 		}
 	}
 	return combined

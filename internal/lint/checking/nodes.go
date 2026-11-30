@@ -84,7 +84,7 @@ func Reference[T any](value T) *T {
 }
 
 func GetNumberIndexType(typeChecker *checker.Checker, subjectType *checker.Type) *checker.Type {
-	return checker.Checker_getIndexTypeOfType(typeChecker, subjectType, checker.Checker_numberType(typeChecker))
+	return checker.CheckerGetIndexTypeOfType(typeChecker, subjectType, checker.NumberTypeOfChecker(typeChecker))
 }
 func GetHeritageClauses(node *ast.Node) *ast.NodeList {
 	switch node.Kind {

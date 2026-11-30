@@ -213,7 +213,7 @@ func checkUselessDefault(
 		// uselessUndefined case: `function f(p?: number | undefined = undefined)` gets the marker,
 		// `function foo(a = undefined)` has no annotation and simply loses the default.
 		if declarationType != nil &&
-			canBeUndefined(checker.Checker_getTypeFromTypeNode(ruleContext.TypeChecker, declarationType)) {
+			canBeUndefined(checker.CheckerGetTypeFromTypeNode(ruleContext.TypeChecker, declarationType)) {
 			reportPreferOptionalSyntax(ruleContext, node, initializer, name, declarationType)
 			return
 		}
@@ -262,7 +262,7 @@ func defaultTargetType(ruleContext rule.Context, node *ast.Node) (*checker.Type,
 		if propertyName == "" {
 			return nil, false
 		}
-		symbol := checker.Checker_getPropertyOfType(ruleContext.TypeChecker, sourceType, propertyName)
+		symbol := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, sourceType, propertyName)
 		if symbol == nil {
 			return nil, false
 		}
@@ -281,7 +281,7 @@ func defaultTargetType(ruleContext rule.Context, node *ast.Node) (*checker.Type,
 				return nil, false
 			}
 		}
-		return checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, symbol), true
+		return checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, symbol), true
 	}
 
 	if ast.IsArrayBindingPattern(pattern) {
@@ -312,7 +312,7 @@ func defaultTargetType(ruleContext rule.Context, node *ast.Node) (*checker.Type,
 				break
 			}
 		}
-		typeArguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, sourceType)
+		typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, sourceType)
 		if index < 0 || index >= len(typeArguments) {
 			// Past the tuple's end, so this element provably does not exist and a default for it
 			// is live. Corpus: `declare const tuple: [string]; const [a, b = 'default'] = tuple;`
@@ -358,12 +358,12 @@ func contextualParameterType(ruleContext rule.Context, node *ast.Node) (*checker
 		return nil, false
 	}
 
-	contextualType := checker.Checker_getContextualType(ruleContext.TypeChecker, function, checker.ContextFlagsNone)
+	contextualType := checker.CheckerGetContextualType(ruleContext.TypeChecker, function, checker.ContextFlagsNone)
 	if contextualType == nil {
 		return nil, false
 	}
 
-	signatures := checker.Checker_getSignaturesOfType(
+	signatures := checker.CheckerGetSignaturesOfType(
 		ruleContext.TypeChecker,
 		contextualType,
 		checker.SignatureKindCall,
@@ -373,7 +373,7 @@ func contextualParameterType(ruleContext rule.Context, node *ast.Node) (*checker
 	}
 	// When the contextual type's own signature is this function, there is no caller contract to
 	// compare against and the parameter's declared type is the whole story.
-	if checker.Signature_declaration(signatures[0]) == function {
+	if checker.DeclarationOfSignature(signatures[0]) == function {
 		return nil, false
 	}
 
@@ -383,7 +383,7 @@ func contextualParameterType(ruleContext rule.Context, node *ast.Node) (*checker
 	}
 
 	for _, signature := range signatures {
-		parameters := checker.Signature_parameters(signature)
+		parameters := checker.ParametersOfSignature(signature)
 		if parameterIndex >= len(parameters) {
 			// This overload does not supply the parameter at all, so the default can fire.
 			return nil, false
@@ -399,7 +399,7 @@ func contextualParameterType(ruleContext rule.Context, node *ast.Node) (*checker
 		if type_checking.IsSymbolFlagSet(parameterSymbol, ast.SymbolFlagsOptional) {
 			return nil, false
 		}
-		parameterType := checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, parameterSymbol)
+		parameterType := checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, parameterSymbol)
 		if parameterType == nil || type_checking.IsTypeParameter(parameterType) {
 			return nil, false
 		}
@@ -416,8 +416,8 @@ func contextualParameterType(ruleContext rule.Context, node *ast.Node) (*checker
 	// No signature can leave the parameter undefined, so the default is dead. The type returned is
 	// one the caller's canBeUndefined will reject; the first signature's parameter type is the
 	// honest answer to "what does this parameter actually receive".
-	parameters := checker.Signature_parameters(signatures[0])
-	return checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, parameters[parameterIndex]), true
+	parameters := checker.ParametersOfSignature(signatures[0])
+	return checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, parameters[parameterIndex]), true
 }
 
 // bindingPatternSourceType answers the type of whatever a destructuring pattern is taking apart.
@@ -443,12 +443,12 @@ func bindingPatternSourceType(ruleContext rule.Context, pattern *ast.Node) (*che
 		if signature == nil {
 			return nil, false
 		}
-		parameters := checker.Signature_parameters(signature)
+		parameters := checker.ParametersOfSignature(signature)
 		index := parameterIndexIn(parent.Parent, parent)
 		if index < 0 || index >= len(parameters) {
 			return nil, false
 		}
-		return checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, parameters[index]), true
+		return checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, parameters[index]), true
 	}
 
 	// A pattern nested inside another binding element: its source is that element's own type,
@@ -562,13 +562,13 @@ func hasPropertyInAllBranches(expression *ast.Node, propertyName string) bool {
 // index past a tuple's end, falls back to the number index type.
 func arrayElementType(ruleContext rule.Context, arrayType *checker.Type, index int) (*checker.Type, bool) {
 	if checker.IsTupleType(arrayType) {
-		typeArguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, arrayType)
+		typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, arrayType)
 		if index < len(typeArguments) {
 			return typeArguments[index], true
 		}
 	}
-	elementType := checker.Checker_getIndexTypeOfType(ruleContext.TypeChecker, arrayType,
-		checker.Checker_numberType(ruleContext.TypeChecker))
+	elementType := checker.CheckerGetIndexTypeOfType(ruleContext.TypeChecker, arrayType,
+		checker.NumberTypeOfChecker(ruleContext.TypeChecker))
 	if elementType == nil {
 		return nil, false
 	}

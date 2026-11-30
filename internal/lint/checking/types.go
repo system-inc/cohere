@@ -82,7 +82,7 @@ func IntersectionTypeParts(subjectType *checker.Type) []*checker.Type {
 }
 
 func IsTypeFlagSet(subjectType *checker.Type, flags checker.TypeFlags) bool {
-	return subjectType != nil && checker.Type_flags(subjectType)&flags != 0
+	return subjectType != nil && checker.FlagsOfType(subjectType)&flags != 0
 }
 
 func IsIntrinsicType(subjectType *checker.Type) bool {
@@ -130,10 +130,10 @@ func IsFalseLiteralType(subjectType *checker.Type) bool {
 }
 
 func GetCallSignatures(typeChecker *checker.Checker, subjectType *checker.Type) []*checker.Signature {
-	return checker.Checker_getSignaturesOfType(typeChecker, subjectType, checker.SignatureKindCall)
+	return checker.CheckerGetSignaturesOfType(typeChecker, subjectType, checker.SignatureKindCall)
 }
 func GetConstructSignatures(typeChecker *checker.Checker, subjectType *checker.Type) []*checker.Signature {
-	return checker.Checker_getSignaturesOfType(typeChecker, subjectType, checker.SignatureKindConstruct)
+	return checker.CheckerGetSignaturesOfType(typeChecker, subjectType, checker.SignatureKindConstruct)
 }
 
 // ex. getCallSignaturesOfType
@@ -161,7 +161,7 @@ func CollectAllCallSignatures(typeChecker *checker.Checker, subjectType *checker
 		}
 		return signatures
 	}
-	return checker.Checker_getSignaturesOfType(typeChecker, subjectType, checker.SignatureKindCall)
+	return checker.CheckerGetSignaturesOfType(typeChecker, subjectType, checker.SignatureKindCall)
 }
 
 func IsSymbolFlagSet(symbol *ast.Symbol, flag ast.SymbolFlags) bool {
@@ -173,15 +173,15 @@ func IsCallback(
 	parameter *ast.Symbol,
 	node *ast.Node,
 ) bool {
-	subjectType := checker.Checker_getApparentType(typeChecker, typeChecker.GetTypeOfSymbolAtLocation(parameter, node))
+	subjectType := checker.CheckerGetApparentType(typeChecker, typeChecker.GetTypeOfSymbolAtLocation(parameter, node))
 
 	if parameter.ValueDeclaration != nil &&
 		ast.IsParameterDeclaration(parameter.ValueDeclaration) &&
 		parameter.ValueDeclaration.AsParameterDeclaration().DotDotDotToken != nil {
-		subjectType = checker.Checker_getIndexTypeOfType(
+		subjectType = checker.CheckerGetIndexTypeOfType(
 			typeChecker,
 			subjectType,
-			checker.Checker_numberType(typeChecker),
+			checker.NumberTypeOfChecker(typeChecker),
 		)
 		if subjectType == nil {
 			return false
@@ -209,8 +209,8 @@ func IsThenableType(
 	if thenableType == nil {
 		thenableType = typeChecker.GetTypeAtLocation(node)
 	}
-	for typePart := range UnionTypePartsSequence(checker.Checker_getApparentType(typeChecker, thenableType)) {
-		then := checker.Checker_getPropertyOfType(typeChecker, typePart, "then")
+	for typePart := range UnionTypePartsSequence(checker.CheckerGetApparentType(typeChecker, thenableType)) {
+		then := checker.CheckerGetPropertyOfType(typeChecker, typePart, "then")
 		if then == nil {
 			continue
 		}
@@ -218,13 +218,13 @@ func IsThenableType(
 		thenType := typeChecker.GetTypeOfSymbolAtLocation(then, node)
 
 		for subTypePart := range UnionTypePartsSequence(thenType) {
-			for _, signature := range checker.Checker_getSignaturesOfType(
+			for _, signature := range checker.CheckerGetSignaturesOfType(
 				typeChecker,
 				subTypePart,
 				checker.SignatureKindCall,
 			) {
-				if len(checker.Signature_parameters(signature)) != 0 &&
-					IsCallback(typeChecker, checker.Signature_parameters(signature)[0], node) {
+				if len(checker.ParametersOfSignature(signature)) != 0 &&
+					IsCallback(typeChecker, checker.ParametersOfSignature(signature)[0], node) {
 					return true
 				}
 			}
@@ -238,10 +238,10 @@ func GetWellKnownSymbolPropertyOfType(
 	name string,
 	typeChecker *checker.Checker,
 ) *ast.Symbol {
-	return checker.Checker_getPropertyOfType(
+	return checker.CheckerGetPropertyOfType(
 		typeChecker,
 		subjectType,
-		checker.Checker_getPropertyNameForKnownSymbolName(typeChecker, name),
+		checker.CheckerGetPropertyNameForKnownSymbolName(typeChecker, name),
 	)
 }
 

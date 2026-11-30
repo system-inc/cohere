@@ -27,7 +27,7 @@ import (
 // Provenance: tsgolint `internal/rules/no_array_delete/no_array_delete.go`, vendored at commit
 // `05b7fbc` and absorbed onto cohere's own rule interface here. It reaches for
 // `GetConstrainedTypeAtLocation`, `TrimNodeTextRange` (here `rule.TokenRange`) and
-// `Checker_isArrayOrTupleType` because that is what upstream reaches for, and this note is why a
+// `CheckerIsArrayOrTupleType` because that is what upstream reaches for, and this note is why a
 // reader finds those helpers in a file that otherwise looks native.
 //
 // tsgolint is not re-synced, so this file is now the only copy of the algorithm rather than a
@@ -162,7 +162,7 @@ var NoArrayDelete = rule.Rule[rule.NoOptions]{
 		isUnderlyingTypeArray := func(subjectType *checker.Type) bool {
 			if type_checking.IsTypeFlagSet(subjectType, checker.TypeFlagsUnion) {
 				for _, memberType := range subjectType.Types() {
-					if !checker.Checker_isArrayOrTupleType(ruleContext.TypeChecker, memberType) {
+					if !checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, memberType) {
 						return false
 					}
 				}
@@ -171,14 +171,14 @@ var NoArrayDelete = rule.Rule[rule.NoOptions]{
 
 			if type_checking.IsTypeFlagSet(subjectType, checker.TypeFlagsIntersection) {
 				for _, memberType := range subjectType.Types() {
-					if checker.Checker_isArrayOrTupleType(ruleContext.TypeChecker, memberType) {
+					if checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, memberType) {
 						return true
 					}
 				}
 				return false
 			}
 
-			return checker.Checker_isArrayOrTupleType(ruleContext.TypeChecker, subjectType)
+			return checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, subjectType)
 		}
 
 		return rule.Listeners{

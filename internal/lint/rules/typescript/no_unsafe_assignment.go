@@ -626,10 +626,10 @@ func noUnsafeAssignmentIsAnyArray(ruleContext rule.Context, candidate *shimcheck
 	if candidate == nil {
 		return false
 	}
-	if !shimchecker.Checker_isArrayType(ruleContext.TypeChecker, candidate) {
+	if !shimchecker.CheckerIsArrayType(ruleContext.TypeChecker, candidate) {
 		return false
 	}
-	arguments := shimchecker.Checker_getTypeArguments(ruleContext.TypeChecker, candidate)
+	arguments := shimchecker.CheckerGetTypeArguments(ruleContext.TypeChecker, candidate)
 	if len(arguments) == 0 {
 		return false
 	}
@@ -689,7 +689,7 @@ func noUnsafeAssignmentCheckArrayDestructure(
 		return true
 	}
 
-	tupleElements := shimchecker.Checker_getTypeArguments(ruleContext.TypeChecker, senderType)
+	tupleElements := shimchecker.CheckerGetTypeArguments(ruleContext.TypeChecker, senderType)
 	didReport := false
 
 	for index, receiverElement := range noUnsafeAssignmentPatternElements(receiverNode) {
@@ -761,7 +761,7 @@ func noUnsafeAssignmentCheckObjectDestructure(
 	senderNode *ast.Node,
 ) bool {
 	properties := map[string]*shimchecker.Type{}
-	for _, property := range shimchecker.Checker_getPropertiesOfType(ruleContext.TypeChecker, senderType) {
+	for _, property := range shimchecker.CheckerGetPropertiesOfType(ruleContext.TypeChecker, senderType) {
 		propertyType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(property, senderNode)
 		if propertyType != nil {
 			properties[property.Name] = propertyType

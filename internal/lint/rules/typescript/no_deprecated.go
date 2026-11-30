@@ -278,7 +278,7 @@ func deprecationLinkText(ruleContext rule.Context, link *ast.Node) string {
 func deprecationLinkNameResolves(ruleContext rule.Context, linkName *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(linkName)
 	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.Checker_resolveAlias(ruleContext.TypeChecker, symbol)
+		symbol = checker.CheckerResolveAlias(ruleContext.TypeChecker, symbol)
 	}
 	return symbol != nil && len(symbol.Declarations) > 0
 }
@@ -364,7 +364,7 @@ func deprecationInAliasChain(ruleContext rule.Context, symbol *ast.Symbol, check
 		return "", false
 	}
 
-	target := checker.Checker_resolveAlias(ruleContext.TypeChecker, symbol)
+	target := checker.CheckerResolveAlias(ruleContext.TypeChecker, symbol)
 
 	chainSymbol := symbol
 	for chainSymbol != nil && chainSymbol.Flags&ast.SymbolFlagsAlias != 0 {
@@ -374,7 +374,7 @@ func deprecationInAliasChain(ruleContext rule.Context, symbol *ast.Symbol, check
 		if len(chainSymbol.Declarations) == 0 {
 			break
 		}
-		next := checker.Checker_getImmediateAliasedSymbol(ruleContext.TypeChecker, chainSymbol)
+		next := checker.CheckerGetImmediateAliasedSymbol(ruleContext.TypeChecker, chainSymbol)
 		if next == nil {
 			break
 		}
@@ -547,7 +547,7 @@ func deprecationForCallLike(ruleContext rule.Context, node *ast.Node, callLike *
 
 	aliased := symbol
 	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
-		aliased = checker.Checker_resolveAlias(ruleContext.TypeChecker, symbol)
+		aliased = checker.CheckerResolveAlias(ruleContext.TypeChecker, symbol)
 	}
 
 	if !declaresAsFunctionOrMethod(aliased) {

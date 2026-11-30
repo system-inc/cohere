@@ -135,7 +135,7 @@ var CorrectnessNoDiscardedOutcome = rule.Rule[rule.NoOptions]{
 				}
 				valueType := ruleContext.TypeChecker.GetTypeAtLocation(expression)
 				if valueType != nil && awaited {
-					valueType = checker.Checker_getAwaitedType(ruleContext.TypeChecker, valueType)
+					valueType = checker.CheckerGetAwaitedType(ruleContext.TypeChecker, valueType)
 				}
 				if typeName := correctnessNoDiscardedOutcomeTypeName(valueType); typeName != "" {
 					ruleContext.ReportNode(node, correctnessNoDiscardedOutcomeMessage(typeName))
@@ -166,14 +166,14 @@ func correctnessNoDiscardedOutcomeTypeName(valueType *checker.Type) string {
 		return ""
 	}
 	constituents := []*checker.Type{valueType}
-	if checker.Type_flags(valueType)&checker.TypeFlagsUnion != 0 {
+	if checker.FlagsOfType(valueType)&checker.TypeFlagsUnion != 0 {
 		constituents = valueType.Types()
 	}
 
 	// The arms seen, grouped by the union they were declared in.
 	armsByUnion := map[*ast.Node]map[*ast.Node]bool{}
 	for _, constituent := range constituents {
-		symbol := checker.Type_symbol(constituent)
+		symbol := checker.SymbolOfType(constituent)
 		if symbol == nil {
 			continue
 		}

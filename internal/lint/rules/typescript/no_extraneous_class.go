@@ -382,7 +382,7 @@ func noExtraneousClassIsExported(classNode *ast.Node) bool {
 // constructor: its contextual type, or any member of it when it is a union, has a construct signature.
 // A generic parameter is never counted, because its contextual type is inferred from the argument.
 func noExtraneousClassIsConstructorSlot(ruleContext rule.Context, reference *ast.Node) bool {
-	contextual := checker.Checker_getContextualType(ruleContext.TypeChecker, reference, checker.ContextFlagsNone)
+	contextual := checker.CheckerGetContextualType(ruleContext.TypeChecker, reference, checker.ContextFlagsNone)
 	// A generic parameter's contextual type is inferred from the argument itself, so `<T>(o: T)` hands
 	// back the class's own constructor type and would read as a slot whatever the function wants. A
 	// contextual type identical to the reference's own type proves nothing, so it doesn't count. A

@@ -491,7 +491,7 @@ func returnsOnlyReactNodes(ruleContext rule.Context, name *ast.Node) bool {
 	}
 	for _, signature := range signatures {
 		returnType := ruleContext.TypeChecker.GetReturnTypeOfSignature(signature)
-		if awaited := checker.Checker_getAwaitedType(ruleContext.TypeChecker, returnType); awaited != nil {
+		if awaited := checker.CheckerGetAwaitedType(ruleContext.TypeChecker, returnType); awaited != nil {
 			returnType = awaited
 		}
 		if returnType == nil {
@@ -532,7 +532,7 @@ func neverReturns(ruleContext rule.Context, function *ast.Node) bool {
 		return returns
 	}
 	body.ForEachChild(visit)
-	return !returns && !checker.Checker_functionHasImplicitReturn(ruleContext.TypeChecker, function)
+	return !returns && !checker.CheckerFunctionHasImplicitReturn(ruleContext.TypeChecker, function)
 }
 
 // returnsADecorator reports a decorator factory: a function whose return type the checker reads as a
@@ -568,7 +568,7 @@ func isDecoratorSignature(ruleContext rule.Context, signature *checker.Signature
 	typeOf := func(parameter *ast.Symbol) *checker.Type {
 		parameterType := ruleContext.TypeChecker.GetTypeOfSymbol(parameter)
 		if parameterType != nil && type_checking.IsTypeFlagSet(parameterType, checker.TypeFlagsTypeParameter) {
-			if constraint := checker.Checker_getBaseConstraintOfType(
+			if constraint := checker.CheckerGetBaseConstraintOfType(
 				ruleContext.TypeChecker,
 				parameterType,
 			); constraint != nil {

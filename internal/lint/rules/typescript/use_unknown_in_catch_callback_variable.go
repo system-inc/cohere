@@ -161,12 +161,12 @@ var UseUnknownInCatchCallbackVariable = rule.Rule[rule.NoOptions]{
 			}
 			for unionPart := range type_checking.UnionTypePartsSequence(handlerType) {
 				for _, callSignature := range type_checking.GetCallSignatures(ruleContext.TypeChecker, unionPart) {
-					parameters := checker.Signature_parameters(callSignature)
+					parameters := checker.ParametersOfSignature(callSignature)
 					if len(parameters) == 0 {
 						continue
 					}
 					firstParameter := parameters[0]
-					firstParameterType := checker.Checker_getTypeOfSymbol(ruleContext.TypeChecker, firstParameter)
+					firstParameterType := checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, firstParameter)
 					if firstParameterType == nil {
 						continue
 					}
@@ -178,9 +178,9 @@ var UseUnknownInCatchCallbackVariable = rule.Rule[rule.NoOptions]{
 					if declaration := firstParameter.ValueDeclaration; declaration != nil &&
 						type_checking.IsRestParameterDeclaration(declaration) {
 						switch {
-						case checker.Checker_isArrayType(ruleContext.TypeChecker, firstParameterType),
+						case checker.CheckerIsArrayType(ruleContext.TypeChecker, firstParameterType),
 							checker.IsTupleType(firstParameterType):
-							typeArguments := checker.Checker_getTypeArguments(
+							typeArguments := checker.CheckerGetTypeArguments(
 								ruleContext.TypeChecker,
 								firstParameterType,
 							)
@@ -388,7 +388,7 @@ func useUnknownStaticMemberAccess(
 		if argumentExpression != nil && ast.IsStringLiteralLike(argumentExpression) {
 			return callee.AsElementAccessExpression().Expression, argumentExpression.Text()
 		}
-		if name, resolved := checker.Checker_getAccessedPropertyName(typeChecker, callee); resolved {
+		if name, resolved := checker.CheckerGetAccessedPropertyName(typeChecker, callee); resolved {
 			return callee.AsElementAccessExpression().Expression, name
 		}
 		return nil, ""

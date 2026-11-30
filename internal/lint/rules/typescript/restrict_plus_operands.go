@@ -206,7 +206,7 @@ var RestrictPlusOperands = rule.Rule[RestrictPlusOperandsOptions]{
 		// Upstream applies `getBaseTypeOfLiteralType` over the constrained type, so a `'a'` widens
 		// to `string` and a `T extends number` resolves to `number` before anything is judged.
 		typeOf := func(node *ast.Node) *checker.Type {
-			return checker.Checker_getBaseTypeOfLiteralType(
+			return checker.CheckerGetBaseTypeOfLiteralType(
 				ruleContext.TypeChecker,
 				type_checking.GetConstrainedTypeAtLocation(ruleContext.TypeChecker, node),
 			)

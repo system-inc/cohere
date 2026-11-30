@@ -106,7 +106,7 @@ var correctnessRequireVerifyArrayParityText = policy.MessageOf(
 // # The array question is a type question, and it has to see through a union
 //
 // `string[] | null` is an array-typed property. Measured before this rule was written: neither
-// `Checker_isArrayType` nor `IsTupleType` answers true for that union directly, and both answer
+// `CheckerIsArrayType` nor `IsTupleType` answers true for that union directly, and both answer
 // true for its member, so the walk over union parts is load-bearing rather than defensive.
 //
 // The two predicates together cover every shape the original's `typeIsArray` accepts. Measured
@@ -198,7 +198,7 @@ func verifyTypeIsArray(typeChecker *checker.Checker, subject *checker.Type) bool
 		return false
 	}
 	for part := range type_checking.UnionTypePartsSequence(subject) {
-		if checker.Checker_isArrayType(typeChecker, part) || checker.IsTupleType(part) {
+		if checker.CheckerIsArrayType(typeChecker, part) || checker.IsTupleType(part) {
 			return true
 		}
 	}

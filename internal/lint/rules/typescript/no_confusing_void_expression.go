@@ -572,7 +572,7 @@ func isConfusingVoidReturningFunction(ruleContext rule.Context, function *ast.No
 	//
 	// Named as a divergence rather than a fix to the shelf, because the shelf helper has other
 	// callers whose expectations were not measured here.
-	contextualType := checker.Checker_getContextualType(ruleContext.TypeChecker, function, checker.ContextFlagsNone)
+	contextualType := checker.CheckerGetContextualType(ruleContext.TypeChecker, function, checker.ContextFlagsNone)
 	if contextualType == nil {
 		return false
 	}

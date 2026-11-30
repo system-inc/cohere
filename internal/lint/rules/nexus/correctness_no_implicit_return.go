@@ -65,10 +65,10 @@ var CorrectnessNoImplicitReturn = rule.Rule[rule.NoOptions]{
 
 		// isUndefinedVoidOrAny is the checker's own test of a return type that needs no return value
 		isUndefinedVoidOrAny := func(returnType *checker.Type, functionFlags ast.FunctionFlags) bool {
-			unwrapped := checker.Checker_unwrapReturnType(ruleContext.TypeChecker, returnType, functionFlags)
+			unwrapped := checker.CheckerUnwrapReturnType(ruleContext.TypeChecker, returnType, functionFlags)
 			return unwrapped != nil &&
-				(checker.Checker_maybeTypeOfKind(ruleContext.TypeChecker, unwrapped, checker.TypeFlagsVoid) ||
-					checker.Type_flags(unwrapped)&(checker.TypeFlagsAny|checker.TypeFlagsUndefined) != 0)
+				(checker.CheckerMaybeTypeOfKind(ruleContext.TypeChecker, unwrapped, checker.TypeFlagsVoid) ||
+					checker.FlagsOfType(unwrapped)&(checker.TypeFlagsAny|checker.TypeFlagsUndefined) != 0)
 		}
 
 		report := func(node *ast.Node) {
@@ -88,33 +88,33 @@ var CorrectnessNoImplicitReturn = rule.Rule[rule.NoOptions]{
 			functionFlags := ast.GetFunctionFlags(function)
 			var declared *checker.Type
 			if function.Kind == ast.KindGetAccessor {
-				declared = checker.Checker_getTypeOfAccessors(ruleContext.TypeChecker, function.Symbol())
+				declared = checker.CheckerGetTypeOfAccessors(ruleContext.TypeChecker, function.Symbol())
 			} else {
-				declared = checker.Checker_getReturnTypeFromAnnotation(ruleContext.TypeChecker, function)
+				declared = checker.CheckerGetReturnTypeFromAnnotation(ruleContext.TypeChecker, function)
 			}
 			var unwrapped *checker.Type
 			if declared != nil {
-				unwrapped = checker.Checker_unwrapReturnType(ruleContext.TypeChecker, declared, functionFlags)
+				unwrapped = checker.CheckerUnwrapReturnType(ruleContext.TypeChecker, declared, functionFlags)
 			}
 			if unwrapped != nil &&
-				(checker.Checker_maybeTypeOfKind(ruleContext.TypeChecker, unwrapped, checker.TypeFlagsVoid) ||
-					checker.Type_flags(unwrapped)&(checker.TypeFlagsAny|checker.TypeFlagsUndefined) != 0) {
+				(checker.CheckerMaybeTypeOfKind(ruleContext.TypeChecker, unwrapped, checker.TypeFlagsVoid) ||
+					checker.FlagsOfType(unwrapped)&(checker.TypeFlagsAny|checker.TypeFlagsUndefined) != 0) {
 				return
 			}
-			if !checker.Checker_functionHasImplicitReturn(ruleContext.TypeChecker, function) {
+			if !checker.CheckerFunctionHasImplicitReturn(ruleContext.TypeChecker, function) {
 				return
 			}
 			hasExplicitReturn := function.Flags&ast.NodeFlagsHasExplicitReturn != 0
 			switch {
 			// The three branches TypeScript reports whatever the flag says: type errors, not this rule's
-			case unwrapped != nil && checker.Type_flags(unwrapped)&checker.TypeFlagsNever != 0:
+			case unwrapped != nil && checker.FlagsOfType(unwrapped)&checker.TypeFlagsNever != 0:
 				return
 			case unwrapped != nil && !hasExplicitReturn:
 				return
 			case unwrapped != nil && strictNullChecks &&
-				!checker.Checker_isTypeAssignableTo(
+				!checker.CheckerIsTypeAssignableTo(
 					ruleContext.TypeChecker,
-					checker.Checker_undefinedType(ruleContext.TypeChecker),
+					checker.UndefinedTypeOfChecker(ruleContext.TypeChecker),
 					unwrapped,
 				):
 				return
@@ -123,9 +123,9 @@ var CorrectnessNoImplicitReturn = rule.Rule[rule.NoOptions]{
 				if !hasExplicitReturn {
 					return
 				}
-				signature := checker.Checker_getSignatureFromDeclaration(ruleContext.TypeChecker, function)
+				signature := checker.CheckerGetSignatureFromDeclaration(ruleContext.TypeChecker, function)
 				if isUndefinedVoidOrAny(
-					checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature),
+					checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature),
 					functionFlags,
 				) {
 					return
@@ -162,9 +162,9 @@ var CorrectnessNoImplicitReturn = rule.Rule[rule.NoOptions]{
 					ast.IsConstructorDeclaration(container) {
 					return
 				}
-				signature := checker.Checker_getSignatureFromDeclaration(ruleContext.TypeChecker, container)
-				returnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature)
-				if checker.Type_flags(returnType)&checker.TypeFlagsNever != 0 {
+				signature := checker.CheckerGetSignatureFromDeclaration(ruleContext.TypeChecker, container)
+				returnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature)
+				if checker.FlagsOfType(returnType)&checker.TypeFlagsNever != 0 {
 					return
 				}
 				if !isUndefinedVoidOrAny(returnType, ast.GetFunctionFlags(container)) {

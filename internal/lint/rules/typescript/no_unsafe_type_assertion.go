@@ -134,19 +134,19 @@ var NoUnsafeTypeAssertion = rule.Rule[rule.NoOptions]{
 			// that is not this rule's. Widening drops that and asks the question the rule means.
 			expressionWidenedType := expressionType
 			if isObjectLiteralType(expressionType) {
-				expressionWidenedType = checker.Checker_getWidenedType(ruleContext.TypeChecker, expressionType)
+				expressionWidenedType = checker.CheckerGetWidenedType(ruleContext.TypeChecker, expressionType)
 			}
 
 			// Upstream wraps this call in a try for a TypeScript crash it cites by issue number.
 			// Our checker does not signal failure by panicking here, so there is nothing to catch.
-			if checker.Checker_isTypeAssignableTo(ruleContext.TypeChecker, expressionWidenedType, assertedType) {
+			if checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, expressionWidenedType, assertedType) {
 				return
 			}
 
 			// A type parameter is unsafe for a reason worth naming: the caller picks what it is, so
 			// no amount of local reasoning makes the assertion true.
 			if type_checking.IsTypeParameter(assertedType) {
-				constraint := checker.Checker_getBaseConstraintOfType(ruleContext.TypeChecker, assertedType)
+				constraint := checker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, assertedType)
 				if constraint == nil {
 					ruleContext.ReportNode(node, buildUnsafeToUnconstrainedMessage(
 						ruleContext.TypeChecker.TypeToString(assertedType)))
@@ -156,7 +156,7 @@ var NoUnsafeTypeAssertion = rule.Rule[rule.NoOptions]{
 				// The expression satisfies the constraint, so the assertion is not absurd; it is
 				// merely unprovable, because the caller can still choose a different subtype of
 				// that constraint. Upstream gives this its own message and so does this port.
-				if checker.Checker_isTypeAssignableTo(ruleContext.TypeChecker, expressionWidenedType, constraint) {
+				if checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, expressionWidenedType, constraint) {
 					ruleContext.ReportNode(node, buildUnsafeAssignableToConstraintMessage(
 						ruleContext.TypeChecker.TypeToString(assertedType)))
 					return
@@ -194,7 +194,7 @@ var NoUnsafeTypeAssertion = rule.Rule[rule.NoOptions]{
 // the record instead.
 func isObjectLiteralType(subjectType *checker.Type) bool {
 	return type_checking.IsObjectType(subjectType) &&
-		checker.Type_objectFlags(subjectType)&checker.ObjectFlagsObjectLiteral != 0
+		checker.ObjectFlagsOfType(subjectType)&checker.ObjectFlagsObjectLiteral != 0
 }
 
 // anyTypeName renders the type the message names, reproducing upstream's `getAnyTypeName`.

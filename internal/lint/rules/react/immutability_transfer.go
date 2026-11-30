@@ -718,7 +718,7 @@ func immutabilityWriteTargetIsReference(ruleContext rule.Context, node *ast.Node
 			// struct read through `unsafe.Pointer` and has returned a silently wrong type before,
 			// so asserting that what came back is what was asked for is the only check that can see
 			// that failure.
-			if symbol := shimchecker.Type_symbol(valueType); symbol != nil {
+			if symbol := shimchecker.SymbolOfType(valueType); symbol != nil {
 				if symbol.Name == "RefObject" || symbol.Name == "MutableRefObject" {
 					return true
 				}

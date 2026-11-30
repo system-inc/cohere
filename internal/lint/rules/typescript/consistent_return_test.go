@@ -854,7 +854,7 @@ function foo(flag: boolean) {
 
 // TestConsistentReturnDoesNotPanicOnShapesWithNoUsefulType is the crash guard.
 //
-// `Checker_getTypeArguments` panics on a type that is not a reference, reproduced directly while
+// `CheckerGetTypeArguments` panics on a type that is not a reference, reproduced directly while
 // this rule was being written. The walk recovers per file rather than per rule, so one such node
 // costs every rule in the package its verdict on that file. Each row here reaches the filter with
 // something other than an ordinary annotated function.
@@ -897,7 +897,7 @@ func TestConsistentReturnDoesNotPanicOnShapesWithNoUsefulType(test *testing.T) {
 // test lets an ordinary generic whose first type argument happens to be `void` suppress a real
 // finding -- `Promise<Map<string, void>>` unwraps to `Map<string, void>`, then to `string`, and a
 // version that unwrapped without checking thenability would walk into it. Dropping the reference
-// test is worse than wrong: `Checker_getTypeArguments` panics on a non-reference, and the walk
+// test is worse than wrong: `CheckerGetTypeArguments` panics on a non-reference, and the walk
 // recovers per file, so one such return type costs every rule in the package its verdict on that
 // file.
 //
@@ -956,7 +956,7 @@ async function foo(flag: boolean): T {
   return;
 }
 `,
-			reason: "Thenable but NOT a type reference, so `Checker_getTypeArguments` panics on it " +
+			reason: "Thenable but NOT a type reference, so `CheckerGetTypeArguments` panics on it " +
 				"without the reference guard, costing every rule in the package this file.",
 		},
 		{

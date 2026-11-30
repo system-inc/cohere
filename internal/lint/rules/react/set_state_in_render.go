@@ -492,7 +492,7 @@ func isStateSetter(
 	if valueType == nil {
 		return false
 	}
-	alias := shimchecker.Type_alias(valueType)
+	alias := shimchecker.AliasOfType(valueType)
 	if alias == nil {
 		return false
 	}

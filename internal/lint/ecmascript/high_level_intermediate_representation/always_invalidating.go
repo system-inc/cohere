@@ -88,5 +88,5 @@ func IsAlwaysInvalidatingType(function *Function, id static_single_assignment.Id
 	// `any` is worth naming because it is the one case where upstream and this could plausibly
 	// differ: it reports flags=Any, so this answers false, and upstream's registry has no entry for
 	// it either. Both decline, which is the conservative direction.
-	return shimchecker.Type_flags(valueType)&shimchecker.TypeFlagsObject != 0
+	return shimchecker.FlagsOfType(valueType)&shimchecker.TypeFlagsObject != 0
 }

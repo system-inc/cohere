@@ -76,15 +76,15 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 			if exactAtTop && len(pair.Path) == 0 {
 				return false, true
 			}
-			apparent := checker.Checker_getApparentType(typeChecker, pair.Source)
+			apparent := checker.CheckerGetApparentType(typeChecker, pair.Source)
 			if apparent == nil || apparent.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
 				return false, true
 			}
-			for _, property := range checker.Checker_getPropertiesOfType(typeChecker, pair.Target) {
+			for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, pair.Target) {
 				if property.Flags&ast.SymbolFlagsOptional == 0 {
 					continue
 				}
-				if checker.Checker_getPropertyOfType(typeChecker, apparent, property.Name) == nil {
+				if checker.CheckerGetPropertyOfType(typeChecker, apparent, property.Name) == nil {
 					missing = property
 					return true, false
 				}
@@ -113,7 +113,7 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 					"property": type_checking.StablePropertyName(missing.Name),
 					"propertyType": type_checking.StableTypeText(
 						typeChecker,
-						checker.Checker_getTypeOfSymbol(typeChecker, missing),
+						checker.CheckerGetTypeOfSymbol(typeChecker, missing),
 					),
 				}),
 			})
