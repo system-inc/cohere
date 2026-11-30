@@ -8,8 +8,9 @@
 // Run from the repository root, with a Node whose process.versions.unicode is the tables' Unicode version. It
 // writes two files under internal/lint/ecmascript/regexp/testdata:
 //
-//   - node_property_members.txt, Node's membership answers for a sample of code points per property spelling,
-//     which TestUnicodePropertiesMatchNode checks the in-repo tables and the compiled escapes against;
+//   - node_property_members.txt, Node's membership answers for a sample of code points per property, and each
+//     other spelling of that property paired with the one holding the answers, which TestUnicodePropertiesMatchNode
+//     checks the in-repo tables and the compiled escapes against;
 //   - node_property_syntax.json, whether Node accepts each property escape fixture and what it matches, which
 //     TestUnicodePropertySyntaxMatchesNode replays.
 //
@@ -101,9 +102,9 @@ var syntaxSubjects = []string{
 // the surrogate block, and the micro sign and Greek mu, which are in different scripts and fold together under iu.
 var alwaysAsked = []rune{0, unicode.MaxRune, 0xd7ff, 0xd800, 0xdfff, 0xe000, 0xb5, 0x3bc}
 
-// sample is the code points Node is asked about for one property spelling. Asking about every code point of all
-// 1,715 spellings is what made the test this replaces take ten seconds, so the sample is chosen to catch a wrong
-// table with a few dozen per spelling:
+// sample is the code points Node is asked about for one property, under every one of its spellings. Asking about
+// every code point of all 1,715 spellings is what made the test this replaces take ten seconds, so the sample is
+// chosen to catch a wrong table with a few dozen per property:
 //
 //   - alwaysAsked, above;
 //   - for the property's first, middle and last intervals, both edges, which are members, and the code point just
@@ -111,11 +112,11 @@ var alwaysAsked = []rune{0, unicode.MaxRune, 0xd7ff, 0xd800, 0xdfff, 0xe000, 0xb
 //     either direction disagrees at one of those four;
 //   - every member of up to two case-fold groups the property splits, some members in and some out, where
 //     \p under iu and \P under iu differ from \p under u, and failing a split group, one group it holds whole;
-//   - two code points drawn from a hash of the spelling, which owe nothing to the table, so a table missing a stretch
-//     its intervals never mention can still be caught there.
+//   - two code points drawn from a hash of each spelling, which owe nothing to the table, so a table missing a
+//     stretch its intervals never mention can still be caught there.
 //
 // A property holding every code point, Any, has no non-member to ask about. groups is foldGroups's.
-func sample(name string, ranges []unicode_properties.Range, groups [][]rune) []rune {
+func sample(spellings []string, ranges []unicode_properties.Range, groups [][]rune) []rune {
 	points := slices.Clone(alwaysAsked)
 	if len(ranges) > 0 {
 		for _, index := range []int{0, len(ranges) / 2, len(ranges) - 1} {
@@ -161,21 +162,53 @@ func sample(name string, ranges []unicode_properties.Range, groups [][]rune) []r
 	for _, group := range split {
 		points = append(points, group...)
 	}
-	hash := fnv.New64a()
-	// Ignored: a hash.Hash's Write never returns an error.
-	_, _ = hash.Write([]byte(name))
-	seed := hash.Sum64()
-	for range 2 {
-		// splitmix64's step, so the two draws are spread apart rather than neighbors.
-		seed += 0x9e3779b97f4a7c15
-		mixed := seed
-		mixed = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9
-		mixed = (mixed ^ (mixed >> 27)) * 0x94d049bb133111eb
-		mixed ^= mixed >> 31
-		points = append(points, rune(mixed%(unicode.MaxRune+1)))
+	for _, spelling := range spellings {
+		hash := fnv.New64a()
+		// Ignored: a hash.Hash's Write never returns an error.
+		_, _ = hash.Write([]byte(spelling))
+		seed := hash.Sum64()
+		for range 2 {
+			// splitmix64's step, so the two draws are spread apart rather than neighbors.
+			seed += 0x9e3779b97f4a7c15
+			mixed := seed
+			mixed = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9
+			mixed = (mixed ^ (mixed >> 27)) * 0x94d049bb133111eb
+			mixed ^= mixed >> 31
+			points = append(points, rune(mixed%(unicode.MaxRune+1)))
+		}
 	}
 	slices.Sort(points)
 	return slices.Compact(points)
+}
+
+// propertySpellings is one property's spellings, every one that unicode_properties.Lookup resolves to the same
+// family and intervals, and the one whose line holds Node's answers: the shortest, since every other spelling's
+// pair repeats it, and of two as short, the first in sorted order.
+type propertySpellings struct {
+	canonical string
+	spellings []string
+	ranges    []unicode_properties.Range
+}
+
+// groupSpellings is the properties names resolve to, each with its spellings in names' order, keyed by spelling.
+func groupSpellings(names []string) map[string]*propertySpellings {
+	byTable := map[string]*propertySpellings{}
+	bySpelling := make(map[string]*propertySpellings, len(names))
+	for _, name := range names {
+		property, _ := unicode_properties.Lookup(name)
+		key := fmt.Sprint(property.Family, property.Ranges)
+		group, found := byTable[key]
+		if !found {
+			group = &propertySpellings{canonical: name, ranges: property.Ranges}
+			byTable[key] = group
+		}
+		group.spellings = append(group.spellings, name)
+		if len(name) < len(group.canonical) {
+			group.canonical = name
+		}
+		bySpelling[name] = group
+	}
+	return bySpelling
 }
 
 // foldGroups is esregexp's case-fold groups under u, each sorted and in order of its first member. esregexp builds
@@ -298,10 +331,17 @@ func main() {
 func record() ([]byte, []byte, error) {
 	names := unicode_properties.Names()
 	groups := foldGroups()
+	properties := groupSpellings(names)
+	// Every spelling is asked about its property's whole sample, so an alias is written as a pair only once Node
+	// answers it as it answers the canonical spelling, at every code point and in every profile.
 	questions := make([]propertyQuestion, len(names))
+	answerIndex := make(map[string]int, len(names))
 	for index, name := range names {
-		property, _ := unicode_properties.Lookup(name)
-		questions[index] = propertyQuestion{name, sample(name, property.Ranges, groups)}
+		questions[index] = propertyQuestion{
+			name,
+			sample(properties[name].spellings, properties[name].ranges, groups),
+		}
+		answerIndex[name] = index
 	}
 	// Node spells Unicode 17.0.0 as 17.0.
 	wantUnicode := strings.TrimSuffix(unicode_properties.Version, ".0")
@@ -342,15 +382,24 @@ func record() ([]byte, []byte, error) {
 # node: %s
 # unicode: %s
 #
-# One line per spelling: the spelling, then each code point asked about, as <hex>:<digit>. The digit adds 1 when
-# \p{spelling} matches the code point under u, 2 when \p{spelling} matches it under iu, and 4 when \P{spelling}
-# matches it under iu. A spelling Node refuses is followed by refused. The test derives the other nine profiles
-# from these three, and the recorder checked Node's own answers for all twelve agree. How the sample is chosen
-# is said at sample in the recorder.
+# One line per spelling, in sorted order. A property's shortest spelling is followed by each code point asked
+# about, as <hex>:<digit>. The digit adds 1 when \p{spelling} matches the code point under u, 2 when \p{spelling}
+# matches it under iu, and 4 when \P{spelling} matches it under iu. A spelling Node refuses is followed by
+# refused. The test derives the other nine profiles from these three, and the recorder checked Node's own answers
+# for all twelve agree. Each other spelling of the property is written <spelling> = <shortest spelling>, once
+# Node answered it as it answers the shortest at every code point in all twelve profiles; a spelling Node answers
+# otherwise keeps a line of its own. How the sample is chosen is said at sample in the recorder.
 `, command, answered.Node, answered.Unicode)
 	for index, answer := range answered.Properties {
 		if answer.Name != questions[index].Name {
 			return nil, nil, fmt.Errorf("node answered %q where %q was asked", answer.Name, questions[index].Name)
+		}
+		if canonical := properties[answer.Name].canonical; canonical != answer.Name {
+			canonicalAnswer := answered.Properties[answerIndex[canonical]]
+			if answer.Accepted == canonicalAnswer.Accepted && slices.Equal(answer.Bits, canonicalAnswer.Bits) {
+				fmt.Fprintf(&members, "%s = %s\n", answer.Name, canonical)
+				continue
+			}
 		}
 		members.WriteString(answer.Name)
 		if !answer.Accepted {
