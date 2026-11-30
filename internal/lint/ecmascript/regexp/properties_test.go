@@ -1,9 +1,10 @@
 package regexp
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -15,7 +16,7 @@ import (
 	"github.com/system-inc/cohere/modules/unicode_properties"
 )
 
-// propertyAnswer is Node's recorded answer for one property spelling, from testdata/node_property_members.txt:
+// propertyAnswer is Node's recorded answer for one property spelling, from testdata/node_property_members_*.txt:
 // whether `\p{spelling}` compiles under `u`, and for each code point asked about, a digit adding 1 when \p matches
 // it under u, 2 when \p matches it under iu, and 4 when \P matches it under iu.
 type propertyAnswer struct {
@@ -26,44 +27,99 @@ type propertyAnswer struct {
 }
 
 // nodePropertyMembers is Node's RegExp on a sample of code points per property spelling, recorded by
-// tools/record_node_answers, whose sample says how the code points were chosen. The test reads it and never starts
-// Node.
+// tools/record_node_answers, whose sample says how the code points were chosen, in numbered parts to keep each
+// file under 50 KB. The test reads it and never starts Node.
 //
-//go:embed testdata/node_property_members.txt
-var nodePropertyMembers string
+//go:embed testdata/node_property_members_*.txt
+var nodePropertyMembers embed.FS
 
-// readPropertyAnswers parses nodePropertyMembers, returning the Unicode version its header names.
+// propertyMemberParts is the text of nodePropertyMembers's parts, node_property_members_1.txt and on, in order.
+// A gap in the numbering fails here, naming the part missing; readPropertyAnswers holds each part to the
+// numbering its header says.
+func propertyMemberParts(test *testing.T) []string {
+	test.Helper()
+	paths, globError := fs.Glob(nodePropertyMembers, "testdata/node_property_members_*.txt")
+	if globError != nil {
+		test.Fatal(globError)
+	}
+	if len(paths) == 0 {
+		test.Fatal("no testdata/node_property_members_*.txt is recorded: run tools/record_node_answers")
+	}
+	parts := make([]string, len(paths))
+	for index := range parts {
+		// Glob sorts by name, which puts a tenth part before the second, so the parts are read by number.
+		path := fmt.Sprintf("testdata/node_property_members_%d.txt", index+1)
+		contents, readError := nodePropertyMembers.ReadFile(path)
+		if readError != nil {
+			test.Fatalf("%d parts are recorded, and %s is not one: %v", len(paths), path, readError)
+		}
+		parts[index] = string(contents)
+	}
+	return parts
+}
+
+// readPropertyAnswers parses nodePropertyMembers's parts as one recording, returning the Unicode version their
+// headers name. Each part must say it is its own number of as many parts as are recorded, and name the same
+// Unicode version as the first, so a part missing, a stray one, or one from another recording fails rather than
+// reading as a recording of fewer spellings.
 func readPropertyAnswers(test *testing.T) (string, []propertyAnswer) {
 	test.Helper()
 	recordedUnicode := ""
 	var answers []propertyAnswer
-	for line := range strings.Lines(nodePropertyMembers) {
-		line = strings.TrimSuffix(line, "\n")
-		if version, found := strings.CutPrefix(line, "# unicode: "); found {
-			recordedUnicode = version
-		}
-		if strings.HasPrefix(line, "#") {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		if len(fields) == 2 && fields[1] == "refused" {
-			answers = append(answers, propertyAnswer{Name: fields[0]})
-			continue
-		}
-		answer := propertyAnswer{Name: fields[0], Accepted: true}
-		for _, field := range fields[1:] {
-			hexadecimal, digit, found := strings.Cut(field, ":")
-			point, parseError := strconv.ParseInt(hexadecimal, 16, 32)
-			if !found || parseError != nil || len(digit) != 1 || digit[0] < '0' || digit[0] > '7' {
-				test.Fatalf("%s: %q is not <hex>:<digit>", answer.Name, field)
+	parts := propertyMemberParts(test)
+	for index, part := range parts {
+		partUnicode := ""
+		numbering := ""
+		for line := range strings.Lines(part) {
+			line = strings.TrimSuffix(line, "\n")
+			if version, found := strings.CutPrefix(line, "# unicode: "); found {
+				partUnicode = version
 			}
-			answer.Points = append(answer.Points, rune(point))
-			answer.Digits = append(answer.Digits, digit[0]-'0')
+			if value, found := strings.CutPrefix(line, "# part: "); found {
+				numbering = value
+			}
+			if strings.HasPrefix(line, "#") {
+				continue
+			}
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
+			}
+			if len(fields) == 2 && fields[1] == "refused" {
+				answers = append(answers, propertyAnswer{Name: fields[0]})
+				continue
+			}
+			answer := propertyAnswer{Name: fields[0], Accepted: true}
+			for _, field := range fields[1:] {
+				hexadecimal, digit, found := strings.Cut(field, ":")
+				point, parseError := strconv.ParseInt(hexadecimal, 16, 32)
+				if !found || parseError != nil || len(digit) != 1 || digit[0] < '0' || digit[0] > '7' {
+					test.Fatalf("%s: %q is not <hex>:<digit>", answer.Name, field)
+				}
+				answer.Points = append(answer.Points, rune(point))
+				answer.Digits = append(answer.Digits, digit[0]-'0')
+			}
+			answers = append(answers, answer)
 		}
-		answers = append(answers, answer)
+		if want := fmt.Sprintf("%d of %d", index+1, len(parts)); numbering != want {
+			test.Fatalf(
+				"node_property_members_%d.txt says it is part %q, and it is part %s on disk",
+				index+1,
+				numbering,
+				want,
+			)
+		}
+		if index == 0 {
+			recordedUnicode = partUnicode
+		}
+		if partUnicode != recordedUnicode {
+			test.Fatalf(
+				"node_property_members_%d.txt was recorded on Unicode %q, and the first part on %q",
+				index+1,
+				partUnicode,
+				recordedUnicode,
+			)
+		}
 	}
 	return recordedUnicode, answers
 }
