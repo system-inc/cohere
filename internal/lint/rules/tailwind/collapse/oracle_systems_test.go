@@ -28,8 +28,6 @@ import (
 //	P=internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css
 //	D=internal/lint/rules/tailwind/collapse/testdata
 //	T=internal/lint/rules/tailwind/tools
-//	node $T/generate_descriptor_table/fixtures.mjs $P --resolve-root $R \
-//	    | go run ./$T/fixture_parts $D/descriptor_fixtures_public
 //	node $T/generate_descriptors/extract.mjs $P --json $TMPDIR/descriptor_table.json --resolve-root $R \
 //	    --no-corpus > /dev/null
 //	go run ./$T/fixture_parts $D/descriptor_table_public < $TMPDIR/descriptor_table.json
