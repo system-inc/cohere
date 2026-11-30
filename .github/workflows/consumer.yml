@@ -9,9 +9,8 @@
 # is settled before it is committed, and then gates it with `cohere --no-fix`, which must pass. A type
 # error and an unformatted file are then each planted in a copy, and the gate must fail on each by name.
 #
-# release.yml calls this after a direct publish. After a staged one, run it by hand once every package is
-# approved on npm, and its last job publishes the release's draft GitHub page. It can also be run for any
-# published version:
+# release.yml calls this after every publish. Its last job publishes the release's GitHub page if it is still a
+# draft, which an older release left for its npm approvals. It can also be run for any published version:
 #
 #     gh workflow run consumer.yml -f version=0.1.0
 name: consumer

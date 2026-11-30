@@ -539,13 +539,12 @@ builds nothing for the standard library and has nothing of it to verify.
 
 ### Versioning and the changelog
 
-cohere is semver, starting at 0.1.0, and `release.Build` refuses any version below that or not semver
-(a prerelease like `0.1.0-rc.1` is allowed). Kirk set the start at 0.1.0 on 2026-11-03: the configuration
-and the rule sets are still settling, which is what a 0.x says.
-
-Below 1.0.0 the minor is semver's breaking slot. A minor (0.2.0) may do anything the list below gives a
-major or a minor, and a patch (0.1.1) may only relax or fix. npm's caret already reads 0.x this way, so a project
-on `^0.1.0` takes 0.1.x patches and never a 0.2.0 it didn't choose.
+Below 1.0.0, a version is Kirk's numbering, not semver's (#4dhh2hn, 2026-11-30): 0.2.N, where N is the highest
+pull request number on main's first-parent history when the release is cut. N only goes up, though the queue
+merges out of number order. The minor moves only when Kirk says, and the patch says nothing about a change's
+size: 0.2.393 may turn on a rule 0.2.375 didn't have. `release.Build` refuses a version below 0.1.0 or not
+semver (a prerelease like `0.2.0-rc.1` is allowed), and the changelog tool refuses only a version that doesn't
+come after the last. A project on `^0.2.0` takes every 0.2.N.
 
 From 1.0.0, what each part means, as Kirk set it:
 
@@ -555,20 +554,22 @@ From 1.0.0, what each part means, as Kirk set it:
   options changed, a setting like an ignore pattern changed. A project takes that by taking the minor.
 - **Patch** can only relax or fix: a rule turned off, a severity lowered, a bug fixed.
 
-The rule sets are where most of a release's visible change lives, and they can be read exactly, so their
-part of `CHANGELOG.md` is generated:
+`CHANGELOG.md` has one section per series, `## 0.2`. It holds the `Built with go1.N.P.` line, the newest patch
+go.dev/dl lists for the minor `go.mod` names (#v68jygt), and what changed in cohere outside the rule sets, which
+each pull request writes as it lands. The release installs exactly that Go, and its plan job refuses a section
+that names none, names two, or names an older patch. A released cohere lists Go packages in process only for a
+user whose `go` is that exact patch, so the newest is the one most users match.
+
+The rule sets are where most of a release's visible change lives, and they can be read exactly, so each
+release's GitHub notes list them, generated at the cut against the release before:
 
 ```sh
-go run ./internal/release/tools/changelog --version 0.2.0 --previous 0.1.0
+go run ./internal/release/tools/changelog --version 0.2.393 --previous 0.2.375
 ```
 
-That diffs every set between the tag `v0.1.0` and `HEAD` and prints the release's section, with one
-heading per changed set listing each rule turned on or off, each severity and option change, and each
-other setting that moved. It also refuses a version smaller than the diff allows: a set that turned a
-rule on can't ship as a patch, and a set that was removed can't ship without a major, or below 1.0.0
-without a minor. The section goes
-above the last one in `CHANGELOG.md`, and what changed in cohere outside the sets is written under the
-same heading by hand. Each release is tagged `v<version>`, which is what the next one diffs against.
+That diffs every set between the tag `v0.2.375` and `HEAD` and prints one heading per changed set, listing each
+rule turned on or off, each severity and option change, and each other setting that moved. Each release is tagged
+`v<version>`, which is what the next one diffs against.
 
 cohere-swift's contract is not a compatibility surface. The front door and `cohere-swift` ship in
 one package, and the release refuses to stage a pair that speak different contract versions, so a
@@ -576,30 +577,38 @@ contract change needs no version of its own.
 
 ### Releasing
 
-A release is a tag, and only a tag. Main moves many times a day and an npm version is permanent, so a
-merge never publishes anything. Kirk set it this way on 2026-11-03:
+Every merge to main that changes a shipped binary is a release, with no hand on it (#4dhh2hn, Kirk's design of
+2026-11-30). `release.yml` runs on every push to main:
 
-1. **Prepare.** When main holds enough to ship, the changelog tool, run against the last tag, says the
-   smallest version the change allows, and the release's section goes into `CHANGELOG.md`. Under its
-   heading goes `Built with go1.N.P.`, the newest patch go.dev/dl lists for the minor `go.mod` names
-   (#v68jygt). The release installs exactly that Go, and its plan job refuses a section that names none,
-   names two, or names an older patch, so a dry run just before the tag catches a patch released since.
-   A released cohere lists Go packages in process only for a user whose `go` is that exact patch, so the
-   newest is the one most users match.
-2. **Decide.** Kirk reads the section and says go.
-3. **Tag.** `v<version>` goes up on a commit main contains. `release.yml` runs on it: the module
-   check, the six platform packages, every proof, then npm, then the GitHub release, then
-   `consumer.yml`, which installs the version from the registry with npm and pnpm on fresh runners. A
-   tag main doesn't contain is refused before anything builds.
+1. **The gate.** `go run ./command/cohere-dev binaries-changed` (#5dzpmgm) compares each shipped binary's inputs
+   with the last `v0.2.*` tag: the Go packages feeding `cohere` and `cohere-dispatch`, cohere-swift's sources, the
+   embedded policy and data, `default.pgo`, and the Go and Swift versions. With none moved, the run ends in
+   seconds and publishes nothing.
+2. **The plan.** The version is 0.2.N. A push whose N is no higher than the last tag's publishes nothing and says
+   so. The suite isn't run again: System Loom's `integrate` check judged this exact commit before the queue merged
+   it, and the plan refuses a commit whose newest `integrate` run, from the `system-loom` app, didn't conclude
+   success.
+3. **The build and the proofs,** as before: the six platform packages, signing and notarizing, `SHA256SUMS`, the
+   attestations and the provenance proof, then Windows, the Intel Mac and the clean machines.
+4. **The publish.** npm, through trusted publishing, platform packages first and the dispatcher last; then the tag
+   `v0.2.N` on the commit that was built, and the GitHub release carrying `SHA256SUMS` and the generated notes;
+   then `consumer.yml`, which installs the version from the registry with npm and pnpm on fresh runners. A run
+   that fails any proof publishes nothing, and the publish refuses a version, a tag or an N another release has
+   already taken.
 
-A tag with a prerelease suffix, `v0.2.0-rc.1`, runs the whole thing and publishes nothing, and so does
-the button: `gh workflow run release.yml -f version=0.2.0`.
+The build and the publish each serialize in a group of their own, never the whole workflow: a workflow-wide group
+would let a waiting push that changed nothing cancel a waiting release. A pushed tag still releases its version.
+A tag with a prerelease suffix, `v0.2.0-rc.1`, runs the whole thing and publishes nothing, and so does the
+button: `gh workflow run release.yml -f version=0.2.0`.
 
-**Keys.** The steady state stores none. The GitHub release and the attestations use the run's own
-token. npm uses trusted publishing: GitHub proves to npm which repository and workflow are running, so
-no npm key exists to leak, and provenance comes with it. The VS Code extension is the exception: opted
-in with the repository variable `PUBLISH_EXTENSION=true`, it needs `VSCE_PAT` and `OVSX_PAT`, and the
-Marketplace's expires.
+**Keys.** None is stored. The GitHub release and the attestations use the run's own token. npm uses trusted
+publishing: GitHub proves to npm which repository and workflow are running, so no npm key exists to leak, and
+provenance comes with it. Each of the seven packages trusts `release.yml` to publish directly, set by a
+maintainer signed in with 2FA, with npm 11.15.0 or later:
+`npm trust github @system-inc/<package> --file release.yml --repo system-inc/cohere`.
+`npm trust list @system-inc/<package>` shows it, and a package added later needs the same line once it exists on
+npm. The VS Code extension is the exception: opted in with the repository variable `PUBLISH_EXTENSION=true`, it
+needs `VSCE_PAT` and `OVSX_PAT`, and the Marketplace's expires.
 
 **0.1.0 was published by hand,** because npm can only trust a workflow for packages that already exist.
 Its tag run (41766910807) built and proved everything, then a granular token with Bypass 2FA was
@@ -608,23 +617,6 @@ run's own tarballs from a laptop, platform packages first and the dispatcher las
 against `SHA256SUMS` and the run's attestations. So 0.1.0 alone has no npm provenance; its binaries
 still verify against the GitHub release and the build attestations. The token is revoked and
 `NPM_TOKEN` is gone.
-
-**The lock.** On a machine where agents act through the maintainer's GitHub account, nothing GitHub
-enforces can tell the maintainer from an agent. npm's staged publishing can. Without `NPM_TOKEN`,
-`release.yml` stages each package with `npm stage publish` over trusted publishing, and a package goes
-live only when a maintainer approves it on npm with 2FA, which a workflow token cannot do. Until then,
-the GitHub release waits as a draft. Once every package is approved, run
-`gh workflow run consumer.yml -f version=<version>`. It proves the install from the registry, publishes
-the draft, and then runs the three verification commands from the README against the public release.
-
-**Trusted publishing** is set on all seven packages, stage-only, so the workflow can stage a version
-but never put one live. It was set with npm 11.15.0 or later, which `npm trust` needs, signed in with
-2FA, once per package:
-`npm trust github @system-inc/<package> --file release.yml --repo system-inc/cohere --allow-stage-publish`.
-`npm trust list @system-inc/<package>` shows it. A package added later needs the same line once it
-exists on npm. `npm stage publish` takes
-`--provenance`, and the workflow passes it, but npm's docs don't say an approved version keeps it, so
-the first staged release checks with `npm audit signatures` before the README's promise is trusted.
 
 ### The formatter carries no JavaScript
 
