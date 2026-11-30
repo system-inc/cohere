@@ -511,7 +511,7 @@ func appendVariantAndNested(population []ParsedVariant, variant ParsedVariant) [
 //
 // A depth-first rule, "every single variant precedes every stacked one", agrees with this on the
 // common case where the stacked variant's outermost variant already outranks the other class's, and
-// disagrees whenever it does not. See variant_test.go, which measures how often.
+// disagrees whenever it does not. See variant_findings_test.go, which measures how often.
 func CompareVariantBitmasks(left *big.Int, right *big.Int) int {
 	return left.Cmp(right)
 }

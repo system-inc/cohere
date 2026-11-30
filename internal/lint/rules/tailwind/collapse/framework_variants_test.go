@@ -11,10 +11,10 @@ import (
 //
 // Two claims are separable here and both are tested. The first is that the checked-in table says
 // what Tailwind says, which is a differential against `variant_fixtures.json`, the same fixture
-// `variant_test.go` uses, captured by a different generator, so agreement between them is agreement
-// between two independent readings of Tailwind rather than a tool checking itself. The second is
-// that `LoadDesignSystem` wires the table in so that the behaviour downstream changes, which is
-// what the blocker on #4q5dsn3 measured as broken and is not implied by the first.
+// `variant_corpus_test.go` uses, captured by a different generator, so agreement between them is
+// agreement between two independent readings of Tailwind rather than a tool checking itself. The
+// second is that `LoadDesignSystem` wires the table in so that the behaviour downstream changes,
+// which is what the blocker on #4q5dsn3 measured as broken and is not implied by the first.
 
 // frameworkVariantFixtureEntry mirrors one registry entry in variant_fixtures.json.
 type frameworkVariantFixtureEntry struct {
@@ -25,9 +25,9 @@ type frameworkVariantFixtureEntry struct {
 
 // frameworkVariantFixture is the slice of variant_fixtures.json this file reads.
 //
-// Only the registry is read. The behavioural half of that fixture belongs to variant_test.go, and
-// reading it here would mean two files asserting the same thing and drifting apart about which one
-// owns it.
+// Only the registry is read. The behavioural half of that fixture belongs to variant_corpus_test.go
+// and variant_findings_test.go, and reading it here would mean two files asserting the same thing
+// and drifting apart about which one owns it.
 type frameworkVariantFixture struct {
 	TailwindVersion string `json:"tailwindVersion"`
 	Cases           []struct {
