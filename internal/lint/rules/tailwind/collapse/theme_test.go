@@ -120,7 +120,7 @@ type themeOptionFixture struct {
 // (#sycrdr6).
 //
 // theme_fixtures.json carries two repository cases, "public" (testdata/public_theme) and "planted"
-// (testdata/planted_repository/styles), and the public theme's copy (#f598zk0) carries the first alone.
+// (testdata/planted_repository/styles).
 func tailwindPackageRoots(test *testing.T) map[string]string {
 	test.Helper()
 	snapshot := vendored.TailwindPackageRootForTest(test)
@@ -224,21 +224,16 @@ func coveredRepositoryCases(test *testing.T, fixture themeCorpus) int {
 // and this component's whole claim is about scale: it is checked against a design system Tailwind built,
 // not against a reading.
 //
-// Run on the public theme's copy of the fixture (#f598zk0), whose repository case is testdata/public_theme,
-// and on theme_fixtures.json, which adds the planted repository's theme beside it (#pg78xtp). Both themes
-// are written in cohere, so the repository half runs on every machine.
+// Run on theme_fixtures.json, whose repository cases are the public theme and the planted repository's
+// (#pg78xtp). Both themes are written in cohere, so the repository half runs on every machine. The public
+// theme's own copy of the fixture was every one of these cases less the planted one, so it was dropped
+// (#1mcvp3r): this run asks each of its questions.
 func TestThemeMatchesTailwind(test *testing.T) {
 	test.Parallel()
-	forEachOracleCopy(test, "theme_fixtures.json", func(test *testing.T, fixtureName string) {
-		expectThemeMatchesTailwind(test, loadThemeCorpus(test, fixtureName))
-	})
-	test.Run("two_themes", func(test *testing.T) {
-		test.Parallel()
-		expectThemeMatchesTailwind(test, loadThemeCorpus(test, "theme_fixtures.json"))
-	})
+	expectThemeMatchesTailwind(test, loadThemeCorpus(test, "theme_fixtures.json"))
 }
 
-// expectThemeMatchesTailwind compares every answer one copy of the fixture holds with the port's.
+// expectThemeMatchesTailwind compares every answer the fixture holds with the port's.
 func expectThemeMatchesTailwind(test *testing.T, fixture themeCorpus) {
 	test.Helper()
 
