@@ -66,6 +66,10 @@ func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 			}
 			opened, stated := map[string]bool{}, map[string]bool{}
 			for _, line := range strings.Split(string(contents), "\n") {
+				// os/exec opens the null device for a child's empty stdin, which is no file go list could name.
+				if line == "open "+os.DevNull || line == "stat "+os.DevNull {
+					continue
+				}
 				if path, isOpen := strings.CutPrefix(line, "open "); isOpen {
 					opened[resolvedPath(path)] = true
 				}
