@@ -75,7 +75,10 @@ func runSwiftProject(
 	// Before the child is resolved, so a run with nothing changed replays here and ends having hashed no child
 	// source, asked no toolchain and started no process. Only a check: a listing is no verdict, and none of its flags
 	// is one the run cache admits anyway.
-	binaryChoice := swiftBinaryChoice(os.Getenv(dispatch.SwiftBinaryOverrideVariable), release.Current())
+	binaryChoice := swiftBinaryChoice(
+		invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable),
+		release.Current(),
+	)
 	if mode == contractModeCheck {
 		if replay := beginSwiftRunCache(invocation, location); replay.replayed {
 			return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
@@ -117,11 +120,11 @@ func runSwiftProject(
 	// A test instrument: a file written after the child read the tree and before its run is recorded, holding
 	// COHERE_TEST_WRITE_AFTER_SWIFT_CHILD_TEXT, so a test can change an input the verdict was read from. See
 	// TestASwiftInputChangedDuringTheRunIsNeverReplayedOver.
-	if written := os.Getenv("COHERE_TEST_WRITE_AFTER_SWIFT_CHILD"); written != "" {
+	if written := invocation.environmentValue("COHERE_TEST_WRITE_AFTER_SWIFT_CHILD"); written != "" {
 		if createDirectoryError := os.MkdirAll(filepath.Dir(written), 0o755); createDirectoryError != nil {
 			return runEnd{exitCode: 1}, createDirectoryError
 		}
-		text := []byte(os.Getenv("COHERE_TEST_WRITE_AFTER_SWIFT_CHILD_TEXT"))
+		text := []byte(invocation.environmentValue("COHERE_TEST_WRITE_AFTER_SWIFT_CHILD_TEXT"))
 		if writeError := os.WriteFile(written, text, 0o644); writeError != nil {
 			return runEnd{exitCode: 1}, writeError
 		}
@@ -179,7 +182,7 @@ func resolveSwiftBinary(
 	location projectLocation,
 	provenance release.Provenance,
 ) (string, string, error) {
-	if named := os.Getenv(dispatch.SwiftBinaryOverrideVariable); named != "" {
+	if named := invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable); named != "" {
 		if !isRegularFile(named) {
 			return "", "", fmt.Errorf(
 				"%s names %s, which is not a file, so nothing was checked",
@@ -214,11 +217,14 @@ func resolveSwiftBinary(
 		// Asked for the children' sake, which read it rather than each asking again (see swift_toolchain.go).
 		// Ignored: a toolchain that does not answer is the child's to report, as it was before this asked.
 		_, _ = invocation.swiftVersionOutput()
-		binaryPath, shippedSwiftBinaryError := shippedSwiftBinary(provenance)
+		binaryPath, shippedSwiftBinaryError := shippedSwiftBinary(invocation, provenance)
 		return binaryPath, "", shippedSwiftBinaryError
 	}
 
-	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectory()
+	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectoryFrom(
+		invocation.executable,
+		invocation.workingDirectory,
+	)
 	if findModuleDirectoryError != nil {
 		return "", "", fmt.Errorf(
 			"%s is a Swift package, and cohere-swift is built from a cohere checkout: %w",
@@ -258,8 +264,8 @@ func resolveSwiftBinary(
 // rules were on disk there and report them under the release's version. A missing sibling is a broken
 // install, and it says so rather than checking nothing. It vouches for no commit: the release stamps
 // none into cohere, and the child's own provenance record names what it was built from.
-func shippedSwiftBinary(provenance release.Provenance) (string, error) {
-	executable, executableError := os.Executable()
+func shippedSwiftBinary(invocation *cohereInvocation, provenance release.Provenance) (string, error) {
+	executable, executableError := invocation.cohereExecutable()
 	if executableError != nil {
 		return "", fmt.Errorf(
 			"finding this cohere's own executable, beside which its cohere-swift ships: %w",

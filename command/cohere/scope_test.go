@@ -480,19 +480,13 @@ func TestNamedPathsScopeResolvesFilesAndDirectories(test *testing.T) {
 		}
 	})
 
-	// The working directory defaults to empty at the flag, meaning the process's own. Resolving
-	// against empty leaves a relative path, which never matches an absolute source file name, so
-	// every named path fell out of scope and the run checked nothing while reporting success.
-	test.Run("an empty working directory resolves against the process", func(test *testing.T) {
+	// Resolving against an empty working directory leaves a relative path, which never matches an absolute source
+	// file name, so every named path fell out of scope and the run checked nothing while reporting success. The run
+	// hands its own directory, so an empty one is refused rather than read from the process.
+	test.Run("an empty working directory is refused", func(test *testing.T) {
 		test.Parallel()
-		scope, namedPathsScopeError := namedPathsScope("", "", []string{"scope.go"})
-		if namedPathsScopeError != nil {
-			test.Fatal(namedPathsScopeError)
-		}
-		for _, name := range scope.FileNames {
-			if !filepath.IsAbs(name) {
-				test.Fatalf("a relative path reached the scope index and would match nothing: %s", name)
-			}
+		if _, namedPathsScopeError := namedPathsScope("", "", []string{"scope.go"}); namedPathsScopeError == nil {
+			test.Fatal("named paths resolved against no working directory")
 		}
 	})
 }

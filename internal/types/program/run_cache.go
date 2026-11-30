@@ -115,25 +115,32 @@ const runCacheVersion = 6
 var ErrRunCacheMiss = errors.New("run cache miss")
 
 // RunCacheKey hashes what identifies a run apart from its files. It is RunCacheKeyPartsOf's key.
-func RunCacheKey(arguments []string, workingDirectory string, facts ...string) (string, error) {
-	parts, runCacheKeyPartsOfError := RunCacheKeyPartsOf(arguments, workingDirectory, facts...)
+func RunCacheKey(executable string, arguments []string, workingDirectory string, facts ...string) (string, error) {
+	parts, runCacheKeyPartsOfError := RunCacheKeyPartsOf(executable, arguments, workingDirectory, facts...)
 	if runCacheKeyPartsOfError != nil {
 		return "", runCacheKeyPartsOfError
 	}
 	return parts.Key(), nil
 }
 
-// RunCacheKeyPartsOf hashes each part of a run's identity.
-func RunCacheKeyPartsOf(arguments []string, workingDirectory string, facts ...string) (RunCacheKeyParts, error) {
-	executable, executableError := os.Executable()
-	if executableError != nil {
-		return RunCacheKeyParts{}, fmt.Errorf("locating the running binary: %w", executableError)
+// RunCacheKeyPartsOf hashes each part of a run's identity. executable is the binary the run is, as its caller names
+// it: a process's own for a run that is the process, and the one a run in process was handed, so two runs handed
+// different binaries never share a key.
+func RunCacheKeyPartsOf(
+	executable string,
+	arguments []string,
+	workingDirectory string,
+	facts ...string,
+) (RunCacheKeyParts, error) {
+	if executable == "" {
+		return RunCacheKeyParts{}, errors.New("locating the running binary: the run was handed none")
 	}
 	// Resolved, as the callers resolve the directory, so a binary reached through a link keys as itself (#547dhjz).
+	binary := executable
 	if resolved, resolveSymlinksError := filepath.EvalSymlinks(executable); resolveSymlinksError == nil {
-		executable = resolved
+		binary = resolved
 	}
-	information, statError := os.Stat(executable)
+	information, statError := os.Stat(binary)
 	if statError != nil {
 		return RunCacheKeyParts{}, fmt.Errorf("reading the running binary: %w", statError)
 	}
@@ -146,7 +153,7 @@ func RunCacheKeyPartsOf(arguments []string, workingDirectory string, facts ...st
 		return fmt.Sprintf("%x", hash.Sum(nil))
 	}
 	return RunCacheKeyParts{
-		Binary: part(fmt.Sprintf("version %d", runCacheVersion), executable, fmt.Sprintf("%d", information.Size()),
+		Binary: part(fmt.Sprintf("version %d", runCacheVersion), binary, fmt.Sprintf("%d", information.Size()),
 			fmt.Sprintf("%d", information.ModTime().UnixNano()), runtime.GOOS, runtime.GOARCH),
 		Directory: part(workingDirectory),
 		Arguments: part(append([]string{fmt.Sprintf("%d", len(arguments))}, arguments...)...),

@@ -49,9 +49,14 @@ func TestSwiftRunCacheFactsMoveWithTheToolchainAndTheBinary(test *testing.T) {
 	key := func(given facts) string {
 		test.Helper()
 		treeModified := func() bool { return given.modified }
-		parts, partsError := program.RunCacheKeyPartsOf(nil, anchor.Resolved(), swiftRunCacheFacts(anchor,
-			settingsFile, false, given.yield, given.choice, treeModified, given.environment, given.lookPath,
-			given.readLink)...)
+		parts, partsError := program.RunCacheKeyPartsOf(
+			testInvocation.executable,
+			nil,
+			anchor.Resolved(),
+			swiftRunCacheFacts(anchor,
+				settingsFile, false, given.yield, given.choice, treeModified, given.environment, given.lookPath,
+				given.readLink)...,
+		)
 		if partsError != nil {
 			test.Fatal(partsError)
 		}
