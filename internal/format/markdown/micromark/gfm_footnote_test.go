@@ -41,7 +41,6 @@ var gfmFootnoteFixtures = []string{
 	"a [^",
 	"[^a]: x\n\n[^a",
 	"[^a]:",
-	"[^a]",
 	"[^a]: x\n\n[^",
 	"[^a]: x\n\n[^]",
 

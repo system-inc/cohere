@@ -9,8 +9,7 @@ import (
 // what matches: the fork's copy is tried first on `<` and accepts the same inputs, so core only ever runs
 // after it has already failed. TestHtmlTextEvents therefore compares against upstream's events recorded
 // without the override (overrideHtmlTextSyntax() dropped from the recorder's options, htmlTextOverrideExtension
-// dropped from the Go list), where core is the one that wins. TestHtmlTextOverrideEvents runs these same
-// inputs again through the full extension set.
+// dropped from the Go list), where core is the one that wins.
 //
 // They avoid the constructs still pending, outside a matched tag (inside one, htmlText consumes the
 // characters and nothing else is tried): attention (`*`, `_`), label ends and so any `[` or `]` (an
@@ -205,7 +204,7 @@ func compareEventsWithoutHtmlTextOverride(test *testing.T, inputs []string) {
 	extensions := []*Extension{gfmExtension(), mathExtension(), wikiLinkExtension(), liquidExtension()}
 	for index, input := range inputs {
 		actual := htmlTextPortEvents(input, extensions)
-		if difference := eventsDifference(answers.Answers[index], actual); difference != "" {
+		if difference := eventsDifference(answers.Events[index], actual); difference != "" {
 			test.Errorf("input %q: %s", truncateInput(input), difference)
 		}
 	}
