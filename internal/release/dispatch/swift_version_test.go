@@ -73,7 +73,7 @@ func TestAskingSwiftItsVersionLeavesNothingInTheCallersTemporaryDirectory(test *
 			test.Setenv("TMPDIR", caller)
 			test.Setenv(testChildVariable, row.role)
 
-			output, swiftVersionOutputError := SwiftVersionOutput()
+			output, swiftVersionOutputError := SwiftVersionOutput(Run{})
 
 			if row.failed {
 				if swiftVersionOutputError == nil {
