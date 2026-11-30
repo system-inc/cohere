@@ -121,6 +121,8 @@ func Check(context *rule.Context, function *intermediate_representation.Function
 				Pos:     dead.literalPosition,
 				Message: fmt.Sprintf("unused write to field %s", dead.literalField.Name()),
 			})
+		default:
+			// A write's address is only ever a field address, an index address or nil, as appendWrites makes it.
 		}
 	}
 }

@@ -195,6 +195,8 @@ func isRestPlaceOfPattern(pattern Pattern, place Place) bool {
 				return true
 			}
 		}
+	case *PlacePattern:
+		// A single binding is never a rest element and holds no nested pattern to search.
 	}
 	return false
 }
@@ -372,6 +374,9 @@ func prunePassOverMemoMarkers(tree *ReactiveFunction, function *Function, scopes
 					shape.Pruned = true
 					marked++
 				}
+
+			default:
+				// Only the two inlining shapes and the marker itself matter here; every other instruction is kept.
 			}
 			return KeepStatement()
 		},

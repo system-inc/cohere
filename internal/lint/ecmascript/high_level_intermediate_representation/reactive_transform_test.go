@@ -199,6 +199,8 @@ func countStatements(block ReactiveBlock) int {
 			eachNestedBlock(shape.Terminal, func(nested ReactiveBlock) {
 				total += countStatements(nested)
 			})
+		case *ReactiveInstructionStatement:
+			// An instruction statement holds no nested statement; the count above already took it.
 		}
 	}
 	return total

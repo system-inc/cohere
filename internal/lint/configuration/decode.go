@@ -102,6 +102,8 @@ func nullPath(value json_value.Value, path string) (string, bool) {
 				return found, true
 			}
 		}
+	case json_value.Boolean, json_value.Number, json_value.String:
+		// A boolean, a number or a string is no null and holds no value to descend into.
 	}
 	return "", false
 }

@@ -152,6 +152,8 @@ func (state *primitiveConstraintState) visit(function *Function) {
 					}
 				}
 				state.visit(nested)
+			default:
+				// Every other kind adds no constraint, so its value is typed by its uses alone or stays unknown.
 			}
 		}
 	}

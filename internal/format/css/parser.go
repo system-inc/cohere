@@ -170,6 +170,9 @@ func parseNestedCss(node *estree.Node, options *parseOptions) *estree.Node {
 			for _, element := range child {
 				parseNestedCss(element, options)
 			}
+		case estree.Boolean, estree.Integer, estree.Number, estree.Record, *estree.Regex, estree.String,
+			*estree.TemplateValue, estree.Values:
+			// A scalar and postcss's raws and source hold no node, and postcss builds no mixed list.
 		}
 	}
 

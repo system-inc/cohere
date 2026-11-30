@@ -93,6 +93,8 @@ func wellFormedValue(value estree.Value) estree.Value {
 			wellFormedTree(child)
 		}
 		return typed
+	case estree.Boolean, estree.Integer, estree.Number, *estree.Regex, *estree.TemplateValue, estree.Values:
+		// A flag or a number holds no string, and the selector parser writes no regex, template value or mixed list.
 	}
 	return value
 }

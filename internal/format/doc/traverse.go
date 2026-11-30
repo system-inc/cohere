@@ -114,6 +114,9 @@ func WillBreak(document Doc) bool {
 			}
 		case breakParentDoc:
 			return true, true
+		default:
+			// Only a broken group, a hard line or a break-parent breaks, so any other kind lets the search go on.
+			// Arrays fall here unnamed, since only Parts may ask whether a doc is one.
 		}
 		return false, false
 	}, false)
@@ -156,6 +159,9 @@ func isPointerDoc(document Doc) bool {
 	switch document.(type) {
 	case *Group, *Fill, *IfBreak, *Indent, *Align, *IndentIfBreak, *LineSuffix, *Label, *Line:
 		return true
+	default:
+		// Arrays, text and the marker builders have no identity to cache by, so each is mapped afresh.
+		// Arrays fall here unnamed, since only Parts may ask whether a doc is one.
 	}
 	return false
 }
@@ -242,6 +248,8 @@ func mapOne(document Doc, rec func(Doc) Doc, transform func(Doc) Doc) Doc {
 		return transform(&LineSuffix{Contents: contents})
 	case Text, trimDoc, lineSuffixBoundaryDoc, *Line, breakParentDoc, nil:
 		return transform(document)
+	default:
+		// Arrays were mapped above through Parts, never named here, so any other kind panics below.
 	}
 	// Invariant: Parts and the cases above cover every Doc this package defines but fillProgress and
 	// traverseExit, which live only on the printer's and the traversal's stacks and never in a doc mapped here.
@@ -366,6 +374,9 @@ func cleanDoc(document Doc) Doc {
 		if isFalsy(typed.FlatContents) && isFalsy(typed.BreakContents) {
 			return Text("")
 		}
+	default:
+		// Arrays were cleaned above through Parts, never named here, and upstream's cleanDocFn leaves a label,
+		// a line, text or a marker as it is.
 	}
 	return document
 }
@@ -484,6 +495,9 @@ func RemoveLines(document Doc) Doc {
 			}
 		case *IfBreak:
 			return typed.FlatContents
+		default:
+			// Upstream's removeLinesFn changes only lines and if-breaks, so every other kind is kept as it is.
+			// Arrays fall here unnamed, since only Parts may ask whether a doc is one.
 		}
 		return current
 	})
@@ -503,6 +517,9 @@ func IsEmptyDoc(document Doc) bool {
 		case trimDoc, lineSuffixBoundaryDoc, *Line, breakParentDoc:
 			isEmpty = false
 			return false
+		default:
+			// Arrays and wrappers print only what they hold, so the walk descends into them to look.
+			// Arrays fall here unnamed, since only Parts may ask whether a doc is one.
 		}
 		return true
 	}, nil, false)
@@ -567,6 +584,9 @@ func stripTrailingHardlineFromDoc(document Doc) Doc {
 	case Text:
 		// trim-newlines' trimNewlinesEnd: trailing \r and \n only.
 		return Text(strings.TrimRight(string(typed), "\r\n"))
+	default:
+		// Arrays were stripped above through Parts, never named here, and upstream strips no align, line or
+		// marker, so each is returned as it is.
 	}
 	return document
 }

@@ -177,6 +177,8 @@ func withNumbersAsFloats(value json_value.Value) (json_value.Value, error) {
 			converted[index] = convertedElement
 		}
 		return converted, nil
+	case json_value.Boolean, json_value.Null, json_value.String:
+		// A boolean, a null or a string holds no number, so it stays as it is.
 	}
 	return value, nil
 }

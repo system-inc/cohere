@@ -169,6 +169,8 @@ func liftingLiftable(allocation *Allocation, work []liftingWork, heads []int, sc
 			hasLiftable = true
 		case *debugReference:
 			description.hasLiftableOther = true
+		default:
+			// Any other use was unliftable above, at or past firstUnliftable, so it never reaches here.
 		}
 		if hasLiftable && int(referrer.Id()) > description.lastLiftable {
 			description.lastLiftable = int(referrer.Id())

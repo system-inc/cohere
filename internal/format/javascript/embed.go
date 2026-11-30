@@ -91,6 +91,9 @@ func holdsTemplateLiteral(node *estree.Node) bool {
 					return true
 				}
 			}
+		case estree.Boolean, estree.Integer, estree.Number, estree.Record, *estree.Regex, estree.String,
+			*estree.TemplateValue, estree.Values:
+			// A scalar, a regex or a template value holds no node, and css's lists and records are not walked here.
 		}
 	}
 	return false

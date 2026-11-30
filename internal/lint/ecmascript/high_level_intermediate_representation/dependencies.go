@@ -366,6 +366,8 @@ func collectTemporariesInto(
 						Reactive:   value.Place.Reactive,
 					}
 				}
+			default:
+				// Only a load renames an access path; every other kind computes a value of its own.
 			}
 		}
 	}
@@ -442,6 +444,8 @@ func findTemporariesUsedOutsideDeclaringScope(function *Function,
 				if lvalue := function.Identifiers[instruction.LValue.Identifier]; lvalue != nil {
 					declaringScope[lvalue.Declaration] = active[len(active)-1]
 				}
+			default:
+				// Only these loads can enter the temporaries sidemap, so only they need a declaring scope.
 			}
 		}
 		EachTerminalPlace(block.Terminal, func(place Place, role PlaceRole) {
