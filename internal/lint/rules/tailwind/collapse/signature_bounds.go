@@ -15,8 +15,9 @@
 // it was written with. Unbounded means nothing is known, and such a class is a possible match for every
 // written class.
 //
-// TestSignatureBoundsHoldUpstreamsProperties checks the bound against the properties of upstream's own
-// signature for every class this port cannot compile, on three themes.
+// TestSignatureAgreesWithTailwind checks the bound against the properties of upstream's own signature for
+// every class this port cannot compile, on the public theme, as testdata/signature_record_public.txt
+// records them.
 package tailwind
 
 import "strings"
