@@ -863,7 +863,8 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		test.Helper()
 		bash := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds))
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(text)
-		// One look at her load, never a wait for it to settle: the box running this test is loaded by the test run.
+		// One sample of her CPU, never a wait for it to settle: the stand-in's sample is quiet, and a sampler that
+		// gives no report would otherwise wait to the bound.
 		bash.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"}, extra)
 		output, bashError := bash.CombinedOutput()
 		measurement, problem := readPerformance(output, commit, bashError)

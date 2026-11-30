@@ -654,12 +654,11 @@ func TestAnIntegrateJobMeasuresABinaryItsBaselineCantVouchFor(test *testing.T) {
 	}
 }
 
-// A measurement on a box that wasn't quiet records no numbers (#6ex523f, system_cohere's ruling): her one-minute load
-// over a quarter of her cores before, as J-ge4cc9w's 8.75 on Shackler's 16, or other processes using more than a
-// quarter of her cores while the runs ran (#s7esk3t), writes a skipped record, measured false with no checks, her load
-// in it and never that she was held quiet, read against the baseline when there is one, and the landing says why and
-// that a later landing measures. A measurement whose sampler said nothing is judged by her load after, as before the
-// samples.
+// A measurement on a box that wasn't quiet records no numbers (#6ex523f, system_cohere's ruling): other processes
+// using more than a quarter of her cores while the runs ran (#s7esk3t), or, when her sampler said nothing, her
+// one-minute load over a quarter of her cores before, as J-ge4cc9w's 8.75 on Shackler's 16, or after, writes a skipped
+// record, measured false with no checks, her load in it and never that she was held quiet, read against the baseline
+// when there is one, and the landing says why and that a later landing measures.
 func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 	test.Parallel()
 	quiet := shacklerSays([]int64{9900, 9700, 9800})
@@ -668,8 +667,12 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 		test.Fatal("the stand-in says no cpu line to replace")
 	}
 	loadBefore := func(said string) string {
-		return strings.Replace(said, "load before 0.89 0.91 1.28", "load before 8.75 7.88 16.96", 1)
+		return strings.Replace(cpuSaid.ReplaceAllString(said, performanceMarker+"cpu every 2 "),
+			"load before 0.89 0.91 1.28", "load before 8.75 7.88 16.96", 1)
 	}
+	loadedBefore := regexp.MustCompile(`^nothing was sampled of what ran during it \(iostat gave no report\), so her ` +
+		`load before and after judge her: her one-minute load 8\.75 before and 1\.10 after on 12 cores, where a ` +
+		`quiet box stays at or under 3\.00$`)
 	for _, row := range []struct {
 		name     string
 		baseline bool
@@ -677,10 +680,8 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 		edit   func(string) string
 		reason *regexp.Regexp
 	}{
-		{"a baseline, loaded before", true, loadBefore, regexp.MustCompile(`^her one-minute load 8\.75 before on 12 ` +
-			`cores, where a quiet box starts at or under 3\.00$`)},
-		{"no baseline, loaded before", false, loadBefore, regexp.MustCompile(`^her one-minute load 8\.75 before on ` +
-			`12 cores, where a quiet box starts at or under 3\.00$`)},
+		{"a baseline, loaded before, nothing sampled", true, loadBefore, loadedBefore},
+		{"no baseline, loaded before, nothing sampled", false, loadBefore, loadedBefore},
 		{"others beside the runs", false, func(said string) string {
 			return cpuSaid.ReplaceAllString(said, performanceMarker+"cpu every 2"+strings.Repeat(" 10", 51))
 		}, regexp.MustCompile(`^other processes used [0-9]+\.[0-9]{2} of her 12 cores on average while it ran, ` +
@@ -689,8 +690,8 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 			return strings.Replace(cpuSaid.ReplaceAllString(said, performanceMarker+"cpu every 2 "),
 				"load after 1.10 0.95 1.27", "load after 9.40 6.12 3.30", 1)
 		}, regexp.MustCompile(`^nothing was sampled of what ran during it \(iostat gave no report\), so her load ` +
-			`after judges her: her one-minute load 0\.89 before and 9\.40 after on 12 cores, where a quiet box stays ` +
-			`at or under 3\.00$`)},
+			`before and after judge her: her one-minute load 0\.89 before and 9\.40 after on 12 cores, where a quiet ` +
+			`box stays at or under 3\.00$`)},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -738,14 +739,14 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 	}
 }
 
-// A measurement whose own runs load her keeps its numbers (#s7esk3t): her one-minute load read after is mostly the
-// measurement itself, as #114's J-003q17n read 8.82 on 16 cores with nothing else on her, so a load after past a
-// quarter of her cores, with her samples saying only half a core of others, is measured and held quiet.
+// A measurement whose own build and runs load her keeps its numbers (#s7esk3t, #x9a988v): her one-minute load reads
+// mostly her own build before, about 16 on 16 cores after J-3sh86rd's, and her own runs after, 8.82 on J-003q17n, so
+// loads past a quarter of her cores, her samples saying only half a core of others, are measured and held quiet.
 func TestAnIntegrateJobMeasuresABoxItsOwnRunsLoaded(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
-	loaded := strings.Replace(shacklerSays([]int64{9900, 9700, 9800}), "load after 1.10 0.95 1.27",
-		"load after 9.40 6.12 3.30", 1)
+	loaded := strings.Replace(strings.Replace(shacklerSays([]int64{9900, 9700, 9800}), "load after 1.10 0.95 1.27",
+		"load after 9.40 6.12 3.30", 1), "load before 0.89 0.91 1.28", "load before 8.75 7.88 16.96", 1)
 	fixture.reply("measure.run", loaded)
 	merge := fixture.merged()
 	ran := fixture.integrateJob(merge)

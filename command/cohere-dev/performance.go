@@ -38,8 +38,9 @@ import (
 //     old one, and "level" otherwise; another machine, another build or another shape of measurement is a line of its
 //     own, never a comparison.
 //   - The record says that the box was held quiet, and her load before and after. Held is not quiet: a measurement
-//     whose one-minute load before or after passes a quarter of her cores (performanceBusy) records no numbers, its
-//     record saying why it skipped them, and the landing says her load and that a later landing measures (#6ex523f).
+//     during whose runs other processes used more than a quarter of her cores, or, with nothing sampled, whose
+//     one-minute load before or after passes a quarter of them (performanceBusy), records no numbers, its record
+//     saying why it skipped them, and the landing says why and that a later landing measures (#6ex523f).
 //   - A test-only landing measures too, and Go is the only language measured.
 //
 // A tree with no command/cohere, every integrate job test's fixture, has no cohere to time, and lands saying so.
@@ -120,22 +121,27 @@ const performanceBuild = "CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldfl
 // schema 2.
 const performanceSchema = 3
 
-// performanceSettleBlock waits, before the measurement reads her load before, for Shackler's one-minute load to settle
-// at or under a quarter of her cores (performanceQuietShare, which TestTheMeasurementWaitsForItsOwnBuildToSettle holds
-// it to), for at most settleMost seconds, 180 unless set, looking every settlePause, 5 unless set, and says its wait
-// as the phase settle. The integrate job's own `go run` of cohere-dev and the script's own build of cohere load her
-// just before, and the one-minute average decays over about a minute, so read at once it read her as loaded with
-// nothing else on her: 10.62 on 16 cores on J-ttynkm3 (Machines' read on #s7esk3t). A box still loaded at the bound
-// is measured all the same, and the load before says so, so the record keeps no numbers.
-const performanceSettleBlock = `settleBound=$(awk -v cores="$(sysctl -n hw.ncpu)" 'BEGIN { printf "%.2f", cores * 0.25 }')
+// performanceSettleBlock waits, before the measurement's runs, for Shackler's busy cores to settle at or under a
+// quarter of her cores (performanceQuietShare, which TestTheMeasurementWaitsForItsOwnBuildToSettle holds it to), for at
+// most settleMost seconds, 180 unless set, and says its wait as the phase settle and the last idle share it read as
+// her cpu before. Each look is one cpuSample, iostat's report over cpuInterval seconds, so a look is its own pause; a
+// sample that doesn't read, from a box whose iostat gives no report, waits settlePause, 5 unless set, before the next,
+// so it never spins. It waited on her one-minute load until J-3sh86rd, which spent 77.4 s here: the script's own 46 s
+// build leaves that average near 16, and it decays over about a minute, so it took some 80 s to fall to 4 whatever
+// was running, the instrument's lag rather than her load. Her idle share over two seconds says what runs now. A box
+// still busy at the bound is measured all the same, and the samples across the runs judge her (performanceBusy).
+const performanceSettleBlock = `settleCores=$(sysctl -n hw.ncpu)
+settleBound=$(awk -v cores="$settleCores" 'BEGIN { printf "%.2f", cores * 0.25 }')
 settleStarted=$(date +%s)
 while :; do
-  one=$(loadNow | awk '{ print $1 }')
-  ! awk -v one="$one" -v bound="$settleBound" 'BEGIN { exit !(one != "" && one + 0 <= bound + 0) }' || break
+  idle=$(cpuSample | awk 'NF >= 6 && $(NF - 3) ~ /^[0-9.]+$/ { print $(NF - 3) }' || true)
+  ! awk -v idle="$idle" -v cores="$settleCores" -v bound="$settleBound" \
+    'BEGIN { exit !(idle != "" && (100 - idle) / 100 * cores <= bound + 0) }' || break
   [ $(( $(date +%s) - settleStarted )) -lt "${settleMost:-180}" ] || break
-  sleep "${settlePause:-5}"
+  [ -n "$idle" ] || sleep "${settlePause:-5}"
 done
 phase settle
+say "cpu before ${idle:-unread}"
 `
 
 // performanceCpuSampleLine is the script's one sample of the whole box's CPU: iostat's second report over cpuInterval
@@ -159,7 +165,8 @@ const performanceCpuSampleLine = `cpuSample() {
 //     `GOMODCACHE` names one, read with `GOPROXY=off` and `GOSUMDB=off`, and otherwise a cache of the measurement's
 //     own, filled from the proxy. A binary that is main's, by the sha256 it was handed, says
 //     performanceSameBinaryMarker and stops.
-//   - It makes an empty system store for this binary, says her load before, and runs cohere each time with the
+//   - It waits for her CPU to settle (performanceSettleBlock), says her load before, makes an empty system store for
+//     this binary, and runs cohere each time with the
 //     kit's clean environment under /usr/bin/time -l: at the root two untimed fills and the cold rounds, at deeafbf4
 //     two fills and its rounds, at the root one untimed warm run and the warm rounds, and one timeline run. Each run
 //     says what it checked in cohere's own words, its lint record's files walked and its summary's findings, and
@@ -277,6 +284,8 @@ say "go $(go env GOVERSION)"
 loadNow() {
   LC_ALL=C sysctl -n vm.loadavg 2>/dev/null </dev/null | tr -d '{}' | awk 'NF == 3 { print $1 " " $2 " " $3 }'
 }
+# One sample of her whole CPU, which the settle waits on and the sampler takes across the runs.
+` + performanceCpuSampleLine + `
 ` + performanceSettleBlock + `say "load before $(loadNow)"
 say "top before $(LC_ALL=C ps -Ao pid,user,pcpu,comm -r 2>/dev/null </dev/null | awk 'NR > 1 && NR <= 6 {
   name = $4; sub(/.*\//, "", name); top = top (top == "" ? "" : "; ") $1 " " $2 " " $3 " " name } END { print top }' |
@@ -343,11 +352,10 @@ rounds() {
   while [ "$round" -le "$roundsTimed" ]; do run "$roundsMode" "$roundsTree" "$round" "$@"; round=$((round + 1)); done
   phase "$roundsMode-$roundsTree"
 }
-# The whole box's idle share over the runs, from iostat every cpuInterval seconds, 2 unless set, so the record can say
-# what other processes used while cohere ran (#s7esk3t): the runs' own CPU is /usr/bin/time's, and the rest of her busy
-# share is someone else's. The sampler stops itself once the stop file is there, so nothing is signalled, and any
+# The whole box's idle share over the runs, from cpuSample every cpuInterval seconds, 2 unless set, so the record can
+# say what other processes used while cohere ran (#s7esk3t): the runs' own CPU is /usr/bin/time's, and the rest of her
+# busy share is someone else's. The sampler stops itself once the stop file is there, so nothing is signalled, and any
 # end of the script, a refusal's included, writes it.
-` + performanceCpuSampleLine + `
 rm -f cpu.samples cpu.stop
 (
   while [ ! -e "$base/cpu.stop" ]; do
@@ -652,25 +660,28 @@ func sameBinaryAsMain(output []byte, commit string, mainBinary string, runError 
 	return true, strings.TrimSpace(platform), ""
 }
 
-// performanceQuietShare is the share of a box's cores her one-minute load may reach before the measurement, and the
-// share other processes may use while it runs, with the box still read as quiet: a quarter. Held means only that the
+// performanceQuietShare is the share of a box's cores other processes may use while the measurement runs, with the box
+// still read as quiet, the share her busy cores settle to before it, and, in a record with no samples, the share her
+// one-minute load may reach before and after: a quarter. Held means only that the
 // box was claimed for the measurement, never that she was quiet: on Nov 26 Shackler measured main's record at a
 // one-minute load of 12.6 and J-ge4cc9w's at 8.8 (17 over fifteen minutes), both held, and J-ge4cc9w's cold deeafbf4
 // read 3280 ms against the record's 2050.
 const performanceQuietShare = 0.25
 
 // performanceBusy is why machine wasn't quiet, empty when she was. A loaded box's numbers are its load's as much as
-// cohere's, so no record holds them, never as main's (system_cohere's ruling, #6ex523f). Before the measurement it is
-// her one-minute load over performanceQuietShare of her cores. During it, it is what other processes used of her cores
-// while the runs ran (OthersCores), over the same share: the one-minute load read after reads mostly the measurement
-// itself, five cold runs across her cores, so it refused nearly every measurement on a box nothing else ran on
-// (#114's J-003q17n: 3.84 before and 8.82 after on 16 cores, #s7esk3t). A record whose script sampled nothing, as
-// every record from before the samples, is read by its load after instead, as it was measured, and one whose sampler
-// gave no report is too, saying so, so a sampler that can't run never reads as a loaded box (the Go Square's must).
-// It reads a measurement's machine before its record keeps any numbers, and a baseline's as its record says it, so a
-// baseline taken on a loaded box, as the seed a7867bf3 was at 12.57 on 16 cores, is never compared against nor its
-// binary trusted. A machine whose record says no load before, or no cores, or neither samples nor a load after, can't
-// be read as quiet, so that is why.
+// cohere's, so no record holds them, never as main's (system_cohere's ruling, #6ex523f). A record whose runs were
+// sampled is judged by what other processes used of her cores while the runs ran (OthersCores) alone, over
+// performanceQuietShare of her cores: that quiet is what the numbers depend on. Her one-minute load lags what runs by
+// about a minute, so read before it is mostly the measurement's own build, as it read about 16 on her 16 cores after
+// J-3sh86rd's 46 s build, and read after it is mostly the measurement's own runs, five cold runs across her cores, so
+// judging by it refused nearly every measurement on a box nothing else ran on (#114's J-003q17n: 3.84 before and 8.82
+// after on 16 cores, #s7esk3t). A record whose script sampled nothing, as every record from before the samples, is
+// read by its load before and after instead, as it was measured, and one whose sampler gave no report is too, saying
+// so, so a sampler that can't run never reads as a loaded box (the Go Square's must). It reads a measurement's machine
+// before its record keeps any numbers, and a baseline's as its record says it, so a baseline taken on a loaded box, as
+// the seed a7867bf3 was at 12.57 on 16 cores, is never compared against nor its binary trusted. A machine whose record
+// says no load before, or no cores, or neither samples nor a load after, can't be read as quiet, so that is why: every
+// whole record says her load before, which readPerformance refuses a measurement without.
 func performanceBusy(machine performanceMachine) string {
 	if machine.Cores <= 0 ||
 		len(machine.LoadBefore) == 0 ||
@@ -679,25 +690,20 @@ func performanceBusy(machine performanceMachine) string {
 			"be read as quiet"
 	}
 	bound := performanceQuietShare * float64(machine.Cores)
-	before := machine.LoadBefore[0]
 	if machine.OthersCores == nil {
-		after := machine.LoadAfter[0]
+		before, after := machine.LoadBefore[0], machine.LoadAfter[0]
 		if before <= bound && after <= bound {
 			return ""
 		}
 		unsampled := ""
 		if machine.Unsampled {
-			unsampled = "nothing was sampled of what ran during it (iostat gave no report), so her load after judges " +
-				"her: "
+			unsampled = "nothing was sampled of what ran during it (iostat gave no report), so her load before and " +
+				"after judge her: "
 		}
 		return fmt.Sprintf("%sher one-minute load %.2f before and %.2f after on %d cores, where a quiet box stays at "+
 			"or under %.2f", unsampled, before, after, machine.Cores, bound)
 	}
-	switch {
-	case before > bound:
-		return fmt.Sprintf("her one-minute load %.2f before on %d cores, where a quiet box starts at or under %.2f",
-			before, machine.Cores, bound)
-	case *machine.OthersCores > bound:
+	if *machine.OthersCores > bound {
 		return fmt.Sprintf("other processes used %.2f of her %d cores on average while it ran, where a quiet box "+
 			"gives them at most %.2f", *machine.OthersCores, machine.Cores, bound)
 	}
@@ -923,6 +929,11 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 				measurement.loadAfter = load
 			}
 		case "cpu":
+			// The settle's last sample, `cpu before <idle>`, is said for reading what the box did before the runs, and
+			// is never one of the samples across them.
+			if first, _, _ := strings.Cut(rest, " "); first == "before" {
+				continue
+			}
 			measurement.cpuSaid = true
 			measurement.cpuInterval, measurement.cpuIdle = cpuSamplesOf(rest)
 		case "build-cache":
