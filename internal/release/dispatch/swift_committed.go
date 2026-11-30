@@ -87,7 +87,7 @@ func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, c
 	if !taken {
 		worktree := paths.SwiftSourceWorktree()
 		if checkOutWorktreeError := checkOutWorktree(
-			paths.ModuleDirectory,
+			paths,
 			worktree,
 			commit,
 		); checkOutWorktreeError != nil {
@@ -171,7 +171,7 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 		specifications = append(specifications, commit+":"+input)
 	}
 	// No --verify: it accepts exactly one argument. Each specification here is `<hex commit>:<path>`.
-	output, gitOutputError := gitOutput(paths.ModuleDirectory, append([]string{"rev-parse"}, specifications...)...)
+	output, gitOutputError := askGit(paths, paths.ModuleDirectory, append([]string{"rev-parse"}, specifications...)...)
 	if gitOutputError != nil {
 		// rev-parse with several arguments stops at the first it cannot resolve, so the message names
 		// what was asked rather than guessing which one was missing.
@@ -209,10 +209,11 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 }
 
 // checkOutWorktree puts the worktree at commit, creating it the first time.
-func checkOutWorktree(moduleDirectory string, worktree string, commit string) error {
+func checkOutWorktree(paths Paths, worktree string, commit string) error {
 	if _, statError := os.Stat(worktree); errors.Is(statError, os.ErrNotExist) {
-		if _, gitOutputError := gitOutput(
-			moduleDirectory,
+		if _, gitOutputError := askGit(
+			paths,
+			paths.ModuleDirectory,
 			"worktree",
 			"add",
 			"--detach",
@@ -221,23 +222,23 @@ func checkOutWorktree(moduleDirectory string, worktree string, commit string) er
 		); gitOutputError != nil {
 			return fmt.Errorf("creating cohere-swift's worktree at %s: %w", worktree, gitOutputError)
 		}
-		return requireWorktreeAt(worktree, commit)
+		return requireWorktreeAt(paths, worktree, commit)
 	}
 
 	// The worktree exists, so it must be ours and clean before it moves. A plain checkout refuses to
 	// overwrite local changes on its own; this says why before git does, and names the path.
-	if requireCleanWorktreeError := requireCleanWorktree(worktree); requireCleanWorktreeError != nil {
+	if requireCleanWorktreeError := requireCleanWorktree(paths, worktree); requireCleanWorktreeError != nil {
 		return requireCleanWorktreeError
 	}
-	if _, gitOutputError := gitOutput(worktree, "checkout", "--quiet", "--detach", commit); gitOutputError != nil {
+	if _, gitOutputError := askGit(paths, worktree, "checkout", "--quiet", "--detach", commit); gitOutputError != nil {
 		return fmt.Errorf("moving cohere-swift's worktree to %s: %w", release.ShortCommit(commit), gitOutputError)
 	}
-	return requireWorktreeAt(worktree, commit)
+	return requireWorktreeAt(paths, worktree, commit)
 }
 
 // requireCleanWorktree refuses a worktree with anything uncommitted in it, untracked files included.
-func requireCleanWorktree(worktree string) error {
-	status, gitOutputError := gitOutput(worktree, "status", "--porcelain")
+func requireCleanWorktree(paths Paths, worktree string) error {
+	status, gitOutputError := askGit(paths, worktree, "status", "--porcelain")
 	if gitOutputError != nil {
 		return fmt.Errorf(
 			"%s is not a usable git worktree, so cohere-swift was not built (remove it by name and it will be recreated): %w",
@@ -257,8 +258,8 @@ func requireCleanWorktree(worktree string) error {
 
 // requireWorktreeAt confirms the worktree is clean and at commit, which is what the build is about to
 // claim.
-func requireWorktreeAt(worktree string, commit string) error {
-	head, gitOutputError := gitOutput(worktree, "rev-parse", "HEAD")
+func requireWorktreeAt(paths Paths, worktree string, commit string) error {
+	head, gitOutputError := askGit(paths, worktree, "rev-parse", "HEAD")
 	if gitOutputError != nil {
 		return fmt.Errorf("reading cohere-swift's worktree: %w", gitOutputError)
 	}
@@ -269,7 +270,7 @@ func requireWorktreeAt(worktree string, commit string) error {
 			release.ShortCommit(commit),
 		)
 	}
-	return requireCleanWorktree(worktree)
+	return requireCleanWorktree(paths, worktree)
 }
 
 // proveCommittedSwiftBinary asks the built binary what it is and refuses it unless it reports a clean

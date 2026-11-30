@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strings"
 )
 
 // changedFileOutcome says what became of a tracked file a run changed, as the progress and the table say it. Since
@@ -63,14 +62,20 @@ func writeBackChangedFiles(directory string, commit string) ([]string, error) {
 
 // changedTrackedFiles lists the tracked files of the repository at directory whose contents differ from its index,
 // relative to its root. Submodules are left to their own layer's listing, and untracked files, a cache among them,
-// are no file of the commit's. The -z listing is "XY path" a record, and a rename or copy, which only a staged
-// change makes, carries the path it came from in the record after it.
+// are no file of the commit's.
 func changedTrackedFiles(directory string) ([]string, error) {
 	listing, statusError := gitBytes(directory, "status", "--porcelain", "-z", "--untracked-files=no",
 		"--ignore-submodules=all")
 	if statusError != nil {
 		return nil, statusError
 	}
+	return changedPathsOfStatus(directory, listing)
+}
+
+// changedPathsOfStatus is the paths a `git status --porcelain -z` listing of the repository at directory names as
+// changed. The listing is "XY path" a record, and a rename or copy, which only a staged change makes, carries the path
+// it came from in the record after it, which is no path of the tree's and is passed over.
+func changedPathsOfStatus(directory string, listing []byte) ([]string, error) {
 	records := bytes.Split(bytes.TrimSuffix(listing, []byte{0}), []byte{0})
 	changed := []string{}
 	for index := 0; index < len(records); index++ {
@@ -92,19 +97,43 @@ func changedTrackedFiles(directory string) ([]string, error) {
 // restoreTrackedFile writes a file back as commit holds it, its contents from `git cat-file blob`, which prints the
 // blob's bytes with no filter between, with the commit's mode, or the link it records.
 func restoreTrackedFile(directory string, commit string, trackedPath string) error {
-	entry, listTreeError := gitOutput(directory, "ls-tree", commit, "--", trackedPath)
+	listing, listTreeError := gitOutput(directory, "ls-tree", commit, "--", trackedPath)
 	if listTreeError != nil {
 		return listTreeError
 	}
-	fields := strings.Fields(entry)
-	if len(fields) < 3 {
+	entry, isEntry := parsedTreeEntry(listing)
+	if !isEntry {
 		return fmt.Errorf("%s at %s holds no %s to put back", directory, commit, trackedPath)
 	}
-	contents, catFileError := gitBytes(directory, "cat-file", "blob", fields[2])
+	mode, isFile := trackedFileMode(entry.mode)
+	if !isFile {
+		return fmt.Errorf("%s at %s holds %s as mode %s, which is not a file or a link to put back", directory, commit,
+			trackedPath, entry.mode)
+	}
+	contents, catFileError := gitBytes(directory, "cat-file", "blob", entry.object)
 	if catFileError != nil {
 		return catFileError
 	}
-	target := filepath.Join(directory, filepath.FromSlash(trackedPath))
+	return putBackFile(filepath.Join(directory, filepath.FromSlash(trackedPath)), mode, contents)
+}
+
+// trackedFileMode is the mode a tree entry's mode puts its file back with: a link for 120000, and a regular file's
+// permissions for 100644 and 100755. Any other, a gitlink's or a tree's, is no file to put back, and is false.
+func trackedFileMode(treeMode string) (fs.FileMode, bool) {
+	switch treeMode {
+	case "120000":
+		return fs.ModeSymlink, true
+	case "100644":
+		return 0o644, true
+	case "100755":
+		return 0o755, true
+	}
+	return 0, false
+}
+
+// putBackFile writes contents at target as trackedFileMode's mode says: a link to contents for fs.ModeSymlink, and
+// otherwise a regular file with those permissions, its parent directory made if the run took it away.
+func putBackFile(target string, mode fs.FileMode, contents []byte) error {
 	if createParentError := os.MkdirAll(filepath.Dir(target), 0o755); createParentError != nil {
 		return createParentError
 	}
@@ -117,23 +146,15 @@ func restoreTrackedFile(directory string, commit string, trackedPath string) err
 	} else if lstatError != nil && !errors.Is(lstatError, fs.ErrNotExist) {
 		return lstatError
 	}
-	switch fields[0] {
-	case "120000":
+	if mode == fs.ModeSymlink {
 		if removeError := os.Remove(target); removeError != nil && !errors.Is(removeError, fs.ErrNotExist) {
 			return fmt.Errorf("clearing %s to put its link back: %w", target, removeError)
 		}
 		return os.Symlink(string(contents), target)
-	case "100644", "100755":
-		permissions := os.FileMode(0o644)
-		if fields[0] == "100755" {
-			permissions = 0o755
-		}
-		if writeError := os.WriteFile(target, contents, permissions); writeError != nil {
-			return fmt.Errorf("putting %s back: %w", target, writeError)
-		}
-		// WriteFile keeps the mode of a file that already stood there, so the commit's is set.
-		return os.Chmod(target, permissions)
 	}
-	return fmt.Errorf("%s at %s holds %s as mode %s, which is not a file or a link to put back", directory, commit,
-		trackedPath, fields[0])
+	if writeError := os.WriteFile(target, contents, mode); writeError != nil {
+		return fmt.Errorf("putting %s back: %w", target, writeError)
+	}
+	// WriteFile keeps the mode of a file that already stood there, so the commit's is set.
+	return os.Chmod(target, mode)
 }

@@ -140,7 +140,8 @@ jobs:
                   go-version-file: go.mod
                   cache: true
 
-            # The module's tests run the launcher with Node, and the provenance proof calls the npm that
+            # The launcher is proven with Node in "Prove the launcher runs an intact install and refuses every
+            # tamper", below, against the packages this job stages, and the provenance proof calls the npm that
             # ships with it, so both are the Node and npm the publish job uses rather than the image's. 24,
             # the version the repository is developed on: the regexp tests' oracle compiles RegExp
             # modifiers like `(?i:...)`, which Node 22 rejects as an invalid group, so on 22 they fail on
@@ -289,6 +290,92 @@ jobs:
                       --notary-profile "$notary_profile" \
                       --notary-keychain "$HOME/Library/Keychains/build.keychain-db"
 
+            - name: Prove each cohere-swift names this commit, from a clean tree, with its stamp gone
+              # This workspace is the tree both cohere-swift binaries were just built in. The script prints `PASS`
+              # or `FAIL` per case, and says what a runner can hold without building cohere-swift again, and what
+              # it can't.
+              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-arm64 darwin-x64
+
+            - name: Prove VerifySignature refuses an ad hoc signature, and passes this run's real one
+              # The live proof of how VerifySignature reads codesign, on every release, signed or not.
+              # runCodesign reads both of codesign's streams, and that is what its tests cannot show: their
+              # stand-in hands back one buffer, and `codesign --display` writes only to stderr, so a reader of
+              # stdout alone would see no `Signature=adhoc` and pass an ad hoc binary. This runs the release's
+              # own VerifySignature (internal/release/tools/verify_signature) on a copy of the darwin-arm64
+              # binary re-signed ad hoc, which needs no certificate, since ad hoc is what Go's linker leaves
+              # on an unsigned build. When signing is configured it also runs it on the signed binary.
+              run: |
+                  verify="$RUNNER_TEMP/verify-signature"
+                  go build -o "$verify" ./internal/release/tools/verify_signature
+                  failures=0
+
+                  copy="$RUNNER_TEMP/cohere-verify-ad-hoc"
+                  cp dist/cohere-darwin-arm64/bin/cohere "$copy"
+                  codesign --force --sign - "$copy"
+                  status=0
+                  verdict=$("$verify" "$copy" 2>&1) || status=$?
+                  if [ "$status" -eq 1 ] && grep -Fq "ad-hoc" <<< "$verdict"; then
+                      echo "PASS VerifySignature refuses a copy re-signed ad hoc, as ad hoc"
+                  else
+                      echo "FAIL VerifySignature exited $status on a copy re-signed ad hoc, wanted 1 naming the ad-hoc signature"
+                      echo "$verdict"
+                      failures=$((failures + 1))
+                  fi
+
+                  if [ -n "$MACOS_CERTIFICATE" ]; then
+                      status=0
+                      verdict=$("$verify" dist/cohere-darwin-arm64/bin/cohere 2>&1) || status=$?
+                      if [ "$status" -eq 0 ]; then
+                          echo "PASS VerifySignature passes the binary this run signed"
+                      else
+                          echo "FAIL VerifySignature exited $status on the binary this run signed, wanted 0"
+                          echo "$verdict"
+                          failures=$((failures + 1))
+                      fi
+                  fi
+
+                  if [ "$failures" -gt 0 ]; then
+                      exit 1
+                  fi
+
+            - name: Prove the recorded codesign answers still describe live codesign
+              # VerifySignature's tests (signing_test.go) read codesign's answers from recordings, and their
+              # reading rests on two strings: a real signature's --display carries no `Signature=adhoc`, and an
+              # ad hoc one's does. This holds both to live codesign on every signed release: the binary this run
+              # signed and notarized, and a copy of it re-signed ad hoc, which is what Go's linker leaves and so
+              # what a signing step that did nothing would ship.
+              if: env.MACOS_CERTIFICATE != ''
+              run: |
+                  failures=0
+                  signed=$(codesign --display --verbose=2 dist/cohere-darwin-arm64/bin/cohere 2>&1)
+                  if grep -Fq "Signature=adhoc" <<< "$signed"; then
+                      echo "FAIL the signed binary's signature reads as ad hoc"
+                      echo "$signed"
+                      failures=$((failures + 1))
+                  elif ! grep -Fq "Authority=Developer ID Application" <<< "$signed"; then
+                      echo "FAIL the signed binary names no Developer ID Application authority"
+                      echo "$signed"
+                      failures=$((failures + 1))
+                  else
+                      echo "PASS the signed binary carries a Developer ID signature, not an ad hoc one"
+                  fi
+
+                  copy="$RUNNER_TEMP/cohere-ad-hoc"
+                  cp dist/cohere-darwin-arm64/bin/cohere "$copy"
+                  codesign --force --sign - "$copy"
+                  ad_hoc=$(codesign --display --verbose=2 "$copy" 2>&1)
+                  if grep -Fq "Signature=adhoc" <<< "$ad_hoc"; then
+                      echo "PASS a copy re-signed ad hoc reads as ad hoc"
+                  else
+                      echo "FAIL a copy re-signed ad hoc does not say Signature=adhoc"
+                      echo "$ad_hoc"
+                      failures=$((failures + 1))
+                  fi
+
+                  if [ "$failures" -gt 0 ]; then
+                      exit 1
+                  fi
+
             - name: Prove the binary this run produced actually runs
               # The build already checks that a file exists and is a plausible size. This checks
               # that the artifact for this machine executes and reports the version that was asked
@@ -332,8 +419,8 @@ jobs:
             - name: Prove SHA256SUMS checks what ships, and refuses a flipped byte
               # The copy beside the packages is the one the GitHub release carries, and the dispatcher's is
               # the one the launcher checks before it runs a binary. The release writes one rendering to
-              # both, and this holds them equal. The launcher's own refusal runs on every clean machine and
-              # on Windows (check-platform-package.sh) and in the module's tests.
+              # both, and this holds them equal. The launcher's own refusal runs in the step after this one,
+              # and on every clean machine and on Windows (check-platform-package.sh).
               run: |
                   cmp dist/SHA256SUMS dist/cohere/SHA256SUMS
                   (cd dist && shasum -a 256 -c SHA256SUMS)
@@ -347,6 +434,13 @@ jobs:
                       exit 1
                   fi
                   echo "a flipped byte correctly failed its checksum"
+
+            - name: Prove the launcher runs an intact install and refuses every tamper
+              # On this job, before anything publishes, against its own platform's staged package, darwin-arm64,
+              # with cohere-swift beside cohere, and the Node the publish job uses. Every clean machine runs it
+              # again on its own platform. The script says what each case proves, and why this runs here and
+              # not in the module's tests.
+              run: bash .github/scripts/check-launcher.sh
 
             - uses: actions/upload-artifact@v4
               with:
@@ -555,6 +649,13 @@ jobs:
 
                   bash .github/scripts/check-platform-package.sh "${{ matrix.platform }}"
 
+            - name: Prove the launcher runs an intact install and refuses every tamper
+              # The release job's cases again, on this runner's own platform and the oldest Node a consumer is
+              # likely to run the launcher with, so Linux, whose verdicts live under ~/.cache rather than
+              # ~/Library/Caches, is proven too. The script works out the platform and leaves out the
+              # cohere-swift cases where the package ships none. It needs no Go, so it runs before Go is set up.
+              run: bash .github/scripts/check-launcher.sh
+
             # After the check with no Go, so that step's PATH is as it was. The Go engine reads the standard
             # library from the Go installation it finds, and the sparse checkout holds go.mod, since cone mode
             # always keeps the root's files.
@@ -565,7 +666,7 @@ jobs:
 
             - name: Prove the package's Go engine natively, and its system store
               # On Linux, the only run of a released binary's Go engine, and on darwin-arm64 the staged one's on
-              # a fresh machine: the check above runs a TypeScript project (#8xwq8px). The script says what
+              # a fresh machine: the install check above runs a TypeScript project (#8xwq8px). The script says what
               # each run must show.
               run: bash .github/scripts/check-go-engine.sh "${{ matrix.platform }}"
 
