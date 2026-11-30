@@ -45,7 +45,7 @@ func beginSwiftRunCache(invocation *cohereInvocation, location projectLocation) 
 		location.LintConfigFileName,
 		invocation.output.Style.color,
 		projectYieldFingerprint(invocation),
-		swiftBinaryChoice(invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable), release.Current()),
+		swiftBinaryChoice(invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable), invocation.provenance),
 		func() bool { return workingTreeModified(invocation) },
 		invocation.childEnvironment(),
 		exec.LookPath,

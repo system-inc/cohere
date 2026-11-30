@@ -5,8 +5,6 @@
 package main
 
 import (
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,16 +40,15 @@ func TestAMixedRootEndsOnOneFooterLine(test *testing.T) {
 		"swift/Package.swift": "// swift-tools-version: 6.0\n",
 	})
 	run := func(arguments ...string) []string {
-		command := exec.Command(binary, append([]string{"--no-fix"}, arguments...)...)
-		command.Dir = root
-		command.Env = append(os.Environ(), "COHERE_SWIFT_BINARY="+swiftBinary)
+		// In process, with the built binary as its children: a root of two projects starts a cohere child for each.
+		output, code := runInProcessAs(test, inProcessRun{children: binary}, root,
+			[]string{"COHERE_SWIFT_BINARY=" + swiftBinary}, append([]string{"--no-fix"}, arguments...)...)
 		// A failing run is read from its lines like a passing one: which footers it printed is the question.
-		output, runError := command.CombinedOutput()
-		if runError != nil {
-			test.Logf("cohere %s ended: %v", strings.Join(arguments, " "), runError)
+		if code != 0 {
+			test.Logf("cohere %s ended %d", strings.Join(arguments, " "), code)
 		}
 		footers := []string{}
-		for _, line := range strings.Split(string(output), "\n") {
+		for _, line := range strings.Split(output, "\n") {
 			if strings.Contains(line, "✓ 💎") || strings.Contains(line, "✗ ☠️") {
 				footers = append(footers, line)
 			}

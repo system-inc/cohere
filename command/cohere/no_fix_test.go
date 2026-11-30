@@ -73,7 +73,6 @@ func assertTreeUnchanged(test *testing.T, root string, before map[string]string,
 // direction.
 func TestNoFixReportsWhatFixAndFormatWouldChange(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
@@ -84,13 +83,13 @@ func TestNoFixReportsWhatFixAndFormatWouldChange(test *testing.T) {
 
 	// Whatever the formatter wants of the fixture's own files, a writing run settles it. `--format-all`
 	// alone, without `--format`, because naming the scope asks for formatting.
-	if output, code := runCohere(test, binary, root, "--fix", "--format-all"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--fix", "--format-all"); code != 0 {
 		test.Fatalf("settling the fixture exited %d:\n%s", code, output)
 	}
 
 	// A formatted tree is silent, and the phase line says it looked.
 	before := treeSnapshot(test, root)
-	output, code := runCohere(test, binary, root, "--no-fix", "--format-all")
+	output, code := runCohereInProcess(test, root, "--no-fix", "--format-all")
 	if code != 0 {
 		test.Fatalf("a formatted tree failed --no-fix with exit %d:\n%s", code, output)
 	}
@@ -106,7 +105,7 @@ func TestNoFixReportsWhatFixAndFormatWouldChange(test *testing.T) {
 	unformatted := "export   const  spaced = {a:1}\n"
 	writeTree(test, root, map[string]string{"Unformatted.ts": unformatted})
 	before = treeSnapshot(test, root)
-	output, code = runCohere(test, binary, root, "--no-fix", "--format-all")
+	output, code = runCohereInProcess(test, root, "--no-fix", "--format-all")
 	if code == 0 {
 		test.Fatalf("an unformatted file passed --no-fix:\n%s", output)
 	}
@@ -121,13 +120,13 @@ func TestNoFixReportsWhatFixAndFormatWouldChange(test *testing.T) {
 
 	// The control: the writing run rewrites exactly the file the check named, and the check is then
 	// silent again.
-	if output, code := runCohere(test, binary, root, "--fix", "--format-all"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--fix", "--format-all"); code != 0 {
 		test.Fatalf("the writing run exited %d:\n%s", code, output)
 	}
 	if readForTest(test, filepath.Join(root, "Unformatted.ts")) == unformatted {
 		test.Fatal("--fix left the file --no-fix reported, so the two disagree")
 	}
-	if output, code := runCohere(test, binary, root, "--no-fix", "--format-all"); code != 0 {
+	if output, code := runCohereInProcess(test, root, "--no-fix", "--format-all"); code != 0 {
 		test.Fatalf("--no-fix still failed after --fix wrote what it reported, exit %d:\n%s", code, output)
 	}
 
@@ -142,7 +141,7 @@ func TestNoFixReportsWhatFixAndFormatWouldChange(test *testing.T) {
 		{[]string{"--no-fix", "--no-format"}, "no-debugger"},
 		{[]string{"--no-fix"}, "no-debugger, format"},
 	} {
-		output, code = runCohere(test, binary, root, testCase.arguments...)
+		output, code = runCohereInProcess(test, root, testCase.arguments...)
 		if code == 0 {
 			test.Fatalf("a fixable finding passed %v:\n%s", testCase.arguments, output)
 		}

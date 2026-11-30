@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -18,7 +17,6 @@ import (
 // proves nothing.
 func TestALateEarlyFormatScopeFindsWhatAPromptOneDoes(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	files := map[string]string{
 		"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
@@ -44,15 +42,12 @@ func TestALateEarlyFormatScopeFindsWhatAPromptOneDoes(test *testing.T) {
 	timing := regexp.MustCompile(`[0-9]+(\.[0-9]+)?(ms|µs|s)\b`)
 	run := func(held bool) (string, int) {
 		test.Helper()
-		command := exec.Command(binary, "--no-fix", "--no-cache")
-		command.Dir = root
-		command.Env = append(os.Environ(), "COHERE_TEST_LATE_EARLY_FORMAT=")
+		lateness := "COHERE_TEST_LATE_EARLY_FORMAT="
 		if held {
-			command.Env = append(command.Env, "COHERE_TEST_LATE_EARLY_FORMAT="+hold.String())
+			lateness += hold.String()
 		}
 		started := time.Now()
-		output, runError := command.CombinedOutput()
-		requireChildRan(test, runError)
+		output, exitCode := runInProcess(test, root, []string{lateness}, "--no-fix", "--no-cache")
 		if held && time.Since(started) < hold {
 			test.Fatalf(
 				"the held run took %s, under the %s hold, so the early pass was not held:\n%s",
@@ -61,7 +56,7 @@ func TestALateEarlyFormatScopeFindsWhatAPromptOneDoes(test *testing.T) {
 				output,
 			)
 		}
-		return timing.ReplaceAllString(string(output), "T"), command.ProcessState.ExitCode()
+		return timing.ReplaceAllString(output, "T"), exitCode
 	}
 	prompt, promptExit := run(false)
 	late, lateExit := run(true)
