@@ -35,10 +35,12 @@ source tree to scan:
 node internal/lint/rules/tailwind/tools/generate_descriptors/extract.mjs \
     internal/lint/rules/tailwind/collapse/testdata/public_theme/theme.css \
     --resolve-root <directory holding node_modules/tailwindcss> --no-corpus \
-    [--json internal/lint/rules/tailwind/collapse/testdata/descriptor_table_public.json]
+    [--json descriptor_table_public.json]
 ```
 
-The `--json` it writes is the committed `descriptor_table_public.json`, byte for byte. The public
+The `--json` it writes is the document the committed parts under
+`collapse/testdata/descriptor_table_public/` hold, byte for byte once joined: it is kept as plain
+parts under 50 KB by `tools/fixture_parts`, as `collapse/oracle_systems_test.go` gives the command. The public
 theme was written in this repository to carry the shapes a real design system has: `@utility`
 blocks resolving several declarations per value, roots declared both statically and functionally,
 dashed numbered scales, statics declaring only a custom property or only nested rules. The
@@ -178,7 +180,7 @@ The table is **not** checked in as a description of Tailwind. It is per-repo by 
 `readingByNamespace` is keyed on the theme's `@theme`, and a table shipped as framework data would
 bake one repo's tokens into a file claiming to describe Tailwind, which is the bug that existed in
 `internal/tailwind`'s generated tables. The public theme's is committed as test data,
-`collapse/testdata/descriptor_table_public.json`, under a name that says whose it is.
+`collapse/testdata/descriptor_table_public/`, under a name that says whose it is.
 
 ## Notes for whoever picks this up
 

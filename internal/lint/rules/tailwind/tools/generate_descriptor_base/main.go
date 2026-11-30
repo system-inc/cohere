@@ -100,7 +100,9 @@
 //
 // Two of cohere's themes, the public theme first and the independent theme beside this file, run from the
 // repository root, R being any directory whose node_modules holds tailwindcss 4.3.3. The public pair is the
-// committed oracle, which oracle_systems_test.go says how to regenerate:
+// committed oracle, which oracle_systems_test.go says how to regenerate. Its table is kept as plain parts under
+// 50 KB (#7nf1r8v), so its -input names the parts directory: an -input or -context that is a directory is read
+// through recorded.Join, and a file as it is.
 //
 //	T=internal/lint/rules/tailwind/tools
 //	D=internal/lint/rules/tailwind/collapse/testdata
@@ -108,7 +110,7 @@
 //	node $T/generate_descriptors/extract.mjs $I --json independent.json --resolve-root $R --no-corpus > /dev/null
 //	node $T/generate_descriptor_table/context.mjs $I --resolve-root $R > independent-context.json
 //	go run ./internal/lint/rules/tailwind/tools/generate_descriptor_base \
-//	    -input $D/descriptor_table_public.json -context $D/descriptor_context_public.json \
+//	    -input $D/descriptor_table_public -context $D/descriptor_context_public.json \
 //	    -input independent.json -context independent-context.json -resolve-root $R \
 //	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go [-check]
 //
@@ -147,6 +149,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // rowsFileName is the file baseDescriptors is written to, beside the table, so neither file passes the house's
@@ -201,7 +204,11 @@ type system struct {
 func main() {
 	var inputPaths pathList
 	var contextPaths pathList
-	flag.Var(&inputPaths, "input", "path to a JSON file written by generate_descriptors/extract.mjs --json; repeatable")
+	flag.Var(
+		&inputPaths,
+		"input",
+		"path to a JSON file written by generate_descriptors/extract.mjs --json, or a directory of its parts; repeatable",
+	)
 	flag.Var(
 		&contextPaths,
 		"context",
@@ -388,8 +395,11 @@ func systems0Version(systems []system) string {
 	return systems[0].table.TailwindVersion
 }
 
+// readJson decodes the JSON at path into into, exiting on any failure. A path naming a directory is a
+// document kept as plain parts (#7nf1r8v), as the committed public table is, and is read through
+// recorded.Join, which refuses a part missing, a stray part or a compressed one by name.
 func readJson[Target any](path string, into *Target) {
-	raw, readError := os.ReadFile(path)
+	raw, readError := readDocument(path)
 	if readError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "generate_descriptor_base: reading %s: %v\n", path, readError)
@@ -400,6 +410,19 @@ func readJson[Target any](path string, into *Target) {
 		fmt.Fprintf(os.Stderr, "generate_descriptor_base: parsing %s: %v\n", path, decodeError)
 		os.Exit(1)
 	}
+}
+
+// readDocument is the JSON document at path: the file itself, or the parts joined when path is a
+// directory.
+func readDocument(path string) ([]byte, error) {
+	information, statError := os.Stat(path)
+	if statError != nil {
+		return nil, statError
+	}
+	if information.IsDir() {
+		return recorded.Join(path)
+	}
+	return os.ReadFile(path)
 }
 
 type generationStats struct {

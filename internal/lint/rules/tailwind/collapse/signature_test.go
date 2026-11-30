@@ -1,12 +1,8 @@
 package tailwind
 
 import (
-	"bufio"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -15,17 +11,19 @@ import (
 // signatureOracles are Tailwind's own signatures, by hash, for every class arbitraryUtilities searches
 // and for the classes a repository writes, on the public theme.
 //
-// Regenerate from the repository root with, R being any directory whose node_modules holds tailwindcss 4.3.3:
+// Kept as plain parts under 50 KB (#7nf1r8v), a class to a line. Regenerate from the repository root
+// with, R being any directory whose node_modules holds tailwindcss 4.3.3:
 //
-//	T=internal/lint/rules/tailwind/tools/generate_signatures
+//	T=internal/lint/rules/tailwind/tools
 //	D=internal/lint/rules/tailwind/collapse/testdata
-//	node $T/signatures.mjs $D/public_theme/theme.css --resolve-root $R \
-//	    --targets $D/canonical_singles_public.json > $D/signatures_public.txt.gz
+//	go run ./$T/fixture_parts -join $D/canonical_singles_public > $TMPDIR/canonical_singles.json
+//	node $T/generate_signatures/signatures.mjs $D/public_theme/theme.css --resolve-root $R \
+//	    --targets $TMPDIR/canonical_singles.json | go run ./$T/fixture_parts $D/signatures_public
 var signatureOracles = []struct {
 	name string
 	file string
 }{
-	{name: "public", file: "signatures_public.txt.gz"},
+	{name: "public", file: "signatures_public.json"},
 }
 
 // signatureOracleEntry is one class's line: its signature's hash under each feature set and the
@@ -240,24 +238,10 @@ func topCounts(counts map[string]int, limit int) string {
 // readSignatureOracle reads one capture: the entry point its header names and every class line.
 func readSignatureOracle(test *testing.T, name string) (string, []signatureOracleEntry) {
 	test.Helper()
-	file, openError := os.Open(filepath.Join("testdata", name))
-	if openError != nil {
-		test.Fatalf("open %s: %v", name, openError)
-	}
-	// Ignored: the file was only read, so a failed close loses nothing.
-	defer file.Close()
-	reader, gzipError := gzip.NewReader(file)
-	if gzipError != nil {
-		test.Fatalf("%s is not gzip: %v", name, gzipError)
-	}
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-
 	entryPoint := ""
 	isTarget := false
 	var entries []signatureOracleEntry
-	for scanner.Scan() {
-		line := scanner.Text()
+	for _, line := range oracleLines(test, name) {
 		if header, isHeader := strings.CutPrefix(line, "# "); isHeader {
 			if _, after, found := strings.Cut(header, " entry "); found {
 				entryPoint = after
@@ -278,9 +262,6 @@ func readSignatureOracle(test *testing.T, name string) (string, []signatureOracl
 			properties:  fields[3],
 			isTarget:    isTarget,
 		})
-	}
-	if scanError := scanner.Err(); scanError != nil {
-		test.Fatalf("read %s: %v", name, scanError)
 	}
 	if len(entries) == 0 {
 		test.Fatalf("%s holds no classes", name)

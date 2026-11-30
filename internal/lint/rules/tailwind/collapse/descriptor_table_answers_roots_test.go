@@ -2,8 +2,6 @@ package tailwind
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"sort"
 	"testing"
 )
@@ -195,12 +193,8 @@ func lookupClass(test *testing.T, system *LoadedDesignSystem, table *Table, clas
 
 func loadWave3Fixture(test *testing.T, name string) wave3Fixture {
 	test.Helper()
-	raw, readError := os.ReadFile(filepath.Join("testdata", name))
-	if readError != nil {
-		test.Fatalf("read %s: %v", name, readError)
-	}
 	var fixture wave3Fixture
-	if decodeError := json.Unmarshal(raw, &fixture); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
 		test.Fatalf("parse %s: %v", name, decodeError)
 	}
 	if fixture.CaseCount == 0 || fixture.Answered == 0 {

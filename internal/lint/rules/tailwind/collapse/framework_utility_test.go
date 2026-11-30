@@ -2,8 +2,6 @@ package tailwind
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -230,12 +228,8 @@ func formatReading(reading Reading) string {
 
 func loadWave1Fixture(test *testing.T, name string) wave1Fixture {
 	test.Helper()
-	raw, readError := os.ReadFile(filepath.Join("testdata", name))
-	if readError != nil {
-		test.Fatalf("read %s: %v", name, readError)
-	}
 	var fixture wave1Fixture
-	if decodeError := json.Unmarshal(raw, &fixture); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
 		test.Fatalf("parse %s: %v", name, decodeError)
 	}
 	if fixture.CaseCount == 0 || fixture.Answered == 0 {

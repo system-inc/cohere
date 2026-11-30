@@ -3,8 +3,6 @@ package tailwind
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,7 +11,8 @@ import (
 )
 
 // The fixture is what the shipped Tailwind 4.3.3 did with this repository's own `@utility`
-// blocks, captured by internal/lint/rules/tailwind/tools/generate_utility and checked in next to this test.
+// blocks, captured by internal/lint/rules/tailwind/tools/generate_utility and checked in next to this test
+// as the plain parts of testdata/utility_fixtures_public/, which oracleFixture joins.
 //
 // The population is chosen so that a clean result is evidence rather than a coincidence. The
 // registry half is the one Phase 0 measured, so the known exceptions, 5 on the public theme, are
@@ -133,12 +132,8 @@ func utilityTailwindPackageRoot(test *testing.T) string {
 func utilityLoadCorpus(test *testing.T, name string) utilityCorpus {
 	test.Helper()
 
-	raw, readError := os.ReadFile(filepath.Join("testdata", name))
-	if readError != nil {
-		test.Fatalf("read utility fixture: %v", readError)
-	}
 	var fixture utilityCorpus
-	if decodeError := json.Unmarshal(raw, &fixture); decodeError != nil {
+	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
 		test.Fatalf("decode utility fixture: %v", decodeError)
 	}
 	if len(fixture.Cases) == 0 {

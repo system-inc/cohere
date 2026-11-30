@@ -3,7 +3,7 @@
 // `Table.Lookup` answers the `{order, count}` half of the class-order sort, and until this file
 // existed nothing outside a test could build the thing that answers it. The only two constructions
 // in the tree assemble one from a recorded table plus its context, generated per design system
-// (`testdata/descriptor_table_public.json` and `descriptor_context_public.json`, from the public
+// (`testdata/descriptor_table_public/` and `descriptor_context_public.json`, from the public
 // theme), so the shipped rules had a lookup and no table to call it on.
 //
 // # Why the table is not simply checked in

@@ -5,7 +5,11 @@
 // Usage:
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_data_type \
-//	    -package-root <tailwindcss package> [-output <file.json>] [-check]
+//	    -package-root <tailwindcss package> [-output <directory>] [-check]
+//
+// The fixture is kept as plain parts under 50 KB, as every recorded file is (#7nf1r8v): the document
+// the Node side prints is cut by recorded.Split into part_<n>.json files in the -output directory,
+// collapse/testdata/datatype_fixtures by default, which the tests read back through recorded.Join.
 //
 // The distinction this tool exists to enforce is that reading the source and asking Tailwind are
 // different claims, and they disagree. Read `infer-data-type.ts` and `serif` is a generic-name.
@@ -13,7 +17,8 @@
 // earlier in the list and also matches. Every expectation in the emitted fixture is an answer the
 // shipped Tailwind gave, so a port that agrees with it agrees with production.
 //
-// `-check` regenerates and fails when the committed fixture disagrees, which is what makes a
+// `-check` regenerates and fails when any committed part differs from what the document splits into
+// now, or a part is left past them, which is what makes a
 // Tailwind upgrade that changes an answer show up as a failing gate instead of a silent behavior
 // change. Like generate_collapse, nothing invokes it automatically yet; it is a manual gate.
 //
@@ -21,13 +26,14 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 func main() {
@@ -38,10 +44,10 @@ func main() {
 	)
 	output := flag.String(
 		"output",
-		filepath.Join("internal", "tailwind", "testdata", "datatype_fixtures.json"),
-		"where to write the fixture",
+		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "datatype_fixtures"),
+		"the directory to write the fixture's parts into",
 	)
-	check := flag.Bool("check", false, "regenerate and fail if the committed fixture disagrees")
+	check := flag.Bool("check", false, "regenerate and fail if the committed parts disagree")
 	flag.Parse()
 
 	if *packageRoot == "" {
@@ -57,29 +63,25 @@ func main() {
 		os.Exit(1)
 	}
 
+	parts, splitError := recorded.Split(generated, recorded.PartLimit)
+	if splitError != nil {
+		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+		fmt.Fprintf(os.Stderr, "split: %v\n", splitError)
+		os.Exit(1)
+	}
+
 	if *check {
-		committed, readError := os.ReadFile(*output)
-		if readError != nil {
+		if checkError := recorded.CheckParts(*output, parts); checkError != nil {
 			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(os.Stderr, "read %s: %v\n", *output, readError)
-			os.Exit(1)
-		}
-		// Go whitespace: this tool comparing its own committed fixture with its own output.
-		if !bytes.Equal(bytes.TrimSpace(committed), bytes.TrimSpace(generated)) {
-			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(
-				os.Stderr,
-				"%s is stale: Tailwind now answers differently. Re-run without -check and read the diff.\n",
-				*output,
-			)
+			fmt.Fprintf(os.Stderr, "%v; rerun without -check and read the diff\n", checkError)
 			os.Exit(1)
 		}
 		// Ignored: the check has passed, and the exit code says so whether or not this lands.
-		fmt.Fprintf(os.Stderr, "%s matches Tailwind\n", *output)
+		fmt.Fprintf(os.Stderr, "%s matches Tailwind, %d parts\n", *output, len(parts))
 		return
 	}
 
-	if writeError := os.WriteFile(*output, generated, 0o644); writeError != nil {
+	if writeError := recorded.WriteParts(*output, parts); writeError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "write %s: %v\n", *output, writeError)
 		os.Exit(1)

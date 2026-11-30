@@ -27,7 +27,11 @@
  *
  * Usage:
  *
- *   node internal/lint/rules/tailwind/tools/generate_functional/wave5.mjs <theme.css> [--resolve-root <dir>] > wave2b.json
+ *   node internal/lint/rules/tailwind/tools/generate_functional/wave5.mjs <theme.css> [--resolve-root <dir>] \
+ *       | go run ./internal/lint/rules/tailwind/tools/fixture_parts <fixture directory>
+ *
+ * It prints one JSON document, which fixture_parts keeps as plain parts under 50 KB (#7nf1r8v), as
+ * collapse/oracle_systems_test.go gives the command for the public theme.
  */
 
 import { loadDesignSystem, parseCandidate, readingOf } from '../generate_descriptors/loader.mjs';

@@ -1,0 +1,600 @@
+{
+ "part": 1,
+ "parts": 11,
+ "value": {
+  "tailwindVersion": "4.3.3",
+  "syntheticCaseCount": 36,
+  "repositoryCaseCount": 1,
+  "cases": [
+   {
+    "name": "empty theme",
+    "source": "synthetic",
+    "input": "@theme {}",
+    "theme": {
+     "prefix": null,
+     "size": 0,
+     "entries": [],
+     "namespaceResults": [],
+     "resolutions": [
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "single value",
+    "source": "synthetic",
+    "input": "@theme { --color-a: red; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"red","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"red"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a)","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a)","resolveValue":"red"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"red","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "two values",
+    "source": "synthetic",
+    "input": "@theme { --color-a: red; --color-b: blue; }",
+    "theme": {
+     "prefix": null,
+     "size": 2,
+     "entries": [{"key":"--color-a","value":"red","options":0},{"key":"--color-b","value":"blue","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"red"},{"key":"b","keyIsNull":false,"value":"blue"}],"keysInNamespace":["a","b"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]},{"namespace":"--color-b","entries":[{"key":"","keyIsNull":true,"value":"blue"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a)","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a)","resolveValue":"red"},
+      {"candidateValue":"b","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-b"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"red","hasDefault":false,"options":0},{"key":"--color-b","get":"blue","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "insertion order preserved",
+    "source": "synthetic",
+    "input": "@theme { --color-z: red; --color-a: blue; --color-m: green; }",
+    "theme": {
+     "prefix": null,
+     "size": 3,
+     "entries": [{"key":"--color-z","value":"red","options":0},{"key":"--color-a","value":"blue","options":0},{"key":"--color-m","value":"green","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"z","keyIsNull":false,"value":"red"},{"key":"a","keyIsNull":false,"value":"blue"},{"key":"m","keyIsNull":false,"value":"green"}],"keysInNamespace":["z","a","m"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"blue"}],"keysInNamespace":[]},{"namespace":"--color-m","entries":[{"key":"","keyIsNull":true,"value":"green"}],"keysInNamespace":[]},{"namespace":"--color-z","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"z","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-z)","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-z"],"resolve":"var(--color-z)","resolveValue":"red"},
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a)","resolveValue":"blue"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a)","resolveValue":"blue"},
+      {"candidateValue":"m","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-m)","resolveValue":"green"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-m"],"resolve":"var(--color-m)","resolveValue":"green"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-z","get":"red","hasDefault":false,"options":0},{"key":"--color-a","get":"blue","hasDefault":false,"options":0},{"key":"--color-m","get":"green","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "initial deletes",
+    "source": "synthetic",
+    "input": "@theme { --color-a: red; --color-a: initial; }",
+    "theme": {
+     "prefix": null,
+     "size": 0,
+     "entries": [],
+     "namespaceResults": [],
+     "resolutions": [
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "initial on absent key",
+    "source": "synthetic",
+    "input": "@theme { --color-a: initial; --color-b: blue; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-b","value":"blue","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"b","keyIsNull":false,"value":"blue"}],"keysInNamespace":["b"]},{"namespace":"--color-b","entries":[{"key":"","keyIsNull":true,"value":"blue"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"b","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-b"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-b","get":"blue","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "redefinition keeps position",
+    "source": "synthetic",
+    "input": "@theme { --color-a: red; --color-b: blue; --color-a: green; }",
+    "theme": {
+     "prefix": null,
+     "size": 2,
+     "entries": [{"key":"--color-a","value":"green","options":0},{"key":"--color-b","value":"blue","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"green"},{"key":"b","keyIsNull":false,"value":"blue"}],"keysInNamespace":["a","b"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"green"}],"keysInNamespace":[]},{"namespace":"--color-b","entries":[{"key":"","keyIsNull":true,"value":"blue"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a)","resolveValue":"green"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a)","resolveValue":"green"},
+      {"candidateValue":"b","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-b"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"green","hasDefault":false,"options":0},{"key":"--color-b","get":"blue","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "namespace clear",
+    "source": "synthetic",
+    "input": "@theme { --color-a: red; --color-*: initial; --color-b: blue; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-b","value":"blue","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"b","keyIsNull":false,"value":"blue"}],"keysInNamespace":["b"]},{"namespace":"--color-b","entries":[{"key":"","keyIsNull":true,"value":"blue"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"b","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-b"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-b","get":"blue","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "clear everything",
+    "source": "synthetic",
+    "input": "@theme { --color-a: red; --spacing: 1px; --*: initial; --color-b: blue; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-b","value":"blue","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"b","keyIsNull":false,"value":"blue"}],"keysInNamespace":["b"]},{"namespace":"--color-b","entries":[{"key":"","keyIsNull":true,"value":"blue"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"b","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-b"],"resolve":"var(--color-b)","resolveValue":"blue"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-b","get":"blue","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "namespace clear is prefix based",
+    "source": "synthetic",
+    "input": "@theme { --color-a: red; --colorful-b: blue; --color-*: initial; }",
+    "theme": {
+     "prefix": null,
+     "size": 0,
+     "entries": [],
+     "namespaceResults": [],
+     "resolutions": [
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "clear ignored subnamespace survives",
+    "source": "synthetic",
+    "input": "@theme { --font-a: x; --font-weight-b: y; --font-*: initial; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--font-weight-b","value":"y","options":0}],
+     "namespaceResults": [{"namespace":"--font","entries":[{"key":"weight-b","keyIsNull":false,"value":"y"}],"keysInNamespace":[]},{"namespace":"--font-weight","entries":[{"key":"b","keyIsNull":false,"value":"y"}],"keysInNamespace":["b"]},{"namespace":"--font-weight-b","entries":[{"key":"","keyIsNull":true,"value":"y"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"weight-b","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"b","candidateValueIsNull":false,"themeKeys":["--font-weight"],"resolve":"var(--font-weight-b)","resolveValue":"y"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--font-weight-b"],"resolve":"var(--font-weight-b)","resolveValue":"y"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--font-weight-b","get":"y","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "clear inset keeps inset-shadow",
+    "source": "synthetic",
+    "input": "@theme { --inset-a: x; --inset-shadow-b: y; --inset-*: initial; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--inset-shadow-b","value":"y","options":0}],
+     "namespaceResults": [{"namespace":"--inset","entries":[{"key":"shadow-b","keyIsNull":false,"value":"y"}],"keysInNamespace":[]},{"namespace":"--inset-shadow","entries":[{"key":"b","keyIsNull":false,"value":"y"}],"keysInNamespace":["b"]},{"namespace":"--inset-shadow-b","entries":[{"key":"","keyIsNull":true,"value":"y"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"shadow-b","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"b","candidateValueIsNull":false,"themeKeys":["--inset-shadow"],"resolve":"var(--inset-shadow-b)","resolveValue":"y"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--inset-shadow-b"],"resolve":"var(--inset-shadow-b)","resolveValue":"y"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--inset-shadow-b","get":"y","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "default does not override",
+    "source": "synthetic",
+    "input": "@theme { --color-a: red; }\n@theme default { --color-a: blue; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"red","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"red"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a)","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a)","resolveValue":"red"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"red","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "default overrides default",
+    "source": "synthetic",
+    "input": "@theme default { --color-a: red; }\n@theme default { --color-a: blue; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"blue","options":4}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"blue"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"blue"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a)","resolveValue":"blue"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a)","resolveValue":"blue"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"blue","hasDefault":true,"options":4},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "non-default overrides default",
+    "source": "synthetic",
+    "input": "@theme default { --color-a: red; }\n@theme { --color-a: blue; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"blue","options":0}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"blue"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"blue"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a)","resolveValue":"blue"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a)","resolveValue":"blue"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"blue","hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "inline option",
+    "source": "synthetic",
+    "input": "@theme inline { --color-a: red; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"red","options":1}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"red"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"red","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"red","resolveValue":"red"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"red","hasDefault":false,"options":1},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "reference option",
+    "source": "synthetic",
+    "input": "@theme reference { --color-a: red; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"red","options":2}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"red"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a, red)","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a, red)","resolveValue":"red"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"red","hasDefault":false,"options":2},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "static option",
+    "source": "synthetic",
+    "input": "@theme static { --color-a: red; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"red","options":8}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"red"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"var(--color-a)","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"var(--color-a)","resolveValue":"red"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"red","hasDefault":false,"options":8},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "inline and reference",
+    "source": "synthetic",
+    "input": "@theme inline reference { --color-a: red; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"red","options":3}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"red"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"red","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"red","resolveValue":"red"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"red","hasDefault":false,"options":3},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "default and inline",
+    "source": "synthetic",
+    "input": "@theme default inline { --color-a: red; }",
+    "theme": {
+     "prefix": null,
+     "size": 1,
+     "entries": [{"key":"--color-a","value":"red","options":5}],
+     "namespaceResults": [{"namespace":"--color","entries":[{"key":"a","keyIsNull":false,"value":"red"}],"keysInNamespace":["a"]},{"namespace":"--color-a","entries":[{"key":"","keyIsNull":true,"value":"red"}],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":"red","resolveValue":"red"},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--color-a"],"resolve":"red","resolveValue":"red"},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--color-a","get":"red","hasDefault":true,"options":5},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "prefix",
+    "source": "synthetic",
+    "input": "@theme prefix(tw) { --color-a: red; }",
+    "theme": {
+     "prefix": "tw",
+     "size": 1,
+     "entries": [{"key":"--tw-color-a","value":"red","options":0}],
+     "namespaceResults": [{"namespace":"--tw","entries":[],"keysInNamespace":[]},{"namespace":"--tw-color","entries":[],"keysInNamespace":[]},{"namespace":"--tw-color-a","entries":[],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"color-a","candidateValueIsNull":false,"themeKeys":["--tw"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"a","candidateValueIsNull":false,"themeKeys":["--tw-color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--tw-color-a"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--nope","--color"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"red-500","candidateValueIsNull":false,"themeKeys":["--color","--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--nope"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"1.5","candidateValueIsNull":false,"themeKeys":["--spacing"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"weight-bold","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"size-lg","candidateValueIsNull":false,"themeKeys":["--font"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"shadow-sm","candidateValueIsNull":false,"themeKeys":["--inset"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"color","candidateValueIsNull":false,"themeKeys":["--text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ],
+     "resolveWithResults": [],
+     "optionQueries": [{"key":"--tw-color-a","get":null,"hasDefault":false,"options":0},{"key":"--does-not-exist","get":null,"hasDefault":false,"options":0}]
+    }
+   },
+   {
+    "name": "prefix with nested",
+    "source": "synthetic",
+    "input": "@theme prefix(tw) { --text-sm: 1rem; --text-sm--line-height: 2; }",
+    "theme": {
+     "prefix": "tw",
+     "size": 2,
+     "entries": [{"key":"--tw-text-sm","value":"1rem","options":0},{"key":"--tw-text-sm--line-height","value":"2","options":0}],
+     "namespaceResults": [{"namespace":"--tw","entries":[],"keysInNamespace":[]},{"namespace":"--tw-text","entries":[],"keysInNamespace":[]},{"namespace":"--tw-text-sm","entries":[],"keysInNamespace":[]}],
+     "resolutions": [
+      {"candidateValue":"text-sm","candidateValueIsNull":false,"themeKeys":["--tw"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"sm","candidateValueIsNull":false,"themeKeys":["--tw-text"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"","candidateValueIsNull":true,"themeKeys":["--tw-text-sm"],"resolve":null,"resolveValue":null},
+      {"candidateValue":"does-not-exist","candidateValueIsNull":false,"themeKeys":["--color"],"resolve":null,"resolveValue":null}
+     ]
+    }
+   }
+  ]
+ }
+}
