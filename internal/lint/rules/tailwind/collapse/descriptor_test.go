@@ -1,34 +1,33 @@
 package tailwind
 
 import (
-	"encoding/json"
+	"fmt"
 	"testing"
 )
 
 // The descriptor lookup, measured against readings the shipped Tailwind produced.
 //
 // The question this suite answers is not "does the code run" but "does the table plus the lookup
-// reproduce Tailwind", which is the claim the whole port rests on. So the fixture carries
-// Tailwind's parse alongside its reading: the candidate parser is a separate task (#bg0t9tb), and
-// feeding this suite Tailwind's own parse means a failure here is a failure of the descriptor
-// model rather than of two ports summed together.
+// reproduce Tailwind", which is the claim the whole port rests on. The readings are the public theme's
+// readings oracle (#1mcvp3r), over the descriptor population: the class list, a stride of its modifiers,
+// and every functional root asked with each arbitrary and bare shape, 64,151 classes, which the old
+// fixture had reduced by reading to 10,901. Each class is read by ParseCandidate and its first candidate
+// looked up. The parse was once Tailwind's own, carried in the fixture so a failure here was the
+// descriptor model's alone; ParseCandidate is now held to Tailwind's parse case for case by
+// candidate_test.go, so a parser defect shows here as a lookup disagreement and is named there.
 //
-// Counts print on success. A suite that ran twelve cases and a suite that ran eleven thousand are
+// Counts print on success. A suite that ran twelve cases and a suite that ran sixty thousand are
 // indistinguishable from a green line, and this suite's whole value is in the size of the population
 // it agreed with.
 
+// descriptorFixtureCase is one class of the descriptor population, as ParseCandidate reads it, with
+// Tailwind's reading of it.
 type descriptorFixtureCase struct {
-	ClassName     string   `json:"className"`
-	Kind          string   `json:"kind"`
-	Root          string   `json:"root"`
-	Property      string   `json:"property"`
-	ValueKind     string   `json:"valueKind"`
-	Value         string   `json:"value"`
-	Fraction      string   `json:"fraction"`
-	DataType      string   `json:"dataType"`
-	ModifierKind  string   `json:"modifierKind"`
-	ModifierValue string   `json:"modifierValue"`
-	Reading       *reading `json:"reading"`
+	ClassName string
+	// Candidate is the class's first candidate, nil when ParseCandidate reads none.
+	Candidate *ParsedCandidate
+	// Reading is Tailwind's, nil when Tailwind compiles the class to nothing.
+	Reading *reading
 }
 
 type reading struct {
@@ -36,80 +35,77 @@ type reading struct {
 	Count int   `json:"count"`
 }
 
+// root is the candidate's root, empty when there is no candidate or it has none.
+func (one descriptorFixtureCase) root() string {
+	if one.Candidate == nil {
+		return ""
+	}
+	return one.Candidate.Root
+}
+
+// describe names the class and how it was parsed, for a failure message.
+func (one descriptorFixtureCase) describe() string {
+	if one.Candidate == nil {
+		return one.ClassName + " (no candidate)"
+	}
+	described := fmt.Sprintf("%s (root %q", one.ClassName, one.Candidate.Root)
+	if one.Candidate.Value != nil {
+		described += fmt.Sprintf(", %s %q", one.Candidate.Value.Kind, one.Candidate.Value.Value)
+	}
+	if one.Candidate.Modifier != nil {
+		described += fmt.Sprintf(", modifier %s %q", one.Candidate.Modifier.Kind, one.Candidate.Modifier.Value)
+	}
+	return described + ")"
+}
+
 type descriptorFixtures struct {
-	TailwindVersion string `json:"tailwindVersion"`
-	EntryPoint      string `json:"entryPoint"`
+	TailwindVersion string
+	EntryPoint      string
 	Counts          struct {
-		Cases             int `json:"cases"`
-		ClassesConsidered int `json:"classesConsidered"`
-		Roots             int `json:"roots"`
-		WithoutReading    int `json:"withoutReading"`
-	} `json:"counts"`
-	Cases []descriptorFixtureCase `json:"cases"`
+		ClassesConsidered int
+		Roots             int
+	}
+	Cases []descriptorFixtureCase
 }
 
-func loadDescriptorFixtures(test *testing.T, name string) *descriptorFixtures {
+// loadDescriptorFixtures is the descriptor population over the public theme, each class parsed and paired
+// with Tailwind's reading from the readings oracle.
+func loadDescriptorFixtures(test *testing.T) *descriptorFixtures {
 	test.Helper()
-	fixtures := &descriptorFixtures{}
-	if decodeError := json.Unmarshal(oracleFixture(test, name), fixtures); decodeError != nil {
-		test.Fatalf("parsing fixtures: %v", decodeError)
+	oracle := loadReadingsOracle(test, "public")
+	// 64,151 classes: every one the descriptor generator built before its reduction, when its shapes were
+	// moved into Go, which guards the population against a shortened shape list.
+	if len(oracle.populations.Descriptor) != 64151 {
+		test.Fatalf("the descriptor population holds %d classes and its shapes made 64,151 when they were moved "+
+			"into Go; a shortened shape list asks Tailwind a smaller question", len(oracle.populations.Descriptor))
 	}
-	if len(fixtures.Cases) == 0 {
-		test.Fatal("fixture corpus is empty")
+	system := oracleSystem(test, oracle.document.EntryPoint)
+	fixtures := &descriptorFixtures{
+		TailwindVersion: oracle.document.TailwindVersion,
+		EntryPoint:      oracle.document.EntryPoint,
 	}
+	fixtures.Counts.ClassesConsidered = len(oracle.populations.Descriptor)
+	roots := map[string]bool{}
+	for _, className := range oracle.populations.Descriptor {
+		one := descriptorFixtureCase{ClassName: className}
+		if candidates := ParseCandidate(className, system); len(candidates) > 0 {
+			one.Candidate = &candidates[0]
+			if one.Candidate.Kind == ParsedCandidateKindFunctional {
+				roots[one.Candidate.Root] = true
+			}
+		}
+		if recorded, _ := oracle.reading(className); recorded != nil {
+			one.Reading = &reading{Order: recorded.Order, Count: recorded.Count}
+		}
+		fixtures.Cases = append(fixtures.Cases, one)
+	}
+	fixtures.Counts.Roots = len(roots)
 	return fixtures
-}
-
-// parsed turns a fixture's recorded parse back into the type Lookup consumes.
-//
-// The fixture stores Tailwind's own field names rather than this package's, so the mapping is
-// explicit here. That is deliberate: a fixture written in the port's vocabulary would agree with the
-// port by construction, and this one has to be able to disagree.
-//
-// It is also what keeps this suite measuring the descriptor model rather than the sum of two ports.
-// The candidate parser is a separate task, and feeding this suite Tailwind's parse means a failure
-// here is a failure of the table and the lookup.
-func (one descriptorFixtureCase) parsed() *ParsedCandidate {
-	candidate := &ParsedCandidate{Root: one.Root, Property: one.Property, Raw: one.ClassName}
-	switch one.Kind {
-	case "static":
-		candidate.Kind = ParsedCandidateKindStatic
-	case "functional":
-		candidate.Kind = ParsedCandidateKindFunctional
-	case "arbitrary":
-		candidate.Kind = ParsedCandidateKindArbitrary
-	default:
-		return nil
-	}
-
-	switch one.ValueKind {
-	case "named":
-		// The fraction is carried, and it is the field a hand-built candidate forgets.
-		//
-		// `-bottom-1/2` parses with value `1`, modifier `2` and fraction `1/2`. A consumer that
-		// resolves the value needs the fraction, because without it the modifier cancels the bare
-		// value and the class produces nothing; a consumer reading a pre-measured row does not. That
-		// asymmetry is what made the descriptor rows and the ported registration tables incomparable
-		// on this corpus until the fixture recorded it.
-		candidate.Value = &ParsedValue{Kind: ParsedValueKindNamed, Value: one.Value, Fraction: one.Fraction}
-	case "arbitrary":
-		// Tailwind reports the annotation and the remaining text separately, and so does the
-		// parser, so they are carried across unjoined.
-		candidate.Value = &ParsedValue{Kind: ParsedValueKindArbitrary, Value: one.Value, DataType: one.DataType}
-	}
-
-	switch one.ModifierKind {
-	case "named":
-		candidate.Modifier = &ParsedModifier{Kind: ParsedModifierKindNamed, Value: one.ModifierValue}
-	case "arbitrary":
-		candidate.Modifier = &ParsedModifier{Kind: ParsedModifierKindArbitrary, Value: one.ModifierValue}
-	}
-	return candidate
 }
 
 func TestDescriptorLookupMatchesTailwind(test *testing.T) {
 	test.Parallel()
-	fixtures := loadDescriptorFixtures(test, "descriptor_fixtures_public.json")
+	fixtures := loadDescriptorFixtures(test)
 	table := testTable(test)
 
 	if table.TailwindVersion != fixtures.TailwindVersion {
@@ -127,27 +123,27 @@ func TestDescriptorLookupMatchesTailwind(test *testing.T) {
 	perDeclarationDeclined, arbitraryProperties := 0, 0
 
 	for _, one := range fixtures.Cases {
-		if one.Kind == "arbitrary" {
+		if one.Candidate != nil && one.Candidate.Kind == ParsedCandidateKindArbitrary {
 			arbitraryProperties++
 		}
 
-		got, answered := table.Lookup(one.parsed())
+		got, answered := table.Lookup(one.Candidate)
 
 		if !answered {
 			declined++
-			if descriptor, found := table.Descriptors[one.Root]; found && descriptor.PerDeclaration {
+			if descriptor, found := table.Descriptors[one.root()]; found && descriptor.PerDeclaration {
 				perDeclarationDeclined++
 			}
 			// Declining is the right answer for a class Tailwind also refuses. Declining a class
 			// Tailwind reads is a real gap, and it is reported rather than folded into the
 			// agreement count, because a lookup that answered nothing would otherwise pass.
 			if one.Reading != nil {
-				descriptor, found := table.Descriptors[one.Root]
+				descriptor, found := table.Descriptors[one.root()]
 				if !found || !descriptor.PerDeclaration {
 					mismatched++
 					if mismatched <= 20 {
 						test.Errorf("%s: lookup declined but Tailwind read %v#%d",
-							one.ClassName, one.Reading.Order, one.Reading.Count)
+							one.describe(), one.Reading.Order, one.Reading.Count)
 					}
 				}
 			}
@@ -174,9 +170,8 @@ func TestDescriptorLookupMatchesTailwind(test *testing.T) {
 		if !got.Equal(want) {
 			mismatched++
 			if mismatched <= 20 {
-				test.Errorf("%s (root %q, %s %q, modifier %s %q): read %v#%d, Tailwind said %v#%d",
-					one.ClassName, one.Root, one.ValueKind, one.Value, one.ModifierKind, one.ModifierValue,
-					got.Order, got.Count, want.Order, want.Count)
+				test.Errorf("%s: read %v#%d, Tailwind said %v#%d",
+					one.describe(), got.Order, got.Count, want.Order, want.Count)
 			}
 			continue
 		}
@@ -188,7 +183,7 @@ func TestDescriptorLookupMatchesTailwind(test *testing.T) {
 	}
 	scored := agreed + mismatched
 	test.Logf(
-		"agreed on %d of %d scored cases over %d roots, reduced from %d classes",
+		"agreed on %d of %d scored cases over %d roots, of %d classes",
 		agreed,
 		scored,
 		fixtures.Counts.Roots,
@@ -204,16 +199,16 @@ func TestDescriptorLookupMatchesTailwind(test *testing.T) {
 	test.Logf("  %d arbitrary properties", arbitraryProperties)
 
 	// Volume assertions, in the spirit of the extractor's: a suite that agreed on everything because
-	// it tested almost nothing reports the same green line as one that did the work. The floors sit just
-	// under the public theme's corpus, 7,186 agreements over 314 roots, so a regeneration that lost a
-	// root's cases fails here rather than passing on a smaller population.
+	// it tested almost nothing reports the same green line as one that did the work. The floors are what
+	// the descriptor population scores: 58,587 agreements over 314 roots, every scored case, so a lookup
+	// that started declining a root's cases fails here rather than passing on a smaller population.
 	if withoutReading > len(fixtures.Cases)/2 {
 		test.Errorf("%d of %d cases had no reading; the corpus is mostly unscored", withoutReading, len(fixtures.Cases))
 	}
-	if agreed < 7000 {
+	if agreed < 58587 {
 		test.Errorf("only %d agreements; the corpus is too small for the number to mean anything", agreed)
 	}
-	if fixtures.Counts.Roots < 310 {
+	if fixtures.Counts.Roots < 314 {
 		test.Errorf("only %d roots in the corpus", fixtures.Counts.Roots)
 	}
 }
@@ -232,13 +227,13 @@ func countPerDeclaration(table *Table) int {
 // rather than for the ones the corpus happened to reach.
 func TestDescriptorLookupCoversEveryRoot(test *testing.T) {
 	test.Parallel()
-	fixtures := loadDescriptorFixtures(test, "descriptor_fixtures_public.json")
+	fixtures := loadDescriptorFixtures(test)
 	table := testTable(test)
 
 	rootsInCorpus := map[string]bool{}
 	for _, one := range fixtures.Cases {
-		if one.Kind == "functional" {
-			rootsInCorpus[one.Root] = true
+		if one.Candidate != nil && one.Candidate.Kind == ParsedCandidateKindFunctional {
+			rootsInCorpus[one.Candidate.Root] = true
 		}
 	}
 
