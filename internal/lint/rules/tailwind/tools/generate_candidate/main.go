@@ -5,8 +5,12 @@
 // Usage:
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_candidate \
-//	    -package-root <tailwindcss package> [-corpus-root <repo>] [-theme-entry <entry.css>] [-output <file.json>] \
+//	    -package-root <tailwindcss package> [-corpus-root <repo>] [-theme-entry <entry.css>] [-output <directory>] \
 //	    [-check]
+//
+// The fixture is kept as plain parts under 50 KB, as every recorded file is (#7nf1r8v): the document
+// the Node side prints is cut by recorded.Split into part_<n>.json files in the -output directory,
+// collapse/testdata/candidate_fixtures by default, which the tests read back through recorded.Join.
 //
 // The committed fixture is captured on the planted theme, with its repository classes harvested from
 // the tree generated beside it, both written in cohere, from the repository root. $R is any
@@ -32,7 +36,8 @@
 // blocks as much as from the framework. Capturing them is what makes the Go test a test of the
 // parser rather than of a hand-typed stub.
 //
-// `-check` regenerates and fails when the committed fixture disagrees, which is what makes a
+// `-check` regenerates and fails when any committed part differs from what the document splits into
+// now, or a part is left past them, which is what makes a
 // Tailwind upgrade that changes parsing show up as a failing gate instead of a silent behavior
 // change. Like the other internal/lint/rules/tailwind/tools/generate_* tools, nothing invokes it automatically; it is a
 // manual gate.
@@ -48,6 +53,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 func main() {
@@ -64,10 +71,10 @@ func main() {
 	)
 	output := flag.String(
 		"output",
-		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "candidate_fixtures.json"),
-		"where to write the fixture",
+		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "candidate_fixtures"),
+		"the directory to write the fixture's parts into",
 	)
-	check := flag.Bool("check", false, "regenerate and fail if the committed fixture disagrees")
+	check := flag.Bool("check", false, "regenerate and fail if the committed parts disagree")
 	flag.Parse()
 
 	if *packageRoot == "" {
@@ -83,25 +90,25 @@ func main() {
 		os.Exit(1)
 	}
 
+	parts, splitError := recorded.Split(generated, recorded.PartLimit)
+	if splitError != nil {
+		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+		fmt.Fprintf(os.Stderr, "split: %v\n", splitError)
+		os.Exit(1)
+	}
+
 	if *check {
-		committed, readError := os.ReadFile(*output)
-		if readError != nil {
+		if checkError := recorded.CheckParts(*output, parts); checkError != nil {
 			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(os.Stderr, "read committed fixture: %v\n", readError)
-			os.Exit(1)
-		}
-		// Go whitespace: the tool's own fixture file against its own output, a trailing newline at most.
-		if !bytes.Equal(bytes.TrimSpace(committed), bytes.TrimSpace(generated)) {
-			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(os.Stderr, "%s is out of date; rerun without -check\n", *output)
+			fmt.Fprintf(os.Stderr, "%v; rerun without -check and read the diff\n", checkError)
 			os.Exit(1)
 		}
 		// Ignored: the check has passed, and the exit code says so whether or not this lands.
-		fmt.Fprintf(os.Stderr, "%s is up to date\n", *output)
+		fmt.Fprintf(os.Stderr, "%s is up to date, %d parts\n", *output, len(parts))
 		return
 	}
 
-	if writeError := os.WriteFile(*output, generated, 0o644); writeError != nil {
+	if writeError := recorded.WriteParts(*output, parts); writeError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "write %s: %v\n", *output, writeError)
 		os.Exit(1)
