@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	tailwindcollapse "github.com/system-inc/cohere/internal/lint/rules/tailwind/collapse"
+	"github.com/system-inc/cohere/internal/lint/rules/tailwind/tools/class_lists"
 	"github.com/system-inc/cohere/internal/lint/rules/tailwind/vendored"
 	"github.com/system-inc/cohere/internal/testing/recorded"
+	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
 // The acceptance suite for the live class-order sort, measured against Tailwind's own answers.
@@ -34,15 +36,17 @@ import (
 // # The ground truth
 //
 // `internal/lint/rules/tailwind/collapse/testdata/variant_fixtures/`, read through recorded.Join, holds
-// 2,400 repository class lists and synthetic cases built to separate rules that agree on ordinary input,
-// each class list
-// captured from `designSystem.getClassOrder(classes)`. `sorted` is what Tailwind returned. Nothing here
-// asserts against what the Go code produces; the fixture is the authority and the Go side is the thing
-// under test. The repository lists are two repositories written in cohere, `planted` and `public`, each a
-// theme under collapse/testdata and 1,200 lists tools/generate_planted_repository drew from it (#pg78xtp);
-// they replaced the lists two consumer repositories wrote when cohere's tests stopped reading other
-// repositories (#5wj23dd). Every case names a stylesheet in this repository or carries its own, so the
-// suite runs on every machine.
+// synthetic cases built to separate rules that agree on ordinary input and Tailwind's answers for
+// repository class lists, each captured from `designSystem.getClassOrder(classes)`. `sorted` is what
+// Tailwind returned. Nothing here asserts against what the Go code produces; the fixture is the authority
+// and the Go side is the thing under test. The repository lists are two repositories written in cohere,
+// `planted` and `public`, each a theme under collapse/testdata and 1,200 lists
+// tools/generate_planted_repository drew from it (#pg78xtp); they replaced the lists two consumer
+// repositories wrote when cohere's tests stopped reading other repositories (#5wj23dd). The fixture answers
+// the first 18 lists of each tree, the fewest that still catch every mutant all 1,200 caught (#1mcvp3r),
+// and copies none of them: a list is read from its tree through class_lists and its answer names classes
+// by their place in it. Every case names a stylesheet in this repository or carries its own, so the suite
+// runs on every machine.
 
 // classOrderLiveCorpus is the slice of variant_fixtures.json this suite reads.
 type classOrderLiveCorpus struct {
@@ -55,11 +59,12 @@ type classOrderLiveCorpus struct {
 		ClassOrder *struct {
 			Sorted []string `json:"sorted"`
 		} `json:"classOrder"`
-		ClassLists []struct {
-			Name       string `json:"name"`
-			ClassOrder struct {
-				Sorted []string `json:"sorted"`
-			} `json:"classOrder"`
+		// A repository case names the tree its lists are read from, the digest of the lists it answers,
+		// and for each list Tailwind's order as places in the list.
+		SourceRoot       string `json:"sourceRoot"`
+		ClassListsSha256 string `json:"classListsSha256"`
+		ClassLists       []struct {
+			Sorted []int `json:"sorted"`
 		} `json:"classLists"`
 	} `json:"cases"`
 }
@@ -116,15 +121,35 @@ func classOrderLiveLoadCorpus(test *testing.T) []classOrderLiveList {
 				sorted:    aCase.ClassOrder.Sorted,
 			})
 		}
-		for _, classList := range aCase.ClassLists {
-			if len(classList.ClassOrder.Sorted) < 2 {
+		if len(aCase.ClassLists) == 0 {
+			continue
+		}
+		// The pairing the generator ran, so an answer is only ever read against the list it was recorded
+		// for: a tree regenerated under the fixture fails here.
+		classLists, answeredError := class_lists.Answered(
+			repository.Path(test, aCase.SourceRoot), len(aCase.ClassLists), aCase.ClassListsSha256)
+		if answeredError != nil {
+			test.Fatalf("%s: %v", aCase.Name, answeredError)
+		}
+		repositoryName := strings.TrimSuffix(aCase.Name, "/class-lists")
+		for listIndex, classList := range aCase.ClassLists {
+			if len(classList.Sorted) < 2 {
 				continue
 			}
+			name := fmt.Sprintf("%s/list-%d", repositoryName, listIndex)
+			sorted := make([]string, 0, len(classList.Sorted))
+			for _, place := range classList.Sorted {
+				if place < 0 || place >= len(classLists[listIndex]) {
+					test.Fatalf("%s: the answer sorts place %d of a list of %d classes",
+						name, place, len(classLists[listIndex]))
+				}
+				sorted = append(sorted, classLists[listIndex][place])
+			}
 			lists = append(lists, classOrderLiveList{
-				name:      classList.Name,
+				name:      name,
 				entryPath: aCase.EntryPath,
 				input:     aCase.Input,
-				sorted:    classList.ClassOrder.Sorted,
+				sorted:    sorted,
 			})
 		}
 	}
@@ -378,13 +403,13 @@ func TestClassOrderLiveMatchesTailwindOverTheCorpus(test *testing.T) {
 	// prevent it: a number that improves because a rule went quiet. A floor only works if it is set
 	// near the real population rather than at a number that merely sounds large.
 	//
-	// Each floor sits just under what that repository places now, every class Tailwind ranks: 6,014 of
-	// planted's 6,021 classes and 6,094 of public's 6,104, the rest being the dead classes and the lists
-	// left with one ranked class. Tight enough that losing one class category fails, loose enough that a
-	// regenerated corpus a few classes larger or smaller does not. Rerun on this corpus, the same mutation
-	// declines 508 of planted's 1,199 lists and places 3,135 classes, and the floor stops it there, with
-	// TestClassOrderLiveDeclinesNoList naming every declined list.
-	floors := map[string]int{"planted": 5900, "public": 6000}
+	// Each floor is exactly what that repository places now, every class Tailwind ranks in the 18 lists
+	// the fixture answers: all 89 of planted's classes and 91 of public's 92, the other being the planted
+	// dead class `invalid:drift-up-huge`. The answers are pinned to their lists by digest, so the
+	// population cannot drift under the floor and it needs no room. On these lists the same mutation
+	// declines 4 of planted's 18 lists and 10 of public's, placing 70 and 38 classes, and the floor stops
+	// it there, with TestClassOrderLiveDeclinesNoList naming every declined list.
+	floors := map[string]int{"planted": 89, "public": 91}
 	if len(byRepository) != len(floors) {
 		test.Fatalf("the corpus holds lists from %d repositories and the generated corpus is %d",
 			len(byRepository), len(floors))
@@ -439,10 +464,10 @@ func TestClassOrderLiveMatchesTailwindOverTheCorpus(test *testing.T) {
 // `data-[show=false]:fade-out`: sixteen roots there were declared both as a static `@utility` and as a
 // functional one, the design system kept one kind per root, and the bare class read as a functional
 // candidate with no value. Since a root keeps both kinds (TestARootDeclaredBothWaysKeepsBothKinds) that
-// list was placed. The generated corpus holds roots declared both ways in both orders (the planted
-// theme's `stack` and `cluster`, the public theme's `pane`, `rail`, `appear`, `swell` and `drift-up`) and
-// declines none of its 2,400 lists, so any decline now is a class the rule stopped answering for, and
-// fails here by name.
+// list was placed. The generated trees hold roots declared both ways in both orders (the planted
+// theme's `stack` and `cluster`, the public theme's `pane`, `rail`, `appear`, `swell` and `drift-up`), and
+// the rule declines none of the 36 lists the fixture answers, so any decline now is a class the rule
+// stopped answering for, and fails here by name.
 //
 // TestClassOrderPlacesRootsDeclaredBothWaysOnThePublicTheme is the same question asked of chosen lists.
 func TestClassOrderLiveDeclinesNoList(test *testing.T) {
