@@ -14,7 +14,9 @@ import (
 // (#q9ezwvw): the host's go env, which needs only the root and the workspace's environment, then its lister state,
 // which needs only go env's answer, and, in a run that reads builds, the toolchain's ports (project.ReadPorts), which
 // need only the root and the environment, then, once the builds are read, each extra build's go env and lister state,
-// the host's build list read in place of its own where it prints the same (#sfjj2rh).
+// the host's build list read in place of its own where it prints the same (#sfjj2rh). In a run that writes nothing
+// before its first load, an answer whose lister state failed, as a vendored workspace's does, has its go list started
+// next, which every load under it of the workspace's patterns reads (load.GoEnvironment.ListEarly, #6tj6hxk).
 // The host's first load waits for each until it ends, but an extra build predicted to fork nothing after its go env,
 // only until its go env has started (describedProject.awaitForked, buildStarts), so none of the builds starts a child
 // after the first load begins unless its own answer contradicts the prediction, and every one is joined before the run
@@ -44,6 +46,12 @@ type earlyStart struct {
 	// keeps none (load.GoEnvironment.KeepContext).
 	contexts load.ListingStore
 
+	// listsEarly is set when each answer whose lister state failed is listed here, under the workspace's patterns, the
+	// ones every load of the workspace lists (load.GoEnvironment.ListEarly), and listings is the project's store that
+	// listing reads, nil for none. Set before any goroutine starts, and only read.
+	listsEarly bool
+	listings   load.ListingReader
+
 	// buildGoEnvironments are each extra build's go env, by the build's index among the extras, each read once it is,
 	// with its lister state (buildGoEnvironment.answer), and nil whole when no batch was started (startBuilds). The
 	// slice is written by the batch's reader and read only once awaited has ended.
@@ -69,7 +77,9 @@ func (early *earlyStart) goAwaited(work func()) {
 // file through (load.ReadGoEnvironment), then, when fetchesListerState, the host's lister state, its build context read
 // from contexts when a run kept it there, and, when readsPorts, the toolchain's ports beside it, each on a goroutine of
 // its own, every go command recorded in children. fetchHeld, nil in every run but a test's, is called once the go env
-// is handed out and before the early start fetches its lister state.
+// is handed out and before the early start fetches its lister state. When listsEarly, the host's go list follows its
+// lister state when that failed, and so does each extra build's (startBuilds), each reading listings, the project's
+// store, nil for none. Only a run that fetches its lister state here may list here, since the listing follows it.
 func startEarly(
 	workspace project.Workspace,
 	held load.Held,
@@ -78,8 +88,10 @@ func startEarly(
 	fetchesListerState bool,
 	readsPorts bool,
 	fetchHeld func(),
+	listsEarly bool,
+	listings load.ListingReader,
 ) *earlyStart {
-	early := &earlyStart{contexts: contexts}
+	early := &earlyStart{contexts: contexts, listsEarly: listsEarly, listings: listings}
 	early.hostAnswered.Add(1)
 	early.goAwaited(func() {
 		early.goEnvironment, early.goEnvironmentError = load.ReadGoEnvironment(workspace.Root,
@@ -103,6 +115,9 @@ func startEarly(
 		}
 		if keepsContext {
 			early.goEnvironment.FetchListerState(nil)
+			if listsEarly {
+				early.goEnvironment.ListEarly(workspace.Patterns(), listings)
+			}
 		}
 	})
 	if readsPorts {
@@ -211,8 +226,9 @@ func (early *earlyStart) awaitBuilds() ([]project.Build, map[string]string, erro
 // build on a goroutine of its own (buildStarts), as startChildrenNow does in a run whose description started none,
 // every go command recorded in children: a build whose build list prints what host's does, host the host's go env,
 // reads host's and runs only its build context (load.GoEnvironment.ShareModulesOf, #sfjj2rh), and reads that from the
-// system cache when a run kept it there (load.GoEnvironment.KeepContext). Called once, from a goroutine started and
-// awaited count, so neither wait ends before these are counted. Not timed: the batch starts only in a run not under
+// system cache when a run kept it there (load.GoEnvironment.KeepContext), then, when the run lists here, its go list
+// when that state failed (listsEarly, load.GoEnvironment.ListEarly). Called once, from a goroutine started and awaited
+// count, so neither wait ends before these are counted. Not timed: the batch starts only in a run not under
 // `--timing` (startReadingBuilds's startsBuilds).
 func (early *earlyStart) startBuilds(
 	workspace project.Workspace,
@@ -221,7 +237,7 @@ func (early *earlyStart) startBuilds(
 	children *load.Children,
 ) {
 	starts := &buildStarts{workspace: workspace, host: host, children: children, contexts: early.contexts,
-		joined: &early.started, awaited: &early.awaited}
+		listsEarly: early.listsEarly, listings: early.listings, joined: &early.started, awaited: &early.awaited}
 	early.buildGoEnvironments = make([]*buildGoEnvironment, len(extras))
 	for index, extra := range extras {
 		early.buildGoEnvironments[index] = starts.start(extra)
