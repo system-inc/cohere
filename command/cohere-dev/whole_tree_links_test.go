@@ -64,11 +64,28 @@ func linkMakers(fileSet *token.FileSet, file *ast.File) []string {
 	return found
 }
 
+// temporaryLinksPackage is the one package of ours whose links a keyed reader's test binary may hold: the helper that
+// makes a test's links and checks, as it makes each, that its target resolves inside the test's temporary root, so
+// a link it made can't point a read past the proof (#tbhxvrw).
+const temporaryLinksPackage = "github.com/system-inc/cohere/internal/testing/temporary_links"
+
+// linkMakersOf is linkMakers of file, a file of the package at importPath, as go list names it, a test variant's
+// bracketed suffix and all: none for temporaryLinksPackage itself, whose every link is checked as it's made, and for
+// every other package each reference, a package beside the helper or below it among them.
+func linkMakersOf(importPath string, fileSet *token.FileSet, file *ast.File) []string {
+	packagePath, _, _ := strings.Cut(importPath, " ")
+	if packagePath == temporaryLinksPackage {
+		return nil
+	}
+	return linkMakers(fileSet, file)
+}
+
 // A link a keyed reader's test makes inside its temporary root and reads through would pass the proof wherever it
 // points, the tree's unjudged files or an unpinned module among them, since a read is judged by the path its test log
 // names and the testing package removes a test's t.TempDir before anything could walk it (#a7n5308). So no keyed
 // reader's test binary holds any code of ours that makes one: each package of our module it links, and the reader's
-// own test files, are read for a reference to a link-making function (linkMakers), and any refuses the list. Only our
+// own test files, are read for a reference to a link-making function (linkMakers), and any refuses the list, but in
+// temporaryLinksPackage, which checks each link's target as it makes it (linkMakersOf). Only our
 // module's code is read: a third-party package a reader links could make a link unseen. None of the keyed readers
 // links one that does today, and a reader that comes to needs its own reading here before it's keyed.
 func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
@@ -85,8 +102,8 @@ func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 		// The listing names every file the reader's test binary is built from, which the check below reads: recorded,
 		// so an edit to one reruns it.
 		build_inputs.Record(test, root, "-test", "./"+reader.directory)
-		listing := exec.Command("go", "list", "-deps", "-test", "-json=Dir,Standard,Module,GoFiles,TestGoFiles,"+
-			"XTestGoFiles", "./"+reader.directory)
+		listing := exec.Command("go", "list", "-deps", "-test", "-json=ImportPath,Dir,Standard,Module,GoFiles,"+
+			"TestGoFiles,XTestGoFiles", "./"+reader.directory)
 		listing.Dir = root
 		output, listError := listing.Output()
 		if listError != nil {
@@ -95,6 +112,7 @@ func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 		decoder := json.NewDecoder(bytes.NewReader(output))
 		for {
 			var listed struct {
+				ImportPath                         string
 				Directory                          string `json:"Dir"`
 				Standard                           bool
 				Module                             *struct{ Path string }
@@ -126,7 +144,7 @@ func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 					test.Fatal(parseError)
 				}
 				read++
-				for _, found := range linkMakers(fileSet, file) {
+				for _, found := range linkMakersOf(listed.ImportPath, fileSet, file) {
 					test.Errorf("%s's test binary makes a link, which its proof can't follow: %s", reader.directory,
 						found)
 				}
@@ -176,5 +194,39 @@ func plant(value interface{ Symlink(string, string) error }) {
 		"planted.go:13:6: files.Link", "planted.go:14:6: unix.Linkat", "planted.go:15:11: os.Symlink"}
 	if !slices.Equal(found, want) {
 		test.Errorf("found %q, want %q", found, want)
+	}
+}
+
+// Only the temporary links helper may make a link in a keyed reader's test binary (#tbhxvrw): a link-making reference
+// in its own package, or its test variant, passes, while the same reference in a package below it, beside it under a
+// name that starts like it, or anywhere else of ours is refused.
+func TestOnlyTheTemporaryLinksHelperMayMakeALink(test *testing.T) {
+	test.Parallel()
+	source := `package planted
+
+import "os"
+
+func plant() error { return os.Symlink("target", "link") }
+`
+	fileSet := token.NewFileSet()
+	file, parseError := parser.ParseFile(fileSet, "planted.go", source, parser.SkipObjectResolution)
+	if parseError != nil {
+		test.Fatal(parseError)
+	}
+	for _, row := range []struct {
+		importPath string
+		refused    bool
+	}{
+		{temporaryLinksPackage, false},
+		{temporaryLinksPackage + " [github.com/system-inc/cohere/internal/go_language/load.test]", false},
+		{temporaryLinksPackage + "/inner", true},
+		{temporaryLinksPackage + "_beside", true},
+		{"github.com/system-inc/cohere/internal/testing/guard", true},
+		{"github.com/system-inc/cohere/internal/go_language/load [github.com/system-inc/cohere/internal/go_language/" +
+			"load.test]", true},
+	} {
+		if found := linkMakersOf(row.importPath, fileSet, file); (len(found) > 0) != row.refused {
+			test.Errorf("%s: found %q, want refused %t", row.importPath, found, row.refused)
+		}
 	}
 }

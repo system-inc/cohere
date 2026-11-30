@@ -408,3 +408,48 @@ func TestTheObjectFormatIsReadFromTheConfiguration(test *testing.T) {
 		}
 	}
 }
+
+// ObjectFormat is the format the index is read in, from the common directory's config: "sha1" with no config or none
+// set, the value set otherwise, a worktree's through its commondir, and an error wrapping ErrNoIndex for a config that
+// can't be read (#tbhxvrw).
+func TestTheObjectFormatIsTheCommonConfigurationsAlone(test *testing.T) {
+	test.Parallel()
+	gitDirectory := func(configuration string) string {
+		test.Helper()
+		directory := test.TempDir()
+		if configuration != "" {
+			if writeError := os.WriteFile(filepath.Join(directory, "config"), []byte(configuration),
+				0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}
+		return directory
+	}
+	common := gitDirectory("[extensions]\n\tobjectFormat = sha256\n")
+	worktree := filepath.Join(common, "worktrees", "laid")
+	if makeError := os.MkdirAll(worktree, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(worktree, "commondir"), []byte("../..\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	for name, row := range map[string]struct {
+		gitDirectory, want string
+	}{
+		"no config":            {gitDirectory(""), "sha1"},
+		"a config naming none": {gitDirectory("[core]\n\tbare = false\n"), "sha1"},
+		"a sha256 config":      {common, "sha256"},
+		"a worktree's":         {worktree, "sha256"},
+	} {
+		if got, formatError := ObjectFormat(row.gitDirectory); formatError != nil || got != row.want {
+			test.Errorf("%s: the object format is %q (%v), want %q", name, got, formatError, row.want)
+		}
+	}
+	unreadable := gitDirectory("")
+	if makeError := os.Mkdir(filepath.Join(unreadable, "config"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if got, formatError := ObjectFormat(unreadable); !errors.Is(formatError, ErrNoIndex) {
+		test.Errorf("a config that can't be read gave %q (%v), want an error wrapping ErrNoIndex", got, formatError)
+	}
+}

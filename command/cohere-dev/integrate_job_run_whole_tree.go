@@ -167,6 +167,12 @@ func (job *integrateJobRun) wholeTree(
 	} else {
 		job.say("whole tree packages not read, so a reader that starts go runs in Tests: %v", graphError)
 	}
+	// The laid tree's repository, for the readers that read it; one that can't be read leaves repository nil, which
+	// keys no such reader (wholeTreeKey).
+	repository, repositoryError := readWholeTreeRepository(job.tree, listing)
+	if repositoryError != nil {
+		job.say("whole tree repository not read, so a reader that reads it runs in Tests: %v", repositoryError)
+	}
 	store := integrateJobReplay{directory: job.replayDirectory(), by: job.merge}
 	kept, due := []string{}, []dueWholeTreeReader{}
 	for _, importPath := range packages {
@@ -178,7 +184,7 @@ func (job *integrateJobRun) wholeTree(
 		}
 		key, inputs, keyError := wholeTreeKey(listing, reader, func(name string) string {
 			return job.wholeTreeValue(reader, name)
-		}, binary, wholeTreeRunner, job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc, childReads)
+		}, binary, wholeTreeRunner, job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc, repository, childReads)
 		if keyError != nil {
 			job.say("whole tree %s runs in Tests: %v", reader.directory, keyError)
 			kept = append(kept, importPath)
@@ -483,6 +489,14 @@ func (job *integrateJobRun) proveWholeTree(
 			allowed.child, allowed.pins, allowed.childReads = job.wholeTreeGo, pins, goChildReads(graph)
 		}
 		allowed.tools = slices.Collect(maps.Keys(job.wholeTreeTools(each.reader)))
+		if each.reader.readsRepository != "" {
+			repository, repositoryError := readWholeTreeRepository(job.tree, listing)
+			if repositoryError != nil {
+				return fmt.Errorf("the repository %s reads couldn't be read to prove its reads: %w",
+					each.reader.directory, repositoryError)
+			}
+			allowed.repository = repository
+		}
 		outside := wholeTreeReadsOutside(job.tree, listing, each.reader, allowed, log)
 		for _, read := range outside {
 			refusals = append(refusals, each.reader.directory+" read what its key can't vouch for: "+read)
