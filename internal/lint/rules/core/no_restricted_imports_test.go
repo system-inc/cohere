@@ -45,6 +45,151 @@ func runNoRestrictedImports(test *testing.T, testCase noRestrictedImportsCase) r
 		testCase.sourceText, decoded)
 }
 
+// TestNoRestrictedImportsReportsEveryMessageId asserts each message id the rule can report, one ESLint corpus row
+// apiece, so the rule's own test names every id it ships.
+//
+// The ESLint corpus replays all 263 of upstream's rows for place and message id, with options bound through the
+// registered decoder from ESLint's own shapes: TestCohereAgreesWithEsLintsCoreCorpus in internal/lint/registry.
+// These are the first row of the corpus for each id, in its order and written in the collapsed struct shape, less
+// the four ids other tests in this file assert: `path`, `patterns`, `patternAndImportName` and
+// `allowedImportNamePattern`.
+func TestNoRestrictedImportsReportsEveryMessageId(test *testing.T) {
+	test.Parallel()
+
+	cases := []noRestrictedImportsCase{
+		// The one row whose expectation is not what the oracle answered, which the registry's corpus
+		// holds as its known gap `extra`, and the reason is the oracle rather than the rule. Its
+		// source carries an `// eslint-disable-line` comment, so ESLint's directive layer removed the
+		// finding after the rule produced it. Measured both ways through the installed build: with
+		// the comment the Linter answers `[]`, and with the same source minus the comment it answers
+		// `["importName"]`. cohere applies suppression outside the rule, so the rule's own verdict is
+		// the one asserted here.
+		{
+			"import {\nAllowedObject,\nDisallowedObject, // eslint-disable-line\n} from \"foo\";",
+			NoRestrictedImportsOptions{
+				Paths: []NoRestrictedImportsPath{
+					NoRestrictedImportsPath{Name: "foo", ImportNames: []string{"DisallowedObject"}},
+				},
+			},
+			[]string{"importName"},
+		},
+		{"import withPatterns from \"foo/baz\";", NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{
+			NoRestrictedImportsPattern{
+				Group:   []string{"foo/*", "!foo/bar"},
+				Message: "foo is forbidden, use foo/bar instead",
+			},
+		}}, []string{"patternWithCustomMessage"}},
+		{"export {foo as b} from \"fs\";", NoRestrictedImportsOptions{Paths: []NoRestrictedImportsPath{
+			NoRestrictedImportsPath{Name: "fs", Message: "Don't import 'foo'.", ImportNames: []string{"foo"}},
+		}}, []string{"importNameWithCustomMessage"}},
+		{"export * as ns from \"fs\";", NoRestrictedImportsOptions{Paths: []NoRestrictedImportsPath{
+			NoRestrictedImportsPath{Name: "fs", Message: "Don't import 'foo'.", ImportNames: []string{"foo"}},
+		}}, []string{"everythingWithCustomMessage"}},
+		{"import withGitignores from \"foo\";", NoRestrictedImportsOptions{Paths: []NoRestrictedImportsPath{
+			NoRestrictedImportsPath{Name: "foo", Message: "Please import from 'bar' instead."},
+		}}, []string{"pathWithCustomMessage"}},
+		{"export * from \"foo\";", NoRestrictedImportsOptions{Paths: []NoRestrictedImportsPath{
+			NoRestrictedImportsPath{Name: "foo", ImportNames: []string{"DisallowedObject1", "DisallowedObject2"}},
+		}}, []string{"everything"}},
+		{
+			"import { Foo, Bar } from '../../my/relative-module';",
+			NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{NoRestrictedImportsPattern{
+				Group:       []string{"**/my/relative-module"},
+				Message:     "Import from @/utils instead.",
+				ImportNames: []string{"Foo", "Bar"},
+			}}},
+			[]string{"patternAndImportNameWithCustomMessage", "patternAndImportNameWithCustomMessage"},
+		},
+		{
+			"import * as All from '../../my/relative-module';",
+			NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{
+				NoRestrictedImportsPattern{Group: []string{"**/my/relative-module"}, ImportNames: []string{"Foo"}},
+			}},
+			[]string{"patternAndEverything"},
+		},
+		{
+			"import * as AllWithCustomMessage from '../../my/relative-module';",
+			NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{
+				NoRestrictedImportsPattern{
+					Group:       []string{"**/my/relative-module"},
+					Message:     "Import from @/utils instead.",
+					ImportNames: []string{"Foo"},
+				},
+			}},
+			[]string{"patternAndEverythingWithCustomMessage"},
+		},
+		{"import * as Foo from 'foo';", NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{
+			NoRestrictedImportsPattern{Group: []string{"foo"}, ImportNamePattern: "^Foo"},
+		}}, []string{"patternAndEverythingWithRegexImportName"}},
+		{
+			"import * as AllWithCustomMessage from '../../my/relative-module';",
+			NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{
+				NoRestrictedImportsPattern{
+					Group:             []string{"**/my/relative-module"},
+					Message:           "Import from @/utils instead.",
+					ImportNamePattern: "^Foo",
+				},
+			}},
+			[]string{"patternAndEverythingWithRegexImportNameAndCustomMessage"},
+		},
+		{
+			"export { Bar } from 'foo';",
+			NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{NoRestrictedImportsPattern{
+				Group:                  []string{"foo"},
+				Message:                "Only imports that match the pattern '/^Foo/u' are allowed to be imported from 'foo'.",
+				AllowImportNamePattern: "^Foo",
+			}}},
+			[]string{"allowedImportNamePatternWithCustomMessage"},
+		},
+		{"import { AllowedObject, DisallowedObject } from \"foo\";", NoRestrictedImportsOptions{
+			Paths: []NoRestrictedImportsPath{
+				NoRestrictedImportsPath{Name: "foo", AllowImportNames: []string{"AllowedObject"}},
+			},
+		}, []string{"allowedImportName"}},
+		{
+			"import { AllowedObject, DisallowedObject } from \"foo\";",
+			NoRestrictedImportsOptions{Paths: []NoRestrictedImportsPath{NoRestrictedImportsPath{
+				Name:             "foo",
+				Message:          "Only 'AllowedObject' is allowed to be imported from 'foo'.",
+				AllowImportNames: []string{"AllowedObject"},
+			}}},
+			[]string{"allowedImportNameWithCustomMessage"},
+		},
+		{"import * as AllowedObject from \"foo\";", NoRestrictedImportsOptions{Paths: []NoRestrictedImportsPath{
+			NoRestrictedImportsPath{Name: "foo", AllowImportNames: []string{"AllowedObject"}},
+		}}, []string{"everythingWithAllowImportNames"}},
+		{
+			"import * as AllowedObject from \"foo\";",
+			NoRestrictedImportsOptions{Paths: []NoRestrictedImportsPath{NoRestrictedImportsPath{
+				Name:             "foo",
+				Message:          "Only 'AllowedObject' is allowed to be imported from 'foo'.",
+				AllowImportNames: []string{"AllowedObject"},
+			}}},
+			[]string{"everythingWithAllowImportNamesAndCustomMessage"},
+		},
+		{
+			"import * as AllowedObject from \"foo/bar\";",
+			NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{
+				NoRestrictedImportsPattern{Group: []string{"foo/*"}, AllowImportNamePattern: "^Allow"},
+			}},
+			[]string{"everythingWithAllowedImportNamePattern"},
+		},
+		{
+			"import * as AllowedObject from \"foo/bar\";",
+			NoRestrictedImportsOptions{Patterns: []NoRestrictedImportsPattern{NoRestrictedImportsPattern{
+				Group:                  []string{"foo/*"},
+				Message:                "Only import names starting with 'Allow' are allowed to be imported from 'foo'.",
+				AllowImportNamePattern: "^Allow",
+			}}},
+			[]string{"everythingWithAllowedImportNamePatternWithCustomMessage"},
+		},
+	}
+	for _, testCase := range cases {
+		result := runNoRestrictedImports(test, testCase)
+		rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+	}
+}
+
 // TestNoRestrictedImportsIsSilentWithNoConfiguration is the half a corpus of configured cases cannot
 // cover.
 func TestNoRestrictedImportsIsSilentWithNoConfiguration(test *testing.T) {
