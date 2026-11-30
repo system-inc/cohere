@@ -178,6 +178,8 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //   - the getenv of a variable reader declares;
 //   - the open or stat of a directory of the tree, the root's included, whose listing the names part keys;
 //   - of a path the tree doesn't hold and the disk doesn't either, an absence the names part keys;
+//   - of a path below a file the tree holds, regular or executable, which can't exist while the tree holds the file,
+//     an absence the names part keys too;
 //   - of a path reader judges by content, or a stat of one it states by name (statedByName);
 //   - inside a submodule whose gitlink reader judges, whose commit the contents part keys.
 //
@@ -248,15 +250,21 @@ func treeReadUnvouched(
 		return ""
 	}
 	for parent := path.Dir(entryPath); parent != "."; parent = path.Dir(parent) {
-		if listing.modes[parent] != git_tree.ModeGitlink {
-			continue
-		}
-		// A judged gitlink's commit is in the key, and the job keys only a laid tree git calls clean, which a
-		// submodule off its pin or edited is not.
-		if _, isJudged := reader.judgedBy(parent); isJudged {
+		switch listing.modes[parent] {
+		case git_tree.ModeGitlink:
+			// A judged gitlink's commit is in the key, and the job keys only a laid tree git calls clean, which a
+			// submodule off its pin or edited is not.
+			if _, isJudged := reader.judgedBy(parent); isJudged {
+				return ""
+			}
+			return "inside a submodule it doesn't judge, which its gitlink alone keys"
+		case git_tree.ModeRegular, git_tree.ModeExecutable:
+			// No path lies below a file, so while the tree holds the file this is an absence its names part keys
+			// (#tbhxvrw: go's module probe stats `<embedded file>/go.mod`). It is decided from the listing, never from
+			// the read's error, which an absence below a file gives as `ENOTDIR` and no excuse could trust. A symbolic
+			// link is not one: a path below a link to a directory exists.
 			return ""
 		}
-		return "inside a submodule it doesn't judge, which its gitlink alone keys"
 	}
 	if listing.objects[entryPath] == "" {
 		if _, statError := os.Lstat(absolute); errors.Is(statError, fs.ErrNotExist) {
