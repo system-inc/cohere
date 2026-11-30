@@ -580,8 +580,8 @@ func TestClassOrderDepthIsNotADimension(test *testing.T) {
 // translated, because the original was right about the property and wrong about where it shows.
 //
 // The original asserted that `shadow-lg` and `ring-1` "lead with the same property" is the defect.
-// Tailwind says otherwise. From classorder_fixtures.json, the readings it captured on this
-// repository:
+// Tailwind says otherwise. From the public readings oracle, the readings it recorded on the public
+// theme:
 //
 //	shadow-lg   {order: [315, 316], count: 2}
 //	ring-1      {order: [315, 318], count: 2}
@@ -621,10 +621,10 @@ func TestClassOrderReadingsKeepCustomProperties(test *testing.T) {
 		// Tailwind's own numbers, quoted so a drift in either reading fails here rather than silently
 		// changing every class list that holds a shadow and a ring.
 		if shadow.order[0] != 315 || shadow.order[1] != 316 {
-			test.Errorf("shadow-lg reads %v; classorder_fixtures.json recorded [315 316]", shadow.order)
+			test.Errorf("shadow-lg reads %v; the readings oracle records [315 316]", shadow.order)
 		}
 		if ring.order[0] != 315 || ring.order[1] != 318 {
-			test.Errorf("ring-1 reads %v; classorder_fixtures.json recorded [315 318]", ring.order)
+			test.Errorf("ring-1 reads %v; the readings oracle records [315 318]", ring.order)
 		}
 	})
 }
