@@ -19,7 +19,9 @@ import (
 )
 
 // findingsReuseRules is a small rule set with both kinds in it: pure rules a cache may replay, and a
-// type-aware one it must always run.
+// type-aware one keyed on its import closure's contents. Contents rather than any type-aware rule:
+// the first by name moves to Shapes as rules are shown to read no imported body (#mrng8bk), and the
+// tests here count the content-keyed rules an entry records.
 func findingsReuseRules(test *testing.T) []rule.Entry {
 	test.Helper()
 	wanted := map[string]bool{"no-self-compare": true, "no-duplicate-case": true, "no-empty": true, "no-debugger": true}
@@ -29,7 +31,8 @@ func findingsReuseRules(test *testing.T) []rule.Entry {
 		if wanted[registered.Name] {
 			rules = append(rules, registered)
 		}
-		if typeAware == nil && registered.NeedsTypeChecker && registered.ProgramReads&rule.ReadsOtherFiles == 0 {
+		if typeAware == nil && registered.NeedsTypeChecker && registered.ProgramReads&rule.ReadsOtherFiles == 0 &&
+			registered.TypeReach == rule.TypeReachContents {
 			subject := registered
 			typeAware = &subject
 		}
