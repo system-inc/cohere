@@ -17,7 +17,7 @@
     },
     "clean": {
         "file": "/repository/source/EmptyFunction.ts",
-        "source": "var foo = () => 0;"
+        "source": "function a() { /* empty */ }"
     },
     "assertedMessageIds": ["unexpected"],
     "assertsSuggestion": true
