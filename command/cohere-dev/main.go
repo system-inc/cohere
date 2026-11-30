@@ -216,6 +216,26 @@ func run(verb string, arguments []string) int {
 		})
 	}
 
+	// An -overlay goes to the test binary through `GOFLAGS`, the one place it can read it (overlay.go).
+	// Ignored: a directory that cannot be read is "", which overlayIntoGoFlags refuses for a relative path and needs
+	// for no other.
+	workingDirectory, _ := os.Getwd()
+	commandArguments, goFlags, overlayError := overlayIntoGoFlags(
+		commandArguments,
+		os.Getenv("GOFLAGS"),
+		workingDirectory,
+	)
+	if overlayError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", overlayError)
+		return 2
+	}
+	if goFlags != os.Getenv("GOFLAGS") {
+		if setError := os.Setenv("GOFLAGS", goFlags); setError != nil {
+			fmt.Fprintf(streams.Errors, "cohere-dev: carrying the overlay in GOFLAGS: %v\n", setError)
+			return 1
+		}
+	}
+
 	fast := len(commandArguments) > 0 && commandArguments[0] == "--fast"
 	unvettedArguments := commandArguments
 	if fast {

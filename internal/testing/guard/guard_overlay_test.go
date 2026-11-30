@@ -7,10 +7,8 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -28,9 +26,8 @@ import (
 // contents to the loader's own parser, which keeps the flag out of the go commands it runs, since go list
 // only answers for the files the loader reads anyway and a runner of prebuilt tests refuses it.
 //
-// The spelling that cannot work is refused rather than ignored, when it can be seen: on Unix the `go`
-// command that started this binary is asked for its arguments, and an -overlay there that `GOFLAGS` does
-// not carry fails the guard by name.
+// The spelling that cannot work is not left to fail quietly: `cohere-dev test`, the road a test run takes, moves
+// an -overlay on its command line into `GOFLAGS` (command/cohere-dev/overlay.go), so the guard reads it here.
 func guardOverlay(test *testing.T) map[string][]byte {
 	test.Helper()
 	return guardOverlayFrom(test, os.Getenv("GOFLAGS"))
@@ -41,8 +38,6 @@ func guardOverlay(test *testing.T) map[string][]byte {
 // (#nxgt2ca).
 func guardOverlayFrom(test *testing.T, goFlags string) map[string][]byte {
 	test.Helper()
-
-	refuseUnreachableOverlayFlag(test)
 
 	overlayFile := ""
 	for _, flag := range strings.Fields(goFlags) {
@@ -100,41 +95,6 @@ func readOverlay(path string) (map[string][]byte, error) {
 		overlay[target] = contents
 	}
 	return overlay, nil
-}
-
-// refuseUnreachableOverlayFlag fails the guard when the `go test` that started this binary was given
-// -overlay on its command line rather than through `GOFLAGS`. Best effort: where the parent's arguments
-// cannot be read, nothing is refused.
-func refuseUnreachableOverlayFlag(test *testing.T) {
-	test.Helper()
-	if runtime.GOOS == "windows" {
-		return
-	}
-	output, outputError := exec.Command("ps", "-o", "args=", "-p", fmt.Sprint(os.Getppid())).Output()
-	if outputError != nil {
-		return
-	}
-	if overlayFlagOutsideGoFlags(string(output), os.Getenv("GOFLAGS")) {
-		test.Fatalf("this guard was run by `%s`, whose -overlay builds the test binary and never reaches the guard, "+
-			"so it would check the working tree; pass the overlay as GOFLAGS=-overlay=<absolute path> instead",
-			strings.TrimSpace(string(output)))
-	}
-}
-
-// overlayFlagOutsideGoFlags reports a go command line that carries -overlay when `GOFLAGS` does not.
-func overlayFlagOutsideGoFlags(arguments string, goFlags string) bool {
-	if strings.Contains(goFlags, "overlay") {
-		return false
-	}
-	for _, argument := range strings.Fields(arguments) {
-		if argument == "-overlay" ||
-			argument == "--overlay" ||
-			strings.HasPrefix(argument, "-overlay=") ||
-			strings.HasPrefix(argument, "--overlay=") {
-			return true
-		}
-	}
-	return false
 }
 
 // writeOverlay writes an overlay file replacing target with contents, and returns the overlay file's path.
@@ -326,33 +286,6 @@ func TestAShapesClaimPlantsIntoEveryRuleFile(test *testing.T) {
 	}
 	if planted < 100 {
 		test.Fatalf("planted into %d rule files, too few to be every rule", planted)
-	}
-}
-
-// The command line `go test -overlay` is refused, since it cannot reach the guard, and `GOFLAGS` is not.
-func TestAnOverlayFlagGoFlagsDoesNotCarryIsRefused(test *testing.T) {
-	test.Parallel()
-
-	for _, testCase := range []struct {
-		arguments string
-		goFlags   string
-		refused   bool
-	}{
-		{"go test -overlay /tmp/x.json ./internal/testing/guard", "", true},
-		{"go test -overlay=/tmp/x.json ./internal/testing/guard", "", true},
-		{"go test ./internal/testing/guard", "-overlay=/tmp/x.json", false},
-		{"go test -overlay=/tmp/x.json ./internal/testing/guard", "-overlay=/tmp/x.json", false},
-		{"go test ./internal/testing/guard", "", false},
-	} {
-		if got := overlayFlagOutsideGoFlags(testCase.arguments, testCase.goFlags); got != testCase.refused {
-			test.Errorf(
-				"%q with GOFLAGS %q: refused %v, want %v",
-				testCase.arguments,
-				testCase.goFlags,
-				got,
-				testCase.refused,
-			)
-		}
 	}
 }
 
