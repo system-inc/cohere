@@ -1,6 +1,8 @@
 package eslint_corpus
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -125,8 +127,29 @@ func TestReadRowsRefusesWhatWouldLoseRows(test *testing.T) {
 			"both code and codePieces",
 		},
 		{
-			"a piece that repeats nothing",
+			"empty code and its pieces",
+			map[string]string{"rule.json": "[{\"code\":\"\",\"codePieces\":[\"a\"]}]"},
+			"both code and codePieces",
+		},
+		{"neither code nor its pieces", map[string]string{"rule.json": "[{\"skipped\":\"x\"}]"}, "neither code"},
+		{
+			"a piece that repeats once",
 			map[string]string{"rule.json": "[{\"codePieces\":[{\"repeat\":\"x\",\"count\":1}]}]"},
+			"repeats nothing",
+		},
+		{
+			"a piece that repeats no times",
+			map[string]string{"rule.json": "[{\"codePieces\":[{\"repeat\":\"x\",\"count\":0}]}]"},
+			"repeats nothing",
+		},
+		{
+			"a piece that repeats fewer than no times",
+			map[string]string{"rule.json": "[{\"codePieces\":[{\"repeat\":\"x\",\"count\":-3}]}]"},
+			"repeats nothing",
+		},
+		{
+			"a piece that repeats no text",
+			map[string]string{"rule.json": "[{\"codePieces\":[{\"repeat\":\"\",\"count\":9}]}]"},
 			"repeats nothing",
 		},
 		{
@@ -171,5 +194,36 @@ func TestRulesRefusesWhatIsNotARule(test *testing.T) {
 		if rules, rulesError := Rules(directory); rulesError == nil {
 			test.Errorf("%s: the rules read as %q", name, rules)
 		}
+	}
+}
+
+// preferTemplateCorpus is the vendored corpus the registry replays, which holds the one row written as pieces.
+const preferTemplateCorpus = "../registry/testdata/eslint-corpus/eslint-10.8.1"
+
+// prefer-template's row at index 78 is upstream's performance case, `"${"\\".repeat(1_000_000)}" + test`, a quote, a
+// million backslashes and `" + test`. It is vendored as codePieces since its code alone is two megabytes of JSON, and
+// it reads as the very code vendored before: the length, the first and last bytes, and the SHA-256 below were taken
+// of the row's code in the corpus as it was vendored whole (origin/main 2ba5a4d7c), before it was written as pieces.
+func TestThePiecedRowReadsAsTheCodeVendoredWhole(test *testing.T) {
+	test.Parallel()
+
+	rows, readRowsError := ReadRows(preferTemplateCorpus, "prefer-template")
+	if readRowsError != nil {
+		test.Fatal(readRowsError)
+	}
+	if len(rows) != 79 {
+		test.Fatalf("prefer-template has %d rows, and 79 were vendored", len(rows))
+	}
+	code := rows[78].Code
+	if len(code) != 1_000_009 {
+		test.Fatalf("the row's code is %d bytes, and 1,000,009 were vendored", len(code))
+	}
+	if code[0] != '"' || code[1] != '\\' || code[len(code)-1] != 't' || !strings.HasSuffix(code, `\" + test`) {
+		test.Errorf("the row's code begins %q and ends %q", code[:3], code[len(code)-10:])
+	}
+	sum := sha256.Sum256([]byte(code))
+	const vendoredWhole = "d6a8df5251470f448900a25f21577b677cd7f2b778619beeca71b32b0e5ffa73"
+	if digest := hex.EncodeToString(sum[:]); digest != vendoredWhole {
+		test.Errorf("the row's code has SHA-256 %s, not the code vendored whole, %s", digest, vendoredWhole)
 	}
 }
