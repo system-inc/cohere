@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
-	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // The Swift toolchain and cohere-swift are asked once per process tree, not once per process (#nkk91tv). A run of
@@ -105,7 +104,7 @@ func resolvedSwiftBinary(invocation *cohereInvocation, location projectLocation)
 	if inherited := invocation.environmentValue(swiftBinaryPathVariable); inherited != "" && isRegularFile(inherited) {
 		return inherited, invocation.environmentValue(swiftBinaryCommitVariable), nil
 	}
-	binaryPath, commit, resolveSwiftBinaryError := resolveSwiftBinary(invocation, location, release.Current())
+	binaryPath, commit, resolveSwiftBinaryError := resolveSwiftBinary(invocation, location, invocation.provenance)
 	if resolveSwiftBinaryError != nil {
 		return "", "", resolveSwiftBinaryError
 	}
