@@ -2,15 +2,15 @@
     "rule": "nexus/consistency-no-abbreviated-identifier",
     "firing": {
         "file": "/repository/source/Thing.tsx",
-        "source": "const db = 1;\n",
+        "source": "const idx = 0;\n",
         "findings": [
             {
                 "line": 1,
                 "column": 7,
                 "endLine": 1,
-                "endColumn": 9,
+                "endColumn": 10,
                 "messageId": "abbreviatedIdentifier",
-                "message": "Identifier \"db\" should not be abbreviated. Use \"database\". A name is written once and read everywhere, so the letters saved at the declaration are paid back at every call site by a reader who has to expand the abbreviation themselves and hope they expanded it the way the author meant."
+                "message": "Identifier \"idx\" should not be abbreviated. Use \"index\" or a more descriptive name. A name is written once and read everywhere, so the letters saved at the declaration are paid back at every call site by a reader who has to expand the abbreviation themselves and hope they expanded it the way the author meant."
             }
         ]
     },
