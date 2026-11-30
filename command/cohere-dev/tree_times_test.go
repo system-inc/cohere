@@ -44,11 +44,13 @@ func TestAnObjectsTimeFollowsItsId(test *testing.T) {
 	}
 }
 
-// A directory's time follows the names directly in it and nothing else (#pp8rm6e): an entry added, removed or renamed
-// there moves its time, and only its own, while an edit to a file beneath it, a new blob under the same name, moves
-// no directory's time, the root's included. A stat of a directory then keys a test on what the directory holds, and a
-// listing's order is not a name.
-func TestADirectorysTimeFollowsTheNamesInIt(test *testing.T) {
+// A directory's time follows the names directly in it and their kinds, and nothing else (#pp8rm6e): an entry added,
+// removed, renamed or laid as another kind there moves its time, and only its own, while an edit to a file beneath it,
+// a new blob under the same name, or its executable bit moves no directory's time, the root's included. A stat of a
+// directory then keys a test on what the directory holds, and a listing's order is not a name. The kind is there for
+// a file swapped for a directory of its name, which keeps the names and their count, and which Go rechecks through
+// the parent's stat alone when the last run never read the file (#grd6pka).
+func TestADirectorysTimeFollowsTheNamesAndKindsInIt(test *testing.T) {
 	test.Parallel()
 	blob := func(name string, id string) string { return "100644 blob " + strings.Repeat(id, 40) + "\t" + name }
 	tree := func(name string) string { return "040000 tree " + strings.Repeat("e", 40) + "\t" + name }
@@ -60,6 +62,8 @@ func TestADirectorysTimeFollowsTheNamesInIt(test *testing.T) {
 		}
 		return times
 	}
+	executable := func(name string, id string) string { return "100755 blob " + strings.Repeat(id, 40) + "\t" + name }
+	link := func(name string) string { return "120000 blob " + strings.Repeat("f", 40) + "\t" + name }
 	base := []string{tree("source"), blob("source/a.go", "1"), blob("source/b.go", "2"), blob("go.mod", "3")}
 	before := timesOf(base...)
 	if len(before) != 2 {
@@ -68,6 +72,8 @@ func TestADirectorysTimeFollowsTheNamesInIt(test *testing.T) {
 	for name, listing := range map[string][]string{
 		"a file edited":    {tree("source"), blob("source/a.go", "9"), blob("source/b.go", "2"), blob("go.mod", "3")},
 		"listed reordered": {blob("go.mod", "3"), tree("source"), blob("source/b.go", "2"), blob("source/a.go", "1")},
+		"made executable": {tree("source"), executable("source/a.go", "1"), blob("source/b.go", "2"),
+			blob("go.mod", "3")},
 	} {
 		if after := timesOf(listing...); !after["."].Equal(before["."]) || !after["source"].Equal(before["source"]) {
 			test.Errorf("%s moved a directory's time: %v, then %v", name, before, after)
@@ -78,6 +84,9 @@ func TestADirectorysTimeFollowsTheNamesInIt(test *testing.T) {
 			blob("go.mod", "3")},
 		"a file removed": {tree("source"), blob("source/a.go", "1"), blob("go.mod", "3")},
 		"a file renamed": {tree("source"), blob("source/a.go", "1"), blob("source/c.go", "2"), blob("go.mod", "3")},
+		"a file made a directory": {tree("source"), blob("source/a.go", "1"), tree("source/b.go"),
+			blob("source/b.go/c.go", "2"), blob("go.mod", "3")},
+		"a file made a link": {tree("source"), blob("source/a.go", "1"), link("source/b.go"), blob("go.mod", "3")},
 	} {
 		after := timesOf(listing...)
 		if after["source"].Equal(before["source"]) {
