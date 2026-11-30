@@ -22,23 +22,23 @@ type noExtraBooleanCastFiresCase struct {
 
 // The corpus is oxc's, copied rather than rewritten.
 //
-// Every case below is verbatim from `oxc/crates/oxc_linter/src/rules/eslint/no_extra_boolean_cast.rs`:
+// Every case is verbatim from `oxc/crates/oxc_linter/src/rules/eslint/no_extra_boolean_cast.rs`:
 // 52 pass and 441 fail from the single Tester block, plus 382 entries from its `expect_fix` vector.
 //
 // # The counts do not line up and that is the point
 //
 // The snapshot records 507 diagnostics from those 441 fail inputs, so 66 inputs report twice and a
 // fixture asserting one finding per input would be wrong on every one of them. The per-input counts
-// below were recovered by aligning each snapshot diagnostic against the source line it prints,
-// rather than by walking the two lists in order: 104 fail sources appear more than once under
-// different options, and an in-order walk cannot tell those copies apart.
+// in the reporting rows were recovered by aligning each snapshot diagnostic against the source line
+// it prints, rather than by walking the two lists in order: 104 fail sources appear more than once
+// under different options, and an in-order walk cannot tell those copies apart.
 //
 // # The option spellings
 //
 // Upstream runs 104 cases under `enforceForLogicalOperands` and 118 under
 // `enforceForInnerExpressions`. Both are carried here under the single field they decode to, which
-// is what oxc does, and the two blocks are kept separate below so the divergence stays visible: the
-// 14 extra inner cases are exactly the shapes ESLint's legacy option would decline.
+// is what oxc does, and the two blocks are kept in separate files so the divergence stays visible:
+// the 14 extra inner cases are exactly the shapes ESLint's legacy option would decline.
 
 func TestNoExtraBooleanCastFires(test *testing.T) {
 	test.Parallel()
@@ -207,9 +207,10 @@ func TestNoExtraBooleanCastStaysSilent(test *testing.T) {
 
 // The span of every finding, which ExpectFindings cannot see.
 //
-// A rule that reports the right message at the wrong offsets passes the whole corpus above. The
-// expected text here is sliced out of upstream's own snapshot, which prints a line, a column and an
-// underline for every one of its 507 diagnostics, so these are measurements rather than guesses.
+// A rule that reports the right message at the wrong offsets passes the whole corpus in
+// TestNoExtraBooleanCastFires. The expected text here is sliced out of upstream's own snapshot, which
+// prints a line, a column and an underline for every one of its 507 diagnostics, so these are
+// measurements rather than guesses.
 //
 // The `!!` cases are the ones that would catch an off-by-one: the finding covers the outer `!` and
 // everything under it, so reporting the inner negation instead is a span one byte to the right that

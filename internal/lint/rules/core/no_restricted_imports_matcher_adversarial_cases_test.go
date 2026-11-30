@@ -4,10 +4,10 @@ package core
 // upstream's corpus never contains -- `./foo`, `../../foo`, `foo/`, `foo//bar`, a bare `.`, a
 // leading `#`, a trailing dot, a case-flipped name. 540 more pairs, 76 of them matching.
 //
-// This exists because the corpus-derived table above cannot see an anchoring or prefix error:
-// every specifier in it is a well-formed module name, so a matcher can be wrong about `./foo`
-// and `foo/` while agreeing on all 868. It found three defects that the first table and all 263
-// rule rows had passed:
+// This exists because the corpus-derived table, noRestrictedImportsGlobCases, cannot see an
+// anchoring or prefix error: every specifier in it is a well-formed module name, so a matcher can be
+// wrong about `./foo` and `foo/` while agreeing on all 868. It found three defects that the first
+// table and all 263 rule rows had passed:
 //
 //	a `./` trim on the candidate      made ["foo/bar"] match "./foo/bar", which is false
 //	a `./` trim on the pattern        made ["./types"] match "types", which is false

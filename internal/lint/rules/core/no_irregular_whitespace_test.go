@@ -37,9 +37,9 @@ func boolOf(value bool) *bool {
 // resolved config asks for on every file. Passing oxc's values explicitly is what lets upstream's
 // counts reproduce exactly instead of being quietly reinterpreted under different defaults.
 //
-// Every irregular character below is written as a codepoint escape. The characters are invisible, so
-// a literal would be unreviewable in a diff, would not survive a copy and paste, and would trip this
-// very rule on the file that tests it.
+// Every irregular character in this rule's tests is written as a codepoint escape. The characters
+// are invisible, so a literal would be unreviewable in a diff, would not survive a copy and paste,
+// and would trip this very rule on the file that tests it.
 
 func TestNoIrregularWhitespaceFires(test *testing.T) {
 	test.Parallel()
@@ -754,8 +754,8 @@ func TestNoIrregularWhitespaceDoesNotTreatACommentOpenerInAStringAsAComment(test
 // between the two characters, and a mis-stepping guard landed back on that ASCII byte and recovered,
 // so the case passed against the broken version and proved nothing. The two must share a boundary:
 // an e-acute is two bytes and an ideographic space is three, so the irregular character begins
-// exactly at the byte an off-by-one guard skips. Every other case in this file puts ASCII in front
-// of its irregular character, where a mis-stepped index happens to land correctly.
+// exactly at the byte an off-by-one guard skips. Every other case in this rule's tests puts ASCII in
+// front of its irregular character, where a mis-stepped index happens to land correctly.
 func TestNoIrregularWhitespaceFindsAnIrregularCharacterAbuttingAMultiByteOne(test *testing.T) {
 	test.Parallel()
 
