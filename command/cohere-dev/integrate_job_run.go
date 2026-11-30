@@ -1180,27 +1180,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		fmt.Fprintln(streams.Errors, "cohere-dev: the gate's patterns list no package, so no test ran")
 		return "", 1
 	}
-	// The whole tree readers leave the module's go test: each whose key matches a pass is skipped, and each other runs
-	// in a go test of its own, its reads held to its key once it ran (#zwaj870).
-	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(listing.packages,
-		gateEnvironment(share("the whole tree readers' keys")))
-	if wholeTreeError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: %v, so no test ran\n", wholeTreeError)
-		return "", 1
-	}
-	listing.packages = packages
-	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
-	// the whole box for each part (testsForecast, #ca09g8n).
-	forecastStarted := time.Now()
-	forecast := job.forecastTests(listing.packages, races)
-	job.say("test parts %s: %s (%s)", forecast.said(), forecast.why, integrateJobSeconds(time.Since(forecastStarted)))
 	script, scriptError := withIntegrateJobMirrors(macBoxScript, job.mirrors)
-	if scriptError == nil {
-		script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
-	}
-	if scriptError == nil {
-		script, scriptError = replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine)
-	}
 	if scriptError == nil {
 		// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 		script, scriptError = replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
@@ -1232,6 +1212,31 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	// Ignored: a tree with no TypeScript gitlink needs no pin, and the script skips an empty one.
 	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":TypeScript")
+	// The whole tree readers leave the module's go test (#zwaj870): each keyed one's test binary is built first, by the
+	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
+	// and each other runs in a go test of its own, its reads held to its key once it ran.
+	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(wholeTreeReaders, listing.packages,
+		func(importPaths []string) (map[string]string, error) {
+			return job.buildWholeTreeReaders(script, pin, importPaths)
+		})
+	if wholeTreeError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v, so no test ran\n", wholeTreeError)
+		return "", 1
+	}
+	listing.packages = packages
+	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
+	// the whole box for each part (testsForecast, #ca09g8n).
+	forecastStarted := time.Now()
+	forecast := job.forecastTests(listing.packages, races)
+	job.say("test parts %s: %s (%s)", forecast.said(), forecast.why, integrateJobSeconds(time.Since(forecastStarted)))
+	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
+	if scriptError == nil {
+		script, scriptError = replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine)
+	}
+	if scriptError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", scriptError)
+		return "", 1
+	}
 	arguments := append([]string{job.merge, pin, strings.Join(races, ",")}, listing.packages...)
 	fmt.Fprintf(streams.Errors, "cohere-dev: testing %s here, %d packages, %s\n", shortCommit(job.merge),
 		len(listing.packages), job.cacheSaid())
@@ -1285,6 +1290,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		{"tests' temporary directory", job.testsTemporary()}})
 	if readsError != nil {
 		job.say("why tests the test logs at %s are unread: %v", testWork, readsError)
+		// A due whole tree reader's log is its proof, so with none read nothing integrates (#zwaj870).
+		if len(dueReaders) > 0 {
+			fmt.Fprintf(streams.Errors, "cohere-dev: the test logs couldn't be read, so the whole tree readers that "+
+				"ran can't be proven and nothing integrates: %v\n", readsError)
+			return "", 1
+		}
 	}
 	job.sayWhy(output, listing.packages, moved, testEnvironment(output), gateEnvironment(share("the test binaries")),
 		reads)
@@ -1300,7 +1311,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	if unavailable == "" {
 		unavailable = verdict.shardRefusal()
 	}
-	if proveError := job.proveWholeTree(dueReaders, reads, func(importPath string) bool {
+	if proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, reads, func(importPath string) bool {
 		return slices.Contains(verdict.packagesFailed, importPath)
 	}); proveError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", proveError)
