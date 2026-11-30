@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/git_tree"
 	"golang.org/x/mod/module"
 )
 
@@ -17,33 +19,77 @@ import (
 type modulePins map[string]map[string]bool
 
 // judgedModulePins reads every go.sum and go.work.sum of the tree reader judges by content, at root: the module
-// versions its go child may read from the module cache, which those files pin by hash.
+// versions its go child may read from the module cache, which those files pin by hash. A submodule whose gitlink
+// reader judges is judged whole, so every go.sum and go.work.sum it holds at its pinned commit is read too, listed and
+// read from the submodule's own repository, since the tree lists nothing inside one: `TypeScript/tsc/go.sum` pins what
+// go.work's ./TypeScript/tsc requires.
 func judgedModulePins(root string, listing *treeListing, reader wholeTreeReader) (modulePins, error) {
 	pins := modulePins{}
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
-		if base := path.Base(entryPath); base != "go.sum" && base != "go.work.sum" {
+		if _, isJudged := reader.judgedBy(entryPath); !isJudged {
 			continue
 		}
-		if _, isJudged := reader.judgedBy(entryPath); !isJudged {
+		if listing.modes[entryPath] == git_tree.ModeGitlink {
+			if submoduleError := pins.readSubmodule(filepath.Join(root, filepath.FromSlash(entryPath)),
+				listing.objects[entryPath]); submoduleError != nil {
+				return nil, fmt.Errorf("reading the go.sum files of the submodule %s: %w", entryPath, submoduleError)
+			}
+			continue
+		}
+		if !isSumFile(entryPath) {
 			continue
 		}
 		contents, readError := os.ReadFile(filepath.Join(root, filepath.FromSlash(entryPath)))
 		if readError != nil {
 			return nil, readError
 		}
-		for line := range strings.SplitSeq(string(contents), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) != 3 {
-				continue
-			}
-			version, goModOnly := strings.CutSuffix(fields[1], "/go.mod")
-			if pins[fields[0]] == nil {
-				pins[fields[0]] = map[string]bool{}
-			}
-			pins[fields[0]][version] = pins[fields[0]][version] || !goModOnly
-		}
+		pins.read(contents)
 	}
 	return pins, nil
+}
+
+// isSumFile reports whether entryPath names a go.sum or a go.work.sum.
+func isSumFile(entryPath string) bool {
+	base := path.Base(entryPath)
+	return base == "go.sum" || base == "go.work.sum"
+}
+
+// readSubmodule adds the pins of every go.sum and go.work.sum the submodule at directory holds at commit, its
+// gitlink's.
+func (pins modulePins) readSubmodule(directory string, commit string) error {
+	listing, listError := readTreeListing(directory, commit)
+	if listError != nil {
+		return listError
+	}
+	objects := []string{}
+	for entryPath, object := range listing.objects {
+		if isSumFile(entryPath) {
+			objects = append(objects, object)
+		}
+	}
+	contents, readError := listing.readObjects(directory, objects)
+	if readError != nil {
+		return readError
+	}
+	for _, object := range objects {
+		pins.read(contents[object])
+	}
+	return nil
+}
+
+// read adds the pins of one go.sum's contents: each `<module> <version>[/go.mod] <hash>` line.
+func (pins modulePins) read(contents []byte) {
+	for line := range strings.SplitSeq(string(contents), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			continue
+		}
+		version, goModOnly := strings.CutSuffix(fields[1], "/go.mod")
+		if pins[fields[0]] == nil {
+			pins[fields[0]] = map[string]bool{}
+		}
+		pins[fields[0]][version] = pins[fields[0]][version] || !goModOnly
+	}
 }
 
 // moduleDownloadSuffixes are the files go keeps of a module version in the module cache's download cache.

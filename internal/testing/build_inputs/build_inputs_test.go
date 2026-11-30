@@ -151,3 +151,20 @@ func TestOutsideModuleRefusesADirectoryInsideTheModule(test *testing.T) {
 		test.Errorf("a link into the module was not refused: %q", refused)
 	}
 }
+
+// A module's own go.mod brings the go.sum beside it, and a module cache's `<version>.mod` brings none, since its
+// download directory never holds one and an open of it would be a read of a path no module has.
+func TestAModuleCachesGoModBringsNoGoSum(test *testing.T) {
+	test.Parallel()
+	for goMod, want := range map[string][]string{
+		"/repository/go.mod": {"/repository/go.mod", "/repository/go.sum"},
+		"/repository/modules/inner/go.mod": {"/repository/modules/inner/go.mod",
+			"/repository/modules/inner/go.sum"},
+		"/modules/cache/download/golang.org/x/sync/@v/v0.23.0.mod": {
+			"/modules/cache/download/golang.org/x/sync/@v/v0.23.0.mod"},
+	} {
+		if got := moduleFiles(goMod); !slices.Equal(got, want) {
+			test.Errorf("%s brings %q, want %q", goMod, got, want)
+		}
+	}
+}
