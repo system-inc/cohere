@@ -21,22 +21,28 @@
  * One line per class: the name, the first twelve hex digits of the SHA-256 of its signature under the
  * plugin's default options (`collapse` and `logicalToPhysical` on), the same with `collapse` off, and the
  * property names the default signature declares. A hash keeps three themes' worth of signatures, 7.6 MB
- * of text on ahra alone, to a size worth committing; the Go side hashes its own string the same way. The
+ * of text on one consumer's theme alone, to a size worth committing; the Go side hashes its own string the
+ * same way. The
  * property names are what let the Go side check the relation it answers for a class it cannot compile:
  * that class must never be ruled out of a pool its real signature belongs to.
  *
  * Lines for the classes a repository writes as targets follow, from `--targets <json>`: the cases of a
- * canonical_singles capture, the classes the pass would be asked about.
+ * canonical_singles capture, the classes the pass would be asked about; a committed capture is kept as
+ * parts, so `fixture_parts -join` prints the document to name here.
+ *
+ * The lines are printed as the one JSON document `{"lines": [...]}`, which fixture_parts keeps as plain
+ * parts under 50 KB (#7nf1r8v), a class to a line; compressed fixtures never land on cohere, which is
+ * public.
  *
  * Usage:
  *
  *   node internal/lint/rules/tailwind/tools/generate_signatures/signatures.mjs <theme.css> \
- *       [--resolve-root <dir>] [--targets <canonical_singles.json>] > signatures.txt.gz
+ *       [--resolve-root <dir>] [--targets <canonical_singles.json>] \
+ *       | go run ./internal/lint/rules/tailwind/tools/fixture_parts <fixture directory>
  */
 
 import NodeCrypto from 'node:crypto';
 import NodeFileSystem from 'node:fs';
-import NodeZlib from 'node:zlib';
 import { loadDesignSystem } from '../generate_descriptors/loader.mjs';
 
 const entryPointArgument = process.argv[2];
@@ -131,5 +137,4 @@ if(targetsPath) {
     for(const className of targets) lines.push(line(className));
 }
 
-const text = lines.join('\n') + '\n';
-process.stdout.write(NodeZlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 }));
+process.stdout.write(JSON.stringify({ lines }) + '\n');
