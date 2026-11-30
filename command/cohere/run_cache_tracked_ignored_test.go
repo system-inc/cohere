@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 )
 
 // A run replays over an index git rewrote without changing what it decides, and runs again over one that newly
@@ -17,10 +19,11 @@ import (
 //
 // scratch.ts sits outside the program and is excluded by `.gitignore`, so the format walk passes it by; written
 // unformatted, the walk reports it once `git add -f` tracks it. README.txt is tracked and read by no check, so
-// touching it moves only the index, which `git status` rewrites.
+// touching it moves only the index, which `git status` rewrites. The index is the claim, so each is recorded as git
+// would leave it, written without git (git_index_testing): the commit's, the one `git status` rewrites with
+// README.txt's new stat time, and the one `git add -f` adds scratch.ts to. The runs are in process.
 func TestARunReplaysThroughAGitStatusAndNotThroughAGitAddForce(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root, resolveSymlinksError := filepath.EvalSymlinks(test.TempDir())
 	if resolveSymlinksError != nil {
 		test.Fatal(resolveSymlinksError)
@@ -34,23 +37,23 @@ func TestARunReplaysThroughAGitStatusAndNotThroughAGitAddForce(test *testing.T) 
 		"scratch.ts":          "export   const   scratch=1\n",
 		"README.txt":          "Read me.\n",
 	})
-	git := func(arguments ...string) {
+	committed := time.Now().Add(-time.Hour)
+	tracked := []git_index_testing.Entry{}
+	committedPaths := []string{".gitignore", "tsconfig.json", "CohereSettings.json", "source/index.ts", "README.txt"}
+	for _, path := range committedPaths {
+		tracked = append(tracked, git_index_testing.Entry{Path: path, Modified: committed})
+	}
+	record := func(entries ...git_index_testing.Entry) {
 		test.Helper()
-		command := exec.Command("git", append([]string{"-c", "user.email=fixture@example.com", "-c",
-			"user.name=fixture", "-c", "core.excludesFile=/dev/null"}, arguments...)...)
-		command.Dir = root
-		command.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-		if output, outputError := command.CombinedOutput(); outputError != nil {
-			test.Fatalf("git %v: %v\n%s", arguments, outputError, output)
+		if writeError := git_index_testing.WriteEntries(filepath.Join(root, ".git"), entries...); writeError != nil {
+			test.Fatalf("writing the index: %v", writeError)
 		}
 	}
-	git("init", "--quiet")
-	git("add", ".gitignore", "tsconfig.json", "CohereSettings.json", "source", "README.txt")
-	git("commit", "--quiet", "-m", "project")
+	record(tracked...)
 	index := filepath.Join(root, ".git", "index")
 	run := func() string {
 		test.Helper()
-		output, _ := runCohere(test, binary, root, "--no-fix")
+		output, _ := runCohereInProcess(test, root, "--no-fix")
 		return output
 	}
 
@@ -67,7 +70,10 @@ func TestARunReplaysThroughAGitStatusAndNotThroughAGitAddForce(test *testing.T) 
 	if changeTimesError := os.Chtimes(filepath.Join(root, "README.txt"), later, later); changeTimesError != nil {
 		test.Fatal(changeTimesError)
 	}
-	git("status", "--porcelain")
+	// `git status` restats README.txt and rewrites its entry's stat data, and nothing else.
+	refreshed := slices.Clone(tracked)
+	refreshed[len(refreshed)-1].Modified = later
+	record(refreshed...)
 	after, readError := os.ReadFile(index)
 	if readError != nil {
 		test.Fatal(readError)
@@ -80,12 +86,13 @@ func TestARunReplaysThroughAGitStatusAndNotThroughAGitAddForce(test *testing.T) 
 			replayed)
 	}
 
-	git("add", "-f", "scratch.ts")
+	// `git add -f scratch.ts` tracks the file the ignore rules exclude.
+	record(append(refreshed, git_index_testing.Entry{Path: "scratch.ts", Modified: later})...)
 	warm := run()
 	if strings.HasPrefix(warm, "cached: ") {
 		test.Fatalf("a run replayed over an index that newly tracks scratch.ts, which the walk now formats:\n%s", warm)
 	}
-	cold, _ := runCohere(test, binary, root, "--no-fix", "--no-cache")
+	cold, _ := runCohereInProcess(test, root, "--no-fix", "--no-cache")
 	for name, output := range map[string]string{"warm": warm, "cold": cold} {
 		if !strings.Contains(output, "scratch.ts") {
 			test.Errorf("the %s run after `git add -f` does not report scratch.ts, now tracked and unformatted:\n%s",

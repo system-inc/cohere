@@ -22,7 +22,7 @@ import (
 // accounting. Deleting a directive is noticed.
 func TestADirectiveFileReplaysAndCountsItsDirectivesAsAColdRunDoes(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	fixture.write(
 		"CohereSettings.json",
 		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","@typescript-eslint/non-nullable-type-assertion-style":"error"}}`,
@@ -43,7 +43,7 @@ func TestADirectiveFileReplaysAndCountsItsDirectivesAsAColdRunDoes(test *testing
 	)
 	// A directive naming a rule that ran and found nothing is dead, whether that rule was walked or replayed.
 	fixture.write("source/Dead.ts", "// cohere-disable-next-line no-debugger -- left behind\nexport const dead = 1;\n")
-	fixture.commit("directive files")
+	fixture.commit()
 
 	accounting := regexp.MustCompile(
 		`(?m)^(\S+:\d+:\d+ - .*|.*findings suppressed.*|.*silenced nothing.*|.*dead disable comments.*|    \S+:\d+ .*)$`,
@@ -173,7 +173,7 @@ func TestADirectiveFileReplaysAndCountsItsDirectivesAsAColdRunDoes(test *testing
 // unmeasured and failing files by rule alike, and its directive files replayed.
 func TestADirectiveFileReplaysWithItsAdamicReadiness(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test, buildCohere(test))
+	fixture := newRunCacheFixture(test)
 	fixture.write(
 		"CohereSettings.json",
 		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","@typescript-eslint/non-nullable-type-assertion-style":"error"}}`,
@@ -187,7 +187,7 @@ func TestADirectiveFileReplaysWithItsAdamicReadiness(test *testing.T) {
 		"import { value } from './Value';\n// cohere-disable-next-line -- the mixed case\nexport const used = value as string; debugger;\n",
 	)
 	fixture.write("source/Dead.ts", "// cohere-disable-next-line no-debugger -- left behind\nexport const dead = 1;\n")
-	fixture.commit("directive files")
+	fixture.commit()
 
 	readiness := func(cached bool) (string, string) {
 		test.Helper()
