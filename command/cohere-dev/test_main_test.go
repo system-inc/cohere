@@ -22,6 +22,11 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // configuration (sealed_git). A child exitedWith starts exits at once, after the seal, with the code it is handed,
 // running no test. Then it hangs the process's pool from a home of its own (sealedPoolHome). Once every test has run,
 // it removes that home and the wrapper the tests share (sharedWrapper).
+//
+// It seals the Swift toolchain too: swiftPathVariable names an empty directory of its own, so every budget this
+// process and the cohere-dev it builds hand a test, and every integrate job they run, asks swift, xcode-select and
+// xcrun on a path holding none and starts no toolchain of the machine's (the Go Square's review of #248). A test that
+// asks a toolchain asks stand-ins on a path of its own.
 func TestMain(suite *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
@@ -36,6 +41,13 @@ func TestMain(suite *testing.M) {
 	if poolHomeError != nil {
 		panic(poolHomeError)
 	}
+	noSwift, temporaryError := os.MkdirTemp("", "cohere-dev-no-swift-")
+	if temporaryError != nil {
+		panic(temporaryError)
+	}
+	if setError := os.Setenv(swiftPathVariable, noSwift); setError != nil {
+		panic(setError)
+	}
 	code := suite.Run()
 	// Ignored: a temporary directory of this test binary's own, as the wrapper's below is.
 	_ = os.RemoveAll(poolHome)
@@ -44,6 +56,8 @@ func TestMain(suite *testing.M) {
 		// run, and the run's verdict is already decided.
 		_ = os.RemoveAll(sharedWrapper.directory)
 	}
+	// Ignored: an empty directory left behind costs a stray folder, never a verdict, and os.Exit runs no deferral.
+	_ = os.Remove(noSwift)
 	os.Exit(code)
 }
 
