@@ -194,18 +194,27 @@ func modulePackagesIn(root string, environment []string, patterns []string) (map
 
 // machineLoad is the one-minute load average, or "unknown" where it cannot be read.
 func machineLoad() string {
-	output, outputError := exec.Command("sysctl", "-n", "vm.loadavg").Output()
-	if outputError != nil {
-		if contents, readError := os.ReadFile("/proc/loadavg"); readError == nil {
-			if fields := strings.Fields(string(contents)); len(fields) > 0 {
-				return fields[0]
-			}
+	if load := oneMinuteLoad(boundedMachineRunner(machineReadBound)); load != "" {
+		return load
+	}
+	if contents, readError := os.ReadFile("/proc/loadavg"); readError == nil {
+		if fields := strings.Fields(string(contents)); len(fields) > 0 {
+			return fields[0]
 		}
-		return "unknown"
+	}
+	return "unknown"
+}
+
+// oneMinuteLoad is the one-minute load average as `sysctl -n vm.loadavg` says it, run through run, empty where it
+// can't be read: the fast tier's line and the integrate job's report (readReportMachine) read it alike.
+func oneMinuteLoad(run machineRunner) string {
+	output, runError := run(machineSysctl, nil, "-n", "vm.loadavg")
+	if runError != nil {
+		return ""
 	}
 	// "{ 3.12 2.90 2.71 }"
 	if fields := strings.Fields(strings.Trim(strings.TrimSpace(string(output)), "{}")); len(fields) > 0 {
 		return fields[0]
 	}
-	return "unknown"
+	return ""
 }
