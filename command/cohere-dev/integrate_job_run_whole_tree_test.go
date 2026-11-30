@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/git_tree"
 )
 
 // wholeTreeJobFixture is a laid tree holding a keyed reader's package, one kept in Tests, and another package, with a
@@ -195,6 +197,57 @@ func TestTheWholeTreeListFailsClosed(test *testing.T) {
 		if keptError != nil || !slices.Contains(kept, fixture.corpus) || len(due) != 0 {
 			test.Errorf("%s: kept %q, ran %v apart (%v), want the reader in the module's go test", name, kept, due,
 				keptError)
+		}
+	}
+}
+
+// A submodule is asked its own status, its ignored files included, since the superproject's never reports an ignored
+// file inside one, and its `HEAD`, which must be its gitlink's commit, since one laid as files alone answers for the
+// superproject and judgedModulePins couldn't read its go.sum files (#a7n5308, #tbhxvrw). A submodule that is its own
+// repository at its pin and says nothing keeps the readers keyable; one holding an ignored file, at another commit, or
+// whose git fails, keeps them in Tests and is named. Only gitlinks are asked, so a file or a directory of the tree
+// starts no git.
+func TestASubmoduleHoldingAnIgnoredFileBlocksASkip(test *testing.T) {
+	test.Parallel()
+	listing := &treeListing{
+		modes: map[string]git_tree.Mode{
+			"go.mod":     git_tree.ModeRegular,
+			"internal":   git_tree.ModeTree,
+			"TypeScript": git_tree.ModeGitlink,
+			"vendor/lib": git_tree.ModeGitlink,
+		},
+		objects: map[string]string{"TypeScript": "pinned", "vendor/lib": "library"},
+	}
+	status := []string{"status", "--porcelain", "--ignored", "--untracked-files=all"}
+	typeScript, library := filepath.Join("/tree", "TypeScript"), filepath.Join("/tree", "vendor", "lib")
+	// The submodules are asked in path order, and the first that refuses ends the asking, so each case records what
+	// is asked of it and nothing past it: recordedGit fails an answer never asked.
+	clean := map[string]gitAnswer{
+		gitCallKey(typeScript, "rev-parse", "HEAD"): {output: "pinned"},
+		gitCallKey(typeScript, status...):           {},
+		gitCallKey(library, "rev-parse", "HEAD"):    {output: "library"},
+		gitCallKey(library, status...):              {},
+	}
+	if why := submodulesNotClean(recordedGit(test, clean), "/tree", listing); why != "" {
+		test.Errorf("clean submodules at their pins read as %q", why)
+	}
+	for name, answers := range map[string]map[string]gitAnswer{
+		"an ignored file": {
+			gitCallKey(typeScript, "rev-parse", "HEAD"): {output: "pinned"},
+			gitCallKey(typeScript, status...):           {output: "!! tsc/built/out.js"},
+		},
+		"a failed status": {
+			gitCallKey(typeScript, "rev-parse", "HEAD"): {output: "pinned"},
+			gitCallKey(typeScript, status...):           {exit: 128},
+		},
+		"the superproject's commit as its HEAD": {
+			gitCallKey(typeScript, "rev-parse", "HEAD"): {output: "superproject"},
+		},
+		"no HEAD it can read": {gitCallKey(typeScript, "rev-parse", "HEAD"): {exit: 128}},
+	} {
+		why := submodulesNotClean(recordedGit(test, answers), "/tree", listing)
+		if !strings.Contains(why, "the submodule TypeScript") {
+			test.Errorf("a submodule with %s read as %q, want it named", name, why)
 		}
 	}
 }
