@@ -133,10 +133,12 @@ func TestPreferNullishCoalescingTernaryAndIfMessages(test *testing.T) {
 
 // preferNullishCoalescingTernaryAndIfCases are upstream's invalid cases that report from the ternary
 // or if-statement path, generated from the replay described on TestPreferNullishCoalescingTernaryAndIfFire.
-// Each path's table lives in files of its own, the ternary's in two split at invalid[95], since one would
-// pass the long-file limit by itself, and this joins them in upstream's order.
-var preferNullishCoalescingTernaryAndIfCases = append(append(append([]preferNullishCoalescingReplayedCase(nil),
+// Each path's table lives in files of its own, the ternary's in four split where upstream's cases change kind,
+// since one would pass the long-file limit by itself, and this joins them in upstream's order.
+var preferNullishCoalescingTernaryAndIfCases = append(append(append(append(append(
+	[]preferNullishCoalescingReplayedCase(nil),
 	preferNullishCoalescingTernaryComparisonCases...), preferNullishCoalescingTernaryDeclaredCases...),
+	preferNullishCoalescingTernaryIgnorePrimitivesCases...), preferNullishCoalescingTernaryShapeCases...),
 	preferNullishCoalescingIfCases...)
 
 // TestPreferNullishCoalescingTernaryAndIfFire runs every upstream invalid case that reports from the
