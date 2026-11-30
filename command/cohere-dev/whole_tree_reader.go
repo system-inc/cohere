@@ -83,10 +83,11 @@ var wholeTreeReaders = []wholeTreeReader{
 		reason:      "every Go file's generated marker is read as staticcheck reads it, the repository being the corpus",
 	},
 	{
-		directory: "internal/go_language/fact_resolver/hold_answers_callers",
-		reason: "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file " +
-			"shows; its walk enters the TypeScript submodule, whose files no key here can vouch for, so it stays in " +
-			"Tests under go's own key until its walk keeps to cohere's own tree (J-d6qajb1, #zwaj870)",
+		directory:   "internal/go_language/fact_resolver/hold_answers_callers",
+		keyed:       true,
+		judges:      []string{"**/*.go"},
+		environment: []string{"PWD"},
+		reason:      "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
 	},
 	{
 		directory:   "internal/go_language/copied/every_copy",
