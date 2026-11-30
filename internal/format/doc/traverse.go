@@ -159,9 +159,10 @@ func isPointerDoc(document Doc) bool {
 	switch document.(type) {
 	case *Group, *Fill, *IfBreak, *Indent, *Align, *IndentIfBreak, *LineSuffix, *Label, *Line:
 		return true
-	default:
-		// Arrays, text and the marker builders have no identity to cache by, so each is mapped afresh.
-		// Arrays fall here unnamed, since only Parts may ask whether a doc is one.
+	case Concat, *Sequence, Text, trimDoc, lineSuffixBoundaryDoc, breakParentDoc, *fillProgress, traverseExit:
+		// A Concat is a slice, which cannot be a map key, and a *Sequence is mapped exactly as the Concat of
+		// its parts. Text and the markers are values, so a key would merge equal docs rather than one shared
+		// node. The stack-only kinds never reach a mapped doc. Each of these is mapped afresh.
 	}
 	return false
 }
@@ -248,8 +249,8 @@ func mapOne(document Doc, rec func(Doc) Doc, transform func(Doc) Doc) Doc {
 		return transform(&LineSuffix{Contents: contents})
 	case Text, trimDoc, lineSuffixBoundaryDoc, *Line, breakParentDoc, nil:
 		return transform(document)
-	default:
-		// Arrays were mapped above through Parts, never named here, so any other kind panics below.
+	case Concat, *Sequence, *fillProgress, traverseExit:
+		// Arrays were mapped above through Parts, and the stack-only kinds panic below.
 	}
 	// Invariant: Parts and the cases above cover every Doc this package defines but fillProgress and
 	// traverseExit, which live only on the printer's and the traversal's stacks and never in a doc mapped here.
