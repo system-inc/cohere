@@ -10,7 +10,7 @@
 //	go run ./command/cohere-dev integrate-job --fill  Loom's cold fill: main's tip gated as laid, measuring nothing
 //	go run ./command/cohere-dev status                the pool: its tokens, their holders, the line, the cache
 //	go run ./command/cohere-dev quiet on|off|wait     a quiet window: no job starts but the one it is for (quiet.go)
-//	go run ./command/cohere-dev worktree <name>       a hand's worktree, made or moved to main by git (worktree.go)
+//	go run ./command/cohere-dev worktree <name>       a hand's worktree, made or moved to origin/main (worktree.go)
 //	go run ./command/cohere-dev worktree remove <x>   retire one, refusing as a move does
 //
 // Every one of them but status, quiet and worktree takes a token from the machine's pool, in arrival order,
