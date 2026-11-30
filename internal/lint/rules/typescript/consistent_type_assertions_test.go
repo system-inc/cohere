@@ -1569,7 +1569,8 @@ func TestConsistentTypeAssertionsFiresOnUpstreamFailCases(test *testing.T) {
 // Every verdict and every repair below was measured against the installed 8.x build on that exact
 // source, one program per case.
 //
-// The nested-assertion case is asserted separately, in the test below this one, because two
+// The doubly nested `<Foo><Bar>foo` is asserted separately, in
+// TestConsistentTypeAssertionsFixesEachOfTwoNestedAngleBrackets, because two angle-bracket
 // assertions on one expression produce two overlapping fixes and the harness refuses to apply
 // overlapping edits rather than guessing which wins. That refusal is right: the fix pass has an
 // overlap policy and a fixture reimplementing it would assert a result the real pipeline never
@@ -1600,14 +1601,14 @@ func TestConsistentTypeAssertionsOnPrecedenceShapesUpstreamsCorpusDoesNotWrite(t
 		},
 		{
 			name:       "new-without-arguments",
-			why:        "a `new` parent written WITHOUT arguments, which binds differently from one with them and is the reason the fixer passes a flag rather than defaulting it",
+			why:        "an assertion parenthesized as the callee of a `new` written without arguments. The assertion's parent is the parentheses, so the repair borrows them and adds none of its own; the fixer's new-without-arguments flag is never consulted here, since an assertion can reach a `new` callee only through parentheses",
 			sourceText: "declare const foo: any;\ndeclare const bar: any;\ndeclare const Generic: any;\nconst x = new (<Foo>Generic)();\n",
 			wantIds:    []string{"as"},
 			wantFixed:  "declare const foo: any;\ndeclare const bar: any;\ndeclare const Generic: any;\nconst x = new (Generic as Foo)();\n",
 		},
 		{
 			name:       "new-with-arguments",
-			why:        "the same parent WITH an argument, kept beside the row above so the flag is measured in both directions",
+			why:        "the same callee under a `new` with an argument, which borrows the parentheses the same way",
 			sourceText: "declare const foo: any;\ndeclare const bar: any;\ndeclare const Generic: any;\nconst x = new (<Foo>Generic)('s');\n",
 			wantIds:    []string{"as"},
 			wantFixed:  "declare const foo: any;\ndeclare const bar: any;\ndeclare const Generic: any;\nconst x = new (Generic as Foo)('s');\n",
@@ -1688,22 +1689,26 @@ func TestConsistentTypeAssertionsFallsBackWhenHandedNilOptions(test *testing.T) 
 	rule_testing.ExpectFindings(test, result, "as")
 }
 
-// TestConsistentTypeAssertionsWrapsAnOperandOfEqualPrecedence pins the one comparison the imported
-// corpus cannot separate, at the layer that decides it.
+// TestConsistentTypeAssertionsFixesEachOfTwoNestedAngleBrackets pins what each of two nested
+// angle-bracket assertions proposes on its own.
 //
-// An assertion whose operand is another assertion puts the two at equal precedence, and upstream
-// wraps: measured, `<Foo><Bar>foo` fixes to `(foo as Bar) as Foo`. That is what makes the comparison
-// a strict greater-than rather than greater-or-equal, and relaxing it survives all 186 imported
-// cases because none of them nests two assertions.
+// `<Foo><Bar>foo` reports twice, and upstream's repeated fixing ends at `(foo as Bar) as Foo`. Each
+// finding's own repair is what this rule decides, and both are asserted here: the outer one keeps
+// the inner assertion as written and unwrapped, because an angle-bracket operand is a unary
+// expression and binds more tightly than `as`; the inner one is wrapped, because its parent is that
+// unary outer assertion, which `as` binds more loosely than.
+//
+// This does not pin the strict greater-than in wrapWhenLooser. The inner assertion's parent is at
+// unary precedence, not at `as`'s, so it wraps under greater-or-equal as well. The equal-precedence
+// case is `<Foo>foo as Bar`, the angle-bracket-inside-an-as row of
+// TestConsistentTypeAssertionsOnPrecedenceShapesUpstreamsCorpusDoesNotWrite, and that row is what
+// turns red when the comparison is relaxed.
 //
 // It cannot go through ExpectFixedSource: the two findings propose overlapping edits, and the
 // harness refuses those rather than guessing which wins. That refusal is right, and upstream reaches
 // its final text by running the fixer repeatedly rather than by resolving the overlap in one pass.
-//
-// So the assertion is on what each finding proposes, which is the layer this rule decides. The inner
-// assertion is wrapped because its parent is the outer one, at equal precedence: that is the
-// comparison under test. The outer one is not wrapped, because its own parent is a declarator.
-func TestConsistentTypeAssertionsWrapsAnOperandOfEqualPrecedence(test *testing.T) {
+// Both fix texts below are the ones the installed 8.73.0 build proposes for this input.
+func TestConsistentTypeAssertionsFixesEachOfTwoNestedAngleBrackets(test *testing.T) {
 	test.Parallel()
 
 	const sourceText = "declare const foo: any;\nconst x = <Foo><Bar>foo;\n"
@@ -1715,8 +1720,8 @@ func TestConsistentTypeAssertionsWrapsAnOperandOfEqualPrecedence(test *testing.T
 	wanted := map[string]string{
 		// The outer assertion, whose operand text is the inner assertion as still written.
 		"<Foo><Bar>foo": "<Bar>foo as Foo",
-		// The inner one, wrapped because its parent is an assertion of equal precedence. Relaxing
-		// the comparison to greater-or-equal drops these parentheses, and nothing else notices.
+		// The inner one, wrapped because its parent, the outer angle bracket, binds more tightly
+		// than `as`.
 		"<Bar>foo": "(foo as Bar)",
 	}
 	if len(result.Diagnostics) != 2 {
@@ -1747,7 +1752,11 @@ func TestConsistentTypeAssertionsWrapsAnOperandOfEqualPrecedence(test *testing.T
 // The parameter-position exemption treats a tagged template as a parameter and an untagged one as
 // an ordinary expression, and upstream writes only the tagged form.
 //
-// Measured against the installed 8.x build, one program per case, suggestions included.
+// And the `as const` exemption matches only the bare name: a qualified `Foo.const` parses, is not a
+// const assertion, and is checked like any other type, which upstream's corpus never writes.
+//
+// Measured against the installed 8.x build, one program per case, suggestions included; the
+// qualified-const row against 8.73.0.
 func TestConsistentTypeAssertionsOnSuggestionAndTemplateShapes(test *testing.T) {
 	test.Parallel()
 
@@ -1793,6 +1802,17 @@ func TestConsistentTypeAssertionsOnSuggestionAndTemplateShapes(test *testing.T) 
 			options:         "{\"assertionStyle\": \"as\", \"objectLiteralTypeAssertions\": \"allow-as-parameter\"}",
 			wantIds:         []string{},
 			wantSuggestions: []string{},
+		},
+		{
+			name:       "qualified-name-ending-in-const",
+			why:        "a qualified type whose last name is `const`, which is not the const assertion and reports. The exemption keys on the bare name alone, so a test reading only the rightmost name would wrongly exempt this",
+			sourceText: "declare namespace Foo { type T = {}; }\nconst x = {} as Foo.const;\n",
+			options:    "{\"assertionStyle\": \"as\", \"objectLiteralTypeAssertions\": \"never\"}",
+			wantIds:    []string{"unexpectedObjectTypeAssertion"},
+			wantSuggestions: []string{
+				"replaceObjectTypeAssertionWithAnnotation",
+				"replaceObjectTypeAssertionWithSatisfies",
+			},
 		},
 	}
 	for _, testCase := range cases {
