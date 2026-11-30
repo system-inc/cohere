@@ -146,8 +146,9 @@ public struct FileSet: Equatable, Sendable {
                     under: resolvedRoot,
                     skipping: Self.buildScratches(of: package),
                     skippingWhere: { directory in
-                        scriptsOnly
-                            && Self.neverEnteredAtScriptsRoot.contains((directory as NSString).lastPathComponent)
+                        Self.isCohereCache(directory)
+                            || (scriptsOnly
+                                && Self.neverEnteredAtScriptsRoot.contains((directory as NSString).lastPathComponent))
                     },
                 )
             )
@@ -305,8 +306,9 @@ public struct FileSet: Equatable, Sendable {
      - the package's own cache directory, `.cache/cohere` (`CacheDirectory.own(root:)`), which holds cohere-swift's
        scratch, `Pipeline.scratchPath(for:)`, beside the front door's table, for a run handed no folder: a person's run
        inside the package, and a run at a repository's root, whose folder is the root's own. A project below a run's
-       root keeps its cache in the root's folder, outside its walk (#f2dnhaz), so no other project's `.cache` is
-       skipped: nothing writes one. A repository whose `.gitignore` does not list `.cache` otherwise had every run after
+       root keeps its cache in the root's folder, outside its walk (#f2dnhaz); a nested project's own `.cache/cohere`,
+       written by a run inside it or left from before, is skipped by `isCohereCache`. A repository whose `.gitignore`
+       does not list `.cache` otherwise had every run after
        the first build name the build's generated sources as Swift files nothing checked (ahraos-macos, 2026-11-06:
        six under `DerivedSources`) and walk some 9,800 entries of the scratch for them. The whole directory rather than
        the scratch alone, since the walk's listings are inputs of the run (`RunInputs`), and the table the front door
@@ -326,6 +328,22 @@ public struct FileSet: Equatable, Sendable {
             }
         }
         return scratches
+    }
+
+    /*
+     Whether `directory` is cohere's cache directory for another project below the root: a `.cache/cohere` beside a
+     project definition cohere checks. A run from the root keeps that project's cache in the root's folder
+     (#f2dnhaz), but a person's run inside the project still writes its own there, as did every run before, with
+     cohere-swift's scratch in it. It is never source, so a walk that listed it would name a build's generated sources
+     as files nothing checked and hold a listing every one of that project's runs moves (ahraos-macos's
+     `tools/scroll-probe`).
+     */
+    static func isCohereCache(_ directory: String) -> Bool {
+        guard directory.hasSuffix("/.cache/cohere") else { return false }
+        let project = URL(fileURLWithPath: directory).deletingLastPathComponent().deletingLastPathComponent()
+        return ["Package.swift", "tsconfig.json", "go.mod", "go.work", "project.yml"].contains {
+            FileManager.default.fileExists(atPath: project.appendingPathComponent($0).path)
+        }
     }
 
     /* The first line every cache directory tag begins with, from its specification (bford.info/cachedir). */
