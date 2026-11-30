@@ -296,6 +296,9 @@ type integrateJobRun struct {
 	// when there was nothing to measure.
 	testOutput []byte
 	measuredAs string
+	// verify is each part of the checks step the job ran here and timed, as schema 4's report says it, its zero value
+	// when it timed none.
+	verify reportVerify
 	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
 	// them (setAsideLeftovers), nil when none were set aside.
 	leftovers chan []string
@@ -1695,57 +1698,72 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		return "", 1
 	}
 	// timed runs one check, the account saying its seconds, and returns its exit code and what the gate's account
-	// says of it, empty when it checked nothing.
-	timed := func(name string, check func() (int, string)) (int, string) {
+	// says of it, empty when it checked nothing. A check that says it ran here, passed or refused, keeps its seconds in
+	// part, schema 4's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0.
+	timed := func(name string, part **float64, check func() (int, string, bool)) (int, string) {
 		started := time.Now()
-		code, said := check()
-		job.say("step %s %s", name, integrateJobSeconds(time.Since(started)))
+		code, said, ranHere := check()
+		elapsed := time.Since(started)
+		job.say("step %s %s", name, integrateJobSeconds(elapsed))
+		if part != nil && ranHere {
+			seconds := elapsed.Round(100 * time.Millisecond).Seconds()
+			*part = &seconds
+		}
 		return code, said
 	}
 	checked := []string{}
 	for _, check := range []struct {
 		name string
-		run  func() (int, string)
+		// part is where verify keeps the check's seconds, nil for one it says no part of: the isolation, which schema
+		// 4 names none for, and the self-check, whose parts are its summaries' own (verifySelfCheck).
+		part **float64
+		run  func() (int, string, bool)
 	}{
-		{"vet", func() (int, string) {
+		{"vet", &job.verify.Vet, func() (int, string, bool) {
 			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet"))),
-				"go vet"
+				"go vet", true
 		}},
-		{"rule-cpu", func() (int, string) {
+		{"rule-cpu", &job.verify.RuleCpu, func() (int, string, bool) {
 			code, ran := checkRuleCpu(job.tree,
 				func() []string { return gateEnvironment(share("the rule CPU budget check")) })
-			return code, map[bool]string{true: "the rule CPU budget"}[ran]
+			return code, map[bool]string{true: "the rule CPU budget"}[ran], ran
 		}},
-		{"isolation", func() (int, string) {
+		{"isolation", nil, func() (int, string, bool) {
 			if job.options.Fill {
 				job.say("isolation skipped: %s", fillIsolatesNothing)
-				return 0, ""
+				return 0, "", false
 			}
 			code, ran, said := checkUnitIsolation(job.tree, job.merge,
 				func() []string { return gateEnvironment(share("the unit isolation")) })
-			return code, map[bool]string{true: said}[ran]
+			return code, map[bool]string{true: said}[ran], ran
 		}},
-		{"docs-data", func() (int, string) {
+		{"docs-data", &job.verify.DocsData, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
-			return integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run("docs-data",
-				docsDataKey, job.tree, func() (int, string) {
+			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
+			// nothing.
+			docsRan := false
+			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
+				"docs-data", docsDataKey, job.tree, func() (int, string) {
 					docsCode, docsChecked := checkDocsData(job.tree,
 						func() []string { return gateEnvironment(share("the docs data check")) })
+					docsRan = docsChecked
 					return docsCode, map[bool]string{true: "the docs data"}[docsChecked]
 				})
+			return code, said, docsRan
 		}},
-		{"self-check", func() (int, string) {
+		{"self-check", nil, func() (int, string, bool) {
 			// After the tests, so the cache the runner keeps is never what a test reads.
 			if code := job.linkCohereCache(); code != 0 {
-				return code, ""
+				return code, "", false
 			}
-			code, ran := checkCohere(job.tree, gateCohereArguments,
+			code, ran, records := checkCohere(job.tree, gateCohereArguments,
 				func() []string { return gateEnvironment(share("building cohere")) },
 				func() []string { return gateEnvironment(share("cohere on the tree")) })
-			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran]
+			job.verifySelfCheck(records)
+			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran], ran
 		}},
 	} {
-		code, said := timed(check.name, check.run)
+		code, said := timed(check.name, check.part, check.run)
 		if code != 0 {
 			return "", code
 		}
