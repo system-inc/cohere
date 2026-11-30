@@ -22,10 +22,11 @@ const listedDirectoriesChildVariable = "COHERE_LISTED_DIRECTORIES_CHILD"
 //
 // What Go keys a result on is what the test binary logs under -test.testlogfile, so this reads that log. It runs itself
 // again as a child with the flag set, the child loads a fixture through one loader, and the log must read each fixture
-// package's directory, and open each directory below a wildcard, the one that holds no package among them, where a new
-// package would appear. A package a pattern names outright may be only stated, which keys a file added or removed there
-// (#pp8rm6e), as `GOPATH` mode's alpha is. The file alpha's constraint leaves out must be opened, since an edit in
-// place that flips it in moves no directory's stat. Three ways in: go_types, which always asks go list; load on a
+// package's directory, and each directory below a wildcard, the one that holds no package among them, where a new
+// package would appear. A stat reads it as well as an open, since it keys a file added, removed or renamed there
+// (#pp8rm6e), as `GOPATH` mode's alpha is read, and as go_types' walk reads each directory below `./...` (#grd6pka).
+// The file alpha's constraint leaves out must be opened, since an edit in place that flips it in moves no directory's
+// stat. Three ways in: go_types, which always asks go list; load on a
 // module, which its in-process lister answers and which keys itself; and load in `GOPATH` mode, as the rule fixtures'
 // analysistest loads, where go list answers.
 func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
@@ -88,8 +89,9 @@ func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 					"a test file it never judges reruns the test")
 			}
 			for _, wanted := range []string{"beta", "beta/gamma"} {
-				if !opened[resolvedPath(filepath.Join(module, packages+wanted))] {
-					test.Errorf("%s's go list walked %s below a wildcard, and the test process never opened it, so "+
+				walked := resolvedPath(filepath.Join(module, packages+wanted))
+				if !opened[walked] && !stated[walked] {
+					test.Errorf("%s's go list walked %s below a wildcard, and the test process never read it, so "+
 						"Go's cache cannot key on a package appearing there", loader, wanted)
 				}
 			}
