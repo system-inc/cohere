@@ -10,6 +10,19 @@ import (
 // returns to the caller before the child has finished. See sendVerdict.
 const VerdictVariable = "COHERE_VERDICT_FD"
 
+// takeRunVerdictFile is the verdict descriptor the run's own environment names, taken out of it, for a run handed the
+// variable in the environment it was given: a run in process, as a test starts one. In cohere's own process main has
+// taken the variable already and unset it before the run's copy was made (see main), so the copy holds none and the
+// run keeps the descriptor main handed it.
+func takeRunVerdictFile(invocation *cohereInvocation) *os.File {
+	value := invocation.environmentValue(VerdictVariable)
+	if value == "" {
+		return nil
+	}
+	invocation.unsetEnvironment(VerdictVariable)
+	return takeVerdictFile(value)
+}
+
 // sendVerdict tells the dispatcher this run's exit code, once, after everything the caller will read has
 // been written, so the dispatcher can return while this process finishes what nobody waits for: recording
 // the run, writing the cache table, and handing back a heap of several gigabytes (#zqsdzbq, early return).
@@ -35,6 +48,10 @@ func sendVerdict(invocation *cohereInvocation, exitCode int) bool {
 	// The caller has its answer and its prompt back. An interrupt or a hangup meant for whatever runs next must
 	// not stop this process between writing the table and renaming it into place; the rename keeps the old
 	// table whole either way, but there is no reason to throw the new one away.
+	//
+	// Process-wide, and fine for one run: a signal's disposition belongs to the process, so every run in it ignores
+	// these from here on. Only a run the dispatcher started holds a verdict descriptor, and that process holds that
+	// one run alone.
 	signal.Ignore(os.Interrupt, syscall.SIGHUP)
 	return true
 }

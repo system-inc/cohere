@@ -42,7 +42,7 @@ var notReadPhrases = map[duplicate_functions.NotReadReason]string{
 // as text, with every refused function and what the report cost added under `--verbose`.
 func writeDuplicatesReport(invocation *cohereInvocation, out *bufio.Writer, report duplicate_functions.Report) {
 	if invocation.output.Mode == outputJson {
-		writeDuplicatesJson(out, report)
+		writeDuplicatesJson(invocation, out, report)
 		streams.Show(out)
 		return
 	}

@@ -143,7 +143,14 @@ func runGoProject(
 		}
 	}
 
-	run := newContractRun(invocation, invocation.streams.output, mode, language, location.rootNote(), processStart)
+	run := newContractRun(
+		invocation,
+		invocation.streams.output,
+		mode,
+		language,
+		location.rootNote(),
+		invocation.started,
+	)
 	run.details = given["coverage"] && flagValue("coverage") == "true"
 	run.requested = contractRequestedPhases(given, flagValue)
 	run.timingRequested = given["timing"] && flagValue("timing") == "true"

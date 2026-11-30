@@ -35,6 +35,9 @@ type packageState struct {
 	summaryWritten            bool
 	verdictSent               bool
 	verdictFile               *os.File
+	workingDirectory          string
+	started                   time.Time
+	environment               []string
 }
 
 // restorePackageStateAfter snapshots each field of testInvocation a run writes and puts each back when the test
@@ -74,6 +77,9 @@ func capturePackageState() packageState {
 		summaryWritten:            testInvocation.summaryWritten,
 		verdictSent:               testInvocation.verdictSent,
 		verdictFile:               testInvocation.verdictFile,
+		workingDirectory:          testInvocation.workingDirectory,
+		started:                   testInvocation.started,
+		environment:               testInvocation.environment,
 	}
 }
 
@@ -101,4 +107,7 @@ func (state packageState) restore() {
 	testInvocation.summaryWritten = state.summaryWritten
 	testInvocation.verdictSent = state.verdictSent
 	testInvocation.verdictFile = state.verdictFile
+	testInvocation.workingDirectory = state.workingDirectory
+	testInvocation.started = state.started
+	testInvocation.environment = state.environment
 }

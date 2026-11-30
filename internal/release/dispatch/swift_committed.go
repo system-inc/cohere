@@ -45,7 +45,13 @@ var swiftPackageInputs = []string{
 }
 
 // resolveCommittedSwiftBinary returns cohere-swift for commit, building it when the cache has none.
-func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, contract int) (string, bool, error) {
+func resolveCommittedSwiftBinary(
+	progress *Progress,
+	paths Paths,
+	commit string,
+	toolchain string,
+	contract int,
+) (string, bool, error) {
 	hash, committedSwiftPackageHashError := committedSwiftPackageHash(paths, commit, toolchain)
 	if committedSwiftPackageHashError != nil {
 		return "", false, committedSwiftPackageHashError
@@ -80,7 +86,7 @@ func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, c
 	// A shared binary is taken to the temporary name a build would write, so it is proven the same way: its sum
 	// says its bytes are the ones a fill put there, and the proof that they report the clean tree a committed
 	// build must have. Taken, it needs no worktree.
-	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(binaryPath, temporary)
+	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(progress, binaryPath, temporary)
 	if takeSharedSwiftEngineError != nil {
 		return "", false, takeSharedSwiftEngineError
 	}
@@ -97,6 +103,7 @@ func resolveCommittedSwiftBinary(paths Paths, commit string, toolchain string, c
 		// Nothing stated about the tree: the manifest reads git in a worktree nobody edits, and the proof below
 		// checks what it read.
 		if buildSwiftProductError := buildSwiftProduct(
+			progress,
 			filepath.Join(worktree, "swift_language"),
 			paths.SwiftCommittedBuildDirectory(),
 			temporary,

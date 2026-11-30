@@ -2,9 +2,12 @@ package main
 
 import (
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/system-inc/cohere/internal/release/dispatch"
 	"github.com/system-inc/cohere/internal/types/program"
 )
 
@@ -31,9 +34,9 @@ type cohereInvocation struct {
 	profileFile *os.File
 	// verdictFile is where this run's exit code goes the moment the report is out, nil when nobody listens.
 	//
-	// Taken by main before anything else, marked close-on-exec and removed from the environment, so a process this
-	// one starts, cohere-swift or anything else, neither holds the descriptor nor finds the variable pointing at a
-	// number that means something else in it.
+	// Taken by main before anything else, or as the run starts from the run's own environment (takeRunVerdictFile),
+	// marked close-on-exec and its variable taken out, so a process the run starts, cohere-swift or anything else,
+	// neither holds the descriptor nor finds the variable pointing at a number that means something else in it.
 	verdictFile *os.File
 	// verdictSent is whether the caller has already been answered, so whatever this process says afterward
 	// must go to the next run instead of to a terminal it no longer owns.
@@ -77,14 +80,92 @@ type cohereInvocation struct {
 	runCacheCheckStats *program.StatSnapshot
 	// pendingTypes is the types section of a run the run cache does not record, nil for every other run.
 	pendingTypes *typesRecord
+
+	// workingDirectory is where the run was started, set by run as it begins, and where every child the run starts
+	// runs. Empty until then, which a child reads as the process's own.
+	workingDirectory string
+	// started is when the run began, as close to it as the caller can say: main hands it processStart, so a run's
+	// phase line says how much of the process its own numbers explain.
+	started time.Time
+	// environment is the run's own copy of the environment it was handed, and every child the run starts is given
+	// it. The run edits it, never the process's: it drops Swift values a parent did not publish and publishes its
+	// own (see swift_toolchain.go), and it takes the verdict descriptor's variable out (takeRunVerdictFile).
+	// environmentLock guards it, since the run's goroutines read it while another may publish.
+	environment     []string
+	environmentLock sync.Mutex
+	// prepareCacheDirectoryOnce makes the project's cache directory once in the run (prepareCacheDirectory).
+	prepareCacheDirectoryOnce sync.Once
+	// earlyTypeCheckReleased is closed once the fix phase and any rebuild are over, for COHERE_TEST_HOLD_EARLY_CHECK,
+	// and releaseEarlyTypeCheckOnce closes it once (releaseEarlyTypeCheck).
+	earlyTypeCheckReleased    chan struct{}
+	releaseEarlyTypeCheckOnce sync.Once
+	// yield is what this run yields, read once from the file its parent named, and empty for any run that is not one
+	// project of several (readProjectYield).
+	yield func() (projectYield, error)
+	// swiftVersionOutput is what `swift --version` printed, asked once in the run, or inherited from the parent that
+	// asked (readSwiftVersionOutput).
+	swiftVersionOutput func() (string, error)
+	// progress is the launcher's progress for this run, a cohere-swift build's step and SwiftPM's lines, said on
+	// the stderr the run was handed, unbuffered, as dispatch.Report says cohere-dispatch's on the process's. Made
+	// over the file the run was handed, never one the run cache's tee points at, so progress stays out of a
+	// recording as it always did.
+	progress *dispatch.Progress
 }
 
-// newCohereInvocation is a run's state before anything has run: the streams it was handed, the human view until its
-// flags say otherwise, and the verdict descriptor main took for it (takeVerdictFile), nil when nobody listens.
-func newCohereInvocation(standardStreams *runStreams, verdictFile *os.File) *cohereInvocation {
-	return &cohereInvocation{
-		streams:     standardStreams,
-		output:      outputSettings{Mode: outputHuman},
-		verdictFile: verdictFile,
+// newCohereInvocation is a run's state before anything has run: the streams it was handed, the verdict descriptor main
+// took for it (takeVerdictFile), nil when nobody listens, the environment it was handed, a copy of which is the run's
+// own, when it started, and the human view until its flags say otherwise.
+func newCohereInvocation(
+	standardStreams *runStreams,
+	verdictFile *os.File,
+	environment []string,
+	started time.Time,
+) *cohereInvocation {
+	invocation := &cohereInvocation{
+		streams:                standardStreams,
+		verdictFile:            verdictFile,
+		output:                 outputSettings{Mode: outputHuman},
+		started:                started,
+		environment:            slices.Clone(environment),
+		earlyTypeCheckReleased: make(chan struct{}),
+		progress:               dispatch.NewProgressOver(standardStreams.errorsFile, false),
 	}
+	invocation.yield = sync.OnceValues(func() (projectYield, error) { return readProjectYield(invocation) })
+	invocation.swiftVersionOutput = sync.OnceValues(func() (string, error) {
+		return readSwiftVersionOutput(invocation)
+	})
+	return invocation
+}
+
+// environmentValue is the run's value of the variable name, empty when it has none.
+func (invocation *cohereInvocation) environmentValue(name string) string {
+	invocation.environmentLock.Lock()
+	defer invocation.environmentLock.Unlock()
+	for _, variable := range invocation.environment {
+		if variableName, value, _ := strings.Cut(variable, "="); variableName == name {
+			return value
+		}
+	}
+	return ""
+}
+
+// setEnvironment gives the run's variable name value, for the run and every child it starts after.
+func (invocation *cohereInvocation) setEnvironment(name string, value string) {
+	invocation.environmentLock.Lock()
+	defer invocation.environmentLock.Unlock()
+	invocation.environment = append(withoutVariable(invocation.environment, name), name+"="+value)
+}
+
+// unsetEnvironment takes the run's variable name out, for the run and every child it starts after.
+func (invocation *cohereInvocation) unsetEnvironment(name string) {
+	invocation.environmentLock.Lock()
+	defer invocation.environmentLock.Unlock()
+	invocation.environment = withoutVariable(invocation.environment, name)
+}
+
+// childEnvironment is the environment a child of the run starts with: the run's own, as it stands now.
+func (invocation *cohereInvocation) childEnvironment() []string {
+	invocation.environmentLock.Lock()
+	defer invocation.environmentLock.Unlock()
+	return slices.Clone(invocation.environment)
 }
