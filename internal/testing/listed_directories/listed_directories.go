@@ -8,31 +8,32 @@
 // replayed its pass when a fixture file was added: a rule's fixtures read 70 diagnostics against 70 where the truth was
 // 75 against 75, and a planted file no want expected read `ok (cached)`.
 //
-// Open stats each listed package's directory in the workspace or a main module, opens each main module's go.mod and
-// each file a caller names in Files or IgnoredFiles, and, for a pattern ending in `/...`, stats every directory go's
-// walk of it looks in and opens each file there whose contents go/build reads. What lies in the module cache or the
-// toolchain is versioned by go.sum and the toolchain, which the test binary already carries. The reads cost a few
-// system calls beside a go list subprocess.
+// Open stats each listed package's directory in the workspace or a main module, opens each main module's go.mod,
+// go.sum, go.work and go.work.sum and each file a caller names in Files or IgnoredFiles, and, for a pattern ending in
+// `/...`, stats every directory go's walk of it looks in and opens each file there whose header go/build reads. A
+// module outside the workspace, in the module cache, is keyed by the go.sum line that pins it, and the toolchain by
+// the test binary, which carries it. The reads cost a few system calls beside a go list subprocess.
 //
 // A stat and not an open, for a directory, because an open keys every entry's size and time too: a test that
 // type-checks command/cohere reran on an edit to a test file there it never reads (#pp8rm6e), and the Windows check of
-// `./...` reran on an edit to any Markdown file in the module (#grd6pka). What a caller judges of a package moves with
-// its files' contents, which the caller reads itself or names in Files, and with which files there are, which moves
-// the directory's own stat: a directory's modification time moves when an entry is added, removed or renamed, and a
-// tree an integration lays gives each directory a time drawn from the names in it, so it moves there at the same
-// changes (#166). A caller that judges what go list read in a file it never opens, as the notices judge the modules
-// our packages import, names the file in Files. A file the build constraints leave out is opened too, as
-// IgnoredFiles: an edit in place that flips its constraint changes which files the package is, and moves no
+// `./...` reran on an edit to any Markdown file in the module (#grd6pka). A directory's stat moves when an entry is
+// added, removed or renamed there, or replaced by one of another kind, a file by a directory or a link, and never
+// when a file's contents change: a file system moves its time so, and a tree an integration lays gives each directory
+// a time drawn from the names and kinds of the entries in it (#166). So what a caller judges of a package moves the
+// key through which files there are, which the directory's stat keys, and through their contents, which the caller
+// reads itself or names in Files. A caller that judges what go list read in a file it never opens, as the notices
+// judge the modules our packages import, names the file in Files. A file the build constraints leave out is opened
+// too, as IgnoredFiles: an edit in place that flips its constraint changes which files the package is, and moves no
 // directory's stat.
 //
 // A wildcard's walk judges which packages exist below it, so in each directory it looks in it also opens every file
-// go/build reads a header of (readsHeader), a package's or not: a .go file whose constraint flips in place makes a
-// package where there was none, a .s file's changes what go list says of its package, and neither moves a stat. Open
-// carries that key itself and never leans on what its caller opens. A test file is left to OpenWalkedTests, which a
-// caller that reads the packages' tests calls too, so a caller that judges none reruns on no edit to one. The walk
-// reads each directory's entries through a descriptor the test log never sees (unloggedEntries), since a directory
-// os.Open reads is keyed as an open. Where it cannot, as on Windows, the walk opens each directory as os does, which
-// keys more than it judges and never less.
+// go/build reads a header of (readsHeader), a package's or not, test files among them: go/build reads a test file's
+// header whether or not its caller loads tests, since a directory of test files alone is a package and a test file's
+// package clause names it, so a .go file whose constraint flips in place can make a package where there was none, a
+// .s file's changes what go list says of its package, and neither moves a stat. Open carries that key itself and never
+// leans on what its caller opens. The walk reads each directory's entries through a descriptor the test log never
+// sees (unloggedEntries), since a directory os.Open reads is keyed as an open. Where it cannot, on Windows or in a
+// directory it may not read, the walk opens each directory as os does, which keys each entry's size and time too.
 package listed_directories
 
 import (
@@ -86,14 +87,12 @@ func TestFiles(names []string) []string {
 	return kept
 }
 
-// Open reads, in this process, what a go list of patterns from workspace read in its own (see the package). Below
-// a wildcard it opens no test file, which decides nothing of a package; a caller that reads the packages' tests
-// calls OpenWalkedTests too.
+// Open reads, in this process, what a go list of patterns from workspace read in its own (see the package).
 func Open(workspace string, patterns []string, packages []Package) {
 	reads := loggedReads{read: map[string]bool{}}
 	// The walks first, so a listed package's stat after them finds a directory a wildcard looked in already read,
 	// opened where the walk could not read it unlogged.
-	reads.walk(workspace, patterns, packages, WithoutTestFiles)
+	reads.walk(workspace, patterns, packages)
 	for _, listed := range packages {
 		if listed.Directory == "" || (!listed.MainModule && !InDirectory(listed.Directory, workspace)) {
 			continue
@@ -105,22 +104,16 @@ func Open(workspace string, patterns []string, packages []Package) {
 		for _, name := range listed.IgnoredFiles {
 			reads.open(filepath.Join(listed.Directory, name))
 		}
-		if listed.MainModule {
+		if listed.MainModule && listed.MainGoMod != "" {
 			reads.open(listed.MainGoMod)
+			// Beside the go.mod, the files the module's build resolves through, as build_inputs keys them: go.sum pins
+			// each module outside the workspace, and go.work and go.work.sum name the workspace. Each is opened whether
+			// it is there or not, so one added keys as a change too.
+			for _, name := range []string{"go.sum", "go.work", "go.work.sum"} {
+				reads.open(filepath.Join(filepath.Dir(listed.MainGoMod), name))
+			}
 		}
 	}
-}
-
-// OpenWalkedTests reads, in this process, what a go list of patterns from workspace read of the packages' tests,
-// for a caller that reads them: it states each directory a wildcard among patterns walks, as Open does, and opens
-// every test file there, a root's or one in a directory that holds no package, since a test file whose constraint
-// flips in place changes the tests the caller reads, or makes a package of tests where there was none, and moves no
-// directory's stat (#grd6pka). It is apart from Open because a caller that judges no test reads none: keyed on
-// every test file below a wildcard, it would rerun on an edit to one it never judges (#pp8rm6e). Where the walk
-// cannot read a directory unlogged, it opens the directory, as Open does.
-func OpenWalkedTests(workspace string, patterns []string, packages []Package) {
-	reads := loggedReads{read: map[string]bool{}}
-	reads.walk(workspace, patterns, packages, TestFiles)
 }
 
 // wildcardBases is the directory a `prefix/...` pattern walks: prefix itself for a directory pattern, and otherwise

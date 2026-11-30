@@ -26,9 +26,8 @@ const listedDirectoriesChildVariable = "COHERE_LISTED_DIRECTORIES_CHILD"
 // package would appear. A stat reads it as well as an open, since it keys a file added, removed or renamed there
 // (#pp8rm6e), as `GOPATH` mode's alpha is read, and as go_types' walk reads each directory below `./...` (#grd6pka).
 // The file alpha's constraint leaves out must be opened, since an edit in place that flips it in moves no directory's
-// stat. Three ways in: go_types, which always asks go list; load on a
-// module, which its in-process lister answers and which keys itself; and load in `GOPATH` mode, as the rule fixtures'
-// analysistest loads, where go list answers.
+// stat. Three ways in: go_types, which always asks go list; load on a module, which its in-process lister answers and
+// which keys itself; and load in `GOPATH` mode, as the rule fixtures' analysistest loads, where go list answers.
 func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 	test.Parallel()
 	for _, loader := range []string{"load", "go_types", "load-gopath"} {
@@ -83,10 +82,15 @@ func TestEveryLoaderOpensWhatItsGoListRead(test *testing.T) {
 				test.Errorf("%s's go list left out alpha/excluded.go by its constraint, and the test process never "+
 					"opened it, so Go's cache cannot key on its constraint flipped in place", loader)
 			}
-			// go_types loads here without tests, so a test file left out decides nothing it judges (#pp8rm6e).
-			if loader == "go_types" && opened[resolvedPath(filepath.Join(alpha, "excluded_test.go"))] {
-				test.Error("go_types loaded alpha without its tests and opened its excluded_test.go, so an edit to " +
-					"a test file it never judges reruns the test")
+			// go_types loads here without tests and walks `./...`, and opens alpha's excluded_test.go all the same: go
+			// list's go/build reads every test file's header whether or not tests are loaded, since a directory of test
+			// files alone is a package and a test file's package clause names it, so the go child depends on it. A load
+			// without tests opened no test file while it read nothing the child depended on, a package named outright,
+			// whose ignored test files decide nothing (#pp8rm6e); below a wildcard they do (the Go Square's ruling on
+			// #242).
+			if loader == "go_types" && !opened[resolvedPath(filepath.Join(alpha, "excluded_test.go"))] {
+				test.Error("go_types walked alpha below ./... and never opened its excluded_test.go, whose header " +
+					"go/build read, so its constraint flipped in place replays the pass it gave without it")
 			}
 			for _, wanted := range []string{"beta", "beta/gamma"} {
 				walked := resolvedPath(filepath.Join(module, packages+wanted))
