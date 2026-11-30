@@ -19,7 +19,9 @@ set -eu
 
 installed="${PWD}/node_modules/.bin/cohere"
 module="${HOME}/Projects/system/cohere"
-dispatcher="${module}/.cache/cohere/bin/cohere-dispatch"
+# The launcher is installed in the checkout's .build/, never in .cache/cohere/: deleting the cache is always a
+# correct answer to anything strange, and an install inside it vanished with it (#68ejz73).
+dispatcher="${module}/.build/cohere-dispatch"
 
 # An override is fatal when broken rather than a fallback, even with a good install available.
 # Someone who sets it has stated which binary they want, and quietly running a different one hands
@@ -42,5 +44,6 @@ echo "  Looked, in order:" >&2
 echo "    \$COHERE_BINARY (unset)" >&2
 echo "    ${installed}" >&2
 echo "    ${dispatcher}" >&2
-echo "  Build it with: go build -o ${dispatcher} ./command/cohere-dispatch" >&2
+echo "  Install it from ${module} with:" >&2
+echo "    go run ./command/cohere-dev build -o .build/cohere-dispatch ./command/cohere-dispatch" >&2
 exit 1

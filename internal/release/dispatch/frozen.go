@@ -113,8 +113,9 @@ func ResolveFrozen(paths Paths) (FrozenBinary, error) {
 //
 // Matched against the exact names cohere binaries are given rather than a shared prefix, because the
 // cache holds other executables. A bare `cohere-` prefix also matched cohere-swift
-// (`cohere-swift-*`) and the launcher itself (`cohere-dispatch`). Measured 2026-10-02: the newest file
-// in the cache was `cohere-swift-current`, so `--frozen` would have exec'd cohere-swift as cohere.
+// (`cohere-swift-*`) and the launcher an older install built here (`cohere-dispatch`). Measured
+// 2026-10-02: the newest file in the cache was `cohere-swift-current`, so `--frozen` would have
+// exec'd cohere-swift as cohere.
 // A half-written build carries `.partial-` until it is proven and renamed, and the development
 // binary's recorded hash ends in `.hash`; neither is something to run.
 func isCohereBinaryName(name string) bool {
