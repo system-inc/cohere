@@ -47,6 +47,11 @@ const beneath = "another team's package beneath the run, which a later unit of #
 // searchesThePath is why a lookup of a child by name still searches the process's PATH, not the run's.
 const searchesThePath = "searches the process's PATH; a later unit of #5e6zvke searches the run's"
 
+// nilIsTheProcesss is why program_path's lookup still searches the process's `PATH`: it does so only for a nil
+// environment, which a caller hands only where no run's environment reaches.
+const nilIsTheProcesss = "answers as exec.LookPath does for a nil environment, which a caller hands only where no " +
+	"run's environment reaches"
+
 // portsAreTheChilds is why go_language/project's ListPorts still gives its child the process's environment.
 const portsAreTheChilds = "cohere-go's alone: the front door imports the package for its records, and only the " +
 	"child's early start lists ports"
@@ -127,6 +132,8 @@ var processReadsLeft = map[string]string{
 	"internal/lint/rules/tailwind/collapse/stylesheet_collector.go: loadFile: filepath.Abs(path)": beneath,
 
 	"internal/lint/rules/tailwind/collapse/theme_loader.go: loadFile: filepath.Abs(path)": beneath,
+
+	"internal/program_path/program_path.go: InEnvironment: exec.LookPath(name)": nilIsTheProcesss,
 
 	"internal/release/dispatch/committed.go: goBuildSnapshot: os.Environ()": beneath,
 

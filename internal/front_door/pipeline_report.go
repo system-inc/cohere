@@ -381,7 +381,7 @@ func (report *pipelineReport) Write(out *bufio.Writer) {
 	// Under the same condition as the total: both describe the process, and a report with no process
 	// behind it has neither.
 	if !report.processStart.IsZero() {
-		printInvocation(report.invocation, out, "  %s\n", activeMemoryPolicy.line())
+		printInvocation(report.invocation, out, "  %s\n", memoryLine())
 	}
 
 	// The explicit sentence for the case that matters most. A reader who takes only the last line
