@@ -176,6 +176,9 @@ func (listing *treeListing) readObjects(worktree string, objects []string) (map[
 type treeListing struct {
 	commit  string
 	objects map[string]string
+	// modes is every path's mode, a file's, an executable's, a link's, a directory's or a gitlink's, which with the
+	// path says what names a tree holds apart from what its files say (wholeTreeKey).
+	modes map[string]git_tree.Mode
 	// directories is every path that holds another, made once when first asked (holdsBelow), and read every object
 	// this listing has read from git, by name, so a directory's files are read once however often they are asked.
 	directories map[string]bool
@@ -195,11 +198,12 @@ func readTreeListing(worktree string, revision string) (*treeListing, error) {
 	if parseError != nil {
 		return nil, parseError
 	}
-	objects := map[string]string{"": commit}
+	objects, modes := map[string]string{"": commit}, map[string]git_tree.Mode{}
 	for _, entry := range entries {
 		objects[entry.Path] = entry.Object
+		modes[entry.Path] = entry.Mode
 	}
-	return &treeListing{commit: commit, objects: objects}, nil
+	return &treeListing{commit: commit, objects: objects, modes: modes}, nil
 }
 
 // object is a path's object, or, for a path inside a submodule, the submodule's commit, which is what decides
