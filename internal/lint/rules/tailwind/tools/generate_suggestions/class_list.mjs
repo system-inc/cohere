@@ -2,19 +2,19 @@
  * Record one design system's `getClassList()`, the oracle BuildClassList is held to (#15swfzq unit 1b).
  *
  * One line per class, `name<TAB>modifiers`, the modifiers space-separated and sorted, the lines sorted
- * by name, gzipped. A text line per class rather than JSON keeps a diff readable after `gunzip`, and
- * gzip keeps ahra's 37,645 classes, most of them a colour name times twenty-one opacity modifiers, to
- * a size worth committing.
+ * by name, printed as the one JSON document `{"lines": [...]}`. fixture_parts keeps that document as
+ * plain parts under 50 KB (#7nf1r8v), a class to a line, so a diff reads class by class; compressed
+ * fixtures never land on cohere, which is public.
  *
  * The first line is a header naming the Tailwind version and the entry point, which the test reads to
  * load the same design system the list was captured from.
  *
  * Usage:
  *
- *   node internal/lint/rules/tailwind/tools/generate_suggestions/class_list.mjs <theme.css> [--resolve-root <dir>] > class_list.txt.gz
+ *   node internal/lint/rules/tailwind/tools/generate_suggestions/class_list.mjs <theme.css> \
+ *       [--resolve-root <dir>] | go run ./internal/lint/rules/tailwind/tools/fixture_parts <fixture directory>
  */
 
-import NodeZlib from 'node:zlib';
 import { loadDesignSystem } from '../generate_descriptors/loader.mjs';
 
 const entryPointArgument = process.argv[2];
@@ -38,5 +38,6 @@ const lines = designSystem
     .map(([name, meta]) => `${name}\t${[...meta.modifiers].sort().join(' ')}`)
     .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 
-const text = [`# tailwind ${tailwindVersion} entry ${recordedEntryPoint}`, ...lines].join('\n') + '\n';
-process.stdout.write(NodeZlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 }));
+process.stdout.write(
+    JSON.stringify({ lines: [`# tailwind ${tailwindVersion} entry ${recordedEntryPoint}`, ...lines] }) + '\n',
+);
