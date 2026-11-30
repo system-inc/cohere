@@ -7,15 +7,30 @@ import (
 	"github.com/system-inc/cohere/internal/lint/rule"
 )
 
-var messageNoImportAssign = rule.Message{
-	Id: "noImportAssign",
+// messageImportRebound is a write to the imported name itself.
+//
+// Its id is ESLint's `readonly`, and the namespace finding below has ESLint's `readonlyMember`: ESLint
+// reports a write reference to the import as the first and a write through a namespace's members as
+// the second (eslint/lib/rules/no-import-assign.js:206-221). They are two different repairs, which
+// is why one id no longer serves both: this one rebinds a name, the other mutates the module's
+// namespace object (#vnx13nb).
+var messageImportRebound = rule.Message{
+	Id: "readonly",
 	Description: "This writes to a binding an import declaration introduced. An imported binding is " +
 		"an immutable view of the exporting module's own variable, so the assignment throws a " +
 		"TypeError at runtime rather than rebinding anything, and a module is always strict so there " +
-		"is no mode in which it fails quietly. A namespace object is sealed the same way, so writing " +
-		"to one of its properties, deleting one, or handing it to Object.assign fails for the same " +
-		"reason. Change the value in the module that exports it, or copy it into a local variable and " +
-		"write to that.",
+		"is no mode in which it fails quietly. Change the value in the module that exports it, or " +
+		"copy it into a local variable and write to that.",
+}
+
+// messageImportNamespaceMemberWritten is a write through an `import * as` namespace object.
+var messageImportNamespaceMemberWritten = rule.Message{
+	Id: "readonlyMember",
+	Description: "This writes to a member of an imported namespace object. A namespace object is " +
+		"sealed, so writing to one of its properties, deleting one, or handing it to Object.assign " +
+		"throws a TypeError at runtime, and a module is always strict so there is no mode in which it " +
+		"fails quietly. Change the value in the module that exports it, or copy what you need into a " +
+		"local object and write to that.",
 }
 
 // NoImportAssign flags a write to a name an import declaration bound.
@@ -178,6 +193,7 @@ func reportWritesToImport(ruleContext rule.Context, name *ast.Node, isNamespace 
 		// and a namespace property write points at the whole member expression, both matching
 		// upstream's snapshot.
 		var blame *ast.Node
+		message := messageImportRebound
 		switch {
 		case reference.WritesToBinding(occurrence):
 			blame = occurrence
@@ -185,6 +201,7 @@ func reportWritesToImport(ruleContext rule.Context, name *ast.Node, isNamespace 
 			// The namespace-only shapes apply to nothing else. `import mod from 'mod'; mod.prop = 0`
 			// reaches here and is upstream's first clean case.
 		default:
+			message = messageImportNamespaceMemberWritten
 			if member := writesThroughMemberExpression(occurrence); member != nil {
 				blame = member
 			} else if isArgumentOfWellKnownMutationFunction(ruleContext, occurrence) {
@@ -192,7 +209,7 @@ func reportWritesToImport(ruleContext rule.Context, name *ast.Node, isNamespace 
 			}
 		}
 		if blame != nil && resolvedDeclarationOf(ruleContext, occurrence) == declaration {
-			ruleContext.ReportNode(blame, messageNoImportAssign)
+			ruleContext.ReportNode(blame, message)
 		}
 	}
 }

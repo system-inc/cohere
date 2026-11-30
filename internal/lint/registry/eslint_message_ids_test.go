@@ -6,10 +6,9 @@ package registry
 //
 // It was read off the rules, each finding id a rule reports against the ids ESLint's rule declares, not off
 // the rows that failed. Several ports split one of ESLint's messages in two (no-empty-pattern's array and
-// object, no-unsafe-finally's four statements), which maps cleanly. The reverse cannot: no-cond-assign's
-// condAssign stands for both of ESLint's missing and unexpected, and no-import-assign's noImportAssign for
-// both readonly and readonlyMember, so neither has an entry and a row of theirs reads as unmapped until
-// #vnx13nb decides whether each port splits its id the way ESLint does.
+// object, no-unsafe-finally's four statements), which maps cleanly. The reverse could not, so the two ports
+// that folded two of ESLint's ids into one now report ESLint's own and need no entry: no-cond-assign's
+// missing and unexpected, and no-import-assign's readonly and readonlyMember (#vnx13nb).
 //
 // Suggestion ids are not findings and are not compared, so the ports that renamed only a suggestion
 // (no-case-declarations, no-iterator, no-nonoctal-decimal-escape, no-unsafe-negation) have no entry.
