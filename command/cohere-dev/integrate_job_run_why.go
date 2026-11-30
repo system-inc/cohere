@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -33,7 +34,11 @@ import (
 //     readsChanged);
 //   - unexplained: its binary is the last job's and nothing named moved, the case that says something not yet known.
 //
-// The -race run's packages are compiled under other flags and aren't explained.
+// Every part of the tests is explained, each from its own go test's logs (testParts): the plain run, each shard of a
+// sharded package, and each -race part, the -race run and its shards, against binaries compiled under -race. A
+// package's shards are one test binary run once a shard, so one shard that replayed never hides another that ran: the
+// front door's command/cohere ran 37 to 40 s in shard 2 of 3 on every job, its other shards replayed, and the plain
+// run's reading took the package as replayed, so no line said why (#9pzhgen, #39hqrxk).
 
 // testLogHeader opens every test log, as the testing package writes it.
 const testLogHeader = "# test log"
@@ -56,6 +61,9 @@ type rerunRecord struct {
 	// Stamp is the scheme the laid tree's times were stamped by (treeStampScheme), empty in a record from before it,
 	// which claims nothing about the scheme.
 	Stamp string `json:"stamp,omitempty"`
+	// RaceBinaries is every race token's package by its fingerprint under -race, which the -race parts' reruns are
+	// read against, nil in a record from before it, against which a -race part reads no cause.
+	RaceBinaries map[string]string `json:"raceBinaries,omitempty"`
 }
 
 // rerunRecordDirectory is where the record is kept between jobs, never in the laid tree: the integrate job's kept
@@ -71,12 +79,13 @@ func (job *integrateJobRun) rerunRecordDirectory() string {
 // testBinaries lists each test package of packages by its fingerprint, and each package by its directory: the sha256
 // of its test main's build ID and the build ID of every package that main is built from, in `go list -test -export
 // -deps` of them in the gate's
-// environment, after the tests, so every compile is a cache hit. A test package's key is its own import path.
-func testBinaries(worktree string, packages []string, environment []string) (map[string]string, map[string]string,
-	error,
+// environment, after the tests, so every compile is a cache hit. A test package's key is its own import path. flags
+// are the build's own, `-race` for the -race parts', whose every build ID is another.
+func testBinaries(worktree string, packages []string, environment []string, flags ...string) (map[string]string,
+	map[string]string, error,
 ) {
-	command := exec.Command("go", append([]string{"list", "-e", "-test", "-export", "-deps", "-f",
-		`{{.ImportPath}}{{"\t"}}{{.BuildID}}{{"\t"}}{{.Dir}}{{"\t"}}{{join .Deps "|"}}`}, packages...)...)
+	command := exec.Command("go", slices.Concat([]string{"list", "-e", "-test", "-export", "-deps"}, flags,
+		[]string{"-f", `{{.ImportPath}}{{"\t"}}{{.BuildID}}{{"\t"}}{{.Dir}}{{"\t"}}{{join .Deps "|"}}`}, packages)...)
 	command.Dir, command.Env = worktree, environment
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
@@ -183,14 +192,116 @@ func changedVariables(before []string, after []string) []string {
 	return changed
 }
 
-// sayWhy says, for each test package that ran rather than replayed, why it ran (rerunCause), against the record the
-// last job left in rerunRecordDirectory, then leaves this job's record there for the next. Nothing it can't read stops
-// the job: the account says what it couldn't read, and the tests' verdict is the tests'.
-func (job *integrateJobRun) sayWhy(output []byte, packages []string, moved []string, environment []string,
-	listing []string, reads map[string][]string,
+// workDirectoryPrefix opens what go test -work says before it builds, under -json a build-output event: the work
+// directory it keeps, `WORK=<path>`, which the tests' script moves into testWork under its own name.
+const workDirectoryPrefix = "WORK="
+
+// testPart is one go test of the tests' script, as its output says it: which part it is, as a why-line names it, empty
+// for the plain run, `shard 2 of 3` for a shard, `-race` for the -race run and `-race shard 2 of 3` for its shards; the
+// work directory that go test named, by its name in testWork, empty when it named none; and the lines it printed.
+type testPart struct {
+	name   string
+	work   string
+	stream []byte
+}
+
+// testParts reads output, the tests' script's, into its go tests in the order it printed them. The script prints each
+// job's output whole, then its step line, a shard's after its marker and the -race parts after boxRaceMarker, and each
+// go test opens its own lines with the work directory it names, so a part runs from a marker, a step line or its work
+// directory's line to the next of them. A job of several go tests, the -race runs narrowed to their tests, is a part
+// for each.
+func testParts(output []byte) []testPart {
+	section := ""
+	parts := []testPart{{}}
+	scanner := bufio.NewScanner(bytes.NewReader(output))
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == boxRaceMarker {
+			section = "-race"
+			parts = append(parts, testPart{name: section})
+			continue
+		}
+		if strings.HasPrefix(line, boxStepMarker) {
+			parts = append(parts, testPart{name: section})
+			continue
+		}
+		if shard, isShard := strings.CutPrefix(line, boxShardMarker); isShard {
+			name := section
+			if fields := strings.Fields(shard); len(fields) >= 3 && fields[1] == "of" {
+				name = strings.TrimSpace(section + " shard " + fields[0] + " of " + fields[2])
+			}
+			parts = append(parts, testPart{name: name})
+			continue
+		}
+		var event struct{ Action, Output string }
+		if strings.HasPrefix(line, "{") && json.Unmarshal([]byte(line), &event) == nil &&
+			event.Action == "build-output" {
+			if path, isWork := strings.CutPrefix(strings.TrimSpace(event.Output), workDirectoryPrefix); isWork {
+				if parts[len(parts)-1].work != "" {
+					parts = append(parts, testPart{name: parts[len(parts)-1].name})
+				}
+				parts[len(parts)-1].work = filepath.Base(path)
+				continue
+			}
+		}
+		parts[len(parts)-1].stream = append(append(parts[len(parts)-1].stream, line...), '\n')
+	}
+	return parts
+}
+
+// racePackages is each race token's package, its run cut off (racePatterns), each once, in order.
+func racePackages(races []string) []string {
+	packages := []string{}
+	for _, token := range races {
+		if directory, _, _ := strings.Cut(token, raceRunSeparator); !slices.Contains(packages, directory) {
+			packages = append(packages, directory)
+		}
+	}
+	return packages
+}
+
+// plainLogs is every package's test log from the plain run's parts of output, the run before boxRaceMarker, each
+// package's lines from all of its parts joined in the order they ran, read from reads by each part's work directory:
+// the shape proveWholeTree holds a whole tree reader's reads to, as testReads gave it before it kept each part apart
+// (#39hqrxk). The -race parts are left out, as they were, since a reader is proven by the run it keys.
+func plainLogs(output []byte, reads map[string]map[string][]string) map[string][]string {
+	logs := map[string][]string{}
+	for _, part := range testParts(output) {
+		if strings.HasPrefix(part.name, "-race") {
+			continue
+		}
+		for importPath, log := range reads[part.work] {
+			logs[importPath] = append(logs[importPath], log...)
+		}
+	}
+	return logs
+}
+
+// testLogsMissing is why a part's go test has no logs in reads, testReads of the tests' work folder, to read, empty
+// when its work directory is there: the folder wasn't read, the go test named no work directory, or the one it named
+// was never moved into the folder.
+func testLogsMissing(reads map[string]map[string][]string, work string, folder string) string {
+	switch {
+	case reads == nil:
+		return "the tests' work folder at " + folder + " wasn't read"
+	case work == "":
+		return "its go test named no work directory"
+	case reads[work] == nil:
+		return "its work directory " + work + " isn't in " + folder
+	}
+	return ""
+}
+
+// sayWhy says, for each test package that ran rather than replayed in each part of the tests (testParts), why it ran
+// (rerunCause), against the record the last job left in rerunRecordDirectory, then leaves this job's record there for
+// the next. A part's reruns are read from its own go test's logs in reads, by its work directory. Every part but the
+// plain run is named after the package, and one whose log isn't there says so before its cause; the plain run's lines
+// are the package and its cause alone, and it says once that its logs aren't there. Nothing it can't read stops the
+// job: the account says what it couldn't read, and the tests' verdict is the tests'.
+func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []string, moved []string,
+	environment []string, listing []string, reads map[string]map[string][]string,
 ) {
-	plain, _, _ := bytes.Cut(output, []byte("\n"+boxRaceMarker+"\n"))
-	_, _, ran := packagesCached(plain)
 	directory := job.rerunRecordDirectory()
 	if directory == "" {
 		job.say("why tests not read: no kept cache and no runner's shared Go cache to keep the record in")
@@ -201,6 +312,16 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, moved []str
 	if listError != nil {
 		job.say("why tests not read: %v", listError)
 		return
+	}
+	// Nil with no race token, or when the listing fails, which is said, and the -race parts then name no cause.
+	var raceBinaries map[string]string
+	if len(races) > 0 {
+		listed, _, raceError := testBinaries(job.tree, racePackages(races), listing, "-race")
+		if raceError != nil {
+			job.say("why tests -race not read: %v", raceError)
+		} else {
+			raceBinaries = listed
+		}
 	}
 	place := filepath.Join(directory, rerunRecordName)
 	var last *rerunRecord
@@ -219,15 +340,56 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, moved []str
 	if treeError != nil {
 		job.say("why tests the laid tree's objects are unread, so no read is named: %v", treeError)
 	}
-	job.say("why tests %d test binaries read, %d test logs, against the record at %s (%s)", len(binaries),
-		len(reads), place, integrateJobSeconds(time.Since(started)))
-	for _, line := range ran {
-		ranPackage, _, _ := strings.Cut(line, " ")
-		changed := readsNamed(reads[ranPackage], directories[ranPackage], job.tree, last, tree)
-		job.say("why tests %s: %s", ranPackage, rerunCause(ranPackage, binaries, last, environment, changed))
+	logs := 0
+	for _, held := range reads {
+		logs += len(held)
+	}
+	job.say("why tests %d test binaries read, %d test logs, against the record at %s (%s)",
+		len(binaries)+len(raceBinaries), logs, place, integrateJobSeconds(time.Since(started)))
+	// The -race parts read against the last job's -race binaries, and a record from before it held them reads as none.
+	var raceLast *rerunRecord
+	if last != nil && last.RaceBinaries != nil {
+		raceLast = &rerunRecord{Binaries: last.RaceBinaries, Moved: last.Moved, Environment: last.Environment,
+			Tree: last.Tree, Stamp: last.Stamp}
+	}
+	for _, part := range testParts(output) {
+		_, _, ran := packagesCached(part.stream)
+		if len(ran) == 0 {
+			continue
+		}
+		partBinaries, partLast := binaries, last
+		if strings.HasPrefix(part.name, "-race") {
+			// The -race listing's failure was said above, and with no -race binary read no cause is.
+			if raceBinaries == nil {
+				continue
+			}
+			partBinaries, partLast = raceBinaries, raceLast
+		}
+		missing := testLogsMissing(reads, part.work, job.testWork())
+		if part.name == "" && missing != "" {
+			job.say("why tests the plain run's test logs weren't found, so no read of its reruns is named: %s", missing)
+		}
+		for _, line := range ran {
+			ranPackage, _, _ := strings.Cut(line, " ")
+			log, logged := reads[part.work][ranPackage]
+			changed := readsNamed(log, directories[ranPackage], job.tree, partLast, tree)
+			cause := rerunCause(ranPackage, partBinaries, partLast, environment, changed)
+			if part.name == "" {
+				job.say("why tests %s: %s", ranPackage, cause)
+				continue
+			}
+			unfound := missing
+			if unfound == "" && !logged {
+				unfound = "its work directory " + part.work + " holds none of it"
+			}
+			if unfound != "" {
+				cause = "its test log wasn't found, so no read is named (" + unfound + "); " + cause
+			}
+			job.say("why tests %s %s: %s", ranPackage, part.name, cause)
+		}
 	}
 	encoded, encodeError := json.Marshal(rerunRecord{Binaries: binaries, Moved: moved, Environment: environment,
-		Tree: tree, Stamp: treeStampScheme})
+		Tree: tree, Stamp: treeStampScheme, RaceBinaries: raceBinaries})
 	if encodeError == nil {
 		encodeError = os.MkdirAll(directory, 0o755)
 	}
@@ -256,48 +418,59 @@ func writeFileByRename(place string, contents []byte) error {
 	return os.Rename(temporary.Name(), place)
 }
 
-// testReads reads every test log the go tests left in work, each package's by its import path: each work directory's
-// b-folder holding testlog.txt, the test that ran there, whose importcfg.link names its main `<import path>.test`.
-// Each log is its lines as the test wrote them, `open <path>`, `stat <path>`, `chdir <path>` and `getenv <name>`, after
-// its `# test log` header, so a reader starts each log from the package's directory again. A -race binary's log,
-// whose importcfg.link links runtime/race, is left out: the -race run's packages aren't explained (the Go Square's
-// should). A package whose test replayed was never linked or run, so it left none. A work directory that isn't there
-// reads as none.
-func testReads(work string) (map[string][]string, error) {
+// testReads reads every test log the go tests left in work, by the work directory each go test kept there (testParts
+// names a part's), each package's by its import path: each b-folder holding testlog.txt, the test that ran there,
+// whose importcfg.link names its main `<import path>.test`. Each log is its lines as the test wrote them, `open
+// <path>`, `stat <path>`, `chdir <path>` and `getenv <name>`, after its `# test log` header, so a reader starts each
+// log from the package's directory again. Every work directory there is in it, one whose tests all replayed holding
+// no log, since a package whose test replayed was never linked or run. A work folder that isn't there reads as none.
+func testReads(work string) (map[string]map[string][]string, error) {
+	entries, readError := os.ReadDir(work)
+	if readError != nil && !errors.Is(readError, fs.ErrNotExist) {
+		return nil, readError
+	}
+	reads := map[string]map[string][]string{}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			reads[entry.Name()] = map[string][]string{}
+		}
+	}
 	logs, globError := filepath.Glob(filepath.Join(work, "*", "b*", "testlog.txt"))
 	if globError != nil {
 		return nil, globError
 	}
-	reads := map[string][]string{}
 	for _, log := range logs {
-		configuration, readError := os.ReadFile(filepath.Join(filepath.Dir(log), "importcfg.link"))
-		if readError != nil {
-			return nil, readError
+		configuration, configurationError := os.ReadFile(filepath.Join(filepath.Dir(log), "importcfg.link"))
+		if configurationError != nil {
+			return nil, configurationError
 		}
-		tested, raced := "", false
+		tested := ""
 		for line := range strings.SplitSeq(string(configuration), "\n") {
 			name, _, found := strings.Cut(strings.TrimPrefix(line, "packagefile "), "=")
 			if !found || !strings.HasPrefix(line, "packagefile ") {
 				continue
 			}
-			if name == "runtime/race" {
-				raced = true
-			}
-			if path, isMain := strings.CutSuffix(name, ".test"); isMain && tested == "" {
+			if path, isMain := strings.CutSuffix(name, ".test"); isMain {
 				tested = path
+				break
 			}
 		}
-		if tested == "" || raced {
+		if tested == "" {
 			continue
 		}
 		contents, logError := os.ReadFile(log)
 		if logError != nil {
 			return nil, logError
 		}
-		reads[tested] = append(reads[tested], testLogHeader)
+		directory := filepath.Base(filepath.Dir(filepath.Dir(log)))
+		// A link to a directory is no directory to ReadDir, and the glob follows it all the same.
+		if reads[directory] == nil {
+			reads[directory] = map[string][]string{}
+		}
+		reads[directory][tested] = append(reads[directory][tested], testLogHeader)
 		for line := range strings.SplitSeq(string(contents), "\n") {
 			if line != "" && !strings.HasPrefix(line, "#") {
-				reads[tested] = append(reads[tested], line)
+				reads[directory][tested] = append(reads[directory][tested], line)
 			}
 		}
 	}
