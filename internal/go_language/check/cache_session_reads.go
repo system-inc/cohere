@@ -21,7 +21,10 @@ import (
 // while every answer it read still holds for its owner as the run finds it. Each entry keeps those reads, and the run
 // checks them: in Restore for an alias of the first key, against the entries the run restores below it, and between
 // the waves for the second key, against those and against the packages the first wave analyzed, which the resolver
-// computes in now. A read that cannot be checked then is a miss, never assumed to hold.
+// computes in now. A read that cannot be checked then is a miss, never assumed to hold. A rule's ask of another
+// package's module is a read of the same kind (fact_resolver.ModuleKind, #jqmhr86): the first key folds every import's
+// module, but no output digest holds one, and a nested go.mod deleted moves its packages into the module around them
+// under the same import paths, with the same API and facts.
 
 // readsOf is the reads the entry of saved holds: those held before, the entry's before a reload or the first wave's,
 // with every read the run's analysis of saved made, each naming its owner by ID and the owner's first key in this run,
@@ -211,7 +214,15 @@ func readObjectName(read storedRead) string {
 // now: from owner's entry, when the run trusts it, its kind's answer of no fact when the entry was computed whole in
 // the kind and holds none; or computed by the resolver, for a package the run's first wave analyzed (see
 // fact_resolver.Probe). A package the run has not analyzed yet, or restored from an entry it does not trust, has none.
+// A module read (fact_resolver.ModuleKind) is answered by owner's module as this run's load lists it, which every run
+// has, analyzed or not: its path, empty for a package in no module.
 func (session *CacheSession) currentAnswer(owner *packages.Package, read storedRead) ([]byte, bool) {
+	if read.Kind == fact_resolver.ModuleKind {
+		if owner.Module == nil {
+			return []byte{}, true
+		}
+		return []byte(owner.Module.Path), true
+	}
 	if restored := session.hits[owner]; restored != nil && session.trusted[owner] {
 		for _, kind := range restored.answers {
 			if kind.Kind != read.Kind {
