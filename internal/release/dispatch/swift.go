@@ -137,8 +137,20 @@ func ResolveSwiftBinary(paths Paths, commit string, contract int, versionOutput 
 // A missing toolchain is an error naming the command that failed, never a fallback. Without one the
 // language cannot be built and could not read the compiler's diagnostics if it were, so there is no
 // language to fall back to: only a run that checks nothing.
+//
+// Asked with a `TMPDIR` of its own, removed after, whether swift answered or not: the driver leaves a
+// TemporaryDirectory.XXXXXX in the one it is handed on every `--version` (Swift 6.4.2, Nov 29), so with the caller's
+// every cohere run that resolved Swift left a folder in the account's temporary directory (#w2j5hag).
 func SwiftVersionOutput() (string, error) {
-	output, outputError := exec.Command("swift", "--version").Output()
+	temporary, temporaryError := os.MkdirTemp("", "cohere-swift-version-")
+	if temporaryError != nil {
+		return "", fmt.Errorf("making a temporary directory for `swift --version`: %w", temporaryError)
+	}
+	// Ignored: a directory left behind costs a stray folder, never the answer.
+	defer os.RemoveAll(temporary)
+	command := exec.Command("swift", "--version")
+	command.Env = append(release.WithoutVariable(os.Environ(), "TMPDIR"), "TMPDIR="+temporary)
+	output, outputError := command.Output()
 	if outputError != nil {
 		return "", fmt.Errorf(
 			"no Swift toolchain answered `swift --version` (%w), so cohere-swift cannot be built and nothing was checked",
