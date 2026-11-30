@@ -200,21 +200,6 @@
     "id-length": {
         "549199ae55a5": "span"
     },
-    "logical-assignment-operators": {
-        "096676722783": "fix",
-        "19ffe709d41f": "fix",
-        "284967a94f86": "fix",
-        "46ca2aae79f8": "unfixed",
-        "49cfef81fa3b": "fix",
-        "4a9fb91e9164": "fix",
-        "4da4d0bc6a76": "fix",
-        "559741cfc9a4": "unfixed",
-        "921ddacd2f37": "fix",
-        "c4a94e60ea9e": "fix",
-        "e14b8953296d": "unfixed",
-        "e6d6aa7cd4de": "unfixed",
-        "f0f71d0c949c": "fix"
-    },
     "no-async-promise-executor": {
         "005d1d11add6": "globals",
         "31f1dabb8178": "extra",
@@ -838,12 +823,6 @@
         "a736bde6e953": "span",
         "e5539827acb7": "span"
     },
-    "no-unused-labels": {
-        "32a797b9450a": "fix",
-        "70c9dff2b5b6": "fix",
-        "c2713758f9cd": "fix",
-        "eceffa7354d3": "fix"
-    },
     "no-unused-private-class-members": {
         "549d4b8dc61b": "span"
     },
@@ -946,9 +925,6 @@
         "fdb78263b3bb": "span",
         "ffe42f8f8272": "span"
     },
-    "no-useless-return": {
-        "666ab15a61fc": "fix"
-    },
     "no-var": {
         "03232f3b0d56": "span",
         "04d1a410aa12": "span",
@@ -1004,13 +980,6 @@
     "prefer-arrow-callback": {
         "a4dbf228a385": "unfixed",
         "fb3c8dd364c7": "unfixed"
-    },
-    "prefer-const": {
-        "5fdaa292ad89": "fix"
-    },
-    "prefer-object-spread": {
-        "473904a41142": "fix",
-        "86b0c2df4ad0": "fix"
     },
     "prefer-promise-reject-errors": {
         "68f83719ed32": "globals",
