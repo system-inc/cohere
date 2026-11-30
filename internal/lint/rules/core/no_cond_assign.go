@@ -5,13 +5,30 @@ import (
 	"github.com/system-inc/cohere/internal/lint/rule"
 )
 
-var messageAssignmentInCondition = rule.Message{
-	Id: "condAssign",
+// messageAssignmentAsCondition is the finding under `except-parens`: an assignment that is the whole
+// test.
+//
+// Its id is ESLint's `missing`, and the finding under `always` below has ESLint's `unexpected`. ESLint
+// reports the first from its statement listeners and the second from its assignment listener, one
+// set per mode (eslint/lib/rules/no-cond-assign.js:127-173). The two say different things, which is
+// why one id no longer serves both: the parentheses that excuse this one excuse nothing under
+// `always` (#vnx13nb).
+var messageAssignmentAsCondition = rule.Message{
+	Id: "missing",
 	Description: "This condition assigns rather than compares, so it does not test what it reads " +
 		"as testing: it writes the value and then branches on whatever was written, which makes " +
 		"the branch depend on the assigned value rather than on any comparison. It is almost " +
 		"always a `==` or `===` typed as `=`. If the assignment is deliberate, wrap it in its own " +
 		"parentheses to say so.",
+}
+
+// messageAssignmentInCondition is the finding under `always`: an assignment anywhere inside a test.
+var messageAssignmentInCondition = rule.Message{
+	Id: "unexpected",
+	Description: "This assignment sits inside a condition's test, so the branch depends on the value " +
+		"it writes rather than on a comparison, and evaluating the test writes a value as a side " +
+		"effect. This project sets the rule to `always`, so parentheses around the assignment do not " +
+		"excuse it. Assign before the condition and test the variable instead.",
 }
 
 // NoAssignmentInConditionMode is the option value, spelled as the config spells it.
@@ -109,7 +126,7 @@ var NoAssignmentInCondition = rule.Rule[NoAssignmentInConditionOptions]{
 						return
 					}
 					if assignmentSitsInAConditionalTest(node) {
-						reportAssignmentInCondition(ruleContext, node)
+						reportAssignmentInCondition(ruleContext, node, messageAssignmentInCondition)
 					}
 				},
 			}
@@ -126,7 +143,7 @@ var NoAssignmentInCondition = rule.Rule[NoAssignmentInConditionOptions]{
 			if !isAssignmentExpression(test) {
 				return
 			}
-			reportAssignmentInCondition(ruleContext, test)
+			reportAssignmentInCondition(ruleContext, test, messageAssignmentAsCondition)
 		}
 
 		return rule.Listeners{
@@ -231,7 +248,7 @@ func assignmentSitsInAConditionalTest(assignment *ast.Node) bool {
 // its leading trivia, so on `while (a /* = */ = b) {}` a span built from `OperatorToken.Pos()`
 // covers ` /* = */ =` and anchors the finding inside the comment. Upstream carries that exact input
 // in its fail corpus for this reason, and `TokenRange` scans past the trivia to the token itself.
-func reportAssignmentInCondition(ruleContext rule.Context, assignment *ast.Node) {
+func reportAssignmentInCondition(ruleContext rule.Context, assignment *ast.Node, message rule.Message) {
 	operator := assignment.AsBinaryExpression().OperatorToken
-	ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, operator), messageAssignmentInCondition)
+	ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, operator), message)
 }
