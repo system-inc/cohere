@@ -231,22 +231,30 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 }
 
 // A read inside a submodule is refused, since its gitlink's commit is all the tree says of what it holds, while a
-// read of a directory of the tree named like one is not.
-func TestAReadInsideASubmoduleIsRefused(test *testing.T) {
+// read of a directory of the tree named like one is not. A reader that judges the gitlink holds that commit in its key,
+// so a read inside it is vouched (#a7n5308).
+func TestAReadInsideASubmoduleIsRefusedUnlessItsGitlinkIsJudged(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTreeWith(test, keyedTree, nil,
 		map[string]string{"vendor/library": strings.Repeat("5", 40)})
+	judging := keyedReader
+	judging.judges = append(slices.Clone(keyedReader.judges), "vendor/library")
 	for _, read := range []struct {
-		line    string
-		refused bool
+		line            string
+		refused, judged bool
 	}{
-		{"open ../../vendor/library/answer.go", true},
-		{"stat ../../vendor/library/go.mod", true},
-		{"stat ../../vendor/go.work", false},
+		{"open ../../vendor/library/answer.go", true, false},
+		{"stat ../../vendor/library/go.mod", true, false},
+		{"stat ../../vendor/go.work", false, false},
 	} {
 		outside := wholeTreeReadsOutside(root, listing, keyedReader, wholeTreeOutside{}, []string{read.line})
 		if refused := len(outside) > 0; refused != read.refused {
 			test.Errorf("%s: refused %t, want %t: %q", read.line, refused, read.refused, outside)
+		}
+		outside = wholeTreeReadsOutside(root, listing, judging, wholeTreeOutside{}, []string{read.line})
+		if refused := len(outside) > 0; refused != read.judged {
+			test.Errorf("%s by a reader judging the gitlink: refused %t, want %t: %q", read.line, refused,
+				read.judged, outside)
 		}
 	}
 }

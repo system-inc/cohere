@@ -27,8 +27,10 @@ import (
 //   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
 //     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
 //     entry's size and time as go's test cache reads a listing.
-//   - contents: the object of every path the reader judges by content, which its test reads as it runs, and for a
-//     reader that starts go every path its go child reads (goChildReads), by construction.
+//   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
+//     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
+//     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
+//     through go.work, each by construction.
 //   - environment: each variable the reader declares, by the value its test will read, from value.
 //   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
 //     each with what the pool's load moves taken out (wholeTreeGo), from child.
@@ -66,7 +68,9 @@ func wholeTreeKey(
 		if isJudged {
 			matched[pattern] = true
 		}
-		if isJudged || (reader.startsGo != "" && childReads(entryPath)) {
+		startsGoReads := reader.startsGo != "" && (childReads(entryPath) ||
+			listing.modes[entryPath] == git_tree.ModeGitlink)
+		if isJudged || startsGoReads {
 			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
 			judged++
 		}
@@ -134,12 +138,14 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //   - the getenv of a variable reader declares;
 //   - the open or stat of a directory of the tree, the root's included, whose listing the names part keys;
 //   - of a path the tree doesn't hold and the disk doesn't either, an absence the names part keys;
-//   - of a path reader judges by content, or a stat of one it states by name (statedByName).
+//   - of a path reader judges by content, or a stat of one it states by name (statedByName);
+//   - inside a submodule whose gitlink reader judges, whose commit the contents part keys.
 //
 // Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
 // root, and for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum
-// pins. Anything else outside root, a path the disk holds and the tree doesn't, a path inside a submodule, or a file
-// of the tree reader doesn't judge, is not.
+// pins; or by the names it allows, the null device, the reader's own keyed binary and a stat on the way to a root.
+// Anything else outside root, a path the disk holds and the tree doesn't, a path inside a submodule it doesn't judge,
+// or a file of the tree reader doesn't judge, is not.
 func wholeTreeReadsOutside(
 	root string,
 	listing *treeListing,
@@ -194,16 +200,22 @@ func treeReadUnvouched(
 ) string {
 	relative, relativeError := filepath.Rel(root, absolute)
 	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return outside.vouched(absolute)
+		return outside.vouched(absolute, stat)
 	}
 	entryPath := filepath.ToSlash(relative)
 	if entryPath == "." || listing.holdsBelow(entryPath) || listing.modes[entryPath] == git_tree.ModeTree {
 		return ""
 	}
 	for parent := path.Dir(entryPath); parent != "."; parent = path.Dir(parent) {
-		if listing.modes[parent] == git_tree.ModeGitlink {
-			return "inside a submodule, which its gitlink alone keys"
+		if listing.modes[parent] != git_tree.ModeGitlink {
+			continue
 		}
+		// A judged gitlink's commit is in the key, and the job keys only a laid tree git calls clean, which a
+		// submodule off its pin or edited is not.
+		if _, isJudged := reader.judgedBy(parent); isJudged {
+			return ""
+		}
+		return "inside a submodule it doesn't judge, which its gitlink alone keys"
 	}
 	if listing.objects[entryPath] == "" {
 		if _, statError := os.Lstat(absolute); errors.Is(statError, fs.ErrNotExist) {

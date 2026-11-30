@@ -30,10 +30,10 @@ const (
 // fails rather than reading what no test log shows, but for a reader that starts go (wholeTreeReader.startsGo), whose
 // `PATH` is exactly the `bin` of the go that built its binary, which the job writes beside it as `<binary>.path`
 // (wholeTreePathName) and nothing else can. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the
-// binary for the run and removed after (wholeTreeTemporaryName), the one place outside the tree any reader may read.
-// It asks for its test log where go test would have asked for one without -exec, beside go's binary, where testReads
-// reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm and env are found on the wrapper's own `PATH`, go
-// test's. The word `BINARIES` stands for the folder.
+// binary for the run and removed after (wholeTreeTemporaryName), the one root outside the tree any reader may read
+// under (wholeTreeOutside). It asks for its test log where go test would have asked for one without -exec, beside go's
+// binary, where testReads reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm and env are found on the
+// wrapper's own `PATH`, go test's. The word `BINARIES` stands for the folder.
 const wholeTreeWrapper = `#!/bin/sh
 log="$(dirname "$1")/testlog.txt"; shift
 keyed="BINARIES/$(printf '%s' "$PWD" | sha256sum | cut -c1-16).test"
@@ -356,8 +356,8 @@ func (job *integrateJobRun) proveWholeTree(
 			job.say("whole tree %s left no test log, so no pass of it is kept", each.reader.directory)
 			continue
 		}
-		allowed := wholeTreeOutside{temporary: keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(each.reader)) +
-			wholeTreeTemporaryName}
+		binary := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(each.reader))
+		allowed := wholeTreeOutside{temporary: binary + wholeTreeTemporaryName, binary: binary}
 		if each.reader.startsGo != "" {
 			pins, pinsError := judgedModulePins(job.tree, listing, each.reader)
 			if pinsError != nil {

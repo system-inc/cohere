@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -12,24 +13,43 @@ import (
 // versioned stores, so their listings are no input a key holds. What these allow is the test's own reads, the ones its
 // log shows: a pin names what the test may read in the module cache, and can't limit what its go child reads there,
 // which no log shows and the go.sum it judges pins by hash.
+//
+// Three more are allowed by name, since none is an input a key could miss (#a7n5308): the null device, which os/exec
+// opens for a child's empty standard streams and which holds nothing; the reader's own keyed binary, which
+// os.StartProcess logs as an open when a test starts itself again, and whose sha256 its key holds and its wrapper
+// checks before it runs; and a stat, never an open, of a directory on the way from the file system's root down to the
+// temporary root or the go root, which filepath.EvalSymlinks makes of each, and which says only that a directory or a
+// link lies on the way to a root whose own allowance already resolves through it.
 type wholeTreeOutside struct {
 	temporary string
-	child     *wholeTreeGo
-	pins      modulePins
+	// binary is the reader's keyed binary (keyedBinary), empty when it has none.
+	binary string
+	child  *wholeTreeGo
+	pins   modulePins
 	// childReads is what the reader's go child reads in the tree (goChildReads), which its key holds by construction,
 	// so its test's own reads of those files are vouched for too; nil for a reader that starts no go.
 	childReads func(entryPath string) bool
 }
 
-// vouched is why outside's roots don't cover absolute, a path outside the tree, empty when they do.
-func (outside wholeTreeOutside) vouched(absolute string) string {
+// vouched is why outside's roots don't cover absolute, a path outside the tree, read by a stat when stat is set and
+// else by an open, empty when they do.
+func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
+	if absolute == os.DevNull || (outside.binary != "" && resolvedPath(absolute) == resolvedPath(outside.binary)) {
+		return ""
+	}
 	if outside.temporary != "" && withinDirectory(absolute, outside.temporary) {
+		return ""
+	}
+	if stat && outside.temporary != "" && onTheWayTo(absolute, outside.temporary) {
 		return ""
 	}
 	if outside.child == nil {
 		return "outside the tree"
 	}
 	if withinDirectory(absolute, outside.child.root) || withinDirectory(absolute, outside.child.cache) {
+		return ""
+	}
+	if stat && onTheWayTo(absolute, outside.child.root) {
 		return ""
 	}
 	if withinDirectory(absolute, outside.child.modules) {
@@ -47,4 +67,12 @@ func (outside wholeTreeOutside) vouched(absolute string) string {
 func withinDirectory(absolute string, directory string) bool {
 	relative, relativeError := filepath.Rel(resolvedPath(directory), resolvedPath(absolute))
 	return relativeError == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+// onTheWayTo reports whether absolute is a directory strictly above directory, on its way down from the file system's
+// root, each read by its real path: never directory itself, and never a path beside the way.
+func onTheWayTo(absolute string, directory string) bool {
+	relative, relativeError := filepath.Rel(resolvedPath(absolute), resolvedPath(directory))
+	return relativeError == nil && relative != "." && relative != ".." &&
+		!strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
