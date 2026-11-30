@@ -1,0 +1,175 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/system-inc/cohere/internal/git_tree"
+)
+
+// wholeTreeBuild is what every keyed reader is keyed on by content beside its own judges: the Go files and the module
+// and workspace files its test binary is built from. It is broader than any one test's build, so a key is never short
+// of one, and each of the readers judges every Go file anyway.
+var wholeTreeBuild = []string{"**/*.go", "**/go.mod", "**/go.sum", "go.work", "go.work.sum"}
+
+// wholeTreeKey is a keyed reader's key at listing, the laid tree's `HEAD`, and the inputs it reads as, for the
+// integrate job's replay store (#zwaj870). It is four parts, each one input:
+//
+//   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
+//     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
+//     entry's size and time as go's test cache reads a listing.
+//   - contents: the object of every path the reader judges by content (wholeTreeBuild and its judges), so an edit to
+//     one moves it.
+//   - environment: each variable the reader declares, by the value its test will read, from value.
+//   - toolchain: what the test binary is built with, as the caller read it.
+//
+// A document or a script edited moves no part. A path inside a submodule is no path of listing's, and its gitlink's
+// commit decides it, which the contents part holds when the gitlink is judged.
+func wholeTreeKey(
+	listing *treeListing,
+	reader wholeTreeReader,
+	value func(name string) string,
+	toolchain string,
+) (string, []string) {
+	names, contents := sha256.New(), sha256.New()
+	judged := 0
+	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
+		// The commit itself, which listing keeps under the empty path, is what every part already says of the tree.
+		if entryPath == "" {
+			continue
+		}
+		fmt.Fprintf(names, "%s %s\x00", listing.modes[entryPath], entryPath)
+		if reader.judgesContent(entryPath) {
+			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
+			judged++
+		}
+	}
+	inputs := []string{
+		"names " + hex.EncodeToString(names.Sum(nil)),
+		fmt.Sprintf("contents %s, %d files", hex.EncodeToString(contents.Sum(nil)), judged),
+		"toolchain " + toolchain,
+	}
+	for _, name := range reader.environment {
+		inputs = append(inputs, "environment "+name+"="+value(name))
+	}
+	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
+	return hex.EncodeToString(hash[:]), inputs
+}
+
+// matchesTreePattern reports whether entryPath matches pattern, both slash separated: each segment by path.Match, and
+// a `**` segment standing for any number of segments, none included. A malformed segment matches nothing.
+func matchesTreePattern(pattern string, entryPath string) bool {
+	return matchesTreeSegments(strings.Split(pattern, "/"), strings.Split(entryPath, "/"))
+}
+
+func matchesTreeSegments(pattern []string, segments []string) bool {
+	if len(pattern) == 0 {
+		return len(segments) == 0
+	}
+	if pattern[0] == "**" {
+		for skipped := 0; skipped <= len(segments); skipped++ {
+			if matchesTreeSegments(pattern[1:], segments[skipped:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(segments) == 0 {
+		return false
+	}
+	matched, matchError := path.Match(pattern[0], segments[0])
+	return matchError == nil && matched && matchesTreeSegments(pattern[1:], segments[1:])
+}
+
+// wholeTreeReadsOutside is every read of reader's test log, at root, the laid tree listing reads, that its key can't
+// vouch for, each said as it reads, empty when the key covers them all. The log is testReads' lines for the package:
+// `open`, `stat` and `chdir` of a path, absolute or relative to where the test then stands, which starts at the
+// package's directory, and `getenv` of a name. Without this a key that misses a read is a green that can lie, so the
+// integrate job refuses an entry with any and records no pass for it.
+//
+// A read is vouched for when it is:
+//   - the getenv of a variable reader declares;
+//   - the open or stat of a directory of the tree, the root's included, whose listing the names part keys;
+//   - of a path the tree doesn't hold and the disk doesn't either, an absence the names part keys;
+//   - of a path reader judges by content, or a stat of one it states by name (statedByName).
+//
+// Anything outside root, a path the disk holds and the tree doesn't, a path inside a submodule, or a file of the tree
+// reader doesn't judge, is not.
+func wholeTreeReadsOutside(root string, listing *treeListing, reader wholeTreeReader, log []string) []string {
+	working := filepath.Join(root, filepath.FromSlash(reader.directory))
+	var outside []string
+	for _, line := range log {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		kind, value, _ := strings.Cut(line, " ")
+		switch kind {
+		case "getenv":
+			if !slices.Contains(reader.environment, value) {
+				outside = append(outside, line+": a variable it doesn't declare")
+			}
+			continue
+		case "chdir":
+			working = absoluteFrom(working, value)
+			continue
+		case "open", "stat":
+		default:
+			outside = append(outside, line+": a read no key can name")
+			continue
+		}
+		if why := treeReadUnvouched(root, listing, reader, absoluteFrom(working, value), kind == "stat"); why != "" {
+			outside = append(outside, line+": "+why)
+		}
+	}
+	return outside
+}
+
+// treeReadUnvouched is why reader's key can't vouch for an open of absolute, or a stat when stat is set, empty when it
+// can (wholeTreeReadsOutside).
+func treeReadUnvouched(root string, listing *treeListing, reader wholeTreeReader, absolute string, stat bool) string {
+	relative, relativeError := filepath.Rel(root, absolute)
+	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "outside the tree"
+	}
+	entryPath := filepath.ToSlash(relative)
+	if entryPath == "." || listing.holdsBelow(entryPath) || listing.modes[entryPath] == git_tree.ModeTree {
+		return ""
+	}
+	for parent := path.Dir(entryPath); parent != "."; parent = path.Dir(parent) {
+		if listing.modes[parent] == git_tree.ModeGitlink {
+			return "inside a submodule, which its gitlink alone keys"
+		}
+	}
+	if listing.objects[entryPath] == "" {
+		if _, statError := os.Lstat(absolute); errors.Is(statError, fs.ErrNotExist) {
+			return ""
+		}
+		return "on the disk and not in the tree, so no part of the key names it"
+	}
+	if reader.judgesContent(entryPath) {
+		return ""
+	}
+	if stat && slices.ContainsFunc(reader.statedByName, func(pattern string) bool {
+		return matchesTreePattern(pattern, entryPath)
+	}) {
+		return ""
+	}
+	return "a file of the tree it doesn't judge"
+}
+
+// absoluteFrom is name read from directory: name itself when absolute, else joined to directory, cleaned.
+func absoluteFrom(directory string, name string) string {
+	if filepath.IsAbs(name) {
+		return filepath.Clean(name)
+	}
+	return filepath.Join(directory, name)
+}
