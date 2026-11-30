@@ -64,22 +64,30 @@ it automatically. The committed recordings, in `internal/lint/ecmascript/regexp/
 were made with Node v24.14.1 on Unicode 17.0, and each names the Node and the command
 in its header. Regenerate them whenever the tables change.
 
-`node_property_members.txt` holds, for each of the 1,715 accepted spellings, Node's
-answers for a sample of 10 to 27 code points: both ends of the code point domain,
+`node_property_members.txt` has a line for each of the 1,715 accepted spellings. The
+1,715 resolve to 441 properties, and each property's shortest spelling holds Node's
+answers for a sample of 12 to 41 code points: both ends of the code point domain,
 both sides of each surrogate boundary, the micro sign and Greek mu; both edges of
 the first, middle and last intervals and the code point just outside each; every
 member of up to two case-fold groups the property splits, or else one it holds
-whole; and two code points hashed from the spelling, independent of the table. Any
-holds every code point, so it has no non-member to ask about. Each code point keeps
-three answers: `\p` under `u`, `\p` under `iu`, and `\P` under `iu`. The recorder asks
-Node all 12 profiles (p/P, outside/inside/negated class, u/iu) and refuses to write
-unless the other nine follow from those three, as ECMAScript says they must.
+whole; and two code points hashed from each of its spellings, independent of the
+table. Any holds every code point, so it has no non-member to ask about. Each code
+point keeps three answers: `\p` under `u`, `\p` under `iu`, and `\P` under `iu`. The
+recorder asks Node all 12 profiles (p/P, outside/inside/negated class, u/iu) and
+refuses to write unless the other nine follow from those three, as ECMAScript says
+they must. Each of the other 1,274 spellings is a pair, `alias = shortest`, written
+only once Node, asked about the property's whole sample under the alias, answered
+it exactly as it answered the shortest spelling; an alias Node answers otherwise
+keeps a line of its own.
 
 `TestUnicodePropertiesMatchNode` reads it. It requires the recorded spellings to be the
-generated names and the independently pinned accepted-name fixture, then for each spelling
-checks the table's membership against the `\p` under `u` answer, and each of the 12
-compiled profiles against the answer the three imply: 33,408 code points and 400,896
-compiled-match comparisons. The whole regexp package's tests run in about a second.
+generated names and the independently pinned accepted-name fixture. For each of the
+441 lines it checks the table's membership against the `\p` under `u` answer, and each
+of the 12 compiled profiles against the answer the three imply: 11,165 code points and
+133,980 compiled-match comparisons. For each pair it checks that `Lookup` resolves the
+alias to the family and intervals it resolves the shortest spelling to, which is all
+esregexp reads, and that the alias compiles. The whole regexp package's tests run in
+about a second.
 
 `node_property_syntax.json` holds the 24 syntax fixtures, which the recorder defines, the
 18 subjects, and for each fixture whether Node compiles it and what it matches.
