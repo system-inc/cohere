@@ -825,12 +825,12 @@ func refsCallResultIsReference(
 	if resultType == nil {
 		return false
 	}
-	if alias := shimchecker.Type_alias(resultType); alias != nil {
+	if alias := shimchecker.AliasOfType(resultType); alias != nil {
 		if aliasSymbol := alias.Symbol(); aliasSymbol != nil && aliasSymbol.Name == "RefCallback" {
 			return true
 		}
 	}
-	if symbol := shimchecker.Type_symbol(resultType); symbol != nil {
+	if symbol := shimchecker.SymbolOfType(resultType); symbol != nil {
 		// `bivarianceHack` is what the real `@types/react` `RefCallback` resolves to, and matching it
 		// is not a workaround on our side.
 		//

@@ -239,7 +239,7 @@ func (walker *Walker) IsAssignable(source *checker.Type, target *checker.Type) b
 	if answer, asked := walker.assignable[key]; asked {
 		return answer
 	}
-	answer := checker.Checker_isTypeAssignableTo(walker.typeChecker, source, target)
+	answer := checker.CheckerIsTypeAssignableTo(walker.typeChecker, source, target)
 	if walker.assignable == nil {
 		walker.assignable = map[[2]*checker.Type]bool{}
 	}
@@ -250,7 +250,7 @@ func (walker *Walker) IsAssignable(source *checker.Type, target *checker.Type) b
 // WidenedType is the checker's getWidenedType: a fresh literal's type without its freshness or its literal
 // property types.
 func (walker *Walker) WidenedType(subjectType *checker.Type) *checker.Type {
-	return checker.Checker_getWidenedType(walker.typeChecker, subjectType)
+	return checker.CheckerGetWidenedType(walker.typeChecker, subjectType)
 }
 
 // meet records that the walk has met key, and says whether it had met it before.
@@ -462,7 +462,7 @@ func (walker *Walker) typeParameterSlot(pair Pair) (Pair, bool) {
 	if pair.Source.Flags()&checker.TypeFlagsIntersection != 0 && slices.Contains(pair.Source.Types(), pair.Target) {
 		return Pair{}, false
 	}
-	constraint := checker.Checker_getBaseConstraintOfType(walker.typeChecker, pair.Target)
+	constraint := checker.CheckerGetBaseConstraintOfType(walker.typeChecker, pair.Target)
 	if constraint == nil || constraint == pair.Target || !walker.hasWritableSlot(constraint, 0) {
 		return Pair{}, false
 	}
@@ -498,7 +498,7 @@ func (walker *Walker) typeParameterSlot(pair Pair) (Pair, bool) {
  * pets: Animal[] }` seen as `{ pets: Animal[] }`) is the gap this leaves.
  */
 func (walker *Walker) sourceTypeParameterSlot(pair Pair, depth int) (Pair, bool) {
-	constraint := checker.Checker_getBaseConstraintOfType(walker.typeChecker, pair.Source)
+	constraint := checker.CheckerGetBaseConstraintOfType(walker.typeChecker, pair.Source)
 	if constraint == nil || constraint == pair.Source {
 		return Pair{}, false
 	}
@@ -537,16 +537,16 @@ func (walker *Walker) narrowableFields(pair Pair, depth int) (Pair, bool) {
 		IsClassInstance(pair.Source) || walker.isSlotContainer(pair.Source) {
 		return Pair{}, false
 	}
-	for _, property := range checker.Checker_getPropertiesOfType(walker.typeChecker, pair.Target) {
+	for _, property := range checker.CheckerGetPropertiesOfType(walker.typeChecker, pair.Target) {
 		if property.Flags&ast.SymbolFlagsMethod != 0 {
 			continue
 		}
-		sourceProperty := checker.Checker_getPropertyOfType(walker.typeChecker, pair.Source, property.Name)
+		sourceProperty := checker.CheckerGetPropertyOfType(walker.typeChecker, pair.Source, property.Name)
 		if sourceProperty == nil {
 			continue
 		}
-		source := checker.Checker_getTypeOfSymbol(walker.typeChecker, sourceProperty)
-		target := checker.Checker_getTypeOfSymbol(walker.typeChecker, property)
+		source := checker.CheckerGetTypeOfSymbol(walker.typeChecker, sourceProperty)
+		target := checker.CheckerGetTypeOfSymbol(walker.typeChecker, property)
 		if !walker.isSlotContainer(source) || !walker.isSlotContainer(target) || !walker.hasWritableSlot(target, 0) {
 			continue
 		}
@@ -580,7 +580,7 @@ func (walker *Walker) hasWritableSlot(subjectType *checker.Type, depth int) bool
 		}
 		return false
 	}
-	if checker.Checker_isArrayType(walker.typeChecker, subjectType) {
+	if checker.CheckerIsArrayType(walker.typeChecker, subjectType) {
 		return !isNamed(subjectType, "ReadonlyArray") ||
 			walker.hasWritableSlot(walker.typeArgument(subjectType, 0), depth+1)
 	}
@@ -588,7 +588,7 @@ func (walker *Walker) hasWritableSlot(subjectType *checker.Type, depth int) bool
 		if !subjectType.TargetTupleType().IsReadonly() {
 			return true
 		}
-		return slices.ContainsFunc(checker.Checker_getTypeArguments(
+		return slices.ContainsFunc(checker.CheckerGetTypeArguments(
 			walker.typeChecker,
 			subjectType,
 		), func(element *checker.Type) bool {
@@ -596,7 +596,7 @@ func (walker *Walker) hasWritableSlot(subjectType *checker.Type, depth int) bool
 		})
 	}
 	if _, readonly, isContainer := containerOf(subjectType); isContainer {
-		return !readonly || slices.ContainsFunc(checker.Checker_getTypeArguments(
+		return !readonly || slices.ContainsFunc(checker.CheckerGetTypeArguments(
 			walker.typeChecker,
 			subjectType,
 		), func(argument *checker.Type) bool {
@@ -606,12 +606,12 @@ func (walker *Walker) hasWritableSlot(subjectType *checker.Type, depth int) bool
 	if subjectType.Flags()&checker.TypeFlagsObject == 0 {
 		return false
 	}
-	for _, property := range checker.Checker_getPropertiesOfType(walker.typeChecker, subjectType) {
+	for _, property := range checker.CheckerGetPropertiesOfType(walker.typeChecker, subjectType) {
 		if property.Flags&ast.SymbolFlagsMethod != 0 {
 			continue
 		}
-		if !checker.Checker_isReadonlySymbol(walker.typeChecker, property) ||
-			walker.hasWritableSlot(checker.Checker_getTypeOfSymbol(walker.typeChecker, property), depth+1) {
+		if !checker.CheckerIsReadonlySymbol(walker.typeChecker, property) ||
+			walker.hasWritableSlot(checker.CheckerGetTypeOfSymbol(walker.typeChecker, property), depth+1) {
 			return true
 		}
 	}
@@ -637,11 +637,11 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 	ownSlotsShared := !pair.Built && !(walker.newContainer && len(pair.Path) == 0) &&
 		!(walker.freshElements && len(pair.Path) == 1 && pair.Path[0].Kind == StepElement)
 
-	if checker.Checker_isArrayType(walker.typeChecker, target) {
+	if checker.CheckerIsArrayType(walker.typeChecker, target) {
 		targetElement := walker.typeArgument(target, 0)
 		mutable := ownSlotsShared && !isNamed(target, "ReadonlyArray")
 		switch {
-		case checker.Checker_isArrayType(walker.typeChecker, source):
+		case checker.CheckerIsArrayType(walker.typeChecker, source):
 			step := Step{Kind: StepElement, Index: -1}
 			built, literals := walker.partOf(pair.Literals, step)
 			return walker.into(pair, Pair{
@@ -655,7 +655,7 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 		case checker.IsTupleType(source):
 			step := Step{Kind: StepElement, Index: -1}
 			built, literals := walker.partOf(pair.Literals, step)
-			for _, element := range checker.Checker_getTypeArguments(walker.typeChecker, source) {
+			for _, element := range checker.CheckerGetTypeArguments(walker.typeChecker, source) {
 				if found, wrong := walker.into(
 					pair,
 					Pair{Source: element, Target: targetElement, Mutable: mutable, Built: built, Literals: literals},
@@ -673,8 +673,8 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 			return Pair{}, false
 		}
 		mutable := ownSlotsShared && !target.TargetTupleType().IsReadonly()
-		sourceElements := checker.Checker_getTypeArguments(walker.typeChecker, source)
-		targetElements := checker.Checker_getTypeArguments(walker.typeChecker, target)
+		sourceElements := checker.CheckerGetTypeArguments(walker.typeChecker, source)
+		targetElements := checker.CheckerGetTypeArguments(walker.typeChecker, target)
 		for index := 0; index < len(sourceElements) && index < len(targetElements); index++ {
 			step := Step{Kind: StepElement, Index: index}
 			built, literals := walker.partOf(pair.Literals, step)
@@ -697,8 +697,8 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 			strings.TrimPrefix(sourceContainer, "Readonly") != strings.TrimPrefix(container, "Readonly") {
 			return Pair{}, false
 		}
-		sourceArguments := checker.Checker_getTypeArguments(walker.typeChecker, source)
-		targetArguments := checker.Checker_getTypeArguments(walker.typeChecker, target)
+		sourceArguments := checker.CheckerGetTypeArguments(walker.typeChecker, source)
+		targetArguments := checker.CheckerGetTypeArguments(walker.typeChecker, target)
 		for index := 0; index < len(sourceArguments) && index < len(targetArguments); index++ {
 			if found, wrong := walker.into(pair, Pair{
 				Source:  sourceArguments[index],
@@ -718,8 +718,8 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 	if target.Flags()&checker.TypeFlagsObject == 0 || !sourceIsObject {
 		return Pair{}, false
 	}
-	targetSignatures := checker.Checker_getSignaturesOfType(walker.typeChecker, target, checker.SignatureKindCall)
-	sourceSignatures := checker.Checker_getSignaturesOfType(walker.typeChecker, source, checker.SignatureKindCall)
+	targetSignatures := checker.CheckerGetSignaturesOfType(walker.typeChecker, target, checker.SignatureKindCall)
+	sourceSignatures := checker.CheckerGetSignaturesOfType(walker.typeChecker, source, checker.SignatureKindCall)
 	if len(targetSignatures) == 1 && len(sourceSignatures) == 1 {
 		sourceSignature, targetSignature := walker.inContextOf(sourceSignatures[0], targetSignatures[0])
 		built, literals := walker.returnsBuilt(source)
@@ -727,15 +727,15 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 		// this.dogs }` seen as `all(): Animal[]` hands out the array its object still holds. Unless the function builds
 		// what it returns, every call, which nobody else then holds (#jpdf48x).
 		if found, wrong := walker.into(pair, Pair{
-			Source:   checker.Checker_getReturnTypeOfSignature(walker.typeChecker, sourceSignature),
-			Target:   checker.Checker_getReturnTypeOfSignature(walker.typeChecker, targetSignature),
+			Source:   checker.CheckerGetReturnTypeOfSignature(walker.typeChecker, sourceSignature),
+			Target:   checker.CheckerGetReturnTypeOfSignature(walker.typeChecker, targetSignature),
 			Built:    built,
 			Literals: literals,
 		}, Step{Kind: StepReturn, Index: -1}, depth); wrong {
 			return found, true
 		}
-		sourceParameters := checker.Signature_parameters(sourceSignature)
-		targetParameters := checker.Signature_parameters(targetSignature)
+		sourceParameters := checker.ParametersOfSignature(sourceSignature)
+		targetParameters := checker.ParametersOfSignature(targetSignature)
 		// Positional parameters pair by position, and the pairing stops at a rest parameter on either side,
 		// whose type is a tuple or array of everything after it rather than one parameter's type.
 		for index := 0; index < len(sourceParameters) && index < len(targetParameters); index++ {
@@ -743,8 +743,8 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 				break
 			}
 			if found, wrong := walker.into(pair, Pair{
-				Source:          checker.Checker_getTypeOfSymbol(walker.typeChecker, targetParameters[index]),
-				Target:          checker.Checker_getTypeOfSymbol(walker.typeChecker, sourceParameters[index]),
+				Source:          checker.CheckerGetTypeOfSymbol(walker.typeChecker, targetParameters[index]),
+				Target:          checker.CheckerGetTypeOfSymbol(walker.typeChecker, sourceParameters[index]),
 				MethodParameter: pair.Method,
 				Defaulted:       hasInitializer(sourceParameters[index]),
 			}, Step{Kind: StepParameter, Name: sourceParameters[index].Name, Index: index}, depth); wrong {
@@ -758,10 +758,10 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 	// the source: through an intersection target the walk meets `{ prototype: object }` alone, with no construct
 	// signature of its own. Every `() => typeof Entity` resolver was about 84 findings this way.
 	isConstructor := len(
-		checker.Checker_getSignaturesOfType(walker.typeChecker, source, checker.SignatureKindConstruct),
+		checker.CheckerGetSignaturesOfType(walker.typeChecker, source, checker.SignatureKindConstruct),
 	) > 0 ||
-		len(checker.Checker_getSignaturesOfType(walker.typeChecker, target, checker.SignatureKindConstruct)) > 0
-	for _, property := range checker.Checker_getPropertiesOfType(walker.typeChecker, target) {
+		len(checker.CheckerGetSignaturesOfType(walker.typeChecker, target, checker.SignatureKindConstruct)) > 0
+	for _, property := range checker.CheckerGetPropertiesOfType(walker.typeChecker, target) {
 		if len(pair.Path) == 0 && slices.Contains(walker.overridden, property.Name) {
 			continue
 		}
@@ -770,13 +770,13 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 				continue
 			}
 			// A method is a function the caller passes into, never a slot the walk writes: see WalkOptions.
-			if sourceProperty := checker.Checker_getPropertyOfType(
+			if sourceProperty := checker.CheckerGetPropertyOfType(
 				walker.typeChecker,
 				source,
 				property.Name,
 			); sourceProperty != nil {
-				sourceMethod := checker.Checker_getTypeOfSymbol(walker.typeChecker, sourceProperty)
-				targetMethod := checker.Checker_getTypeOfSymbol(walker.typeChecker, property)
+				sourceMethod := checker.CheckerGetTypeOfSymbol(walker.typeChecker, sourceProperty)
+				targetMethod := checker.CheckerGetTypeOfSymbol(walker.typeChecker, property)
 				if found, wrong := walker.into(pair, Pair{Source: sourceMethod, Target: targetMethod, Method: true},
 					Step{Kind: StepProperty, Name: property.Name, Index: -1}, depth); wrong {
 					return found, true
@@ -784,19 +784,19 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 			}
 			continue
 		}
-		readonly := checker.Checker_isReadonlySymbol(walker.typeChecker, property) ||
+		readonly := checker.CheckerIsReadonlySymbol(walker.typeChecker, property) ||
 			(isConstructor && property.Name == "prototype")
-		sourceProperty := checker.Checker_getPropertyOfType(walker.typeChecker, source, property.Name)
+		sourceProperty := checker.CheckerGetPropertyOfType(walker.typeChecker, source, property.Name)
 		if sourceProperty == nil {
 			continue
 		}
 		step := Step{Kind: StepProperty, Name: property.Name, Index: -1}
 		built, literals := walker.partOf(pair.Literals, step)
 		if found, wrong := walker.into(pair, Pair{
-			Source:         checker.Checker_getTypeOfSymbol(walker.typeChecker, sourceProperty),
-			Target:         checker.Checker_getTypeOfSymbol(walker.typeChecker, property),
+			Source:         checker.CheckerGetTypeOfSymbol(walker.typeChecker, sourceProperty),
+			Target:         checker.CheckerGetTypeOfSymbol(walker.typeChecker, property),
 			Mutable:        ownSlotsShared && !readonly,
-			SourceReadonly: checker.Checker_isReadonlySymbol(walker.typeChecker, sourceProperty),
+			SourceReadonly: checker.CheckerIsReadonlySymbol(walker.typeChecker, sourceProperty),
 			SourceProperty: sourceProperty,
 			Built:          built,
 			Literals:       literals,
@@ -823,9 +823,9 @@ func (walker *Walker) inContextOf(
 	if len(source.TypeParameters()) == 0 || slices.Equal(source.TypeParameters(), target.TypeParameters()) {
 		return source, target
 	}
-	canonicalTarget := checker.Checker_getCanonicalSignature(walker.typeChecker, target)
+	canonicalTarget := checker.CheckerGetCanonicalSignature(walker.typeChecker, target)
 	// No inference context and no comparer, as tsc's relater passes: the comparer is then assignability.
-	return checker.Checker_instantiateSignatureInContextOf(
+	return checker.CheckerInstantiateSignatureInContextOf(
 		walker.typeChecker,
 		source,
 		canonicalTarget,
@@ -835,7 +835,7 @@ func (walker *Walker) inContextOf(
 }
 
 func (walker *Walker) typeArgument(subjectType *checker.Type, index int) *checker.Type {
-	arguments := checker.Checker_getTypeArguments(walker.typeChecker, subjectType)
+	arguments := checker.CheckerGetTypeArguments(walker.typeChecker, subjectType)
 	if index >= len(arguments) {
 		return nil
 	}
@@ -1150,7 +1150,7 @@ func isRestParameter(parameter *ast.Symbol) bool {
 
 // IsArrayLike is an array or a tuple, read-only or not.
 func IsArrayLike(typeChecker *checker.Checker, subjectType *checker.Type) bool {
-	return checker.Checker_isArrayType(typeChecker, subjectType) || checker.IsTupleType(subjectType)
+	return checker.CheckerIsArrayType(typeChecker, subjectType) || checker.IsTupleType(subjectType)
 }
 
 // PathText is a path as a reader follows it from the whole value: `.pets[]`, `<Map value>`, `()`.

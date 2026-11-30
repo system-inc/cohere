@@ -2505,13 +2505,13 @@ The real chain, and the shim already exposes it so no extension is needed:
 
     func (t *Type) Alias() *TypeAlias
     func (a *TypeAlias) Symbol() *ast.Symbol
-    func Type_alias(v *checker.Type) *checker.TypeAlias
+    func AliasOfType(v *checker.Type) *checker.TypeAlias
 
-    if alias := checker.Type_alias(subject); alias != nil {
+    if alias := checker.AliasOfType(subject); alias != nil {
         symbol = alias.Symbol()
     }
 
-Guard the nil: `Type_alias` returns nil for every type that is not an alias, which is most of
+Guard the nil: `AliasOfType` returns nil for every type that is not an alias, which is most of
 them.
 
 ### NeedsTypeChecker does not save you from a nil checker

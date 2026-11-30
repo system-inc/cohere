@@ -106,7 +106,7 @@ var CorrectnessRequireMatchingInjectType = rule.Rule[rule.NoOptions]{
 				if parameterType == nil {
 					return
 				}
-				if checker.Checker_isTypeAssignableTo(ruleContext.TypeChecker, resolvedType, parameterType) {
+				if checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, resolvedType, parameterType) {
 					return
 				}
 

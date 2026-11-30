@@ -297,12 +297,12 @@ func combineNoBaseToStringIntersection(
 
 // noBaseToStringAliasOrSymbol is upstream's `type.aliasSymbol ?? type.getSymbol()`.
 func noBaseToStringAliasOrSymbol(subjectType *checker.Type) *ast.Symbol {
-	if alias := checker.Type_alias(subjectType); alias != nil {
+	if alias := checker.AliasOfType(subjectType); alias != nil {
 		if symbol := alias.Symbol(); symbol != nil {
 			return symbol
 		}
 	}
-	return checker.Type_symbol(subjectType)
+	return checker.SymbolOfType(subjectType)
 }
 
 // noBaseToStringDeclarationCanHaveTypeParameters is upstream's `canHaveTypeParameters`.

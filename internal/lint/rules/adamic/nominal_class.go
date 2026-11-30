@@ -200,7 +200,7 @@ func nominalVerdict(typeChecker *checker.Checker, source *checker.Type, target *
 		return verdict
 	case flags&checker.TypeFlagsTypeParameter != 0:
 		// `this` inside a class, or a parameter constrained by one: judged by its constraint.
-		constraint := checker.Checker_getBaseConstraintOfType(typeChecker, source)
+		constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, source)
 		if constraint == nil || constraint == source {
 			return nominalNotAnInstance
 		}
@@ -228,13 +228,13 @@ func nominalReports(typeChecker *checker.Checker, source *checker.Type, target *
 
 // typeArgumentsVerdict judges an instance of the target's own class: every type argument identical.
 func typeArgumentsVerdict(typeChecker *checker.Checker, source *checker.Type, target *checker.Type) nominal {
-	sourceArguments := checker.Checker_getTypeArguments(typeChecker, source)
-	targetArguments := checker.Checker_getTypeArguments(typeChecker, target)
+	sourceArguments := checker.CheckerGetTypeArguments(typeChecker, source)
+	targetArguments := checker.CheckerGetTypeArguments(typeChecker, target)
 	if len(sourceArguments) != len(targetArguments) {
 		return nominalTypeArgumentsDiffer
 	}
 	for index := range sourceArguments {
-		if !checker.Checker_isTypeIdenticalTo(typeChecker, sourceArguments[index], targetArguments[index]) {
+		if !checker.CheckerIsTypeIdenticalTo(typeChecker, sourceArguments[index], targetArguments[index]) {
 			return nominalTypeArgumentsDiffer
 		}
 	}
@@ -283,7 +283,7 @@ func instantiatedBases(typeChecker *checker.Checker, instance *checker.Type) (ba
 	if declared == nil || declared.ObjectFlags()&(checker.ObjectFlagsClass|checker.ObjectFlagsInterface) == 0 {
 		return nil, true
 	}
-	bases = checker.Checker_getBaseTypes(typeChecker, declared)
+	bases = checker.CheckerGetBaseTypes(typeChecker, declared)
 	if declared == instance || len(bases) == 0 {
 		return bases, true
 	}
@@ -291,7 +291,7 @@ func instantiatedBases(typeChecker *checker.Checker, instance *checker.Type) (ba
 	if thisType := declared.AsInterfaceType().ThisType(); thisType != nil {
 		parameters = append(slices.Clip(parameters), thisType)
 	}
-	arguments := checker.Checker_getTypeArguments(typeChecker, instance)
+	arguments := checker.CheckerGetTypeArguments(typeChecker, instance)
 	if len(arguments) == len(parameters)-1 {
 		arguments = append(slices.Clip(arguments), instance)
 	}
@@ -301,7 +301,7 @@ func instantiatedBases(typeChecker *checker.Checker, instance *checker.Type) (ba
 	mapper := checker.NewTypeMapper(parameters, arguments)
 	instantiated := make([]*checker.Type, len(bases))
 	for index, base := range bases {
-		instantiated[index] = checker.Checker_instantiateType(typeChecker, base, mapper)
+		instantiated[index] = checker.CheckerInstantiateType(typeChecker, base, mapper)
 	}
 	return instantiated, true
 }
@@ -333,7 +333,7 @@ func derivesFrom(
 	if declared == nil || declared.ObjectFlags()&(checker.ObjectFlagsClass|checker.ObjectFlagsInterface) == 0 {
 		return false
 	}
-	for _, base := range checker.Checker_getBaseTypes(typeChecker, declared) {
+	for _, base := range checker.CheckerGetBaseTypes(typeChecker, declared) {
 		baseClass := classSymbol(base)
 		if baseClass == nil || seen[baseClass] {
 			continue

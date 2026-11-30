@@ -128,7 +128,7 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 				return
 			}
 			source := typeChecker.GetTypeAtLocation(node.Expression())
-			target := checker.Checker_getTypeFromTypeNode(typeChecker, typeNode)
+			target := checker.CheckerGetTypeFromTypeNode(typeChecker, typeNode)
 			if source == nil || target == nil || source == target {
 				return
 			}
@@ -143,10 +143,10 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 				// no-unsafe-type-assertion widens it. A shared key of the wrong type still fails.
 				assignableSource := source
 				if type_checking.IsObjectType(source) &&
-					checker.Type_objectFlags(source)&checker.ObjectFlagsObjectLiteral != 0 {
-					assignableSource = checker.Checker_getWidenedType(typeChecker, source)
+					checker.ObjectFlagsOfType(source)&checker.ObjectFlagsObjectLiteral != 0 {
+					assignableSource = checker.CheckerGetWidenedType(typeChecker, source)
 				}
-				if checker.Checker_isTypeAssignableTo(typeChecker, assignableSource, target) {
+				if checker.CheckerIsTypeAssignableTo(typeChecker, assignableSource, target) {
 					return
 				}
 				if checkedDowncast(typeChecker, source, target) {
@@ -207,7 +207,7 @@ func checkedDowncast(typeChecker *checker.Checker, source *checker.Type, target 
 
 func containsIdentical(typeChecker *checker.Checker, types []*checker.Type, wanted *checker.Type) bool {
 	for _, candidate := range types {
-		if candidate == wanted || checker.Checker_isTypeIdenticalTo(typeChecker, candidate, wanted) {
+		if candidate == wanted || checker.CheckerIsTypeIdenticalTo(typeChecker, candidate, wanted) {
 			return true
 		}
 	}
@@ -233,15 +233,15 @@ func distinguishable(typeChecker *checker.Checker, left *checker.Type, right *ch
 		!derivesFrom(typeChecker, declaredClassType(typeChecker, right), classSymbol(left), map[*ast.Symbol]bool{}) {
 		return true
 	}
-	for _, property := range checker.Checker_getPropertiesOfType(typeChecker, left) {
-		other := checker.Checker_getPropertyOfType(typeChecker, right, property.Name)
+	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, left) {
+		other := checker.CheckerGetPropertyOfType(typeChecker, right, property.Name)
 		if other == nil {
 			continue
 		}
-		leftType := checker.Checker_getTypeOfSymbol(typeChecker, property)
-		rightType := checker.Checker_getTypeOfSymbol(typeChecker, other)
+		leftType := checker.CheckerGetTypeOfSymbol(typeChecker, property)
+		rightType := checker.CheckerGetTypeOfSymbol(typeChecker, other)
 		if isUnitLiteral(leftType) && isUnitLiteral(rightType) &&
-			!checker.Checker_isTypeIdenticalTo(typeChecker, leftType, rightType) {
+			!checker.CheckerIsTypeIdenticalTo(typeChecker, leftType, rightType) {
 			return true
 		}
 	}

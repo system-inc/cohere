@@ -244,7 +244,7 @@ func noMisusedSpreadIsString(subjectType *checker.Type) bool {
 
 func noMisusedSpreadIsArray(typeChecker *checker.Checker, subjectType *checker.Type) bool {
 	return noMisusedSpreadIsTypeRecurser(subjectType, func(part *checker.Type) bool {
-		return checker.Checker_isArrayType(typeChecker, part) || checker.IsTupleType(part)
+		return checker.CheckerIsArrayType(typeChecker, part) || checker.IsTupleType(part)
 	})
 }
 
@@ -256,7 +256,7 @@ func noMisusedSpreadIsArray(typeChecker *checker.Checker, subjectType *checker.T
 func noMisusedSpreadIsFunctionWithoutProperties(typeChecker *checker.Checker, subjectType *checker.Type) bool {
 	return noMisusedSpreadIsTypeRecurser(subjectType, func(part *checker.Type) bool {
 		return len(type_checking.GetCallSignatures(typeChecker, part)) > 0 &&
-			len(checker.Checker_getPropertiesOfType(typeChecker, part)) == 0
+			len(checker.CheckerGetPropertiesOfType(typeChecker, part)) == 0
 	})
 }
 
@@ -291,7 +291,7 @@ func noMisusedSpreadIsClassInstance(typeChecker *checker.Checker, subjectType *c
 			return false
 		}
 
-		symbol := checker.Type_symbol(part)
+		symbol := checker.SymbolOfType(part)
 		if symbol == nil {
 			return false
 		}
@@ -334,11 +334,11 @@ func noMisusedSpreadIsClassInstance(typeChecker *checker.Checker, subjectType *c
 func noMisusedSpreadIsClassDeclaration(subjectType *checker.Type) bool {
 	return noMisusedSpreadIsTypeRecurser(subjectType, func(part *checker.Type) bool {
 		if type_checking.IsObjectType(part) &&
-			checker.Type_objectFlags(part)&checker.ObjectFlagsInstantiationExpressionType != 0 {
+			checker.ObjectFlagsOfType(part)&checker.ObjectFlagsInstantiationExpressionType != 0 {
 			return true
 		}
 
-		symbol := checker.Type_symbol(part)
+		symbol := checker.SymbolOfType(part)
 		if symbol == nil || symbol.ValueDeclaration == nil {
 			return false
 		}
@@ -374,7 +374,7 @@ func noMisusedSpreadIsClassDeclaration(subjectType *checker.Type) bool {
 // A union exempts only when every class instance in it is exempt, because the caller's recurser
 // reports on the first constituent that is not.
 func noMisusedSpreadCopiesCompletely(ruleContext rule.Context, subjectType *checker.Type) bool {
-	symbol := checker.Type_symbol(subjectType)
+	symbol := checker.SymbolOfType(subjectType)
 	if symbol == nil {
 		return false
 	}
@@ -385,18 +385,18 @@ func noMisusedSpreadCopiesCompletely(ruleContext rule.Context, subjectType *chec
 		}
 		seen[symbol] = true
 
-		declared := checker.Checker_getDeclaredTypeOfSymbol(ruleContext.TypeChecker, symbol)
+		declared := checker.CheckerGetDeclaredTypeOfSymbol(ruleContext.TypeChecker, symbol)
 		if declared == nil {
 			return false
 		}
-		bases := checker.Checker_getBaseTypes(ruleContext.TypeChecker, declared)
+		bases := checker.CheckerGetBaseTypes(ruleContext.TypeChecker, declared)
 		switch len(bases) {
 		case 0:
 			return true
 		case 1:
 			// A base that is not a class (a mixin's intersection, an interface) has no class
 			// declaration to read, so the next pass refuses it.
-			symbol = checker.Type_symbol(bases[0])
+			symbol = checker.SymbolOfType(bases[0])
 		default:
 			return false
 		}

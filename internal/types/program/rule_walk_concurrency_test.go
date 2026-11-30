@@ -127,7 +127,7 @@ func TestEveryRuleWalksBesideReadersOfTheSameTreeAtOnce(test *testing.T) {
 		<-start
 		otherChecker, releaseOtherChecker := graph.CheckerForFile(context.Background(), otherCheckersFile)
 		defer releaseOtherChecker()
-		checked = compiler.FilterAndSortDiagnostics(compiler.Program_getSemanticDiagnosticsWithChecker(
+		checked = compiler.FilterAndSortDiagnostics(compiler.ProgramGetSemanticDiagnosticsWithChecker(
 			graph.Program,
 			context.Background(),
 			otherChecker,

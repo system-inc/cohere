@@ -316,7 +316,7 @@ func consistencyRequireMatchingReturnTypeJudge(
 
 	// 1. The declared annotation is the author's statement, and is final even when it is `any`.
 	if annotation := function.Type(); annotation != nil {
-		declared := checker.Checker_getTypeFromTypeNode(ruleContext.TypeChecker, annotation)
+		declared := checker.CheckerGetTypeFromTypeNode(ruleContext.TypeChecker, annotation)
 		return consistencyRequireMatchingReturnTypeClassify(
 			ruleContext,
 			declared,
@@ -370,7 +370,7 @@ func consistencyRequireMatchingReturnTypeJudge(
 	}
 	var agreed consistencyRequireMatchingReturnTypeVerdict
 	for index, signature := range signatures {
-		returnType := checker.Checker_getReturnTypeOfSignature(ruleContext.TypeChecker, signature)
+		returnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, signature)
 		verdict := consistencyRequireMatchingReturnTypeClassify(
 			ruleContext,
 			returnType,
@@ -406,7 +406,7 @@ func consistencyRequireMatchingReturnTypeContextualReturnType(
 	var contextual *checker.Type
 	switch {
 	case function.Kind == ast.KindFunctionExpression, function.Kind == ast.KindArrowFunction:
-		contextual = checker.Checker_getContextualType(ruleContext.TypeChecker, function, checker.ContextFlagsSignature)
+		contextual = checker.CheckerGetContextualType(ruleContext.TypeChecker, function, checker.ContextFlagsSignature)
 	case ast.IsObjectLiteralMethod(function):
 		// Not `getContextualType`, which dispatches on the node's parent and has no arm for a method
 		// whose parent is the object literal itself. Measured: through that call the method's
@@ -427,7 +427,7 @@ func consistencyRequireMatchingReturnTypeContextualReturnType(
 		if part == nil {
 			continue
 		}
-		apparent := checker.Checker_getApparentType(ruleContext.TypeChecker, part)
+		apparent := checker.CheckerGetApparentType(ruleContext.TypeChecker, part)
 		if apparent == nil {
 			continue
 		}
@@ -436,7 +436,7 @@ func consistencyRequireMatchingReturnTypeContextualReturnType(
 		case 0:
 			continue
 		case 1:
-			if returnType := checker.Checker_getReturnTypeOfSignature(
+			if returnType := checker.CheckerGetReturnTypeOfSignature(
 				ruleContext.TypeChecker,
 				signatures[0],
 			); returnType != nil {
@@ -481,13 +481,13 @@ func consistencyRequireMatchingReturnTypeClassify(
 			return unknown
 		}
 	} else if isAsync {
-		judged = checker.Checker_getAwaitedType(ruleContext.TypeChecker, judged)
+		judged = checker.CheckerGetAwaitedType(ruleContext.TypeChecker, judged)
 		if judged == nil {
 			return unknown
 		}
 	}
 
-	flags := checker.Type_flags(judged)
+	flags := checker.FlagsOfType(judged)
 	if flags&(checker.TypeFlagsAnyOrUnknown|checker.TypeFlagsNever) != 0 {
 		return unknown
 	}
@@ -497,7 +497,7 @@ func consistencyRequireMatchingReturnTypeClassify(
 	var combined checker.TypeFlags
 	for part := range type_checking.UnionTypePartsSequence(judged) {
 		if part != nil {
-			combined |= checker.Type_flags(part)
+			combined |= checker.FlagsOfType(part)
 		}
 	}
 	if combined&checker.TypeFlagsVoid != 0 {
@@ -543,17 +543,17 @@ func consistencyRequireMatchingReturnTypeClassify(
 // consistencyRequireMatchingReturnTypeGeneratorReturn is a generator return type's TReturn, the second
 // type argument of `Generator<T, TReturn, TNext>` and every iterator interface shaped like it, or nil.
 //
-// The reference guard is a crash guard as well as a narrowing: `Checker_getTypeArguments` panics on a
+// The reference guard is a crash guard as well as a narrowing: `CheckerGetTypeArguments` panics on a
 // type that is not a reference.
 func consistencyRequireMatchingReturnTypeGeneratorReturn(
 	ruleContext rule.Context,
 	returnType *checker.Type,
 ) *checker.Type {
-	if checker.Type_flags(returnType)&checker.TypeFlagsObject == 0 ||
-		checker.Type_objectFlags(returnType)&checker.ObjectFlagsReference == 0 {
+	if checker.FlagsOfType(returnType)&checker.TypeFlagsObject == 0 ||
+		checker.ObjectFlagsOfType(returnType)&checker.ObjectFlagsReference == 0 {
 		return nil
 	}
-	arguments := checker.Checker_getTypeArguments(ruleContext.TypeChecker, returnType)
+	arguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, returnType)
 	if len(arguments) < 2 {
 		return nil
 	}
