@@ -37,8 +37,8 @@
  * # Reproducible
  *
  * A fixed-seed generator over the design system's own lists, written to stable file names, so the same theme
- * and Tailwind write the same tree. At most 1,200 distinct lists of two to nine distinct classes, which is
- * what tools/generate_variant keeps, so the fixture harvests every list and the dead classes with them.
+ * and Tailwind write the same tree. At most 1,200 distinct lists of two to nine distinct classes, all of which
+ * the placement measurements read, dead classes with them; tools/generate_variant answers the first 18.
  * `--check` writes the tree into a temporary directory and fails, naming each file, when the committed tree
  * differs, so a stale tree is visible.
  *
@@ -124,7 +124,7 @@ const { designSystem: bareSystem } = await loadDesignSystem(
     '@import "tailwindcss";',
 );
 
-// What classAttributePattern in tools/generate_variant/main.go refuses inside the quotes, and quotes besides.
+// What classAttributePattern in tools/class_lists/class_lists.go refuses inside the quotes, and quotes besides.
 const unharvestable = /[\s"'`{}$\\]/;
 
 function compiles(className) {

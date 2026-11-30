@@ -20,13 +20,21 @@
 // corpus whose variant set happens to match the table's and diverges silently on every other.
 //
 // `-corpus` names a JSON array of `{name, path, sourceRoot}`. The stylesheet at `path` is what
-// Tailwind loads; `sourceRoot` is the tree this tool harvests real class lists from, so the fixture
-// carries the class lists two real repositories actually wrote rather than only the ones a test
-// author thought to invent. Both repositories in the default corpus declare their own
+// Tailwind loads; `sourceRoot` is the tree this tool harvests class lists from, so the fixture
+// answers for lists written across a whole repository rather than only the ones a test author
+// thought to invent. Both repositories in the default corpus declare their own
 // `@custom-variant dark`, which is the per-repository fact the whole port exists to respect. A
 // `sourceRoot` is a plain path, absolute or relative to this repository's root; a `<name>:` spelling,
 // which once named a checkout through the environment, is refused with an error that asks for the
 // checkout's path.
+//
+// A repository's lists are answered, never copied. For each list the fixture records only what a test
+// reads of Tailwind's answer and cannot work out from another field: the sorted order, as places in the
+// list, and each class's mask with the variants Tailwind parsed for it. Beside them it records
+// class_lists.Sha256 of the lists, and the tests read the lists themselves from the committed tree
+// through class_lists, the harvest this tool runs. `-max-class-lists` keeps the first 18 of each tree,
+// the fewest that still catch every mutant the full 1,200 caught (#1mcvp3r); the tree keeps every list,
+// and the placement measurements read it whole.
 //
 // `-check` regenerates and fails when any committed part differs from what the document splits into
 // now, or a part is left past them, which is what makes a
@@ -46,10 +54,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
-	"strings"
 
-	"github.com/system-inc/cohere/internal/lint/ecmascript/text"
+	"github.com/system-inc/cohere/internal/lint/rules/tailwind/tools/class_lists"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
@@ -70,7 +76,7 @@ func main() {
 		filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata", "variant_fixtures"),
 		"the directory to write the fixture's parts into",
 	)
-	maximumClassLists := flag.Int("max-class-lists", 1200, "how many harvested class lists to keep per repository")
+	maximumClassLists := flag.Int("max-class-lists", 18, "how many harvested class lists to answer per repository")
 	check := flag.Bool("check", false, "regenerate and fail if the committed parts disagree")
 	flag.Parse()
 
@@ -123,8 +129,9 @@ func main() {
 					Name string `json:"name"`
 				} `json:"entries"`
 			} `json:"registry"`
+			// A list's answer carries one mask per class, so its masks count the classes it answers.
 			ClassLists []struct {
-				Classes []string `json:"classes"`
+				Masks []json.RawMessage `json:"masks"`
 			} `json:"classLists"`
 		} `json:"cases"`
 	}
@@ -154,7 +161,7 @@ func main() {
 		if len(aCase.ClassLists) > 0 {
 			classes := 0
 			for _, classList := range aCase.ClassLists {
-				classes += len(classList.Classes)
+				classes += len(classList.Masks)
 			}
 			// Ignored: the rest of the same summary, which changes nothing already written.
 			fmt.Fprintf(os.Stderr, "  %s: %d class lists, %d classes\n", aCase.Name, len(aCase.ClassLists), classes)
@@ -171,6 +178,9 @@ type corpusEntry struct {
 	SourceRoot string `json:"sourceRoot"`
 	// ClassLists is filled in by this tool and read by the Node side.
 	ClassLists [][]string `json:"classLists,omitempty"`
+	// ClassListsSha256 is class_lists.Sha256 of ClassLists, which the Node side records in place of the
+	// lists, so a test that reads them from the tree knows it read the ones Tailwind answered.
+	ClassListsSha256 string `json:"classListsSha256,omitempty"`
 }
 
 // enumerate harvests the corpus, runs the Node side, and returns its JSON.
@@ -240,11 +250,15 @@ func readCorpus(corpusPath string, maximumClassLists int) ([]corpusEntry, error)
 		if locateError != nil {
 			return nil, fmt.Errorf("harvest %s: %w", entries[index].Name, locateError)
 		}
-		classLists, harvestClassListsError := harvestClassLists(sourceRoot, maximumClassLists)
+		classLists, harvestClassListsError := class_lists.Harvest(sourceRoot, maximumClassLists)
 		if harvestClassListsError != nil {
 			return nil, fmt.Errorf("harvest %s: %w", entries[index].Name, harvestClassListsError)
 		}
+		// The located tree rather than the spelling the corpus file gave, so the Node side records it
+		// relative to this repository whatever directory the tool ran from.
+		entries[index].SourceRoot = sourceRoot
 		entries[index].ClassLists = classLists
+		entries[index].ClassListsSha256 = class_lists.Sha256(classLists)
 	}
 
 	return entries, nil
@@ -273,95 +287,4 @@ func locateSourceRoot(sourceRoot string) (string, error) {
 		return "", rootError
 	}
 	return filepath.Join(root, filepath.FromSlash(sourceRoot)), nil
-}
-
-// classAttributePattern finds the static class strings this corpus is built from.
-//
-// Deliberately narrower than internal/rules/tailwind's ClassLiteralReader, and it must stay
-// narrower rather than try to catch up. That reader resolves callees, template literals and
-// variable-name patterns through a real TypeScript AST, and the classes it recovers from an
-// interpolated template are fragments rather than lists a user wrote. What this fixture needs is
-// whole class lists exactly as written, because a list is the unit Tailwind sorts. A quoted
-// attribute value is the one form guaranteed to be a complete list, so that is the only form
-// harvested. Missing a list costs corpus size, which is measurable; harvesting a fragment costs
-// correctness of the comparison, which is not.
-var classAttributePattern = regexp.MustCompile(`(?:class|className)\s*=\s*"([^"\n{}$]+)"`)
-
-// harvestClassLists reads whole class lists out of a repository's source tree.
-//
-// Sorted and deduplicated before truncation so the fixture is reproducible: a filesystem walk is
-// ordered, but "the first 1,200 lists found" would still change whenever a file was added, and a
-// fixture that churns on unrelated edits stops being read.
-func harvestClassLists(sourceRoot string, maximum int) ([][]string, error) {
-	seen := map[string]bool{}
-	var keys []string
-
-	walkError := filepath.WalkDir(sourceRoot, func(path string, entry os.DirEntry, pathError error) error {
-		if pathError != nil {
-			// A tree this large has directories the walker cannot enter, and none of them hold
-			// class literals. Failing the whole harvest on one of them would make the fixture
-			// depend on the permissions of a directory it does not read.
-			return nil //nolint:nilerr
-		}
-		if entry.IsDir() {
-			switch entry.Name() {
-			case "node_modules", ".git", ".next", "dist", "build", "coverage", "data":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		switch filepath.Ext(path) {
-		case ".tsx", ".ts", ".jsx", ".js":
-		default:
-			return nil
-		}
-
-		contents, readError := os.ReadFile(path)
-		if readError != nil {
-			return nil //nolint:nilerr
-		}
-
-		for _, match := range classAttributePattern.FindAllSubmatch(contents, -1) {
-			classes := text.WhitespaceFields(string(match[1]))
-			// A single class has no order to get wrong, and a list that repeats a class is
-			// `no-duplicate-classes`'s finding rather than an ordering question. Both would pass
-			// any comparator and inflate the agreement count without testing it.
-			if len(classes) < 2 || hasRepeat(classes) {
-				continue
-			}
-			key := strings.Join(classes, " ")
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			keys = append(keys, key)
-		}
-		return nil
-	})
-	if walkError != nil {
-		return nil, walkError
-	}
-
-	sort.Strings(keys)
-	if maximum > 0 && len(keys) > maximum {
-		keys = keys[:maximum]
-	}
-
-	classLists := make([][]string, 0, len(keys))
-	for _, key := range keys {
-		classLists = append(classLists, text.WhitespaceFields(key))
-	}
-	return classLists, nil
-}
-
-// hasRepeat reports whether a class list names the same class twice.
-func hasRepeat(classes []string) bool {
-	seen := make(map[string]bool, len(classes))
-	for _, class := range classes {
-		if seen[class] {
-			return true
-		}
-		seen[class] = true
-	}
-	return false
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/lint/rules/tailwind/tools/class_lists"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
@@ -26,12 +27,15 @@ import (
 // corpus whose variant set matches the one it was generated from, which is why a table generated
 // from this repository passed on this repository for as long as it did.
 //
-// The corpus has three halves and needs all three. The repository half is the exit criterion: 2,400
-// class lists from two repositories written in cohere, each a theme under testdata and a source tree
-// tools/generate_planted_repository draws from it, sorted by Tailwind and compared class by class. One
-// of them, the planted theme, adds variants and breakpoints of its own, the per-repository fact this
-// port exists to respect. They replaced the lists two consumer repositories wrote when cohere's tests
-// stopped reading other repositories (#5wj23dd, #pg78xtp). The synthetic half reaches the pairs a class
+// The corpus has three halves and needs all three. The repository half is the exit criterion: class
+// lists from two repositories written in cohere, each a theme under testdata and a source tree
+// tools/generate_planted_repository draws from it, sorted by Tailwind and compared class by class. The
+// fixture answers the first 18 lists of each tree and copies none of them, since the lists are read
+// from the tree through class_lists. Eighteen is the fewest that still catch every mutant all 1,200
+// caught (#1mcvp3r). One of the repositories, the planted theme, adds variants and breakpoints of its
+// own, the per-repository fact this port exists to respect. They replaced the lists two consumer
+// repositories wrote when cohere's tests stopped reading other repositories (#5wj23dd, #pg78xtp). The
+// synthetic half reaches the pairs a class
 // list rarely writes, among them `class-order/stacked-against-single`, where Tailwind's mask sorts a
 // stacked variant before the single one a depth-first order would put first. The `@custom-variant`
 // half separates a custom variant that appends a new position from one that overwrites a framework
@@ -52,7 +56,13 @@ type variantOrderCase struct {
 	Registry   *variantOrderRegistryFixture   `json:"registry"`
 	VariantOrd *variantOrderIndicesFixture    `json:"variantOrder"`
 	ClassOrder *variantOrderClassOrderFixture `json:"classOrder"`
-	ClassLists []variantOrderClassListFixture `json:"classLists"`
+	// SourceRoot, ClassListsSha256 and CorpusLists are a repository case's answers, which name the tree
+	// the lists are read from rather than copying them.
+	SourceRoot       string                          `json:"sourceRoot"`
+	ClassListsSha256 string                          `json:"classListsSha256"`
+	CorpusLists      []variantOrderCorpusListFixture `json:"classLists"`
+	// ClassLists is CorpusLists paired with the lists they answer, by loadVariantOrderCorpus.
+	ClassLists []variantOrderClassListFixture `json:"-"`
 }
 
 type variantOrderRegistryFixture struct {
@@ -78,21 +88,38 @@ type variantOrderClassOrderFixture struct {
 		ClassName string  `json:"className"`
 		Rank      *string `json:"rank"`
 	} `json:"ranks"`
-	Masks []struct {
-		ClassName string  `json:"className"`
-		Mask      *string `json:"mask"`
-		Variants  []struct {
-			Variant *variantOrderShapeFixture `json:"variant"`
-			Index   *int                      `json:"index"`
-		} `json:"variants"`
-	} `json:"masks"`
-	Sorted []string `json:"sorted"`
+	Masks  []variantOrderMaskFixture `json:"masks"`
+	Sorted []string                  `json:"sorted"`
 }
 
+type variantOrderMaskFixture struct {
+	ClassName string                           `json:"className"`
+	Mask      *string                          `json:"mask"`
+	Variants  []variantOrderMaskVariantFixture `json:"variants"`
+}
+
+type variantOrderMaskVariantFixture struct {
+	Variant *variantOrderShapeFixture `json:"variant"`
+	Index   *int                      `json:"index"`
+}
+
+// variantOrderCorpusListFixture is Tailwind's answer for one repository list, as the fixture keeps it:
+// only what a test reads and cannot work out from another field. Sorted is the ranked classes as places
+// in the list, and Masks holds each class's mask and the variants Tailwind parsed for it, in list order.
+type variantOrderCorpusListFixture struct {
+	Sorted []int `json:"sorted"`
+	Masks  []struct {
+		Mask     *string                     `json:"mask"`
+		Variants []*variantOrderShapeFixture `json:"variants"`
+	} `json:"masks"`
+}
+
+// variantOrderClassListFixture is one repository list with Tailwind's answer for it, in the shape the
+// synthetic cases are recorded in, so one comparison reads both.
 type variantOrderClassListFixture struct {
-	Name       string                        `json:"name"`
-	Classes    []string                      `json:"classes"`
-	ClassOrder variantOrderClassOrderFixture `json:"classOrder"`
+	Name       string
+	Classes    []string
+	ClassOrder variantOrderClassOrderFixture
 }
 
 // variantOrderShapeFixture is Tailwind's own description of a parsed variant.
@@ -155,7 +182,55 @@ func loadVariantOrderCorpus(test *testing.T) variantOrderCorpus {
 	if len(corpus.Cases) == 0 {
 		test.Fatal("the fixture holds no cases, so every assertion below would pass vacuously")
 	}
+	for index := range corpus.Cases {
+		corpus.Cases[index].ClassLists = variantOrderPairedClassLists(test, corpus.Cases[index])
+	}
 	return corpus
+}
+
+// variantOrderPairedClassLists pairs a repository case's answers with the lists they answer, read from the
+// tree the case names, and spells each answer out in the shape the synthetic cases are recorded in.
+//
+// The pairing is class_lists.Answered, the harvest the generator ran, so an answer is never read against a
+// list it was not recorded for: a tree regenerated under the fixture fails here rather than comparing
+// Tailwind's answer for one list with another.
+func variantOrderPairedClassLists(test *testing.T, aCase variantOrderCase) []variantOrderClassListFixture {
+	test.Helper()
+
+	if len(aCase.CorpusLists) == 0 {
+		return nil
+	}
+	classLists, answeredError := class_lists.Answered(
+		repository.Path(test, aCase.SourceRoot), len(aCase.CorpusLists), aCase.ClassListsSha256)
+	if answeredError != nil {
+		test.Fatalf("%s: %v", aCase.Name, answeredError)
+	}
+
+	repositoryName := strings.TrimSuffix(aCase.Name, "/class-lists")
+	paired := make([]variantOrderClassListFixture, 0, len(classLists))
+	for listIndex, classes := range classLists {
+		answer := aCase.CorpusLists[listIndex]
+		name := fmt.Sprintf("%s/list-%d", repositoryName, listIndex)
+		if len(answer.Masks) != len(classes) {
+			test.Fatalf("%s holds %d classes and its answer %d masks", name, len(classes), len(answer.Masks))
+		}
+		classOrder := variantOrderClassOrderFixture{}
+		for _, place := range answer.Sorted {
+			if place < 0 || place >= len(classes) {
+				test.Fatalf("%s: the answer sorts place %d of a list of %d classes", name, place, len(classes))
+			}
+			classOrder.Sorted = append(classOrder.Sorted, classes[place])
+		}
+		for classIndex, mask := range answer.Masks {
+			spelled := variantOrderMaskFixture{ClassName: classes[classIndex], Mask: mask.Mask}
+			for _, variant := range mask.Variants {
+				spelled.Variants = append(spelled.Variants, variantOrderMaskVariantFixture{Variant: variant})
+			}
+			classOrder.Masks = append(classOrder.Masks, spelled)
+		}
+		paired = append(paired, variantOrderClassListFixture{Name: name, Classes: classes, ClassOrder: classOrder})
+	}
+	return paired
 }
 
 // variantOrderRegistryFrom rebuilds Tailwind's registry from a fixture.
@@ -1064,12 +1139,17 @@ func TestBitmaskExceedsSixtyFourBits(test *testing.T) {
 	}
 }
 
-// variantOrderCorpusSourceTrees are the source trees the repository cases were harvested from, by case name,
+// variantOrderCorpusSourceTrees are the source trees the repository cases answer lists of, by case name,
 // each holding the planted.json tools/generate_planted_repository wrote beside it.
 var variantOrderCorpusSourceTrees = map[string]string{
 	"planted": filepath.Join("testdata", "planted_repository", "source"),
 	"public":  filepath.Join("testdata", "public_repository", "source"),
 }
+
+// variantOrderAnsweredLists is how many of each tree's lists the fixture answers: the first 18, the fewest
+// that still catch every mutant all 1,200 caught (#1mcvp3r). The last catch to arrive is the variant
+// index off by one, which first reorders a list at planted's 13th and public's 18th.
+const variantOrderAnsweredLists = 18
 
 // variantOrderPlantedManifest is what tools/generate_planted_repository records about a tree it wrote.
 type variantOrderPlantedManifest struct {
@@ -1082,39 +1162,34 @@ type variantOrderPlantedManifest struct {
 // TestCorpusHoldsTheRepositoryClassLists guards the population every count above is a count of.
 //
 // A fixture that regenerated to zero repository class lists would leave every differential passing
-// vacuously and every logged percentage a percentage of nothing. The repositories are generated, so the
-// population is known exactly: each repository case holds every list and every class its tree's
-// planted.json records, from the theme it records, dead classes included. A fixture harvested from a
-// stale tree, or truncated by the harvester's limit, fails here by name.
+// vacuously and every logged percentage a percentage of nothing. So each repository case must answer the
+// first variantOrderAnsweredLists lists of its tree, sorted against the theme the tree's planted.json
+// records; that they are the lists it answered is class_lists.Answered's check as the corpus loads. And
+// the tree itself, harvested as the generator harvests it, must hold every list and every class its
+// planted.json records, dead classes included, since the placement measurements read it whole. A fixture
+// cut shorter, or a tree that lost lists, fails here by name.
 func TestCorpusHoldsTheRepositoryClassLists(test *testing.T) {
 	test.Parallel()
 	corpus := loadVariantOrderCorpus(test)
 
-	classListsByRepository := map[string]int{}
-	classesByRepository := map[string]int{}
-	writtenByRepository := map[string]map[string]bool{}
-	entryPathByRepository := map[string]string{}
+	answeredByRepository := map[string]variantOrderCase{}
 	for _, aCase := range corpus.Cases {
 		if aCase.Source != "repository" || len(aCase.ClassLists) == 0 {
 			continue
 		}
-		repositoryName := strings.TrimSuffix(aCase.Name, "/class-lists")
-		entryPathByRepository[repositoryName] = aCase.EntryPath
-		writtenByRepository[repositoryName] = map[string]bool{}
-		for _, classList := range aCase.ClassLists {
-			classListsByRepository[repositoryName]++
-			classesByRepository[repositoryName] += len(classList.Classes)
-			for _, className := range classList.Classes {
-				writtenByRepository[repositoryName][className] = true
-			}
-		}
+		answeredByRepository[strings.TrimSuffix(aCase.Name, "/class-lists")] = aCase
 	}
 
-	if len(classListsByRepository) != len(variantOrderCorpusSourceTrees) {
-		test.Fatalf("the corpus holds class lists from %d repositories and the generated corpus is %d",
-			len(classListsByRepository), len(variantOrderCorpusSourceTrees))
+	if len(answeredByRepository) != len(variantOrderCorpusSourceTrees) {
+		test.Fatalf("the corpus answers class lists from %d repositories and the generated corpus is %d",
+			len(answeredByRepository), len(variantOrderCorpusSourceTrees))
 	}
 	for repositoryName, sourceTree := range variantOrderCorpusSourceTrees {
+		aCase, isAnswered := answeredByRepository[repositoryName]
+		if !isAnswered {
+			test.Errorf("the corpus answers no class list of %s", repositoryName)
+			continue
+		}
 		path := filepath.Join(sourceTree, "planted.json")
 		contents, readError := os.ReadFile(path)
 		if readError != nil {
@@ -1124,26 +1199,49 @@ func TestCorpusHoldsTheRepositoryClassLists(test *testing.T) {
 		if decodeError := json.Unmarshal(contents, &manifest); decodeError != nil {
 			test.Fatalf("parse %s: %v", path, decodeError)
 		}
+		classLists, harvestError := class_lists.Harvest(sourceTree, 0)
+		if harvestError != nil {
+			test.Fatalf("harvest %s: %v", sourceTree, harvestError)
+		}
+		classes := 0
+		written := map[string]bool{}
+		for _, classList := range classLists {
+			classes += len(classList)
+			for _, className := range classList {
+				written[className] = true
+			}
+		}
 
-		test.Logf("%s: %d class lists, %d classes", repositoryName, classListsByRepository[repositoryName],
-			classesByRepository[repositoryName])
+		answeredClasses := 0
+		for _, classList := range aCase.ClassLists {
+			answeredClasses += len(classList.Classes)
+		}
+		test.Logf("%s: the fixture answers %d of its tree's %d class lists, %d of %d classes", repositoryName,
+			len(aCase.ClassLists), len(classLists), answeredClasses, classes)
+		if len(aCase.ClassLists) != variantOrderAnsweredLists {
+			test.Errorf("%s answers %d class lists, and %d is the fewest that keeps every mutant caught",
+				repositoryName, len(aCase.ClassLists), variantOrderAnsweredLists)
+		}
+		if aCase.EntryPath != manifest.EntryPoint {
+			test.Errorf("%s was sorted against %s, and its tree was drawn from %s",
+				repositoryName, aCase.EntryPath, manifest.EntryPoint)
+		}
+		if tree, absoluteError := filepath.Abs(sourceTree); absoluteError != nil ||
+			repository.Path(test, aCase.SourceRoot) != tree {
+			test.Errorf("%s answers lists of %s, and its generated tree is %s",
+				repositoryName, aCase.SourceRoot, sourceTree)
+		}
 		if manifest.Lists < 1000 {
-			test.Errorf("%s records only %d class lists, which is too few to measure agreement on",
+			test.Errorf("%s records only %d class lists, which is too few to measure placement on",
 				path, manifest.Lists)
 		}
-		if classListsByRepository[repositoryName] != manifest.Lists ||
-			classesByRepository[repositoryName] != manifest.Classes {
-			test.Errorf("%s holds %d class lists and %d classes, and its tree holds %d and %d",
-				repositoryName, classListsByRepository[repositoryName], classesByRepository[repositoryName],
-				manifest.Lists, manifest.Classes)
-		}
-		if entryPathByRepository[repositoryName] != manifest.EntryPoint {
-			test.Errorf("%s was sorted against %s, and its tree was drawn from %s",
-				repositoryName, entryPathByRepository[repositoryName], manifest.EntryPoint)
+		if len(classLists) != manifest.Lists || classes != manifest.Classes {
+			test.Errorf("%s harvests to %d class lists and %d classes, and its planted.json records %d and %d",
+				sourceTree, len(classLists), classes, manifest.Lists, manifest.Classes)
 		}
 		for _, dead := range manifest.DeadClasses {
-			if !writtenByRepository[repositoryName][dead] {
-				test.Errorf("%s planted the dead class %q and the fixture never harvested it", repositoryName, dead)
+			if !written[dead] {
+				test.Errorf("%s planted the dead class %q and the harvest never found it", repositoryName, dead)
 			}
 		}
 	}
