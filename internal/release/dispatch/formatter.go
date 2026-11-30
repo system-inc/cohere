@@ -24,7 +24,8 @@ import (
 //
 //   - every Go source the native printers compile from, transitively, which includes the typescript-go
 //     parser they parse with, so a compiler pin moving counts;
-//   - the pass loop in command/cohere/format.go, which decides what "formatted" means;
+//   - the pass loop, format.go in command/cohere, or in internal/front_door in a tree where the run has moved
+//     there (FormatterPassLoops, #kvxzwaa), which decides what "formatted" means;
 //   - the toolchain.
 //
 // Each file is named by its import path and its own name rather than by where it sits on disk, so a
@@ -34,8 +35,32 @@ import (
 // formatterPackage is the package whose transitive sources decide what the formatter prints.
 const formatterPackage = "./internal/format/native"
 
-// FormatterPassLoop is the one file outside it that decides what the formatter's output means.
-const FormatterPassLoop = "command/cohere/format.go"
+// FormatterPassLoops are the places the one file outside it that decides what the formatter's output means stands,
+// newest first: internal/front_door, where the run moves out of the binary's package (#kvxzwaa), and command/cohere,
+// where it is before. A launcher is compiled once and builds every commit afresh, so it meets trees on both sides of
+// the move, and names the pass loop by whichever of these the tree holds, keying the identity on which one that was.
+// A tree holding none is refused. A launcher built before this list knows only command/cohere, so it can't build a
+// tree after the move: this lands, and launchers are rebuilt from it, before the move does.
+func FormatterPassLoops() []string {
+	return []string{"internal/front_door/format.go", "command/cohere/format.go"}
+}
+
+// formatterPassLoopIn is the pass loop's input in moduleDirectory: the first of FormatterPassLoops the tree holds,
+// named by that path. It fails when the tree holds none, and on any read error other than a missing file.
+func formatterPassLoopIn(moduleDirectory string) (FormatterInput, error) {
+	for _, candidate := range FormatterPassLoops() {
+		sum, fileSumError := fileSum(filepath.Join(moduleDirectory, filepath.FromSlash(candidate)))
+		if errors.Is(fileSumError, os.ErrNotExist) {
+			continue
+		}
+		if fileSumError != nil {
+			return FormatterInput{}, fileSumError
+		}
+		return FormatterInput{Name: candidate, Sum: sum}, nil
+	}
+	return FormatterInput{}, fmt.Errorf("%s holds no pass loop, none of %s", moduleDirectory,
+		strings.Join(FormatterPassLoops(), ", "))
+}
 
 // FormatterIdentity hashes the formatter's inputs in moduleDirectory. environment is added to the `go
 // list` that finds them, which a snapshot needs to point `GOWORK` at its own workspace.
@@ -124,11 +149,11 @@ func FormatterInputs(moduleDirectory string, environment []string) ([]FormatterI
 		)
 	}
 
-	sum, fileSumError := fileSum(filepath.Join(moduleDirectory, FormatterPassLoop))
-	if fileSumError != nil {
-		return nil, fileSumError
+	passLoop, passLoopError := formatterPassLoopIn(moduleDirectory)
+	if passLoopError != nil {
+		return nil, passLoopError
 	}
-	return append(inputs, FormatterInput{Name: FormatterPassLoop, Sum: sum}), nil
+	return append(inputs, passLoop), nil
 }
 
 // hashFormatterInputs is the identity of a set of inputs under a toolchain, whatever order they came in.
