@@ -3,7 +3,6 @@
 package main
 
 import (
-	"cmp"
 	"maps"
 	"os"
 	"os/exec"
@@ -90,67 +89,88 @@ var keyedTree = map[string]string{
 var keyedReader = wholeTreeReader{
 	directory:   "internal/reader",
 	keyed:       true,
-	judges:      []string{"internal/reader/testdata/**"},
+	judges:      []string{"**/*.go", "internal/reader/testdata/**"},
 	environment: []string{"PWD"},
 	reason:      "a fixture",
 }
 
 // A reader's key moves with what it judges and with no other change (#zwaj870): an edit to a document or a script
-// leaves it, and an edit to a Go file, to a file its judges name, a file added or a mode changed anywhere, a variable
-// it reads, or the toolchain each moves it.
+// leaves it, and an edit to a file it judges, a file added or a mode changed anywhere, a variable it reads, another
+// binary, which every build input moves, another way of running it, or another reader each moves it.
 func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	test.Parallel()
 	value := func(name string) string { return "/the/" + name }
-	key := func(test *testing.T, files map[string]string, executables []string, value func(string) string,
-		toolchain string) string {
+	type keyed struct {
+		reader         wholeTreeReader
+		value          func(string) string
+		binary, runner string
+	}
+	base := keyed{reader: keyedReader, value: value, binary: "b1", runner: "r1"}
+	key := func(test *testing.T, files map[string]string, executables []string, with keyed) string {
 		test.Helper()
 		_, listing := committedTree(test, files, executables...)
-		keyed, _ := wholeTreeKey(listing, keyedReader, value, toolchain)
-		return keyed
+		key, _, keyError := wholeTreeKey(listing, with.reader, with.value, with.binary, with.runner)
+		if keyError != nil {
+			test.Fatal(keyError)
+		}
+		return key
 	}
-	base := key(test, keyedTree, nil, value, "go1.27.4")
+	baseKey := key(test, keyedTree, nil, base)
 	edited := func(name string, contents string) map[string]string {
 		files := maps.Clone(keyedTree)
 		files[name] = contents
 		return files
 	}
+	another := func(change func(*keyed)) keyed {
+		with := base
+		change(&with)
+		return with
+	}
+	renamed := keyedReader
+	renamed.directory = "internal/another"
 	for _, change := range []struct {
 		name        string
 		files       map[string]string
 		executables []string
-		value       func(string) string
-		toolchain   string
+		with        keyed
 		moves       bool
 	}{
-		{name: "a document edited", files: edited("documentation/guide.md", "# a better guide\n")},
-		{name: "a script edited", files: edited("scripts/run.sh", "#!/bin/sh\necho ran\n")},
-		{name: "a Go file edited", files: edited("top.go", "package top\n\n// Top is.\n"), moves: true},
-		{name: "go.mod edited", files: edited("go.mod", "module example.com/keyed\n\ngo 1.28\n"), moves: true},
+		{name: "a document edited", files: edited("documentation/guide.md", "# a better guide\n"), with: base},
+		{name: "a script edited", files: edited("scripts/run.sh", "#!/bin/sh\necho ran\n"), with: base},
+		{name: "a Go file edited", files: edited("top.go", "package top\n\n// Top is.\n"), with: base, moves: true},
 		{name: "a file its judges name edited", files: edited("internal/reader/testdata/data.txt", "more\n"),
+			with: base, moves: true},
+		{name: "a document added", files: edited("documentation/new.md", "# new\n"), with: base, moves: true},
+		{name: "a script made executable", files: keyedTree, executables: []string{"scripts/run.sh"}, with: base,
 			moves: true},
-		{name: "a document added", files: edited("documentation/new.md", "# new\n"), moves: true},
-		{name: "a script made executable", files: keyedTree, executables: []string{"scripts/run.sh"}, moves: true},
-		{name: "a variable it reads", files: keyedTree,
-			value: func(name string) string { return "/another/" + name }, moves: true},
-		{name: "another toolchain", files: keyedTree, toolchain: "go1.27.5", moves: true},
+		{name: "a variable it reads", files: keyedTree, with: another(func(with *keyed) {
+			with.value = func(name string) string { return "/another/" + name }
+		}), moves: true},
+		{name: "another binary", files: keyedTree, with: another(func(with *keyed) { with.binary = "b2" }),
+			moves: true},
+		{name: "another way of running it", files: keyedTree, with: another(func(with *keyed) { with.runner = "r2" }),
+			moves: true},
+		{name: "another reader", files: keyedTree, with: another(func(with *keyed) { with.reader = renamed }),
+			moves: true},
 	} {
 		test.Run(change.name, func(test *testing.T) {
 			test.Parallel()
-			changed := key(test, change.files, change.executables, valueOr(change.value, value),
-				cmp.Or(change.toolchain, "go1.27.4"))
-			if moved := changed != base; moved != change.moves {
+			if moved := key(test, change.files, change.executables, change.with) != baseKey; moved != change.moves {
 				test.Errorf("the key moved: %t, want %t", moved, change.moves)
 			}
 		})
 	}
 }
 
-// valueOr is given, or fallback when given is nil.
-func valueOr(given func(string) string, fallback func(string) string) func(string) string {
-	if given == nil {
-		return fallback
+// A judges pattern that matches no path of the tree gives no key, so its reader runs in Tests and says why.
+func TestAJudgesPatternMatchingNothingGivesNoKey(test *testing.T) {
+	test.Parallel()
+	_, listing := committedTree(test, keyedTree)
+	reader := keyedReader
+	reader.judges = append(slices.Clone(reader.judges), "nowhere/**")
+	if key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "" }, "b", "r"); keyError == nil {
+		test.Errorf("a pattern matching nothing keyed %s", key)
 	}
-	return given
 }
 
 // The proof holds a test's log to its key (#zwaj870): each read its key vouches for passes, and each it can't is
@@ -219,9 +239,9 @@ func TestAReadInsideASubmoduleIsRefused(test *testing.T) {
 	}
 }
 
-// A package whose test opens the repository's root is on the list, and a keyed reader whose test ran still opens it
-// (#zwaj870): one off the list is refused, and so is a keyed one that stopped walking, while a reader kept in Tests
-// and a package that never opens the root say nothing.
+// A package whose test opens the repository's root is on the list, and a listed reader whose test ran still opens it
+// (#zwaj870): one off the list is refused, and so is a listed one that stopped walking, while a package that never
+// opens the root says nothing.
 func TestAWalkerOffTheListIsRefused(test *testing.T) {
 	test.Parallel()
 	root := resolvedTemporary(test)
@@ -244,7 +264,10 @@ func TestAWalkerOffTheListIsRefused(test *testing.T) {
 			"open ."}}, refused: 1},
 		{name: "a keyed reader that stopped walking", reads: map[string][]string{"example.com/keyed": {"open a.go"}},
 			refused: 1},
-		{name: "a reader kept in Tests that stopped walking", reads: map[string][]string{"example.com/kept": {}}},
+		{name: "a reader kept in Tests that stopped walking", reads: map[string][]string{"example.com/kept": {}},
+			refused: 1},
+		{name: "a second log of a package, read from its directory again", reads: map[string][]string{
+			"example.com/other": {testLogHeader, "chdir /", testLogHeader, "open .."}}, refused: 1},
 		{name: "a package that never opens the root", reads: map[string][]string{"example.com/other": {
 			"open ../go.work"}}},
 		{name: "a package of another module", reads: map[string][]string{"golang.org/x/other": {"open /"}}},
