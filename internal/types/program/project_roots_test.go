@@ -11,9 +11,14 @@ import (
 // routine with many writers sharing the tree, and on 2026-10-03 it panicked a build on ahra with a
 // message blaming path casing (3,790 named, 3,789 loaded). These pin what Build does instead.
 
-func TestClassifyMissingRootsTellsTheFourCasesApart(test *testing.T) {
+func TestClassifyMissingRootsTellsTheFiveCasesApart(test *testing.T) {
 	test.Parallel()
-	states := map[string]rootState{"gone.ts": rootAbsent, "locked.ts": rootUnreadable, "cased.ts": rootReadable}
+	states := map[string]rootState{
+		"gone.ts":   rootAbsent,
+		"locked.ts": rootUnreadable,
+		"cased.ts":  rootReadable,
+		"Genesis.a": rootUnsupported,
+	}
 	inspect := func(fileName string) rootState { return states[fileName] }
 
 	cases := []struct {
@@ -29,6 +34,11 @@ func TestClassifyMissingRootsTellsTheFourCasesApart(test *testing.T) {
 		// so it is never retried away.
 		{"a mismatch outranks a moved tree", []string{"gone.ts", "cased.ts"}, rootsUnmatched},
 		{"an unreadable root outranks a moved tree", []string{"gone.ts", "locked.ts"}, rootsUnreadable},
+		{"a missing root of an extension the compiler doesn't take", []string{"Genesis.a"}, rootsUnsupported},
+		{"an unsupported root outranks an unreadable one", []string{"locked.ts", "Genesis.a"}, rootsUnsupported},
+		{"an unsupported root outranks an unreadable one after it", []string{"Genesis.a", "locked.ts"},
+			rootsUnsupported},
+		{"a mismatch outranks an unsupported root", []string{"Genesis.a", "cased.ts"}, rootsUnmatched},
 	}
 	for _, testCase := range cases {
 		if got := classifyMissingRoots(testCase.missing, inspect); got != testCase.want {
@@ -141,5 +151,51 @@ func TestBuildNeverPanicsWhileTheTreeChangesUnderIt(test *testing.T) {
 				test.Fatalf("attempt %d: a successful build named %d files and returned %d", attempt, named, got)
 			}
 		}()
+	}
+}
+
+// Genesis's case, whole (#d0m9ewb): a tsconfig naming `.a` files without `"sourceExtensions": [".a"]` is refused
+// for their extension, never as the casing defect it once read as ("named 5, 0 matched"), and with it the
+// capital-named file is in the program, matched by its canonical path.
+func TestARootOfAnExtensionTheCompilerDoesNotTakeIsNamedForIt(test *testing.T) {
+	test.Parallel()
+	options := `"compilerOptions":{"strict":true,"noEmit":true,"lib":["ES2022"]}`
+	files := `"files":["Genesis.a","Index.ts"]}`
+	for name, testCase := range map[string]struct {
+		configuration string
+		wantError     string
+	}{
+		"without sourceExtensions": {`{` + options + `,` + files, "sourceExtensions"},
+		"with sourceExtensions":    {`{` + options + `,"sourceExtensions":[".a"],` + files, ""},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			directory := writeMismatchFixture(test, map[string]string{
+				"tsconfig.json": testCase.configuration,
+				"Genesis.a":     "export const genesis = 1;\n",
+				"Index.ts":      "export const index = 2;\n",
+			})
+			graph, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+			if testCase.wantError == "" {
+				if buildError != nil {
+					test.Fatalf("building: %v", buildError)
+				}
+				if got := len(graph.ProjectFiles()); got != 2 {
+					test.Fatalf("the program holds %d of the 2 named files, Genesis.a among them", got)
+				}
+				return
+			}
+			if buildError == nil {
+				test.Fatal("a tsconfig naming an .a file without sourceExtensions built")
+			}
+			for _, want := range []string{"Genesis.a", testCase.wantError, "doesn't take as source"} {
+				if !strings.Contains(buildError.Error(), want) {
+					test.Errorf("the refusal lacks %q: %v", want, buildError)
+				}
+			}
+			if strings.Contains(buildError.Error(), "canonicalization") {
+				test.Errorf("the refusal blames casing for an extension: %v", buildError)
+			}
+		})
 	}
 }
