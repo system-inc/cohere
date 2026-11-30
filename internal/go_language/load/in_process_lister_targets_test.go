@@ -95,6 +95,18 @@ var noGoEnvironmentFile = []string{"GOENV=off"}
 // env file.
 func coheresBuilds(test *testing.T) (project.Workspace, []project.Build) {
 	test.Helper()
+	workspace, builds, _ := coheresBuildsReadBy(test, os.ReadFile)
+	return workspace, builds
+}
+
+// coheresBuildsReadBy is coheresBuilds with each census file's bytes read by reader, as BuildsFor asks them, and the
+// files no build compiles beside the builds: the header differential serves BuildsFor a truncation of every file
+// through it (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders).
+func coheresBuildsReadBy(
+	test *testing.T,
+	reader func(file string) ([]byte, error),
+) (project.Workspace, []project.Build, []project.Unbuilt) {
+	test.Helper()
 	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
@@ -139,15 +151,15 @@ func coheresBuilds(test *testing.T) (project.Workspace, []project.Build) {
 			}
 		}
 	}
-	builds, _, buildsError := project.BuildsFor(census, project.HostBuild(buildContext, goFlags), ports, extraTargets,
-		os.ReadFile)
+	builds, unbuilt, buildsError := project.BuildsFor(census, project.HostBuild(buildContext, goFlags), ports,
+		extraTargets, reader)
 	if buildsError != nil {
 		test.Fatal(buildsError)
 	}
 	if len(builds) < 2 {
 		test.Fatalf("cohere's census needs %d builds, so no extra build's listing is compared", len(builds))
 	}
-	return workspace, builds
+	return workspace, builds, unbuilt
 }
 
 // requireDoubted fails unless the in-process lister doubts listing directory's ./... under environment, for a reason
