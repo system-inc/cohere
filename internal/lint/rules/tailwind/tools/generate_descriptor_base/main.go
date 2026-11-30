@@ -7,7 +7,7 @@
 //	    -input <table.json> [-input <table.json> ...] \
 //	    -context <context.json> [-context <context.json> ...] \
 //	    -resolve-root <directory holding node_modules/tailwindcss> \
-//	    -output <base_table.go>
+//	    -output <base_table.go> [-check]
 //
 // The inputs are what `internal/lint/rules/tailwind/tools/generate_descriptors/extract.mjs --json` and
 // `internal/lint/rules/tailwind/tools/generate_descriptor_table/context.mjs` write, one pair per design system. Several
@@ -89,18 +89,60 @@
 // commit had no fixture to measure and whose rows the registrations answer in full: bg-position, bg-size,
 // flex-grow, flex-shrink, font-features, mask-position and mask-size.
 //
+// # -check
+//
+// `-check` generates both files the same way, measurement included, and compares each with the file on
+// disk byte for byte rather than writing it. A row whose text differs is named, and so is a row the
+// measurement now keeps that the committed file lacks or one it holds that the measurement drops, so a
+// regeneration that would move a row says which row; a difference outside the rows names its first line.
+//
+// # The committed inputs
+//
+// Two of cohere's themes, the public theme first and the independent theme beside this file, run from the
+// repository root, R being any directory whose node_modules holds tailwindcss 4.3.3. The public pair is the
+// committed oracle, which oracle_systems_test.go says how to regenerate:
+//
+//	T=internal/lint/rules/tailwind/tools
+//	D=internal/lint/rules/tailwind/collapse/testdata
+//	I=$T/generate_descriptor_base/testdata/independent_theme.css
+//	node $T/generate_descriptors/extract.mjs $I --json independent.json --resolve-root $R --no-corpus > /dev/null
+//	node $T/generate_descriptor_table/context.mjs $I --resolve-root $R > independent-context.json
+//	go run ./internal/lint/rules/tailwind/tools/generate_descriptor_base \
+//	    -input $D/descriptor_table_public.json -context $D/descriptor_context_public.json \
+//	    -input independent.json -context independent-context.json -resolve-root $R \
+//	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go [-check]
+//
+// The planted theme, collapse/testdata/planted_repository/styles/theme.css, is refused as a third input.
+// Its `--breakpoint-tablet` and `--breakpoint-desk` are a legitimate theme shape, custom breakpoints, and
+// they give `max-w-screen` a `--breakpoint` reading on every axis that is neither shared by the other
+// systems nor its axis's `@none`, so the split this file encodes does not hold. The run prints each of the
+// first three on one line, wrapped here at the house's limit:
+//
+//	generate_descriptor_base: max-w-screen Absent namespace "--breakpoint" reads 1:46,, which is
+//	    neither shared by every system nor equal to its axis @none (nil)
+//	generate_descriptor_base: max-w-screen Alpha namespace "--breakpoint" reads 1:46,, which is
+//	    neither shared by every system nor equal to its axis @none (nil)
+//	generate_descriptor_base: max-w-screen Themed namespace "--breakpoint" reads 1:46,, which is
+//	    neither shared by every system nor equal to its axis @none (nil)
+//	generate_descriptor_base: 3 namespace buckets fit neither half of the split; refusing to generate
+//
 // Node is required to produce the inputs and to say which classes compile, and never to use the result.
 package main
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -177,6 +219,7 @@ func main() {
 		"directory holding node_modules/tailwindcss, the engine that says which measured shapes compile",
 	)
 	explain := flag.Bool("explain", false, "print each dropped row's compiled shapes and both answers to each")
+	check := flag.Bool("check", false, "regenerate and fail if either file on disk differs, instead of writing them")
 	flag.Parse()
 
 	if len(inputPaths) == 0 || *outputPath == "" || *resolveRoot == "" {
@@ -249,6 +292,7 @@ func main() {
 
 	// The rows are written beside the table, in the file the table's header names.
 	var formatted []byte
+	stale := false
 	for _, file := range []struct {
 		path   string
 		source []byte
@@ -262,12 +306,34 @@ func main() {
 			fmt.Fprintf(os.Stderr, "generate_descriptor_base: %s does not parse: %v\n", file.path, sourceError)
 			os.Exit(1)
 		}
+		if *check {
+			committed, readError := os.ReadFile(file.path)
+			if readError != nil {
+				// Ignored: stderr is the last place left to say it, and the exit code says it either way.
+				fmt.Fprintf(os.Stderr, "generate_descriptor_base: reading %s to check it: %v\n", file.path, readError)
+				os.Exit(1)
+			}
+			if !bytes.Equal(committed, formattedFile) {
+				reportStale(file.path, committed, formattedFile)
+				stale = true
+			}
+			continue
+		}
 		if writeError := os.WriteFile(file.path, formattedFile, 0o644); writeError != nil {
 			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 			fmt.Fprintf(os.Stderr, "generate_descriptor_base: writing output: %v\n", writeError)
 			os.Exit(1)
 		}
 		formatted = append(formatted, formattedFile...)
+	}
+	if *check {
+		if stale {
+			os.Exit(1)
+		}
+		// Ignored: the check has passed, and the exit code says so whether or not this lands.
+		fmt.Fprintf(os.Stderr, "generate_descriptor_base: %s and %s are current: %d kept rows of %d roots\n",
+			*outputPath, rowsFileName, stats.rowsKept, stats.roots)
+		return
 	}
 
 	// Printed on every run. The counts below are the measurement this file's shape rests on, so a
@@ -674,7 +740,7 @@ func generate(systems []system, packageName string, resolveRoot string,
 //	    -input <a.json> -context <a-context.json> \
 //	    -input <b.json> -context <b-context.json> \
 //	    -resolve-root <directory holding node_modules/tailwindcss> \
-//	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go
+//	    -output internal/lint/rules/tailwind/collapse/descriptor_base_table.go [-check]
 
 %s
 package %s
@@ -773,6 +839,109 @@ func sameEverywhere(maps []map[string]*reading, key string, value *reading) bool
 		}
 	}
 	return true
+}
+
+// descriptorRows reads a generated file's baseDescriptors rows, each root's source text keyed by root, and
+// reports whether the file holds them at all: the table does not, the rows file beside it does.
+//
+// Parsed rather than matched with a pattern, because a row is the unit -check names, and a pattern that
+// miscounted a nested brace would name the wrong one.
+func descriptorRows(source []byte) (map[string]string, bool, error) {
+	fileSet := token.NewFileSet()
+	file, parseError := parser.ParseFile(fileSet, "", source, parser.SkipObjectResolution)
+	if parseError != nil {
+		return nil, false, parseError
+	}
+	offset := func(position token.Pos) int { return fileSet.File(position).Offset(position) }
+	for _, declaration := range file.Decls {
+		general, isGeneral := declaration.(*ast.GenDecl)
+		if !isGeneral || general.Tok != token.VAR {
+			continue
+		}
+		for _, specification := range general.Specs {
+			value, isValue := specification.(*ast.ValueSpec)
+			if !isValue || len(value.Names) != 1 || value.Names[0].Name != "baseDescriptors" || len(value.Values) != 1 {
+				continue
+			}
+			literal, isLiteral := value.Values[0].(*ast.CompositeLit)
+			if !isLiteral {
+				return nil, false, errors.New("baseDescriptors is not a composite literal")
+			}
+			rows := make(map[string]string, len(literal.Elts))
+			for _, element := range literal.Elts {
+				pair, isPair := element.(*ast.KeyValueExpr)
+				if !isPair {
+					return nil, false, errors.New("a baseDescriptors element is not a key and a value")
+				}
+				key, isKey := pair.Key.(*ast.BasicLit)
+				if !isKey || key.Kind != token.STRING {
+					return nil, false, errors.New("a baseDescriptors key is not a string literal")
+				}
+				root, unquoteError := strconv.Unquote(key.Value)
+				if unquoteError != nil {
+					return nil, false, unquoteError
+				}
+				rows[root] = string(source[offset(pair.Pos()):offset(pair.End())])
+			}
+			return rows, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
+// reportStale names what differs between a committed file and this run's, row by row where it can.
+//
+// A row is the unit a reviewer acts on, so each row whose text differs is named, and each row only one side
+// holds. When every row agrees, or the file holds none, the first differing line is named instead.
+func reportStale(path string, committed, generated []byte) {
+	// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
+	fmt.Fprintf(os.Stderr, "generate_descriptor_base: %s is stale against these inputs.\n", path)
+	committedRows, committedHolds, committedError := descriptorRows(committed)
+	generatedRows, generatedHolds, generatedError := descriptorRows(generated)
+	if committedError == nil && generatedError == nil && committedHolds && generatedHolds {
+		named := 0
+		for _, root := range sortedKeys(committedRows) {
+			generatedRow, kept := generatedRows[root]
+			switch {
+			case !kept:
+				// Ignored: the rest of the same message, and the same exit code says it either way.
+				fmt.Fprintf(os.Stderr, "  the row %q is committed, and the measurement no longer keeps it\n", root)
+				named++
+			case generatedRow != committedRows[root]:
+				// Ignored: the rest of the same message, and the same exit code says it either way.
+				fmt.Fprintf(os.Stderr, "  the row %q reads differently\n", root)
+				named++
+			}
+		}
+		for _, root := range sortedKeys(generatedRows) {
+			if _, committedRow := committedRows[root]; !committedRow {
+				// Ignored: the rest of the same message, and the same exit code says it either way.
+				fmt.Fprintf(os.Stderr, "  the row %q is kept by the measurement, and not committed\n", root)
+				named++
+			}
+		}
+		if named > 0 {
+			return
+		}
+	}
+	committedLines := strings.Split(string(committed), "\n")
+	generatedLines := strings.Split(string(generated), "\n")
+	for index := 0; index < len(committedLines) || index < len(generatedLines); index++ {
+		var committedLine string
+		var generatedLine string
+		if index < len(committedLines) {
+			committedLine = committedLines[index]
+		}
+		if index < len(generatedLines) {
+			generatedLine = generatedLines[index]
+		}
+		if committedLine != generatedLine {
+			// Ignored: the rest of the same message, and the same exit code says it either way.
+			fmt.Fprintf(os.Stderr, "  line %d differs:\n    committed: %s\n    generated: %s\n",
+				index+1, committedLine, generatedLine)
+			return
+		}
+	}
 }
 
 // jsonPathComment names a design system without naming the machine it was generated on.
