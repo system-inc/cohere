@@ -30,10 +30,15 @@ import (
 // path's size before and after. A line that reads the disk says its own seconds beside it, since `du` of a big cache
 // is what may cost.
 
-// say prints one account line, integrateJobMarker and what follows, to the job's log as it happens.
+// say prints one account line, integrateJobMarker and what follows, to the job's account stream as it happens: its log,
+// unless the run was handed a stream of its own.
 func (job *integrateJobRun) say(format string, arguments ...any) {
-	fmt.Fprintf(streams.Errors, integrateJobMarker+format+"\n", arguments...)
-	streams.Show(streams.Errors)
+	account := job.account
+	if account == nil {
+		account = streams.Errors
+	}
+	fmt.Fprintf(account, integrateJobMarker+format+"\n", arguments...)
+	streams.Show(account)
 }
 
 // integratePaths are what the integrate job's account measures the size of: its scratch, every tree, mirror and corpus
