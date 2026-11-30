@@ -10,14 +10,15 @@ import (
 
 // The Boolean-call repairs, asserted through the shared harness.
 //
-// These 199 entries are the ones whose only finding is a redundant `Boolean(...)`, so every repair
+// These 202 entries are the ones whose only finding is a redundant `Boolean(...)`, so every repair
 // is a Fix and `rule_testing.ExpectFixedSource` can apply them. It is the shelf's assertion and it
 // refuses overlapping fixes rather than guessing which wins, which is stricter than anything written
 // here would be.
 //
-// The expected output is upstream's own, from the `expect_fix` vector its Tester runs. That is the
-// assertion the message-id cases structurally cannot make: a rule reporting the right finding at the
-// wrong span, or writing the right text over the wrong bytes, passes all 441 of them and is broken.
+// The expected output is upstream's own, from the `expect_fix` vector its Tester runs, for all but
+// the three marked at the end. That is the assertion the message-id cases structurally cannot make:
+// a rule reporting the right finding at the wrong span, or writing the right text over the wrong
+// bytes, passes all 441 of them and is broken.
 func TestNoExtraBooleanCastFixesBooleanCalls(test *testing.T) {
 	test.Parallel()
 
@@ -641,6 +642,13 @@ func TestNoExtraBooleanCastFixesBooleanCalls(test *testing.T) {
 			"\n\tfunction * generator() {\n\t    if (a ? yield y : x) {\n\t        return a;\n\t    };\n\t}\n\t",
 			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
 		},
+		// Not upstream's. `(a) + (b)` starts with `(` and ends with `)` without being one parenthesised
+		// expression, and a repair that judged grouping by the text's two ends wrote `!(a) + (b)`, which
+		// negates `a` alone. The expected output is ESLint's: its `needsParens` wraps the argument's own
+		// text, which never includes the argument's outer parentheses, so the third keeps a single pair.
+		{"!Boolean((a) + (b))", "!((a) + (b))", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"if (!Boolean((a) || (b))) {}", "if (!((a) || (b))) {}", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!Boolean(((a) + (b)))", "!((a) + (b))", rule.Given[NoExtraBooleanCastOptions]{}},
 	}
 
 	for _, testCase := range cases {
@@ -657,7 +665,7 @@ func TestNoExtraBooleanCastFixesBooleanCalls(test *testing.T) {
 //
 // `rule_testing.ExpectFixedSource` reads Fixes only, and correctly so: a Suggestion is not something the
 // fix pass applies, and a harness that silently applied one would be asserting a rewrite that never
-// happens in production. These 183 entries each carry at least one `!!` finding, whose repair is a
+// happens in production. These 184 entries each carry at least one `!!` finding, whose repair is a
 // Suggestion, so they are applied here instead.
 //
 // Upstream's expected output covers them because its own tester applies suggestions alongside fixes.
@@ -1202,6 +1210,9 @@ func TestNoExtraBooleanCastSuggestsTheRightRepairs(test *testing.T) {
 			"const commaOperator = Boolean((bar, baz, bat));",
 			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
 		},
+		// Not upstream's: the `!!` repair builds the same replacement text, so the same `(a) || (b)`
+		// shape, which is not one parenthesised expression, has to keep its grouping here too.
+		{"!!!((a) || (b))", "!((a) || (b))", rule.Given[NoExtraBooleanCastOptions]{}},
 	}
 
 	for _, testCase := range cases {
