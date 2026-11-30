@@ -37,7 +37,7 @@ import (
 //	    --no-corpus > /dev/null
 //	go run ./$T/fixture_parts $D/descriptor_table_public < $TMPDIR/descriptor_table.json
 //	node $T/generate_descriptor_table/context.mjs $P --resolve-root $R > $D/descriptor_context_public.json
-//	node $T/generate_utility/enumerate.mjs $P --resolve-root $R | go run ./$T/fixture_parts $D/utility_fixtures_public
+//	go run ./$T/generate_utility -theme $P -resolve-root $R
 //	node $T/generate_functional/enumerate.mjs $P --resolve-root $R > $D/functional_fixtures_public.json
 var oracleCopies = []struct {
 	name   string

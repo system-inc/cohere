@@ -3,6 +3,10 @@ package tailwind
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -43,10 +47,48 @@ type utilityCorpus struct {
 	// an upstream shadow quirk on `[16/9]`. No `@utility` block is involved and no registry contains
 	// them. See TestUtilityDoesNotClaimTheShadowQuirk.
 	ShadowQuirkProbes []utilityQuirkFixture `json:"shadowQuirkProbes"`
+	// KeysByNamespace is the theme's namespaces, which the sweep is built from.
+	KeysByNamespace map[string][]string `json:"keysByNamespace"`
+	// DefaultTheme is the size and digest of the framework's default theme, which every synthetic case
+	// imports and records only its own entries beside. utilityLoadCorpus reads it from the vendored
+	// tailwindcss and holds it to these.
+	DefaultTheme utilityRecordedDigest `json:"defaultTheme"`
 	// SyntheticCases are standalone design systems whose `@utility` blocks reach the branches this
 	// repository's own blocks never do. See TestUtilitySyntheticCasesMatchTailwind.
 	SyntheticCases []utilitySyntheticCase `json:"syntheticCases"`
-	Cases          []utilityCase          `json:"cases"`
+	// Sweep is the shape sweep's answers by place in UtilitySweepClasses' population. utilityLoadCorpus
+	// adds them to Cases, which the fixture otherwise holds only the registry classes the sweep lacks in.
+	Sweep utilitySweepRecord `json:"sweep"`
+	Cases []utilityCase      `json:"cases"`
+}
+
+// utilityRecordedDigest is a population's size and UtilityRecordDigest.
+type utilityRecordedDigest struct {
+	Count  int    `json:"count"`
+	Digest string `json:"digest"`
+}
+
+// utilitySweepRecord is the sweep by place: each of Places' space-separated `parse.reading` pairs indexes
+// Parses and Readings, for the population's classes in order.
+type utilitySweepRecord struct {
+	utilityRecordedDigest
+	Parses   []utilitySweepParse      `json:"parses"`
+	Readings []*utilityReadingFixture `json:"readings"`
+	Places   []string                 `json:"places"`
+}
+
+// utilitySweepParse is one of Tailwind's distinct parses among the sweep's classes. RootIsSweepRoot stands
+// for the root the class was written for; a parse naming another root, or none, states it in Root.
+type utilitySweepParse struct {
+	CandidateKind   *string `json:"candidateKind"`
+	RootIsSweepRoot bool    `json:"rootIsSweepRoot"`
+	Root            *string `json:"root"`
+	ValueKind       *string `json:"valueKind"`
+	Value           *string `json:"value"`
+	ValueDataType   *string `json:"valueDataType"`
+	Fraction        *string `json:"fraction"`
+	ModifierKind    *string `json:"modifierKind"`
+	Modifier        *string `json:"modifier"`
 }
 
 // utilitySyntheticCase is one small design system built only to reach a branch.
@@ -65,8 +107,9 @@ type utilitySyntheticCase struct {
 	// on the case rather than inferred from the readings, so a case that stopped compiling anything
 	// for some other reason still fails.
 	RejectionOnly bool `json:"rejectionOnly"`
-	// ThemeEntries is the resolved theme, which for these systems is small and framework-free
-	// enough that the entries the blocks consult are all declared in the stylesheet itself.
+	// ThemeEntries is the resolved theme. The fixture holds only the entries the stylesheet adds to or
+	// changes in the framework's default, and utilityLoadCorpus adds the default back: the default is
+	// not idle, since `nest-lg` resolves `--text-lg` and `unnorm-sm` `--text-sm` from it alone.
 	ThemeEntries  map[string]string     `json:"themeEntries"`
 	UtilityBlocks []utilityBlockFixture `json:"utilityBlocks"`
 	Cases         []utilityCase         `json:"cases"`
@@ -136,10 +179,110 @@ func utilityLoadCorpus(test *testing.T, name string) utilityCorpus {
 	if decodeError := json.Unmarshal(oracleFixture(test, name), &fixture); decodeError != nil {
 		test.Fatalf("decode utility fixture: %v", decodeError)
 	}
+	utilityPlaceSweep(test, &fixture)
+	utilityAddDefaultTheme(test, &fixture)
 	if len(fixture.Cases) == 0 {
 		test.Fatal("utility fixture holds no cases")
 	}
 	return fixture
+}
+
+// utilityPlaceSweep builds the sweep from the fixture's own blocks and namespaces, holds it to the size and
+// digest the generator recorded, and adds a case per place, so Cases is every class measured, in the
+// generator's order.
+//
+// Mutates: fixture its Cases gain the sweep's classes, which is the decode utilityLoadCorpus completes
+func utilityPlaceSweep(test *testing.T, fixture *utilityCorpus) {
+	test.Helper()
+	var roots []string
+	for _, block := range fixture.UtilityBlocks {
+		if root, isFunctional := strings.CutSuffix(block.Name, "-*"); isFunctional {
+			roots = append(roots, root)
+		}
+	}
+	sweep, sweepError := UtilitySweepClasses(roots, fixture.KeysByNamespace)
+	if sweepError != nil {
+		test.Fatal(sweepError)
+	}
+	if len(sweep) != fixture.Sweep.Count || UtilityRecordDigest(UtilitySweepLines(sweep)) != fixture.Sweep.Digest {
+		test.Fatalf("the sweep built here is %d classes, digest %s, and the fixture placed answers for %d, digest %s",
+			len(sweep), UtilityRecordDigest(UtilitySweepLines(sweep)), fixture.Sweep.Count, fixture.Sweep.Digest)
+	}
+	var places []string
+	for _, line := range fixture.Sweep.Places {
+		places = append(places, strings.Fields(line)...)
+	}
+	if len(places) != len(sweep) {
+		test.Fatalf("the fixture holds %d places for a sweep of %d classes", len(places), len(sweep))
+	}
+	text := func(value *string) string {
+		if value == nil {
+			return ""
+		}
+		return *value
+	}
+	for index, place := range places {
+		parseText, readingText, _ := strings.Cut(place, ".")
+		parseIndex, parseError := strconv.Atoi(parseText)
+		readingIndex, readingError := strconv.Atoi(readingText)
+		if parseError != nil || readingError != nil || parseIndex >= len(fixture.Sweep.Parses) ||
+			readingIndex >= len(fixture.Sweep.Readings) {
+			test.Fatalf("place %d is %q, outside the fixture's tables", index, place)
+		}
+		parse := fixture.Sweep.Parses[parseIndex]
+		root := text(parse.Root)
+		if parse.RootIsSweepRoot {
+			root = sweep[index].Root
+		}
+		fixture.Cases = append(fixture.Cases, utilityCase{
+			ClassName:     sweep[index].ClassName,
+			CandidateKind: text(parse.CandidateKind),
+			Root:          root,
+			ValueKind:     text(parse.ValueKind),
+			Value:         text(parse.Value),
+			ValueDataType: text(parse.ValueDataType),
+			Fraction:      text(parse.Fraction),
+			ModifierKind:  text(parse.ModifierKind),
+			Modifier:      text(parse.Modifier),
+			Reading:       fixture.Sweep.Readings[readingIndex],
+		})
+	}
+	slices.SortFunc(fixture.Cases, func(left, right utilityCase) int {
+		return strings.Compare(left.ClassName, right.ClassName)
+	})
+}
+
+// utilityAddDefaultTheme reads the framework's default theme from the vendored tailwindcss, holds it to the
+// size and digest the generator recorded, and adds it under each synthetic case's own entries.
+//
+// Mutates: fixture each synthetic case's ThemeEntries gain the default entries it does not change
+func utilityAddDefaultTheme(test *testing.T, fixture *utilityCorpus) {
+	test.Helper()
+	packageRoot := utilityTailwindPackageRoot(test)
+	theme, _, loadError := LoadThemeFromFile(
+		filepath.Join(packageRoot, "index.css"),
+		NodeStylesheetResolver(packageRoot),
+	)
+	if loadError != nil {
+		test.Fatalf("load the default theme from the vendored tailwindcss: %v", loadError)
+	}
+	defaults := map[string]string{}
+	for _, entry := range theme.Entries() {
+		defaults[entry.Key] = entry.Value
+	}
+	var lines []string
+	for _, key := range slices.Sorted(maps.Keys(defaults)) {
+		lines = append(lines, key+"\t"+defaults[key])
+	}
+	if len(lines) != fixture.DefaultTheme.Count || UtilityRecordDigest(lines) != fixture.DefaultTheme.Digest {
+		test.Fatalf("the vendored default theme is %d entries, digest %s, and the fixture measured %d, digest %s",
+			len(lines), UtilityRecordDigest(lines), fixture.DefaultTheme.Count, fixture.DefaultTheme.Digest)
+	}
+	for index := range fixture.SyntheticCases {
+		entries := maps.Clone(defaults)
+		maps.Copy(entries, fixture.SyntheticCases[index].ThemeEntries)
+		fixture.SyntheticCases[index].ThemeEntries = entries
+	}
 }
 
 // utilityBuildEvaluator builds the evaluator the way production will: the theme from the repository's
