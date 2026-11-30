@@ -1,7 +1,9 @@
 {
-    "why": "lf02: a `*.generated.*` file is exempt by name in every engine",
+    "why": "lf02: a `*.generated.*` file is exempt by name in every engine, so 21 lines under a limit of 10 are clean",
     "expect": [],
-    "options": {},
+    "options": {
+        "max": 10
+    },
     "path": "lf02.generated",
     "languages": [
         "typescript",
