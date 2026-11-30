@@ -9,6 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/go_syntax"
+	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
 // goLanguageDirectory is internal/go_language, relative to the module's root.
@@ -27,7 +30,7 @@ func TestNoTestUnderGoLanguageStartsGit(test *testing.T) {
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	files := ourTestFiles(test, filepath.Join(module, filepath.FromSlash(goLanguageDirectory)))
+	files := repository.OurTestFiles(test, filepath.Join(module, filepath.FromSlash(goLanguageDirectory)))
 	// A walk that found none would pass over a tree nobody examined.
 	if len(files) == 0 {
 		test.Fatalf("found no test file under %s, so a clean answer would mean nothing", goLanguageDirectory)
@@ -123,7 +126,7 @@ func gitStarts(fileSet *token.FileSet, file *ast.File) []token.Position {
 		default:
 			return true
 		}
-		if len(arguments) > 0 && stringLiteral(arguments[0]) == "git" {
+		if len(arguments) > 0 && go_syntax.StringLiteral(arguments[0]) == "git" {
 			positions = append(positions, fileSet.Position(call.Pos()))
 		}
 		return true

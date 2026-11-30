@@ -7,6 +7,7 @@ package repository
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,4 +72,33 @@ func Path(test testing.TB, relative string) string {
 		test.Fatalf("%q is not in this repository: %v", relative, statError)
 	}
 	return path
+}
+
+// OurTestFiles is every _test.go file the module's packages hold: the TypeScript submodule, which is upstream's,
+// directories whose name begins with a dot, node_modules and testdata left out, the last since its files are fixtures
+// some test reads, not tests that run.
+func OurTestFiles(test testing.TB, module string) []string {
+	test.Helper()
+	files := []string{}
+	walkError := filepath.WalkDir(module, func(path string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil {
+			return pathError
+		}
+		if entry.IsDir() {
+			if path != module && (path == filepath.Join(module, "TypeScript") ||
+				strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" ||
+				entry.Name() == "testdata") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(entry.Name(), "_test.go") && !strings.HasPrefix(entry.Name(), ".") {
+			files = append(files, path)
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	return files
 }

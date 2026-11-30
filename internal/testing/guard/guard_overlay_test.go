@@ -7,13 +7,13 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/process_reading"
 )
 
 // guardOverlay is the overlay the guards here read the rule packages through: the one `GOFLAGS` names, as
@@ -103,22 +103,27 @@ func readOverlay(path string) (map[string][]byte, error) {
 }
 
 // refuseUnreachableOverlayFlag fails the guard when the `go test` that started this binary was given
-// -overlay on its command line rather than through `GOFLAGS`. Best effort: where the parent's arguments
-// cannot be read, nothing is refused.
+// -overlay on its command line rather than through `GOFLAGS`. The parent's arguments are read from the kernel in
+// this process (process_reading), never by a ps child, which a run under a toolchain-only PATH can't start and which
+// then refused nothing (#a7n5308). On a platform process_reading can't read, nothing is refused.
 func refuseUnreachableOverlayFlag(test *testing.T) {
 	test.Helper()
-	if runtime.GOOS == "windows" {
+	parent, commandError := parentCommandLine()
+	if commandError != nil {
 		return
 	}
-	output, outputError := exec.Command("ps", "-o", "args=", "-p", fmt.Sprint(os.Getppid())).Output()
-	if outputError != nil {
-		return
-	}
-	if overlayFlagOutsideGoFlags(string(output), os.Getenv("GOFLAGS")) {
+	if overlayFlagOutsideGoFlags(parent, os.Getenv("GOFLAGS")) {
 		test.Fatalf("this guard was run by `%s`, whose -overlay builds the test binary and never reaches the guard, "+
 			"so it would check the working tree; pass the overlay as GOFLAGS=-overlay=<absolute path> instead",
-			strings.TrimSpace(string(output)))
+			parent)
 	}
+}
+
+// parentCommandLine is the command line of the process that started this test binary, its arguments joined by
+// spaces, read from the kernel in this process.
+func parentCommandLine() (string, error) {
+	arguments, commandError := process_reading.Command(os.Getppid())
+	return strings.Join(arguments, " "), commandError
 }
 
 // overlayFlagOutsideGoFlags reports a go command line that carries -overlay when `GOFLAGS` does not.
@@ -282,10 +287,7 @@ func TestAShapesClaimPlantsIntoEveryRuleFile(test *testing.T) {
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	files, globError := filepath.Glob(filepath.Join(root, "internal/lint/rules/*/*.go"))
-	if globError != nil {
-		test.Fatal(globError)
-	}
+	files := goFilesBelow(test, filepath.Join(root, "internal/lint/rules"), 1)
 	planted := 0
 	for _, path := range files {
 		if strings.HasSuffix(path, "_test.go") {
