@@ -18,8 +18,8 @@ import (
 )
 
 // The integrate job's report line (#x7va6ps, #rfthhkg, agreed with Loom's API): what the job ran, said once at the end
-// of every job that got as far as its steps, green or red, as `land-job: report <base64 of JSON>`, which Zach reads for
-// the pull request's comments (LandReportLine.ts in loom). Schema 1 is
+// of every job that got as far as its steps, green or red, as `integrate-job: report <base64 of JSON>`, which Zach
+// reads for the pull request's comments (LandReportLine.ts in loom). Schema 1 is
 // `{schema, packages: {run, replayed, failed}, tests: {passed, failed}, firstFailure}`:
 //   - packages counts every package that ended in the tests' script, its -race run's among them, by run: a package
 //     run plainly and under -race is two. replayed is those that replayed `(cached)`, failed those that failed. Under
@@ -434,7 +434,7 @@ func (job *integrateJobRun) machineOf() *reportMachine {
 	return job.machine
 }
 
-// sayReport says the report of a job that exited code on one line, `land-job: report <base64 of its JSON>`
+// sayReport says the report of a job that exited code on one line, `integrate-job: report <base64 of its JSON>`
 // (reportLine).
 func (job *integrateJobRun) sayReport(code int) {
 	// The machine as it was read, in the job's log whatever the schema, so Shackler's own reads are seen before the
