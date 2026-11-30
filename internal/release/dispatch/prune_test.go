@@ -52,7 +52,7 @@ func TestPruneRemovesExactlyWhatNoRunCanReach(test *testing.T) {
 		test.Fatalf("would remove\n  %s\nexpected\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
 
-	wantUnrecognised := []string{"a-subdirectory", "something-else"}
+	wantUnrecognised := []string{"a-subdirectory", "cohere-dispatch", "something-else"}
 	if !reflect.DeepEqual(plan.Unrecognised, wantUnrecognised) {
 		test.Fatalf("unrecognised %v, expected %v kept and reported", plan.Unrecognised, wantUnrecognised)
 	}
@@ -350,13 +350,15 @@ func seedPruneCache(test *testing.T) (Paths, map[string]time.Duration) {
 	for _, name := range []string{
 		"cohere-dev",
 		"cohere-dev.hash",
-		"cohere-dispatch",
 		"cohere-swift-current",
 		"cohere-swift-current.tmp",
 	} {
 		ages[name] = 500 * time.Hour
 	}
 	ages["something-else"] = 500 * time.Hour
+	// A launcher an older install built here before it moved to the checkout's .build/ (#68ejz73). It is no keeper
+	// any more, and still never removed: a machine linked to it keeps working until it is installed again.
+	ages["cohere-dispatch"] = 500 * time.Hour
 	ages["cohere-"+platformTag()+"-keepme0000000000"] = 900 * time.Hour
 
 	for name, age := range ages {
