@@ -93,7 +93,6 @@ func main() {
 
 	var summary struct {
 		TailwindVersion    string `json:"tailwindVersion"`
-		ClassListSize      int    `json:"classListSize"`
 		DistinctSignatures int    `json:"distinctSignatures"`
 		FullList           struct {
 			Compiled                          int `json:"compiled"`

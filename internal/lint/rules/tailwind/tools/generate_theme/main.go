@@ -25,15 +25,11 @@
 // the fixture holds no repository case to compare. stylesheets.json beside this file names the two
 // themes written in cohere, the public theme and the planted repository's (#pg78xtp), by paths relative
 // to the repository root, which is where the tool runs from; a path inside this repository is recorded
-// relative to its root, so the fixture reads the same on every machine (#sycrdr6). The public theme's
-// copy, collapse/testdata/theme_fixtures_public, is the same run with stylesheets_public.json, which names
-// the public theme alone (#f598zk0). Regenerate both from the repository root with:
+// relative to its root, so the fixture reads the same on every machine (#sycrdr6). Regenerate it from the
+// repository root with:
 //
 //	go run ./internal/lint/rules/tailwind/tools/generate_theme -package-root <tailwindcss package> \
 //	    -stylesheets internal/lint/rules/tailwind/tools/generate_theme/stylesheets.json
-//	go run ./internal/lint/rules/tailwind/tools/generate_theme -package-root <tailwindcss package> \
-//	    -stylesheets internal/lint/rules/tailwind/tools/generate_theme/stylesheets_public.json \
-//	    -output internal/lint/rules/tailwind/collapse/testdata/theme_fixtures_public
 //
 // `-check` regenerates and fails when any committed part differs from what the document splits into
 // now, or a part is left past them, which is what makes a
