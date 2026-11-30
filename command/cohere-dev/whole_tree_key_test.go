@@ -294,6 +294,38 @@ func TestAWalkerOffTheListIsRefused(test *testing.T) {
 	}
 }
 
+// A root reached through a link is opened by its real path when a test resolves it, as own_census's census does
+// (#hd5bsqh) under a tree laid in macOS's /var (J-t7es39m): that open is the root's, for a listed reader and an
+// unlisted one alike.
+func TestAWalkerThatOpensTheRootsRealPathWalks(test *testing.T) {
+	test.Parallel()
+	real := resolvedTemporary(test)
+	root := filepath.Join(resolvedTemporary(test), "link")
+	if linkError := os.Symlink(real, root); linkError != nil {
+		test.Fatal(linkError)
+	}
+	readers := []wholeTreeReader{{directory: "kept", reason: "a fixture"}}
+	directoryOf := func(importPath string) (string, bool) {
+		return strings.CutPrefix(importPath, "example.com/")
+	}
+	for _, log := range []struct {
+		name    string
+		reads   map[string][]string
+		refused int
+	}{
+		{name: "a listed walker", reads: map[string][]string{"example.com/kept": {"open " + real}}},
+		{name: "an unlisted walker", reads: map[string][]string{"example.com/other": {"open " + real}}, refused: 1},
+		{name: "a listed walker through the link", reads: map[string][]string{"example.com/kept": {"open " + root}}},
+	} {
+		test.Run(log.name, func(test *testing.T) {
+			test.Parallel()
+			if said := wholeTreeWalkersUnlisted(root, log.reads, readers, directoryOf); len(said) != log.refused {
+				test.Errorf("said %q, want %d refusals", said, log.refused)
+			}
+		})
+	}
+}
+
 // Every entry of the list is a test package of the repository that says why it reads the whole tree, once, and a
 // keyed one's patterns are each one path.Match can read.
 func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
