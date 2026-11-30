@@ -21,10 +21,18 @@ type Read struct {
 	Value []byte
 }
 
-// readSet is one package's reads in a run, by kind and object, and whether one of them was of an object with no
-// objectpath, which no entry can name, so the set cannot be checked whole.
+// ModuleKind is the kind of a module read (ReadModule): the module a package of another's import closure belongs to,
+// its path the Value, read off the load rather than computed, at the empty objectpath, since it is the package's own.
+// No fact kind is named so, whose names are a rule's, written in lower case with underscores, so a read of this kind is
+// never taken for one of theirs.
+const ModuleKind = "Module"
+
+// readSet is one package's reads in a run, by kind and object, its module reads by owner, and whether one of them was
+// of an object with no objectpath, or of a module the run could not tell, which no entry can name, so the set cannot be
+// checked whole.
 type readSet struct {
 	reads      map[answerKey]Read
+	modules    map[*types.Package]string
 	incomplete bool
 }
 
@@ -99,9 +107,37 @@ func (resolver *Resolver) read(reader *types.Package, kind *Kind, object types.O
 	set.reads[key] = Read{Kind: kind.Name, Owner: object.Pkg(), Path: path, Value: encoded}
 }
 
+// ReadModule adds to reader's reads that a rule asked which module owner, a package of reader's import closure,
+// belongs to, and was answered module, its path, empty for one in no module, the standard library's (see
+// rule.Context.ModuleOf). An entry restored by its first key holds it already, since the key folds every import's
+// module, but its second key folds each import's output digest, which holds no module: a nested go.mod deleted moves a
+// package into the module around it under the same import path, with the same API and facts. So the read is kept, and
+// checked as an answer is. Unknown, the run could not tell owner's module, and the set cannot be checked whole. A read
+// of reader's own module is no read of another package: its own digest, in both keys, holds it.
+func (resolver *Resolver) ReadModule(reader *types.Package, owner *types.Package, module string, known bool) {
+	if owner == reader {
+		return
+	}
+	resolver.readsLock.Lock()
+	defer resolver.readsLock.Unlock()
+	set := resolver.reads[reader]
+	if set == nil {
+		set = &readSet{reads: map[answerKey]Read{}}
+		resolver.reads[reader] = set
+	}
+	if !known {
+		set.incomplete = true
+		return
+	}
+	if set.modules == nil {
+		set.modules = map[*types.Package]string{}
+	}
+	set.modules[owner] = module
+}
+
 // Reads is every answer the analysis of the package whose types are reader took from another package in this run,
-// sorted by owner, kind and objectpath, and whether the set is whole: false when a read was of an object no entry can
-// name.
+// its module reads among them (ReadModule), sorted by owner, kind and objectpath, and whether the set is whole: false
+// when a read was of an object no entry can name, or of a module the run could not tell.
 func (resolver *Resolver) Reads(reader *types.Package) ([]Read, bool) {
 	resolver.readsLock.Lock()
 	defer resolver.readsLock.Unlock()
@@ -110,6 +146,9 @@ func (resolver *Resolver) Reads(reader *types.Package) ([]Read, bool) {
 		return nil, true
 	}
 	reads := slices.Collect(maps.Values(set.reads))
+	for owner, module := range set.modules {
+		reads = append(reads, Read{Kind: ModuleKind, Owner: owner, Value: []byte(module)})
+	}
 	slices.SortFunc(reads, func(left Read, right Read) int {
 		return cmp.Or(cmp.Compare(left.Owner.Path(), right.Owner.Path()), cmp.Compare(left.Kind, right.Kind),
 			cmp.Compare(left.Path, right.Path))

@@ -1,6 +1,6 @@
 package allowed
 
-import "sealed"
+import "example.com/sealedswitch/sealed"
 
 // shape is sealed by its unexported method, so only this package can declare a type that implements it.
 type shape interface {

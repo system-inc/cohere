@@ -8,7 +8,7 @@
 // Every change is marked "cohere:", and a test in internal/go_language/copied
 // holds every other line to upstream's, byte for byte.
 //
-// The one change in behaviour is the load. Upstream loads with go/packages,
+// The changes in behaviour are two. The first is the load. Upstream loads with go/packages,
 // which always asks go list for -compiled, -test, -export and -pgo, and a
 // runner of prebuilt tests, as Loom's is, refuses every one of them, so every
 // rule's test failed there. Here loadPackages loads through cohere-go's own
@@ -19,6 +19,11 @@
 // synthesized main, "p.test", which cohere-go never analyzes either. It is
 // generated, holds no want comment, and a rule that reported in it would have
 // failed the test upstream, so dropping it changes no test's outcome.
+//
+// The second is the checker's Options.Modules, set to cohere-go's key, so a
+// rule that asks another package's module (rule.Context.ModuleOf) asks it of
+// the fixtures' packages as it does in cohere-go's run, where it panics
+// without one rather than fall silent (#jqmhr86).
 //
 // What else differs, because this module cannot import x/tools' internal
 // packages:
@@ -70,6 +75,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/check/diff"
 	"github.com/system-inc/cohere/internal/go_language/check/internal"
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/go_language/rule"
 )
 
 // WriteFiles is a helper function that creates a temporary directory
@@ -455,7 +461,9 @@ func Run(t Testing, dir string, a *analysis.Analyzer, patterns ...string) []*Res
 		})
 	}
 
-	res, err := checker.Analyze([]*analysis.Analyzer{a}, pkgs, &checker.Options{SanityCheck: true})
+	// cohere: Modules, so a rule that reads another package's module reads
+	// it here as it does in cohere-go's run (see the header).
+	res, err := checker.Analyze([]*analysis.Analyzer{a}, pkgs, &checker.Options{SanityCheck: true, Modules: rule.Modules})
 	if err != nil {
 		t.Errorf("Analyze: %v", err)
 		return nil

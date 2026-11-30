@@ -71,7 +71,7 @@ func judgeSwitch(context *rule.Context, node ast.Node, _ []ast.Node) {
 		return
 	}
 	sealed, sealing := sealedInterface(context.TypesInfo.TypeOf(subject))
-	if sealed == nil {
+	if sealed == nil || !sealedInOwnModule(context, sealing) {
 		return
 	}
 	// The variants are every type the sealing package declares that implements the interface. Read off another
@@ -165,6 +165,21 @@ func sealedInterface(subjectType types.Type) (*types.Named, *types.Package) {
 		return nil, nil
 	}
 	return named, sealing
+}
+
+// sealedInOwnModule is whether sealing, the package that seals a switch's interface, belongs to the switching
+// package's own module, the only sum types the rule asks a switch to cover: a module's own are the ones it adds
+// variants to, while another module's, as go/ast's and go/types' are to cohere, are kept stable by their owners, and a
+// default at every switch over them would guard nothing. A package in no module, the standard library's, belongs to
+// none, so neither a switch in it nor one over its interfaces is judged. The module is read off the load, never a
+// path's prefix, which would misjudge a module nested under another's path.
+func sealedInOwnModule(context *rule.Context, sealing *types.Package) bool {
+	ownModule, ownKnown := context.ModuleOf(context.Package)
+	if !ownKnown || ownModule == "" {
+		return false
+	}
+	sealingModule, sealingKnown := context.ModuleOf(sealing)
+	return sealingKnown && sealingModule == ownModule
 }
 
 // caseTypesOf are the types the case clauses of typeSwitch name, a `nil` left out, since nil is no variant.
