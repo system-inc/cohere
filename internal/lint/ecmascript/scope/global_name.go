@@ -1,0 +1,55 @@
+package scope
+
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/lint/rule"
+)
+
+// IsGlobalName reports whether name, an identifier in the rule's own file, names a global such as
+// `String` or `Function` rather than a declaration this file makes where name is written. It reads the
+// name the way ESLint's scope analysis reads one file, which typescript-eslint's rules ask through
+// `findVariable` or `isReferenceToGlobalFunction`, treating a variable with no definition, lib's, as the
+// global (#tp98te9, #14vdrdn). The Context must hold the checker.
+//
+// The checker resolves the name, which knows scope: a parameter, a block's `const`, an import, a type
+// parameter, `infer` included, all shadow where they reach and nowhere else. Its declarations in other
+// files are not this file's, since the analysis upstream runs never sees another file, so another
+// file's global merge leaves the name global here.
+//
+// A `declare global` block's declaration is this file's, and still no shadow outside the block: it adds
+// to the global rather than replacing it, so `declare global { var String: ... }` then a `String(value)`
+// beside it calls the global, and upstream reports it. Inside the block upstream's scope holds the
+// declaration, and so does this.
+//
+// A script is the one place the checker answers lib where upstream answers the file. Its top level is
+// the global scope, so a `function String` or `const String` there duplicates lib's `String` (TS2300,
+// TS2451), the checker refuses to merge the two, and the name resolves to lib's, while upstream's global
+// scope holds the file's declaration whatever its kind. The binder keeps a script's top-level
+// declarations in the file's own locals, which the refused merge leaves alone, so a name there is the
+// file's.
+func IsGlobalName(ruleContext rule.Context, name *ast.Node) bool {
+	// Locals, not ast.GetLocals, which creates a missing table: a write to a node another worker's
+	// checker may be resolving names through.
+	if !ast.IsExternalModule(ruleContext.SourceFile) && ruleContext.SourceFile.AsNode().Locals()[name.Text()] != nil {
+		return false
+	}
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
+		augmentation := enclosingGlobalAugmentation(declaration)
+		if augmentation == nil || ast.IsNodeDescendantOf(name, augmentation) {
+			return false
+		}
+	}
+	return true
+}
+
+// enclosingGlobalAugmentation finds the `declare global` block a declaration sits in, or nil for one
+// outside every such block.
+func enclosingGlobalAugmentation(declaration *ast.Node) *ast.Node {
+	for ancestor := declaration.Parent; ancestor != nil; ancestor = ancestor.Parent {
+		if ancestor.Kind == ast.KindModuleDeclaration && ast.IsGlobalScopeAugmentation(ancestor) {
+			return ancestor
+		}
+	}
+	return nil
+}
