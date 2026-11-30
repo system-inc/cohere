@@ -242,10 +242,7 @@ func TestAShapesClaimPlantsIntoEveryRuleFile(test *testing.T) {
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	files, globError := filepath.Glob(filepath.Join(root, "internal/lint/rules/*/*.go"))
-	if globError != nil {
-		test.Fatal(globError)
-	}
+	files := goFilesBelow(test, filepath.Join(root, "internal/lint/rules"), 1)
 	planted := 0
 	for _, path := range files {
 		if strings.HasSuffix(path, "_test.go") {
