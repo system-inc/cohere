@@ -54,7 +54,7 @@ var swiftResolutionVariables = []string{
 // given them. A kept value is vouched for again in this process's name, so a process it starts trusts it too.
 func trustInheritedSwiftResolution(invocation *cohereInvocation) {
 	if resolvedBy := invocation.environmentValue(swiftResolvedByVariable); resolvedBy != "" &&
-		resolvedBy == strconv.Itoa(os.Getppid()) {
+		resolvedBy == strconv.Itoa(invocation.parentProcess) {
 		vouchForSwiftResolution(invocation)
 		return
 	}
@@ -86,8 +86,13 @@ func readSwiftVersionOutput(invocation *cohereInvocation) (string, error) {
 		return "", swiftVersionOutputError
 	}
 	publishSwiftResolution(invocation, swiftVersionOutputVariable, output)
-	// Only published when xcrun answers with a path: a child without it asks xcrun itself, as it always did.
-	findSwift := exec.Command("xcrun", "--find", "swift")
+	// Only published when xcrun answers with a path: a child without it asks xcrun itself, as it always did. Found on
+	// the run's own PATH, as its children would find it.
+	xcrun, lookPathError := invocation.lookPath("xcrun")
+	if lookPathError != nil {
+		return output, nil
+	}
+	findSwift := exec.Command(xcrun, "--find", "swift")
 	placeChild(findSwift, invocation.childEnvironment(), invocation.workingDirectory)
 	if found, findError := findSwift.Output(); findError == nil {
 		if executable := strings.TrimSpace(string(found)); filepath.IsAbs(executable) {

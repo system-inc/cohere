@@ -231,12 +231,14 @@ func runInProcess(
 // on too. A run that starts none fails loudly where it would start a child, cohere-go or a project's run, rather than
 // starting the test binary: a root with Go or several projects names a built cohere (buildCohere).
 // Its standard input is input, the nothing a null device reads when it names none, as an editor's save hands a
-// buffer on stdin.
+// buffer on stdin. Its parent is the pid parent names, the process's own parent when it names none, as a binary the
+// test started would see the test's.
 type inProcessRun struct {
 	provenance release.Provenance
 	executable string
 	children   string
 	input      string
+	parent     int
 }
 
 // runInProcessAs is runInProcess as run names, its build and its children.
@@ -387,6 +389,7 @@ func runRequestForTest(
 		errors:          errorsFile,
 		started:         time.Now(),
 		provenance:      run.provenance,
+		parentProcess:   cmp.Or(run.parent, os.Getppid()),
 	}
 	if run.children != "" {
 		request.executable, request.executableError = run.children, nil
