@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,9 +44,15 @@ import (
 // Schema 3 adds machine, what the job ran on, read at its start (readReportMachine), for the machine line on the pull
 // request's comment (Kirk's ask, #2s5ymaj). Zach's reader has taken it since loom d20504c4 (Nov 30), so the job says 3
 // (#kj8m9x4).
+//
+// Schema 4 adds verify, the checks step's seconds by its parts (Kirk's ask, #f2dnhaz): vet, ruleCpu, docsData,
+// selfCheck, each project of cohere's run on the tree by its label, `.` the root's, and format, the format-only run's.
+// steps.checks stays the whole, so a schema 3 reader loses nothing. A part the job didn't run here or didn't time, a
+// check the tree lacks, the docs data replayed or a summary that says no seconds, is left out, never said as 0. Zach's
+// reader has taken it since loom d01696c5.
 
 // integrateJobReportSchema is the schema the report says.
-const integrateJobReportSchema = 3
+const integrateJobReportSchema = 4
 
 // reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost).
 const reportBytesMost = 16 * 1024
@@ -221,6 +229,120 @@ type integrateJobReport struct {
 	Race         *reportRace        `json:"race,omitempty"`
 	Measured     string             `json:"measured,omitempty"`
 	Machine      *reportMachine     `json:"machine,omitempty"`
+	Verify       *reportVerify      `json:"verify,omitempty"`
+}
+
+// reportVerify is the checks step by its parts as schema 4 says it: `{vet, ruleCpu, docsData, selfCheck, format}`,
+// each a part's seconds to a tenth, and selfCheck each project's by its label. A part's seconds are a pointer, since
+// one that ran in under a twentieth of a second is said as 0, and one that never ran is left out.
+type reportVerify struct {
+	Vet       *float64           `json:"vet,omitempty"`
+	RuleCpu   *float64           `json:"ruleCpu,omitempty"`
+	DocsData  *float64           `json:"docsData,omitempty"`
+	SelfCheck map[string]float64 `json:"selfCheck,omitempty"`
+	Format    *float64           `json:"format,omitempty"`
+}
+
+// verifyTimed says whether verify holds any part of the checks step, so a job that timed none says no verify.
+func verifyTimed(verify reportVerify) bool {
+	return verify.Vet != nil || verify.RuleCpu != nil || verify.DocsData != nil || len(verify.SelfCheck) > 0 ||
+		verify.Format != nil
+}
+
+// reportProjectsMost is the most projects selfCheck holds, and reportProjectPattern a project's name Zach takes: one
+// outside it refuses the whole line, so a label that doesn't fit is left out.
+const reportProjectsMost = 8
+
+var reportProjectPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
+
+// cohereFormatLanguage is the language cohere's `--json` summary names for a format-only run (formatSummaryLanguage in
+// command/cohere): its seconds are format's, never a project's, whatever its label, `. (Formats)` beside another
+// project at the root, or a directory's alone where no other project is.
+const cohereFormatLanguage = "Format"
+
+// cohereSummarySeconds is the part of a `cohere --json` summary verify reads, its seconds a pointer, so a summary that
+// says none is told from one that took no time.
+type cohereSummarySeconds struct {
+	Kind     string   `json:"kind"`
+	Label    string   `json:"label"`
+	Language string   `json:"language"`
+	Seconds  *float64 `json:"seconds"`
+}
+
+// reportTenths is seconds to a tenth, as the report says a part's, and whether they are a time at all: finite and not
+// below 0.
+func reportTenths(seconds float64) (float64, bool) {
+	if math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 {
+		return 0, false
+	}
+	return math.Round(seconds*10) / 10, true
+}
+
+// verifySelfCheck keeps what cohere's run on the tree said of its own runs for schema 4's verify, from records, its
+// `--json` lines: each summary's seconds by its label, `.` the root's, under selfCheck, and every format-only run's
+// under format. A summary that says no seconds, or seconds that are no time, is left out, and so is a label outside
+// reportProjectPattern; past reportProjectsMost projects the slowest are kept. The account says each left out, so a
+// project missing from the comment is seen in the log, on a line opening `verify`, never `report`, the report line's
+// own word, which Zach reads once.
+func (job *integrateJobRun) verifySelfCheck(records []byte) {
+	projects := map[string]float64{}
+	order := []string{}
+	formatSeconds, formatted := 0.0, false
+	scanner := bufio.NewScanner(bytes.NewReader(records))
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for scanner.Scan() {
+		var summary cohereSummarySeconds
+		if json.Unmarshal(scanner.Bytes(), &summary) != nil || summary.Kind != "summary" {
+			continue
+		}
+		label := summary.Label
+		if label == "" {
+			label = "."
+		}
+		if summary.Seconds == nil {
+			job.say("verify leaves out %q: its summary says no seconds", label)
+			continue
+		}
+		if _, isTime := reportTenths(*summary.Seconds); !isTime {
+			job.say("verify leaves out %q: its seconds, %v, are no time", label, *summary.Seconds)
+			continue
+		}
+		if summary.Language == cohereFormatLanguage {
+			formatSeconds, formatted = formatSeconds+*summary.Seconds, true
+			continue
+		}
+		if !reportProjectPattern.MatchString(label) {
+			job.say("verify leaves out %q: its label is no name Zach takes, %s", label, reportProjectPattern)
+			continue
+		}
+		if _, seen := projects[label]; !seen {
+			order = append(order, label)
+		}
+		projects[label] += *summary.Seconds
+	}
+	if len(order) > reportProjectsMost {
+		// The slowest are kept, since the comment is read for where the seconds went; a tie keeps the run's order.
+		slices.SortStableFunc(order, func(first string, second string) int {
+			return cmp.Compare(projects[second], projects[first])
+		})
+		for _, label := range order[reportProjectsMost:] {
+			job.say("verify leaves out %q, %.1fs: selfCheck holds the slowest %d projects", label,
+				projects[label], reportProjectsMost)
+			delete(projects, label)
+		}
+	}
+	for label, seconds := range projects {
+		// Ignored: each was a time, and a sum of times is one.
+		projects[label], _ = reportTenths(seconds)
+	}
+	if len(projects) > 0 {
+		job.verify.SelfCheck = projects
+	}
+	if formatted {
+		// Ignored: as the projects' are.
+		format, _ := reportTenths(formatSeconds)
+		job.verify.Format = &format
+	}
 }
 
 // reportMachine is the machine the job ran on as schema 3 says it: `{model, chip, cores, memoryBytes, os, osVersion,
@@ -430,6 +552,10 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	}
 	if schema >= 3 {
 		report.Machine = job.machineOf()
+	}
+	if schema >= 4 && verifyTimed(job.verify) {
+		verify := job.verify
+		report.Verify = &verify
 	}
 	return report
 }
