@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
@@ -98,11 +97,7 @@ type quietTrimCase struct {
 
 func newQuietTrimCase(test *testing.T) quietTrimCase {
 	test.Helper()
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	home := test.TempDir()
 	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
 	if createDirectoryError := os.MkdirAll(slots, 0o755); createDirectoryError != nil {

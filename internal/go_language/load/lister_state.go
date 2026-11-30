@@ -2,6 +2,7 @@ package load
 
 import (
 	"crypto/sha256"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -106,6 +107,18 @@ func (state *listerState) ran(index int, goEnvironment *GoEnvironment, collector
 		}
 	})
 	return command.output, command.failure
+}
+
+// listerStateDoubt is the lister's doubt when any of listerCommands failed, by failures as fetch returns them, the
+// first by its index, or empty when none did. It is the first thing the lister reads (readGoState), so a state that
+// failed is a doubt before any pattern or file is read, which the early batch's go list relies on (ListEarly).
+func listerStateDoubt(failures []error) string {
+	for index, failure := range failures {
+		if failure != nil {
+			return fmt.Sprintf("go %s: %v", strings.Join(listerCommands[index], " "), failure)
+		}
+	}
+	return ""
 }
 
 // keptContextKey is where listerCommands[index] is kept in the system cache, and whether it is: only the build context,

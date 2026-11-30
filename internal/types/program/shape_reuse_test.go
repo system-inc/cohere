@@ -293,6 +293,8 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 	logicalOptions := core.DefaultLogicalAssignmentOperatorsSettings()
 	logicalOptions.EnforceForIfStatements = true
 	logical.Unconfigured = rule.Bind(core.LogicalAssignmentOperators, rule.Configured(logicalOptions))
+	// A rule gated on the directive prologue needs its directive ahead of the import every case starts with.
+	prologues := map[string]string{next.NoAsyncClientComponent.Name: "\"use client\";\n"}
 	for _, tc := range []struct {
 		subject    rule.Entry
 		source     string
@@ -382,6 +384,22 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 			`import {createElement} from "react"; function Parent(){function Child(){return createElement("div");} return createElement(Child);}`,
 			1,
 		},
+		{
+			rule_testing.EntryOf(test, core.NoElseReturn),
+			// The lifted name is the import, so the collision reader runs and the repair is withheld.
+			`function pick(a: boolean) { if (a) { return 1; } else { const value = 2; return value; } }`,
+			0,
+		},
+		{
+			rule_testing.EntryOf(test, next.NoAsyncClientComponent),
+			`async function Widget() { return null; } export default Widget;`,
+			0,
+		},
+		{
+			rule_testing.EntryOf(test, react.NoArrayIndexKey),
+			`import {cloneElement} from "react"; [1].map((x, i) => cloneElement(x as never, { key: i }));`,
+			0,
+		},
 	} {
 		test.Run(tc.subject.Name, func(test *testing.T) {
 			test.Parallel()
@@ -392,7 +410,8 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 			root := writeProject(test, map[string]string{
 				"tsconfig.json": strings.ReplaceAll(minimalConfiguration, "./*.ts", "./*.ts*"),
 				"lib.ts":        "export function value(): string { return \"before\"; }\n",
-				"consumer.tsx":  "import { value } from \"./lib\";\nvoid value;\n" + source + "\n",
+				"consumer.tsx": prologues[tc.subject.Name] + "import { value } from \"./lib\";\nvoid value;\n" +
+					source + "\n",
 			})
 			counter := &countingRule{ran: map[string]int{}}
 			rules := []rule.Entry{counter.wrap(tc.subject)}
@@ -475,7 +494,7 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 			if tc.suppressed != 0 {
 				if writeError := os.WriteFile(
 					filepath.Join(root, "consumer.tsx"),
-					[]byte("import { value } from \"./lib\";\nvoid value;\n"+tc.source+"\n"),
+					[]byte(prologues[tc.subject.Name]+"import { value } from \"./lib\";\nvoid value;\n"+tc.source+"\n"),
 					0o644,
 				); writeError != nil {
 					test.Fatal(writeError)

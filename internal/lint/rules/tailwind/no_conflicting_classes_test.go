@@ -148,6 +148,49 @@ func TestNoConflictingClassesReportsSymmetrically(test *testing.T) {
 	}
 }
 
+// TestNoConflictingClassesReportsAtTheClass pins where a plain literal's findings sit, as upstream
+// 4.11.0 places them (classFindingCase says how it was measured): each on its own class, where they used
+// to cover the whole literal. Upstream reports a repeat's occurrence too, `flex block flex` three times;
+// this reports each distinct class once, at its first occurrence, and leaves the repeat to
+// no-duplicate-classes.
+func TestNoConflictingClassesReportsAtTheClass(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "a pair after another class",
+			source:  `const element = <div className="px-2 flex block" />;`,
+			covered: []string{"flex", "block"},
+		},
+		{
+			name:    "three on one property, apart",
+			source:  `const element = <div className="flex px-2 block grid" />;`,
+			covered: []string{"flex", "block", "grid"},
+		},
+		{
+			name:    "a repeat, at the first occurrence",
+			source:  `const element = <div className="flex block flex" />;`,
+			covered: []string{"flex", "block"},
+		},
+		{
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`px-4\n    px-8`} />;",
+			covered: []string{"px-4", "px-8"},
+		},
+		{
+			// The fallback: upstream reports `flex` and `block` here, each at its raw columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"flex block \u0020px-2"} />;`,
+			covered: []string{`flex block \u0020px-2`, `flex block \u0020px-2`},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectFindingsCover(test, runConflictFixture(test, "Component.tsx", testCase.source), testCase.covered)
+		})
+	}
+}
+
 // TestNoConflictingClassesInTemplateRuns reads the static runs of a template with holes (#j9yk44e).
 //
 // Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with ahra's theme.

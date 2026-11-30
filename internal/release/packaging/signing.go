@@ -113,9 +113,18 @@ func Sign(binaryPath string, signing Signing) error {
 // signature that did not take produces a binary that ships, installs, and is killed on the first
 // machine that receives it through a quarantining path.
 func VerifySignature(binaryPath string) error {
-	command := exec.Command("codesign", "--verify", "--strict", "--verbose=2", binaryPath)
+	return verifySignatureWith(runCodesign, binaryPath)
+}
 
-	output, outputError := command.CombinedOutput()
+// runCodesign runs codesign with the arguments and returns what it printed to either stream.
+func runCodesign(arguments ...string) ([]byte, error) {
+	return exec.Command("codesign", arguments...).CombinedOutput()
+}
+
+// verifySignatureWith is VerifySignature over a codesign of the caller's, so its reading of codesign's
+// answers is tested in process against answers recorded from the real one.
+func verifySignatureWith(codesign func(arguments ...string) ([]byte, error), binaryPath string) error {
+	output, outputError := codesign("--verify", "--strict", "--verbose=2", binaryPath)
 	if outputError != nil {
 		return fmt.Errorf("the signature on %s did not verify: %w\n%s", binaryPath, outputError, output)
 	}
@@ -124,7 +133,7 @@ func VerifySignature(binaryPath string) error {
 	// applies one to every arm64 binary, so a signing step that silently did nothing leaves a
 	// binary that passes `codesign --verify` and is still killed on a quarantined launch. Checking
 	// for it is what separates "verified" from "verified as actually signed by us".
-	details, outputError := exec.Command("codesign", "--display", "--verbose=2", binaryPath).CombinedOutput()
+	details, outputError := codesign("--display", "--verbose=2", binaryPath)
 	if outputError != nil {
 		return fmt.Errorf("reading the signature on %s: %w", binaryPath, outputError)
 	}

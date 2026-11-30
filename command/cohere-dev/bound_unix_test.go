@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
@@ -43,7 +42,7 @@ func TestABoundedRunStartsNoMoreThanItsMargin(test *testing.T) {
 	if os.Getuid() == 0 {
 		test.Skip("the kernel holds root to no process limit, so a bounded run as root is refused")
 	}
-	wrapper := boundedWrapper(test)
+	wrapper := cohereDevBinary(test)
 	executable, executableError := os.Executable()
 	if executableError != nil {
 		test.Fatal(executableError)
@@ -136,7 +135,7 @@ func TestABoundedRunStopsItsGroupAtTheDeadline(test *testing.T) {
 	if os.Getuid() == 0 {
 		test.Skip("the kernel holds root to no process limit, so a bounded run as root is refused")
 	}
-	wrapper := boundedWrapper(test)
+	wrapper := cohereDevBinary(test)
 	pid := filepath.Join(test.TempDir(), "pid")
 	command := exec.Command(wrapper, "exec", "--bounded-deadline", "1s", "--",
 		"sh", "-c", "sleep 60 & echo $! > '"+pid+"'; sleep 60")
@@ -171,7 +170,7 @@ func TestAnInterruptReachesABoundedRunsGroup(test *testing.T) {
 	if os.Getuid() == 0 {
 		test.Skip("the kernel holds root to no process limit, so a bounded run as root is refused")
 	}
-	wrapper := boundedWrapper(test)
+	wrapper := cohereDevBinary(test)
 	pid := filepath.Join(test.TempDir(), "pid")
 	command := exec.Command(wrapper, "exec", "--bounded", "--",
 		"sh", "-c", "sleep 60 & echo $! > '"+pid+"'; sleep 60")
@@ -203,17 +202,6 @@ func TestAnInterruptReachesABoundedRunsGroup(test *testing.T) {
 			test.Errorf("the background sleep %d outlived the interrupted run", child)
 		}
 	}
-}
-
-// boundedWrapper builds cohere-dev for a test of a bounded run.
-func boundedWrapper(test *testing.T) string {
-	test.Helper()
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
-	return wrapper
 }
 
 // readPids reads the pids a file lists one to a line, none when it is missing.

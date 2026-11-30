@@ -199,19 +199,15 @@ func changedAgainstMain(worktree string, commit string) ([]string, error) {
 }
 
 // landingRuleDirectories are the rule directories the landing commit, a merge onto main, must isolate the fixtures
-// of: those its changed files reach (isolatedRuleDirectories), and, when it changes the inventory's table, those of
-// the rules whose declaration it widens (widenedRules), each once, sorted.
+// of: its diff against main and, when that changes the inventory's table, the table on each side, read from git and
+// handed to changeRuleDirectories.
 func landingRuleDirectories(worktree string, commit string) ([]string, error) {
 	changed, changedError := changedAgainstMain(worktree, commit)
 	if changedError != nil {
 		return nil, changedError
 	}
-	directories, directoriesError := isolatedRuleDirectories(worktree, changed)
-	if directoriesError != nil {
-		return nil, directoriesError
-	}
 	if !slices.Contains(changed, ruleInputsFile) {
-		return directories, nil
+		return changeRuleDirectories(worktree, changed, "", "")
 	}
 	// Ignored: main without the table reads as an empty one, every line new, as a tree before the table had none.
 	before, _ := gitOutput(worktree, "show", commit+"^1:"+ruleInputsFile)
@@ -219,7 +215,25 @@ func landingRuleDirectories(worktree string, commit string) ([]string, error) {
 	if afterError != nil {
 		return nil, fmt.Errorf("reading %s at %s: %w", ruleInputsFile, shortCommit(commit), afterError)
 	}
-	for _, name := range widenedRules(before, after) {
+	return changeRuleDirectories(worktree, changed, before, after)
+}
+
+// changeRuleDirectories are the rule directories a change must isolate the fixtures of, its changed files given as a
+// list relative to worktree, which holds the tree after the change: those its changed files reach
+// (isolatedRuleDirectories), and, when it changes the inventory's table, those of the rules whose declaration the table
+// widens from inputsBefore to inputsAfter (widenedRules), each once, sorted. The tables are read only when changed
+// holds the table's file. It reads the tree and starts no process, so its cases need no repository.
+func changeRuleDirectories(worktree string, changed []string, inputsBefore string, inputsAfter string) (
+	[]string, error,
+) {
+	directories, directoriesError := isolatedRuleDirectories(worktree, changed)
+	if directoriesError != nil {
+		return nil, directoriesError
+	}
+	if !slices.Contains(changed, ruleInputsFile) {
+		return directories, nil
+	}
+	for _, name := range widenedRules(inputsBefore, inputsAfter) {
 		directory, directoryError := ruleDirectoryOf(worktree, name)
 		if directoryError != nil {
 			return nil, directoryError

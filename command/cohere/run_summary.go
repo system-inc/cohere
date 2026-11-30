@@ -51,6 +51,10 @@ type runSummary struct {
 	// HeadersUnshared is why a Go run's listings did not share each Go file's header (#fnsk1jv), empty when they
 	// shared them and for every other run. A replay started no child, so it carries none.
 	HeadersUnshared string
+	// GoVersionsDiffer is the go command's version and cohere-go's when a Go run listed its packages through go list
+	// because the two differ (#10jd42n), nil when they match and for every other run. Neither a gap nor a failure, so
+	// it is apart from Gaps. A replay listed nothing, so it carries none.
+	GoVersionsDiffer *goVersionsDiffer
 	// Builds is every build a Go run checked when it checked more than one, the host's first, nil for a run of one
 	// build and every other run. A replay keeps them, since the verdict it repeats was merged from them.
 	Builds []checkedBuild

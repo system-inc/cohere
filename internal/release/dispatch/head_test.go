@@ -1,84 +1,101 @@
 package dispatch
 
 import (
+	"errors"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// readHead answers what `git rev-parse HEAD` answers, without git. Each case builds a real repository
-// in one of the layouts a checkout takes and compares the two, because a wrong commit here builds and
-// runs the wrong rules while looking like the right ones.
+// readHead answers what `git rev-parse HEAD` answers, without git. Each case is one of the layouts a
+// checkout takes, written as the files git laid out for it, and is compared with the commit git named in
+// that layout, because a wrong commit here builds and runs the wrong rules while looking like the right ones.
+//
+// Recorded on 2026-11-25 with git 2.54.0 (Apple Git-157) on macOS, isolated from any configuration and with
+// fixed author and committer dates, by making each layout once: a repository with a commit `first` (the
+// loose ref), a commit `second` and `git pack-refs --all` (the packed one), a commit `third` (a loose ref
+// beside the stale packed line), `git worktree add -b side` and a commit `on the side` there (the worktree),
+// `git checkout --detach HEAD~1` (the detached `HEAD`), and a parent repository adding that one as the
+// submodule `vendored` (the gitlink). The files are what git wrote and each commit is what `git rev-parse
+// HEAD` printed there. `{root}` stands where git wrote the recording's absolute path.
 func TestReadHeadAgreesWithGitInEveryLayout(test *testing.T) {
 	test.Parallel()
 
-	if _, lookPathError := exec.LookPath("git"); lookPathError != nil {
-		test.Skip("git is needed to build the fixtures and to compare against")
+	const first = "47b0bbc5834b4d828aa7c00f1ddf189cd928d636"
+	const second = "2c069cfc44b1d07d42b536b56dfd74e3129c844e"
+	const third = "ee598a435e88d6fb16e3814f403f4afced91d530"
+	const side = "d3fd25e6910dd257c8983c08ffb70ea16bef6fe1"
+	configuration := "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n" +
+		"\tlogallrefupdates = true\n\tignorecase = true\n\tprecomposeunicode = true\n"
+	packedSecond := "# pack-refs with: peeled fully-peeled sorted \n" + second + " refs/heads/main\n"
+	besideAWorktree := map[string]string{
+		"repository/.git/config":                       configuration,
+		"repository/.git/HEAD":                         "ref: refs/heads/main\n",
+		"repository/.git/refs/heads/main":              third + "\n",
+		"repository/.git/refs/heads/side":              side + "\n",
+		"repository/.git/packed-refs":                  packedSecond,
+		"repository/.git/worktrees/worktree/HEAD":      "ref: refs/heads/side\n",
+		"repository/.git/worktrees/worktree/commondir": "../..\n",
+		"repository/.git/worktrees/worktree/gitdir":    "{root}/worktree/.git\n",
+		"worktree/.git":                                "gitdir: {root}/repository/.git/worktrees/worktree\n",
 	}
-	git := func(directory string, arguments ...string) string {
-		test.Helper()
-		command := exec.Command("git", arguments...)
-		command.Dir = directory
-		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
-			"GIT_AUTHOR_NAME=fixture", "GIT_AUTHOR_EMAIL=fixture@example.com",
-			"GIT_COMMITTER_NAME=fixture", "GIT_COMMITTER_EMAIL=fixture@example.com")
-		output, outputError := command.CombinedOutput()
-		if outputError != nil {
-			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), outputError, output)
+
+	for _, layout := range []struct {
+		name  string
+		files map[string]string
+		// read is the checkout readHead is asked about, under the layout's root.
+		read string
+		want string
+	}{
+		{"a branch as a loose ref", map[string]string{
+			"repository/.git/config":          configuration,
+			"repository/.git/HEAD":            "ref: refs/heads/main\n",
+			"repository/.git/refs/heads/main": first + "\n",
+		}, "repository", first},
+		{"a branch only in packed-refs", map[string]string{
+			"repository/.git/config":      configuration,
+			"repository/.git/HEAD":        "ref: refs/heads/main\n",
+			"repository/.git/packed-refs": packedSecond,
+		}, "repository", second},
+		// Packed, then moved on: the loose ref is newer than the packed line and has to win.
+		{"a loose ref beside a stale packed one", map[string]string{
+			"repository/.git/config":          configuration,
+			"repository/.git/HEAD":            "ref: refs/heads/main\n",
+			"repository/.git/refs/heads/main": third + "\n",
+			"repository/.git/packed-refs":     packedSecond,
+		}, "repository", third},
+		{"a worktree's own branch", besideAWorktree, "worktree", side},
+		{"the main checkout beside a worktree", besideAWorktree, "repository", third},
+		{"a detached HEAD", map[string]string{
+			"repository/.git/config":          configuration,
+			"repository/.git/HEAD":            second + "\n",
+			"repository/.git/refs/heads/main": third + "\n",
+			"repository/.git/packed-refs":     packedSecond,
+		}, "repository", second},
+		// A submodule's `.git` is a file pointing into the parent's modules directory, by a relative path.
+		{"a submodule's gitlink", map[string]string{
+			"parent/vendored/.git":                "gitdir: ../.git/modules/vendored\n",
+			"parent/.git/modules/vendored/config": configuration + "\tworktree = ../../../vendored\n",
+			"parent/.git/modules/vendored/HEAD":   second + "\n",
+			"parent/.git/modules/vendored/packed-refs": "# pack-refs with: peeled fully-peeled sorted \n" +
+				third + " refs/remotes/origin/main\n" + side + " refs/remotes/origin/side\n",
+		}, "parent/vendored", second},
+	} {
+		root := test.TempDir()
+		for path, contents := range layout.files {
+			writeFile(test, filepath.Join(root, filepath.FromSlash(path)), strings.ReplaceAll(contents, "{root}", root))
 		}
-		return strings.TrimSpace(string(output))
-	}
-	commit := func(directory string, message string) {
-		test.Helper()
-		writeFile(test, filepath.Join(directory, "file.txt"), message+"\n")
-		git(directory, "add", "file.txt")
-		git(directory, "commit", "--quiet", "-m", message)
-	}
-	agree := func(name string, directory string) {
-		test.Helper()
-		want := git(directory, "rev-parse", "HEAD")
-		got, readHeadError := readHead(directory)
+		got, readHeadError := readHead(filepath.Join(root, filepath.FromSlash(layout.read)))
 		if readHeadError != nil {
-			test.Fatalf("%s: %v", name, readHeadError)
+			test.Errorf("%s: %v", layout.name, readHeadError)
+			continue
 		}
-		if got != want {
-			test.Fatalf("%s: read %s, git says %s", name, got, want)
+		if got != layout.want {
+			test.Errorf("%s: read %s, git said %s", layout.name, got, layout.want)
 		}
 	}
-
-	repository := test.TempDir()
-	git(repository, "init", "--quiet", "--initial-branch=main")
-	commit(repository, "first")
-	agree("a branch as a loose ref", repository)
-
-	commit(repository, "second")
-	git(repository, "pack-refs", "--all")
-	if _, statError := os.Stat(filepath.Join(repository, ".git", "refs", "heads", "main")); !os.IsNotExist(statError) {
-		test.Fatalf("the fixture meant to pack its refs still has a loose one: %v", statError)
-	}
-	agree("a branch only in packed-refs", repository)
-
-	// Packed, then moved on: the loose ref is newer than the packed line and has to win.
-	commit(repository, "third")
-	agree("a loose ref beside a stale packed one", repository)
-
-	worktree := filepath.Join(test.TempDir(), "worktree")
-	git(repository, "worktree", "add", "--quiet", "-b", "side", worktree)
-	commit(worktree, "on the side")
-	agree("a worktree's own branch", worktree)
-	agree("the main checkout beside a worktree", repository)
-
-	git(repository, "checkout", "--quiet", "--detach", "HEAD~1")
-	agree("a detached HEAD", repository)
-
-	// A submodule's `.git` is a file pointing into the parent's modules directory.
-	parent := test.TempDir()
-	git(parent, "init", "--quiet", "--initial-branch=main")
-	commit(parent, "parent")
-	git(parent, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repository, "vendored")
-	agree("a submodule's gitlink", filepath.Join(parent, "vendored"))
 
 	if _, readHeadError := readHead(test.TempDir()); readHeadError == nil {
 		test.Fatal("a directory that is no checkout produced a commit")
@@ -112,44 +129,36 @@ func TestReadHeadRefusesWhatIsNotACommit(test *testing.T) {
 }
 
 // After the first run at a commit, cohere-swift's inputs are read from what that run kept, and git
-// is not asked again: the module directory here stops being a repository at all, and the answer holds.
+// is not asked again: git answers nothing after the first run here, and the answer holds.
+//
+// The first answer is git's, replayed (recorded_git_test.go): a module committing cohere-swift's three inputs,
+// recorded on 2026-11-25 with git 2.54.0 on this Mac, isolated from any configuration and with fixed dates, by
+// committing `// package` as Package.swift, `{}` as Package.resolved and `let a = 1` as Sources/A.swift, and asking
+// `git rev-parse` for each `<commit>:<path>` as swiftPackageInputObjects asks.
 func TestSwiftPackageInputsAreAskedOncePerCommit(test *testing.T) {
 	test.Parallel()
 
-	if _, lookPathError := exec.LookPath("git"); lookPathError != nil {
-		test.Skip("git is needed for the first answer")
-	}
 	module := test.TempDir()
-	run := func(arguments ...string) string {
-		test.Helper()
-		command := exec.Command("git", arguments...)
-		command.Dir = module
-		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
-			"GIT_AUTHOR_NAME=fixture", "GIT_AUTHOR_EMAIL=fixture@example.com",
-			"GIT_COMMITTER_NAME=fixture", "GIT_COMMITTER_EMAIL=fixture@example.com")
-		output, outputError := command.CombinedOutput()
-		if outputError != nil {
-			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), outputError, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	run("init", "--quiet")
-	writeFile(test, filepath.Join(module, "swift_language", "Package.swift"), "// package\n")
-	writeFile(test, filepath.Join(module, "swift_language", "Package.resolved"), "{}\n")
-	writeFile(test, filepath.Join(module, "swift_language", "Sources", "A.swift"), "let a = 1\n")
-	run("add", ".")
-	run("commit", "--quiet", "-m", "cohere-swift")
-	commit := run("rev-parse", "HEAD")
+	const commit = "36b582fc0cc86ed0cd4b98d66b70099b39cd2633"
+	replay := newGitReplay(test, map[string]string{module: "{module}"})
+	replay.answer("{module}",
+		[]byte("1125de73de912227664179db50aa7c4804a29eed\n"+
+			"0967ef424bce6791893e9a57bb952f80fd536e93\n"+
+			"3984ba837397a2c1f3df110681bcfaa17ea0296a\n"),
+		"rev-parse",
+		commit+":swift_language/Package.swift",
+		commit+":swift_language/Package.resolved",
+		commit+":swift_language/Sources",
+	)
 
-	paths := Paths{ModuleDirectory: module, CacheDirectory: test.TempDir()}
+	paths := Paths{ModuleDirectory: module, CacheDirectory: test.TempDir(), git: replay.run}
 	first, swiftPackageInputObjectsError := swiftPackageInputObjects(paths, commit)
 	if swiftPackageInputObjectsError != nil {
 		test.Fatal(swiftPackageInputObjectsError)
 	}
 
-	if renameError := os.Rename(filepath.Join(module, ".git"), filepath.Join(module, "not-git")); renameError != nil {
-		test.Fatal(renameError)
-	}
+	// From here git answers nothing.
+	paths.git = func(string, io.Writer, ...string) error { return errors.New("git answers nothing now") }
 	second, swiftPackageInputObjectsError := swiftPackageInputObjects(paths, commit)
 	if swiftPackageInputObjectsError != nil {
 		test.Fatalf("the second run asked git again: %v", swiftPackageInputObjectsError)

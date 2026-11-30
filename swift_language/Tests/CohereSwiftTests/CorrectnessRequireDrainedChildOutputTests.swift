@@ -6,11 +6,12 @@ import Testing
 
 /*
  `cohere-swift/correctness-require-drained-child-output` both ways, with the fixtures #pte6ec9 gives every language:
- Servers.app's CPU sampler as it stood before servers-macos 5c5833e (red) and `HelperCommand` as that commit wrote
- it (green), a drain on one branch (red), a concurrent drain (green), a discarded or inherited stream (green), and
- a stderr drain that leaves stdout's pipe unread (red). Then every path shape the walk lays out, and every shape
- that falls to silence because the drain or the wait cannot be placed. Each red case asserts where its finding
- starts and which pipe it names, so a finding at the wrong wait fails rather than passing on its count.
+ a sampler that waits before it reads, the shape of the outage servers-macos 5c5833e fixed (red), and a tool runner
+ that reads first, as that fix does (green), a drain on one branch (red), a concurrent drain (green), a discarded
+ or inherited stream (green), and a stderr drain that leaves stdout's pipe unread (red). Then every path shape the
+ walk lays out, and every shape that falls to silence because the drain or the wait cannot be placed. Each red case
+ asserts where its finding starts and which pipe it names, so a finding at the wrong wait fails rather than passing
+ on its count.
  */
 struct CorrectnessRequireDrainedChildOutputTests {
     static func file(_ source: String) -> ParsedFile {
@@ -49,16 +50,16 @@ struct CorrectnessRequireDrainedChildOutputTests {
 
     // MARK: The outage
 
-    /* Servers.app's `ServerManager.sampleCpuUsage`, the closure it dispatched, at 5c5833e's parent. */
+    /* A disk usage sampler, the closure it dispatches: it waits for the child before it reads the child's output. */
     static let oldSampler = """
-        private func sampleCpuUsage() {
+        private func sampleDiskUsage() {
             DispatchQueue.global(qos: .utility).async { [weak self] in
                 guard let self = self else { return }
 
-                // Get all processes with pid, ppid, %cpu
+                // The size of every folder one level under the library, in kilobytes
                 let task = Process()
-                task.executableURL = URL(fileURLWithPath: "/bin/ps")
-                task.arguments = ["-eo", "pid,ppid,%cpu"]
+                task.executableURL = URL(fileURLWithPath: "/usr/bin/du")
+                task.arguments = ["-k", "-d", "1", self.libraryPath]
                 let pipe = Pipe()
                 task.standardOutput = pipe
                 task.standardError = FileHandle.nullDevice
@@ -73,13 +74,13 @@ struct CorrectnessRequireDrainedChildOutputTests {
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 guard let output = String(data: data, encoding: .utf8) else { return }
 
-                // Parse ps output into (pid, ppid, cpu) tuples
-                struct PsEntry {
-                    let pid: pid_t
-                    let ppid: pid_t
-                    let cpu: Double
+                // Each line is a size, a tab and a path
+                struct UsageEntry {
+                    let kilobytes: Int
+                    let path: String
+                    let depth: Int
                 }
-                self.parse(output)
+                self.record(output)
             }
         }
         """
@@ -95,11 +96,11 @@ struct CorrectnessRequireDrainedChildOutputTests {
         #expect(found.first?.rule == "cohere-swift/correctness-require-drained-child-output")
     }
 
-    /* servers-macos 5c5833e's `Servers/HelperCommand.swift`, verbatim. */
+    /* A tool runner's helper, drained first and then waited on, as the outage's fix orders it. */
     static let helperCommand = """
         import Foundation
 
-        enum HelperCommand {
+        enum ToolRunner {
             static func output(_ executablePath: String, arguments: [String], timeout: TimeInterval = 5) -> Data? {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: executablePath)
@@ -116,32 +117,32 @@ struct CorrectnessRequireDrainedChildOutputTests {
                     return nil
                 }
 
-                let timedOutLock = NSLock()
-                var timedOut = false
-                let watchdog = DispatchWorkItem {
-                    // Still running means not yet reaped, so the pid can't have been reused.
+                let expiredLock = NSLock()
+                var expired = false
+                let timer = DispatchWorkItem {
+                    // A child still running has not been reaped, so its pid is still its own.
                     guard process.isRunning else { return }
-                    timedOutLock.lock()
-                    timedOut = true
-                    timedOutLock.unlock()
+                    expiredLock.lock()
+                    expired = true
+                    expiredLock.unlock()
                     kill(process.processIdentifier, SIGKILL)
                 }
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: watchdog)
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: timer)
 
-                // Drain first: returns at end of file, when the child exits or the watchdog kills it.
+                // Read to the end first, which comes when the child exits or the timer ends it.
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 do {
                     try pipe.fileHandleForReading.close()
                 }
                 catch {
-                    // The output is already read whole; a handle that won't close is released with the pipe.
+                    // Everything was read already; a handle that will not close goes with the pipe.
                 }
                 process.waitUntilExit()
-                watchdog.cancel()
+                timer.cancel()
 
-                timedOutLock.lock()
-                defer { timedOutLock.unlock() }
-                return timedOut ? nil : data
+                expiredLock.lock()
+                defer { expiredLock.unlock() }
+                return expired ? nil : data
             }
         }
         """
@@ -158,9 +159,9 @@ struct CorrectnessRequireDrainedChildOutputTests {
                 with: "        process.waitUntilExit()\n",
             )
             .replacingOccurrences(
-                of: "        }\n        process.waitUntilExit()\n        watchdog.cancel()\n",
+                of: "        }\n        process.waitUntilExit()\n        timer.cancel()\n",
                 with: "        }\n        let data = pipe.fileHandleForReading.readDataToEndOfFile()\n"
-                    + "        watchdog.cancel()\n",
+                    + "        timer.cancel()\n",
             )
         #expect(waitingFirst != Self.helperCommand)
         #expect(Self.sites(waitingFirst) == ["33:9 pipe"])
@@ -503,15 +504,15 @@ struct CorrectnessRequireDrainedChildOutputTests {
         #expect(Self.sites(source) == ["7:1 pipe"])
     }
 
-    /* Presence's `Kingdom.read`, on main at 01e3d50e: stdout drained first, stderr a `Pipe()` nothing can read. */
-    static let kingdom = """
-        private static func read(_ options: [String]) async -> [Position] {
+    /* A service list's reader: stdout drained first, stderr a `Pipe()` nothing can read. */
+    static let serviceList = """
+        private static func read(_ options: [String]) async -> [Service] {
             await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
                     let process = Process()
                     process.executableURL = URL(fileURLWithPath: "/bin/zsh")
                     process.arguments =
-                        ["-lc", #"cd ~/Projects/ahra && ahra os kingdom "$@" 2>/dev/null"#, "zsh"] + options
+                        ["-lc", #"svcctl list "$@" 2>/dev/null"#, "zsh"] + options
 
                     let output = Pipe()
                     process.standardOutput = output
@@ -532,7 +533,7 @@ struct CorrectnessRequireDrainedChildOutputTests {
         """
 
     @Test func aPipeGivenStraightToAStreamIsNeverRead() {
-        let found = Self.findings(Self.kingdom)
+        let found = Self.findings(Self.serviceList)
         #expect(found.map { "\($0.line):\($0.column)" } == ["18:13"])
         #expect(found.first?.messageId == "childOutputNeverRead")
         #expect(

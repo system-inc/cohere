@@ -228,9 +228,15 @@ func declaresName(node *ast.Node) bool {
 // ref-as-property pattern.
 //
 // React 19 made `ref` a regular property on plain function components, so the canonical name became
-// load-bearing: any other spelling silently breaks ref forwarding for consumers. Three positions
-// count, matching the original: an interface member, a shorthand in a destructure, and an
-// expression-position reference inside a function whose parameter destructures `ref`.
+// load-bearing: any other spelling silently breaks ref forwarding for consumers. The positions that
+// count are the original's: an interface member, a shorthand key, and any name inside a function
+// whose parameter destructures the `ref` key.
+//
+// A binding element named `ref` is not one of them by itself. The original's key test sees an
+// ESTree Property key, and a destructured binding is that Property's value, so only the function
+// test can exempt it: `function Child({ ref })` is clean, while `const { ref } = properties`,
+// `[what, ref] = row` and `{ name: ref }` all report there. Exempting every binding element, as this
+// did, silenced a git ref named `ref` in a `for...of` over rows (#08f09jf).
 func isReactReferencePropertyContext(node *ast.Node) bool {
 	if node.Text() != "ref" {
 		return false
@@ -249,22 +255,19 @@ func isReactReferencePropertyContext(node *ast.Node) bool {
 		}
 	}
 
-	// A shorthand in an object literal or a binding pattern: `{ ref }`.
+	// A shorthand in an object literal: `{ ref }`.
 	if parent.Kind == ast.KindShorthandPropertyAssignment {
 		return true
 	}
-	if parent.Kind == ast.KindBindingElement {
-		element := parent.AsBindingElement()
-		if element != nil && element.Name() == node {
-			return true
-		}
-	}
 
-	// An expression-position reference inside a function that destructures `ref` from its
-	// properties object, which is the forwarding case: `<Child ref={ref} />`.
+	// Any name inside a function that destructures `ref` from its properties object, which is the
+	// forwarding case: `function Child({ ref }) { return <Inner ref={ref} />; }`. ESTree gives a
+	// method, a constructor and an accessor a FunctionExpression for a value, so the original walks
+	// into those too.
 	for current := parent; current != nil; current = current.Parent {
 		switch current.Kind {
-		case ast.KindFunctionDeclaration, ast.KindFunctionExpression, ast.KindArrowFunction:
+		case ast.KindFunctionDeclaration, ast.KindFunctionExpression, ast.KindArrowFunction,
+			ast.KindMethodDeclaration, ast.KindConstructor, ast.KindGetAccessor, ast.KindSetAccessor:
 			if functionDestructuresReference(current) {
 				return true
 			}
@@ -276,7 +279,9 @@ func isReactReferencePropertyContext(node *ast.Node) bool {
 // functionDestructuresReference reports whether any parameter of a function destructures `ref` at
 // the top level of an object pattern.
 //
-// Only the top level, because React 19's ref-as-property only ever sits there.
+// Only the top level, because React 19's ref-as-property only ever sits there. The key is asked, not
+// the binding, as the original's `objectPatternHasReferenceShorthand` asks: `{ ref: forwarded }`
+// destructures `ref` and `{ name: ref }` does not. A rest element is no key at all.
 func functionDestructuresReference(functionNode *ast.Node) bool {
 	parameters := functionNode.Parameters()
 	for _, parameterNode := range parameters {
@@ -294,11 +299,14 @@ func functionDestructuresReference(functionNode *ast.Node) bool {
 		}
 		for _, elementNode := range pattern.Elements.Nodes {
 			element := elementNode.AsBindingElement()
-			if element == nil {
+			if element == nil || element.DotDotDotToken != nil {
 				continue
 			}
-			elementName := element.Name()
-			if elementName != nil && elementName.Kind == ast.KindIdentifier && elementName.Text() == "ref" {
+			key := element.PropertyName
+			if key == nil {
+				key = element.Name()
+			}
+			if key != nil && key.Kind == ast.KindIdentifier && key.Text() == "ref" {
 				return true
 			}
 		}

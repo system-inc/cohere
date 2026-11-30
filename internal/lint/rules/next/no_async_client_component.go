@@ -77,6 +77,7 @@ var NoAsyncClientComponent = rule.Rule[rule.NoOptions]{
 	// shadowed by a top-level synchronous one is silent upstream, so a name-matching scan over
 	// top-level statements, which is what the `@next` original does, is not the same rule.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
@@ -182,7 +183,12 @@ func reportIndirectAsyncDefaultExport(ruleContext rule.Context, statement *ast.N
 	// index-zero read reports the first three and is right twice by accident. Sorting by position
 	// and taking the earliest reproduces upstream on all four, for the same reason upstream gives
 	// rather than by coincidence.
-	declaration := earliestDeclaration(symbol.Declarations)
+	//
+	// Only this file's declarations, which is all oxc's binder can see. A name this module exports
+	// but does not declare is a global from another file, and its declaration's offsets are that
+	// file's: compared with this file's they order nothing, and reported they point at whatever this
+	// file holds at those bytes. So it is silent, as upstream is.
+	declaration := earliestDeclaration(rule.DeclarationsIn(ruleContext.SourceFile, symbol))
 	if declaration == nil {
 		return
 	}

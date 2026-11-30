@@ -27,7 +27,7 @@ const (
 // store, which keeps each entry in a file of its own. A run that writes keeps its load after gofmt, since the load must
 // read what gofmt wrote, and the editor's save formats its buffer in memory, into the bytes the load reads.
 func (pipeline *pipeline) loadsBesideFix() bool {
-	return pipeline.request.switches["no-fix"] && pipeline.request.stdinPath == ""
+	return pipeline.request.writesNothingBeforeLoad()
 }
 
 // loadBesideFix runs gofmt's check (runFix) on a goroutine of its own and the run's first load on the pipeline's, as

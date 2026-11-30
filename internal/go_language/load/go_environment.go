@@ -45,6 +45,12 @@ type GoEnvironment struct {
 	// it, and early when the run asks (FetchListerState), the build list the host's when an extra build's reads it
 	// (ShareModulesOf). A pointer, so a copy of the answer, as a test makes, shares it.
 	listerState *listerState
+
+	// early is what go list printed of the workspace's patterns under the answer in the run's early batch, when its
+	// lister state failed, for every load under the answer of the same patterns to decode in place of running go list
+	// again (ListEarly, #6tj6hxk). Each answer has its own, so a load under another never reads it. A pointer, as
+	// listerState is.
+	early *earlyListing
 }
 
 // CgoToolchainNames are what go env reports of the C toolchain the cgo tool runs, which the cgo-translated loader
@@ -124,6 +130,7 @@ func ReadGoEnvironmentTelling(
 		answer:          answer,
 		guard:           newWorkspaceSumGuard(fullEnvironment, answer, children),
 		listerState:     &listerState{},
+		early:           &earlyListing{},
 	}, nil
 }
 
@@ -305,6 +312,16 @@ func (goEnvironment *GoEnvironment) Target() (*build.Context, []string) {
 // once.
 func (goEnvironment *GoEnvironment) FetchListerState(collector *timing.Collector) {
 	goEnvironment.listerState.fetch(goEnvironment, collector)
+}
+
+// BuildListFailed reports whether the answer's `go list -m -json all` failed, as a vendored workspace's does, running
+// it now unless it has run, under whichever answer this one reads it of (ShareModulesOf): the run's early batch asks it
+// of the host's answer before deciding an extra build forks nothing after its go env, since a build whose shared build
+// list fails lists by go list in that batch (ListEarly, #6tj6hxk). The command is the one fetch runs, under its once,
+// so asking first starts nothing fetch would not. Untimed: the batch runs only outside `--timing`.
+func (goEnvironment *GoEnvironment) BuildListFailed() bool {
+	_, failure := goEnvironment.listerState.ran(buildList, goEnvironment, nil)
+	return failure != nil
 }
 
 // ShareModulesOf has every lister under the answer read host's `go list -m -json all`, its output and its failure,

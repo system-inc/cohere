@@ -343,11 +343,11 @@ func isDirectoryObject(object string) bool {
 
 // readsChanged is each laid path a test log says its test read whose key moved since the last job, in the order it read
 // them, each once, as go test's key reads it (computeTestInputsID): a file it opened or stat'd by its mode and blob,
-// since the stamp times it by its blob; a directory it stat'd by the names in it, since the stamp times it by them
-// (directoryTimes, #166), and its size on APFS follows their count; and a directory it opened by each entry's stat, its
-// entries' names, its files' modes and blobs and each subdirectory's names. A path is the log's own, read from the
-// package's directory and each chdir after it, every log starting from that directory again, and named from the laid
-// tree's root; a path outside the tree, the module cache's or the system's, isn't named.
+// since the stamp times it by its blob; a directory it stat'd by the names and kinds in it, since the stamp times it by
+// them (directoryTimes, #166), and its size on APFS follows their count; and a directory it opened by each entry's
+// stat, its entries' names, its files' modes and blobs and each subdirectory's names. A path is the log's own, read
+// from the package's directory and each chdir after it, every log starting from that directory again, and named from
+// the laid tree's root; a path outside the tree, the module cache's or the system's, isn't named.
 func readsChanged(log []string, directory string, root string, last map[string]string, now map[string]string) []string {
 	roots := []string{filepath.Clean(root)}
 	if resolved, resolveError := filepath.EvalSymlinks(root); resolveError == nil && resolved != roots[0] {
@@ -389,7 +389,7 @@ func readsChanged(log []string, directory string, root string, last map[string]s
 		moved := last[relative] != now[relative]
 		// The root is no entry of the tree's objects, and a directory all the same.
 		if relative == "." || isDirectoryObject(last[relative]) || isDirectoryObject(now[relative]) {
-			moved = entryNames(before[relative]) != entryNames(after[relative])
+			moved = entryStampInput(before[relative]) != entryStampInput(after[relative])
 			if kind == "open" {
 				moved = !maps.Equal(entryKeys(before, before[relative]), entryKeys(after, after[relative]))
 			}
@@ -416,23 +416,25 @@ func directoryEntries(objects map[string]string) map[string]map[string]string {
 	return entries
 }
 
-// entryNames is the names of entries, a directory's, sorted and joined, which its stamped time follows.
-func entryNames(entries map[string]string) string {
-	names := []string{}
-	for path := range entries {
-		names = append(names, filepath.Base(path))
+// entryStampInput is what a directory's stamped time follows of entries, the directory's, each by its whole path and
+// its object: their names and kinds (directoryStampInput).
+func entryStampInput(entries map[string]string) string {
+	held := []directoryEntry{}
+	for path, object := range entries {
+		// An object reads `<mode> <type> <id>`, and its mode says its kind.
+		mode, _, _ := strings.Cut(object, " ")
+		held = append(held, directoryEntry{name: filepath.Base(path), kind: entryKind(mode)})
 	}
-	slices.Sort(names)
-	return strings.Join(names, "\x00")
+	return directoryStampInput(held)
 }
 
 // entryKeys is what go test's key reads of a directory it opened, entry by entry: a file's mode and blob, which its
-// stamped stat follows, and a subdirectory's or a submodule's names, which its stamped time follows.
+// stamped stat follows, and a subdirectory's or a submodule's names and kinds, which its stamped time follows.
 func entryKeys(directories map[string]map[string]string, entries map[string]string) map[string]string {
 	keys := map[string]string{}
 	for path, object := range entries {
 		if isDirectoryObject(object) {
-			keys[filepath.Base(path)] = "directory holding " + entryNames(directories[path])
+			keys[filepath.Base(path)] = "directory holding " + entryStampInput(directories[path])
 			continue
 		}
 		keys[filepath.Base(path)] = object

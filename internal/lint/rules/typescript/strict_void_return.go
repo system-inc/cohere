@@ -148,6 +148,12 @@ var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 					switch property.Kind {
 					case ast.KindPropertyAssignment:
 						state.checkExpression(property.AsPropertyAssignment().Initializer)
+					case ast.KindShorthandPropertyAssignment:
+						// `{ onFetched }` is `{ onFetched: onFetched }` to upstream, whose ESTree
+						// Property carries the identifier as its value and goes to the same
+						// `checkExpressionNode`. Here the name is that value, and the checker gives
+						// it the property's contextual type and the binding's own type.
+						state.checkExpression(property.Name())
 					case ast.KindMethodDeclaration:
 						// A shorthand method is a function in a property position, so it is checked
 						// like one. `{ cb(n) { return n; } }` against a `(n: number) => void`

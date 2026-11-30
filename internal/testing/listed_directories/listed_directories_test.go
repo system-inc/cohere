@@ -53,27 +53,131 @@ func TestAConstraintFlippedInPlaceMovesWhatOpenRead(test *testing.T) {
 	}
 }
 
-// A `/...` pattern judges which packages exist below it, so its walk opens every directory it looks in, one with no
-// package among them. A stat there would miss a file renamed to a .go name on a tree whose directory times are laid
-// fixed, as an integration lays them, where only the directory's entries move.
-func TestAWildcardOpensEveryDirectoryItsWalkLooksIn(test *testing.T) {
+// A `/...` pattern judges which packages exist below it, so its walk states every directory it looks in, one with no
+// package among them, and opens none: a file added, removed or renamed there moves the directory's stat, and an edit
+// in place to a file go/build never reads, a Markdown file beside the code, moves nothing (#grd6pka). Before, the walk
+// opened each directory, which keys every entry's size and time, and the Windows check of `./...` reran on any edit
+// anywhere in the module. It looks where go's walk looks: in vendor and not below it, and never in a directory named
+// with a dot or an underscore first, testdata, or one holding a module of its own, whose go.mod it states.
+func TestAWildcardStatesEveryDirectoryItsWalkLooksIn(test *testing.T) {
 	test.Parallel()
 	workspace := fixtureModule(test)
-	contents := childReads(test, "./...", workspace)
-	opened, stated := []string{}, []string{}
-	for line := range strings.SplitSeq(contents, "\n") {
-		if path, isOpen := strings.CutPrefix(line, "open "); isOpen {
-			opened = append(opened, path)
+	log := childReads(test, "./...", workspace)
+	opened, stated := logged(log)
+	for _, directory := range []string{"", "alpha", "beta", "beta/gamma", "vendor"} {
+		path := filepath.Join(workspace, directory)
+		if !slices.Contains(stated, path) {
+			test.Errorf("the walk of ./... looks in %q, and Open never stated it (it opened %v)", directory, opened)
 		}
-		if path, isStat := strings.CutPrefix(line, "stat "); isStat {
-			stated = append(stated, path)
+		if slices.Contains(opened, path) {
+			test.Errorf("the walk of ./... opened %q, which keys every entry's size and time, so an edit to a file "+
+				"go/build never reads reruns the test", directory)
 		}
 	}
-	for _, directory := range []string{"", "alpha", "beta", "beta/gamma"} {
+	for _, directory := range []string{"_hidden", ".dot", "testdata", "vendor/example.com", "nested"} {
 		path := filepath.Join(workspace, directory)
-		if !slices.Contains(opened, path) {
-			test.Errorf("the walk of ./... looks in %q, and Open never opened it (it stated %v)", directory, stated)
+		if slices.Contains(stated, path) || slices.Contains(opened, path) {
+			test.Errorf("the walk of ./... read %q, where go's walk never looks", directory)
 		}
+	}
+	if path := filepath.Join(workspace, "nested", "go.mod"); !slices.Contains(stated, path) {
+		test.Errorf("the walk never stated %s, so a module of its own added or removed there moves nothing", path)
+	}
+	before := KeyedReads(log, workspace)
+	writeFile(test, filepath.Join(workspace, "beta", "notes.txt"), "a directory with no Go file, edited in place\n")
+	edited := KeyedReads(log, workspace)
+	if edited != before {
+		test.Errorf("an edit to a file go/build never reads moved what Open read, so a wildcard's test reruns on an "+
+			"edit it never judges:\nbefore:\n%s\nafter:\n%s", before, edited)
+	}
+	if renameError := os.Rename(
+		filepath.Join(workspace, "beta", "notes.txt"),
+		filepath.Join(workspace, "beta", "notes.go"),
+	); renameError != nil {
+		test.Fatal(renameError)
+	}
+	renamed := KeyedReads(log, workspace)
+	if renamed == edited {
+		test.Errorf("beta/notes.txt was renamed to notes.go, a package where there was none, and nothing Open read "+
+			"moved, so a wildcard's test replays a pass:\n%s", renamed)
+	}
+}
+
+// A wildcard's walk opens each file go/build reads the header of, so each one's contents changed in place, which moves
+// no directory's stat, moves what Open read. Open carries the key itself: the child hands it none of these files,
+// as no loader opens a .s or .syso file, and a load without tests opens no test file. A test file is among them for
+// every caller, since go/build reads its header whether or not the caller loads tests: beta holds one test file its
+// constraint leaves out, and flipped in, beta is a package (the Go Square's ruling on #242). A .syso go/build takes
+// whole and never reads, but it is one of the files fileListForExt matches, so it is opened all the same.
+func TestAFileGoBuildReadsTheHeaderOfMovesWhatAWildcardRead(test *testing.T) {
+	test.Parallel()
+	for name, change := range map[string][2]string{
+		"an assembly constraint flipped in place": {"beta/gamma/gamma.s", "//go:build !ignore\n"},
+		"an object rewritten in place":            {"beta/gamma/gamma.syso", "other bytes\n"},
+		"a test file's constraint flipped in place": {
+			"beta/beta_test.go",
+			"//go:build !ignore\n\npackage beta\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			workspace := fixtureModule(test)
+			log := childReads(test, "./...", workspace)
+			before := KeyedReads(log, workspace)
+			writeFile(test, filepath.Join(workspace, filepath.FromSlash(change[0])), change[1])
+			if after := KeyedReads(log, workspace); after == before {
+				test.Errorf("%s changed in place, which go list reads, and nothing Open read moved:\n%s", change[0],
+					after)
+			}
+		})
+	}
+}
+
+// Open opens a main module's go.sum, go.work and go.work.sum beside its go.mod, so each edited in place, which moves
+// no directory's stat, moves what it read: a go.sum line removed fails go list for the module it pinned, and a go.work
+// edited changes the workspace (the Go Square's review of #242). Before #grd6pka the walk opened the module's root,
+// which keyed them as entries; a stat of it keys none.
+func TestAModuleFileEditedInPlaceMovesWhatOpenRead(test *testing.T) {
+	test.Parallel()
+	for _, name := range []string{"go.sum", "go.work", "go.work.sum"} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			workspace := fixtureModule(test)
+			log := childReads(test, "./...", workspace)
+			before := KeyedReads(log, workspace)
+			writeFile(test, filepath.Join(workspace, name), "edited in place\n")
+			if after := KeyedReads(log, workspace); after == before {
+				test.Errorf("%s edited in place moved nothing Open read:\n%s", name, after)
+			}
+		})
+	}
+}
+
+// A directory the walk cannot read without the log seeing it is read as os reads it, its open logged, never passed
+// over: a directory left out of the walk keys nothing, and a package that appears there replays a pass (the Go
+// Square's mutant on #242). beta/gamma, made unreadable, fails the unlogged read, so the walk falls back to opening
+// each directory, the one it could not read among them.
+func TestADirectoryTheWalkCannotReadIsOpenedAsOsOpensIt(test *testing.T) {
+	test.Parallel()
+	workspace := fixtureModule(test)
+	locked := filepath.Join(workspace, "beta", "gamma")
+	if changeModeError := os.Chmod(locked, 0o000); changeModeError != nil {
+		test.Fatal(changeModeError)
+	}
+	test.Cleanup(func() {
+		// Put back so the temporary directory's removal can list it.
+		if changeModeError := os.Chmod(locked, 0o755); changeModeError != nil {
+			test.Error(changeModeError)
+		}
+	})
+	if entries, readError := os.ReadDir(locked); readError == nil {
+		test.Skipf("this user can read a mode-000 directory (%d entries), so the fixture cannot make one unreadable",
+			len(entries))
+	}
+	opened, _ := logged(childReads(test, "./...", workspace))
+	if !slices.Contains(opened, locked) {
+		test.Errorf("the walk could not read %s unlogged, and never opened it as os does, so nothing of it is keyed "+
+			"(it opened %v)", locked, opened)
 	}
 }
 
@@ -102,6 +206,20 @@ func TestOpenChild(test *testing.T) {
 	Open(workspace, []string{pattern}, packages)
 }
 
+// logged is the paths a child's log says it opened and stated, in its order.
+func logged(log string) ([]string, []string) {
+	opened, stated := []string{}, []string{}
+	for line := range strings.SplitSeq(log, "\n") {
+		if path, isOpen := strings.CutPrefix(line, "open "); isOpen {
+			opened = append(opened, path)
+		}
+		if path, isStat := strings.CutPrefix(line, "stat "); isStat {
+			stated = append(stated, path)
+		}
+	}
+	return opened, stated
+}
+
 // childReads runs TestOpenChild on pattern in workspace and returns its log of what it read.
 func childReads(test *testing.T, pattern string, workspace string) string {
 	test.Helper()
@@ -118,8 +236,11 @@ func childReads(test *testing.T, pattern string, workspace string) string {
 	return string(contents)
 }
 
-// fixtureModule is a module of two packages, alpha, with a file its constraint leaves out, and beta/gamma, with beta
-// a directory of no package between them, at its path with symbolic links followed, as Open's log names it.
+// fixtureModule is a module of two packages, alpha, with a file its constraint leaves out, and beta/gamma, with a .s
+// file its constraint leaves out and a .syso, and beta between them a directory of no package, whose one test file
+// its constraint leaves out; with a go.sum, a go.work and a go.work.sum beside its go.mod; and with directories go's
+// walk looks in but not below, vendor, or never, _hidden, .dot, testdata and nested, a module of its own; at its path
+// with symbolic links followed, as Open's log names it.
 func fixtureModule(test *testing.T) string {
 	test.Helper()
 	workspace, resolveError := filepath.EvalSymlinks(test.TempDir())
@@ -127,11 +248,23 @@ func fixtureModule(test *testing.T) string {
 		test.Fatal(resolveError)
 	}
 	for name, contents := range map[string]string{
-		"go.mod":              "module example.com/fixture\n\ngo 1.27\n",
-		"alpha/alpha.go":      "package alpha\n",
-		"alpha/excluded.go":   "//go:build ignore\n\npackage alpha\n",
-		"beta/notes.txt":      "a directory with no Go file, where a new package would appear\n",
-		"beta/gamma/gamma.go": "package gamma\n",
+		"go.mod":                    "module example.com/fixture\n\ngo 1.27\n",
+		"alpha/alpha.go":            "package alpha\n",
+		"alpha/excluded.go":         "//go:build ignore\n\npackage alpha\n",
+		"beta/notes.txt":            "a directory with no Go file, where a new package would appear\n",
+		"beta/beta_test.go":         "//go:build ignore\n\npackage beta\n",
+		"beta/gamma/gamma.go":       "package gamma\n",
+		"beta/gamma/gamma.s":        "//go:build ignore\n",
+		"beta/gamma/gamma.syso":     "an object go/build takes whole\n",
+		"go.sum":                    "example.com/pinned v1.0.0 h1:pinned=\n",
+		"go.work":                   "go 1.27\n\nuse .\n",
+		"go.work.sum":               "example.com/pinned v1.0.0/go.mod h1:pinned=\n",
+		"vendor/example.com/v/v.go": "package v\n",
+		"_hidden/hidden.go":         "package hidden\n",
+		".dot/dot.go":               "package dot\n",
+		"testdata/fixture.go":       "package fixture\n",
+		"nested/go.mod":             "module example.com/nested\n\ngo 1.27\n",
+		"nested/nested.go":          "package nested\n",
 	} {
 		writeFile(test, filepath.Join(workspace, name), contents)
 	}

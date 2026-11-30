@@ -9,10 +9,11 @@ import Testing
  `concurrency-no-check-then-write` both ways. The unit cases parse a source string and hand the rule symbols built
  by position, one occurrence at every token a case names, so each case says what the compiler would have resolved;
  a name no case resolves is a name the index did not record. A key `"<line>:<name>"` resolves that name on that
- line only, for a file where one name means two declarations. The three sites the survey found in Presence are
- modeled first, as they stand and with the one change that would make each fire, then every other shape the rule
- flags and every shape it leaves alone, the TypeScript rule's cases carried over where Swift has them. The
- end-to-end case runs a real package, so the symbols come from the index the build wrote.
+ line only, for a file where one name means two declarations. Three sites of the shapes the rule's first survey
+ found come first, written the way app code is, as written and with the one change that would make each fire,
+ then every other shape the rule flags and every shape it leaves alone, the TypeScript rule's cases carried over
+ where Swift has them. The end-to-end case runs a real package, so the symbols come from the index the build
+ wrote.
  */
 @Suite(.serialized)
 struct ConcurrencyNoCheckThenWriteTests {
@@ -29,11 +30,10 @@ struct ConcurrencyNoCheckThenWriteTests {
     static let appendingPathComponent = "s:10Foundation3URLV22appendingPathComponentyACSSF"
     static let appendingPathExtension = "s:10Foundation3URLV22appendingPathExtensionyACSSF"
     static let appendingPath = "s:10Foundation3URLV9appending4path13directoryHintACx_AC09DirectoryF0OtSyRzlF"
-    /* Ours, in Presence: `CharacterCard.write(_:portrait:to:)` and `read(from:)`, and `BodyImport.destination(for:)`. */
-    static let cardWrite =
-        "s:15AhraOSPresence13CharacterCardO5write_8portrait2toyAA10AppearanceV_So7NSImageCAA3URLVtKFZ"
-    static let cardRead = "s:15AhraOSPresence13CharacterCardO4read4fromAA10AppearanceV10Foundation3URLV_tKFZ"
-    static let bodyDestination = "s:15AhraOSPresence10BodyImportC11destination3for10Foundation3URLVSS_tFZ"
+    /* Ours, in `Control`: `ShareCard.write(_:image:to:)` and `read(from:)`, and `DocumentImport.destination(for:)` (read from a build of one). */
+    static let cardWrite = "s:7Control9ShareCardO5write_5image2toyAA0C4InfoV_So7NSImageC10Foundation3URLVtKFZ"
+    static let cardRead = "s:7Control9ShareCardO4read4fromAA0C4InfoV10Foundation3URLV_tKFZ"
+    static let importDestination = "s:7Control14DocumentImportC11destination3for10Foundation3URLVSS_tFZ"
     /* A project's own `fileExists(atPath:)`, which is not FileManager's whatever its name. */
     static let ourFileExists = "s:7Control7StorageO10fileExists6atPathSbSS_tFZ"
 
@@ -102,50 +102,50 @@ struct ConcurrencyNoCheckThenWriteTests {
         }
     }
 
-    // MARK: The real sites
+    // MARK: Whole sites
 
     /*
-     `ahraos-presence` `Sources/AhraOSPresence/Stage/StagePane+Summoning.swift:309` on 2026-10-03, `saveSummonedCard`.
-     The loop's condition is the check and a second clause, which also stops on a card of the same body (replaced
-     on purpose), and the card is written by `CharacterCard.write`, ours. Each alone keeps the rule silent.
+     A share card saved from a view, `saveShareCard`. The loop's condition is the check and a second clause, which
+     also stops on a card of the same owner (replaced on purpose), and the card is written by `ShareCard.write`, ours.
+     Each alone keeps the rule silent.
      */
-    static func summoning(condition: String, write: String) -> String {
+    static func shareCard(condition: String, write: String) -> String {
         """
         import AppKit
 
-        extension StagePane {
-            private func saveSummonedCard(named name: String, bodyId: String) {
+        extension GalleryView {
+            private func saveShareCard(named name: String, ownerId: String) {
                 Task { @MainActor in
-                    guard let portrait = await self.portrait() else {
-                        presenceLog("summon: nothing to photograph, card not saved")
+                    guard let image = await self.snapshot() else {
+                        galleryLog("share: nothing to snapshot, card not saved")
                         return
                     }
                     do {
-                        try FileManager.default.createDirectory(at: CharacterCard.folder, withIntermediateDirectories: true)
+                        try FileManager.default.createDirectory(at: ShareCard.folder, withIntermediateDirectories: true)
                     }
                     catch {
-                        presenceLog("summon: could not make the cards folder: \\(error)")
+                        galleryLog("share: could not make the cards folder: \\(error)")
                     }
 
                     let base = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
-                    var url = CharacterCard.folder.appendingPathComponent(base.isEmpty ? "Summoned" : base)
+                    var url = ShareCard.folder.appendingPathComponent(base.isEmpty ? "Untitled" : base)
                         .appendingPathExtension("png")
                     var number = 2
         \(condition)
                     {
-                        url = CharacterCard.folder.appendingPathComponent("\\(base) \\(number)").appendingPathExtension("png")
+                        url = ShareCard.folder.appendingPathComponent("\\(base) \\(number)").appendingPathExtension("png")
                         number += 1
                     }
 
-                    var card = Appearance()
+                    var card = CardInfo()
                     card.name = name
-                    card.bodyId = bodyId
+                    card.ownerId = ownerId
                     do {
         \(write)
-                        presenceLog("summon: saved card \\(url.lastPathComponent) for body \\(bodyId)")
+                        galleryLog("share: saved card \\(url.lastPathComponent) for \\(ownerId)")
                     }
                     catch {
-                        presenceLog("summon: could not save card: \\(error)")
+                        galleryLog("share: could not save card: \\(error)")
                     }
                 }
             }
@@ -154,19 +154,19 @@ struct ConcurrencyNoCheckThenWriteTests {
         """
     }
 
-    static let summoningCondition = """
+    static let shareCardCondition = """
                     while FileManager.default.fileExists(atPath: url.path),
-                        (try? CharacterCard.read(from: url))?.bodyId != bodyId
+                        (try? ShareCard.read(from: url))?.ownerId != ownerId
         """
-    static let summoningCheckAlone = """
+    static let shareCardCheckAlone = """
                     while FileManager.default.fileExists(atPath: url.path)
         """
-    static let summoningCardWrite = """
-                        try CharacterCard.write(card, portrait: portrait, to: url)
+    static let shareCardWrite = """
+                        try ShareCard.write(card, image: image, to: url)
         """
-    /* `CharacterCard.write`'s body, `Studio/CharacterCard.swift:45`, inlined: the payload and its plain `Data.write`. */
-    static let summoningInlineWrite = """
-                        guard let tiff = portrait.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+    /* `ShareCard.write`'s body, inlined: the payload and its plain `Data.write`. */
+    static let shareCardInlineWrite = """
+                        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
                             let png = bitmap.representation(using: .png, properties: [:]) else { return }
                         var payload = Data()
                         payload.append(png)
@@ -174,42 +174,42 @@ struct ConcurrencyNoCheckThenWriteTests {
                         try payload.write(to: url)
         """
 
-    /* Foundation's names, `CharacterCard.read`, and `CharacterCard.write` on the line that calls it (where `write` is ours, not `Data`'s). */
-    static func summoningFindings(condition: String, write: String) -> [String] {
-        let source = Self.summoning(condition: condition, write: write)
+    /* Foundation's names, `ShareCard.read`, and `ShareCard.write` on the line that calls it (where `write` is ours, not `Data`'s). */
+    static func shareCardFindings(condition: String, write: String) -> [String] {
+        let source = Self.shareCard(condition: condition, write: write)
         var resolving = Self.foundation.merging(["read": Self.cardRead]) { _, new in new }
         if let index = source.split(separator: "\n", omittingEmptySubsequences: false).firstIndex(where: {
-            $0.contains("CharacterCard.write(")
+            $0.contains("ShareCard.write(")
         }) {
             resolving["\(index + 1):write"] = Self.cardWrite
         }
         return Self.findings(source, resolving: resolving)
     }
 
-    @Test func summoningAsItStandsIsAKnownMiss() {
-        #expect(Self.summoningFindings(condition: Self.summoningCondition, write: Self.summoningCardWrite).isEmpty)
+    @Test func shareCardAsWrittenIsAKnownMiss() {
+        #expect(Self.shareCardFindings(condition: Self.shareCardCondition, write: Self.shareCardWrite).isEmpty)
     }
 
-    @Test func summoningWithTheCheckAloneStillWritesThroughAFunctionOfOurs() {
-        #expect(Self.summoningFindings(condition: Self.summoningCheckAlone, write: Self.summoningCardWrite).isEmpty)
+    @Test func shareCardWithTheCheckAloneStillWritesThroughAFunctionOfOurs() {
+        #expect(Self.shareCardFindings(condition: Self.shareCardCheckAlone, write: Self.shareCardWrite).isEmpty)
     }
 
-    @Test func summoningWithTheCardWrittenInlineButTheSecondClauseKeptIsNotTheShape() {
-        #expect(Self.summoningFindings(condition: Self.summoningCondition, write: Self.summoningInlineWrite).isEmpty)
+    @Test func shareCardWithTheCardWrittenInlineButTheSecondClauseKeptIsNotTheShape() {
+        #expect(Self.shareCardFindings(condition: Self.shareCardCondition, write: Self.shareCardInlineWrite).isEmpty)
     }
 
-    @Test func summoningWithTheCheckAloneAndTheCardWrittenInlineIsFlagged() {
-        let found = Self.summoningFindings(condition: Self.summoningCheckAlone, write: Self.summoningInlineWrite)
+    @Test func shareCardWithTheCheckAloneAndTheCardWrittenInlineIsFlagged() {
+        let found = Self.shareCardFindings(condition: Self.shareCardCheckAlone, write: Self.shareCardInlineWrite)
         #expect(found == ["FileManager.default.fileExists(atPath: url.path) | write(to:)"], "\(found)")
     }
 
     /* The repair: the write claims the name with `.withoutOverwriting` and the loop tries the next name on the error. No check is left to race. */
-    @Test func summoningsRepairIsClean() {
+    @Test func shareCardsRepairIsClean() {
         let source = """
             import AppKit
 
-            func saveSummonedCard(_ payload: Data, base: String) throws {
-                var url = CharacterCard.folder.appendingPathComponent(base).appendingPathExtension("png")
+            func saveShareCard(_ payload: Data, base: String) throws {
+                var url = ShareCard.folder.appendingPathComponent(base).appendingPathExtension("png")
                 var number = 2
                 while true {
                     do {
@@ -217,7 +217,7 @@ struct ConcurrencyNoCheckThenWriteTests {
                         break
                     }
                     catch let error as CocoaError where error.code == .fileWriteFileExists {
-                        url = CharacterCard.folder.appendingPathComponent("\\(base) \\(number)").appendingPathExtension("png")
+                        url = ShareCard.folder.appendingPathComponent("\\(base) \\(number)").appendingPathExtension("png")
                         number += 1
                     }
                 }
@@ -227,15 +227,15 @@ struct ConcurrencyNoCheckThenWriteTests {
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* `Sources/AhraOSPresence/Studio/FaceSets.swift:126`: the free name is returned, and `StudioModel.swift:926` writes it later. One function is all the rule reads. */
-    static let faceSets = """
+    /* A sticker folder's helper: the free name is returned, and its caller writes it later. One function is all the rule reads. */
+    static let stickers = """
         import AppKit
 
-        enum FaceSets {
-            /// A filename not yet taken in the folder: the name, then the name and a number.
+        enum Stickers {
+            /// A file name the folder does not hold yet: the name, then the name and a number.
             static func unusedUrl(for name: String) -> URL {
                 let base = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
-                let stem = base.isEmpty || base == "Unnamed" ? "Face" : base
+                let stem = base.isEmpty || base == "Untitled" ? "Sticker" : base
                 var candidate = Self.folder.appendingPathComponent(stem).appendingPathExtension("png")
                 var number = 2
                 while FileManager.default.fileExists(atPath: candidate.path) {
@@ -248,13 +248,13 @@ struct ConcurrencyNoCheckThenWriteTests {
 
         """
 
-    @Test func faceSetsHelperReturnsTheNameAndIsAKnownMiss() {
-        #expect(Self.findings(Self.faceSets).isEmpty)
+    @Test func stickersHelperReturnsTheNameAndIsAKnownMiss() {
+        #expect(Self.findings(Self.stickers).isEmpty)
     }
 
     /* The helper and its caller's write in one function: the shape the rule reads, flagged. */
-    @Test func faceSetsHelperWithItsCallersWriteInlineIsFlagged() {
-        let source = Self.faceSets.replacingOccurrences(
+    @Test func stickersHelperWithItsCallersWriteInlineIsFlagged() {
+        let source = Self.stickers.replacingOccurrences(
             of: "static func unusedUrl(for name: String) -> URL {",
             with: "static func save(_ payload: Data, for name: String) throws {",
         )
@@ -263,13 +263,13 @@ struct ConcurrencyNoCheckThenWriteTests {
         #expect(found == ["FileManager.default.fileExists(atPath: candidate.path) | write(to:)"], "\(found)")
     }
 
-    /* `Sources/AhraOSPresence/Studio/Bodies/BodyImport.swift:302`: the path is a call to a function of ours, never proven pure, and the caller lands the file with `moveItem`, which refuses a destination already there. */
-    static let bodyImport = """
+    /* A document import: the path is a call to a function of ours, never proven pure, and the caller lands the file with `moveItem`, which refuses a destination already there. */
+    static let documentImport = """
         import Foundation
 
-        final class BodyImport {
+        final class DocumentImport {
             private static func destination(for stem: String) -> URL {
-                BodyLibrary.rootUrl.appendingPathComponent("\\(stem).vrm")
+                DocumentLibrary.rootUrl.appendingPathComponent("\\(stem).pdf")
             }
 
             /// The first "<stem> 2", "<stem> 3" not taken.
@@ -290,11 +290,11 @@ struct ConcurrencyNoCheckThenWriteTests {
 
         """
 
-    @Test func bodyImportsHelperAndAnInlinedWriteThroughOurFunctionAreNotProven() {
+    @Test func documentImportsHelperAndAnInlinedWriteThroughOurFunctionAreNotProven() {
         #expect(
             Self.findings(
-                Self.bodyImport,
-                resolving: Self.foundation.merging(["destination": Self.bodyDestination]) { _, new in new },
+                Self.documentImport,
+                resolving: Self.foundation.merging(["destination": Self.importDestination]) { _, new in new },
             ).isEmpty
         )
     }
@@ -429,7 +429,7 @@ struct ConcurrencyNoCheckThenWriteTests {
                 Self.foundation, "\(Self.freeNameCheck) | write(to:)",
             ),
             (
-                "the loop and the write inside a task, as Presence's summoning writes",
+                "the loop and the write inside a task, as the share card's save does",
                 "    Task { @MainActor in\n        var url = url\n        var number = number\n" + Self.freeNameLoop
                     + "\n        try? data.write(to: url)\n    }",
                 Self.foundation, "\(Self.freeNameCheck) | write(to:)",

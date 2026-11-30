@@ -122,6 +122,9 @@ type summaryJson struct {
 	// HeadersUnshared is why a Go run's listings did not share each Go file's header, absent when they shared them,
 	// for a replay, and for every other run.
 	HeadersUnshared string `json:"headersUnshared,omitempty"`
+	// GoVersionsDiffer is the go command's version and cohere-go's when a Go run listed its packages through go list
+	// because the two differ, absent when they match, for a replay, and for every other run (#10jd42n).
+	GoVersionsDiffer *goVersionsDiffer `json:"goVersionsDiffer,omitempty"`
 	// Builds is every build a Go run checked when it checked more than one, the host's first, absent for a run of
 	// one build and every other run.
 	Builds []checkedBuild `json:"builds,omitempty"`
@@ -218,6 +221,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		Cache:                       summary.Cache,
 		PackageCache:                summary.PackageCache,
 		HeadersUnshared:             summary.HeadersUnshared,
+		GoVersionsDiffer:            summary.GoVersionsDiffer,
 		Builds:                      summary.Builds,
 		BuildsAtOnce:                summary.BuildsAtOnce,
 		BuildsWidthLiveBytes:        summary.BuildsWidthLiveBytes,

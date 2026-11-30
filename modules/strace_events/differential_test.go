@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -20,8 +19,8 @@ import (
 // the consumer keys on in its arguments, walked argument by argument (a descriptor and its decoded
 // path, then a quoted path, then the next argument), each path as that consumer keys it. Where the
 // consumer's reading differs from this package's, the difference must be one of the known classes
-// below, and on the in-repo corpus it must be on the consumer's ledger (ledger_test.go) with its class
-// and what it changes for the consumer.
+// below, and it must be on the consumer's ledger (ledger_test.go) with its class and what it changes
+// for the consumer. The corpus is testdata alone, so each class is held by a line of it on the ledger.
 
 // A differenceClass is why a consumer reads a line otherwise than strace wrote it.
 type differenceClass int
@@ -216,15 +215,13 @@ func compareTrace(
 	trace io.Reader,
 	consumers []consumer,
 	found func(consumer consumer, difference difference),
-) (int, error) {
+) error {
 	scanner := bufio.NewScanner(trace)
 	// strace's lines run as long as an execve's argv, so the buffer holds a line of up to 64 MiB.
 	scanner.Buffer(make([]byte, 1<<20), 1<<26)
 	joiner := &strace_events.Joiner{}
-	lines := 0
 	for scanner.Scan() {
 		text := scanner.Text()
-		lines++
 		line := strace_events.ParseLine(text)
 		call, isCall := joiner.Join(line)
 		for _, consumer := range consumers {
@@ -243,7 +240,7 @@ func compareTrace(
 			found(consumer, difference{line: text, oracle: consumerReading, module: moduleReading, class: class})
 		}
 	}
-	return lines, scanner.Err()
+	return scanner.Err()
 }
 
 // classify is why a consumer's reading of a line differs from this package's, or unclassified.
@@ -372,7 +369,10 @@ func goString(text string) string {
 // Every line of the in-repo corpus reads as each consumer reads it, except the lines on that
 // consumer's ledger, each of which still differs, as the ledger says, for the reason it names. A
 // difference no ledger row holds fails, printed as a row to judge; so does a row the corpus no longer
-// produces, since a ledger that outlives its differences would hide the next one.
+// produces, since a ledger that outlives its differences would hide the next one, and a row no class
+// explains, since a difference is only known once its class says why. Each known class has a row on
+// each consumer's ledger, so a slice of testdata holds every class, and a class whose last row goes
+// fails here rather than standing unchecked.
 func TestEveryDifferenceFromEachConsumerIsOnItsLedger(test *testing.T) {
 	test.Parallel()
 	corpus := inRepositoryCorpus(test)
@@ -380,6 +380,9 @@ func TestEveryDifferenceFromEachConsumerIsOnItsLedger(test *testing.T) {
 		"adamic": keyedRows(test, adamicLedger),
 	}
 	seen := map[string]map[string]bool{"adamic": {}}
+	// held is each class a line still differs as, on a row classed so: a row whose line now classifies
+	// otherwise holds its class no longer.
+	held := map[string]map[differenceClass]bool{"adamic": {}}
 	counts := map[string]map[differenceClass]int{"adamic": {}}
 	names := make([]string, 0, len(corpus))
 	for name := range corpus {
@@ -387,7 +390,7 @@ func TestEveryDifferenceFromEachConsumerIsOnItsLedger(test *testing.T) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		_, compareError := compareTrace(
+		compareError := compareTrace(
 			strings.NewReader(corpus[name]),
 			[]consumer{newAdamicOracle()},
 			func(consumer consumer, difference difference) {
@@ -407,7 +410,9 @@ func TestEveryDifferenceFromEachConsumerIsOnItsLedger(test *testing.T) {
 						"%s: %s ledger row %q is classed %s, and the line classifies as %s",
 						name, consumer.name, row.line, row.class, difference.class,
 					)
+					return
 				}
+				held[consumer.name][row.class] = true
 			},
 		)
 		if compareError != nil {
@@ -417,10 +422,25 @@ func TestEveryDifferenceFromEachConsumerIsOnItsLedger(test *testing.T) {
 	for consumerName, ledger := range ledgers {
 		for key, row := range ledger {
 			if !seen[consumerName][key] {
-				test.Errorf("%s ledger row %q no longer differs: remove it", consumerName, row.line)
+				test.Errorf(
+					"%s ledger row %q, classed %s, no longer differs: remove it",
+					consumerName, row.line, row.class,
+				)
 			}
 			if row.direction == 0 {
 				test.Errorf("%s ledger row %q names no direction", consumerName, row.line)
+			}
+			if row.class == unclassified {
+				test.Errorf("%s ledger row %q is a difference no class explains", consumerName, row.line)
+			}
+		}
+		for class := quotedArguments; class <= malformedText; class++ {
+			if !held[consumerName][class] {
+				test.Errorf(
+					"%s: no ledger row holds a line of testdata that differs as %s, so nothing pins that class: "+
+						"add a slice that does",
+					consumerName, class,
+				)
 			}
 		}
 		test.Logf("%s: %s", consumerName, classCounts(counts[consumerName]))
@@ -453,58 +473,4 @@ func classCounts(counts map[differenceClass]int) string {
 		return "no differences"
 	}
 	return strings.Join(pieces, ", ")
-}
-
-// The large corpus: every file under COHERE_STRACE_CORPUS is a trace, compared against each consumer.
-// It prints how many lines differ in each class and fails on any difference no class explains. It is
-// for a box that holds real traces; unset, it reads nothing and says so.
-func TestALargeCorpusDiffersFromEachConsumerOnlyInKnownClasses(test *testing.T) {
-	test.Parallel()
-	root := os.Getenv("COHERE_STRACE_CORPUS")
-	if root == "" {
-		// The phrase is cohere's needs.OptInPhrase, by which the land gate names this test opt-in, spelled here
-		// since this module requires nothing of cohere's.
-		test.Skip(
-			"opt-in, run with COHERE_STRACE_CORPUS set: the large corpus was not read, " +
-				"so nothing here was checked against real traces",
-		)
-	}
-	counts := map[string]map[differenceClass]int{"adamic": {}}
-	unexplained, traces, lines := []string{}, 0, 0
-	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, entryError error) error {
-		if entryError != nil || !entry.Type().IsRegular() {
-			return entryError
-		}
-		file, openError := os.Open(path)
-		if openError != nil {
-			return openError
-		}
-		// Ignored: the trace is only read, so a failed close loses nothing.
-		defer file.Close()
-		consumers := []consumer{newAdamicOracle()}
-		read, compareError := compareTrace(file, consumers, func(consumer consumer, difference difference) {
-			counts[consumer.name][difference.class]++
-			if difference.class == unclassified && len(unexplained) < 20 {
-				unexplained = append(
-					unexplained,
-					fmt.Sprintf("%s, %s:\n%s", path, consumer.name, rowSource(difference)),
-				)
-			}
-		})
-		traces, lines = traces+1, lines+read
-		return compareError
-	})
-	if walkError != nil {
-		test.Fatal(walkError)
-	}
-	if lines == 0 {
-		test.Fatalf("COHERE_STRACE_CORPUS (%s) holds no lines, so nothing was checked", root)
-	}
-	test.Logf("%s: %d traces, %d lines", root, traces, lines)
-	for _, consumerName := range []string{"adamic"} {
-		test.Logf("%s: %s", consumerName, classCounts(counts[consumerName]))
-	}
-	for _, line := range unexplained {
-		test.Errorf("a difference no class explains: %s", line)
-	}
 }

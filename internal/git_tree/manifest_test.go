@@ -10,32 +10,32 @@ import (
 	"github.com/system-inc/cohere/internal/git_tree"
 )
 
-// The golden record is Loom's own manifest fixture (builder/tracked_test.go's trackedTree: top.txt,
-// a/b.txt, z.txt, a link to top.txt, and a submodule sub holding sub.txt and x/y.txt), committed as
-// Loom's gitTree commits, by t <t@example.invalid> with message "tree", at a pinned date so its ids
-// are the same everywhere. The gitlink is recorded by update-index rather than `submodule add`, whose
-// .gitmodules would hold the fixture's temporary path. TestTheGoldenRecordIsGitsOwnOutput requires
-// these be the bytes git printed for it, recorded under testdata/golden.
+// The golden record is a small project written for these tests: a README, a guide under documents/, an
+// executable check.sh, a link to the README, and a library at vendor/library, itself a repository holding a
+// README and source/answer.ts. Both are committed by t <t@example.invalid> at a pinned date, so their ids are
+// the same everywhere. The gitlink is recorded by update-index rather than `submodule add`, whose .gitmodules
+// would hold the fixture's temporary path. TestTheGoldenRecordIsGitsOwnOutput requires these be the bytes git
+// printed for it, recorded under testdata/golden.
 const (
-	goldenHead   = "c99b49ffc53e7c8d793a92c07ca5b4dd65cc5f69"
-	goldenCommit = "tree 509663580863ee780d4c1d704ac0d1a1523c520c\n" +
+	goldenHead   = "612c1058dc022abdaf740b159bbbe5a8e7a9fa67"
+	goldenCommit = "tree 8283c4109c07b86c7cdcc6efd4abc03b7c0dd854\n" +
 		"author t <t@example.invalid> 1700000000 +0000\n" +
 		"committer t <t@example.invalid> 1700000000 +0000\n" +
 		"\n" +
-		"tree\n"
-	goldenFiles = "100644 blob 61780798228d17af2d34fce4cfbdf35556832472\ta/b.txt\x00" +
-		"120000 blob 84de2b3aebc02bf40694e7187d19864ac8ed1917\tlink\x00" +
-		"160000 commit 8c3eccd1f1909c8a52c75169f630968c02a9c322\tsub\x00" +
-		"100644 blob bf1a1fdefa3c7f4b0180a75a951e9574662a8bc8\ttop.txt\x00" +
-		"100644 blob b68025345d5301abad4d9ec9166f455243a0d746\tz.txt\x00"
-	goldenSubmoduleHead   = "8c3eccd1f1909c8a52c75169f630968c02a9c322"
-	goldenSubmoduleCommit = "tree fbd1c495d4cd9b6292efc41c5ff1191a2d8e5148\n" +
+		"a project\n"
+	goldenFiles = "100644 blob 0a32ee6f8b4a0645ef041701a3c2bee25a82e77e\tREADME.md\x00" +
+		"100755 blob df77405256db978e4ea1e786bb97ed364ef1e76e\tcheck.sh\x00" +
+		"100644 blob 758a16d8104b02652cbedd7753fa015557789465\tdocuments/guide.md\x00" +
+		"120000 blob 42061c01a1c70097d1e4579f29a5adf40abdec95\treadme\x00" +
+		"160000 commit 621044985749b117963d856653783e21930b05db\tvendor/library\x00"
+	goldenSubmoduleHead   = "621044985749b117963d856653783e21930b05db"
+	goldenSubmoduleCommit = "tree a03fda418a0915b35cbc616da4b07b8794bdb589\n" +
 		"author t <t@example.invalid> 1700000000 +0000\n" +
 		"committer t <t@example.invalid> 1700000000 +0000\n" +
 		"\n" +
-		"tree\n"
-	goldenSubmoduleFiles = "100644 blob 62e0af52c199ec731fe4ad230041cd3286192d49\tsub.txt\x00" +
-		"100644 blob 975fbec8256d3e8a3797e7a3611380f27c49f4ac\tx/y.txt\x00"
+		"a library\n"
+	goldenSubmoduleFiles = "100644 blob 4aed12305086f1d7dd30007b6f4a38a4003d72c8\tREADME.md\x00" +
+		"100644 blob eab39ce89ca4e5ad3014211ebd8a6934a857c93e\tsource/answer.ts\x00"
 )
 
 // goldenRecord is one repository's record in the golden manifest: its path in the source and its
@@ -47,12 +47,12 @@ type goldenRecord struct {
 
 var goldenRecords = []goldenRecord{
 	{"", goldenHead, goldenCommit, goldenFiles},
-	{"sub", goldenSubmoduleHead, goldenSubmoduleCommit, goldenSubmoduleFiles},
+	{"vendor/library", goldenSubmoduleHead, goldenSubmoduleCommit, goldenSubmoduleFiles},
 }
 
-// The golden record reads back bound, and Record writes it under the names and in the order Loom's
-// builder archives it: the head, the commit and the files under .tracked, then the submodule's under
-// .tracked/sub, the head with rev-parse's newline.
+// The golden record reads back bound, and Record writes it under the manifest's names and in its order: the
+// head, the commit and the files under .tracked, then the library's under .tracked/vendor/library, the head
+// with rev-parse's newline.
 func TestTheGoldenRecordReadsAndWritesByteForByte(test *testing.T) {
 	test.Parallel()
 	var written []git_tree.ManifestFile
@@ -74,9 +74,9 @@ func TestTheGoldenRecordReadsAndWritesByteForByte(test *testing.T) {
 		{Name: ".tracked/HEAD", Content: []byte(goldenHead + "\n")},
 		{Name: ".tracked/commit", Content: []byte(goldenCommit)},
 		{Name: ".tracked/files", Content: []byte(goldenFiles)},
-		{Name: ".tracked/sub/HEAD", Content: []byte(goldenSubmoduleHead + "\n")},
-		{Name: ".tracked/sub/commit", Content: []byte(goldenSubmoduleCommit)},
-		{Name: ".tracked/sub/files", Content: []byte(goldenSubmoduleFiles)},
+		{Name: ".tracked/vendor/library/HEAD", Content: []byte(goldenSubmoduleHead + "\n")},
+		{Name: ".tracked/vendor/library/commit", Content: []byte(goldenSubmoduleCommit)},
+		{Name: ".tracked/vendor/library/files", Content: []byte(goldenSubmoduleFiles)},
 	}
 	if !slices.EqualFunc(written, want, func(left, right git_tree.ManifestFile) bool {
 		return left.Name == right.Name && bytes.Equal(left.Content, right.Content)
@@ -87,16 +87,17 @@ func TestTheGoldenRecordReadsAndWritesByteForByte(test *testing.T) {
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	if entries[2].Mode != git_tree.ModeGitlink || entries[2].Object != goldenSubmoduleHead || entries[2].Path != "sub" {
-		test.Errorf("the gitlink reads as %+v", entries[2])
+	if entries[4].Mode != git_tree.ModeGitlink || entries[4].Object != goldenSubmoduleHead ||
+		entries[4].Path != "vendor/library" {
+		test.Errorf("the gitlink reads as %+v", entries[4])
 	}
 }
 
 // The golden record is git's own output: the bytes git printed for rev-parse, cat-file commit and
-// ls-tree -r -z --full-tree in the fixture's two repositories, recorded once under testdata/golden.
+// ls-tree -r -z --full-tree in the project's two repositories, recorded once under testdata/golden.
 func TestTheGoldenRecordIsGitsOwnOutput(test *testing.T) {
 	test.Parallel()
-	for index, repository := range []string{"top", "sub"} {
+	for index, repository := range []string{"project", "library"} {
 		for _, answer := range []struct {
 			command, name, want string
 		}{
@@ -122,7 +123,7 @@ func TestARecordThatIsntOneCommitsIsRefused(test *testing.T) {
 		"a commit object edited": {
 			"",
 			goldenHead + "\n",
-			strings.Replace(goldenCommit, "tree\n", "tre\n", 1),
+			strings.Replace(goldenCommit, "a project\n", "a projects\n", 1),
 			goldenFiles,
 		},
 		"another commit's listing": {"", goldenHead + "\n", goldenCommit, goldenSubmoduleFiles},

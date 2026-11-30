@@ -15,38 +15,37 @@ import (
 	"github.com/system-inc/cohere/modules/product_store_manifest"
 )
 
-// The oracle is the bytes each side encodes today, held as goldens in testdata:
+// The oracle is the format's bytes, held as goldens in testdata over a product written for these tests:
 //
-//   - loom.json and empty.json are what Loom's HeldProducts.prepare writes (builder/held.go at
-//     cc23fbe41): a product of two files, and one with none, whose list Loom starts as []heldFile{}.
-//     Name is never set there, so it encodes "".
+//   - product.json and empty.json are the format as the store's writer encodes it: a product of two
+//     files, and one with none, whose list the writer starts empty. The writer sets no name, so it
+//     encodes "".
 //   - adamic.json and adamic_empty.json are what Adamic's buildcache wrote through its manifest type
 //     (internal/buildcache/store.go at a23ba09638), as its store test's fake still does: Name set to
 //     the fake's, and an empty product's Files left nil, so null.
 //
-// Neither side's struct can be imported from here, so each is copied below as it reads at that
-// commit, and TestTheGoldensAreWhatEachSideEncodes holds the goldens to them. The module's own types
-// are then held to the goldens, never to themselves.
+// TestTheGoldensAreWhatEachSideEncodes holds the goldens to a type of each side's shape written here, so
+// the module's own types are held to the goldens, never to themselves.
 
-// loomHeldManifest and loomHeldFile are loom's heldManifest and heldFile, held.go:31-43: the same
-// fields, types, order and tags, with the house's spelling of the Go name Sha256, which the bytes
-// don't see.
-type loomHeldManifest struct {
-	Version int            `json:"version"`
-	Key     string         `json:"key"`
-	Name    string         `json:"name"`
-	Files   []loomHeldFile `json:"files"`
+// formatManifest and formatFile are the format as the package comment describes it, written here field
+// by field from that description: version, key, name and files, in that order, none omitted when empty,
+// and each file's path, sha256, size and mode.
+type formatManifest struct {
+	Version int          `json:"version"`
+	Key     string       `json:"key"`
+	Name    string       `json:"name"`
+	Files   []formatFile `json:"files"`
 }
 
-type loomHeldFile struct {
+type formatFile struct {
 	Path   string `json:"path"`
 	Sha256 string `json:"sha256"`
 	Size   int64  `json:"size"`
 	Mode   uint32 `json:"mode"`
 }
 
-// adamicManifest and adamicManifestFile are adamic's manifest and manifestFile, store.go:54-66, copied
-// as loom's are.
+// adamicManifest and adamicManifestFile are adamic's manifest and manifestFile, store.go:54-66, as they
+// read at that commit, since Adamic's struct can't be imported from here.
 type adamicManifest struct {
 	Version int                  `json:"version"`
 	Key     string               `json:"key"`
@@ -61,33 +60,34 @@ type adamicManifestFile struct {
 	Mode   uint32 `json:"mode"`
 }
 
-// productKey is loom's held_test sharedProduct.
-var productKey = strings.Repeat("5", 64)
+// productKey is the fixture product's key, the sha256 of "a product written for these tests", taken with
+// `printf '<text>' | shasum -a 256`.
+const productKey = "6b3ed584bf55269f12dd7f27e2788c17bf207663cb1775f799cc47c52496013e"
 
 // adamicName is the name adamic's store test fake gives every product it stores (store_test.go:59).
 const adamicName = "buildcache test"
 
-// The fixture product's two files, as TestDescribeWalksAProductAsLoomDoes writes them. Their sums were
-// taken with `printf '<content>' | shasum -a 256`, outside Go.
+// The fixture product's two files, an executable script and a guide, as TestDescribeWalksAProduct writes
+// them. Their sums were taken with `printf '<content>' | shasum -a 256`, outside Go.
 const (
-	toolContent   = "the tool"
-	toolSum       = "6866d28d44ec66b4dc63a7183b503b39881d59d928c53edff3c5096853a659e4"
-	objectContent = "object"
-	objectSum     = "2958d416d08aa5a472d7b509036cb7eafd542add84527e66a145ea64cb4cdc75"
+	scriptContent = "#!/bin/sh\necho checked\n"
+	scriptSum     = "b8c3536f947b467424792535bdad9b12ff788f428f7a8e81b6a32493fdda0932"
+	guideContent  = "one pass\n"
+	guideSum      = "f64ded8c80ba44f8bdb44103246f75e2cbcf8860ac4cbe8f4617eda6fcade752"
 )
 
-// The sha256 of each Loom golden's bytes, taken with `shasum -a 256 testdata/<name>`: what Loom's
-// digest(encoded) (held.go:231) serves as the body of refs/build/<key>.
+// The sha256 of each golden's bytes, taken with `shasum -a 256 testdata/<name>`: the body a refs/build/<key>
+// ref holds for that product.
 const (
-	loomManifestSum  = "a0b6c59dd26076ed2a327b5cb9b99899383ea171251598a1d3590430c41b1f34"
-	emptyManifestSum = "2ff53299f4330c7f55646e4349d04cc32cd979693256c6a40465c0bbe1b3a604"
+	productManifestSum = "75571b8369edd180b7455778b312b8c6c36ce6f403841f60deab13b4d02f553a"
+	emptyManifestSum   = "51d108af1035a3f6d79f51f5497b77d8e024a5d222e359bf98be111bdb0d7dbe"
 )
 
 // fixtureFiles is the fixture product's files in the module's types, sorted by path.
 func fixtureFiles() []product_store_manifest.File {
 	return []product_store_manifest.File{
-		{Path: "bin/tool", Sha256: toolSum, Size: int64(len(toolContent)), Mode: 0o755},
-		{Path: "lib/a.o", Sha256: objectSum, Size: int64(len(objectContent)), Mode: 0o644},
+		{Path: "bin/check", Sha256: scriptSum, Size: int64(len(scriptContent)), Mode: 0o755},
+		{Path: "share/guide.txt", Sha256: guideSum, Size: int64(len(guideContent)), Mode: 0o644},
 	}
 }
 
@@ -116,27 +116,28 @@ func encode(test *testing.T, manifest product_store_manifest.Manifest) []byte {
 	return encoded
 }
 
-// loomDigest is loom's digest (builder/store.go:121), the hash held.go:231 takes of the encoded manifest.
-func loomDigest(content []byte) string {
+// referenceBody is what a refs/build/<key> ref holds for a manifest encoded as content: its sha256, in hex.
+func referenceBody(content []byte) string {
 	sum := sha256.Sum256(content)
 	return hex.EncodeToString(sum[:])
 }
 
-// The goldens are each side's bytes: json.Marshal of loom's and adamic's own structs, filled as each
-// side fills them, reproduces every golden byte for byte. A golden edited by hand fails here.
+// The goldens are each side's bytes: json.Marshal of the format's type and of adamic's, filled as the
+// store's writer and adamic fill them, reproduces every golden byte for byte. A golden edited by hand fails
+// here.
 func TestTheGoldensAreWhatEachSideEncodes(test *testing.T) {
 	test.Parallel()
-	loomFiles := []loomHeldFile{
-		{Path: "bin/tool", Sha256: toolSum, Size: int64(len(toolContent)), Mode: 0o755},
-		{Path: "lib/a.o", Sha256: objectSum, Size: int64(len(objectContent)), Mode: 0o644},
+	formatFiles := []formatFile{
+		{Path: "bin/check", Sha256: scriptSum, Size: int64(len(scriptContent)), Mode: 0o755},
+		{Path: "share/guide.txt", Sha256: guideSum, Size: int64(len(guideContent)), Mode: 0o644},
 	}
 	adamicFiles := []adamicManifestFile{
-		{Path: "bin/tool", Sha256: toolSum, Size: int64(len(toolContent)), Mode: 0o755},
-		{Path: "lib/a.o", Sha256: objectSum, Size: int64(len(objectContent)), Mode: 0o644},
+		{Path: "bin/check", Sha256: scriptSum, Size: int64(len(scriptContent)), Mode: 0o755},
+		{Path: "share/guide.txt", Sha256: guideSum, Size: int64(len(guideContent)), Mode: 0o644},
 	}
 	for name, value := range map[string]any{
-		"loom.json":         loomHeldManifest{Version: 1, Key: productKey, Files: loomFiles},
-		"empty.json":        loomHeldManifest{Version: 1, Key: productKey, Files: []loomHeldFile{}},
+		"product.json":      formatManifest{Version: 1, Key: productKey, Files: formatFiles},
+		"empty.json":        formatManifest{Version: 1, Key: productKey, Files: []formatFile{}},
 		"adamic.json":       adamicManifest{Version: 1, Key: productKey, Name: adamicName, Files: adamicFiles},
 		"adamic_empty.json": adamicManifest{Version: 1, Key: productKey, Name: adamicName},
 	} {
@@ -153,15 +154,15 @@ func TestTheGoldensAreWhatEachSideEncodes(test *testing.T) {
 	}
 }
 
-// Encode writes Loom's bytes exactly, for a product with files and for an empty one, whether its Files
+// Encode writes the format's bytes exactly, for a product with files and for an empty one, whether its Files
 // is empty or nil: no caller can write "files":null.
-func TestEncodeWritesLoomsBytes(test *testing.T) {
+func TestEncodeWritesTheFormatsBytes(test *testing.T) {
 	test.Parallel()
 	for name, testCase := range map[string]struct {
 		manifest product_store_manifest.Manifest
 		golden   string
 	}{
-		"two files":       {fixture("", fixtureFiles()), "loom.json"},
+		"two files":       {fixture("", fixtureFiles()), "product.json"},
 		"no files":        {fixture("", []product_store_manifest.File{}), "empty.json"},
 		"nil files":       {fixture("", nil), "empty.json"},
 		"adamic's fields": {fixture(adamicName, fixtureFiles()), "adamic.json"},
@@ -176,28 +177,28 @@ func TestEncodeWritesLoomsBytes(test *testing.T) {
 	}
 }
 
-// The ref's body is the sha256 of the encoded bytes: Loom's digest of Encode's output is the sum of the
+// The ref's body is the sha256 of the encoded bytes: the digest of Encode's output is the sum of the
 // golden file, taken outside Go, for the fixture and for the empty product.
-func TestTheRefNamesTheSumOfLoomsBytes(test *testing.T) {
+func TestTheRefNamesTheSumOfTheFormatsBytes(test *testing.T) {
 	test.Parallel()
 	for name, testCase := range map[string]struct {
 		manifest product_store_manifest.Manifest
 		sum      string
 	}{
-		"two files": {fixture("", fixtureFiles()), loomManifestSum},
+		"two files": {fixture("", fixtureFiles()), productManifestSum},
 		"no files":  {fixture("", nil), emptyManifestSum},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			if sum := loomDigest(encode(test, testCase.manifest)); sum != testCase.sum {
-				test.Fatalf("the ref would name %s, Loom's bytes hash to %s", sum, testCase.sum)
+			if sum := referenceBody(encode(test, testCase.manifest)); sum != testCase.sum {
+				test.Fatalf("the ref would name %s, the golden's bytes hash to %s", sum, testCase.sum)
 			}
 		})
 	}
 }
 
-// Decode reads both sides' bytes into the same value: adamic's differ from Loom's only in the name it
-// set, and its null list reads as Loom's empty one, never nil.
+// Decode reads both sides' bytes into the same value: adamic's differ from the writer's only in the name it
+// set, and its null list reads as the writer's empty one, never nil.
 func TestDecodeReadsBothSidesToTheSameValue(test *testing.T) {
 	test.Parallel()
 	for name, testCase := range map[string]struct {
@@ -205,10 +206,10 @@ func TestDecodeReadsBothSidesToTheSameValue(test *testing.T) {
 		want   product_store_manifest.Manifest
 		name   string
 	}{
-		"loom's two files":   {"loom.json", fixture("", fixtureFiles()), ""},
-		"adamic's two files": {"adamic.json", fixture("", fixtureFiles()), adamicName},
-		"loom's empty":       {"empty.json", fixture("", []product_store_manifest.File{}), ""},
-		"adamic's null":      {"adamic_empty.json", fixture("", []product_store_manifest.File{}), adamicName},
+		"the writer's two files": {"product.json", fixture("", fixtureFiles()), ""},
+		"adamic's two files":     {"adamic.json", fixture("", fixtureFiles()), adamicName},
+		"the writer's empty":     {"empty.json", fixture("", []product_store_manifest.File{}), ""},
+		"adamic's null":          {"adamic_empty.json", fixture("", []product_store_manifest.File{}), adamicName},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -219,7 +220,7 @@ func TestDecodeReadsBothSidesToTheSameValue(test *testing.T) {
 			if decoded.Name != testCase.name {
 				test.Fatalf("%s reads the name %q, want %q", testCase.golden, decoded.Name, testCase.name)
 			}
-			// Apart from the name each side gave it, the value is Loom's. reflect.DeepEqual tells a nil
+			// Apart from the name each side gave it, the value is the writer's. reflect.DeepEqual tells a nil
 			// list from an empty one, so null reading as nil fails here.
 			decoded.Name = ""
 			if !reflect.DeepEqual(decoded, testCase.want) {
@@ -291,20 +292,20 @@ func write(test *testing.T, root, name, content string, mode fs.FileMode) {
 	}
 }
 
-// Describe walks a product as Loom's prepare does: the fixture's files on disk encode as loom.json, byte
-// for byte, and Decode reads that back as the manifest Describe made.
-func TestDescribeWalksAProductAsLoomDoes(test *testing.T) {
+// Describe walks a product as the store's writer does: the fixture's files on disk encode as product.json,
+// byte for byte, and Decode reads that back as the manifest Describe made.
+func TestDescribeWalksAProduct(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	write(test, root, "lib/a.o", objectContent, 0o640)
-	write(test, root, "bin/tool", toolContent, 0o700)
+	write(test, root, "share/guide.txt", guideContent, 0o640)
+	write(test, root, "bin/check", scriptContent, 0o700)
 	described, describeError := product_store_manifest.Describe(productKey, "", root)
 	if describeError != nil {
 		test.Fatal(describeError)
 	}
 	encoded := encode(test, described)
-	if want := golden(test, "loom.json"); string(encoded) != string(want) {
-		test.Fatalf("Describe encodes\n%s\nloom.json holds\n%s", encoded, want)
+	if want := golden(test, "product.json"); string(encoded) != string(want) {
+		test.Fatalf("Describe encodes\n%s\nproduct.json holds\n%s", encoded, want)
 	}
 	decoded, decodeError := product_store_manifest.Decode(encoded, productKey)
 	if decodeError != nil {
@@ -336,7 +337,7 @@ func TestDescribeSortsByPath(test *testing.T) {
 	}
 }
 
-// A missing root is fs.ErrNotExist beside the empty product's manifest, which Loom keeps; an empty
+// A missing root is fs.ErrNotExist beside the empty product's manifest, which the writer keeps; an empty
 // directory is that manifest with no error. Either encodes as empty.json.
 func TestDescribeOfAnEmptyOrMissingProduct(test *testing.T) {
 	test.Parallel()
@@ -368,20 +369,20 @@ func TestDescribeRefusesWhatCantBeStored(test *testing.T) {
 	for name, root := range map[string]func(test *testing.T) string{
 		"a symlink inside": func(test *testing.T) string {
 			root := test.TempDir()
-			write(test, root, "bin/tool", toolContent, 0o755)
-			if symlinkError := os.Symlink("tool", filepath.Join(root, "bin", "link")); symlinkError != nil {
+			write(test, root, "bin/check", scriptContent, 0o755)
+			if symlinkError := os.Symlink("check", filepath.Join(root, "bin", "link")); symlinkError != nil {
 				test.Fatal(symlinkError)
 			}
 			return root
 		},
 		"a file for a root": func(test *testing.T) string {
 			root := test.TempDir()
-			write(test, root, "tool", toolContent, 0o755)
-			return filepath.Join(root, "tool")
+			write(test, root, "check", scriptContent, 0o755)
+			return filepath.Join(root, "check")
 		},
 		"a link for a root": func(test *testing.T) string {
 			directory := test.TempDir()
-			write(test, directory, "product/bin/tool", toolContent, 0o755)
+			write(test, directory, "product/bin/check", scriptContent, 0o755)
 			link := filepath.Join(directory, "link")
 			if symlinkError := os.Symlink(filepath.Join(directory, "product"), link); symlinkError != nil {
 				test.Fatal(symlinkError)

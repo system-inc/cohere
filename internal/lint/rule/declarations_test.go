@@ -252,6 +252,46 @@ func TestDeclarationMetadataQueriesPreserveAllAnyAndEmpty(test *testing.T) {
 	}
 }
 
+// The range test applies only inside within's own file. The probe's two `Shared` interfaces both open
+// their files, so second.ts's declaration sits at offsets inside first.ts's interface: a comparison that
+// skipped the file check would take it for the declaration being moved.
+func TestIsDeclaredInANonDeclarationFileOutsideComparesOnlyOwnFileRanges(test *testing.T) {
+	test.Parallel()
+	shared, first, second, global := declarationsProbe(test)
+	own := rule.DeclarationsIn(first, shared)[0]
+	foreign := rule.DeclarationsIn(second, shared)[0]
+	library := global.Declarations[0]
+	elsewhere := first.Statements.Nodes[1]
+	if foreign.Pos() < own.Pos() || foreign.End() > own.End() {
+		test.Fatal("second.ts's interface does not overlap first.ts's by offset, so the file check is untested")
+	}
+	for _, tc := range []struct {
+		name         string
+		declarations []*ast.Node
+		within       *ast.Node
+		want         bool
+	}{
+		{"empty", nil, own, false},
+		{"missing file", []*ast.Node{nil}, own, false},
+		{"library", []*ast.Node{library}, own, false},
+		{"own inside", []*ast.Node{own}, own, false},
+		{"own outside", []*ast.Node{own}, elsewhere, true},
+		{"foreign at overlapping offsets", []*ast.Node{foreign}, own, true},
+		{"own inside then foreign", []*ast.Node{own, foreign}, own, true},
+		{"foreign then own inside", []*ast.Node{foreign, own}, own, true},
+		{"library then own inside", []*ast.Node{library, own}, own, false},
+		{"no range", []*ast.Node{own}, nil, true},
+	} {
+		symbol := &ast.Symbol{Declarations: tc.declarations}
+		if got := rule.IsDeclaredInANonDeclarationFileOutside(symbol, tc.within); got != tc.want {
+			test.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if rule.IsDeclaredInANonDeclarationFileOutside(nil, own) {
+		test.Error("a nil symbol was declared somewhere")
+	}
+}
+
 // A real missing import yields the checker's unknown symbol, while a bare missing
 // global may yield a declaration-free error symbol after diagnostics. Neither establishes ownership.
 func TestIsResolvedSymbolRequiresADeclaration(test *testing.T) {

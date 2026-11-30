@@ -3,7 +3,6 @@ package estree
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,26 +12,16 @@ import (
 	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 )
 
-// parseFromCorpusVariable names more roots for the proof below, separated by the path list separator: a real
-// tree, such as ahra, read the way the fixtures are. Unset, the proof reads the repository's fixtures alone.
-const parseFromCorpusVariable = "COHERE_PARSE_FROM_CORPUS"
-
 // The formatter takes the fix pass's guard's tree rather than parsing every TypeScript file a second time
 // (#dk2502g). This proves the two are one tree, on every TypeScript file of the fixtures, read by the
-// directories that hold them (typescript_fixtures), and of any tree the variable names: the guard's tree,
-// captured from the transform the formatter really calls, converts to an ESTree equal, property for property
-// and comment for comment, to the one a fresh parse converts to, and it is the tree ParseTypeScriptFrom takes
-// rather than one it refuses and parses again. The mutant is a tree of other bytes: converted, it must differ,
-// so the comparison could have failed, and ParseTypeScriptFrom must refuse it.
+// directories that hold them (typescript_fixtures), and on nothing outside this repository (#bahm7k3): the
+// guard's tree, captured from the transform the formatter really calls, converts to an ESTree equal, property
+// for property and comment for comment, to the one a fresh parse converts to, and it is the tree
+// ParseTypeScriptFrom takes rather than one it refuses and parses again. The mutant is a tree of other bytes:
+// converted, it must differ, so the comparison could have failed, and ParseTypeScriptFrom must refuse it.
 func TestTheGuardsTreeIsTheTreeTheFormatterWouldParse(test *testing.T) {
 	test.Parallel()
-	extensions := []string{".ts", ".tsx", ".mts", ".cts"}
-	files := typescript_fixtures.Files(test, extensions...)
-	if extra := os.Getenv(parseFromCorpusVariable); extra != "" {
-		for _, root := range filepath.SplitList(extra) {
-			files = append(files, typescript_fixtures.Under(root, extensions...)...)
-		}
-	}
+	files := typescript_fixtures.Files(test, ".ts", ".tsx", ".mts", ".cts")
 	if len(files) < 50 {
 		test.Fatalf("the corpus holds %d files, too few for agreement to mean anything", len(files))
 	}

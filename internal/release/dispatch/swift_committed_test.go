@@ -242,7 +242,7 @@ func (fixture *swiftFixture) fakeBuild(
 	fixture.stated = append(fixture.stated, stated)
 	modified := stated == "true"
 	if stated == "" {
-		status, gitOutputError := gitOutput(packageDirectory, "status", "--porcelain")
+		status, gitOutputError := askGit(Paths{}, packageDirectory, "status", "--porcelain")
 		if gitOutputError != nil {
 			return gitOutputError
 		}

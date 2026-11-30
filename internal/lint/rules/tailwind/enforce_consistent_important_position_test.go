@@ -142,6 +142,42 @@ func TestEnforceConsistentImportantPositionInTemplateRuns(test *testing.T) {
 	}
 }
 
+// TestEnforceConsistentImportantPositionReportsAtTheClass pins where a plain literal's finding sits, as
+// upstream 4.11.0 places it (classFindingCase says how it was measured): on the class, where it used to
+// cover the whole literal.
+func TestEnforceConsistentImportantPositionReportsAtTheClass(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "a class after another",
+			source:  `const element = <div className="px-2 !font-bold" />;`,
+			covered: []string{"!font-bold"},
+		},
+		{
+			name:    "two, each at its own",
+			source:  `const element = <div className="!flex px-2 hover:!underline" />;`,
+			covered: []string{"!flex", "hover:!underline"},
+		},
+		{
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`px-2\n    !font-bold`} />;",
+			covered: []string{"!font-bold"},
+		},
+		{
+			// The fallback: upstream reports `!font-bold` here, at its raw columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"!font-bold \u0020px-2"} />;`,
+			covered: []string{`!font-bold \u0020px-2`},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectFindingsCover(test, runImportantPositionFixture(test, testCase.source), testCase.covered)
+		})
+	}
+}
+
 // TestEnforceConsistentImportantPositionStaysSilent covers what upstream leaves alone.
 func TestEnforceConsistentImportantPositionStaysSilent(test *testing.T) {
 	test.Parallel()

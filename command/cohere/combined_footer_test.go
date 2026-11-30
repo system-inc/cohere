@@ -38,6 +38,25 @@ func TestTheCombinedFooterSumsProjectsAndNamesEachGap(test *testing.T) {
 		test.Errorf("a project whose lint did not run is not named on the line: %q", gap)
 	}
 
+	// A Go project whose go command is another release than cohere-go's: the line stays green and says it with the
+	// project's name, as the project's own footer would (#10jd42n).
+	differing := &projectSummary{Summary: runSummary{
+		Rules:            57,
+		FilesInScope:     4,
+		FilesChecked:     4,
+		GoVersionsDiffer: &goVersionsDiffer{GoCommand: "go1.27.4", BuiltWith: "go1.27.1"},
+	}}
+	noted := combinedFooter([]projectRun{
+		{label: ".", summary: typeScript},
+		{label: "go", summary: differing},
+	}, overallFacts{}, total, textStyle{})
+	const wantNoted = "✓ 💎 0.1s (485 rules • 4 checked • 4,900 cached) • ⚠ the go command is go1.27.4 and cohere " +
+		"was built with go1.27.1, so go list listed the packages, which is slower; install Go go1.27.1, or build " +
+		"cohere from source, to list in process (go)"
+	if noted != wantNoted {
+		test.Errorf("a Go project whose versions differ reads %q, want %q", noted, wantNoted)
+	}
+
 	// A finding in one project fails the line, with the counts summed.
 	finding := &projectSummary{Summary: runSummary{Rules: 57, Findings: 2, FilesInScope: 4, FilesChecked: 4}}
 	failed := combinedFooter([]projectRun{

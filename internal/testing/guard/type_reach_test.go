@@ -86,6 +86,9 @@ type typeReachScan struct {
 //     the order-sensitive query used by core.resolvesToAGlobal. Its tests cover mixed files in both orders.
 //   - rule.HasDeclarations answers only existence; rule.IsDeclaredInANonDeclarationFile ignores
 //     missing files, unlike IsDeclaredInASourceFile. Their tests pin empty and mixed-order inputs.
+//   - rule.IsDeclaredInANonDeclarationFileOutside leaves out declarations inside a node, comparing
+//     offsets only for declarations in that node's own file and judging any other by its file kind.
+//     Its test plants a foreign declaration at offsets inside the node, which must still count.
 //   - rule.IsSymbolFromDefaultLibrary and rule.IsDeclaredOnlyInDefaultLibraries preserve the any and
 //     vacuous-all default-library queries. Their tests distinguish ordinary declaration files and
 //     mixed library/source declarations in both orders.
@@ -96,18 +99,19 @@ var ownFileDeclarationReaders = map[string]bool{
 	"rule.FirstDeclarationInSet": true,
 	"rule.IsDeclaredInFile":      true,
 	// Scalar provenance/count queries: mixed-order and empty/missing-file tests preserve each contract.
-	"rule.IsResolvedSymbol":                 true,
-	"rule.HasDeclarations":                  true,
-	"rule.IsDeclaredInANonDeclarationFile":  true,
-	"rule.IsSymbolFromDefaultLibrary":       true,
-	"rule.IsDeclaredOnlyInDefaultLibraries": true,
-	"rule.IsFirstDeclaredInDeclarationFile": true,
-	"rule.DeclarationsIn":                   true,
-	"rule.IsDeclaredOnlyInDeclarationFiles": true,
-	"rule.IsDeclaredInASourceFile":          true,
-	"rule.IsDeclaredByADependency":          true,
-	"rule.IsDependencyDeclaration":          true,
-	"rule.IsDeclaredInPackage":              true,
+	"rule.IsResolvedSymbol":                       true,
+	"rule.HasDeclarations":                        true,
+	"rule.IsDeclaredInANonDeclarationFile":        true,
+	"rule.IsDeclaredInANonDeclarationFileOutside": true,
+	"rule.IsSymbolFromDefaultLibrary":             true,
+	"rule.IsDeclaredOnlyInDefaultLibraries":       true,
+	"rule.IsFirstDeclaredInDeclarationFile":       true,
+	"rule.DeclarationsIn":                         true,
+	"rule.IsDeclaredOnlyInDeclarationFiles":       true,
+	"rule.IsDeclaredInASourceFile":                true,
+	"rule.IsDeclaredByADependency":                true,
+	"rule.IsDependencyDeclaration":                true,
+	"rule.IsDeclaredInPackage":                    true,
 }
 
 // shapeReaders read other files' declarations, and only what a shape covers, and hand back no syntax at

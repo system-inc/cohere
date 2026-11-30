@@ -54,7 +54,7 @@ var developmentBinaryName = "cohere-dev" + executableSuffix
 // The returned boolean reports whether a build ran, so a caller can tell the user why a normally
 // instant command took a second.
 func ResolveWorkingTree(paths Paths, packagePath string) (string, bool, error) {
-	inputs, collectInputsError := CollectInputs(paths.ModuleDirectory, packagePath, ReleaseBuildFlags)
+	inputs, collectInputsError := CollectInputs(paths, packagePath, ReleaseBuildFlags)
 	if collectInputsError != nil {
 		return "", false, collectInputsError
 	}

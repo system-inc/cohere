@@ -18,7 +18,7 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // TestMain seals git's configuration before any test runs: the test binary links cohere-go, whose `git ls-files` at a
 // go.work's root sets no environment of its own, so without this it reads the machine's global and system git
 // configuration (sealed_git). A child exitedWith starts exits at once, after the seal, with the code it is handed,
-// running no test.
+// running no test. Once every test has run, it removes the wrapper the tests share (sharedWrapper).
 func TestMain(suite *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
@@ -29,7 +29,13 @@ func TestMain(suite *testing.M) {
 		exit, _ := strconv.Atoi(code)
 		os.Exit(exit)
 	}
-	os.Exit(suite.Run())
+	code := suite.Run()
+	if sharedWrapper.directory != "" {
+		// Ignored: a temporary directory of this test binary's own, which costs only its space if it outlives the
+		// run, and the run's verdict is already decided.
+		_ = os.RemoveAll(sharedWrapper.directory)
+	}
+	os.Exit(code)
 }
 
 // exitedWith is the error a program that exited with code returns from Run: this test binary run again as a child

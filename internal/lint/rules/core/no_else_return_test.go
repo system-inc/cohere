@@ -467,6 +467,43 @@ func TestNoElseReturnDeclinesToFix(test *testing.T) {
 	}
 }
 
+// A global another script declares collides wherever its offsets fall.
+//
+// Only this file's declarations can be the one the unwrap moves. Comparing another file's offsets with
+// this else block's range answers by coincidence, and the coincidence moves whenever that file's
+// bodies are edited, so here the global's `a` is padded to sit at the else block's own offsets, which a
+// range test across files takes for the declaration inside it, and repairs. The control without the
+// global is repaired, so the decline is the global's.
+func TestNoElseReturnDeclinesOverAGlobalAtTheElseBlocksOffsets(test *testing.T) {
+	test.Parallel()
+
+	subject := "function foo() { if (bar) { return true; } else { let a; } }"
+	// The script's declaration of `a` starts where the subject's else block opens, offset for offset.
+	padding := strings.Repeat("x", strings.Index(subject, "{ let a; }")-len("/**/let"))
+	configuration := `{"compilerOptions": {"strict": true, "target": "ES2022", "lib": ["ES2022"], "types": []}, "include": ["*.ts"]}`
+	keepConfiguration := func(string) {
+		// Nothing to add. Passing a hook at all is what keeps the fixture's own tsconfig rather than the
+		// harness's, which forces every file to be a module, and a module's `let` is not a global.
+	}
+
+	control := rule_testing.RunTypedFilesWithSetup(test, NoElseReturn,
+		map[string]string{"tsconfig.json": configuration, "subject.ts": subject}, "subject.ts", keepConfiguration)
+	rule_testing.ExpectFindings(test, control, "unexpected")
+	if len(control.Diagnostics[0].Fixes) == 0 {
+		test.Fatal("without the global the repair was withheld, so the case below proves nothing")
+	}
+
+	result := rule_testing.RunTypedFilesWithSetup(test, NoElseReturn, map[string]string{
+		"tsconfig.json": configuration,
+		"globals.ts":    "/*" + padding + "*/let a;",
+		"subject.ts":    subject,
+	}, "subject.ts", keepConfiguration)
+	rule_testing.ExpectFindings(test, result, "unexpected")
+	if len(result.Diagnostics[0].Fixes) != 0 {
+		test.Errorf("a global named a was taken for the else block's own declaration and the repair offered")
+	}
+}
+
 // Five fix vectors this port reports and declines to repair, where upstream repairs.
 //
 // One mechanism: GetSymbolsInScope answers whether a name is visible at the if statement and

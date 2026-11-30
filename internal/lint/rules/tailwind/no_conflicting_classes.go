@@ -1,6 +1,7 @@
 package tailwind
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -113,8 +114,8 @@ var NoConflictingClasses = rule.Rule[NoConflictingClassesOptions]{
 			}
 			// The static runs of a template with holes, each run judged on its own as upstream judges
 			// each piece: `flex block ${x}` reports and `flex ${x} block` does not, since the hole may
-			// hold anything and the two may never meet. A finding sits on its run, as a literal's sits
-			// on the literal.
+			// hold anything and the two may never meet. A finding sits on its run, where a literal's now
+			// sits on its class: upstream puts this one on the class too, and moving it is its own change.
 			sourceText := ruleContext.SourceFile.Text()
 			for _, segments := range reader.ClassTemplateSegmentsIn(node) {
 				for _, run := range TemplateRunsOf(sourceText, segments) {
@@ -162,11 +163,18 @@ func reportConflicts(ruleContext rule.Context, literal ClassLiteral, designSyste
 		return
 	}
 
+	// The rule declines a file with no source before it listens, so the source is always here.
+	classTokens, _ := literalClassTokens(ruleContext.SourceFile.Text(), literal, classes)
 	for _, finding := range conflictFindingsIn(distinctClasses(classes), designSystem) {
 		// Reported per class rather than per pair, which is what makes the output symmetric and
-		// matches upstream: `flex block` produces two findings, one anchored at each class.
-		ruleContext.ReportRange(literal.Range, messageConflictingClasses(
-			finding.ClassName, finding.Conflicting, finding.Properties))
+		// matches upstream: `flex block` produces two findings, one at each class. The finding sits on
+		// the class's first occurrence, where upstream 4.11.0 puts its first; upstream also reports each
+		// repeat, which this leaves to no-duplicate-classes. A literal whose source is not its decoded
+		// value has no class ranges to give, and its findings sit on the literal (literalClassTokens).
+		ruleContext.ReportRange(
+			classFindingRange(literal, classTokens, slices.Index(classes, finding.ClassName)),
+			messageConflictingClasses(finding.ClassName, finding.Conflicting, finding.Properties),
+		)
 	}
 }
 

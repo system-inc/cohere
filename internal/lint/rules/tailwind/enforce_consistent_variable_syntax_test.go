@@ -149,6 +149,42 @@ func TestEnforceConsistentVariableSyntaxInTemplateRuns(test *testing.T) {
 	}
 }
 
+// TestEnforceConsistentVariableSyntaxReportsAtTheClass pins where a plain literal's finding sits, as
+// upstream 4.11.0 places it (classFindingCase says how it was measured): on the class, where it used to
+// cover the whole literal.
+func TestEnforceConsistentVariableSyntaxReportsAtTheClass(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "a class after another",
+			source:  `const element = <div className="px-2 bg-[var(--x)]" />;`,
+			covered: []string{"bg-[var(--x)]"},
+		},
+		{
+			name:    "two, each at its own",
+			source:  `const element = <div className="text-[--y] px-2 bg-[var(--x)]" />;`,
+			covered: []string{"text-[--y]", "bg-[var(--x)]"},
+		},
+		{
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`px-2\n    bg-[var(--x)]`} />;",
+			covered: []string{"bg-[var(--x)]"},
+		},
+		{
+			// The fallback: upstream reports `bg-[var(--x)]` here, at its raw columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"bg-[var(--x)] \u0020px-2"} />;`,
+			covered: []string{`bg-[var(--x)] \u0020px-2`},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectFindingsCover(test, runVariableSyntaxFixture(test, testCase.source), testCase.covered)
+		})
+	}
+}
+
 // TestEnforceConsistentVariableSyntaxStaysSilent covers what upstream leaves alone.
 func TestEnforceConsistentVariableSyntaxStaysSilent(test *testing.T) {
 	test.Parallel()

@@ -297,7 +297,7 @@ func TestAPatternTheListerCannotMatchIsDoubted(test *testing.T) {
 		}
 	}
 	// Through list, the directory pattern is go list's to answer, and it names the package below it.
-	listed, listError := list(goEnvironment, []string{"./sub/..."}, nil, nil, nil, nil)
+	listed, listError := list(goEnvironment, []string{"./sub/..."}, nil, nil, nil, nil, nil)
 	if listError != nil {
 		test.Fatal(listError)
 	}
@@ -317,7 +317,7 @@ func TestADoubtIsGoListsToAnswer(test *testing.T) {
 		"a.go":   "package a\n\nimport _ \"example.com/missing\"\n",
 	})
 	goEnvironment := goEnvironmentOf(test, directory, []string{"GOWORK=off"})
-	listed, listError := list(goEnvironment, []string{"./..."}, nil, nil, nil, nil)
+	listed, listError := list(goEnvironment, []string{"./..."}, nil, nil, nil, nil, nil)
 	if listError != nil {
 		test.Fatal(listError)
 	}

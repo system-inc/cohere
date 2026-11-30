@@ -8,23 +8,32 @@
 // replayed its pass when a fixture file was added: a rule's fixtures read 70 diagnostics against 70 where the truth was
 // 75 against 75, and a planted file no want expected read `ok (cached)`.
 //
-// Open stats each listed package's directory in the workspace or a main module, opens each main module's go.mod and
-// each file a caller names in Files or IgnoredFiles, and opens, for a pattern ending in `/...`, every directory go's
-// walk of it looks in. What lies in the module cache or the toolchain is versioned by go.sum and the toolchain, which
-// the test binary already carries. The reads cost a few system calls beside a go list subprocess.
+// Open stats each listed package's directory in the workspace or a main module, opens each main module's go.mod,
+// go.sum, go.work and go.work.sum and each file a caller names in Files or IgnoredFiles, and, for a pattern ending in
+// `/...`, stats every directory go's walk of it looks in and opens each file there whose header go/build reads. A
+// module outside the workspace, in the module cache, is keyed by the go.sum line that pins it, and the toolchain by
+// the test binary, which carries it. The reads cost a few system calls beside a go list subprocess.
 //
-// A stat and not an open, for a listed directory, because what a caller judges of a package moves with its files'
-// contents, which the caller reads itself or names in Files, and with which files there are, which moves the
-// directory's own stat (#pp8rm6e). An open would key every file's size and time too, so a test that type-checks
-// command/cohere reran on an edit to a test file there it never reads. A directory's modification time moves when an
-// entry is added, removed or renamed. On a tree laid with every directory stamped one fixed time, as an integration
-// lays its checkout, a directory's size on APFS still follows its entry count, so an added or removed file moves it; a
-// file renamed in place keeps both, but the loader then reads it under its new name, a new path in what is keyed. A
-// caller that judges what go list read in a file it never opens, as the notices judge the modules our packages import,
-// names the file in Files. A file the build constraints leave out is opened too, as IgnoredFiles: an edit in place that
-// flips its constraint changes which files the package is, and moves no directory's stat. A wildcard's walk still
-// opens: it judges which packages exist below, and a file renamed to a .go name in a directory that held none makes a
-// package where an unchanged stat would say nothing did.
+// A stat and not an open, for a directory, because an open keys every entry's size and time too: a test that
+// type-checks command/cohere reran on an edit to a test file there it never reads (#pp8rm6e), and the Windows check of
+// `./...` reran on an edit to any Markdown file in the module (#grd6pka). A directory's stat moves when an entry is
+// added, removed or renamed there, or replaced by one of another kind, a file by a directory or a link, and never
+// when a file's contents change: a file system moves its time so, and a tree an integration lays gives each directory
+// a time drawn from the names and kinds of the entries in it (#166). So what a caller judges of a package moves the
+// key through which files there are, which the directory's stat keys, and through their contents, which the caller
+// reads itself or names in Files. A caller that judges what go list read in a file it never opens, as the notices
+// judge the modules our packages import, names the file in Files. A file the build constraints leave out is opened
+// too, as IgnoredFiles: an edit in place that flips its constraint changes which files the package is, and moves no
+// directory's stat.
+//
+// A wildcard's walk judges which packages exist below it, so in each directory it looks in it also opens every file
+// go/build reads a header of (readsHeader), a package's or not, test files among them: go/build reads a test file's
+// header whether or not its caller loads tests, since a directory of test files alone is a package and a test file's
+// package clause names it, so a .go file whose constraint flips in place can make a package where there was none, a
+// .s file's changes what go list says of its package, and neither moves a stat. Open carries that key itself and never
+// leans on what its caller opens. The walk reads each directory's entries through a descriptor the test log never
+// sees (unloggedEntries), since a directory os.Open reads is keyed as an open. Where it cannot, on Windows or in a
+// directory it may not read, the walk opens each directory as os does, which keys each entry's size and time too.
 package listed_directories
 
 import (
@@ -80,58 +89,29 @@ func TestFiles(names []string) []string {
 
 // Open reads, in this process, what a go list of patterns from workspace read in its own (see the package).
 func Open(workspace string, patterns []string, packages []Package) {
-	read := map[string]bool{}
-	open := func(path string) {
-		if path == "" || read[path] {
-			return
-		}
-		read[path] = true
-		// Ignored: a path that cannot be opened, or closed, was read by go list or reported by it, and this read exists
-		// only to be logged.
-		if file, openError := os.Open(path); openError == nil {
-			if closeError := file.Close(); closeError != nil {
-				return
-			}
-		}
-	}
-	stat := func(path string) {
-		if path == "" || read[path] {
-			return
-		}
-		read[path] = true
-		// Ignored: a path that cannot be stated was read by go list or reported by it, and this read exists only to be
-		// logged.
-		_, _ = os.Stat(path)
-	}
-	// The walks first, so a directory a wildcard looks in is opened, and a listed package's stat after it finds the
-	// directory already read.
-	for _, pattern := range patterns {
-		prefix, wildcard := strings.CutSuffix(pattern, "/...")
-		if !wildcard || strings.Contains(prefix, "...") {
-			continue
-		}
-		for _, base := range wildcardBases(workspace, prefix, packages) {
-			// Ignored: a walk that fails reads less, and go list already answered for the directories it read.
-			directories, _ := PackageDirectories(base, func(string) bool { return true })
-			for _, directory := range directories {
-				// The walk opened each to read its entries already; this open keeps the read whatever the walk does.
-				open(directory)
-			}
-		}
-	}
+	reads := loggedReads{read: map[string]bool{}}
+	// The walks first, so a listed package's stat after them finds a directory a wildcard looked in already read,
+	// opened where the walk could not read it unlogged.
+	reads.walk(workspace, patterns, packages)
 	for _, listed := range packages {
 		if listed.Directory == "" || (!listed.MainModule && !InDirectory(listed.Directory, workspace)) {
 			continue
 		}
-		stat(listed.Directory)
+		reads.stat(listed.Directory)
 		for _, name := range listed.Files {
-			open(filepath.Join(listed.Directory, name))
+			reads.open(filepath.Join(listed.Directory, name))
 		}
 		for _, name := range listed.IgnoredFiles {
-			open(filepath.Join(listed.Directory, name))
+			reads.open(filepath.Join(listed.Directory, name))
 		}
-		if listed.MainModule {
-			open(listed.MainGoMod)
+		if listed.MainModule && listed.MainGoMod != "" {
+			reads.open(listed.MainGoMod)
+			// Beside the go.mod, the files the module's build resolves through, as build_inputs keys them: go.sum pins
+			// each module outside the workspace, and go.work and go.work.sum name the workspace. Each is opened whether
+			// it is there or not, so one added keys as a change too.
+			for _, name := range []string{"go.sum", "go.work", "go.work.sum"} {
+				reads.open(filepath.Join(filepath.Dir(listed.MainGoMod), name))
+			}
 		}
 	}
 }
@@ -181,15 +161,10 @@ func PackageDirectories(root string, wanted func(string) bool) ([]string, string
 			return nil
 		}
 		if directory != root {
-			name := entry.Name()
-			if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" ||
-				!wanted(directory) {
+			if walkLeavesOut(directory, entry.Name(), wanted) {
 				return filepath.SkipDir
 			}
-			if GoModAt(directory) {
-				return filepath.SkipDir
-			}
-			if name == "vendor" {
+			if entry.Name() == "vendor" {
 				directories = append(directories, directory)
 				return filepath.SkipDir
 			}
@@ -201,6 +176,86 @@ func PackageDirectories(root string, wanted func(string) bool) ([]string, string
 		return nil, "walking " + root + ": " + walkError.Error()
 	}
 	return directories, ""
+}
+
+// walkLeavesOut reports whether go's walk of a pattern leaves out directory, named name, below its root: one whose
+// name starts with a dot or an underscore, testdata, one wanted declines, and one that holds a module of its own,
+// checked in that order, so a go.mod is stated only where the walk would have looked.
+func walkLeavesOut(directory string, name string, wanted func(string) bool) bool {
+	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || !wanted(directory) ||
+		GoModAt(directory)
+}
+
+// walkedDirectory is one directory a wildcard's walk looks in, and the names in it whose contents go/build reads.
+type walkedDirectory struct {
+	path       string
+	headerRead []string
+}
+
+// unloggedWalk is the directories PackageDirectories(root) would return, each with the names in it go/build reads a
+// header of, read with no directory opened as the test log sees an open (unloggedEntries), or false where any of them
+// could not be read so, and the caller walks as os does instead. A go.mod's stat, which says where a module of its own
+// starts, is logged as it is in PackageDirectories.
+func unloggedWalk(root string) ([]walkedDirectory, bool) {
+	var walked []walkedDirectory
+	var walk func(directory string, descends bool) bool
+	walk = func(directory string, descends bool) bool {
+		entries, read := unloggedEntries(directory)
+		if !read {
+			return false
+		}
+		each := walkedDirectory{path: directory}
+		var below []string
+		for _, entry := range entries {
+			if entry.IsDir() {
+				below = append(below, entry.Name())
+			} else if readsHeader(entry.Name()) {
+				each.headerRead = append(each.headerRead, entry.Name())
+			}
+		}
+		walked = append(walked, each)
+		if !descends {
+			return true
+		}
+		for _, name := range below {
+			child := filepath.Join(directory, name)
+			if walkLeavesOut(child, name, func(string) bool { return true }) {
+				continue
+			}
+			// A directory named vendor is looked in, and nothing below it is, as in PackageDirectories.
+			if !walk(child, name != "vendor") {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(root, true) {
+		return nil, false
+	}
+	return walked, true
+}
+
+// headerReadExtensions are the extensions of the files besides .go ones that go/build matches to a package, the cases
+// of fileListForExt in go/build's build.go (Go 1.27.4). Its matchFile reads the build constraints in each one's header,
+// all but a .syso's, which it takes whole; a .syso is opened here too, so the list stays go/build's own.
+var headerReadExtensions = map[string]bool{
+	".c": true, ".cc": true, ".cpp": true, ".cxx": true, ".m": true, ".h": true, ".hh": true, ".hpp": true,
+	".hxx": true, ".f": true, ".F": true, ".for": true, ".f90": true, ".s": true, ".S": true, ".sx": true,
+	".swig": true, ".swigcxx": true, ".syso": true,
+}
+
+// readsHeader reports whether go/build reads the file named name to decide which package's files it is: a .go file,
+// or one of headerReadExtensions, whose name starts with neither a dot nor an underscore, the names its matchFile
+// passes over unread.
+func readsHeader(name string) bool {
+	if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
+		return false
+	}
+	extension := ""
+	if index := strings.LastIndex(name, "."); index >= 0 {
+		extension = name[index:]
+	}
+	return extension == ".go" || headerReadExtensions[extension]
 }
 
 // GoModAt reports whether directory holds a go.mod, which makes it a module of its own that go's walk stops at.

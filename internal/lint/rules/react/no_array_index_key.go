@@ -128,6 +128,7 @@ var noArrayIndexKeyIteratorPositions = map[string]int{
 var NoArrayIndexKey = rule.Rule[rule.NoOptions]{
 	Name:             "react/no-array-index-key",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
 			return nil

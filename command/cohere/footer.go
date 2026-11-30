@@ -160,6 +160,12 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	if summary.PackageCache != nil && summary.PackageCache.SystemCacheNotKept != "" {
 		line += " • ⚠ system cache not kept: " + summary.PackageCache.SystemCacheNotKept
 	}
+	// A Go run whose go command is another release than cohere-go's listed through go list, which every finding still
+	// matches, at about 3 s more at cohere's root (#10jd42n). Marked as a warning, since every run pays it until the
+	// two match, and apart from the markers of what went unchecked, since nothing went unchecked.
+	if segment := summary.GoVersionsDiffer.segment(); segment != "" {
+		line += " • " + segment
+	}
 	// Said apart from the time, which leaves them out, so a build is never read as checking (#ket0hrp).
 	for _, segment := range programBuildSegments(summary.ProgramBuilds) {
 		line += " • " + segment

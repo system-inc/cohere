@@ -155,6 +155,13 @@ changed in cohere outside the sets is written under the same heading.
   profiles it run directly. cohere-swift takes none, and a profiled Swift run says no Swift profile was
   written. A narrowed run whose folder check sends its project to a run of its own profiles that run to
   `run.project.pprof`, where both processes once wrote one file and left neither whole.
+- A Go run whose go command is another Go release than the one cohere was built with says so (#10jd42n). cohere
+  lists packages in its own process with the go/build compiled into it, and go list reads files with the
+  toolchain's own copy, so on another release, a different patch included, it leaves the listing to go list, which
+  is exact and slower, about 3 s at cohere's root. That fallback said nothing. Now the footer says it, as in
+  `⚠ the go command is go1.27.4 and cohere was built with go1.27.1, so go list listed the packages, which is slower; install Go go1.27.1, or build cohere from source, to list in process`,
+  `--verbose` says it in the account, and `--json`'s summary carries `goVersionsDiffer`. It is not a gap and fails
+  nothing: every finding stands, and the exit is unchanged.
 
 ### Changed
 

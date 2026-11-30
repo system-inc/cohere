@@ -6,7 +6,7 @@ import Testing
 /*
  Standalone scripts (#13nbb1s): a file run as `swift <file>` that no target compiles is checked alone, for the platform
  its imports name, with the house's settings, the compiler's `SIL` passes and every file rule, and a file of
- declarations only stays the named gap it was. ahraos-presence's two `Glyph.swift` files were the first such scripts.
+ declarations only stays the named gap it was. Two icon scripts in ahraos-presence were the first such scripts.
 
  The pipeline tests run the whole of cohere-swift over a package in a repository (a `.git` beside it), so the file set walks
  for the files no target compiles, with the scripts planted beside its one clean target. Serialized, because each
@@ -112,8 +112,8 @@ struct StandaloneScriptTests {
     }
 
     @Test func aScriptsModuleIsTheOneSwiftRunsItIn() {
-        #expect(StandaloneScript.moduleName(of: URL(fileURLWithPath: "/a/Icon/Glyph.swift")) == "Glyph")
-        #expect(StandaloneScript.moduleName(of: URL(fileURLWithPath: "/a/generate-icon.swift")) == "main")
+        #expect(StandaloneScript.moduleName(of: URL(fileURLWithPath: "/a/Art/Badge.swift")) == "Badge")
+        #expect(StandaloneScript.moduleName(of: URL(fileURLWithPath: "/a/make-badge.swift")) == "main")
         #expect(StandaloneScript.moduleName(of: URL(fileURLWithPath: "/a/2x.swift")) == "main")
     }
 
@@ -123,12 +123,12 @@ struct StandaloneScriptTests {
      */
     @Test func onlyTheScriptsWhoseNearestProjectIsThisRunsAreOurs() throws {
         let root = try Self.package(files: [
-            "Icon/Glyph.swift": "print(1)\n",
-            "Phone/Icon/Glyph.swift": "print(2)\n",
+            "Art/Badge.swift": "print(1)\n",
+            "Watch/Art/Badge.swift": "print(2)\n",
             "Tools/Sim/Package.swift": "",
             "Tools/Sim/run.swift": "print(3)\n",
-            "Capture/project.yml": "name: Capture\n",
-            "Capture/Icon/Glyph.swift": "print(4)\n",
+            "Share/project.yml": "name: Share\n",
+            "Share/Art/Badge.swift": "print(4)\n",
         ])
         defer { XcodeProjectPipelineTests.remove(root) }
         let describe =
@@ -140,7 +140,7 @@ struct StandaloneScriptTests {
 
         #expect(
             fileSet.scripts.map { "\(CheckFixture.relative($0.url.path, to: root)):\($0.targetName)" }.sorted() == [
-                "Icon/Glyph.swift:Glyph", "Phone/Icon/Glyph.swift:Glyph_2",
+                "Art/Badge.swift:Badge", "Watch/Art/Badge.swift:Badge_2",
             ]
         )
         #expect(fileSet.targetFiles.map(\.url.lastPathComponent) == ["Control.swift"])
@@ -148,12 +148,12 @@ struct StandaloneScriptTests {
             uniqueKeysWithValues: fileSet.excluded.map { (CheckFixture.relative($0.file, to: root), $0.reason) }
         )
         #expect(reasons["Tools/Sim/run.swift"] == "no target of this package compiles it")
-        #expect(reasons["Capture/Icon/Glyph.swift"] == "no target of this package compiles it")
+        #expect(reasons["Share/Art/Badge.swift"] == "no target of this package compiles it")
     }
 
     /* A clean AppKit script is checked and reads 0: a file of ours with a target of its own, counted in the types record. */
     @Test func aCleanAppKitScriptReadsZero() async throws {
-        let root = try Self.package(files: ["Icon/Glyph.swift": Self.appKitScript])
+        let root = try Self.package(files: ["Art/Badge.swift": Self.appKitScript])
         defer { XcodeProjectPipelineTests.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
@@ -162,7 +162,7 @@ struct StandaloneScriptTests {
         #expect(run.exitCode == 0)
         #expect(run.complete == true)
         #expect(Self.excluded(run).isEmpty, "the script is not named as checked by nothing")
-        #expect(Self.scriptTargets(run) == ["Glyph:1"])
+        #expect(Self.scriptTargets(run) == ["Badge:1"])
         #expect(run.of("project").first?["filesOurs"] as? Int == 2)
         #expect(run.typesRecord["files"] as? Int == 2)
         #expect(
@@ -203,11 +203,11 @@ struct StandaloneScriptTests {
 
     /*
      A script is a command-line tool whatever it imports: `swift <file>` prints to the shell that ran it, as
-     `GenerateIcon.sh` reads `Glyph.swift`, so an AppKit script that prints is no `consistency-no-print` finding.
+     a build step reads a badge script's output, so an AppKit script that prints is no `consistency-no-print` finding.
      */
     @Test func anAppKitScriptThatPrintsIsATool() async throws {
         let root = try Self.package(files: [
-            "Icon/Glyph.swift": Self.appKitScript.replacingOccurrences(
+            "Art/Badge.swift": Self.appKitScript.replacingOccurrences(
                 of: "    exit(1)",
                 with: "    print(\"the image is smaller than its canvas\")\n    exit(1)",
             )
@@ -235,7 +235,7 @@ struct StandaloneScriptTests {
     /* A UIKit script is checked against the iOS SDK, where `UIView` is; against the macOS host it does not compile at all. */
     @Test func aUIKitScriptIsCheckedForIOS() async throws {
         try PlatformPackagePipelineTests.requireIosSdk()
-        let root = try Self.package(files: ["Phone/Frame.swift": Self.uiKitScript])
+        let root = try Self.package(files: ["Watch/Frame.swift": Self.uiKitScript])
         defer { XcodeProjectPipelineTests.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
@@ -371,14 +371,14 @@ struct StandaloneScriptTests {
      Outside a git repository, a `git archive` copy of ahraos-presence say, a script is checked and a file of
      declarations named, as in a checkout: the walk reads the package's own ignore files as git would, so what they
      ignore (here a build folder holding a generated script) is no more this run's than in a repository. Before, no
-     walk ran outside git, and the copy's two Glyph scripts were neither checked nor named (the presence Circle,
+     walk ran outside git, and the copy's two icon scripts were neither checked nor named (the presence Circle,
      2026-11-07).
      */
     @Test func outsideAnyRepositoryAScriptIsCheckedAndADeclarationsFileNamed() async throws {
         let root = try Self.package(
             files: [
                 ".gitignore": "Build/\n",
-                "Icon/Glyph.swift": Self.appKitScript,
+                "Art/Badge.swift": Self.appKitScript,
                 "Stray/Leftover.swift": "struct Leftover {\n    let value: Int\n}\n",
                 "Build/Generated.swift": "print(1)\n",
             ],
@@ -393,7 +393,7 @@ struct StandaloneScriptTests {
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
         #expect(run.findings.isEmpty, "\(run.of("finding"))")
-        #expect(Self.scriptTargets(run) == ["Glyph:1"])
+        #expect(Self.scriptTargets(run) == ["Badge:1"])
         #expect(
             Self.excluded(run) == [
                 "Leftover.swift: no target of this package compiles it, and it holds only declarations, so it is no script to check alone"
@@ -448,9 +448,9 @@ struct StandaloneScriptTests {
      the record an earlier run left, and the `--no-cache` run writes nothing into the project's `.cache`.
      */
     @Test func noCacheAndAWarmRunAgree() async throws {
-        let root = try Self.package(files: ["Icon/Glyph.swift": Self.appKitScript])
+        let root = try Self.package(files: ["Art/Badge.swift": Self.appKitScript])
         defer { XcodeProjectPipelineTests.remove(root) }
-        let script = root.appendingPathComponent("Icon/Glyph.swift")
+        let script = root.appendingPathComponent("Art/Badge.swift")
 
         let first = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix"])
         #expect(first.findings.isEmpty, "\(first.of("finding"))")
@@ -465,7 +465,7 @@ struct StandaloneScriptTests {
         try FileManager.default.removeItem(at: cache)
         let fresh = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
-        #expect(warm.compilerFindings == ["Glyph.swift:5:error"], "\(warm.of("finding"))")
+        #expect(warm.compilerFindings == ["Badge.swift:5:error"], "\(warm.of("finding"))")
         #expect(fresh.compilerFindings == warm.compilerFindings)
         #expect(fresh.findings == warm.findings)
         #expect(!FileManager.default.fileExists(atPath: cache.path), "a --no-cache run wrote to the project's .cache")

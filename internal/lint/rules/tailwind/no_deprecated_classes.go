@@ -170,7 +170,11 @@ var NoDeprecatedClasses = rule.Rule[NoDeprecatedClassesOptions]{
 	},
 }
 
-// reportDeprecations finds renamed classes in one literal and proposes each rename at its own class.
+// reportDeprecations finds renamed classes in one literal and reports and renames each at its own class.
+//
+// The finding sits on the class, where upstream 4.11.0 puts it: `"px-2 flex-shrink-0 rounded"` reports
+// `flex-shrink-0` and `rounded`, each at its own columns. A literal whose source is not its decoded value
+// has no class ranges to give, and its findings sit on the literal (literalClassTokens).
 //
 // Each finding's fix rewrites its own class and nothing else. The whole-literal rewrite this replaced
 // was attached to every finding, so a literal with two deprecated classes proposed the same edit
@@ -186,23 +190,9 @@ func reportDeprecations(ruleContext rule.Context, literal ClassLiteral) {
 		return
 	}
 
-	// The class tokens line up with `classes` one for one, or there is no fix to offer.
-	var tokens []classToken
-	tokenized := false
-	if ruleContext.SourceFile != nil {
-		tokens, tokenized = classTokensIn(ruleContext.SourceFile.Text(), literal.Range, literal.Text)
-	}
-	classTokens := classesOf(tokens)
-	if tokenized && len(classTokens) == len(classes) {
-		for index, token := range classTokens {
-			if token.Text != classes[index] {
-				tokenized = false
-				break
-			}
-		}
-	} else {
-		tokenized = false
-	}
+	// The class tokens line up with `classes` one for one, or there is no fix to offer and every finding
+	// sits on the literal. The rule declines a file with no source before it listens.
+	classTokens, tokenized := literalClassTokens(ruleContext.SourceFile.Text(), literal, classes)
 
 	type finding struct {
 		className   string
@@ -217,10 +207,11 @@ func reportDeprecations(ruleContext rule.Context, literal ClassLiteral) {
 	}
 
 	for _, found := range findings {
+		at := classFindingRange(literal, classTokens, found.index)
 		if found.replacement == "" {
 			// Removed outright: reported and left as written, because this rule has no rewrite to offer
 			// and dropping the class would change what renders.
-			ruleContext.ReportRange(literal.Range, messageDeprecatedClassIrreplaceable(found.className))
+			ruleContext.ReportRange(at, messageDeprecatedClassIrreplaceable(found.className))
 			continue
 		}
 
@@ -234,7 +225,7 @@ func reportDeprecations(ruleContext rule.Context, literal ClassLiteral) {
 		}
 
 		ruleContext.Report(rule.Diagnostic{
-			Range:      literal.Range,
+			Range:      at,
 			Message:    message,
 			SourceFile: ruleContext.SourceFile,
 			Fixes:      fixes,

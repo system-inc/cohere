@@ -305,16 +305,7 @@ func buildSwiftProductWithSwiftPm(
 		packageDirectory,
 	)
 
-	// `--manifest-cache none`, because a committed build's manifest reads the tree's git state into the
-	// language's `sourceTreeModified`, and SwiftPM's shared manifest cache answers it from an earlier
-	// evaluation of the same commit, whatever the scratch path. A binary rebuilt after an edit to a tracked
-	// file would then say it was built from a clean tree. Measured by @system_cohere_release, whose release
-	// build passes the same flag. A development build states the bit in its environment, which the cache
-	// does key on (measured 2026-11-12), so it is kept for the committed build; it costs about 0.4 s of
-	// manifest evaluation per build, measured on a stand-in package. It is one of swiftBuildConfiguration, which
-	// the hashes name.
-	arguments := append([]string{"build"}, swiftBuildConfiguration...)
-	arguments = append(arguments, "--package-path", packageDirectory, "--scratch-path", scratchDirectory)
+	arguments := swiftBuildArguments(packageDirectory, scratchDirectory)
 	// A laid resolved set, when one is named, builds offline, its flags on the build and on its `--show-bin-path`
 	// below alike, so the two name the same build.
 	offline, swiftResolvedArgumentsError := release.SwiftResolvedArguments(scratchDirectory)
@@ -361,6 +352,22 @@ func buildSwiftProductWithSwiftPm(
 		)
 	}
 	return nil
+}
+
+// swiftBuildArguments are the arguments `swift build` is given to build cohere-swift, all but a laid resolved set's,
+// which buildSwiftProductWithSwiftPm adds.
+//
+// `--manifest-cache none`, because a committed build's manifest reads the tree's git state into the
+// language's `sourceTreeModified`, and SwiftPM's shared manifest cache answers it from an earlier
+// evaluation of the same commit, whatever the scratch path. A binary rebuilt after an edit to a tracked
+// file would then say it was built from a clean tree. Measured by @system_cohere_release, whose release
+// build passes the same flag. A development build states the bit in its environment, which the cache
+// does key on (measured 2026-11-12), so it is kept for the committed build; it costs about 0.4 s of
+// manifest evaluation per build, measured on a stand-in package. It is one of swiftBuildConfiguration, which
+// the hashes name.
+func swiftBuildArguments(packageDirectory string, scratchDirectory string) []string {
+	arguments := append([]string{"build"}, swiftBuildConfiguration...)
+	return append(arguments, "--package-path", packageDirectory, "--scratch-path", scratchDirectory)
 }
 
 // copyExecutable copies a file to a new path through a temporary name in the same directory, so a

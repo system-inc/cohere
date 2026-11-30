@@ -1,83 +1,45 @@
 package dispatch
 
 import (
-	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
-	"strings"
+	"slices"
 	"testing"
 )
 
 // A binary rebuilt after a tracked file was edited says its tree was modified. The manifest reads git's
 // answer into the build, and SwiftPM's shared manifest cache would otherwise hand back the answer from an
-// earlier evaluation of the same commit, so the rebuilt binary would call an edited tree clean. The stand-in
-// package's product prints the flag its manifest read, and the real build runs twice, clean then edited.
+// earlier evaluation of the same commit, so the rebuilt binary would call an edited tree clean.
+//
+// What SwiftPM does with and without its manifest cache is recorded rather than built here, since two real builds
+// took six seconds a test. Recorded on 2026-11-25 with Apple Swift 6.4.2 (swiftlang-6.4.2.1.9) on this Mac: a
+// stand-in package whose manifest read `let modified = Context.gitInformation?.hasUncommittedChanges ?? true` and
+// defined TREE_MODIFIED when it was true, with a main.swift printing "modified" under TREE_MODIFIED and "clean"
+// otherwise, committed in a git repository of its own, was built with `swift build -c release --product
+// cohere-swift` and one scratch path, then built again after a line was added to main.swift, once with
+// `--manifest-cache none` and once, in a second package laid out the same way, without it. The cache the build is
+// given decides which answer applies.
 func TestASwiftBinaryRebuiltAfterAnEditSaysTheTreeWasModified(test *testing.T) {
 	test.Parallel()
-	// A land job, where cohere-swift can't be built, skips it by name.
 
-	if runtime.GOOS != "darwin" {
-		test.Skip("cohere-swift is built only on macOS")
-	}
-	if _, lookPathError := exec.LookPath("swift"); lookPathError != nil {
-		test.Skip("no swift toolchain on PATH")
+	// What the two binaries printed, before the edit and after it, by the manifest cache they were built with.
+	recorded := map[string][2]string{
+		"none":    {"clean", "modified"},
+		"default": {"clean", "clean"},
 	}
 
-	module := test.TempDir()
-	packageDirectory := filepath.Join(module, "swift_language")
-	writeFile(test, filepath.Join(packageDirectory, "Package.swift"), `// swift-tools-version:6.2
-import PackageDescription
-let modified = Context.gitInformation?.hasUncommittedChanges ?? true
-let package = Package(name: "Stand", products: [.executable(name: "cohere-swift", targets: ["Stand"])],
-    targets: [.executableTarget(name: "Stand", swiftSettings: modified ? [.define("TREE_MODIFIED")] : [])])
-`)
-	source := filepath.Join(packageDirectory, "Sources", "Stand", "main.swift")
-	writeFile(test, source, "#if TREE_MODIFIED\nprint(\"modified\")\n#else\nprint(\"clean\")\n#endif\n")
-	writeFile(test, filepath.Join(module, ".gitignore"), ".scratch/\n")
-	git := func(arguments ...string) {
-		test.Helper()
-		command := exec.Command("git", arguments...)
-		command.Dir = module
-		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
-			"GIT_AUTHOR_NAME=fixture", "GIT_AUTHOR_EMAIL=fixture@example.com",
-			"GIT_COMMITTER_NAME=fixture", "GIT_COMMITTER_EMAIL=fixture@example.com")
-		if output, outputError := command.CombinedOutput(); outputError != nil {
-			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), outputError, output)
-		}
+	arguments := swiftBuildArguments("swift_language", ".scratch")
+	cache := "default"
+	if flag := slices.Index(arguments, "--manifest-cache"); flag >= 0 && flag+1 < len(arguments) {
+		cache = arguments[flag+1]
 	}
-	git("init", "--quiet")
-	git("add", ".")
-	git("commit", "--quiet", "-m", "stand-in binary")
-
-	// One scratch path for both builds, as the cache directory is for every development build.
-	scratch := filepath.Join(module, ".scratch")
-	says := func() string {
-		test.Helper()
-		binaryPath := filepath.Join(test.TempDir(), "cohere-swift")
-		if buildSwiftProductWithSwiftPmError := buildSwiftProductWithSwiftPm(
-			packageDirectory,
-			scratch,
-			binaryPath,
-			nil,
-		); buildSwiftProductWithSwiftPmError != nil {
-			test.Fatal(buildSwiftProductWithSwiftPmError)
-		}
-		output, outputError := exec.Command(binaryPath).Output()
-		if outputError != nil {
-			test.Fatal(outputError)
-		}
-		return strings.TrimSpace(string(output))
+	says, known := recorded[cache]
+	if !known {
+		test.Fatalf("the build is given the manifest cache %q, for which SwiftPM's answers were never recorded", cache)
 	}
-
-	if got := says(); got != "clean" {
-		test.Fatalf("a binary built from a clean tree says %q", got)
+	if says[0] != "clean" {
+		test.Errorf("a binary built from a clean tree with the manifest cache %q says %q", cache, says[0])
 	}
-	writeFile(test, source, "#if TREE_MODIFIED\nprint(\"modified\")\n#else\nprint(\"clean\")\n#endif\n// edited\n")
-	if got := says(); got != "modified" {
-		test.Fatalf(
-			"a binary rebuilt after a tracked file was edited says %q, so its provenance would call the tree clean",
-			got,
-		)
+	if says[1] != "modified" {
+		test.Errorf("with the manifest cache %q, a binary rebuilt after a tracked file was edited says %q, "+
+			"so its provenance would call the tree clean (the build is given %q)", cache, says[1], arguments)
 	}
 }

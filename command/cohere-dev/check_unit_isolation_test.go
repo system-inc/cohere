@@ -55,11 +55,28 @@ var plantedRules = map[string]string{
 	"internal/other/other.go": "package other\n",
 }
 
+// plantedTree writes plantedRules into a directory of the test's own, the tree after a change as the isolation step
+// reads it: an edit that appends a comment changes no import and no fixture, so every case below reads one tree.
+func plantedTree(test *testing.T) string {
+	test.Helper()
+	tree := test.TempDir()
+	for name, contents := range plantedRules {
+		path := filepath.Join(tree, filepath.FromSlash(name))
+		if createError := os.MkdirAll(filepath.Dir(path), 0o755); createError != nil {
+			test.Fatal(createError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	return tree
+}
+
 // plantedChange commits plantedRules in a repository of its own, then writes each of edits' files with its contents,
 // and commits that too, as a landing's merge: the repository, and the second commit.
 func plantedChange(test *testing.T, edits map[string]string) (string, string) {
 	test.Helper()
-	repository := test.TempDir()
+	repository := plantedTree(test)
 	run := func(arguments ...string) string {
 		command := exec.Command("git", arguments...)
 		command.Dir = repository
@@ -68,15 +85,6 @@ func plantedChange(test *testing.T, edits map[string]string) (string, string) {
 			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), runError, output)
 		}
 		return strings.TrimSpace(string(output))
-	}
-	for name, contents := range plantedRules {
-		path := filepath.Join(repository, filepath.FromSlash(name))
-		if createError := os.MkdirAll(filepath.Dir(path), 0o755); createError != nil {
-			test.Fatal(createError)
-		}
-		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-			test.Fatal(writeError)
-		}
 	}
 	run("init", "-q")
 	run("-c", "user.name=planted", "-c", "user.email=planted@example.com", "add", ".")
@@ -97,19 +105,26 @@ func plantedChange(test *testing.T, edits map[string]string) (string, string) {
 // isolates none, leaving the module's tests their core of the isolation. The registry imports gamma, and gamma's
 // change isolates gamma alone. A change to the inventory's table isolates each rule whose declaration it widens: a
 // port's line flipped to PerUnit or FileSyntax, found through the registry's ports table, a house rule's new line,
-// found by its name, and a rule only its own code spells; a flip to Composes isolates nothing.
+// found by its name, and a rule only its own code spells; a flip to Composes isolates nothing. Each case hands
+// changeRuleDirectories its diff as a list over one planted tree, as landingRuleDirectories hands it what git read
+// (TestALandingReadsItsDiffAndTheTableFromGit).
 func TestALandingIsolatesTheRuleDirectoriesItsDiffTouches(test *testing.T) {
 	test.Parallel()
+	tree := plantedTree(test)
 	rules := "internal/go_language/rules/"
-	changed := func(file string) map[string]string {
-		return map[string]string{file: plantedRules[file] + "// changed\n"}
+	inputsFile := rules + "rule_inputs.txt"
+	// changed is a diff of file alone, the table unchanged; flipped is a diff of the table alone, from to to.
+	type change struct {
+		files []string
+		after string
 	}
-	flipped := func(from string, to string) map[string]string {
-		return map[string]string{rules + "rule_inputs.txt": strings.Replace(plantedInputs, from, to, 1)}
+	changed := func(file string) change { return change{files: []string{file}, after: plantedInputs} }
+	flipped := func(from string, to string) change {
+		return change{files: []string{inputsFile}, after: strings.Replace(plantedInputs, from, to, 1)}
 	}
 	for _, planted := range []struct {
 		name  string
-		edits map[string]string
+		edits change
 		want  []string
 	}{
 		{"a rule's file", changed(rules + "gamma/analyzer.go"), []string{rules + "gamma"}},
@@ -129,11 +144,28 @@ func TestALandingIsolatesTheRuleDirectoriesItsDiffTouches(test *testing.T) {
 		{"a spelled rule flipped", flipped("U9999 Composes", "U9999 PerUnit"), []string{rules + "zeta"}},
 		{"a flip to Composes", flipped("alpha PerUnit", "alpha Composes"), nil},
 	} {
-		repository, commit := plantedChange(test, planted.edits)
-		isolated, isolatedError := landingRuleDirectories(repository, commit)
+		isolated, isolatedError := changeRuleDirectories(tree, planted.edits.files, plantedInputs, planted.edits.after)
 		if isolatedError != nil || !slices.Equal(isolated, planted.want) {
 			test.Errorf("%s: want %q isolated, got %q (%v)", planted.name, planted.want, isolated, isolatedError)
 		}
+	}
+}
+
+// A landing reads its diff against main and the inventory's table on each side from git, the one real-git proof of
+// the isolation step: a merge that changes a shared helper and flips a port to PerUnit isolates the helper's two
+// importers and the port's rule, so both the diff's two files and both sides of the table reached the list.
+func TestALandingReadsItsDiffAndTheTableFromGit(test *testing.T) {
+	test.Parallel()
+	rules := "internal/go_language/rules/"
+	shared := rules + "shared/shared.go"
+	repository, commit := plantedChange(test, map[string]string{
+		shared:                    plantedRules[shared] + "// changed\n",
+		rules + "rule_inputs.txt": strings.Replace(plantedInputs, "SA0001 Composes", "SA0001 PerUnit", 1),
+	})
+	isolated, isolatedError := landingRuleDirectories(repository, commit)
+	want := []string{rules + "alpha", rules + "beta", rules + "gamma"}
+	if isolatedError != nil || !slices.Equal(isolated, want) {
+		test.Errorf("want %q isolated, got %q (%v)", want, isolated, isolatedError)
 	}
 }
 

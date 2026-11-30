@@ -22,7 +22,7 @@ import (
 //
 // # What is proven, and how it got there
 //
-// Both directions now fire, against ~/Projects/ahra, through `cmd/cohere-differential`. Each rests
+// Both directions now fire, against the ahra tree, through `cmd/cohere-differential`. Each rests
 // on a structural asymmetry rather than a configurable one, which is what keeps a control from
 // quietly ceasing to discriminate:
 //

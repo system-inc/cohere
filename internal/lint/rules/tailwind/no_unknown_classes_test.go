@@ -363,20 +363,22 @@ func TestNoUnknownClassesAtHolesAndConcatenation(test *testing.T) {
 			classes: []string{},
 		},
 		{
-			// Where a string literal is joined with `+`, the finding sits on the literal, as every
-			// literal finding here does today.
+			// Where a string literal is joined with `+`, the finding sits on the class, as upstream
+			// 4.11.0 places it.
 			name:    "a concatenated literal that ends in whitespace",
 			source:  "const element = (size: string) => <div className={'notaclass ' + size} />;",
-			classes: []string{"notaclass "},
+			classes: []string{"notaclass"},
 		},
 		{
 			name:    "a concatenated literal that starts with whitespace",
 			source:  "const element = (size: string) => <div className={size + ' notaclass'} />;",
-			classes: []string{" notaclass"},
+			classes: []string{"notaclass"},
 		},
 		{
 			// JavaScript's whitespace, not ASCII's: a no-break space before the join sets the class
-			// apart, and an ideographic space after it does too.
+			// apart, and an ideographic space after it does too. The finding sits on the literal, where
+			// upstream puts it on the class: the class tokens split on ASCII whitespace, as the fixers
+			// need, so they do not line up with these classes (literalClassTokens).
 			name:    "a concatenated literal that ends in a no-break space",
 			source:  "const element = (size: string) => <div className={'notaclass\u00a0' + size} />;",
 			classes: []string{"notaclass\u00a0"},
@@ -411,6 +413,42 @@ func TestNoUnknownClassesAtHolesAndConcatenation(test *testing.T) {
 					test.Errorf("finding %d covers %q, want %q", index, reported, testCase.classes[index])
 				}
 			}
+		})
+	}
+}
+
+// TestNoUnknownClassesReportsAtTheClass pins where a plain literal's finding sits, as upstream 4.11.0
+// places it (classFindingCase says how it was measured): on the class, where it used to cover the whole
+// literal.
+func TestNoUnknownClassesReportsAtTheClass(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "a class after others",
+			source:  `const element = <div className="block z-1 notaclass" />;`,
+			covered: []string{"notaclass"},
+		},
+		{
+			name:    "a repeat, each occurrence at its own",
+			source:  `const element = <div className="notaclass px-2 notaclass" />;`,
+			covered: []string{"notaclass", "notaclass"},
+		},
+		{
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`px-2\n    flex notaclass`} />;",
+			covered: []string{"notaclass"},
+		},
+		{
+			// The fallback: upstream reads the raw source and reports `notaclass` at its own columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"notaclass \u0020px-2"} />;`,
+			covered: []string{`notaclass \u0020px-2`},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectFindingsCover(test, runUnknownFixture(test, "Component.tsx", testCase.source), testCase.covered)
 		})
 	}
 }

@@ -170,6 +170,42 @@ func TestEnforceConsistentVariantOrderInTemplateRuns(test *testing.T) {
 	}
 }
 
+// TestEnforceConsistentVariantOrderReportsAtTheClass pins where a plain literal's finding sits, as
+// upstream 4.11.0 places it (classFindingCase says how it was measured): on the class, where it used to
+// cover the whole literal.
+func TestEnforceConsistentVariantOrderReportsAtTheClass(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "a class after another",
+			source:  `const element = <div className="block hover:sm:flex" />;`,
+			covered: []string{"hover:sm:flex"},
+		},
+		{
+			name:    "a repeat, each occurrence at its own",
+			source:  `const element = <div className="hover:sm:flex px-2 hover:sm:flex" />;`,
+			covered: []string{"hover:sm:flex", "hover:sm:flex"},
+		},
+		{
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`block\n    hover:sm:flex`} />;",
+			covered: []string{"hover:sm:flex"},
+		},
+		{
+			// The fallback: upstream reports `hover:sm:flex` here, at its raw columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"hover:sm:flex \u0020block"} />;`,
+			covered: []string{`hover:sm:flex \u0020block`},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectFindingsCover(test, runVariantOrderFixture(test, "Component.tsx", testCase.source), testCase.covered)
+		})
+	}
+}
+
 // TestEnforceConsistentVariantOrderStaysSilent covers what upstream leaves alone.
 //
 // The first two are the restraint the rule is built around, and a version of this file that used

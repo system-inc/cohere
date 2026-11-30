@@ -72,7 +72,7 @@ func newPerformanceFixture(test *testing.T) *performanceFixture {
 	if resolveError != nil {
 		test.Fatal(resolveError)
 	}
-	fixture := &performanceFixture{test: test, wrapper: builtWrapper(test), worktree: worktree,
+	fixture := &performanceFixture{test: test, wrapper: cohereDevBinary(test), worktree: worktree,
 		replies: test.TempDir()}
 	bin := test.TempDir()
 	recordedGitOnPath(test, bin, map[string]gitAnswer{

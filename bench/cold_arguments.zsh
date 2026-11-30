@@ -8,8 +8,7 @@
 # library, and every later one of that binary restores it. One narrowed to cohere-go also checks without fixing
 # (`--no-fix`): it is #pff7xhr's bar, which is a checking run's seconds, and a fixing run spends about 0.3s formatting
 # before its load (#jp0cqkk). A whole-root run fixes as it always has, so its records still compare with the baselines
-# taken that way. The arguments live here, apart from the benchmark, so a test runs them alone
-# (internal/bench_results' cold_arguments_test.go) rather than through a measurement. The nightly speed guard asks
+# taken that way. The arguments live here, apart from the benchmark, so they read alone. The nightly speed guard asks
 # every root to check without fixing (--no-fix): a fixing run's work moves with whatever the tree holds that night,
 # and can rewrite the copy it is timed in, so the guard would compare different work night to night (#8sqsgee).
 # build_arguments prints, one to a line, the arguments every run gives cohere for the builds it checks: none for every

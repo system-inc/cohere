@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
@@ -34,7 +33,7 @@ func newRepositoryFixture(test *testing.T) *repositoryFixture {
 	test.Helper()
 	fixture := &repositoryFixture{
 		test:       test,
-		wrapper:    builtWrapper(test),
+		wrapper:    cohereDevBinary(test),
 		repository: test.TempDir(),
 	}
 	bin := test.TempDir()
@@ -69,23 +68,6 @@ func newRepositoryFixture(test *testing.T) *repositoryFixture {
 		fixture.commit(fixture.worktree(name), name+".txt")
 	}
 	return fixture
-}
-
-// builtWrapper is a cohere-dev built from this package, for a test that runs it as a child.
-func builtWrapper(test *testing.T) string {
-	test.Helper()
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command(
-		"go",
-		"build",
-		"-o",
-		wrapper,
-		".",
-	).CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
-	return wrapper
 }
 
 func (fixture *repositoryFixture) worktree(name string) string {

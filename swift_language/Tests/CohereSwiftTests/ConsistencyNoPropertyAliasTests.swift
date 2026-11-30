@@ -7,13 +7,14 @@ import Testing
 
 /*
  `consistency-no-property-alias` both ways. Each case parses a source string and reads back the text of every
- finding's span, which is the binding (`tooltip = filterMode.tooltip`), or the reasons a silent line was silenced.
+ finding's span, which is the binding (`tooltip = sortMode.tooltip`), or the reasons a silent line was silenced.
 
- The real sites come first: the two macOS findings (`KingdomSidebar`'s tooltip, `MetalTerminalPane`'s focus
- generation) and four of Presence's twelve, then the Presence and macOS lines that must stay silent and why (a clock
- read stored three times, a counter compared and stored, a take-and-clear, a write through the local after an
- `await`, a hoist before a hot loop, a value captured into a detached task). Then the TypeScript rule's own cases
- carried over where Swift has them, and the Swift-only reasons for silence.
+ Whole sites come first, written the way app code is, in the shapes the rule's first survey found: six that report
+ (a sidebar's tooltip, a focus generation, a window's size, a menu's presets, an alias in a loop, a read in an
+ interpolation), then lines that must stay silent and why (a clock read stored three times, a counter compared and
+ stored, a take-and-clear, a write through the local after an `await`, a hoist before a hot loop, a value captured
+ into a detached task). Then the TypeScript rule's own cases carried over where Swift has them, and the Swift-only
+ reasons for silence.
  */
 struct ConsistencyNoPropertyAliasTests {
     static func parsed(_ source: String) -> ParsedFile {
@@ -73,180 +74,180 @@ struct ConsistencyNoPropertyAliasTests {
         """
     }
 
-    // MARK: The real sites, reported
+    // MARK: Whole sites, reported
 
-    /* macOS `KingdomSidebar.swift:567`, near verbatim: a `@ViewBuilder` property passes the alias once, as an argument. */
+    /* A library sidebar: a `@ViewBuilder` property passes the alias once, as an argument. */
     @Test func theSidebarTooltipIsReported() {
         let source = """
-            struct KingdomSidebar: View {
-                let filterMode: FilterMode
+            struct LibrarySidebar: View {
+                let sortMode: SortMode
 
                 @ViewBuilder
-                private var livePanesToggle: some View {
-                    let symbol = filterMode.iconSystemName
-                    let tooltip = filterMode.tooltip
-                    // All states render in the same `.secondary` tint.
+                private var sortToggle: some View {
+                    let symbol = sortMode.iconSystemName
+                    let tooltip = sortMode.tooltip
+                    // Every mode draws in the same `.secondary` tint.
                     IconButton(
                         systemName: symbol,
                         iconColor: .secondary,
                         iconSize: 12,
                         tooltip: tooltip,
-                        action: cycleFilterMode
+                        action: cycleSortMode
                     )
                 }
             }
             """
-        #expect(Self.spans(source) == ["tooltip = filterMode.tooltip"])
+        #expect(Self.spans(source) == ["tooltip = sortMode.tooltip"])
     }
 
-    /* macOS `MetalTerminalPane.swift:312`: a static counter bumped, then read once into the call that carries it. */
+    /* A canvas view's selection: a static counter bumped, then read once into the call that carries it. */
     @Test func theFocusGenerationIsReported() {
         let source = """
-            func updateNSView(_ nsView: PaneView) {
-                PaneFocusArbiter.generation += 1
-                let generation = PaneFocusArbiter.generation
-                reassertFocus(on: nsView.terminalView, generation: generation, attemptsRemaining: 6)
+            func updateNSView(_ nsView: CanvasView) {
+                SelectionArbiter.generation += 1
+                let generation = SelectionArbiter.generation
+                reclaimSelection(on: nsView.documentView, generation: generation, attemptsRemaining: 6)
             }
             """
-        #expect(Self.spans(source) == ["generation = PaneFocusArbiter.generation"])
+        #expect(Self.spans(source) == ["generation = SelectionArbiter.generation"])
     }
 
-    /* Presence `Announcement.swift:109`: a struct copied off a window, read once, with only a property read and arithmetic before it. */
-    @Test func theAnnouncementSizeIsReported() {
+    /* A banner placed on a screen: a struct copied off a window, read once, with only a property read and arithmetic before it. */
+    @Test func theBannerSizeIsReported() {
         let source = """
-            func place(_ panel: NSWindow, on screen: NSScreen) {
-                let size = panel.frame.size
+            func position(_ banner: NSWindow, on screen: NSScreen) {
+                let size = banner.frame.size
                 let visible = screen.visibleFrame
-                let origin = NSPoint(x: (visible.midX - size.width / 2).rounded(), y: visible.minY + Self.liftFromBottom)
-                if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
+                let origin = NSPoint(x: (visible.midX - size.width / 2).rounded(), y: visible.maxY - Self.dropFromTop)
+                if banner.frame.origin != origin { banner.setFrameOrigin(origin) }
             }
             """
-        #expect(Self.spans(source) == ["size = panel.frame.size"])
+        #expect(Self.spans(source) == ["size = banner.frame.size"])
     }
 
-    /* Presence `StagePane+MotionMenu.swift:425`: read once, as an `if` condition, through `self.`. */
-    @Test func theMotionMenuMotionsAreReported() {
+    /* A presets menu: read once, as an `if` condition, through `self.`. */
+    @Test func thePresetsMenuPresetsAreReported() {
         let source = """
             func buildMenu(_ menu: NSMenu) {
-                let motions = self.motionLibrary.motions
-                if motions.isEmpty {
-                    let empty = NSMenuItem(title: "No motions found", action: nil, keyEquivalent: "")
+                let presets = self.presetLibrary.presets
+                if presets.isEmpty {
+                    let empty = NSMenuItem(title: "No presets yet", action: nil, keyEquivalent: "")
                     menu.addItem(empty)
                 }
             }
             """
-        #expect(Self.spans(source) == ["motions = self.motionLibrary.motions"])
+        #expect(Self.spans(source) == ["presets = self.presetLibrary.presets"])
     }
 
-    /* Presence `StagePane+Things.swift:302`: declared inside a loop and read once in the same iteration, which is not a hoist. */
+    /* A particle step: declared inside a loop and read once in the same iteration, which is not a hoist. */
     @Test func anAliasInsideALoopReadInTheSameIterationIsReported() {
         let source = """
-            func stepThings() {
-                for var falling in self.things.falling {
-                    let entity = falling.thing.entity
-                    let position = entity.position
-                    if simd_distance(position, falling.still) > StageThings.stillWithin {
-                        falling.still = position
-                        falling.stillSince = now
+            func stepParticles() {
+                for var drifting in self.particles.drifting {
+                    let sprite = drifting.particle.sprite
+                    let position = sprite.position
+                    if simd_distance(position, drifting.rest) > ParticleField.restWithin {
+                        drifting.rest = position
+                        drifting.restSince = now
                     }
                 }
             }
             """
-        #expect(Self.spans(source) == ["entity = falling.thing.entity"])
+        #expect(Self.spans(source) == ["sprite = drifting.particle.sprite"])
     }
 
-    /* Presence `StudioSearchProbe.swift:163`: read once inside a string interpolation in the call that logs it. */
+    /* A search probe: read once inside a string interpolation in the call that logs it. */
     @Test func aReadInsideAnInterpolationIsReported() {
         let source = """
             func report(_ name: String) {
-                let isShown = StudioSearchPopover.shared.isShown
-                presenceLog("studio search probe: \\(name): \\(isShown ? "open" : "closed")")
-                StudioSearchPopover.shared.close()
+                let isOpen = QuickSearchPanel.shared.isOpen
+                searchLog("quick search probe: \\(name): \\(isOpen ? "open" : "closed")")
+                QuickSearchPanel.shared.close()
             }
             """
-        #expect(Self.spans(source) == ["isShown = StudioSearchPopover.shared.isShown"])
+        #expect(Self.spans(source) == ["isOpen = QuickSearchPanel.shared.isOpen"])
     }
 
-    // MARK: The real sites, silent
+    // MARK: Whole sites, silent
 
-    /* macOS `ProviderProxyRequestTiming.swift:91`: one instant, stored three times. Three reaches would be three instants. */
+    /* A download's timing: one instant, stored three times. Three reaches would be three instants. */
     @Test func aClockReadStoredThreeTimesIsSilent() {
         let source = """
-            func markBodyByte() {
+            func markChunk() {
                 let now = clock.now
-                if firstBodyByteAt == nil { firstBodyByteAt = now }
-                if let previous = previousByteAt {
+                if firstChunkAt == nil { firstChunkAt = now }
+                if let previous = previousChunkAt {
                     let gap = now - previous
-                    if gap > maximumInterChunkGap { maximumInterChunkGap = gap }
+                    if gap > longestGap { longestGap = gap }
                 }
-                previousByteAt = now
-                lastBodyByteAt = now
+                previousChunkAt = now
+                lastChunkAt = now
             }
             """
         #expect(Self.spans(source).isEmpty)
         #expect(Self.silences(source) == [[.repeated]])
     }
 
-    /* Presence `EffectRenderer.swift:314`: a locked counter compared and then stored. Two reaches could disagree. */
+    /* A renderer's shader revision: a locked counter compared and then stored. Two reaches could disagree. */
     @Test func aCounterComparedAndStoredIsSilent() {
         let source = """
-            func draw() {
-                let generation = EffectLibrary.shared.generation
-                if generation != self.libraryGeneration {
-                    self.libraryGeneration = generation
+            func render() {
+                let revision = ShaderLibrary.shared.revision
+                if revision != self.loadedRevision {
+                    self.loadedRevision = revision
                 }
             }
             """
         #expect(Self.silences(source) == [[.repeated]])
     }
 
-    /* macOS `SessionDetail.swift:321`: a true alias, read three times with nothing between, silent as the price of the clock above. */
+    /* A member label: a true alias, read three times with nothing between, silent as the price of the clock above. */
     @Test func aTrueAliasReadThreeTimesIsAKnownMiss() {
         let source = """
-            func memberDisplayLabel(for position: KingdomPosition) -> String {
-                let username = position.username
-                let display = position.displayName
-                if !display.isEmpty && display != username {
-                    return "\\(display) (@\\(username))"
+            func authorLabel(for member: Member) -> String {
+                let handle = member.handle
+                let name = member.fullName
+                if !name.isEmpty && name != handle {
+                    return "\\(name) (@\\(handle))"
                 }
-                return "@\\(username)"
+                return "@\\(handle)"
             }
             """
         #expect(Self.silences(source) == [[.repeated]])
     }
 
-    /* Presence `ScreenRecorder.swift:232`: take and clear, then a shorthand `guard let` that reads the local. */
+    /* A recorder's pending completion: take and clear, then a shorthand `guard let` that reads the local. */
     @Test func aTakeAndClearIsSilent() {
         let source = Self.subject(
             """
-                    let conform = self.conform
-                    self.conform = nil
-                    guard let conform else { return }
-                    use(conform)
+                    let pending = self.pending
+                    self.pending = nil
+                    guard let pending else { return }
+                    use(pending)
             """
         )
         #expect(Self.silences(source) == [[.runs]])
     }
 
-    /* The same shorthand with nothing between: the reach is `guard let conform = self.conform`. */
+    /* The same shorthand with nothing between: the reach is `guard let pending = self.pending`. */
     @Test func aShorthandReadWithNothingBetweenIsReported() {
         let source = Self.subject(
             """
-                    let conform = self.conform
-                    guard let conform else { return }
-                    use(conform)
+                    let pending = self.pending
+                    guard let pending else { return }
+                    use(pending)
             """
         )
-        #expect(Self.spans(source) == ["conform = self.conform"])
+        #expect(Self.spans(source) == ["pending = self.pending"])
     }
 
-    /* Presence `BodyProperties.swift:220`: written through after an `await` in the same statement. Kirk's lost-update snapshot. */
+    /* A draft discarded from a task: written through after an `await` in the same statement, the lost-update shape. */
     @Test func aWriteThroughTheLocalAfterAnAwaitIsSilent() {
         let source = """
-            func remove(_ choice: Choice) {
+            func discard(_ draft: Draft) {
                 Task { @MainActor in
                     let library = self.library
-                    library.removal = await BodyRemoval.perform(choice)
+                    library.removal = await DraftRemoval.perform(draft)
                 }
             }
             """
@@ -292,19 +293,19 @@ struct ConsistencyNoPropertyAliasTests {
         #expect(Self.silences(source).first?.contains(.suspension) == true)
     }
 
-    /* Presence EarDSP `Texture.swift:131`, near verbatim: a class's array hoisted before a hot loop, on purpose. */
-    @Test func theEarDspHoistIsSilent() {
+    /* A spectrum's frame: a class's array hoisted before a hot loop, on purpose. */
+    @Test func theSpectrumHoistIsSilent() {
         let source = """
-            final class Texture {
-                var magnitudes: [Float] = []
+            final class Spectrum {
+                var levels: [Float] = []
                 private func frame(from start: Int) {
-                    // Read through a local for the frame: each read of a class's array property is an
+                    // A local for the frame, since every read of a class's array property costs an
                     // exclusivity check.
-                    let magnitudes = self.magnitudes
+                    let levels = self.levels
                     let scale = 1 / Double(window)
-                    for bin in bins {
-                        let magnitude = Double(magnitudes[bin]) * scale
-                        summed[bin] += magnitude
+                    for band in bands {
+                        let level = Double(levels[band]) * scale
+                        summed[band] += level
                     }
                 }
             }
@@ -339,14 +340,14 @@ struct ConsistencyNoPropertyAliasTests {
         #expect(Self.spans(source) == ["values = state.values"])
     }
 
-    /* Presence `RigTakeReview.swift:210`: a value captured into a detached task, so `self` stays out of it. */
+    /* A recording opened off the main actor: a value captured into a detached task, so `self` stays out of it. */
     @Test func aValueCapturedIntoADetachedTaskIsSilent() {
         let source = """
-            func open(_ take: Take) {
-                let folder = take.folder
+            func open(_ recording: Recording) {
+                let folder = recording.folder
                 Task.detached(priority: .userInitiated) {
                     let loaded = Self.load(folder)
-                    await MainActor.run { self.finishOpening(take, loaded) }
+                    await MainActor.run { self.finishOpening(recording, loaded) }
                 }
             }
             """

@@ -14,7 +14,8 @@ import (
 // that hash, so a binary built in one state went on being served to a tree in another (#50wtb2s): built
 // dirty, it said so after the work was committed, and built clean, it said clean beside a dirty tree, and a
 // clean commit sends cohere-swift to that commit rather than the working tree. Each step here changes
-// only the tree's state, never a Go source, and reads what the served binary says about itself.
+// only the tree's state, never a Go source, and reads what the served binary says about itself. The state is
+// what git printed for the tree as each step leaves it, replayed.
 func TestADevelopmentBinaryReportsTheStateOfTheTreeItIsServedTo(test *testing.T) {
 	test.Parallel()
 	fixture := newCommittedFixture(test)
@@ -36,6 +37,7 @@ func TestADevelopmentBinaryReportsTheStateOfTheTreeItIsServedTo(test *testing.T)
 
 	notes := filepath.Join(fixture.superproject, "notes.txt")
 	writeFile(test, notes, "a file nobody committed, outside the Go sources\n")
+	fixture.state("{superproject}", "?? notes.txt\n")
 	dirty, built := version()
 	if !strings.Contains(dirty, modified) {
 		test.Fatalf("the dirty tree was served a binary that claims a clean build (built=%v):\n%s", built, dirty)
@@ -44,6 +46,7 @@ func TestADevelopmentBinaryReportsTheStateOfTheTreeItIsServedTo(test *testing.T)
 	if removeError := os.Remove(notes); removeError != nil {
 		test.Fatal(removeError)
 	}
+	fixture.state("{superproject}", "")
 	cleanAgain, built := version()
 	if strings.Contains(cleanAgain, modified) {
 		test.Fatalf("the clean tree was served the dirty tree's binary (built=%v):\n%s", built, cleanAgain)
@@ -51,7 +54,7 @@ func TestADevelopmentBinaryReportsTheStateOfTheTreeItIsServedTo(test *testing.T)
 
 	// A commit that touches no Go source still moves the commit the binary names.
 	writeFile(test, filepath.Join(fixture.superproject, "README.md"), "a commit outside the Go sources\n")
-	fixture.commit(test, "README.md")
+	fixture.commit(test, committedFixtureReadme, "README.md")
 	committed, built := version()
 	if strings.Contains(committed, modified) ||
 		!strings.Contains(committed, "commit:         "+release.ShortCommit(fixture.head(test))) {
@@ -69,21 +72,24 @@ func TestACompilerCheckoutOffItsPinMakesTheDevelopmentTreeModified(test *testing
 	if readHeadError != nil {
 		test.Fatal(readHeadError)
 	}
-	if _, isModified := developmentTreeState(fixture.superproject, pin); isModified {
+	if _, isModified := developmentTreeState(fixture.paths, pin); isModified {
 		test.Fatal("a clean tree with its compiler at the pin reads as modified")
 	}
 
 	writeFile(test, filepath.Join(compiler, "tsc", "checker", "checker.go"),
 		"package checker\n\nfunc Value() string { return \"uncommitted\" }\n")
-	if _, isModified := developmentTreeState(fixture.superproject, pin); !isModified {
+	fixture.state("{compiler}", " M tsc/checker/checker.go\n")
+	if _, isModified := developmentTreeState(fixture.paths, pin); !isModified {
 		test.Error("an uncommitted edit inside the compiler left the tree reading clean")
 	}
-	gitCommand(test, compiler, "commit", "-q", "-am", "moved off the pin")
+	// Committed in the compiler, as `git commit -am` did when the fixture was recorded.
+	writeFile(test, filepath.Join(compiler, ".git", "refs", "heads", "main"), committedFixtureCompilerMoved+"\n")
+	fixture.state("{compiler}", "")
 	moved, readHeadError := readHead(compiler)
 	if readHeadError != nil {
 		test.Fatal(readHeadError)
 	}
-	if _, isModified := developmentTreeState(fixture.superproject, moved); !isModified {
+	if _, isModified := developmentTreeState(fixture.paths, moved); !isModified {
 		test.Error("a compiler checkout moved off the commit's pin left the tree reading clean")
 	}
 }

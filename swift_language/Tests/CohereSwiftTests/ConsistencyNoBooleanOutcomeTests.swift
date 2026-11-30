@@ -6,10 +6,10 @@ import Testing
 
 /*
  `consistency-no-boolean-outcome` both ways. Each case returns its findings as the text each one covers, so a finding
- on the wrong field or the wrong declaration fails rather than passing on its count. The real sites come first:
- macOS's `DeveloperSettingsView` fetch results (an inline tuple, left alone as the original leaves an inline literal,
- then declared as a typealias and flagged, then repaired), Presence's `BodyRemoval.Outcome` (a flag with no companion),
- SwiftTerm's `createSharedMemory` tuple, and Presence's `SilhouetteMask.Counts` (a `failed` that is a count). Then the
+ on the wrong field or the wrong declaration fails rather than passing on its count. Whole sites come first,
+ written the way app code is: a settings view's fetch results (an inline tuple, left alone as the original leaves an
+ inline literal, then declared as a typealias and flagged, then repaired), a deletion's outcome (a flag with no
+ companion), SwiftTerm's `createSharedMemory` tuple, and an import tally (a `failed` that is a count). Then the
  original's own cases, each one ported, then the places Swift needs its own exactness.
  */
 struct ConsistencyNoBooleanOutcomeTests {
@@ -56,27 +56,27 @@ struct ConsistencyNoBooleanOutcomeTests {
     // MARK: The real sites
 
     /*
-     `ahraos-macos` `Sources/AhraOs/DeveloperSettingsView.swift:35` on 2026-10-03: whether the daemon confirmed a pushed
-     value, with the daemon's value, or the placeholder "no daemon" when there was none to ask. Three outcomes in one bit.
+     A settings view's sync check: whether the server confirmed a preference, with the server's value, or the
+     placeholder "offline" when there was no server to ask. Three outcomes in one bit.
      */
-    static func developerSettings(declaration: String, results: String) -> String {
+    static func preferencesSync(declaration: String, results: String) -> String {
         """
         import SwiftUI
 
         \(declaration)
-        struct DeveloperSettingsView: View {
-            /// Per-knob fetch-confirm results: defaultsKey → (matches, daemonValue).
+        struct PreferencesSyncView: View {
+            /// Each preference's last check against the server: its key, then whether it matched and the server's value.
             @State private var fetchResults: \(results) = [:]
 
-            var body: some View { Text("Developer") }
+            var body: some View { Text("Sync") }
 
             private func fetch(key: String, expected: String) {
-                DevFlagsBridge.shared.fetchDevConfiguration { values, build in
-                    guard let values, let daemon = values[key] else {
-                        fetchResults[key] = (false, "no daemon")
+                SyncBridge.shared.fetchPreferences { values, revision in
+                    guard let values, let remote = values[key] else {
+                        fetchResults[key] = (false, "offline")
                         return
                     }
-                    fetchResults[key] = (daemon == expected, daemon)
+                    fetchResults[key] = (remote == expected, remote)
                 }
             }
         }
@@ -87,17 +87,17 @@ struct ConsistencyNoBooleanOutcomeTests {
     /* As it stands, an inline tuple in a property's type: the original reads declarations only, and leaves `Record<string, { ok: boolean; value: string }>` alone too. */
     @Test func theFetchResultsInlineTupleIsLeftAlone() {
         #expect(
-            Self.findings(Self.developerSettings(declaration: "", results: "[String: (ok: Bool, value: String)]"))
+            Self.findings(Self.preferencesSync(declaration: "", results: "[String: (ok: Bool, value: String)]"))
                 .isEmpty
         )
         let outsideAView =
-            "struct DaemonProbe {\n    var fetchResults: [String: (ok: Bool, value: String)] = [:]\n    func confirm() -> (ok: Bool, value: String) { (true, \"\") }\n}\n"
+            "struct ServerProbe {\n    var fetchResults: [String: (ok: Bool, value: String)] = [:]\n    func confirm() -> (ok: Bool, value: String) { (true, \"\") }\n}\n"
         #expect(Self.findings(outsideAView).isEmpty)
     }
 
     /* The same shape given a name is the original's `type` alias of an object literal. */
     @Test func theFetchResultDeclaredAsATypealiasIsFlagged() {
-        let source = Self.developerSettings(
+        let source = Self.preferencesSync(
             declaration: "typealias FetchResult = (ok: Bool, value: String)",
             results: "[String: FetchResult]",
         )
@@ -108,18 +108,18 @@ struct ConsistencyNoBooleanOutcomeTests {
     /* The repair names the three outcomes the bit collapsed. */
     @Test func theFetchResultRepairedAsAnEnumIsClean() {
         let declaration =
-            "enum FetchOutcome {\n    case confirmed(String)\n    case mismatch(daemon: String)\n    case noDaemon\n}"
+            "enum FetchOutcome {\n    case confirmed(String)\n    case mismatch(server: String)\n    case offline\n}"
         #expect(
-            Self.findings(Self.developerSettings(declaration: declaration, results: "[String: FetchOutcome]")).isEmpty
+            Self.findings(Self.preferencesSync(declaration: declaration, results: "[String: FetchOutcome]")).isEmpty
         )
     }
 
-    /* `ahraos-presence` `Sources/AhraOSPresence/Studio/Bodies/BodyRemoval.swift:31`: `isFailure` beside `said`, which names no result. */
-    static func bodyRemoval(_ text: String) -> String {
+    /* A photo deletion's outcome: `isFailure` beside `summary`, which names no result. */
+    static func photoDeletion(_ text: String) -> String {
         """
         @MainActor
-        enum BodyRemoval {
-            /// What happened, in words for the alert after, and whether any of it went wrong.
+        enum PhotoDeletion {
+            /// A summary for the alert that follows, and whether any part of the deletion failed.
             struct Outcome {
                 let \(text): String
                 let isFailure: Bool
@@ -129,15 +129,15 @@ struct ConsistencyNoBooleanOutcomeTests {
         """
     }
 
-    @Test func theBodyRemovalOutcomeHasNoCompanionAndIsClean() {
-        #expect(Self.findings(Self.bodyRemoval("said")).isEmpty)
+    @Test func thePhotoDeletionOutcomeHasNoCompanionAndIsClean() {
+        #expect(Self.findings(Self.photoDeletion("summary")).isEmpty)
     }
 
-    @Test func theBodyRemovalOutcomeWithAMessageIsFlagged() {
-        #expect(Self.findings(Self.bodyRemoval("message")) == ["isFailure: Bool"])
+    @Test func thePhotoDeletionOutcomeWithAMessageIsFlagged() {
+        #expect(Self.findings(Self.photoDeletion("message")) == ["isFailure: Bool"])
     }
 
-    /* `ahraos-macos` `Vendor/SwiftTerm/Tests/SwiftTermTests/KittyTransmissionTests.swift:41`: a return tuple, inline, whose companion is `errorCode`. */
+    /* SwiftTerm's `KittyTransmissionTests.swift:41`, vendored public code: a return tuple, inline, whose companion is `errorCode`. */
     @Test func theSharedMemoryTupleIsClean() {
         let inline =
             "func createSharedMemory(name: String, bytes: [UInt8]) -> (ok: Bool, errorCode: Int32) {\n    (false, errno)\n}\n"
@@ -150,10 +150,10 @@ struct ConsistencyNoBooleanOutcomeTests {
         )
     }
 
-    /* `ahraos-presence` `Sources/AhraOSPresence/Stage/SilhouetteMask.swift:176`: a `failed` that counts, beside a `reason`, is no flag. */
-    @Test func theSilhouetteCountsAreClean() {
+    /* An import tally: a `failed` that counts, beside a `reason`, is no flag. */
+    @Test func theImportTallyIsClean() {
         let source =
-            "struct Counts {\n    let captures: Int\n    let publications: Int\n    let skipped: Int\n    let failed: Int\n    let reason: String\n}\n"
+            "struct ImportTally {\n    let scanned: Int\n    let imported: Int\n    let skipped: Int\n    let failed: Int\n    let reason: String\n}\n"
         #expect(Self.findings(source).isEmpty)
     }
 

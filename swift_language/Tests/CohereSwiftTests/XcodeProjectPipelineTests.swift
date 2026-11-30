@@ -9,7 +9,7 @@ import Testing
  and the project is built with xcodebuild into the scratch, whose compiler records are the types phase (block B,
  #gg0x95n).
 
- The fixture is an xcodegen spec for an iOS app, the shape of ahraos-presence's CapturePhone: a sources folder the
+ The fixture is an xcodegen spec for an iOS app, the shape of an iOS target in ahraos-presence: a sources folder the
  target compiles, a target Info.plist the spec asks xcodegen to write, and a script beside them that no target
  compiles. A `.git` directory makes it a repository, so the run reads ignore rules and lists unclaimed files.
 
@@ -973,7 +973,7 @@ struct XcodeProjectPipelineTests {
         """
 
     /*
-     Two packages beside the app, the shapes CapturePhone links: `Lib` by path, like CaptureWire, and `Remote` by
+     Two packages beside the app, the shapes that iOS target links: `Lib` by path, like a sibling package, and `Remote` by
      URL at an exact version, like MediaPipe, a git repository of its own reached through `file://`, so no test needs
      the network. Measured 2026-11-05: a path package alone builds under `-disableAutomaticPackageResolution` with
      no pins, so it cannot tell a resolve from none, while a URL package fails with "a resolved file is required".
@@ -1067,8 +1067,8 @@ struct XcodeProjectPipelineTests {
      #8f8vy1n: a build moves nothing the last run's inputs record names, so the run after it can replay. xcodebuild
      makes empty `.swiftpm` folders in each package a build links. Removed after every build, they left the package's
      listing as it was and moved its directory's times, which the record names, so every build cost each project
-     naming that package its next replay: CapturePhone's builds cost CapturePhone/PhoneCapture its replays on
-     ahraos-presence. Here the first run builds and makes them, the second reads that build and is the record, and a
+     naming that package its next replay: on ahraos-presence, an app's builds cost the package beside it its
+     replays. Here the first run builds and makes them, the second reads that build and is the record, and a
      third builds again into a scratch of its own, as a `--no-cache` run does. Every path the record names must read
      as the front door's replay compares it, unmoved. An edit to the linked package's source still moves one.
      */
@@ -1372,7 +1372,8 @@ struct XcodeProjectPipelineTests {
 
     /*
      A plain run writes nothing to project.yml: turning these settings on is migration work that may leave the build
-     failing (CapturePhone's left 20 type errors), so each finding carries the edit as a suggestion, never a fix.
+     failing (it left an iOS target in ahraos-presence with 20 type errors), so each finding carries the edit as a
+     suggestion, never a fix.
      */
     @Test func aPlainRunLeavesTheSpecAsItIsAndEachFindingCarriesASuggestion() async throws {
         try Self.requireXcodegen()

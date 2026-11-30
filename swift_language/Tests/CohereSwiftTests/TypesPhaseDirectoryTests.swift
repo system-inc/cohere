@@ -10,10 +10,10 @@ import Testing
  */
 struct TypesPhaseDirectoryTests {
     @Test func eachDirectoryNamesItsOwnTargetOrProduct() {
-        #expect(TypesPhase.directoryStem("AhraOs-p.build") == "AhraOs")
+        #expect(TypesPhase.directoryStem("PhotoApp-p.build") == "PhotoApp")
         #expect(TypesPhase.directoryStem("CohereSwift-t.build") == "CohereSwift")
-        #expect(TypesPhase.directoryStem("AhraOsServicesTests-p.build") == "AhraOsServicesTests")
-        #expect(TypesPhase.directoryStem("AhraOsServices--36C56AD10F55DF70-testable-t.build") == "AhraOsServices")
+        #expect(TypesPhase.directoryStem("PhotoAppServicesTests-p.build") == "PhotoAppServicesTests")
+        #expect(TypesPhase.directoryStem("PhotoAppServices--4B1E9F07C2D85A36-testable-t.build") == "PhotoAppServices")
         #expect(TypesPhase.directoryStem("cohere-swift-p.build") == "cohere-swift")
         #expect(TypesPhase.directoryStem("cohere-swift-parity-p.build") == "cohere-swift-parity")
     }

@@ -653,6 +653,20 @@
                     "minLength": 1,
                     "description": "Why a Go run's listings did not share each Go file's header through the child's copy of go/build: a binary linked by a Go release whose go/build is not the copy's, which reads the same listing at more CPU. Absent when they shared them, from a replay, which started no child, and for every other run."
                 },
+                "goVersionsDiffer": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["goCommand", "builtWith"],
+                    "properties": {
+                        "goCommand": { "type": "string", "minLength": 1, "description": "The go command's GOVERSION." },
+                        "builtWith": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The Go release cohere-go was built with."
+                        }
+                    },
+                    "description": "The go command's version and cohere-go's, when a Go run listed its packages through go list because the two differ: go/build is compiled into cohere-go, and go list reads files with the toolchain's own copy, so on another release go list lists them, exactly and more slowly. Neither a gap nor a failure. Absent when they match, from a replay, which started no child, and for every other run."
+                },
                 "packageCache": {
                     "type": "object",
                     "description": "What cohere-go's per-package findings cache did in the lint phase, by package. Present only for a Go run that linted, and absent from a replay, which started no child.",

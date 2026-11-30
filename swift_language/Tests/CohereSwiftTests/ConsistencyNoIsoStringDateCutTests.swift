@@ -9,11 +9,11 @@ import Testing
  `consistency-no-iso-string-date-cut` both ways. The unit cases parse a source string and hand the rule symbols built
  by position, one occurrence for each symbol a case names at every token spelled that way, so each case says what
  the compiler would have resolved; a name no case resolves is a name the index did not record. Locals get no
- symbol, as the build's index records none. A key `"<line>:<name>"` resolves that name on that line only. The one
- site the survey found, in Presence, is modeled first as it stands and repaired, then the ISO 8601 sites of both
- proving grounds that render whole timestamps, each left alone as it stands and flagged once cut, then every
- other shape the rule flags and every shape it leaves alone. The end-to-end case builds a real package, so the
- symbols come from the index the build wrote.
+ symbol, as the build's index records none. A key `"<line>:<name>"` resolves that name on that line only. Whole
+ sites come first, written the way app code is: one of the shape the rule's first survey found, as written and
+ repaired, then ISO 8601 sites that render whole timestamps, each left alone as written and flagged once cut. Then
+ every other shape the rule flags and every shape it leaves alone. The end-to-end case builds a real package, so
+ the symbols come from the index the build wrote.
  */
 @Suite(.serialized)
 struct ConsistencyNoIsoStringDateCutTests {
@@ -31,9 +31,9 @@ struct ConsistencyNoIsoStringDateCutTests {
     static let componentsYear = "s:10Foundation14DateComponentsV18ISO8601FormatStyleV4yearAEyF"
     static let componentsMonth = "s:10Foundation14DateComponentsV18ISO8601FormatStyleV5monthAEyF"
     static let componentsDay = "s:10Foundation14DateComponentsV18ISO8601FormatStyleV3dayAEyF"
-    /* An `iso8601` and a `prefix` of ours. */
-    static let ourIso8601 = "s:15AhraOSPresence4DateV0aB0E7iso8601AEvpZ"
-    static let ourPrefix = "s:15AhraOSPresence6StringV0aB0E6prefixySSSiF"
+    /* An `iso8601` and a `prefix` of ours, on `Control`'s own types named `Date` and `String` (read from a build of one). */
+    static let ourIso8601 = "s:7Control4DateV7iso8601ACvpZ"
+    static let ourPrefix = "s:7Control6StringV6prefixyACSiF"
 
     /* What a typical case resolves: Foundation's style and formatter, and the standard library's cuts. */
     static let foundation: [String: [String]] = [
@@ -90,7 +90,7 @@ struct ConsistencyNoIsoStringDateCutTests {
             }
         }
         let rule = ConsistencyNoIsoStringDateCut()
-        let found = rule.findings(in: file, symbols: FileSymbols(occurrences, ownedModules: ["AhraOSPresence"]))
+        let found = rule.findings(in: file, symbols: FileSymbols(occurrences, ownedModules: ["Control"]))
         #expect(found.isEmpty || rule.applies(to: file), "the prefilter must never hide a finding")
         return found
     }
@@ -108,31 +108,31 @@ struct ConsistencyNoIsoStringDateCutTests {
         }
     }
 
-    // MARK: The real sites
+    // MARK: Whole sites
 
     /*
-     `ahraos-presence` `Sources/AhraOSPresence/Studio/Designer/DesignerBodiesProbe.swift:125` on 2026-10-03, `order(model:)`:
-     each body's added date in the `BODY ORDER` diagnostic line, the UTC day of a file's local creation time.
+     A podcast listing's diagnostic line, which gives each episode's published date as the UTC day of a file's local
+     creation time.
      */
-    static func bodiesProbe(added: String) -> String {
+    static func episodeListing(published: String) -> String {
         """
         import Foundation
 
-        extension DesignerBodiesProbe {
-            private static func order(model: StudioModel) {
-                let catalog = model.bodies.catalog
-                catalog.readIfNeeded()
-                let bodies = model.bodies.library.allBodies
-                let starred = Set(bodies.map(\\.id).filter { catalog.entry(for: $0).isFavorite })
-                func line(_ name: String, _ arranged: [BodyLibrary.Body]) {
-                    let first = arranged.prefix(5).map { body -> String in
-                        let entry = catalog.entry(for: body.id)
-        \(added)
+        extension EpisodeListing {
+            private static func describe(feed: FeedModel) {
+                let library = feed.episodes.library
+                library.loadIfNeeded()
+                let episodes = feed.episodes.all
+                let saved = Set(episodes.map(\\.id).filter { library.entry(for: $0).isSaved })
+                func line(_ title: String, _ shown: [Feed.Episode]) {
+                    let first = shown.prefix(5).map { episode -> String in
+                        let entry = library.entry(for: episode.id)
+        \(published)
                         return
-                            "\\(body.title) [\\(entry.kind ?? "?") added \\(added)"
-                            + "\\(starred.contains(body.id) ? " *" : "")]"
+                            "\\(episode.title) [\\(entry.format ?? "?") published \\(published)"
+                            + "\\(saved.contains(episode.id) ? " *" : "")]"
                     }
-                    presenceLog("presence: BODY ORDER \\(name), \\(arranged.count) shown: \\(first.joined(separator: "; "))")
+                    listingLog("episode listing \\(title), \\(shown.count) shown: \\(first.joined(separator: "; "))")
                 }
             }
         }
@@ -140,38 +140,38 @@ struct ConsistencyNoIsoStringDateCutTests {
         """
     }
 
-    @Test func theBodiesProbesAddedDateIsFlagged() {
+    @Test func theEpisodeListingsPublishedDayIsFlagged() {
         let found = Self.findings(
-            Self.bodiesProbe(
-                added:
-                    "                let added = BodyDates.added(body.fileUrl).formatted(.iso8601.year().month().day())"
+            Self.episodeListing(
+                published:
+                    "                let published = EpisodeDates.published(episode.fileUrl).formatted(.iso8601.year().month().day())"
             )
         )
         #expect(
             found == [
-                "BodyDates.added(body.fileUrl).formatted(.iso8601.year().month().day()) | isoDateWithoutTimeZone"
+                "EpisodeDates.published(episode.fileUrl).formatted(.iso8601.year().month().day()) | isoDateWithoutTimeZone"
             ],
             "\(found)",
         )
     }
 
-    /* The repair names the zone; `arranged.prefix(5)` on the same file is an array's prefix, never a timestamp's. */
-    @Test func theBodiesProbesAddedDateWithItsZoneIsClean() {
+    /* The repair names the zone; `shown.prefix(5)` in the same file is an array's prefix, never a timestamp's. */
+    @Test func theEpisodeListingsPublishedDayWithItsZoneIsClean() {
         let local =
-            "                let added = BodyDates.added(body.fileUrl).formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())"
-        #expect(Self.findings(Self.bodiesProbe(added: local)).isEmpty)
+            "                let published = EpisodeDates.published(episode.fileUrl).formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())"
+        #expect(Self.findings(Self.episodeListing(published: local)).isEmpty)
         let utc =
-            "                let added = BodyDates.added(body.fileUrl).formatted(Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day())"
-        #expect(Self.findings(Self.bodiesProbe(added: utc)).isEmpty)
+            "                let published = EpisodeDates.published(episode.fileUrl).formatted(Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day())"
+        #expect(Self.findings(Self.episodeListing(published: utc)).isEmpty)
     }
 
-    /* `ahraos-macos` `Sources/AhraOs/MainThreadStallMeter.swift:159`, `isoNow()`: a confined formatter rendering a whole timestamp. */
-    static func stallMeter(_ body: String) -> String {
+    /* A frame timer's `stampNow()`: a confined formatter rendering a whole timestamp. */
+    static func frameTimer(_ body: String) -> String {
         """
         import Foundation
 
-        extension MainThreadStallMeter {
-            private static func isoNow() -> String {
+        extension FrameTimer {
+            private static func stampNow() -> String {
                 let formatter = ISO8601DateFormatter()
                 formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         \(body)
@@ -181,102 +181,102 @@ struct ConsistencyNoIsoStringDateCutTests {
         """
     }
 
-    @Test func theStallMetersWholeTimestampIsClean() {
-        #expect(Self.findings(Self.stallMeter("        return formatter.string(from: Date())")).isEmpty)
+    @Test func theFrameTimersWholeTimestampIsClean() {
+        #expect(Self.findings(Self.frameTimer("        return formatter.string(from: Date())")).isEmpty)
     }
 
-    @Test func theStallMetersTimestampCutToItsDayIsFlagged() {
-        let found = Self.findings(Self.stallMeter("        return String(formatter.string(from: Date()).prefix(10))"))
+    @Test func theFrameTimersTimestampCutToItsDayIsFlagged() {
+        let found = Self.findings(Self.frameTimer("        return String(formatter.string(from: Date()).prefix(10))"))
         #expect(found == ["formatter.string(from: Date()).prefix(10) | isoStringCutToDate"], "\(found)")
     }
 
-    @Test func theStallMetersCutWithTheFormattersZoneSetIsClean() {
+    @Test func theFrameTimersCutWithTheFormattersZoneSetIsClean() {
         #expect(
             Self.findings(
-                Self.stallMeter(
+                Self.frameTimer(
                     "        formatter.timeZone = .current\n        return String(formatter.string(from: Date()).prefix(10))"
                 )
             ).isEmpty
         )
     }
 
-    /* `ahraos-presence` `Tests/LibraryTests/PresenceStore+ParityFreeze.swift:18`: the freeze instant as a whole timestamp, compared with stored ones. */
-    static func parityFreeze(_ at: String) -> String {
+    /* An order archive's cutoff instant as a whole timestamp, compared with stored ones. */
+    static func orderCutoff(_ since: String) -> String {
         """
         import Foundation
 
-        extension PresenceStore {
-            func itemsChanged(after freeze: Date) throws -> Set<String> {
-        \(at)
-                return Set(try self.locked { try self.connection.rows("SELECT row_id FROM acts WHERE at > ?", [at]) })
+        extension OrderArchive {
+            func ordersPlaced(after cutoff: Date) throws -> Set<String> {
+        \(since)
+                return Set(try self.queue.sync { try self.database.column("SELECT order_id FROM orders WHERE placed_at > ?", [since]) })
             }
         }
 
         """
     }
 
-    @Test func theParityFreezeTimestampIsClean() {
+    @Test func theOrderCutoffTimestampIsClean() {
         #expect(
-            Self.findings(Self.parityFreeze("        let at = ISO8601DateFormatter().string(from: freeze)")).isEmpty
+            Self.findings(Self.orderCutoff("        let since = ISO8601DateFormatter().string(from: cutoff)")).isEmpty
         )
     }
 
-    @Test func theParityFreezeTimestampCutToItsDayIsFlagged() {
+    @Test func theOrderCutoffTimestampCutToItsDayIsFlagged() {
         let found = Self.findings(
-            Self.parityFreeze("        let at = ISO8601DateFormatter().string(from: freeze).prefix(10)")
+            Self.orderCutoff("        let since = ISO8601DateFormatter().string(from: cutoff).prefix(10)")
         )
-        #expect(found == ["ISO8601DateFormatter().string(from: freeze).prefix(10) | isoStringCutToDate"], "\(found)")
+        #expect(found == ["ISO8601DateFormatter().string(from: cutoff).prefix(10) | isoStringCutToDate"], "\(found)")
     }
 
-    /* `ahraos-presence` `Hearing/PresenceApplicationDelegate+SongIdentityProbe.swift:74`: an hour ago, written whole into a JSON field. */
-    static func songProbe(_ hourAgo: String) -> String {
+    /* A day ago, written whole into a JSON field of a fixture being prepared. */
+    static func expiringFixture(_ dayAgo: String) -> String {
         """
         import Foundation
 
-        extension PresenceApplicationDelegate {
-            func backdate(_ text: inout String, range: Range<String.Index>) {
-        \(hourAgo)
-                text.replaceSubrange(range, with: "\\"lastHeard\\" : \\"\\(hourAgo)\\"")
+        extension FixtureWriter {
+            func expire(_ json: inout String, range: Range<String.Index>) {
+        \(dayAgo)
+                json.replaceSubrange(range, with: "\\"expiresAt\\" : \\"\\(dayAgo)\\"")
             }
         }
 
         """
     }
 
-    @Test func theSongProbesHourAgoIsClean() {
+    @Test func theFixturesDayAgoIsClean() {
         #expect(
             Self.findings(
-                Self.songProbe(
-                    "        let hourAgo = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600))"
+                Self.expiringFixture(
+                    "        let dayAgo = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-86400))"
                 )
             ).isEmpty
         )
     }
 
-    @Test func theSongProbesHourAgoSplitToItsDayIsFlagged() {
+    @Test func theFixturesDayAgoSplitToItsDayIsFlagged() {
         let found = Self.findings(
-            Self.songProbe(
-                "        let hourAgo = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600)).split(separator: \"T\").first ?? \"\""
+            Self.expiringFixture(
+                "        let dayAgo = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-86400)).split(separator: \"T\").first ?? \"\""
             )
         )
         #expect(
             found == [
-                "ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600)).split(separator: \"T\").first | isoStringCutToDate"
+                "ISO8601DateFormatter().string(from: Date().addingTimeInterval(-86400)).split(separator: \"T\").first | isoStringCutToDate"
             ],
             "\(found)",
         )
     }
 
-    /* `ahraos-macos` `Sources/AhraOsServices/TraceLog.swift:37`: a whole timestamp style held in a static and formatted by `format(_:)`. */
-    @Test func theTraceLogsTimestampIsClean() {
+    /* An audit trail's whole timestamp style, held in a static and formatted by `format(_:)`. */
+    @Test func theAuditTrailsTimestampIsClean() {
         let source = """
             import Foundation
 
-            enum TraceLog {
-                private static let timestamp = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+            enum AuditTrail {
+                private static let stamp = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
-                static func line(_ resolved: String, now: Date) -> String {
-                    "\\(timestamp.format(now)) [services] \\(resolved)\\n"
+                static func entry(_ message: String, at moment: Date) -> String {
+                    "\\(stamp.format(moment)) [audit] \\(message)\\n"
                 }
             }
 
@@ -491,7 +491,7 @@ struct ConsistencyNoIsoStringDateCutTests {
 
             """
         var resolving = Self.foundation
-        resolving["takenAt"] = ["s:15AhraOSPresence8SnapshotV7takenAtSSvp"]
+        resolving["takenAt"] = ["s:7Control8SnapshotV7takenAtSSvp"]
         let found = Self.findings(source, resolving: resolving)
         #expect(found == ["takenAt.prefix(10) | isoStringCutToDate"], "\(found)")
     }
@@ -793,8 +793,8 @@ struct ConsistencyNoIsoStringDateCutTests {
 
             """
         var resolving = Self.foundation
-        resolving["label"] = ["s:15AhraOSPresence8SnapshotV5labelSSvp"]
-        resolving["elsewhere"] = ["s:15AhraOSPresence5OtherV9elsewhereSSvp"]
+        resolving["label"] = ["s:7Control8SnapshotV5labelSSvp"]
+        resolving["elsewhere"] = ["s:7Control5OtherV9elsewhereSSvp"]
         #expect(Self.findings(source, resolving: resolving).isEmpty)
     }
 

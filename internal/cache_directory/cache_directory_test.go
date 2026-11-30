@@ -1,57 +1,58 @@
 package cache_directory
 
 import (
+	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/gitignore"
 )
 
-// gitStatus is `git status --porcelain --untracked-files=all` in repository: every path git would show a person.
-func gitStatus(test *testing.T, repository string) string {
+// untracked is every file under root that git would show as untracked, read through the gitignore matcher rather
+// than git: root holds no `.git`, so nothing is tracked, and a file shows unless the ignore files from root down
+// exclude it. The matcher reads only root's tree, never git's global or system ignore files, so nothing outside the
+// test decides what is ignored.
+func untracked(test *testing.T, root string) []string {
 	test.Helper()
-	command := exec.Command("git", "status", "--porcelain", "--untracked-files=all")
-	command.Dir = repository
-	output, runError := command.CombinedOutput()
-	if runError != nil {
-		test.Fatalf("git status in %s: %v\n%s", repository, runError, output)
+	matcher, newMatcherError := gitignore.New(root)
+	if newMatcherError != nil {
+		test.Fatal(newMatcherError)
 	}
-	return string(output)
-}
-
-// newRepository is a git repository with no ignore rules of its own and one committed file, and git's global and
-// system ignore files read from nowhere, so nothing outside the test decides what is ignored.
-func newRepository(test *testing.T) string {
-	test.Helper()
-	repository := test.TempDir()
-	test.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	test.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	for _, arguments := range [][]string{
-		{"init", "--quiet"},
-		{
-			"-c", "user.name=cohere", "-c", "user.email=cohere@example.com",
-			"commit", "--quiet", "--allow-empty", "-m", "start",
-		},
-	} {
-		command := exec.Command("git", arguments...)
-		command.Dir = repository
-		if output, runError := command.CombinedOutput(); runError != nil {
-			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), runError, output)
+	var paths []string
+	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkError error) error {
+		if walkError != nil || entry.IsDir() {
+			return walkError
 		}
+		relativePath, relativeError := filepath.Rel(root, path)
+		if relativeError != nil {
+			return relativeError
+		}
+		ignored, _, ignoredPathError := matcher.IgnoredPath(filepath.ToSlash(relativePath), false)
+		if ignoredPathError != nil {
+			return ignoredPathError
+		}
+		if !ignored {
+			paths = append(paths, filepath.ToSlash(relativePath))
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
 	}
-	return repository
+	return paths
 }
 
-// TestACacheDirectoryItMadeIgnoresItself: in a repository whose rules say nothing of `.cache/`, a cache directory
-// Make created, and files a run then writes in it, leave git status empty. The control is the same tree without the
-// ignore file, where git shows the cache, so the empty status is the file's doing.
-//
-// Not parallel: newRepository sets git's configuration variables, which test.Setenv refuses beside parallel tests.
+// TestACacheDirectoryItMadeIgnoresItself: in a tree whose rules say nothing of `.cache/`, a cache directory Make
+// created, and files a run then writes in it, show nothing untracked. The control is the same tree without the ignore
+// file, where the cache shows, so the empty answer is the file's doing.
 func TestACacheDirectoryItMadeIgnoresItself(test *testing.T) {
-	repository := newRepository(test)
-	directory := Of(repository)
+	test.Parallel()
+	root := test.TempDir()
+	directory := Of(root)
 	if makeError := Make(directory); makeError != nil {
 		test.Fatal(makeError)
 	}
@@ -64,8 +65,8 @@ func TestACacheDirectoryItMadeIgnoresItself(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	if status := gitStatus(test, repository); status != "" {
-		test.Errorf("a cache directory Make created shows in git status:\n%s", status)
+	if paths := untracked(test, root); len(paths) != 0 {
+		test.Errorf("a cache directory Make created shows as untracked: %v", paths)
 	}
 
 	contents, readError := os.ReadFile(filepath.Join(directory, ignoreFileName))
@@ -79,8 +80,8 @@ func TestACacheDirectoryItMadeIgnoresItself(test *testing.T) {
 	if removeError := os.Remove(filepath.Join(directory, ignoreFileName)); removeError != nil {
 		test.Fatal(removeError)
 	}
-	if status := gitStatus(test, repository); !strings.Contains(status, ".cache/cohere/findings.gob") {
-		test.Errorf("without the ignore file git does not show the cache, so the test proves nothing:\n%s", status)
+	if paths := untracked(test, root); !slices.Contains(paths, ".cache/cohere/findings.gob") {
+		test.Errorf("without the ignore file the cache does not show as untracked, so this proves nothing: %v", paths)
 	}
 }
 

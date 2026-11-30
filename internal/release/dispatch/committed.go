@@ -61,7 +61,7 @@ func ResolveCommitted(
 
 	// Asked only for a build. The commit already decides the binary's name, the pin included, so a run
 	// that finds its binary has no use for it, and reading a tree is the one question that needs git.
-	build.CompilerCommit, resolveCommittedError = release.PinnedCompilerCommit(paths.ModuleDirectory, build.Commit)
+	build.CompilerCommit, resolveCommittedError = paths.pinReader()(paths.ModuleDirectory, build.Commit)
 	if resolveCommittedError != nil {
 		return "", "", false, resolveCommittedError
 	}
@@ -115,6 +115,7 @@ func buildCommitted(paths Paths, packagePath string, build committedBuild, binar
 	}
 
 	if extractGitArchiveError := extractGitArchive(
+		paths,
 		paths.ModuleDirectory,
 		build.Commit,
 		"",
@@ -235,6 +236,7 @@ func ensureCompiler(paths Paths, compilerCommit string) (string, error) {
 
 	submodule := filepath.Join(paths.ModuleDirectory, "TypeScript")
 	if extractGitArchiveError := extractGitArchive(
+		paths,
 		submodule,
 		compilerCommit,
 		compilerSubdirectory,
@@ -365,33 +367,40 @@ func checkCommittedVersion(version string, commit string) error {
 // `git archive` reads objects rather than files, so nothing in the working tree can reach the
 // extraction, which is the whole point. The tar is read here rather than handed to `tar`, so every
 // entry's path is checked against the destination before anything is written.
-func extractGitArchive(repository string, commit string, subdirectory string, destination string) error {
-	arguments := []string{"-C", repository, "archive", "--format=tar", commit}
+//
+// The tar streams from git into the extraction, never held whole: the compiler's is 257 MB (measured 2026-11-25).
+func extractGitArchive(
+	paths Paths,
+	repository string,
+	commit string,
+	subdirectory string,
+	destination string,
+) error {
+	arguments := []string{"archive", "--format=tar", commit}
 	if subdirectory != "" {
 		arguments = append(arguments, subdirectory)
 	}
-	command := exec.Command("git", arguments...)
-	var standardError bytes.Buffer
-	command.Stderr = &standardError
-	stream, stdoutPipeError := command.StdoutPipe()
-	if stdoutPipeError != nil {
-		return stdoutPipeError
-	}
-	if startError := command.Start(); startError != nil {
-		return startError
-	}
+	stream, sink := io.Pipe()
+	ran := make(chan error, 1)
+	go func() {
+		ran <- paths.runner()(repository, sink, arguments...)
+		// The tar ends where git's output does, a failure included, so the extraction reads to an end either way and
+		// git's own error is said below.
+		// Ignored: closing a pipe's write end always succeeds.
+		_ = sink.Close()
+	}()
 
 	written, extractError := extractTar(stream, destination)
 	// Drained so git is never blocked writing into a pipe nobody reads after an extraction error.
-	// Ignored: the drain only frees git to exit, and what went wrong is said by the extraction's error or by Wait's.
+	// Ignored: the drain only frees git to exit, and what went wrong is said by the extraction's error or by git's.
 	_, _ = io.Copy(io.Discard, stream)
-	waitError := command.Wait()
+	runError := <-ran
 
 	if extractError != nil {
 		return extractError
 	}
-	if waitError != nil {
-		return fmt.Errorf("git archive: %w: %s", waitError, strings.TrimSpace(standardError.String()))
+	if runError != nil {
+		return runError
 	}
 	if written == 0 {
 		// An empty extraction builds into nothing that runs, or worse, into something that runs and
@@ -461,21 +470,32 @@ func extractTar(stream io.Reader, destination string) (int, error) {
 	}
 }
 
-// gitOutput runs git in a directory and returns its standard output, carrying stderr into the error.
-func gitOutput(directory string, arguments ...string) (string, error) {
+// askGit runs git in a directory through paths' runner and returns what it printed, for a question whose answer is a
+// few lines.
+func askGit(paths Paths, directory string, arguments ...string) (string, error) {
+	var output bytes.Buffer
+	if runError := paths.runner()(directory, &output, arguments...); runError != nil {
+		return "", runError
+	}
+	return output.String(), nil
+}
+
+// runGit is the git a Paths runs unless it is given another: git in directory, its standard output written to
+// standardOutput as it prints, and its standard error carried into the error when it fails.
+func runGit(directory string, standardOutput io.Writer, arguments ...string) error {
 	command := exec.Command("git", append([]string{"-C", directory}, arguments...)...)
 	var standardError bytes.Buffer
+	command.Stdout = standardOutput
 	command.Stderr = &standardError
-	output, outputError := command.Output()
-	if outputError != nil {
-		return "", fmt.Errorf(
+	if runError := command.Run(); runError != nil {
+		return fmt.Errorf(
 			"git %s: %w: %s",
 			strings.Join(arguments, " "),
-			outputError,
+			runError,
 			strings.TrimSpace(standardError.String()),
 		)
 	}
-	return string(output), nil
+	return nil
 }
 
 // platformBinaryPrefix is how every hash-named cohere binary for this platform begins.

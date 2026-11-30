@@ -418,7 +418,8 @@ func populatedRecords() []Record {
 					SystemMicroseconds: 900},
 			},
 		},
-		SummaryRecord{Findings: 1, Complete: true, ExitCode: 1, UnguardedWorkspaceSums: []string{"/work/go.work.sum"}},
+		SummaryRecord{Findings: 1, Complete: true, ExitCode: 1, UnguardedWorkspaceSums: []string{"/work/go.work.sum"},
+			GoVersionsDiffer: &GoVersionsDiffer{GoCommand: "go1.27.4", BuiltWith: "go1.27.1"}},
 	}
 }
 

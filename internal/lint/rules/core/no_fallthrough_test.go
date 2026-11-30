@@ -720,14 +720,15 @@ func TestNoFallthroughCasesFromOurOwnReading(test *testing.T) {
 			"function f() { switch(foo) { case 0: (function () { return 1; }); case 1: b(); } }"), "case")
 	})
 
-	test.Run("a comment pattern is matched case-insensitively", func(test *testing.T) {
+	test.Run("a comment pattern is matched in its own case", func(test *testing.T) {
 		test.Parallel()
-		// oxc compiles the configured pattern with `(?iu)` prepended, so a lower-case pattern
-		// matches an upper-case comment. Nothing in the corpus pairs a custom pattern with a
-		// differing case, so a port compiling the pattern verbatim passes all 56 pass cases.
-		rule_testing.ExpectClean(test, rule_testing.RunWithOptions(test, NoFallthrough, fallthroughFile,
+		// ESLint 10.15 compiles the configured pattern `new RegExp(commentPattern, "u")`, so a lower-case
+		// pattern does not match an upper-case comment, and the clause is reported (#fkdgrgw). This read oxc's
+		// `(?iu)` while oxc was the gate. Nothing in the corpus pairs a custom pattern with a differing case, so
+		// either reading passes all 56 pass cases, and this is what tells them apart.
+		rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, NoFallthrough, fallthroughFile,
 			"switch(foo) { case 0: a(); /* NO BREAK */ case 1: b(); }",
-			NoFallthroughOptions{CommentPattern: "no break"}))
+			NoFallthroughOptions{CommentPattern: "no break"}), "case")
 	})
 
 	test.Run("an invalid comment pattern does not match everything", func(test *testing.T) {
@@ -811,7 +812,7 @@ func TestNoFallthroughCommentPatternOverrunIsNoAnswerEitherWay(test *testing.T) 
 	if names(comment) {
 		test.Error("an overrun named an unused fallthrough comment, so no answer became a report")
 	}
-	if len(overran) != 2 || overran[0] != "/(a|aa)+$/iu" || overran[1] != "/(a|aa)+$/iu" {
+	if len(overran) != 2 || overran[0] != "/(a|aa)+$/u" || overran[1] != "/(a|aa)+$/u" {
 		test.Errorf("overrun was told %q, want the pattern once for each use", overran)
 	}
 }

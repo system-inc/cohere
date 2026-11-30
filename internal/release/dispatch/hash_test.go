@@ -191,7 +191,11 @@ func TestCollectInputsRejectsAnEmptyFileSet(test *testing.T) {
 	// An empty input set hashes to a perfectly stable digest for a tree containing nothing, and
 	// every later run hits that entry. A run that measured nothing must not look like a run that
 	// found nothing.
-	_, collectInputsError := CollectInputs(test.TempDir(), "./cmd/does-not-exist", ReleaseBuildFlags)
+	_, collectInputsError := CollectInputs(
+		Paths{ModuleDirectory: test.TempDir()},
+		"./cmd/does-not-exist",
+		ReleaseBuildFlags,
+	)
 	if collectInputsError == nil {
 		test.Fatal("collecting inputs for a package that does not exist succeeded")
 	}

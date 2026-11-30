@@ -61,7 +61,7 @@ func TestEachBuildsListingThroughTheHostsWalksIsItsOwn(test *testing.T) {
 	environmentOf := func(target []string) *GoEnvironment {
 		return goEnvironmentOf(test, directory, append([]string{"GOWORK=off"}, target...))
 	}
-	host, hostError := list(environmentOf(sharedListingTargets[0]), patterns, nil, shared, walks, nil)
+	host, hostError := list(environmentOf(sharedListingTargets[0]), patterns, nil, shared, nil, walks, nil)
 	if hostError != nil {
 		test.Fatalf("the host's listing: %v", hostError)
 	}
@@ -70,8 +70,8 @@ func TestEachBuildsListingThroughTheHostsWalksIsItsOwn(test *testing.T) {
 	}
 	windowsAlone := []string{"example.com/reached", "example.com/targeted/onlywindows"}
 	for _, target := range sharedListingTargets[1:] {
-		alone, aloneError := list(environmentOf(target), patterns, nil, nil, nil, nil)
-		through, throughError := list(environmentOf(target), patterns, nil, shared, walks, nil)
+		alone, aloneError := list(environmentOf(target), patterns, nil, nil, nil, nil, nil)
+		through, throughError := list(environmentOf(target), patterns, nil, shared, nil, walks, nil)
 		if aloneError != nil || throughError != nil {
 			test.Fatalf("%v: listed alone with %v, through the host's walks with %v", target, aloneError, throughError)
 		}

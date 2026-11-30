@@ -1419,6 +1419,26 @@ move, and the front door names each file under `--verbose`, as `go list may have
 { "kind": "summary", "findings": 0, "complete": true, "exitCode": 0, "unguardedWorkspaceSums": ["/work/go.work.sum"] }
 ```
 
+cohere-go's summary also carries `goVersionsDiffer`, additive within contract 3 (#10jd42n), only when a load of the
+run listed its packages through go list because the go command's `GOVERSION` is not the Go release cohere-go was
+built with: `goCommand` is the one, and `builtWith` the other. cohere-go lists in its own process with the go/build
+compiled into it, while go list reads files with the toolchain's own copy, so on another release it leaves the
+listing to go list, which is exact and slower. It is neither a gap nor a failure: every finding stands, `complete`
+and `exitCode` do not move, and a listing kept from an earlier run, which lists nothing, never writes it. The front
+door says it once in the footer, as
+`⚠ the go command is go1.27.4 and cohere was built with go1.27.1, so go list listed the packages, which is slower; install Go go1.27.1, or build cohere from source, to list in process`,
+under `--verbose` in its account, and in `--json`'s summary as `goVersionsDiffer`.
+
+```json
+{
+    "kind": "summary",
+    "findings": 0,
+    "complete": true,
+    "exitCode": 0,
+    "goVersionsDiffer": { "goCommand": "go1.27.4", "builtWith": "go1.27.1" }
+}
+```
+
 ## Exit codes
 
 | Child exit       | Meaning                                                                                                              | Front door                                                                                          |

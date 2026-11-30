@@ -8,7 +8,8 @@ import (
 )
 
 // TestMain gives cohere every test here starts, through the dispatcher, a system cache of this test binary's
-// own, which it inherits, so no run reads, trims or writes the person's (#syscache).
+// own, which it inherits, so no run reads, trims or writes the person's (#syscache). It removes the binaries the tests
+// shared (buildBinary) once they are done.
 func TestMain(suite *testing.M) {
 	removeSystemCache, isolateError := system_cache_testing.Isolate()
 	if isolateError != nil {
@@ -16,6 +17,7 @@ func TestMain(suite *testing.M) {
 	}
 	code := suite.Run()
 	removeSystemCache()
+	removeSharedBinaries()
 	os.Exit(code)
 }
 

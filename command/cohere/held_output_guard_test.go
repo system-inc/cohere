@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/process_reading"
 )
 
@@ -130,13 +131,15 @@ func heldOutputReport(stack string, waited time.Duration, holders func() ([]stri
 
 // pipeHolders lists, as "pid <pid> <command>: <parent, start and command line>", every process holding the
 // far end of a pipe this process has open past its standard streams, leaving out this process's own running children: a
-// command another test is still running holds its pipe as it should, and so does the lsof asking. On Linux it reads
-// /proc rather than lsof (procPipeHolders).
+// command another test is still running holds its pipe as it should. Each lsof writes to a file rather than a pipe
+// (outputThroughFile): a pipe of its own would be among this process's pipes, and once that lsof exits the kernel may
+// give the same address to another process's new pipe, another test binary's lsof under load, which would then read
+// as a holder (#8bsgnt9). On Linux it reads /proc rather than lsof (procPipeHolders).
 func pipeHolders() ([]string, error) {
 	if runtime.GOOS == "linux" {
 		return procPipeHolders("/proc")
 	}
-	own, outputError := exec.Command("lsof", "-n", "-P", "-F", "pftdn", "-p", strconv.Itoa(os.Getpid())).Output()
+	own, outputError := outputThroughFile("lsof", "-n", "-P", "-F", "pftdn", "-p", strconv.Itoa(os.Getpid()))
 	if outputError != nil {
 		return nil, fmt.Errorf("lsof on this process: %w", outputError)
 	}
@@ -153,7 +156,7 @@ func pipeHolders() ([]string, error) {
 	if len(farEnds) == 0 {
 		return nil, nil
 	}
-	everyone, outputError := exec.Command("lsof", "-n", "-P", "-F", "pcftdn").Output()
+	everyone, outputError := outputThroughFile("lsof", "-n", "-P", "-F", "pcftdn")
 	if outputError != nil && len(everyone) == 0 {
 		return nil, fmt.Errorf("lsof on every process: %w", outputError)
 	}
@@ -171,6 +174,28 @@ func pipeHolders() ([]string, error) {
 		}
 	}
 	return holders, nil
+}
+
+// outputThroughFile is what the command name run with arguments writes to its standard output, run with that output a
+// temporary file rather than a pipe and its error discarded, so the run opens no pipe in this process, and the error
+// of its run. The file is removed before it returns.
+func outputThroughFile(name string, arguments ...string) ([]byte, error) {
+	file, createError := os.CreateTemp("", "cohere-held-output-*")
+	if createError != nil {
+		return nil, createError
+	}
+	// Ignored: a temporary file left behind changes nothing the report says.
+	defer os.Remove(file.Name())
+	// Ignored: the file was only written by the command, through a descriptor of its own.
+	defer file.Close()
+	command := exec.Command(name, arguments...)
+	command.Stdout = file
+	runError := command.Run()
+	output, readError := os.ReadFile(file.Name())
+	if readError != nil {
+		return nil, readError
+	}
+	return output, runError
 }
 
 // procPipeHolders is pipeHolders on Linux, read from the proc filesystem under root: there both ends of a pipe
@@ -375,6 +400,40 @@ func TestAHeldOutputNamesItsHolder(test *testing.T) {
 		if !bytes.Contains(output, []byte(want)) {
 			test.Errorf("the report does not say %q:\n%s", want, output)
 		}
+	}
+}
+
+// The lsof that asks which pipes this process holds opens none itself (#8bsgnt9): listed through outputThroughFile,
+// this process holds two pipes fewer than listed through exec's Output, which reads the lsof's output through one
+// pipe and its error through another. Once that lsof exits, the kernel may give either address to another process's
+// pipe, and a stranger then reads as a holder.
+//
+// Not parallel: it counts this process's pipes, which a parallel test's commands would open and close between the
+// two listings.
+func TestTheLsofThatAsksOpensNoPipe(test *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		test.Skip("pipeHolders reads lsof only on a Unix other than Linux")
+	}
+	needs.Tool(test, "lsof", "lsof names a pipe's holders here")
+	pipes := func(output []byte) int {
+		count := 0
+		for _, open := range lsofFiles(output) {
+			if open.kind == "PIPE" && open.descriptor != "0" && open.descriptor != "1" && open.descriptor != "2" &&
+				strings.HasPrefix(open.name, "->") {
+				count++
+			}
+		}
+		return count
+	}
+	arguments := []string{"-n", "-P", "-F", "pftdn", "-p", strconv.Itoa(os.Getpid())}
+	throughFile, fileError := outputThroughFile("lsof", arguments...)
+	throughPipe, pipeError := exec.Command("lsof", arguments...).Output()
+	if fileError != nil || pipeError != nil {
+		test.Fatalf("listing this process: %v, %v", fileError, pipeError)
+	}
+	if fromFile, fromPipe := pipes(throughFile), pipes(throughPipe); fromFile != fromPipe-2 {
+		test.Errorf("listed through a file this process holds %d pipes, through Output %d: want the file's two fewer, "+
+			"the lsof's own output and error", fromFile, fromPipe)
 	}
 }
 

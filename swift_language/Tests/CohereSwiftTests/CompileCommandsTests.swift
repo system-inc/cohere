@@ -102,24 +102,24 @@ struct CompileCommandsTests {
         #expect(commands.command(for: URL(fileURLWithPath: "/App/Other.swift")) == nil)
     }
 
-    /* An Xcode target's module is named for its product (CapturePhone's is `Capture`), so the modules our files are in are the ones their compiles name. */
+    /* An Xcode target's module is named for its product (a target whose product is `Gallery` compiles into a module of that name), so the modules our files are in are the ones their compiles name. */
     @Test func theModulesOfFilesAreTheOnesTheirCompilesName() {
         let commands = CompileCommands(commands: [
             CompileCommands.Command(
-                moduleName: "Capture",
+                moduleName: "Gallery",
                 arguments: [],
-                files: ["/App/Phone.swift"],
+                files: ["/App/Viewer.swift"],
                 testable: false,
             ),
             CompileCommands.Command(
-                moduleName: "CaptureWire",
+                moduleName: "GalleryKit",
                 arguments: [],
-                files: ["/Wire/Wire.swift"],
+                files: ["/Kit/Kit.swift"],
                 testable: false,
             ),
         ])
-        let files = [URL(fileURLWithPath: "/App/Phone.swift"), URL(fileURLWithPath: "/App/Uncompiled.swift")]
-        #expect(commands.modules(compiling: files) == ["Capture"])
+        let files = [URL(fileURLWithPath: "/App/Viewer.swift"), URL(fileURLWithPath: "/App/Uncompiled.swift")]
+        #expect(commands.modules(compiling: files) == ["Gallery"])
     }
 
     /* A scratch no check kept commands in, and a derived data with no build description, are failures, never empty tables. */

@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
 // A quiet window refuses every job that starts inside it but the run it is for, and says how long and how to
@@ -177,11 +175,7 @@ func TestAQuietWindowIsAWallWhereJobsStart(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("tokens are a Unix lock")
 	}
-	wrapper := filepath.Join(test.TempDir(), "cohere-dev")
-	build_inputs.Record(test, ".", ".")
-	if output, outputError := exec.Command("go", "build", "-o", wrapper, ".").CombinedOutput(); outputError != nil {
-		test.Fatalf("building: %v\n%s", outputError, output)
-	}
+	wrapper := cohereDevBinary(test)
 	home := privatePool(test)
 	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
 	environment := append(outsideThePool(os.Environ()), homeVariable+"="+home, tokensVariable+"=1")

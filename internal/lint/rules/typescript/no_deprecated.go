@@ -117,6 +117,10 @@ var NoDeprecated = rule.Rule[NoDeprecatedOptions]{
 			report(node, reportedDeprecationName(node), reason)
 		}
 
+		checkObjectLiteralKey := func(node *ast.Node) {
+			checkDeprecatedObjectLiteralKey(ruleContext, node, settings, report)
+		}
+
 		return rule.Listeners{
 			ast.KindIdentifier: func(node *ast.Node) {
 				parent := node.Parent
@@ -158,6 +162,14 @@ var NoDeprecated = rule.Rule[NoDeprecatedOptions]{
 			ast.KindElementAccessExpression: func(node *ast.Node) {
 				checkDeprecatedElementAccess(ruleContext, node, settings, report)
 			},
+			// The members of an object literal that estree calls a Property, which is what upstream's
+			// Property listener sees: a longhand key, a shorthand, a method and both accessors. A
+			// spread names no key, and a class's method or accessor is declined inside, by its parent.
+			ast.KindPropertyAssignment:          checkObjectLiteralKey,
+			ast.KindShorthandPropertyAssignment: checkObjectLiteralKey,
+			ast.KindMethodDeclaration:           checkObjectLiteralKey,
+			ast.KindGetAccessor:                 checkObjectLiteralKey,
+			ast.KindSetAccessor:                 checkObjectLiteralKey,
 		}
 	},
 }
@@ -636,9 +648,12 @@ func deprecationReasonFor(ruleContext rule.Context, node *ast.Node) (string, boo
 			}
 
 		case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
-			// `({ deprecatedKey: 1 })` reports on the key when the contextual object type marks it
-			// deprecated, and `({ deprecatedBinding })` reports on the shorthand's value binding.
-			// Both are asked because the shorthand is one identifier playing both roles.
+			// Upstream's identifier route through a Property: `({ key: value })` asks about `value`,
+			// and `({ deprecatedBinding })` reports on the shorthand's value binding. A longhand key
+			// never reaches here, since it is a declaration site; the key of a literal is
+			// checkDeprecatedObjectLiteralKey's, against the literal's contextual type. The literal's
+			// own type asked below carries the literal's own property symbols, tagged only where the
+			// literal itself tags a member, and upstream asks it all the same.
 			owner := parent.Parent
 			if owner != nil {
 				objectType := ruleContext.TypeChecker.GetTypeAtLocation(owner)
@@ -722,6 +737,75 @@ func checkDeprecatedElementAccess(
 		return
 	}
 	report(argument, propertyName, reason)
+}
+
+// checkDeprecatedObjectLiteralKey is upstream's `checkObjectLiteralProperty`: the key of an object
+// literal names a property of the type the literal is written to, so `takePlain({ oldValue: 1 })`
+// reports `oldValue` when the parameter's type marks it deprecated.
+//
+// The type asked is the literal's contextual type, not its own. The literal's own type is built from
+// the literal, so its `oldValue` is the literal's own property symbol, declared by the key and tagged
+// only if the literal tags it; asking that type is silent on every key written to a deprecated member,
+// which is what this rule did until #6asy9e8, and reports a key the literal tags itself, which is a
+// declaration rather than a use.
+// The contextual type is the one the literal is checked against, and in a call it is the resolved
+// signature's parameter, instantiated, so `takeGeneric<T>(options: Readonly<Wrapped<T> & {...}>)`
+// reaches the tagged member through the mapped type and the intersection: the checker's property
+// for either carries the declarations it came from.
+//
+// A literal with no contextual type, `const bare = { oldValue: 1 }`, has nothing to name a
+// property of and stays silent, as it does upstream. The same absence keeps a destructuring
+// assignment out, `({ oldValue: local } = source)`: estree parses its left side as an ObjectPattern,
+// which upstream's Property listener never sees, and our parser writes it as a literal whose
+// contextual type the checker leaves nil, since only the right operand of an assignment gets one.
+func checkDeprecatedObjectLiteralKey(
+	ruleContext rule.Context,
+	node *ast.Node,
+	settings NoDeprecatedOptions,
+	report func(*ast.Node, string, string),
+) {
+	literal := node.Parent
+	if literal == nil || literal.Kind != ast.KindObjectLiteralExpression {
+		return
+	}
+	key := node.Name()
+	if key == nil {
+		return
+	}
+	reported := key
+	var propertyName string
+	switch key.Kind {
+	case ast.KindIdentifier, ast.KindStringLiteral, ast.KindNumericLiteral:
+		propertyName = key.Text()
+	case ast.KindComputedPropertyName:
+		// Upstream asks the key's type, as the element-access arm does, so `[name]` with a literal
+		// type names a property and `[someString]` names none. The finding sits on the expression
+		// inside the brackets, which is what estree hands upstream as the key.
+		reported = key.Expression()
+		name, named := literalPropertyName(ruleContext, reported)
+		if !named {
+			return
+		}
+		propertyName = name
+	default:
+		return
+	}
+
+	contextualType := ruleContext.TypeChecker.GetContextualType(literal, 0)
+	if contextualType == nil {
+		return
+	}
+	reason, found := deprecationOnSymbol(
+		ruleContext,
+		ruleContext.TypeChecker.GetPropertyOfType(contextualType, propertyName),
+	)
+	if !found {
+		return
+	}
+	if deprecationTypeIsAllowed(ruleContext, contextualType, settings) {
+		return
+	}
+	report(reported, propertyName, reason)
 }
 
 // deprecationTypeIsAllowed asks whether a type is on the allowlist.

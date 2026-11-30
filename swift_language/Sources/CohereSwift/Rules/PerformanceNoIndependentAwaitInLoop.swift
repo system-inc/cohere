@@ -54,7 +54,7 @@ import SwiftSyntax
  - No ordered side effect, by name, anywhere in the body including closures: `print`, `debugPrint`, `dump`,
    `NSLog`, `os_log`, `fputs`, `fputc`, `puts`, `putchar`, `fflush`, `write`, `usleep`, `nanosleep`,
    `asyncAfter`, `yield` (`Task.yield()`, a continuation's `yield`), a bare `log(...)` or any function whose
-   name ends in `Log` (`presenceLog`); names starting `sleep` (`Task.sleep`, `Thread.sleep`), `delay`, `wait`,
+   name ends in `Log` (`syncLog`); names starting `sleep` (`Task.sleep`, `Thread.sleep`), `delay`, `wait`,
    `pause`, `throttle`, `backoff`, `rateLimit` or `print`; a name or receiver containing `progress` or
    `spinner`; and `log`, `info`, `notice`, `warning`, `warn`, `error`, `debug`, `trace`, `critical` or `fault`
    on a receiver whose last segment contains `log` (`logger.info`, `poolLog.info`). Inside a `catch` in the
@@ -71,13 +71,13 @@ import SwiftSyntax
  read as a value and a literal may stand beside them (`await entry.lane.snapshot(resolveSessionId: resolver) <
  0`). An await on `self`, on an implicit-`self` method, on a free function, on a type's static member or on any
  outer value is the same actor (or, for all the syntax can say, the same actor) on every pass, so the
- iterations would queue on it anyway, and the loop is left alone. That is what keeps AhraOS Presence's probes
- silent (`await self.save()` after setting `self.appearance`, `await settled()`, `await fromOld.nearest(to:)`,
- `withCheckedContinuation` around a callback), along with their `presenceLog` lines, `Task.sleep` pacing and
- outer counters.
+ iterations would queue on it anyway, and the loop is left alone. That is what keeps the probes in the app it was
+ first run on silent (an await on `self` after setting one of its properties, on a nested function, on an outer
+ actor, `withCheckedContinuation` around a callback), along with their log lines, `Task.sleep` pacing and outer
+ counters.
 
  The finding spans the loop header, from `for` to the end of its sequence or `where` clause. Measured on
- 2026-10-03: `ProviderProxy.swift:575` and `:620` in ahraos-macos, and nothing in ahraos-presence's 1,196 files.
+ 2026-10-03 on the two apps it was first run on: two loops in one, and nothing in the other's 1,196 files.
 
  What it accepts as safe, and why: everything above that silences, because it is a reason the code shows for
  going one at a time; a nested `for await` in the body (the iteration consumes a stream, which is not a plain
@@ -96,7 +96,7 @@ import SwiftSyntax
  - An indexed walk bounded by anything but `.count` (`0..<items.endIndex`), or one whose awaited receiver is
    another collection subscripted by the index (`others[index]`).
 
- What it cannot see, and so could report where it should not (none did on either proving ground):
+ What it cannot see, and so could report where it should not (none did in the two apps it was first run on):
  - A callee that prints or sleeps, declared in another file or reached through an initializer; the callee scan
    reads this file's functions by name. Same-named functions in this file are all read, so that scan can
    silence more than it should, never less.

@@ -32,20 +32,20 @@ const hashLength = 16
 // think of and include files that never compile in, and either error produces a hash that is wrong
 // in a way nothing would catch.
 //
-// The tree's commit and state are read here too, from git, because the binary is stamped with them and
+// The tree's commit and state are read here too, from the git paths runs, because the binary is stamped with them and
 // reports them (developmentTreeState).
-func CollectInputs(moduleDirectory string, packagePath string, buildFlags []string) (Inputs, error) {
-	goVersion, goEnvironmentError := goEnvironment(moduleDirectory)
+func CollectInputs(paths Paths, packagePath string, buildFlags []string) (Inputs, error) {
+	goVersion, goEnvironmentError := goEnvironment(paths.ModuleDirectory)
 	if goEnvironmentError != nil {
 		return Inputs{}, goEnvironmentError
 	}
 
-	commit, typeScriptCommitError := typeScriptCommit(moduleDirectory)
+	commit, typeScriptCommitError := typeScriptCommit(paths.ModuleDirectory)
 	if typeScriptCommitError != nil {
 		return Inputs{}, typeScriptCommitError
 	}
 
-	sourceFiles, listSourceFilesError := listSourceFiles(moduleDirectory, packagePath)
+	sourceFiles, listSourceFilesError := listSourceFiles(paths.ModuleDirectory, packagePath)
 	if listSourceFilesError != nil {
 		return Inputs{}, listSourceFilesError
 	}
@@ -56,7 +56,7 @@ func CollectInputs(moduleDirectory string, packagePath string, buildFlags []stri
 		return Inputs{}, fmt.Errorf("go list reported no source files for %s, which cannot be right", packagePath)
 	}
 
-	selfCommit, sourceTreeModified := developmentTreeState(moduleDirectory, commit)
+	selfCommit, sourceTreeModified := developmentTreeState(paths, commit)
 	return Inputs{
 		GoVersion:          goVersion,
 		TypeScriptGoCommit: commit,

@@ -345,3 +345,45 @@ func TestCanonicalSingleFixesOnlyTheFirstRepeat(test *testing.T) {
 	rule_testing.ExpectFindings(test, result, "canonicalSingle", "canonicalSingle")
 	rule_testing.ExpectFixedSource(test, result, `const element = <div className="inset-e-0 end-0" />;`+"\n")
 }
+
+// TestCanonicalSinglesReportAtTheClass pins where a plain literal's single-class finding sits, as
+// upstream 4.11.0 places it (classFindingCase says how it was measured): on the class, where it used to
+// cover the whole literal.
+func TestCanonicalSinglesReportAtTheClass(test *testing.T) {
+	test.Parallel()
+	testCases := []classFindingCase{
+		{
+			name:    "a class between others",
+			source:  `const element = <div className="block z-[1] notaclass" />;`,
+			covered: []string{"z-[1]"},
+		},
+		{
+			name:    "two, each at its own",
+			source:  `const element = <div className="end-0 px-2 bg-[var(--x)]" />;`,
+			covered: []string{"end-0", "bg-[var(--x)]"},
+		},
+		{
+			// Every occurrence is reported, the repeat at its own range too.
+			name:    "a repeat",
+			source:  `const element = <div className="end-0 end-0" />;`,
+			covered: []string{"end-0", "end-0"},
+		},
+		{
+			name:    "a template without holes across two lines",
+			source:  "const element = <div className={`px-2\n    z-[1]`} />;",
+			covered: []string{"z-[1]"},
+		},
+		{
+			// The fallback: upstream reports `z-[1]` here, at its raw columns.
+			name:    "a literal with an escape",
+			source:  `const element = <div className={"z-[1] \u0020px-2"} />;`,
+			covered: []string{`z-[1] \u0020px-2`},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectFindingsCover(test, runCanonicalFixture(test, "Component.tsx", testCase.source), testCase.covered)
+		})
+	}
+}

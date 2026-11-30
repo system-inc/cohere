@@ -642,7 +642,9 @@ var noUnusedVariablesUpstreamReports = []string{
 	"export function promisify() { var fn; function fn() { fn() } }",
 	"\n        function foo(a) { return (a, 0); }\n        foo(1);\n        ",
 	"\n        const I = (e) => (l) => {\n            e.push(l), n || false;\n        };\n        ",
-	"let a = 1; a ||= 2;",
+	// oxc's reporting case `let a = 1; a ||= 2;` is withheld here: ESLint 10.15 keeps it clean, because
+	// `isReadForItself` excludes a logical assignment, and ESLint is the gate. It is pinned clean in
+	// no_unused_vars_test.go's logical-assignment table instead.
 	"let a = 0; a = a + 1;",
 	"let a = 0; a = a++ as any;",
 	"let a = 0; a = a as unknown as string as unknown as number;",
@@ -800,10 +802,10 @@ var noUnusedVariablesKnownGaps = []string{
 // floor would go green if the rule started reporting more, which is the direction a false positive
 // arrives from, and this rule's clean-case suite is the only other thing watching for that.
 //
-// The number is measured, not aspirational: 301 of upstream's 303 reporting cases report here. The
-// 2 that do not are a stated subset rather than an accident, and `noUnusedVariablesKnownGaps` above
-// names both with its cause, so a change in either direction fails this test and has to be
-// explained rather than absorbed.
+// The number is measured, not aspirational: 300 of the 302 reporting cases kept here report. oxc
+// ships 303, and the one withheld above is a case ESLint keeps clean. The 2 that do not are a stated
+// subset rather than an accident, and `noUnusedVariablesKnownGaps` above names both with its cause,
+// so a change in either direction fails this test and has to be explained rather than absorbed.
 //
 // One of the two is a case upstream cannot report either and documents as such in its own source.
 func TestNoUnusedVariablesFiresOnUpstreamReportingCases(test *testing.T) {

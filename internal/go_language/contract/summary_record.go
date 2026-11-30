@@ -15,6 +15,18 @@ type SummaryRecord struct {
 	// may have rewritten it, sorted, and left out when there is none. A gap, never a failure: every file was checked,
 	// and `complete` does not move. The front door names each.
 	UnguardedWorkspaceSums []string `json:"unguardedWorkspaceSums,omitempty"`
+
+	// GoVersionsDiffer is additive within contract 3 (#10jd42n), cohere-go's alone: the go command's version and the
+	// one cohere-go was built with, when a load of the run listed its packages through go list because the two
+	// differ, and left out otherwise. Neither a gap nor a failure: go list's listing is the exact one, so every
+	// finding stands, and only the time moves. The front door says it in the footer.
+	GoVersionsDiffer *GoVersionsDiffer `json:"goVersionsDiffer,omitempty"`
+}
+
+// GoVersionsDiffer is the go command's `GOVERSION` beside the Go release cohere-go was built with.
+type GoVersionsDiffer struct {
+	GoCommand string `json:"goCommand"`
+	BuiltWith string `json:"builtWith"`
 }
 
 func (SummaryRecord) kind() Kind { return KindSummary }

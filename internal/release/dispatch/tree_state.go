@@ -17,11 +17,12 @@ import (
 // reports as `sourceTreeModified`. The one call site of that meaning, so the resolver that builds cohere-swift and the
 // run cache that keys a replay on it ask the same question (#s5z3n30).
 func SwiftPackageTreeModified(moduleDirectory string) bool {
-	return workingTreeModified(moduleDirectory, swiftPackageInputs...)
+	return workingTreeModified(Paths{ModuleDirectory: moduleDirectory}, moduleDirectory, swiftPackageInputs...)
 }
 
 // workingTreeModified reports whether repository has uncommitted changes, tracked or untracked, ignored
-// files never counting, under pathspecs when any are given and in the whole repository otherwise.
+// files never counting, under pathspecs when any are given and in the whole repository otherwise. It asks the git
+// paths runs.
 //
 // Each binary's bit covers its own inputs, the files its hash reads. The `--dev` cohere's are the whole
 // module, as Go's `vcs.modified` was, so it asks with no pathspec. cohere-swift's are swiftPackageInputs,
@@ -38,7 +39,7 @@ func SwiftPackageTreeModified(moduleDirectory string) bool {
 // checkout and 72 ms on ahra's, and cohere-swift's inputs 14 ms on cohere's.
 //
 // No optional locks, so a run never takes the index lock from a member staging a commit beside it.
-func workingTreeModified(repository string, pathspecs ...string) bool {
+func workingTreeModified(paths Paths, repository string, pathspecs ...string) bool {
 	arguments := []string{
 		"--no-optional-locks",
 		"status",
@@ -49,7 +50,7 @@ func workingTreeModified(repository string, pathspecs ...string) bool {
 	if len(pathspecs) > 0 {
 		arguments = append(append(arguments, "--"), pathspecs...)
 	}
-	status, gitOutputError := gitOutput(repository, arguments...)
+	status, gitOutputError := askGit(paths, repository, arguments...)
 	return gitOutputError != nil || strings.TrimSpace(status) != ""
 }
 
@@ -61,17 +62,19 @@ func workingTreeModified(repository string, pathspecs ...string) bool {
 // `vcs.revision` and `vcs.modified` stamped before the build turned VCS stamping off, which it did so the
 // binary reports what its name holds (ResolveWorkingTree). The three questions run at once: measured on
 // 2026-11-12, cohere's tree took 116 ms and the compiler's 165 ms, so asking in turn would cost their sum.
-func developmentTreeState(moduleDirectory string, compilerCommit string) (string, bool) {
-	commit, readHeadError := readHead(moduleDirectory)
+func developmentTreeState(paths Paths, compilerCommit string) (string, bool) {
+	commit, readHeadError := readHead(paths.ModuleDirectory)
 	if readHeadError != nil {
 		commit = ""
 	}
 
 	treeModified := make(chan bool, 1)
-	go func() { treeModified <- workingTreeModified(moduleDirectory) }()
+	go func() { treeModified <- workingTreeModified(paths, paths.ModuleDirectory) }()
 	compilerChanged := make(chan bool, 1)
-	go func() { compilerChanged <- workingTreeModified(filepath.Join(moduleDirectory, "TypeScript")) }()
-	pinned, gitOutputError := gitOutput(moduleDirectory, "rev-parse", "HEAD:TypeScript")
+	go func() {
+		compilerChanged <- workingTreeModified(paths, filepath.Join(paths.ModuleDirectory, "TypeScript"))
+	}()
+	pinned, gitOutputError := askGit(paths, paths.ModuleDirectory, "rev-parse", "HEAD:TypeScript")
 	compilerMoved := gitOutputError != nil || strings.TrimSpace(pinned) != compilerCommit
 
 	treeIsModified, compilerIsModified := <-treeModified, <-compilerChanged
