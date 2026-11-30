@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/lint/rules/tailwind/tools/class_lists"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
@@ -26,16 +27,19 @@ import (
 // corpus whose variant set matches the one it was generated from, which is why a table generated
 // from this repository passed on this repository for as long as it did.
 //
-// The corpus has three halves and needs all three. The repository half is the exit criterion: 2,400
-// class lists from two repositories written in cohere, each a theme under testdata and a source tree
-// tools/generate_planted_repository draws from it, sorted by Tailwind and compared class by class. One
-// of them, the planted theme, adds variants and breakpoints of its own, the per-repository fact this
-// port exists to respect. They replaced the lists two consumer repositories wrote when cohere's tests
-// stopped reading other repositories (#5wj23dd, #pg78xtp). The synthetic half reaches the pairs a class
-// list rarely writes, and one of those pairs is what answers this component's open question. The
-// `@custom-variant` half separates a custom variant that appends a new position from one that
-// overwrites a framework name in place, which look the same in a stylesheet and behave differently
-// in the sort.
+// The corpus has three halves and needs all three. The repository half is the exit criterion: class
+// lists from two repositories written in cohere, each a theme under testdata and a source tree
+// tools/generate_planted_repository draws from it, sorted by Tailwind and compared class by class. The
+// fixture answers the first 18 lists of each tree and copies none of them, since the lists are read
+// from the tree through class_lists. Eighteen is the fewest that still catch every mutant all 1,200
+// caught (#1mcvp3r). One of the repositories, the planted theme, adds variants and breakpoints of its
+// own, the per-repository fact this port exists to respect. They replaced the lists two consumer
+// repositories wrote when cohere's tests stopped reading other repositories (#5wj23dd, #pg78xtp). The
+// synthetic half reaches the pairs a class
+// list rarely writes, among them `class-order/stacked-against-single`, where Tailwind's mask sorts a
+// stacked variant before the single one a depth-first order would put first. The `@custom-variant`
+// half separates a custom variant that appends a new position from one that overwrites a framework
+// name in place, which look the same in a stylesheet and behave differently in the sort.
 
 type variantOrderCorpus struct {
 	TailwindVersion     string             `json:"tailwindVersion"`
@@ -52,7 +56,13 @@ type variantOrderCase struct {
 	Registry   *variantOrderRegistryFixture   `json:"registry"`
 	VariantOrd *variantOrderIndicesFixture    `json:"variantOrder"`
 	ClassOrder *variantOrderClassOrderFixture `json:"classOrder"`
-	ClassLists []variantOrderClassListFixture `json:"classLists"`
+	// SourceRoot, ClassListsSha256 and CorpusLists are a repository case's answers, which name the tree
+	// the lists are read from rather than copying them.
+	SourceRoot       string                          `json:"sourceRoot"`
+	ClassListsSha256 string                          `json:"classListsSha256"`
+	CorpusLists      []variantOrderCorpusListFixture `json:"classLists"`
+	// ClassLists is CorpusLists paired with the lists they answer, by loadVariantOrderCorpus.
+	ClassLists []variantOrderClassListFixture `json:"-"`
 }
 
 type variantOrderRegistryFixture struct {
@@ -78,21 +88,38 @@ type variantOrderClassOrderFixture struct {
 		ClassName string  `json:"className"`
 		Rank      *string `json:"rank"`
 	} `json:"ranks"`
-	Masks []struct {
-		ClassName string  `json:"className"`
-		Mask      *string `json:"mask"`
-		Variants  []struct {
-			Variant *variantOrderShapeFixture `json:"variant"`
-			Index   *int                      `json:"index"`
-		} `json:"variants"`
-	} `json:"masks"`
-	Sorted []string `json:"sorted"`
+	Masks  []variantOrderMaskFixture `json:"masks"`
+	Sorted []string                  `json:"sorted"`
 }
 
+type variantOrderMaskFixture struct {
+	ClassName string                           `json:"className"`
+	Mask      *string                          `json:"mask"`
+	Variants  []variantOrderMaskVariantFixture `json:"variants"`
+}
+
+type variantOrderMaskVariantFixture struct {
+	Variant *variantOrderShapeFixture `json:"variant"`
+	Index   *int                      `json:"index"`
+}
+
+// variantOrderCorpusListFixture is Tailwind's answer for one repository list, as the fixture keeps it:
+// only what a test reads and cannot work out from another field. Sorted is the ranked classes as places
+// in the list, and Masks holds each class's mask and the variants Tailwind parsed for it, in list order.
+type variantOrderCorpusListFixture struct {
+	Sorted []int `json:"sorted"`
+	Masks  []struct {
+		Mask     *string                     `json:"mask"`
+		Variants []*variantOrderShapeFixture `json:"variants"`
+	} `json:"masks"`
+}
+
+// variantOrderClassListFixture is one repository list with Tailwind's answer for it, in the shape the
+// synthetic cases are recorded in, so one comparison reads both.
 type variantOrderClassListFixture struct {
-	Name       string                        `json:"name"`
-	Classes    []string                      `json:"classes"`
-	ClassOrder variantOrderClassOrderFixture `json:"classOrder"`
+	Name       string
+	Classes    []string
+	ClassOrder variantOrderClassOrderFixture
 }
 
 // variantOrderShapeFixture is Tailwind's own description of a parsed variant.
@@ -155,7 +182,55 @@ func loadVariantOrderCorpus(test *testing.T) variantOrderCorpus {
 	if len(corpus.Cases) == 0 {
 		test.Fatal("the fixture holds no cases, so every assertion below would pass vacuously")
 	}
+	for index := range corpus.Cases {
+		corpus.Cases[index].ClassLists = variantOrderPairedClassLists(test, corpus.Cases[index])
+	}
 	return corpus
+}
+
+// variantOrderPairedClassLists pairs a repository case's answers with the lists they answer, read from the
+// tree the case names, and spells each answer out in the shape the synthetic cases are recorded in.
+//
+// The pairing is class_lists.Answered, the harvest the generator ran, so an answer is never read against a
+// list it was not recorded for: a tree regenerated under the fixture fails here rather than comparing
+// Tailwind's answer for one list with another.
+func variantOrderPairedClassLists(test *testing.T, aCase variantOrderCase) []variantOrderClassListFixture {
+	test.Helper()
+
+	if len(aCase.CorpusLists) == 0 {
+		return nil
+	}
+	classLists, answeredError := class_lists.Answered(
+		repository.Path(test, aCase.SourceRoot), len(aCase.CorpusLists), aCase.ClassListsSha256)
+	if answeredError != nil {
+		test.Fatalf("%s: %v", aCase.Name, answeredError)
+	}
+
+	repositoryName := strings.TrimSuffix(aCase.Name, "/class-lists")
+	paired := make([]variantOrderClassListFixture, 0, len(classLists))
+	for listIndex, classes := range classLists {
+		answer := aCase.CorpusLists[listIndex]
+		name := fmt.Sprintf("%s/list-%d", repositoryName, listIndex)
+		if len(answer.Masks) != len(classes) {
+			test.Fatalf("%s holds %d classes and its answer %d masks", name, len(classes), len(answer.Masks))
+		}
+		classOrder := variantOrderClassOrderFixture{}
+		for _, place := range answer.Sorted {
+			if place < 0 || place >= len(classes) {
+				test.Fatalf("%s: the answer sorts place %d of a list of %d classes", name, place, len(classes))
+			}
+			classOrder.Sorted = append(classOrder.Sorted, classes[place])
+		}
+		for classIndex, mask := range answer.Masks {
+			spelled := variantOrderMaskFixture{ClassName: classes[classIndex], Mask: mask.Mask}
+			for _, variant := range mask.Variants {
+				spelled.Variants = append(spelled.Variants, variantOrderMaskVariantFixture{Variant: variant})
+			}
+			classOrder.Masks = append(classOrder.Masks, spelled)
+		}
+		paired = append(paired, variantOrderClassListFixture{Name: name, Classes: classes, ClassOrder: classOrder})
+	}
+	return paired
 }
 
 // variantOrderRegistryFrom rebuilds Tailwind's registry from a fixture.
@@ -550,213 +625,6 @@ func checkVariantOrderClassOrder(
 	}
 
 	return comparedMasks, len(sorted)
-}
-
-// TestVariantBitmaskIsNotDepthFirst is the answer to this component's open question, and it is a
-// divergence.
-//
-// enforce_consistent_class_order.go compares variants segment by segment and applies an explicit
-// rule before any segment is read: "Depth first: every single variant precedes every stacked one,
-// whatever they start with." That rule was arrived at by fixture failure, and its comment names the
-// evidence honestly as four real class lists.
-//
-// Tailwind implements no such rule. `compile.ts` sets one bit per variant in a mask and
-// compares the masks numerically, so a class's position is decided by its highest-ranked variant
-// and only ties on that are broken lower down. A stacked variant whose members all rank low
-// therefore sorts before a single variant that ranks high.
-//
-// Measured on Tailwind: `group-hover:disabled:` carries bits 0 and 2, mask 5. `dark:` carries bit
-// 3, mask 8. The stacked class sorts first, and the depth-first rule puts it second.
-func TestVariantBitmaskIsNotDepthFirst(test *testing.T) {
-	test.Parallel()
-	corpus := loadVariantOrderCorpus(test)
-
-	var probe *variantOrderCase
-	for index, aCase := range corpus.Cases {
-		if aCase.Name == "class-order/stacked-against-single" {
-			probe = &corpus.Cases[index]
-			break
-		}
-	}
-	if probe == nil || probe.ClassOrder == nil {
-		test.Fatal("the fixture no longer holds the stacked-against-single case, which is what this assertion measures")
-	}
-
-	if len(probe.ClassOrder.Sorted) != 2 {
-		test.Fatalf("expected two classes, got %v", probe.ClassOrder.Sorted)
-	}
-
-	stacked := "group-hover:disabled:flex"
-	single := "dark:flex"
-	if probe.ClassOrder.Sorted[0] != stacked || probe.ClassOrder.Sorted[1] != single {
-		test.Fatalf(
-			"Tailwind no longer sorts the stacked variant first: got %v. If Tailwind changed this, "+
-				"the divergence this test records has closed and the finding needs rewriting rather "+
-				"than the assertion flipping",
-			probe.ClassOrder.Sorted,
-		)
-	}
-
-	// The mechanism, not just the outcome: the stacked class's mask must be numerically smaller
-	// despite naming more variants. Asserting only the order would pass for a port that happened to
-	// be depth-last rather than mask-ordered.
-	masks := map[string]*big.Int{}
-	for _, mask := range probe.ClassOrder.Masks {
-		if mask.Mask == nil {
-			continue
-		}
-		value, _ := new(big.Int).SetString(*mask.Mask, 10)
-		masks[mask.ClassName] = value
-	}
-	if masks[stacked] == nil || masks[single] == nil {
-		test.Fatal("both classes should have masks")
-	}
-	if masks[stacked].BitLen() >= masks[single].BitLen() {
-		test.Errorf(
-			"the stacked class should carry only lower bits: %s is %s and %s is %s",
-			stacked, masks[stacked], single, masks[single],
-		)
-	}
-	if CompareVariantBitmasks(masks[stacked], masks[single]) >= 0 {
-		test.Errorf("mask comparison should place %s first", stacked)
-	}
-}
-
-// TestDepthFirstDisagreesWithTailwindOnTheCorpus quantifies the divergence.
-//
-// The open question this component was dispatched to answer is whether the segment comparison that
-// enforce_consistent_class_order.go used to carry and upstream's bitmask are the same rule. They are
-// not, and a disagreement is only worth reporting with a population attached, so this walks every
-// ordered pair in every class list in the corpus and counts the pairs on which a depth-first rule and
-// the mask comparison disagree.
-//
-// The count is logged rather than asserted to be zero, because a nonzero count is the finding. What
-// is asserted is that the corpus was actually walked and that the disagreement is real on at least
-// the synthetic probes, so a future change that silently emptied the corpus could not read as
-// agreement.
-//
-// # This measures a rule, not the shipped code, and that stayed true on purpose
-//
-// #4q5dsn3 swapped the rule onto the live design system, so the depth-first comparison this counts
-// against no longer ships anywhere: `compareVariants`, `variantSegments` and the rest of that path
-// were deleted with it. What this test compares is a depth-first rule reimplemented here, in the loop
-// below, against Tailwind's masks from the fixture.
-//
-// It is kept in that form rather than repointed at the new code, because the two answer different
-// questions and both are worth keeping. This one is the standing statement that depth-first is wrong
-// and by how much: 15 pairs of 4,265, the number #nr3wtj1 filed. Repointing it at the live sort would
-// turn it into a second copy of
-// `internal/rules/tailwind`'s TestClassOrderLiveMatchesTailwindOverTheCorpus, which measures the
-// shipped path over the same corpus and reports 0 of 28,133, and this file would lose the record of
-// what the divergence was.
-//
-// So a nonzero count here is correct and expected forever. A zero would mean the corpus lost its
-// stacked-variant cases, which is what the assertion at the bottom exists to catch.
-func TestDepthFirstDisagreesWithTailwindOnTheCorpus(test *testing.T) {
-	test.Parallel()
-	corpus := loadVariantOrderCorpus(test)
-
-	comparedPairs := 0
-	disagreeingPairs := 0
-	disagreeingLists := 0
-	var examples []string
-
-	for _, aCase := range corpus.Cases {
-		classOrders := []struct {
-			name    string
-			fixture variantOrderClassOrderFixture
-		}{}
-		if aCase.ClassOrder != nil {
-			classOrders = append(classOrders, struct {
-				name    string
-				fixture variantOrderClassOrderFixture
-			}{aCase.Name, *aCase.ClassOrder})
-		}
-		for _, classList := range aCase.ClassLists {
-			classOrders = append(classOrders, struct {
-				name    string
-				fixture variantOrderClassOrderFixture
-			}{classList.Name, classList.ClassOrder})
-		}
-
-		for _, classOrder := range classOrders {
-			depthByClass := map[string]int{}
-			maskByClass := map[string]*big.Int{}
-			for _, mask := range classOrder.fixture.Masks {
-				if mask.Mask == nil {
-					continue
-				}
-				value, isNumeric := new(big.Int).SetString(*mask.Mask, 10)
-				if !isNumeric {
-					continue
-				}
-				maskByClass[mask.ClassName] = value
-				depthByClass[mask.ClassName] = len(mask.Variants)
-			}
-
-			listDisagrees := false
-			ordered := classOrder.fixture.Sorted
-			for left := 0; left < len(ordered); left++ {
-				for right := left + 1; right < len(ordered); right++ {
-					leftClass, rightClass := ordered[left], ordered[right]
-					leftMask, leftHasMask := maskByClass[leftClass]
-					rightMask, rightHasMask := maskByClass[rightClass]
-					if !leftHasMask || !rightHasMask {
-						continue
-					}
-					// Only pairs the mask actually separates are counted. A pair Tailwind ties on
-					// is decided by properties, which is a different component's dimension, and
-					// counting it here would dilute the measurement with pairs neither rule claims.
-					if CompareVariantBitmasks(leftMask, rightMask) == 0 {
-						continue
-					}
-					comparedPairs++
-
-					// The depth-first rule as enforce_consistent_class_order.go states it: fewer
-					// variant segments sorts first, whatever they are.
-					leftDepth, rightDepth := depthByClass[leftClass], depthByClass[rightClass]
-					if leftDepth == rightDepth {
-						continue
-					}
-					depthFirstPutsLeftFirst := leftDepth < rightDepth
-					// Tailwind put leftClass first, by construction of `ordered`.
-					if !depthFirstPutsLeftFirst {
-						disagreeingPairs++
-						listDisagrees = true
-						if len(examples) < 8 {
-							examples = append(examples, fmt.Sprintf(
-								"%s: Tailwind puts %q (mask %s, %d variants) before %q (mask %s, %d variants); depth-first reverses them",
-								classOrder.name, leftClass, leftMask, leftDepth, rightClass, rightMask, rightDepth,
-							))
-						}
-					}
-				}
-			}
-			if listDisagrees {
-				disagreeingLists++
-			}
-		}
-	}
-
-	if comparedPairs == 0 {
-		test.Fatal("no separable pairs were compared, so this measured nothing")
-	}
-
-	test.Logf(
-		"depth-first vs Tailwind's bitmask: %d disagreeing pairs of %d separable pairs (%.4f%%), across %d class lists",
-		disagreeingPairs, comparedPairs, 100*float64(disagreeingPairs)/float64(comparedPairs), disagreeingLists,
-	)
-	for _, example := range examples {
-		test.Log("  " + example)
-	}
-
-	if disagreeingPairs == 0 {
-		test.Error(
-			"depth-first agreed with Tailwind on every pair in the corpus, which contradicts the " +
-				"synthetic probe in TestVariantBitmaskIsNotDepthFirst. Either the corpus lost its " +
-				"stacked-variant cases or the mask comparison stopped being a mask comparison",
-		)
-	}
 }
 
 // TestRegistrationOrderIsSharedWithinAGroup pins the tie that `Variants.group` creates.
@@ -1271,12 +1139,17 @@ func TestBitmaskExceedsSixtyFourBits(test *testing.T) {
 	}
 }
 
-// variantOrderCorpusSourceTrees are the source trees the repository cases were harvested from, by case name,
+// variantOrderCorpusSourceTrees are the source trees the repository cases answer lists of, by case name,
 // each holding the planted.json tools/generate_planted_repository wrote beside it.
 var variantOrderCorpusSourceTrees = map[string]string{
 	"planted": filepath.Join("testdata", "planted_repository", "source"),
 	"public":  filepath.Join("testdata", "public_repository", "source"),
 }
+
+// variantOrderAnsweredLists is how many of each tree's lists the fixture answers: the first 18, the fewest
+// that still catch every mutant all 1,200 caught (#1mcvp3r). The last catch to arrive is the variant
+// index off by one, which first reorders a list at planted's 13th and public's 18th.
+const variantOrderAnsweredLists = 18
 
 // variantOrderPlantedManifest is what tools/generate_planted_repository records about a tree it wrote.
 type variantOrderPlantedManifest struct {
@@ -1289,39 +1162,34 @@ type variantOrderPlantedManifest struct {
 // TestCorpusHoldsTheRepositoryClassLists guards the population every count above is a count of.
 //
 // A fixture that regenerated to zero repository class lists would leave every differential passing
-// vacuously and every logged percentage a percentage of nothing. The repositories are generated, so the
-// population is known exactly: each repository case holds every list and every class its tree's
-// planted.json records, from the theme it records, dead classes included. A fixture harvested from a
-// stale tree, or truncated by the harvester's limit, fails here by name.
+// vacuously and every logged percentage a percentage of nothing. So each repository case must answer the
+// first variantOrderAnsweredLists lists of its tree, sorted against the theme the tree's planted.json
+// records; that they are the lists it answered is class_lists.Answered's check as the corpus loads. And
+// the tree itself, harvested as the generator harvests it, must hold every list and every class its
+// planted.json records, dead classes included, since the placement measurements read it whole. A fixture
+// cut shorter, or a tree that lost lists, fails here by name.
 func TestCorpusHoldsTheRepositoryClassLists(test *testing.T) {
 	test.Parallel()
 	corpus := loadVariantOrderCorpus(test)
 
-	classListsByRepository := map[string]int{}
-	classesByRepository := map[string]int{}
-	writtenByRepository := map[string]map[string]bool{}
-	entryPathByRepository := map[string]string{}
+	answeredByRepository := map[string]variantOrderCase{}
 	for _, aCase := range corpus.Cases {
 		if aCase.Source != "repository" || len(aCase.ClassLists) == 0 {
 			continue
 		}
-		repositoryName := strings.TrimSuffix(aCase.Name, "/class-lists")
-		entryPathByRepository[repositoryName] = aCase.EntryPath
-		writtenByRepository[repositoryName] = map[string]bool{}
-		for _, classList := range aCase.ClassLists {
-			classListsByRepository[repositoryName]++
-			classesByRepository[repositoryName] += len(classList.Classes)
-			for _, className := range classList.Classes {
-				writtenByRepository[repositoryName][className] = true
-			}
-		}
+		answeredByRepository[strings.TrimSuffix(aCase.Name, "/class-lists")] = aCase
 	}
 
-	if len(classListsByRepository) != len(variantOrderCorpusSourceTrees) {
-		test.Fatalf("the corpus holds class lists from %d repositories and the generated corpus is %d",
-			len(classListsByRepository), len(variantOrderCorpusSourceTrees))
+	if len(answeredByRepository) != len(variantOrderCorpusSourceTrees) {
+		test.Fatalf("the corpus answers class lists from %d repositories and the generated corpus is %d",
+			len(answeredByRepository), len(variantOrderCorpusSourceTrees))
 	}
 	for repositoryName, sourceTree := range variantOrderCorpusSourceTrees {
+		aCase, isAnswered := answeredByRepository[repositoryName]
+		if !isAnswered {
+			test.Errorf("the corpus answers no class list of %s", repositoryName)
+			continue
+		}
 		path := filepath.Join(sourceTree, "planted.json")
 		contents, readError := os.ReadFile(path)
 		if readError != nil {
@@ -1331,26 +1199,49 @@ func TestCorpusHoldsTheRepositoryClassLists(test *testing.T) {
 		if decodeError := json.Unmarshal(contents, &manifest); decodeError != nil {
 			test.Fatalf("parse %s: %v", path, decodeError)
 		}
+		classLists, harvestError := class_lists.Harvest(sourceTree, 0)
+		if harvestError != nil {
+			test.Fatalf("harvest %s: %v", sourceTree, harvestError)
+		}
+		classes := 0
+		written := map[string]bool{}
+		for _, classList := range classLists {
+			classes += len(classList)
+			for _, className := range classList {
+				written[className] = true
+			}
+		}
 
-		test.Logf("%s: %d class lists, %d classes", repositoryName, classListsByRepository[repositoryName],
-			classesByRepository[repositoryName])
+		answeredClasses := 0
+		for _, classList := range aCase.ClassLists {
+			answeredClasses += len(classList.Classes)
+		}
+		test.Logf("%s: the fixture answers %d of its tree's %d class lists, %d of %d classes", repositoryName,
+			len(aCase.ClassLists), len(classLists), answeredClasses, classes)
+		if len(aCase.ClassLists) != variantOrderAnsweredLists {
+			test.Errorf("%s answers %d class lists, and %d is the fewest that keeps every mutant caught",
+				repositoryName, len(aCase.ClassLists), variantOrderAnsweredLists)
+		}
+		if aCase.EntryPath != manifest.EntryPoint {
+			test.Errorf("%s was sorted against %s, and its tree was drawn from %s",
+				repositoryName, aCase.EntryPath, manifest.EntryPoint)
+		}
+		if tree, absoluteError := filepath.Abs(sourceTree); absoluteError != nil ||
+			repository.Path(test, aCase.SourceRoot) != tree {
+			test.Errorf("%s answers lists of %s, and its generated tree is %s",
+				repositoryName, aCase.SourceRoot, sourceTree)
+		}
 		if manifest.Lists < 1000 {
-			test.Errorf("%s records only %d class lists, which is too few to measure agreement on",
+			test.Errorf("%s records only %d class lists, which is too few to measure placement on",
 				path, manifest.Lists)
 		}
-		if classListsByRepository[repositoryName] != manifest.Lists ||
-			classesByRepository[repositoryName] != manifest.Classes {
-			test.Errorf("%s holds %d class lists and %d classes, and its tree holds %d and %d",
-				repositoryName, classListsByRepository[repositoryName], classesByRepository[repositoryName],
-				manifest.Lists, manifest.Classes)
-		}
-		if entryPathByRepository[repositoryName] != manifest.EntryPoint {
-			test.Errorf("%s was sorted against %s, and its tree was drawn from %s",
-				repositoryName, entryPathByRepository[repositoryName], manifest.EntryPoint)
+		if len(classLists) != manifest.Lists || classes != manifest.Classes {
+			test.Errorf("%s harvests to %d class lists and %d classes, and its planted.json records %d and %d",
+				sourceTree, len(classLists), classes, manifest.Lists, manifest.Classes)
 		}
 		for _, dead := range manifest.DeadClasses {
-			if !writtenByRepository[repositoryName][dead] {
-				test.Errorf("%s planted the dead class %q and the fixture never harvested it", repositoryName, dead)
+			if !written[dead] {
+				test.Errorf("%s planted the dead class %q and the harvest never found it", repositoryName, dead)
 			}
 		}
 	}

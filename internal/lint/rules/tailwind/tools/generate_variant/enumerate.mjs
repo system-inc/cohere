@@ -246,6 +246,29 @@ function describeClassOrder(designSystem, classes) {
 }
 
 /*
+ * Capture `getClassOrder` for a repository's list, keeping only what a test reads of the answer and
+ * cannot work out from another field.
+ *
+ * The list itself is not recorded: the tests read it from the committed tree through the Go side's
+ * class_lists harvest, and the case records that harvest's digest in its place. `sorted` is kept as each
+ * class's place in the list, and every class keeps its mask and the variants Tailwind parsed for it,
+ * which the differential takes as its population. The ranks are left out, since `sorted` is the ranked
+ * classes in rank order and no two ranks in a list are equal, which held for all 2,400 lists when the
+ * corpus was cut (#1mcvp3r). So is each variant's index, since the mask is those indices OR-ed together,
+ * which held for all 12,125 classes, and no test reads an index on its own.
+ */
+function describeCorpusClassOrder(designSystem, classes) {
+    const described = describeClassOrder(designSystem, classes);
+    return {
+        sorted: described.sorted.map((className) => classes.indexOf(className)),
+        masks: described.masks.map((mask) => ({
+            mask: mask.mask,
+            variants: mask.variants === null ? null : mask.variants.map((entry) => entry.variant),
+        })),
+    };
+}
+
+/*
  * Synthetic class lists, each chosen for a pair a real corpus does not write.
  *
  * The first group is the one this whole component exists to settle: a stacked variant against a
@@ -441,17 +464,17 @@ if(corpusPathArgument) {
         const captured = [];
         for(let index = 0; index < classLists.length; index++) {
             const fresh = await loadDesignSystem(css, base);
-            captured.push({
-                name: `${entry.name}/list-${index}`,
-                classes: classLists[index],
-                classOrder: describeClassOrder(fresh, classLists[index]),
-            });
+            captured.push(describeCorpusClassOrder(fresh, classLists[index]));
         }
+        // The lists are answered in the order the Go side harvested them, so a test names the answer at
+        // index n after the tree's nth list, `planted/list-0` and on.
         cases.push({
             name: `${entry.name}/class-lists`,
             source: 'repository',
             input: '',
             entryPath: entryLocated.recorded,
+            sourceRoot: locate(entry.sourceRoot).recorded,
+            classListsSha256: entry.classListsSha256,
             classLists: captured,
         });
     }
