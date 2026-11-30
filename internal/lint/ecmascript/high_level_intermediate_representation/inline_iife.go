@@ -449,6 +449,8 @@ func singleReturnExit(function *Function, remap *InlineRemap) bool {
 			exits++
 		case *Throw:
 			exits++
+		default:
+			// Only a return or a throw leaves the body; every other terminal passes control on within it.
 		}
 	}
 	return exits == 1 && returns == 1

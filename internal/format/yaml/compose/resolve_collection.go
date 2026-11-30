@@ -607,10 +607,14 @@ func strictEquals(left ScalarValue, right ScalarValue) bool {
 		return isNumber && x == y
 	case Date, Binary:
 		return false
+	case ScalarBoolean, ScalarString, *MergeKey:
+		// Go's == is === for booleans, strings and merge keys, so they go on to the right side's check.
 	}
 	switch right.(type) {
 	case Date, Binary:
 		return false
+	case ScalarBoolean, ScalarNumber, ScalarString, *MergeKey:
+		// Go's == is === for booleans, numbers, strings and merge keys, so they compare below.
 	}
 	return left == right
 }

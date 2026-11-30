@@ -242,6 +242,8 @@ func firstDifference(want json_value.Value, got json_value.Value, path string) s
 			}
 		}
 		return ""
+	default:
+		// A string, a number, a boolean or null is a scalar, compared below by its scalarText.
 	}
 	if scalarText(want) != scalarText(got) {
 		return fmt.Sprintf("%s: want %v, got %v", path, scalarText(want), scalarText(got))

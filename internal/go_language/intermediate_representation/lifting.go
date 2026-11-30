@@ -137,6 +137,8 @@ func liftingRound(function *Function, options liftingOptions, scratch *liftingSc
 				}
 			case *RunDefers:
 				scratch.runDefers[block.Index]++
+			default:
+				// Only Allocations, Defers and RunDefers bear on what a round lifts or on the defer stack.
 			}
 		}
 	}
@@ -362,6 +364,8 @@ func liftingPrepare(function *Function, allocations []*Allocation, options lifti
 					instruction.X = nil
 					liftingDeleteAt(lifted, index)
 				}
+			default:
+				// Only a Store, a Load and a debug reference reach a lifted cell; no other instruction has a place.
 			}
 		}
 	}
@@ -519,6 +523,8 @@ func liftingResolve(lifting *liftingFunction, scratch *liftingScratch) {
 				scratch.definitions[slot.place.identifier].zero = instruction
 			case *Store:
 				scratch.definitions[slot.place.identifier].store = instruction
+			default:
+				// A Load's or a debug reference's place uses a value, and only an Allocation or a Store defines one.
 			}
 		}
 	}
@@ -635,6 +641,8 @@ func liftingResolve(lifting *liftingFunction, scratch *liftingScratch) {
 				block.slots[index].deleted = true
 			case *Allocation:
 				block.slots[index].deleted = true
+			default:
+				// A lifted Load went in the loop above and a debug reference stays, renamed; nothing else has a place.
 			}
 		}
 	}

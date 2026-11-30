@@ -59,6 +59,10 @@ func (context *Context) ModuleOf(declaring *types.Package) (string, bool) {
 			"checker.Options.Modules to rule.Modules", context.ruleName, declaring.Path()))
 	}
 	modulePath, known := lookup(declaring)
+	// A run with no resolver answers unrecorded. Only the fixture harness runs so (check/analysistest sets Modules
+	// alone): it keeps no findings cache, so no entry it writes can be restored by a second key over a module it
+	// never recorded. Every cohere-go run has one, DispatchOptions' fact_resolver.New(nil) or the cache's in its
+	// place. A caller that keeps a store must set the resolver too, or a module read here goes unchecked.
 	if reader, reads := context.resultOf[Resolved].(moduleReader); reads {
 		reader.ReadModule(context.Package, declaring, modulePath, known)
 	}

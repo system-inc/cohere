@@ -37,6 +37,8 @@ func originalPosition(typesInfo *types.Info, instruction intermediate_representa
 			index, isIndex := expression.(*ast.IndexExpr)
 			return isIndex && isMap(typesInfo, index.X)
 		})
+	default:
+		// Every other instruction sits where x/tools puts most: the token designatedPosition finds in its syntax.
 	}
 	return designatedPosition(instruction.Source())
 }

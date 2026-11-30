@@ -57,6 +57,8 @@ func TestBuildReactiveFunctionShapes(test *testing.T) {
 				switch block.Terminal.(type) {
 				case *Logical, *Ternary, *Optional, *Sequence:
 					valueTerminals++
+				default:
+					// Only these four produce a value; every other terminal is control flow with no reconstruction.
 				}
 			}
 			if graphInstructions == 0 {
@@ -319,6 +321,8 @@ func TestBuildReactiveFunctionLogicalKeepsRightPrefix(test *testing.T) {
 				if _, ok := shape.Value.(*ArrayExpression); ok {
 					treeArrays++
 				}
+			default:
+				// Only a logical and the plain value holding the array are what the graph's counts compare to.
 			}
 			traverse()
 		},

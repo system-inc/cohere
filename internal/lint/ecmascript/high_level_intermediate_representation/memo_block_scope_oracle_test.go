@@ -445,6 +445,8 @@ func (observer *memoBlockObserver) visitInstruction(instruction *ReactiveInstruc
 		}
 		delete(observer.open, marker.ManualMemoId)
 		observer.closed = append(observer.closed, marker.ManualMemoId)
+	default:
+		// Only the two memo markers open or close a block; every other value leaves the open set as it is.
 	}
 }
 
@@ -476,5 +478,7 @@ func (observer *memoBlockObserver) walkTerminal(statement *ReactiveTerminalState
 	case *ReactiveTry:
 		observer.walk(shape.Block)
 		observer.walk(shape.Handler)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// Break, continue, return and throw hold no block to descend into.
 	}
 }

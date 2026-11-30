@@ -31,6 +31,8 @@ func (pruner *nonReactivePruner) walk(block ReactiveBlock) {
 			pruner.visitScope(shape)
 		case *ReactiveTerminalStatement:
 			pruner.walkTerminal(shape)
+		case *ReactiveInstructionStatement:
+			// An instruction holds no nested block or scope, so there is nothing to descend into.
 		}
 	}
 }
@@ -83,5 +85,7 @@ func (pruner *nonReactivePruner) walkTerminal(statement *ReactiveTerminalStateme
 	case *ReactiveTry:
 		pruner.walk(shape.Block)
 		pruner.walk(shape.Handler)
+	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
+		// Break, continue, return and throw hold no block to descend into.
 	}
 }

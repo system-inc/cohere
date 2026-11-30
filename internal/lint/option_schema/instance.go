@@ -177,6 +177,8 @@ func validate(schema *node, value json_value.Value, path string) *Violation {
 		if violation := validateObject(schema, typed, path); violation != nil {
 			return violation
 		}
+	case json_value.Boolean, json_value.Null:
+		// A boolean or null has no keyword of its own, so only the shared checks above and below apply to it.
 	}
 
 	for _, branch := range schema.allOf {
