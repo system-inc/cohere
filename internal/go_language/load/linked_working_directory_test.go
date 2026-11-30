@@ -1,11 +1,12 @@
 package load
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // A load at a real root whose caller's working directory came through a symbolic link to it names every input at the
@@ -26,9 +27,7 @@ func TestALoadNamesItsInputsAtTheRootItWasGivenWhateverItsCallersWorkingDirector
 		"real/module/go.mod":         "module example.com/module\n\ngo 1.24\n",
 		"real/module/value/value.go": "package value\n\n// Value is one.\nconst Value = 1\n",
 	})
-	if linkError := os.Symlink(root, linked); linkError != nil {
-		test.Fatalf("linking the root: %v", linkError)
-	}
+	temporary_links.Make(test, root, linked)
 	inputsUnder := func(environment []string) Inputs {
 		loaded, loadError := PackagesCached(root, []string{"example.com/module/..."}, environment, nil, Caching{})
 		if loadError != nil {
