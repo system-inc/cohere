@@ -66,9 +66,15 @@ func (recorded RecordedBody) Files() []string {
 // the host's records of packageId at all, true only where the host's U1000 ran on the package with its records asked
 // and did not fail, though the package has no body, so a body with no record there is one the host could not record,
 // never one it was not asked to. cohere-go's side of each package for the facts' reach is one (rule.FactHost).
+//
+// PackageIdentifier is the ID of the package whose side it is, which every question a build asks it names. An
+// analysis pass carries no package ID, and its package's path is the ID of no test variant, `p [p.test]` or
+// `p_test [p.test]`, while the checker fetched the side a pass holds by the pass's own package's ID, so the side is
+// what can say it.
 type BodyRecordHost interface {
 	BodyRecord(packageId string, filename string, offset int) (RecordedBody, [sha256.Size]byte, bool)
 	RecordsHeld(packageId string) bool
+	PackageIdentifier() string
 }
 
 // FileDigestHost is the host's side of a package as an extra build's U1000 asks it for the digest of any file of the

@@ -39,7 +39,7 @@ func Other() int { return 1 }
 `},
 }
 
-// standingPackagePath is the path checkShapes checks every package under, which a pass asks the host's side by.
+// standingPackagePath is the path checkShapes checks every package under, and the ID of its side as no test variant.
 const standingPackagePath = "example.com/shape"
 
 // standingAt is a package's standing answer under which the function declared at one key stands, and no rule is
@@ -163,14 +163,14 @@ func wordedVerdict(fileSet *token.FileSet, verdict result) []string {
 	return worded
 }
 
-// A build in which Answer stands splices the host's record of its body where the record is usable, and walks the body
-// where it is not, by why (#xeafx79): the side answers no record, the record holds a flag, the build reads Answer's
-// own file otherwise than the host did, or a file the record names is one the build reads otherwise, one the side
-// answers no digest of, one the build does not compile though it reads it with the host's bytes, or any past Answer's
-// own file where the side is no FileDigestHost, or the record does not encode, which the build counts as a record
-// that differs from its own. Each way, the verdict is the plain run's. A pass with no
-// standing answer, or none with a side that answers records, says nothing of splicing, as the host's and every plain
-// run's say nothing.
+// A build in which Answer stands splices the host's record of its body where the record is usable, a test variant's
+// side's as a plain package's, and walks the body where it is not, by why (#xeafx79): the side answers no record, the
+// record holds a flag, the build reads Answer's own file otherwise than the host did, or a file the record names is
+// one the build reads otherwise, one the side answers no digest of, one the build does not compile though it reads it
+// with the host's bytes, or any past Answer's own file where the side is no FileDigestHost, or the record does not
+// encode, which the build counts as a record that differs from its own. Each way, the verdict is the plain run's. A
+// pass with no standing answer, or none with a side that answers records, says nothing of splicing, as the host's and
+// every plain run's say nothing.
 func TestAStandingBodyIsSplicedOnlyFromAUsableRecord(test *testing.T) {
 	test.Parallel()
 	recorded := hostRecords(test, standingSources)
@@ -225,9 +225,11 @@ func TestAStandingBodyIsSplicedOnlyFromAUsableRecord(test *testing.T) {
 		{name: "usable", change: func(*recordsHost) {
 			// The host's records as the host's run handed them on.
 		}, want: SplicedBodies{Spliced: 1}},
-		{name: "another package's side", change: func(host *recordsHost) {
+		// A test variant's side, whose ID is not the pass's package's path, is asked by the ID it says, so its
+		// record is spliced as a plain package's is (#rtqefp7).
+		{name: "a test variant's side", change: func(host *recordsHost) {
 			host.identifier = standingPackagePath + " [" + standingPackagePath + ".test]"
-		}, want: SplicedBodies{Unrecorded: 1}},
+		}, want: SplicedBodies{Spliced: 1}},
 		{name: "no record", change: func(host *recordsHost) {
 			index := answerParsed(host.recorded)
 			host.recorded.Bodies = slices.Delete(host.recorded.Bodies, index, index+1)

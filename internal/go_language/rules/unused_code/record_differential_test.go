@@ -72,6 +72,11 @@ func (host lyingHost) RecordsHeld(packageId string) bool {
 	return host.sides.RecordsHeld(packageId)
 }
 
+// PackageIdentifier is what sides says.
+func (host lyingHost) PackageIdentifier() string {
+	return host.sides.PackageIdentifier()
+}
+
 // FileDigest is the sha256 of the build's own bytes of filename.
 func (host lyingHost) FileDigest(packageId string, filename string) ([sha256.Size]byte, bool) {
 	if packageId != host.sides.identifier {

@@ -44,11 +44,10 @@ type JudgedRecord struct {
 // record fails, in that order. A declaration in no file of the pass's file set has no key, and so no judgment: it is
 // left out. The functions are judged in one call so each file is read and digested once for them all.
 func JudgeRecords(pass *analysis.Pass, host BodyRecordHost, functions []*ast.FuncDecl) []JudgedRecord {
-	// An analysis pass carries no package ID, so it asks by its package's path, which is the ID of a package that is
-	// no test variant. The side a pass holds is its own package's, by its ID, so a test variant's, keyed
-	// `p [p.test]` or `p_test [p.test]`, answers no record for the path, and every body of a test variant is walked
-	// until the side or the checker hands a pass its ID.
-	packageIdentifier := pass.Pkg.Path()
+	// An analysis pass carries no package ID, and its package's path is no test variant's, `p [p.test]` or
+	// `p_test [p.test]`, so the side is asked by the ID it says, the one the checker fetched it by for the pass's own
+	// package, and a test variant's records are answered as a plain package's are.
+	packageIdentifier := host.PackageIdentifier()
 	// A side that answers no file's digest judges every record that names a file past its body's own unusable.
 	fileDigests, _ := host.(FileDigestHost)
 	digests := &spliceDigests{pass: pass, host: fileDigests, packageIdentifier: packageIdentifier,

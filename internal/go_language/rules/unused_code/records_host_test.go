@@ -38,6 +38,11 @@ func (host recordsHost) RecordsHeld(packageId string) bool {
 	return packageId == host.identifier
 }
 
+// PackageIdentifier is the package the side holds records of, as a host's side says its own package's ID.
+func (host recordsHost) PackageIdentifier() string {
+	return host.identifier
+}
+
 // FileDigest is the digest of the file parsed under filename, as a side that digests every file of its package
 // answers it: here those the host's run digested, each file a recorded body was parsed from.
 func (host recordsHost) FileDigest(packageId string, filename string) ([sha256.Size]byte, bool) {
