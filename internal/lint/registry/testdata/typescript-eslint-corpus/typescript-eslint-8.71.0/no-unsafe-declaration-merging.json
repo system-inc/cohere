@@ -1,0 +1,13 @@
+[
+{"code":"\ninterface Foo {}\nclass Bar implements Foo {}\n    ","eslint":[]},
+{"code":"\nnamespace Foo {}\nnamespace Foo {}\n    ","eslint":[]},
+{"code":"\nenum Foo {}\nnamespace Foo {}\n    ","eslint":[]},
+{"code":"\nnamespace Fooo {}\nfunction Foo() {}\n    ","eslint":[]},
+{"code":"\nconst Foo = class {};\n    ","eslint":[]},
+{"code":"\ninterface Foo {\n  props: string;\n}\n\nfunction bar() {\n  return class Foo {};\n}\n    ","eslint":[]},
+{"code":"\ninterface Foo {\n  props: string;\n}\n\n(function bar() {\n  class Foo {}\n})();\n    ","eslint":[]},
+{"code":"\ndeclare global {\n  interface Foo {}\n}\n\nclass Foo {}\n    ","eslint":[]},
+{"code":"\ninterface Foo {}\nclass Foo {}\n      ","eslint":[["unsafeMerging",11,14],["unsafeMerging",24,27]]},
+{"code":"\nclass Foo {}\ninterface Foo {}\n      ","eslint":[["unsafeMerging",7,10],["unsafeMerging",24,27]]},
+{"code":"\ndeclare global {\n  interface Foo {}\n  class Foo {}\n}\n      ","eslint":[["unsafeMerging",30,33],["unsafeMerging",45,48]]}
+]

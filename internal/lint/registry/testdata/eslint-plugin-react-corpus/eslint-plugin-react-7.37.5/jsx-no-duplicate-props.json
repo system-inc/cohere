@@ -1,0 +1,21 @@
+[
+{"code":"<App />;","eslint":[]},
+{"code":"<App {...this.props} />;","eslint":[]},
+{"code":"<App a b c />;","eslint":[]},
+{"code":"<App a b c A />;","eslint":[]},
+{"code":"<App {...this.props} a b c />;","eslint":[]},
+{"code":"<App c {...this.props} a b />;","eslint":[]},
+{"code":"<App a=\"c\" b=\"b\" c=\"a\" />;","eslint":[]},
+{"code":"<App {...this.props} a=\"c\" b=\"b\" c=\"a\" />;","eslint":[]},
+{"code":"<App c=\"a\" {...this.props} a=\"c\" b=\"b\" />;","eslint":[]},
+{"code":"<App A a />;","eslint":[]},
+{"code":"<App A b a />;","eslint":[]},
+{"code":"<App A=\"a\" b=\"b\" B=\"B\" />;","eslint":[]},
+{"code":"<App a:b=\"c\" />;","options":[{"ignoreCase":true}],"skipped":"upstream runs it under no @typescript-eslint/parser (features: jsx namespace)"},
+{"code":"<App a a />;","eslint":[["noDuplicateProps",7,8]]},
+{"code":"<App A b c A />;","eslint":[["noDuplicateProps",11,12]]},
+{"code":"<App a=\"a\" b=\"b\" a=\"a\" />;","eslint":[["noDuplicateProps",17,22]]},
+{"code":"<App A a />;","options":[{"ignoreCase":true}],"eslint":[["noDuplicateProps",7,8]]},
+{"code":"<App a b c A />;","options":[{"ignoreCase":true}],"eslint":[["noDuplicateProps",11,12]]},
+{"code":"<App A=\"a\" b=\"b\" B=\"B\" />;","options":[{"ignoreCase":true}],"eslint":[["noDuplicateProps",17,22]]}
+]

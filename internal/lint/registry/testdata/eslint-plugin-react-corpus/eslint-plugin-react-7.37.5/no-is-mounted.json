@@ -1,0 +1,9 @@
+[
+{"code":"\n        var Hello = function() {\n        };\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          componentDidUpdate: function() {\n            someNonMemberFunction(arg);\n            this.someFunc = this.isMounted;\n          },\n          render: function() {\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        class Hello extends React.Component {\n          notIsMounted() {}\n          render() {\n            this.notIsMounted();\n            return <div>Hello</div>;\n          }\n        };\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          componentDidUpdate: function() {\n            if (!this.isMounted()) {\n              return;\n            }\n          },\n          render: function() {\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[["noIsMounted",100,114]]},
+{"code":"\n        var Hello = createReactClass({\n          someMethod: function() {\n            if (!this.isMounted()) {\n              return;\n            }\n          },\n          render: function() {\n            return <div onClick={this.someMethod.bind(this)}>Hello</div>;\n          }\n        });\n      ","eslint":[["noIsMounted",92,106]]},
+{"code":"\n        class Hello extends React.Component {\n          someMethod() {\n            if (!this.isMounted()) {\n              return;\n            }\n          }\n          render() {\n            return <div onClick={this.someMethod.bind(this)}>Hello</div>;\n          }\n        };\n      ","eslint":[["noIsMounted",89,103]]}
+]

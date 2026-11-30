@@ -1,0 +1,12 @@
+[
+{"code":"const self = foo(this);","eslint":[]},
+{"code":"\nconst { props, state } = this;\nconst { length } = this;\nconst { length, toString } = this;\nconst [foo] = this;\nconst [foo, bar] = this;\n      ","options":[{"allowDestructuring":true}],"eslint":[]},
+{"code":"const self = this;","options":[{"allowedNames":["self"]}],"eslint":[]},
+{"code":"\ndeclare module 'foo' {\n  declare const aVar: string;\n}\n    ","eslint":[]},
+{"code":"const self = this;","options":[{"allowDestructuring":true}],"eslint":[["thisAssignment",6,10]]},
+{"code":"const self = this;","eslint":[["thisAssignment",6,10]]},
+{"code":"\nlet that;\nthat = this;\n      ","eslint":[["thisAssignment",11,15]]},
+{"code":"const { props, state } = this;","options":[{"allowDestructuring":false}],"eslint":[["thisDestructure",6,22]]},
+{"code":"\nvar unscoped = this;\n\nfunction testFunction() {\n  let inFunction = this;\n}\nconst testLambda = () => {\n  const inLambda = this;\n};\n      ","eslint":[["thisAssignment",5,13],["thisAssignment",55,65],["thisAssignment",111,119]]},
+{"code":"\nclass TestClass {\n  constructor() {\n    const inConstructor = this;\n    const asThis: this = this;\n\n    const asString = 'this';\n    const asArray = [this];\n    const asArrayString = ['this'];\n  }\n\n  public act(scope: this = this) {\n    const inMemberFunction = this;\n    const { act } = this;\n    const { act, constructor } = this;\n    const [foo] = this;\n    const [foo, bar] = this;\n  }\n}\n      ","options":[{"allowDestructuring":false}],"eslint":[["thisAssignment",47,60],["thisAssignment",79,91],["thisAssignment",244,260],["thisDestructure",279,286],["thisDestructure",305,325],["thisDestructure",344,349],["thisDestructure",368,378]]}
+]

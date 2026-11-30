@@ -1,0 +1,15 @@
+[
+{"code":"<App />;","eslint":[]},
+{"code":"<App dangerouslySetInnerHTML={{ __html: \"\" }} />;","eslint":[]},
+{"code":"<div className=\"bar\"></div>;","eslint":[]},
+{"code":"<div className=\"bar\"></div>;","options":[{"customComponentNames":["*"]}],"eslint":[]},
+{"code":"\n        function App() {\n          return <Title dangerouslySetInnerHTML={{ __html: \"<span>hello</span>\" }} />;\n        }\n      ","options":[{"customComponentNames":["Home"]}],"eslint":[]},
+{"code":"\n        function App() {\n          return <TextMUI dangerouslySetInnerHTML={{ __html: \"<span>hello</span>\" }} />;\n        }\n      ","options":[{"customComponentNames":["MUI*"]}],"eslint":[]},
+{"code":"<div dangerouslySetInnerHTML={{ __html: \"\" }}></div>;","eslint":[["dangerousProp",5,45]]},
+{"code":"<App dangerouslySetInnerHTML={{ __html: \"<span>hello</span>\" }} />;","options":[{"customComponentNames":["*"]}],"eslint":[["dangerousProp",5,63]]},
+{"code":"\n        function App() {\n          return <Title dangerouslySetInnerHTML={{ __html: \"<span>hello</span>\" }} />;\n        }\n      ","options":[{"customComponentNames":["Title"]}],"eslint":[["dangerousProp",50,108]]},
+{"code":"\n        function App() {\n          return <TextFoo dangerouslySetInnerHTML={{ __html: \"<span>hello</span>\" }} />;\n        }\n      ","options":[{"customComponentNames":["*Foo"]}],"eslint":[["dangerousProp",52,110]]},
+{"code":"\n        function App() {\n          return <FooText dangerouslySetInnerHTML={{ __html: \"<span>hello</span>\" }} />;\n        }\n      ","options":[{"customComponentNames":["Foo*"]}],"eslint":[["dangerousProp",52,110]]},
+{"code":"\n        function App() {\n          return <TextMUI dangerouslySetInnerHTML={{ __html: \"<span>hello</span>\" }} />;\n        }\n      ","options":[{"customComponentNames":["*MUI"]}],"eslint":[["dangerousProp",52,110]]},
+{"code":"\n        import type { ComponentProps } from \"react\";\n\n        const Comp = \"div\";\n        const Component = () => <></>;\n\n        const NestedComponent = (_props: ComponentProps<\"div\">) => <></>;\n\n        Component.NestedComponent = NestedComponent;\n\n        function App() {\n          return (\n            <>\n              <div dangerouslySetInnerHTML={{ __html: \"<div>aaa</div>\" }} />\n              <Comp dangerouslySetInnerHTML={{ __html: \"<div>aaa</div>\" }} />\n\n              <Component.NestedComponent\n                dangerouslySetInnerHTML={{ __html: '<div>aaa</div>' }}\n              />\n            </>\n          );\n        }\n      ","options":[{"customComponentNames":["*"]}],"eslint":[["dangerousProp",330,384],["dangerousProp",408,462],["dangerousProp",524,578]]}
+]

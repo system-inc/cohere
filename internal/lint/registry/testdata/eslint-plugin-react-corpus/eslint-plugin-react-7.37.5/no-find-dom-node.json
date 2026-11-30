@@ -1,0 +1,10 @@
+[
+{"code":"\n        var Hello = function() {};\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          componentDidMount: function() {\n            someNonMemberFunction(arg);\n            this.someFunc = React.findDOMNode;\n          },\n          render: function() {\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          componentDidMount: function() {\n            React.someFunc(this);\n          },\n          render: function() {\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          componentDidMount: function() {\n            React.findDOMNode(this).scrollIntoView();\n          },\n          render: function() {\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[["noFindDOMNode",94,111]]},
+{"code":"\n        var Hello = createReactClass({\n          componentDidMount: function() {\n            ReactDOM.findDOMNode(this).scrollIntoView();\n          },\n          render: function() {\n            return <div>Hello</div>;\n          }\n        });\n      ","eslint":[["noFindDOMNode",94,114]]},
+{"code":"\n        class Hello extends Component {\n          componentDidMount() {\n            findDOMNode(this).scrollIntoView();\n          }\n          render() {\n            return <div>Hello</div>;\n          }\n        };\n      ","eslint":[["noFindDOMNode",85,96]]},
+{"code":"\n        class Hello extends Component {\n          componentDidMount() {\n            this.node = findDOMNode(this);\n          }\n          render() {\n            return <div>Hello</div>;\n          }\n        };\n      ","eslint":[["noFindDOMNode",97,108]]}
+]

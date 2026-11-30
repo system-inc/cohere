@@ -1,0 +1,19 @@
+[
+{"code":"\n        class Hello extends React.Component {\n          render() {\n            return <div>Hello {this.props.name}</div>;\n          }\n        }\n      ","eslint":[]},
+{"code":"\n        class Hello extends React.Component {\n          render = () => {\n            return <div>Hello {this.props.name}</div>;\n          }\n        }\n      ","eslint":[]},
+{"code":"\n        class Hello extends React.Component {\n          render = () => (\n            <div>Hello {this.props.name}</div>\n          )\n        }\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          displayName: 'Hello',\n          render: function() {\n            return <div></div>\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        function Hello() {\n          return <div></div>;\n        }\n      ","eslint":[]},
+{"code":"\n        var Hello = () => (\n          <div></div>\n        );\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            switch (this.props.name) {\n              case 'Foo':\n                return <div>Hello Foo</div>;\n              default:\n                return <div>Hello {this.props.name}</div>;\n            }\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          render: function() {\n            if (this.props.name === 'Foo') {\n              return <div>Hello Foo</div>;\n            } else {\n              return <div>Hello {this.props.name}</div>;\n            }\n          }\n        });\n      ","eslint":[]},
+{"code":"\n        class Hello {\n          render() {}\n        }\n      ","eslint":[]},
+{"code":"class Hello extends React.Component {}","eslint":[]},
+{"code":"var Hello = createReactClass({});","eslint":[]},
+{"code":"\n        var render = require('./render');\n        var Hello = createReactClass({\n          render\n        });\n      ","eslint":[]},
+{"code":"\n        class Foo extends Component {\n          render\n        }\n      ","eslint":[]},
+{"code":"\n        var Hello = createReactClass({\n          displayName: 'Hello',\n          render: function() {}\n        });\n      ","eslint":[["noRenderReturn",82,103]]},
+{"code":"\n        class Hello extends React.Component {\n          render() {}\n        }\n      ","eslint":[["noRenderReturn",57,68]]},
+{"code":"\n        class Hello extends React.Component {\n          render() {\n            const names = this.props.names.map(function(name) {\n              return <div>{name}</div>\n            });\n          }\n        }\n      ","eslint":[["noRenderReturn",57,198]]},
+{"code":"\n        class Hello extends React.Component {\n          render = () => {\n            <div>Hello {this.props.name}</div>\n          }\n        }\n      ","eslint":[["noRenderReturn",57,132]]}
+]
