@@ -41,16 +41,23 @@ type wholeTreeReader struct {
 	startsCc string
 	// startsGit is why its test starts git, empty when it starts none (#tbhxvrw). Then the wrapper's `PATH` adds a
 	// directory of the job's own holding one script, git, that runs the git the build of the readers found
-	// (wholeTreeGit) with its system and user configuration sealed, after go's `bin` when it starts go too; its key
-	// holds that git's real path, its `git --version` and the script; and its test may stat that script, as finding it
-	// on `PATH` does. What git reads, the laid worktree's index and `.git`, no test log shows, and the key stands on it
-	// only because project.ReadWorkspace reads each gitlink's path and mode and never its pin
-	// (project.Gitlink.Pin, the commit), which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds. A skip is decided
-	// only over a laid tree that is its `HEAD` alone (integrateJobRun.wholeTree), so its index lists each gitlink at
-	// the path and mode `HEAD`'s tree does, and the names part holds every path of that tree by its mode, a gitlink's
-	// 160000 among them (wholeTreeKey). It holds no object, so a gitlink's commit moves no part unless a reader judges
-	// that path: a test that read Pin would be keyed on less than it judges.
+	// (wholeTreeGit) with its system and user configuration sealed, after go's `bin` when it starts go too, and only as
+	// gitArguments allow; its key holds that git's real path, its `git --version`, its digest and the script; and its
+	// test may stat that script, as finding it on `PATH` does. What git reads, the laid worktree's index and `.git`, no
+	// test log shows, and the key stands on it only because project.ReadWorkspace reads each gitlink's path and mode
+	// and never its pin (project.Gitlink.Pin, the commit), which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds, and
+	// its script runs no git but `ls-files --stage -z` (gitArguments). A skip is decided only over a laid tree that is
+	// its `HEAD` alone (integrateJobRun.wholeTree), so its index lists each gitlink at the path and mode `HEAD`'s tree
+	// does, and the names part holds every path of that tree by its mode, a gitlink's 160000 among them (wholeTreeKey).
+	// It holds no object, so a gitlink's commit moves no part unless a reader judges that path: a test that read Pin
+	// would be keyed on less than it judges.
 	startsGit string
+	// gitArguments are the git invocations a reader that starts git may make, each the exact arguments after git,
+	// which project.gitOutput passes as it lists a worktree's gitlinks: `ls-files --stage -z`, run in the worktree,
+	// with no -C and no pathspec. Its git script refuses every other (wholeTreeGit.script), since `rev-parse HEAD`,
+	// `ls-tree` or `log` answer from objects and refs no part of the key holds, and a reader that starts git and
+	// allows none gets no key.
+	gitArguments [][]string
 	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
 	reason string
 }

@@ -2,7 +2,10 @@ package main
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,7 +15,8 @@ import (
 // submodules with `git ls-files --stage -z` (project.GitlinksOf), so a test that reads a workspace starts git. Its key
 // and its proof take in that one child the way they take in go (whole_tree_go.go): the build of the readers says the
 // git its `PATH` finds (boxWholeTreeGitMarker), and the wrapper's `PATH` names a directory of the job's own holding one
-// script, git, that runs that git with its system and user configuration sealed (wholeTreeGitScript). git's own
+// script, git, that runs that git with its system and user configuration sealed, and only as the reader allows
+// (wholeTreeGit.script). git's own
 // directory never goes on a `PATH`: on a Mac it is the Command Line Tools' bin, cc, clang and python3 beside it. On a
 // Mac the git a `PATH` finds is usually /usr/bin/git, xcrun's stand-in, which picks a real git by `DEVELOPER_DIR` or
 // xcode-select, so there the key holds the real git xcrun names and the script runs it with that `DEVELOPER_DIR`.
@@ -25,12 +29,36 @@ import (
 const boxWholeTreeGitMarker = "cohere-dev-gate: whole tree git "
 
 // wholeTreeGit is the git a reader's test starts, as the build of the readers found it: path, the real file its
-// `PATH` names, or on darwin the one xcrun names when that is xcrun's stand-in; version, its `git --version`; and
-// script, the one file of the directory the wrapper's `PATH` adds for it, which runs that path.
+// `PATH` names, or on darwin the one xcrun names when that is xcrun's stand-in; version, its `git --version`; digest,
+// the sha256 of that file's bytes, so a git replaced in place under the same version moves the key; and run, the line
+// that runs that path sealed, which every reader's script ends in (script).
 type wholeTreeGit struct {
 	path    string
 	version string
-	script  string
+	digest  string
+	run     string
+}
+
+// script is the one file of the directory the wrapper's `PATH` adds for a reader whose test may start git as
+// invocations allow, each the exact arguments after git (wholeTreeReader.gitArguments): it refuses every other
+// invocation, saying its arguments and exiting 97, so a git use the key doesn't stand on fails loudly rather than
+// answering from objects and refs no part of the key holds, and runs git for the ones allowed. Its bytes carry the
+// allowlist, so the key holds it with the script (wholeTreeKey).
+func (git *wholeTreeGit) script(invocations [][]string) string {
+	allowed := []string{}
+	for _, arguments := range invocations {
+		// Each argument by position and their count, so no argument split or joined another way passes.
+		condition := fmt.Sprintf(`[ "$#" -eq %d ]`, len(arguments))
+		for index, argument := range arguments {
+			condition += fmt.Sprintf(` && [ "${%d}" = %s ]`, index+1, shellQuoted(argument))
+		}
+		allowed = append(allowed, "{ "+condition+"; }")
+	}
+	if len(allowed) == 0 {
+		allowed = []string{"false"}
+	}
+	return "#!/bin/sh\nif ! { " + strings.Join(allowed, " || ") + "; }; then\n" +
+		"  echo \"cohere-dev: this reader's key allows no git $*\" >&2\n  exit 97\nfi\n" + git.run
 }
 
 // wholeTreeGitSealed is what the git script sets before it runs git: no system configuration and no user one, so the
@@ -72,11 +100,25 @@ func readWholeTreeGit(output []byte, standIns string) (*wholeTreeGit, error) {
 	if strings.TrimSpace(version) == "" {
 		return nil, fmt.Errorf("the build said no version of the git at %s", resolved)
 	}
-	script, scriptError := wholeTreeToolScript(resolved, variables)
-	if scriptError != nil {
-		return nil, scriptError
+	run, runError := wholeTreeToolRun(resolved, variables)
+	if runError != nil {
+		return nil, runError
 	}
-	return &wholeTreeGit{path: resolved, version: strings.TrimSpace(version), script: script}, nil
+	digest, digestError := wholeTreeToolDigest(resolved)
+	if digestError != nil {
+		return nil, digestError
+	}
+	return &wholeTreeGit{path: resolved, version: strings.TrimSpace(version), digest: digest, run: run}, nil
+}
+
+// wholeTreeToolDigest is the sha256 of the bytes of the tool at path, in hex.
+func wholeTreeToolDigest(path string) (string, error) {
+	contents, readError := os.ReadFile(path)
+	if readError != nil {
+		return "", fmt.Errorf("the tool at %s doesn't read: %w", path, readError)
+	}
+	digest := sha256.Sum256(contents)
+	return hex.EncodeToString(digest[:]), nil
 }
 
 // wholeTreeRealTool is found, a tool's path the build said, resolved through every link, or why it names no tool a key
@@ -96,11 +138,11 @@ func wholeTreeRealTool(found string, standIns string, system string) (string, er
 	return resolved, nil
 }
 
-// wholeTreeToolScript is the one file a directory of the job's own holds for a tool a reader's test or its go child
-// starts: a script, never a link, since a link would read wherever it points, that sets each of variables, a
-// `NAME=value`, and runs the tool's real path with every argument it was handed. A path or a value holding a single
+// wholeTreeToolRun is the line that ends the one file a directory of the job's own holds for a tool a reader's test or
+// its go child starts, a script, never a link, since a link would read wherever it points: it sets each of variables,
+// a `NAME=value`, and runs the tool's real path with every argument it was handed. A path or a value holding a single
 // quote is refused rather than quoted, so the script's bytes are the path's and the values'.
-func wholeTreeToolScript(path string, variables []string) (string, error) {
+func wholeTreeToolRun(path string, variables []string) (string, error) {
 	set := ""
 	for _, variable := range variables {
 		name, value, _ := strings.Cut(variable, "=")
@@ -112,7 +154,7 @@ func wholeTreeToolScript(path string, variables []string) (string, error) {
 	if strings.ContainsRune(path, '\'') {
 		return "", fmt.Errorf("the tool at %s holds a single quote, which its script won't quote", path)
 	}
-	return "#!/bin/sh\n" + set + "exec '" + path + "' \"$@\"\n", nil
+	return set + "exec '" + path + "' \"$@\"\n", nil
 }
 
 // wholeTreeSaid is each kind a build of the whole tree readers said on a line opened by marker, by kind, the rest of
