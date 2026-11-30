@@ -64,10 +64,14 @@ type themeFixture struct {
 	OptionQueries      []themeOptionFixture      `json:"optionQueries"`
 }
 
+// themeEntryFixture and themeOptionFixture name their CSS variable Variable rather than Key: the JSON
+// pair `"key":"--breakpoint-2xl"` reads to gitleaks' generic-api-key rule as a credential, and the
+// fixture is scanned like any other file in this public repository. A namespace entry keeps `key`,
+// since what it holds is the part after the namespace, which Tailwind's `namespace()` keys its map by.
 type themeEntryFixture struct {
-	Key     string `json:"key"`
-	Value   string `json:"value"`
-	Options int    `json:"options"`
+	Variable string `json:"variable"`
+	Value    string `json:"value"`
+	Options  int    `json:"options"`
 }
 
 type themeNamespaceFixture struct {
@@ -100,7 +104,7 @@ type themeResolveWithFixture struct {
 }
 
 type themeOptionFixture struct {
-	Key        string  `json:"key"`
+	Variable   string  `json:"variable"`
 	Get        *string `json:"get"`
 	HasDefault bool    `json:"hasDefault"`
 	Options    int     `json:"options"`
@@ -279,15 +283,15 @@ func expectThemeMatchesTailwind(test *testing.T, fixture themeCorpus) {
 			}
 			for index := range aCase.Theme.Entries {
 				if index >= len(entries) {
-					test.Errorf("Entries()[%d] missing; Tailwind has %q", index, aCase.Theme.Entries[index].Key)
+					test.Errorf("Entries()[%d] missing; Tailwind has %q", index, aCase.Theme.Entries[index].Variable)
 					continue
 				}
 				want := aCase.Theme.Entries[index]
 				got := entries[index]
-				if got.Key != want.Key || got.Value != want.Value || int(got.Options) != want.Options {
+				if got.Key != want.Variable || got.Value != want.Value || int(got.Options) != want.Options {
 					test.Errorf(
 						"Entries()[%d] = {%q, %q, %d}, Tailwind says {%q, %q, %d}",
-						index, got.Key, got.Value, got.Options, want.Key, want.Value, want.Options,
+						index, got.Key, got.Value, got.Options, want.Variable, want.Value, want.Options,
 					)
 				}
 			}
@@ -406,14 +410,14 @@ func expectThemeMatchesTailwind(test *testing.T, fixture themeCorpus) {
 			// decides whether Resolve returns a `var()` or a literal, so a port that stored the
 			// values correctly and the bits wrongly would pass every count above.
 			for _, want := range aCase.Theme.OptionQueries {
-				gotGet, gotGetOk := theme.Get([]string{want.Key})
-				assertOptionalString(test, gotGet, gotGetOk, want.Get, fmt.Sprintf("Get([%q])", want.Key))
+				gotGet, gotGetOk := theme.Get([]string{want.Variable})
+				assertOptionalString(test, gotGet, gotGetOk, want.Get, fmt.Sprintf("Get([%q])", want.Variable))
 
-				if got := theme.HasDefault(want.Key); got != want.HasDefault {
-					test.Errorf("HasDefault(%q) = %v, Tailwind says %v", want.Key, got, want.HasDefault)
+				if got := theme.HasDefault(want.Variable); got != want.HasDefault {
+					test.Errorf("HasDefault(%q) = %v, Tailwind says %v", want.Variable, got, want.HasDefault)
 				}
-				if got := theme.GetOptions(want.Key); int(got) != want.Options {
-					test.Errorf("GetOptions(%q) = %d, Tailwind says %d", want.Key, got, want.Options)
+				if got := theme.GetOptions(want.Variable); int(got) != want.Options {
+					test.Errorf("GetOptions(%q) = %d, Tailwind says %d", want.Variable, got, want.Options)
 				}
 			}
 			totalOptionQueries += len(aCase.Theme.OptionQueries)
