@@ -418,6 +418,9 @@ type contractRun struct {
 // it here: the summary's `cache.off` and the account's note say it, as a TypeScript run's do, in the words of what
 // the child keeps (contractLanguage.CacheOffDetail). Without it every Swift summary said the cache was on under
 // `--no-cache`, a report that lies about what ran.
+//
+// Mutates: invocation the summary names the language here, so a run whose child ends before it says anything still
+// names what it was to check (#q5bqgkx)
 func newContractRun(
 	invocation *cohereInvocation,
 	out *bufio.Writer,
@@ -426,6 +429,7 @@ func newContractRun(
 	rootNote string,
 	processStart time.Time,
 ) *contractRun {
+	invocation.summary.Language = language.Name
 	return &contractRun{
 		invocation: invocation,
 		out:        out,
@@ -516,8 +520,6 @@ func (run *contractRun) acceptProvenance(record *contractProvenanceRecord) error
 	if run.provenance != nil {
 		return fmt.Errorf("a second provenance record")
 	}
-	// The child's first record, so a run that ends before any phase still names what it checked.
-	run.invocation.summary.Language = run.language.Name
 	// Checked here as well as by the child against `--contract`, because the flag and the record are
 	// two independent ways for the versions to disagree, and the contract asks for both.
 	if record.Contract == nil || *record.Contract != contractVersion {

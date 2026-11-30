@@ -112,7 +112,9 @@ type runSummary struct {
 	// type-checked, and never linted or formatted, so a reader sees how much of the program only the type check
 	// reads (#cxeq6jw). A file a plain ignore matched is in neither, since it is never checked at all.
 	FilesTypesOnly int
-	// Nodes is the syntax nodes walked this run, so only in the checked files.
+	// Nodes is the syntax nodes the run counted. A TypeScript run counts those it walked this run, in the checked files
+	// alone, and says its cached files' apart (coverage.NodesReplayed); cohere-go and cohere-swift count every walked
+	// file's, the cached ones' included, from what their caches kept (#q5bqgkx).
 	Nodes int
 
 	// Adamic is the run's readiness, nil for a run that did not lint or did not ask. See readiness.go.

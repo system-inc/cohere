@@ -195,14 +195,6 @@ func (fixture *goReplayFixture) establishHit(arguments ...string) {
 // goReplayFooter is the footer a `--verbose` replay renders of its own, which says it was replayed.
 var goReplayFooter = regexp.MustCompile(`(?m)^(✓ 💎|✗ ☠️) [0-9.]+s(?: •[^\n]*)? • replayed`)
 
-// goEveryFileCachedFooter is the default view's footer when no file was checked and every one was cached, with the
-// builds a run of every build names (#qqyq61s), followed by whatever the run did not check, such as the fixture's
-// files only another platform or cgo builds under `--host-build-only`. A replay prints it, and so does a run whose
-// findings cache answered every file (#q5bqgkx), so it is no proof of a replay (isGoReplayInTheDefaultView).
-var goEveryFileCachedFooter = regexp.MustCompile(
-	`(?m)^(✓ 💎|✗ ☠️) [0-9.]+s •.*\(\d+ rules • \d+ cached(?: • \d+ builds?)?\)(?: • ⚠ [^\n]*)?$`,
-)
-
 // isGoReplay reports a run the cache answered, by what the run itself says: the framing on its first line and the
 // footer saying so under `--verbose`, and the summary's `cache.replayed` under `--json`. A replay never starts the
 // child, so this is also the proof that none was started: a run of the child checks its files. The default view says
@@ -211,14 +203,6 @@ var goEveryFileCachedFooter = regexp.MustCompile(
 func isGoReplay(run goReplayRun) bool {
 	return strings.HasPrefix(run.stdout, "cached: ") || goReplayFooter.MatchString(run.stdout) ||
 		strings.Contains(run.stdout, `"replayed":true`)
-}
-
-// isGoReplayInTheDefaultView is isGoReplay for a run in the default view, which shows a replay only as a footer that
-// checked no file and found every one cached. A run whose findings cache answered every file prints that footer too,
-// so it witnesses a replay only beside proof that the run could be nothing else, as the same test's `--verbose` and
-// `--json` views are for TestAGoReplayIsTheColdRunsVerdict's default one.
-func isGoReplayInTheDefaultView(run goReplayRun) bool {
-	return isGoReplay(run) || goEveryFileCachedFooter.MatchString(run.stdout)
 }
 
 // goKeepLines is output without each line starting with one of drop.
@@ -373,15 +357,28 @@ func replayedAsCold(test *testing.T, everyBuild bool, view string) {
 	if strings.HasPrefix(view, "--") {
 		arguments = append(arguments, view)
 	}
+	// A file the front door writes after each cohere-go it starts (COHERE_TEST_WRITE_AFTER_GO_CHILD), outside the
+	// module, so no run reads it, and set alike for every run, so every run's key holds the same: its absence after a
+	// run proves that run started no child, in every view, the default one included, whose footer a run the findings
+	// cache answered whole prints as a replay does (#q5bqgkx).
+	childStarted := filepath.Join(test.TempDir(), "child-started")
+	fixture.setVariable("COHERE_TEST_WRITE_AFTER_GO_CHILD", childStarted)
 	recorded := fixture.run(true, arguments...)
+	if _, statError := os.Stat(childStarted); statError != nil {
+		test.Fatalf("the recording run left no mark of its child, so the mark proves nothing: %v", statError)
+	}
+	if removeError := os.Remove(childStarted); removeError != nil {
+		test.Fatal(removeError)
+	}
 	replayed := fixture.run(true, arguments...)
+	_, statError := os.Stat(childStarted)
 	cold := fixture.run(false, arguments...)
 	if recorded.exitCode != 1 || !strings.Contains(recorded.stdout, "cohere-go/printf") {
 		test.Fatalf("the recording run exited %d without the fixture's finding, so it proves nothing:\n%s%s",
 			recorded.exitCode, recorded.stdout, recorded.stderr)
 	}
-	if !isGoReplayInTheDefaultView(replayed) {
-		test.Fatalf("the second run did not replay:\n%s%s", replayed.stdout, replayed.stderr)
+	if !errors.Is(statError, os.ErrNotExist) {
+		test.Fatalf("the second run started cohere-go, so it did not replay:\n%s%s", replayed.stdout, replayed.stderr)
 	}
 	if replayed.exitCode != cold.exitCode {
 		test.Errorf("the replay exited %d and the cold run %d", replayed.exitCode, cold.exitCode)
