@@ -1,0 +1,364 @@
+{
+ "part": 6,
+ "parts": 36,
+ "continues": ["cases",262],
+ "value": {
+  "cases": [
+   {
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-brightness,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-brightness-75",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-brightness","value":"brightness(75%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[341,349],"count":3}
+   },
+   {
+    "className": "backdrop-contrast-0",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-contrast,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-contrast-0",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-contrast","value":"contrast(0%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[342,349],"count":3}
+   },
+   {
+    "className": "backdrop-contrast-50",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-contrast,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-contrast-50",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-contrast","value":"contrast(50%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[342,349],"count":3}
+   },
+   {
+    "className": "backdrop-contrast-75",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-contrast,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-contrast-75",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-contrast","value":"contrast(75%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[342,349],"count":3}
+   },
+   {
+    "className": "backdrop-grayscale",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-grayscale,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-grayscale",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-grayscale","value":"grayscale(100%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[343,349],"count":3}
+   },
+   {
+    "className": "backdrop-grayscale-0",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-grayscale,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-grayscale-0",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-grayscale","value":"grayscale(0%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[343,349],"count":3}
+   },
+   {
+    "className": "backdrop-grayscale-25",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-grayscale,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-grayscale-25",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-grayscale","value":"grayscale(25%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[343,349],"count":3}
+   },
+   {
+    "className": "backdrop-hue-rotate-0",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-hue-rotate,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-hue-rotate-0",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-hue-rotate","value":"hue-rotate(0deg)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[344,349],"count":3}
+   },
+   {
+    "className": "backdrop-hue-rotate-15",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-hue-rotate,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-hue-rotate-15",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-hue-rotate","value":"hue-rotate(15deg)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[344,349],"count":3}
+   },
+   {
+    "className": "backdrop-hue-rotate-30",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-hue-rotate,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-hue-rotate-30",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-hue-rotate","value":"hue-rotate(30deg)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[344,349],"count":3}
+   },
+   {
+    "className": "backdrop-invert",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-invert,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-invert",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-invert","value":"invert(100%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    },
+    "emittedNode": null,
+    "hasVariants": false,
+    "propertySort": {"order":[345,349],"count":3}
+   },
+   {
+    "className": "backdrop-invert-0",
+    "signature": "rule(at-root(at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits),at-rule(d:syntax,d:inherits)),d:--tw-backdrop-invert,d:-webkit-backdrop-filter,d:backdrop-filter)",
+    "node": {
+     "kind": "rule",
+     "selector": ".backdrop-invert-0",
+     "nodes": [
+      {
+       "kind": "at-root",
+       "nodes": [
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-blur","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-brightness","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-contrast","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-grayscale","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-hue-rotate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-invert","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-opacity","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-saturate","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]},
+        {"kind":"at-rule","name":"@property","params":"--tw-backdrop-sepia","nodes":[{"kind":"declaration","property":"syntax","value":"\"*\"","valuePresent":true,"important":false},{"kind":"declaration","property":"inherits","value":"false","valuePresent":true,"important":false}]}
+       ]
+      },
+      {"kind":"declaration","property":"--tw-backdrop-invert","value":"invert(0%)","valuePresent":true,"important":false},
+      {"kind":"declaration","property":"-webkit-backdrop-filter","value":"var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,)","valuePresent":true,"important":false}
+     ]
+    }
+   }
+  ]
+ }
+}
