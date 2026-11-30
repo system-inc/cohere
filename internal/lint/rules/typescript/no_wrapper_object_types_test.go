@@ -27,13 +27,19 @@ const wrapperObjectScriptTsConfiguration = `{
 // runWrapperObjectTypesAsAScript runs the rule typed on a fixture its program reads as a script.
 func runWrapperObjectTypesAsAScript(test *testing.T, sourceText string) rule_testing.Result {
 	test.Helper()
-	return rule_testing.RunTypedFilesWithSetup(test, NoWrapperObjectTypes,
-		map[string]string{wrapperObjectFile: sourceText}, wrapperObjectFile, func(directory string) {
-			path := filepath.Join(directory, "tsconfig.json")
-			if writeError := os.WriteFile(path, []byte(wrapperObjectScriptTsConfiguration), 0o644); writeError != nil {
-				test.Fatalf("writing the script tsconfig: %v", writeError)
-			}
-		})
+	return runWrapperObjectTypesOnFiles(test, map[string]string{wrapperObjectFile: sourceText}, wrapperObjectFile)
+}
+
+// runWrapperObjectTypesOnFiles runs the rule typed on one file of a program whose files without an import or
+// export are scripts.
+func runWrapperObjectTypesOnFiles(test *testing.T, files map[string]string, subjectFile string) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesWithSetup(test, NoWrapperObjectTypes, files, subjectFile, func(directory string) {
+		path := filepath.Join(directory, "tsconfig.json")
+		if writeError := os.WriteFile(path, []byte(wrapperObjectScriptTsConfiguration), 0o644); writeError != nil {
+			test.Fatalf("writing the script tsconfig: %v", writeError)
+		}
+	})
 }
 
 // The fixtures below are seeded from oxc's own pass and fail vectors rather than invented, which is
@@ -185,6 +191,42 @@ func TestNoWrapperObjectTypesReadsAGlobalAugmentationAsTheWrapper(test *testing.
 			rule_testing.ExpectFindings(test, result, "bannedWrapperObjectType")
 			if _, line, _ := result.Diagnostics[0].Location(); line != testCase.wantLine {
 				test.Fatalf("expected the finding on line %d, got line %d", testCase.wantLine, line)
+			}
+		})
+	}
+}
+
+// TestNoWrapperObjectTypesReadsAnotherFilesGlobalAsTheWrapper pins that only this file's declarations
+// shadow.
+//
+// Another file's global `interface Symbol`, a script's or a `declare global` block's, merges into the
+// symbol this file's annotation resolves to, so counting every source file's declarations would go
+// silent here. Upstream lints one file with one scope, which holds no `Symbol` of the file's own, and
+// typescript-eslint 8.71.0 reports the annotation at 1:19, replayed through its rule on the file alone.
+func TestNoWrapperObjectTypesReadsAnotherFilesGlobalAsTheWrapper(test *testing.T) {
+	test.Parallel()
+
+	const declaringFile = "/repository/source/a.ts"
+	const subjectFile = "/repository/source/b.ts"
+	for _, testCase := range []struct {
+		name          string
+		declaringText string
+	}{
+		{"a script's interface", "interface Symbol {\n    x: 1;\n}\n"},
+		{
+			"a module's global augmentation",
+			"declare global {\n    interface Symbol {\n        x: 1;\n    }\n}\nexport {};\n",
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runWrapperObjectTypesOnFiles(test, map[string]string{
+				declaringFile: testCase.declaringText,
+				subjectFile:   "export let value: Symbol;\n",
+			}, subjectFile)
+			rule_testing.ExpectFindings(test, result, "bannedWrapperObjectType")
+			if _, line, column := result.Diagnostics[0].Location(); line != 1 || column != 19 {
+				test.Fatalf("expected the finding at 1:19, got %d:%d", line, column)
 			}
 		})
 	}
