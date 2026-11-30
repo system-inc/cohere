@@ -37,7 +37,10 @@ func TestARecordedRuleListParses(test *testing.T) {
 	// could meet another rule's.
 	for line := range strings.Lines(string(recording)) {
 		if registered := strings.TrimSpace(line); registered != "" && NormalizeRuleName(registered) != registered {
-			test.Errorf("the registered rule %s normalizes to %q, want itself", registered, NormalizeRuleName(registered))
+			test.Errorf(
+				"the registered rule %s normalizes to %q, want itself",
+				registered, NormalizeRuleName(registered),
+			)
 		}
 	}
 	for _, name := range []string{
