@@ -23,12 +23,12 @@ import (
 // from the first landings' logs. Each step's wall seconds and the job's total; the kept Go cache's size and entries
 // before and after the tests, which say how much was compiled against how much was cached, read that way rather than
 // counted compile by compile; how many test packages ran and how many replayed `(cached)`, for the plain run and the
-// -race run, and each package that ran by name with its test binary's seconds; every path of the laid trees off their
-// stamp, before the tests and after (treeOffTheStamp); the history's count of the candidate's commits from main,
-// beside the pull request whose count on GitHub it should equal (sayHistoryCount); every step the replay store
-// skipped; the cohere cache the self-check ran on (linkCohereCache); and the volume's free space and the integrate
-// path's size before and after. A line that reads the disk says its own seconds beside it, since `du` of a big cache
-// is what may cost.
+// -race run, and each package that ran by name with its test binary's seconds, a sharded one's summed over the shards
+// that ran it (packagesCached); every path of the laid trees off their stamp, before the tests and after
+// (treeOffTheStamp); the history's count of the candidate's commits from main, beside the pull request whose count on
+// GitHub it should equal (sayHistoryCount); every step the replay store skipped; the cohere cache the self-check ran
+// on (linkCohereCache); and the volume's free space and the integrate path's size before and after. A line that reads
+// the disk says its own seconds beside it, since `du` of a big cache is what may cost.
 
 // say prints one account line, integrateJobMarker and what follows, to the job's account stream as it happens: its log,
 // unless the run was handed a stream of its own.
@@ -159,7 +159,8 @@ func (job *integrateJobRun) sayCache(before cacheReading, after cacheReading) {
 }
 
 // sayPackages says how many test packages ran and how many replayed `(cached)`, for the run's plain tests and its
-// -race run each, from output, the box script's `go test -json` stream with boxRaceMarker between the two.
+// -race run each, from output, the box script's `go test -json` stream with boxRaceMarker between the two, each run
+// read part by part (packagesCounted), so a sharded package counts as ran when any of its shards ran.
 func (job *integrateJobRun) sayPackages(output []byte) {
 	plain, race, raced := bytes.Cut(output, []byte("\n"+boxRaceMarker+"\n"))
 	for _, run := range []struct {
@@ -171,9 +172,9 @@ func (job *integrateJobRun) sayPackages(output []byte) {
 			job.say("packages %s none run", run.name)
 			continue
 		}
-		ended, cached, ran := packagesCached(run.stream)
-		job.say("packages %s %d ran, %d replayed (cached)", run.name, ended-cached, cached)
-		for _, ranLine := range ran {
+		counts := packagesCounted(run.stream)
+		job.say("packages %s %d ran, %d replayed (cached)", run.name, counts.ended-counts.replayed, counts.replayed)
+		for _, ranLine := range counts.ran {
 			job.say("ran %s %s", run.name, ranLine)
 		}
 	}
@@ -257,48 +258,79 @@ func (job *integrateJobRun) sayTreeDifference(when string, trees []string) {
 	}
 }
 
-// packagesCached reads a `go test -json` stream and returns how many packages ended, a pass or a fail, how many of
-// them replayed from the cache, their package output line ending in `(cached)`, and each that ran rather than replayed,
-// by import path in order, its test binary's seconds after it and `failed` when it failed.
-func packagesCached(stream []byte) (int, int, []string) {
-	ended, cached := map[string]bool{}, map[string]bool{}
-	elapsed, failed := map[string]float64{}, map[string]bool{}
-	scanner := bufio.NewScanner(bytes.NewReader(stream))
-	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	for scanner.Scan() {
-		var event testEvent
-		if json.Unmarshal(scanner.Bytes(), &event) != nil || event.Package == "" || event.Test != "" {
-			continue
+// packageCounts is what packagesCached read of the test packages: how many ended, a pass or a fail, how many of them
+// replayed from the cache and how many failed, and each that ran rather than replayed, by import path in order, its
+// test binary's seconds after it and `failed` when it failed.
+type packageCounts struct {
+	ended, replayed, failed int
+	ran                     []string
+}
+
+// packagesCached reads streams, each one go test's `go test -json` (a part, testParts), and counts their packages. In
+// one stream a package replayed when its package output line ends in `(cached)`. Across them a package ended when any
+// stream ended it, replayed only when every stream that ended it replayed, and failed when any failed it, and its
+// seconds are the sum over the streams that ran it: a sharded package's shards are one test binary run once a shard,
+// so a shard that replayed never hides one that ran, and its line says every second its shards ran (#mcmxn9v).
+func packagesCached(streams ...[]byte) packageCounts {
+	ended, replayed := map[string]bool{}, map[string]bool{}
+	seconds, failed := map[string]float64{}, map[string]bool{}
+	for _, stream := range streams {
+		partEnded, partCached := map[string]bool{}, map[string]bool{}
+		partElapsed, partFailed := map[string]float64{}, map[string]bool{}
+		scanner := bufio.NewScanner(bytes.NewReader(stream))
+		scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+		for scanner.Scan() {
+			var event testEvent
+			if json.Unmarshal(scanner.Bytes(), &event) != nil || event.Package == "" || event.Test != "" {
+				continue
+			}
+			switch event.Action {
+			case "pass", "fail":
+				partEnded[event.Package] = true
+				partElapsed[event.Package] = event.Elapsed
+				partFailed[event.Package] = event.Action == "fail"
+			case "output":
+				if strings.HasSuffix(strings.TrimSpace(event.Output), "(cached)") {
+					partCached[event.Package] = true
+				}
+			}
 		}
-		switch event.Action {
-		case "pass", "fail":
-			ended[event.Package] = true
-			elapsed[event.Package] = event.Elapsed
-			failed[event.Package] = event.Action == "fail"
-		case "output":
-			if strings.HasSuffix(strings.TrimSpace(event.Output), "(cached)") {
-				cached[event.Package] = true
+		for name := range partEnded {
+			replayed[name] = (!ended[name] || replayed[name]) && partCached[name]
+			ended[name] = true
+			failed[name] = failed[name] || partFailed[name]
+			if !partCached[name] {
+				seconds[name] += partElapsed[name]
 			}
 		}
 	}
-	count := 0
-	for name := range cached {
-		if ended[name] {
-			count++
-		}
-	}
-	ran := []string{}
+	counts := packageCounts{ended: len(ended), ran: []string{}}
 	for _, name := range slices.Sorted(maps.Keys(ended)) {
-		if cached[name] {
+		if failed[name] {
+			counts.failed++
+		}
+		if replayed[name] {
+			counts.replayed++
 			continue
 		}
-		line := fmt.Sprintf("%s %.1fs", name, elapsed[name])
+		line := fmt.Sprintf("%s %.1fs", name, seconds[name])
 		if failed[name] {
 			line += " failed"
 		}
-		ran = append(ran, line)
+		counts.ran = append(counts.ran, line)
 	}
-	return len(ended), count, ran
+	return counts
+}
+
+// packagesCounted is packagesCached of every part of section, one run of the tests' output, the plain run's or the
+// -race run's, each part read as its own stream (testParts), never the section whole: a package whose shard 1 replayed
+// and shard 2 ran read as replayed from the whole, which hid shard 2's run from the counts (#mcmxn9v).
+func packagesCounted(section []byte) packageCounts {
+	streams := [][]byte{}
+	for _, part := range testParts(section) {
+		streams = append(streams, part.stream)
+	}
+	return packagesCached(streams...)
 }
 
 // sizeKilobytes is `du -sk` of path.
