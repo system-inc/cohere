@@ -1083,7 +1083,7 @@ var measuredAlso = []string{"TypeScript", "swift_language"}
 // binary times nothing, and its record says it skipped. A tree with no cohere to measure, which cohere's own never is,
 // has no record.
 func (job *integrateJobRun) measure() (string, int) {
-	said, measurable, code := cohereToMeasure(job.repository, job.merge)
+	said, measurable, code := cohereToMeasure(gitOutput, job.repository, job.merge)
 	if !measurable {
 		job.measured = said
 		if code == 0 {
@@ -1291,7 +1291,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		)
 		return "", 1
 	}
-	code, where := verdictLine(job.tree, covered, verdict, "shared uid, "+job.cacheSaid())
+	code, where := verdictLine(gitOutput, job.tree, covered, verdict, "shared uid, "+job.cacheSaid())
 	if code != 0 {
 		return "", code
 	}
