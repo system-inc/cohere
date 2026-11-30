@@ -148,7 +148,16 @@ func (state *logicalAssignmentState) report(
 		return
 	}
 	if shouldBeFixed {
-		state.ruleContext.ReportNodeWithFixes(node, message, fixes...)
+		// One fix, as upstream's report is: every repair here is several edits, and the fix pass judges
+		// separate edits separately. `if (a) { a = b }` landed as `a &&= b` without the semicolon its
+		// last edit inserts, which the pass refused where the removal before it ends, so a next line
+		// opening with `(` joined it as a call (#sxkq7wk). Merged, the repair lands whole or not at all.
+		merged, ok := state.ruleContext.MergeFixes(fixes)
+		if !ok {
+			state.ruleContext.ReportNode(node, message)
+			return
+		}
+		state.ruleContext.ReportNodeWithFixes(node, message, merged)
 		return
 	}
 	state.ruleContext.ReportNodeWithSuggestions(node, message,
