@@ -20,6 +20,13 @@ type noDeprecatedFinding struct {
 	messageId string
 	name      string
 	reason    string
+
+	// line and column, when set, are where upstream's finding starts, 1-based, as ESLint prints it. The
+	// imported corpus leaves them zero and is held to the message alone; a row that names its place is
+	// one whose finding could land on the right text at the wrong node, such as a computed key, where
+	// upstream reports the expression inside the brackets.
+	line   int
+	column int
 }
 
 // noDeprecatedCase is one row of the imported corpus.
@@ -279,6 +286,13 @@ func runNoDeprecatedCases(test *testing.T, cases []noDeprecatedCase) {
 				}
 				if got.Message.Description != wantText {
 					test.Errorf("finding %d: wanted %q, got %q", index, wantText, got.Message.Description)
+				}
+				if want.line != 0 {
+					_, line, column := got.Location()
+					if line != want.line || column != want.column {
+						test.Errorf("finding %d: wanted it at %d:%d, got %d:%d",
+							index, want.line, want.column, line, column)
+					}
 				}
 			}
 		})

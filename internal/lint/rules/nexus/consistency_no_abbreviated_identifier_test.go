@@ -1644,3 +1644,74 @@ func TestConsistencyNoAbbreviatedIdentifierReadsAKeywordTermAsAWord(test *testin
 		}
 	}
 }
+
+// TestConsistencyNoAbbreviatedIdentifierExemptsRefOnlyInsideAFunctionDestructuringIt pins where a
+// binding named `ref` keeps React 19's spelling.
+//
+// The original exempts a binding only inside a function whose parameter destructures the `ref` key,
+// at the top level of an object pattern. A binding element named `ref` anywhere else is judged:
+// an array pattern, a renaming `{ name: ref }`, and a shorthand `{ ref }` destructured in a body or
+// a loop head rather than a parameter. Every row was replayed through the original rule under
+// typescript-eslint 8.73.0 against a real program: the reporting rows report once at the column
+// named, and the clean rows are each a way of destructuring `ref` at a parameter, a method and an
+// accessor included, since ESTree gives each a function for a value.
+func TestConsistencyNoAbbreviatedIdentifierExemptsRefOnlyInsideAFunctionDestructuringIt(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name       string
+		sourceText string
+		wantColumn int
+	}{
+		{"an array pattern in a loop head",
+			"export function list(rows) { for (const [what, repository, ref, words] of rows) { use(what, repository, ref, words); } }",
+			60},
+		{"a renaming pattern in a loop head",
+			"export function list(rows) { for (const { name: ref } of rows) { use(ref); } }", 49},
+		{"a shorthand pattern in a loop head",
+			"export function list(rows) { for (const { ref } of rows) { use(ref); } }", 43},
+		{"a shorthand pattern in a function body",
+			"export function Child(properties) { const { ref } = properties; return ref; }", 45},
+		{"a renaming parameter whose key is not ref",
+			"export function Child({ name: ref }) { return ref; }", 31},
+		{"a shorthand nested below the parameter's top level",
+			"export function Child({ inner: { ref } }) { return ref; }", 34},
+
+		{"control, a shorthand parameter",
+			"export function Child({ ref }) { return ref; }", 0},
+		{"control, a shorthand parameter with a default",
+			"export function Child({ ref = null }) { return ref; }", 0},
+		{"control, a defaulted parameter pattern",
+			"export function Child({ ref } = {}) { return ref; }", 0},
+		{"control, a ref local under a parameter renaming the ref key",
+			"export function Child({ ref: forwarded }) { const ref = forwarded; return ref; }", 0},
+		{"control, an array pattern inside a function destructuring ref",
+			"export function Child({ ref }, rows) { return rows.map(([ref]) => ref).concat(ref); }", 0},
+		{"control, a class method parameter",
+			"export class Holder { take({ ref }) { return ref; } }", 0},
+		{"control, an object literal method parameter",
+			"export const holder = { take({ ref }) { return ref; } };", 0},
+		{"control, a constructor parameter",
+			"export class Holder { constructor({ ref }) { use(ref); } }", 0},
+		{"control, a setter parameter",
+			"export class Holder { set value({ ref }) { use(ref); } }", 0},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, ConsistencyNoAbbreviatedIdentifier, "/repository/source/Thing.ts",
+				testCase.sourceText)
+			if testCase.wantColumn == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "abbreviatedIdentifier")
+			_, column := scanner.GetECMALineAndByteOffsetOfPosition(
+				result.SourceFile,
+				result.Diagnostics[0].Range.Pos(),
+			)
+			if column+1 != testCase.wantColumn {
+				test.Errorf("expected the finding at column %d, got %d", testCase.wantColumn, column+1)
+			}
+		})
+	}
+}

@@ -1197,3 +1197,81 @@ func TestStrictVoidReturnReportsAConciseBodyWithoutItsParentheses(test *testing.
 		})
 	}
 }
+
+// TestStrictVoidReturnChecksAShorthandProperty pins `{ onFetched }` to the answer `{ onFetched:
+// onFetched }` gets.
+//
+// Upstream's ESTree Property holds the identifier as its value whether the key is written out or
+// not, so its object listener sends both spellings to the same expression check, and a shorthand
+// whose binding returns a value reports at the identifier with `nonVoidFunc`. The object arm here
+// checked a property assignment and a method and skipped the shorthand kind, so the same binding
+// went silent the moment the key was elided. Every row was replayed through the installed 8.73.0
+// build against a real program first: the reporting rows each report once on the span named, and
+// the clean rows are a binding already void, a position expecting a value, an `undefined` return,
+// and a shorthand that is a destructuring target rather than a value.
+func TestStrictVoidReturnChecksAShorthandProperty(test *testing.T) {
+	test.Parallel()
+
+	const stand = "type Fetch = { url: string };\n" +
+		"declare function stand(options: { onFetched?: (fetch: Fetch) => void }): void;\n" +
+		"const fetches: Fetch[] = [];\n"
+	for _, testCase := range []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{"shorthand of a value-returning arrow",
+			stand + "const onFetched = (fetch: Fetch) => fetches.push(fetch);\nstand({ onFetched });", "onFetched"},
+		{"control, the same binding with its key written out",
+			stand + "const onFetched = (fetch: Fetch) => fetches.push(fetch);\nstand({ onFetched: onFetched });",
+			"onFetched"},
+		{"shorthand in an annotated declaration",
+			"type Fetch = { url: string };\nconst fetches: Fetch[] = [];\n" +
+				"const onFetched = (fetch: Fetch) => fetches.push(fetch);\n" +
+				"export const options: { onFetched: (fetch: Fetch) => void } = { onFetched };", "onFetched"},
+		{"shorthand of a promise-returning parameter",
+			"declare function stand(options: { onFetched?: () => void }): void;\n" +
+				"export function run(onFetched: () => Promise<void>) { stand({ onFetched }); }", "onFetched"},
+		{"shorthand of an any-returning parameter",
+			"declare function stand(options: { onFetched?: () => void }): void;\n" +
+				"export function run(onFetched: () => any) { stand({ onFetched }); }", "onFetched"},
+		{"shorthand beside a spread",
+			"declare function stand(options: { onFetched?: () => void }): void;\n" +
+				"export function run(onFetched: () => number, other: () => number) { stand({ onFetched, ...{ other } }); }",
+			"onFetched"},
+
+		{"control, a shorthand whose binding returns void",
+			stand + "const onFetched = (fetch: Fetch): void => { fetches.push(fetch); };\nstand({ onFetched });", ""},
+		{"control, a shorthand where a value is expected",
+			"type Fetch = { url: string };\n" +
+				"declare function stand(options: { onFetched?: (fetch: Fetch) => number }): void;\n" +
+				"const fetches: Fetch[] = [];\n" +
+				"const onFetched = (fetch: Fetch) => fetches.push(fetch);\nstand({ onFetched });", ""},
+		{"control, a shorthand of a void parameter",
+			"declare function stand(options: { onFetched?: () => void }): void;\n" +
+				"export function run(onFetched: () => void) { stand({ onFetched }); }", ""},
+		{"control, a shorthand of an undefined-returning parameter",
+			"declare function stand(options: { onFetched?: () => void }): void;\n" +
+				"export function run(onFetched: () => undefined) { stand({ onFetched }); }", ""},
+		{"control, a shorthand destructuring target",
+			"declare let source: { onFetched: () => void };\nlet onFetched = (): number => 1;\n" +
+				"({ onFetched } = source as unknown as { onFetched: () => number });\nexport { onFetched };", ""},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+
+			result := rule_testing.RunTypedWithOptions(test, StrictVoidReturn, strictVoidReturnFile, testCase.source,
+				DefaultStrictVoidReturnSettings())
+			if testCase.want == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "nonVoidFunc")
+			diagnostic := result.Diagnostics[0]
+			reported := result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]
+			if reported != testCase.want {
+				test.Errorf("the finding covers %q, want %q", reported, testCase.want)
+			}
+		})
+	}
+}
