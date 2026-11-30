@@ -60,7 +60,8 @@ func TestConsistencyRequireConstantCasingFires(test *testing.T) {
 			"requireCamelCaseFunction",
 		},
 		// The declared return type of a local resolver says the constant holds an instance. A factory
-		// returning a function is read from the constant's type, in the typed fixtures below.
+		// returning a function is read from the constant's type, in the typed fixtures of
+		// consistency_require_constant_casing_call_types_test.go.
 		{
 			"local resolver returning a class", constantCasingFile,
 			"class AgentManager {}\nfunction resolveAgentManager(): AgentManager {\n" +
@@ -304,7 +305,8 @@ func TestConsistencyRequireConstantCasingStaysSilent(test *testing.T) {
 			"function numberCompact(value: number) { return String(value); }\n" +
 				"export const formatNumber = numberCompact;\n",
 		},
-		// An import is read through its type, in the typed fixtures below, not through its casing.
+		// An import is read through its type, in the typed fixtures of
+		// consistency_require_constant_casing_call_types_test.go, not through its casing.
 		// Without a checker an alias for one has no function evidence, so PascalCase stays data.
 		{
 			"alias for a PascalCase import is data", constantCasingFile,
