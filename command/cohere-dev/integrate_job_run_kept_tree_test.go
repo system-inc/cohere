@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -487,6 +488,38 @@ func TestACorruptKeptTreeIsLaidAfresh(test *testing.T) {
 		test.Errorf("the job didn't lay its tree afresh saying %q:\n%s", want, ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+}
+
+// Kept files whose refresh exits nonzero, a hash that couldn't finish, are never carried on with (#jb5jtgv): the
+// settle stops there, before its checkout and its clean, and returns the refresh's failure as its doubt, in git's
+// words, which the lay says after "lay afresh: " and lays the tree afresh for. Quiet, the refresh exits 0 over a file
+// that differs or can't be read, so only a refresh that truly failed reaches here. The git is recorded, so the test
+// starts none, and it refuses the checkout and the clean a settle that carried on would ask for.
+func TestAKeptTreeWhoseRefreshFailsIsLaidAfresh(test *testing.T) {
+	test.Parallel()
+	checkout := keptCheckout{label: "", repository: "/job/cohere.git", aside: "/job/scratch/kept-tree",
+		place: "/job/scratch/tree", commit: "0123456789abcdef", passed: []string{"TypeScript"}}
+	git := recordedGit(test, map[string]gitAnswer{
+		gitCallKey(checkout.place, "read-tree", checkout.commit): {},
+		gitCallKey(checkout.place, "update-index", "-q", "--refresh"): {
+			output: "fatal: unable to write new index file", exit: 128},
+	})
+	times := layTimes{}
+	// The parallel hash's measurement lists blobs with a git of its own, so it measures nothing here.
+	measuredNothing := func(keptCheckout) string { return "" }
+	doubt, _ := settleWorkingFiles(git, measuredNothing, &times, checkout)
+	if want := "its hash failed: git update-index -q --refresh: exit status 128: fatal: unable to write new index " +
+		"file"; doubt != want {
+		test.Errorf("the settle of kept files whose refresh failed doubted %q, not %q", doubt, want)
+	}
+	parts := []string{}
+	for _, part := range times.parts {
+		name, _, _ := strings.Cut(part, " ")
+		parts = append(parts, name)
+	}
+	if want := []string{"index", "hash"}; !slices.Equal(parts, want) {
+		test.Errorf("the settle of kept files whose refresh failed ran %q, not %q", parts, want)
+	}
 }
 
 // A kept tree's TypeScript files move with it onto the merge's pin: at the pin they were kept at they are left as they
