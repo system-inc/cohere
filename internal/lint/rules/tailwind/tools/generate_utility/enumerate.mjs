@@ -12,7 +12,10 @@
  *   - A shape sweep over every such root: bare integers, theme keys of the `--percentage` and
  *     `--translate` namespaces, fractions, decimals, percentages, arbitrary values with and without
  *     a typehint, and modifier forms. The registry alone would not reach the ratio splice or the
- *     modifier post-conditions, because `getClassList()` advertises neither.
+ *     modifier post-conditions, because `getClassList()` advertises neither. The sweep is written
+ *     once, in Go, as collapse/utility_sweep.go's UtilitySweepClasses (#1mcvp3r): main.go beside this
+ *     file asks for the roots and keys with `--inputs-only`, builds the sweep, and hands it back with
+ *     `--population <file>`, so the classes measured here are the ones the test places answers in.
  *
  *   - The `@utility` blocks themselves, as parsed by the engine's own CSS parser and re-serialized,
  *     so the Go side evaluates the same tree rather than one it re-parsed from source with a
@@ -23,9 +26,10 @@
  * recorded as null and never scored as agreement, because a candidate the engine rejects and one
  * that reads `[]#0` sort differently.
  *
- * Usage:
+ * Usage, run by main.go rather than by hand:
  *
- *   node internal/lint/rules/tailwind/tools/generate_utility/enumerate.mjs <theme.css> [--resolve-root <dir>]
+ *   node internal/lint/rules/tailwind/tools/generate_utility/enumerate.mjs <theme.css> [--resolve-root <dir>] \
+ *       (--inputs-only | --population <sweep.json>)
  */
 
 import NodeFileSystem from 'node:fs';
@@ -147,6 +151,16 @@ const utilityBlocks = [];
     visit(entryPoint);
 }
 
+if(process.argv.includes('--inputs-only')) {
+    process.stdout.write(JSON.stringify({ keysByNamespace, utilityBlocks }));
+    process.exit(0);
+}
+const populationPath = flagValue('--population');
+if(!populationPath) {
+    process.stderr.write('enumerate.mjs: --population <sweep.json> is required unless --inputs-only\n');
+    process.exit(2);
+}
+
 const functionalBlocks = utilityBlocks.filter((block) => block.name.endsWith('-*'));
 const functionalRoots = functionalBlocks.map((block) => block.name.slice(0, -2));
 const functionalRootSet = new Set(functionalRoots);
@@ -170,88 +184,8 @@ const classNames = new Set();
         if(candidate?.kind === 'static' && functionalRootSet.has(candidate.root)) classNames.add(className);
     }
 
-    const percentageKeys = [];
-    const translateKeys = [];
-    for(const namespace of Object.keys(keysByNamespace)) {
-        if(namespace.startsWith('--percentage')) percentageKeys.push(...keysByNamespace[namespace]);
-        if(namespace === '--translate') translateKeys.push(...keysByNamespace[namespace]);
-    }
-
-    const shapes = [
-        // Bare integers, on and off the `--percentage` scale.
-        '0',
-        '1',
-        '2',
-        '3',
-        '4',
-        '5',
-        '7',
-        '8',
-        '11',
-        '12',
-        '16',
-        '25',
-        '50',
-        '96',
-        '100',
-        '101',
-        // Decimals: `1.25` is a valid spacing multiplier and `1.3` is not, which is the only thing
-        // separating a surviving `--value(number)` from a dropped one.
-        '0.5',
-        '1.5',
-        '2.5',
-        '1.25',
-        '1.3',
-        '0.25',
-        '0.75',
-        // Fractions, which reach the ratio branch and the splice.
-        '1/2',
-        '2/3',
-        '3/4',
-        '9/12',
-        '1/1',
-        '0/1',
-        '1/0',
-        '1.5/2',
-        '16/9',
-        // Percentages, integer and not.
-        '25%',
-        '50%',
-        '12.5%',
-        // Arbitrary values, with and without a typehint.
-        '[10px]',
-        '[50%]',
-        '[0.5]',
-        '[1.5]',
-        '[var(--a)]',
-        '[length:var(--a)]',
-        '[percentage:var(--a)]',
-        '[color:var(--a)]',
-        '[integer:4]',
-        '[*]',
-        '[calc(100%-1rem)]',
-        // Keywords that are theme keys on some roots and nothing on others.
-        'full',
-        'px',
-        'auto',
-        'none',
-        'translate-full',
-    ];
-    const modifierShapes = ['', '/50', '/none', '/[0.5]', '/[var(--a)]', '/2', '/3'];
-
-    for(const root of functionalRoots) {
-        for(const shape of shapes) {
-            for(const modifier of modifierShapes) {
-                classNames.add(root + '-' + shape + modifier);
-            }
-        }
-        for(const key of [...percentageKeys, ...translateKeys]) {
-            classNames.add(root + '-' + key);
-            classNames.add(root + '-' + key + '/50');
-        }
-        classNames.add(root);
-        classNames.add(root + '/50');
-    }
+    // The sweep, as main.go built it from the roots and keys `--inputs-only` printed.
+    for(const className of JSON.parse(NodeFileSystem.readFileSync(populationPath, 'utf8'))) classNames.add(className);
 }
 
 /*
@@ -556,6 +490,25 @@ const syntheticStylesheets = [
     ],
 ];
 
+/*
+ * The framework's default theme, what `@import "tailwindcss"` alone resolves. Every synthetic system
+ * imports it, so main.go records each one's entries less these, and the test reads these from the vendored
+ * tailwindcss, held to their digest.
+ */
+const defaultThemeEntries = {};
+{
+    const temporaryPath = NodePath.join(NodePath.dirname(entryPoint), '.gen-tailwind-utility-default.css');
+    NodeFileSystem.writeFileSync(temporaryPath, '@import "tailwindcss";\n');
+    let defaultSystem;
+    try {
+        ({ designSystem: defaultSystem } = await loadDesignSystem(temporaryPath, resolveRoot));
+    }
+    finally {
+        NodeFileSystem.rmSync(temporaryPath, { force: true });
+    }
+    for(const [key, value] of defaultSystem.theme.entries()) defaultThemeEntries[key] = value.value ?? value;
+}
+
 for(const [name, stylesheet, probes, options = {}] of syntheticStylesheets) {
     // Written beside the repository's own entry point rather than in a temporary directory, so that
     // `@import "tailwindcss"` resolves against the same install the repository half measured, which
@@ -646,6 +599,7 @@ process.stdout.write(
             perDeclarationRoots,
             knownExceptions,
             shadowQuirkProbes,
+            defaultThemeEntries,
             syntheticCases,
             nullReadings,
             cases,
