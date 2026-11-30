@@ -30,12 +30,15 @@ import PackageDescription
 
  The development launcher states the answer, as COHERE_SWIFT_SOURCE_TREE_MODIFIED ("true" or "false"),
  read once from git under those paths, because it names the binary it caches by that same answer: a
- binary whose answer was read again here could disagree with its own name (#50wtb2s).
+ binary whose answer was read again here could disagree with its own name (#50wtb2s). A staged release
+ states it too, read from git under the same paths, and refuses to stage when git cannot answer, so a
+ release never reaches the fallback (#s6cgb4g).
 
- The fallback below reads the whole repository, not only those paths. It is reached only by a committed or
- release build, whose tree is a clean worktree at the commit or a checkout the release requires to be clean,
- so the two meanings agree there. A package with no git context reads as modified. A git that fails, as on a
- worktree whose submodule is a symlink, reads as clean (measured 2026-11-12).
+ The fallback below reads the whole repository, not only those paths. It serves a bare `swift build`, and the
+ front door's committed build, whose tree is a clean worktree at the commit that nobody edits and whose binary
+ is refused unless it says clean. A package with no git context reads as modified. A git that fails, as on a
+ worktree whose submodule is a symlink, reads as clean (measured 2026-11-12), which is why nothing whose answer
+ matters is left to it.
 
  SwiftPM caches a manifest's evaluation by the manifest's own text and the environment, not git's state,
  so with the default cache the git answer is whatever it was the last time this manifest was evaluated.
@@ -46,7 +49,7 @@ let sourceTreeModified =
     switch Context.environment["COHERE_SWIFT_SOURCE_TREE_MODIFIED"] {
     case "true": true
     case "false": false
-    // Committed and release builds only, whose trees are clean: see above.
+    // A bare swift build, or a committed build, whose tree is clean: see above.
     default: Context.gitInformation?.hasUncommittedChanges ?? true
     }
 

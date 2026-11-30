@@ -69,7 +69,7 @@ func swiftBuildIdentity() string {
 // so the same sources under a new Xcode are a different binary.
 //
 // The hash also holds the bit cohere-swift reports as `sourceTreeModified`: whether its own inputs, the
-// files swiftPackageInputs names, differ from the commit, tracked or untracked. Nothing else in the
+// files release.SwiftPackageInputs names, differ from the commit, tracked or untracked. Nothing else in the
 // repository counts, so the bit and the hash cover the same files. It was once left out of the hash, on the
 // argument that a stale bit errs toward the warning. It errs both ways. A clean tree was served a binary
 // built while an unrelated file was dirty, which reported a modified build and was refused at land, and a

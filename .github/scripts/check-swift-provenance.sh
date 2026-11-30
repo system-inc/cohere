@@ -1,5 +1,5 @@
 #!/bin/bash
-# Proves each staged cohere-swift names the commit it was built from, was built from a tree its manifest read
+# Proves each staged cohere-swift names the commit it was built from, was built from a tree the staging read
 # as clean, and left no commit stamp behind.
 #
 #     check-swift-provenance.sh <checkout> <platform> [<platform> ...]
@@ -13,9 +13,9 @@
 #   commit into ReleaseStamp.generated.swift and builds with `COHERE_RELEASE_STAMP`, and a build without it says
 #   `dev`.
 # - The stamp is no modification: <checkout> is clean as `git status --porcelain` reads it, and the provenance
-#   says sourceTreeModified false. The stamp is written into the tree before the build and is gitignored, so a
-#   manifest that counted it would say true. A checkout modified now fails rather than passing unjudged: a
-#   cohere-swift built from it says modified, which no release should ship.
+#   says sourceTreeModified false. The stamp is written into the tree before the staging reads the tree's state
+#   and is gitignored, so a read that counted it would say true. A checkout modified now fails rather than
+#   passing unjudged: a cohere-swift built from it says modified, which no release should ship.
 # - The stamp is gone from <checkout> after the build.
 #
 # What it cannot hold: that a tracked file edited after a build is read by the next build, which only editing

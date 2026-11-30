@@ -24,9 +24,44 @@ const MinimumSwiftBinaryMacOs = "15.0"
 // "false", in place of the manifest reading git (swift_language/Package.swift).
 //
 // The development launcher states it, because it names cohere-swift it caches by the same answer, read
-// once, so cohere-swift it serves reports the state its name holds (#50wtb2s). A release states nothing:
-// its manifest reads git, and an inherited value is taken out of its environment.
+// once, so cohere-swift it serves reports the state its name holds (#50wtb2s). A release states it too, read
+// by readSwiftTreeState, and an inherited value is taken out of its environment. Left to the manifest, a git
+// that fails reads as clean: SwiftPM still hands it git information, with no uncommitted changes, so a
+// staged cohere-swift built with an edit in a worktree whose TypeScript is a symbolic link said its tree was
+// clean (#s6cgb4g).
 const SwiftSourceTreeModifiedVariable = "COHERE_SWIFT_SOURCE_TREE_MODIFIED"
+
+// SwiftPackageInputs are cohere-swift's own inputs, the paths in the module that decide its binary: its two
+// manifests and its sources, never its tests. The development launcher hashes them and reads its
+// `sourceTreeModified` under them, its committed build names them as `commit:path` objects, and a release
+// reads the tree's state under them (swiftTreeStateArguments), so all three ask about the same files.
+var SwiftPackageInputs = []string{
+	"swift_language/Package.swift",
+	"swift_language/Package.resolved",
+	"swift_language/Sources",
+}
+
+// WorkingTreeStatusArguments are git's arguments, after `-C <repository>`, for whether a checkout has uncommitted
+// changes, tracked or untracked, ignored files never counting, under pathspecs when any are given and in the whole
+// repository otherwise. Whatever it prints is a change; nothing means none. One list, so the development launcher
+// and a release ask the same question.
+//
+// Submodules are left out: most of the house's worktrees have TypeScript as a symbolic link to another checkout's,
+// and git refuses that tree outright ("expected submodule path 'TypeScript' not to be a symbolic link"). No optional
+// locks, so the question never takes the index lock from a member staging a commit beside it.
+func WorkingTreeStatusArguments(pathspecs ...string) []string {
+	arguments := []string{
+		"--no-optional-locks",
+		"status",
+		"--porcelain=v1",
+		"--untracked-files=normal",
+		"--ignore-submodules=all",
+	}
+	if len(pathspecs) > 0 {
+		arguments = append(append(arguments, "--"), pathspecs...)
+	}
+	return arguments
+}
 
 // WithoutVariable is environment with every entry for name taken out.
 func WithoutVariable(environment []string, name string) []string {
@@ -61,9 +96,12 @@ func swiftArchitecture(goArchitecture string) (string, error) {
 // cohere-swift names version as what it is and commit as what it was built from. Swift has no `-ldflags -X`,
 // so both go into ReleaseStamp.generated.swift beside ProgramVersion, which reads them only under
 // COHERE_RELEASE_STAMP, and the file is removed after the build. It is gitignored, so writing it
-// leaves the manifest's `hasUncommittedChanges` as it was (measured by @system_cohere_swift and here).
-// The build runs in the checkout rather than an export because outside git the manifest reads no
-// git information and calls the tree modified.
+// leaves the tree's state as it was (measured by @system_cohere_swift and here).
+//
+// The tree's state is asked of readTreeState here, before anything is resolved or built, and stated to every SwiftPM
+// call (swiftCommand), so cohere-swift's `sourceTreeModified` is git's answer under its own inputs (a release passes
+// readSwiftTreeState) and never the manifest's fallback. A git that cannot answer stops the staging in git's own
+// words (judgeSwiftTreeState).
 func buildSwiftBinary(
 	moduleDirectory string,
 	scratchRoot string,
@@ -71,6 +109,7 @@ func buildSwiftBinary(
 	destination string,
 	version string,
 	commit string,
+	readTreeState swiftTreeReader,
 ) error {
 	architecture, swiftArchitectureError := swiftArchitecture(target.GoArchitecture)
 	if swiftArchitectureError != nil {
@@ -100,7 +139,14 @@ func buildSwiftBinary(
 	// and every release writes it again before building, so one left behind changes no release.
 	defer os.Remove(stamp)
 
-	resolve := exec.Command("swift", append([]string{"package", "resolve"}, location...)...)
+	// Read with the stamp in place, so the state a release states is the tree it builds, stamp and all, and
+	// check-swift-provenance.sh's clean record proves the stamp is not counted.
+	modified, readTreeStateError := readTreeState(moduleDirectory)
+	if readTreeStateError != nil {
+		return readTreeStateError
+	}
+
+	resolve := swiftCommand(os.Environ(), modified, append([]string{"package", "resolve"}, location...)...)
 	resolve.Stdout = os.Stderr
 	resolve.Stderr = os.Stderr
 	if runError := resolve.Run(); runError != nil {
@@ -108,10 +154,7 @@ func buildSwiftBinary(
 	}
 
 	arguments := append(swiftBuildArguments(architecture), location...)
-	build := exec.Command("swift", arguments...)
-	// The manifest reads git for a release. A stated answer inherited from whoever ran the release would be
-	// compiled into cohere-swift instead.
-	build.Env = WithoutVariable(os.Environ(), SwiftSourceTreeModifiedVariable)
+	build := swiftCommand(os.Environ(), modified, arguments...)
 	build.Stdout = os.Stderr
 	build.Stderr = os.Stderr
 	if runError := build.Run(); runError != nil {
@@ -123,7 +166,7 @@ func buildSwiftBinary(
 		)
 	}
 
-	binPath, outputError := exec.Command("swift", append(arguments, "--show-bin-path")...).Output()
+	binPath, outputError := swiftCommand(os.Environ(), modified, append(arguments, "--show-bin-path")...).Output()
 	if outputError != nil {
 		return fmt.Errorf("asking SwiftPM where it put cohere-swift for %s: %w", target, outputError)
 	}
@@ -153,11 +196,12 @@ func buildSwiftBinary(
 // build and its `--show-bin-path` alike, all but a laid resolved set's flags, which buildSwiftBinary adds after it. A
 // test holds the exact list, since no test builds cohere-swift.
 //
-// `--manifest-cache none`: the manifest evaluated now, never a cached evaluation. The manifest reads
+// `--manifest-cache none`: the manifest evaluated now, never a cached evaluation. Left to git, the manifest reads
 // `Context.gitInformation.hasUncommittedChanges` into cohere-swift's provenance, and SwiftPM's shared
 // manifest cache answers from an earlier evaluation of the same commit. Measured: a tracked file
 // edited after a clean build still built a binary that said its tree was clean, and with the
-// cache off the same build said modified.
+// cache off the same build said modified. A release now states the answer (swiftCommand), which the cache keys on
+// (measured 2026-11-12), and the flag is kept so no evaluation of the manifest is ever an old one.
 func swiftLocation(packageDirectory string, scratchDirectory string) []string {
 	return []string{
 		"--package-path",
@@ -175,6 +219,63 @@ func swiftLocation(packageDirectory string, scratchDirectory string) []string {
 func swiftBuildArguments(architecture string) []string {
 	return []string{"build", "-c", "release", "--arch", architecture, "--product", SwiftBinaryFileName,
 		"--disable-automatic-resolution", "-Xswiftc", "-DCOHERE_RELEASE_STAMP"}
+}
+
+// swiftCommand is one SwiftPM call of a release build, unstarted: swift with arguments, in environment with the tree's
+// state stated as modified and any statement environment inherited taken out. Every call states the same answer, so
+// each evaluation of the manifest reads it and none reaches the manifest's git fallback. A test reads the command
+// it returns, since no test builds cohere-swift.
+func swiftCommand(environment []string, modified bool, arguments ...string) *exec.Cmd {
+	command := exec.Command("swift", arguments...)
+	command.Env = append(
+		WithoutVariable(environment, SwiftSourceTreeModifiedVariable),
+		SwiftSourceTreeModifiedVariable+"="+strconv.FormatBool(modified),
+	)
+	return command
+}
+
+// swiftTreeReader answers whether cohere-swift's own inputs in the checkout at moduleDirectory differ from its
+// commit, or an error saying why it cannot tell, which a release answers with git (readSwiftTreeState) and a test
+// answers itself.
+type swiftTreeReader func(moduleDirectory string) (bool, error)
+
+// readSwiftTreeState asks git whether cohere-swift's own inputs in the checkout at moduleDirectory differ from its
+// commit, and judges what git answered with judgeSwiftTreeState.
+//
+// Measured on 2026-11-29, in a cohere-dev worktree whose TypeScript is a symbolic link: git answers this question
+// there, clean and modified alike, where a plain `git status --porcelain` of the whole tree, the kind of question
+// the manifest's fallback rests on, exits 128 refusing the link.
+func readSwiftTreeState(moduleDirectory string) (bool, error) {
+	command := exec.Command("git", swiftTreeStateArguments(moduleDirectory)...)
+	var standardError bytes.Buffer
+	command.Stderr = &standardError
+	standardOutput, outputError := command.Output()
+	return judgeSwiftTreeState(outputError, standardOutput, standardError.Bytes())
+}
+
+// swiftTreeStateArguments are git's arguments for whether cohere-swift's own inputs, SwiftPackageInputs, have
+// uncommitted changes in the checkout at moduleDirectory, which readSwiftTreeState runs: the question the development
+// launcher asks of the same paths (WorkingTreeStatusArguments). A test holds the exact list, since no test starts
+// git.
+func swiftTreeStateArguments(moduleDirectory string) []string {
+	return append([]string{"-C", moduleDirectory}, WorkingTreeStatusArguments(SwiftPackageInputs...)...)
+}
+
+// judgeSwiftTreeState reads git's answer to swiftTreeStateArguments: the error its run returned, what it printed on
+// standard output, and what it printed on standard error.
+//
+// A git that answered printed one line per change, so anything printed means modified and nothing means clean. A
+// git that failed, or never ran, told nothing about the tree, so it is an error carrying git's own words, never a
+// clean tree: that is the answer the manifest's fallback gives, and what this exists to replace.
+func judgeSwiftTreeState(outputError error, standardOutput []byte, standardError []byte) (bool, error) {
+	if outputError != nil {
+		return false, fmt.Errorf(
+			"git cannot say whether cohere-swift's sources differ from the commit this release builds, so it is not staged rather than stamped clean: %w\n%s",
+			outputError,
+			strings.TrimSpace(string(standardError)),
+		)
+	}
+	return strings.TrimSpace(string(standardOutput)) != "", nil
 }
 
 // writeSwiftReleaseStamp writes the release stamp cohere-swift's ProgramVersion reads under COHERE_RELEASE_STAMP:

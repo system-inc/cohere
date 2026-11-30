@@ -343,6 +343,7 @@ func buildPlatformPackage(
 			swiftBinaryPath,
 			options.Version,
 			binaryCommit,
+			readSwiftTreeState,
 		); buildSwiftBinaryError != nil {
 			return StagedPackage{}, buildSwiftBinaryError
 		}
