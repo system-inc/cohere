@@ -74,6 +74,8 @@ func TestInProcessListingIsGoListsAnswerOnEveryTarget(test *testing.T) {
 // The same holds for each extra build a run checks at cohere's own root, listed as cohere-go lists it:
 // the builds cohere-go reads for cohere's census, each under the workspace's environment and the build's own
 // (see cohere-go's extraBuildRun), so no extra build forks go list.
+// It judges what coheresBuilds and the listing judge, each extra build's listing of the whole workspace
+// (TestInProcessListingIsGoListsAnswerOnCohere says what that reads).
 func TestInProcessListingIsGoListsAnswerOnCoheresOtherBuilds(test *testing.T) {
 	test.Parallel()
 	workspace, builds := coheresBuilds(test)
@@ -93,6 +95,13 @@ var noGoEnvironmentFile = []string{"GOENV=off"}
 // coheresBuilds is cohere's own workspace and the builds cohere-go checks it under, as a run of every build reads
 // them for cohere's census, the host's first: its go block's targets matched to the toolchain's ports, read with no go
 // env file.
+// It reads the whole tree, and judges all of it: the census's walk (every directory's entries by name and type, every
+// `.go` file's build constraints, tests included, every ignore file and the index's tracked paths, as a run's census
+// reads them, the tracked-but-ignored exception kept), CohereSettings.json's targets and the module files. A fixed list
+// of builds in its place would test a list, not the derivation.
+// Load is keyed as a whole on what these tests judge, by cohere-dev's list of the tests that read the whole tree on
+// purpose (#zwaj870, #tbhxvrw): the names and modes of every directory they list, and the content of every file they
+// read by content, so a doc edit reruns none of load and a file added or removed where they list reruns it.
 func coheresBuilds(test *testing.T) (project.Workspace, []project.Build) {
 	test.Helper()
 	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))

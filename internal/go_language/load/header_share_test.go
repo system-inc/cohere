@@ -91,6 +91,8 @@ func TestEveryDirectoryReadsAsGoBuildReadsIt(test *testing.T) {
 // through the one run's shared reads: the host's first, as its load comes before the builds', and then the extra
 // builds all at once, as they list side by side, each taking the reads it selects every file of alike
 // (PackageReads, #y8cf1wf). How many directories each build took and read again is logged.
+// It judges what coheresBuilds and the listing judge, every build's listing of the whole workspace
+// (TestInProcessListingIsGoListsAnswerOnCohere says what that reads).
 func TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds(test *testing.T) {
 	test.Parallel()
 	workspace, builds := coheresBuilds(test)

@@ -117,6 +117,13 @@ func TestInProcessListingIsGoListsAnswer(test *testing.T) {
 
 // The same holds on cohere's own repository, listed as cohere-go lists it: the workspace's patterns and environment
 // from project.ReadWorkspace, every package of cohere, its dependencies and the standard library.
+// It reads the whole workspace, and judges all of it: every directory's entries by name and type, which decide the
+// packages and modules; the header of every file go/build reads one of (`.go`, and the `.c`, `.h`, `.s` and other
+// source files whose `//go:build` lines it reads); every embedded file by name and type, which decide EmbedFiles;
+// and the module files.
+// Load is keyed as a whole on what these tests judge, by cohere-dev's list of the tests that read the whole tree on
+// purpose (#zwaj870, #tbhxvrw): the names and modes of every directory they list, and the content of every file they
+// read by content, so a doc edit reruns none of load and a file added or removed where they list reruns it.
 func TestInProcessListingIsGoListsAnswerOnCohere(test *testing.T) {
 	test.Parallel()
 	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))

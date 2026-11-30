@@ -37,6 +37,8 @@ var packageReadFiles = map[string]string{
 // four ports, cgo off and on, and a tag. The host reads every directory first, with cgo on, and each build after it
 // takes what it can from the reads kept before it, so each takes some and reads some itself, or the test proves
 // nothing.
+// It judges every directory it reads, cohere's whole tree and the toolchain's `src` among them, as the listing does
+// (TestInProcessListingIsGoListsAnswerOnCohere says what that reads), the toolchain's keyed by its go env.
 func TestATakenReadIsGoBuildsOwn(test *testing.T) {
 	test.Parallel()
 	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
