@@ -31,7 +31,11 @@
  * Usage:
  *
  *   node internal/lint/rules/tailwind/tools/generate_canonical_singles/enumerate.mjs <theme.css> \
- *       [--resolve-root <dir>] [--harvest <root>]
+ *       [--resolve-root <dir>] [--harvest <root>] \
+ *       | go run ./internal/lint/rules/tailwind/tools/fixture_parts <fixture directory>
+ *
+ * It prints one JSON document, which fixture_parts keeps as plain parts under 50 KB (#7nf1r8v), as
+ * collapse/canonicalize_test.go gives the command for the public theme.
  */
 
 import NodeFileSystem from 'node:fs';
