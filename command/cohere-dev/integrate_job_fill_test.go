@@ -65,9 +65,9 @@ func TestAFillPassesMainsTipAndSaysFilled(test *testing.T) {
 	}
 }
 
-// A fill measures nothing (#fnrchck): performanceScript never runs, so the stand-in bash is called for the tests
-// alone, the account says once that the measurement was skipped, never a measure step's seconds, and no record is
-// printed for Loom to keep (#6v8r4nn), since a fill prints no landing's lines.
+// A fill measures nothing (#fnrchck): performanceScript never runs, so the stand-in bash is called for the build and
+// the tests alone, the account says once that the measurement was skipped, never a measure step's seconds, and no
+// record is printed for Loom to keep (#6v8r4nn), since a fill prints no landing's lines.
 func TestAFillRunsNoMeasurement(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -76,8 +76,8 @@ func TestAFillRunsNoMeasurement(test *testing.T) {
 	if ran.exit != 0 {
 		test.Fatalf("the fill exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
-	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls != "tests\n" {
-		test.Errorf("the fill's scripts ran %q, want the tests alone", calls)
+	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls != "build\ntests\n" {
+		test.Errorf("the fill's scripts ran %q, want the build and the tests alone", calls)
 	}
 	want := integrateJobMarker + "measure skipped: a fill measures nothing\n"
 	if strings.Count(ran.errors, want) != 1 || slices.Contains(accountSteps(ran.errors), "measure") {
@@ -110,7 +110,7 @@ func TestAFillOnAShallowHistoryIsolatesNothingAndSaysSo(test *testing.T) {
 }
 
 // A fill's account says the steps an integration's does at the same tree, in the same order, but the measurement
-// (#fnrchck), so the two compare step by step: the lay, the tests and their box's steps, and each check.
+// (#fnrchck), so the two compare step by step: the lay, the build, the tests and their box's steps, and each check.
 func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -127,7 +127,8 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 		test.Fatalf("the fill exited %d:\n%s", filled.exit, filled.errors)
 	}
 	want := slices.DeleteFunc(accountSteps(integrated.errors), func(step string) bool { return step == "measure" })
-	if got := accountSteps(filled.errors); !slices.Equal(got, want) || !slices.Contains(got, "self-check") {
+	if got := accountSteps(filled.errors); !slices.Equal(got, want) || !slices.Contains(got, "self-check") ||
+		!slices.Contains(got, "build") {
 		test.Errorf("the fill's steps are %q, want the integration's but the measurement, %q", got, want)
 	}
 }

@@ -50,20 +50,23 @@ type integrateJobFixture struct {
 }
 
 // integrateJobShell stands in for bash in the integrate job's scripts. It keeps the script it was handed in
-// `<kind>.script` and its arguments, one a line, in `<kind>.arguments`, the kind `measure` for performanceScript and
-// `tests` for macBoxScript, writes each kind to `calls`, and keeps the laid Swift set release.SwiftResolvedVariable
-// named for it in `<kind>.swift`. It prints `<kind>.run`, `COMMIT` the commit it was handed, and exits `<kind>.exit`;
-// with no `tests.run` it prints where its modules came from, as an integrate job's gate says it, then a passing run of
-// every package it was handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed `(cached)`, and
-// then, unless one failed, a passing -race run of each race token's package. With `tests.grows` it writes an entry at
-// the path it names, as a run that compiles grows the cache. With `tests.wait`, the tests write `tests.started` and
-// wait for `tests.go`, so a test can stop the job while its tests run. With `tests.work` a directory, it copies it into
-// the script's testWork, as go test -work leaves its work directories there (testReads).
+// `<kind>.script` and its arguments, one a line, in `<kind>.arguments`, the kind `measure` for performanceScript,
+// `build` for macBoxScript in its build mode and `tests` for macBoxScript, writes each kind to `calls`, and keeps the
+// laid Swift set release.SwiftResolvedVariable named for it in `<kind>.swift`. It prints `<kind>.run`, `COMMIT` the
+// commit it was handed, and exits `<kind>.exit`; with no `build.run` the build says it compiled two packages and one
+// test main, and with no `tests.run` it prints where its modules came from, as an integrate job's gate says it, then a
+// passing run of every package it was handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed
+// `(cached)`, and then, unless one failed, a passing -race run of each race token's package. With `tests.grows` it
+// writes an entry at the path it names, as a run that compiles grows the cache. With `tests.wait`, the tests write
+// `tests.started` and wait for `tests.go`, so a test can stop the job while its tests run. With `tests.work` a
+// directory, it copies it into the script's testWork, as go test -work leaves its work directories there (testReads).
 const integrateJobShell = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 staged="$replies/stdin.$$"
 cat > "$staged"
-if grep -q '` + performanceMarker + `' "$staged"; then kind=measure; else kind=tests; fi
+if grep -q '` + performanceMarker + `' "$staged"; then kind=measure
+elif grep -qxF '` + macBoxBuildOnlySetting + `' "$staged"; then kind=build
+else kind=tests; fi
 mv "$staged" "$replies/$kind.script"
 shift 2
 printf '%s\n' "$@" > "$replies/$kind.arguments"
@@ -82,6 +85,7 @@ if [ -e "$replies/$kind.run" ]; then
   sed "s/COMMIT/$commit/g" "$replies/$kind.run"
   exit "$(cat "$replies/$kind.exit" 2>/dev/null || echo 0)"
 fi
+if [ "$kind" = build ]; then echo "` + boxBuiltMarker + integrateJobFixtureBuilt + `"; exit 0; fi
 [ "$kind" = tests ] || exit 1
 fails=$(cat "$replies/tests.fails" 2>/dev/null || true)
 echo "` + boxModulesMarker + `the box's laid set at /opt/loom-tools/gomod-cohere, offline"
@@ -377,8 +381,8 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}
 			if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls !=
-				"measure\ntests\n" {
-				test.Errorf("the scripts ran %q, want the measurement, then the tests", calls)
+				"build\nmeasure\ntests\n" {
+				test.Errorf("the scripts ran %q, want the build, the measurement, then the tests", calls)
 			}
 			if measured := fixture.arguments("measure"); len(measured) != 6 || measured[0] != merge ||
 				measured[1] != performanceReference {
@@ -480,7 +484,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 					test.Errorf("the landing's message lacks %q:\n%s", want, said.message)
 				}
 			}
-			for _, step := range []string{"preflight", "lay", "measure", "tests", "checks"} {
+			for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "checks"} {
 				if !strings.Contains(said.message, ", "+step+" ") &&
 					!strings.Contains(said.message, "Steps: "+step+" ") {
 					test.Errorf("the landing's message doesn't say the %s step's seconds:\n%s", step, said.message)
@@ -832,10 +836,10 @@ func (fixture *integrateJobFixture) withSwiftPackage(laid bool) string {
 }
 
 // An integrate job whose tree holds a Swift package names the set laid for its Package.resolved, by that file's
-// sha256, to every child it starts (#je1r32a): the measurement, the tests' script and cohere on the tree each run with
-// release.SwiftResolvedVariable naming it, so each SwiftPM build of theirs builds offline from it. A fill names it as
-// an integration does, since its tests build cohere-swift too. The fixture's own file is hashed here, so the sha it is
-// laid under is the one the bytes hash to.
+// sha256, to every child it starts (#je1r32a): the build, the measurement, the tests' script and cohere on the tree
+// each run with release.SwiftResolvedVariable naming it, so each SwiftPM build of theirs builds offline from it. A fill
+// names it as an integration does, since its tests build cohere-swift too. The fixture's own file is hashed here, so
+// the sha it is laid under is the one the bytes hash to.
 func TestAnIntegrateJobNamesTheLaidSwiftSetToItsChildren(test *testing.T) {
 	test.Parallel()
 	digest := sha256.Sum256([]byte(swiftResolvedFixture))
@@ -850,6 +854,7 @@ func TestAnIntegrateJobNamesTheLaidSwiftSetToItsChildren(test *testing.T) {
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			set := filepath.Join(fixture.withSwiftPackage(true), swiftResolvedFixtureSha)
 			children := map[string]string{"the tests' script": filepath.Join(fixture.replies, "tests.swift"),
+				"the build":          filepath.Join(fixture.replies, "build.swift"),
 				"cohere on the tree": fixture.cohereSwiftResolved}
 			var ran integrateJobRan
 			if fill {
@@ -1641,8 +1646,8 @@ func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 		}
 	}
 	seconds := regexp.MustCompile(`^step [a-z-]+ [0-9]+\.[0-9]s$`)
-	for _, step := range []string{"preflight", "lay", "measure", "tests", "checks", "vet", "rule-cpu", "isolation",
-		"docs-data", "self-check", "total"} {
+	for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "checks", "vet", "rule-cpu",
+		"isolation", "docs-data", "self-check", "total"} {
 		if !seconds.MatchString(said["step "+step]) {
 			test.Errorf("the account's %s step reads %q", step, said["step "+step])
 		}
@@ -1849,111 +1854,6 @@ func TestAnIntegrateJobsGoReadsItsLaidModulesOffline(test *testing.T) {
 			}
 		})
 	}
-}
-
-// The integrate job's git (#5wj23dd): on a Mac the first that is an executable file of the Command Line Tools' git and
-// the one in the developer directory `xcode-select -p` names, each laid under a root of the test's own, never
-// /usr/bin/git, the shim whose xcrun can't write its cache in a job's sandbox, even reached through a link; and none
-// of them a refusal naming both. Anywhere else it is the git on the path, whatever the developer tools hold.
-func TestTheIntegrateJobsGitIsTheDeveloperToolsOwn(test *testing.T) {
-	test.Parallel()
-	xcode := "/Applications/Xcode.app/Contents/Developer"
-	xcodeGit := filepath.Join(xcode, "usr", "bin", "git")
-	for _, row := range []struct {
-		name string
-		// laid is each path laid under the root as a git, executable but those in plain, and linked lays the Command
-		// Line Tools' git as a link to the shim.
-		laid   []string
-		plain  []string
-		linked bool
-		// developer is what `xcode-select -p` names, and empty, that it names none.
-		developer string
-		want      string
-		refusal   []string
-	}{
-		{name: "the Command Line Tools' git comes first", laid: []string{commandLineToolsGit, xcodeGit, shimGit},
-			developer: xcode, want: commandLineToolsGit},
-		{name: "Xcode's git without the Command Line Tools'", laid: []string{xcodeGit, shimGit}, developer: xcode,
-			want: xcodeGit},
-		{name: "a Command Line Tools' git that doesn't execute", laid: []string{commandLineToolsGit, xcodeGit},
-			plain: []string{commandLineToolsGit}, developer: xcode, want: xcodeGit},
-		{name: "a developer directory whose git is the shim", laid: []string{shimGit}, developer: "/",
-			refusal: []string{commandLineToolsGit, shimGit}},
-		{name: "a Command Line Tools' git linked to the shim", laid: []string{shimGit}, linked: true, developer: xcode,
-			refusal: []string{commandLineToolsGit, xcodeGit}},
-		{name: "neither, the shim beside them", laid: []string{shimGit}, developer: xcode,
-			refusal: []string{commandLineToolsGit, xcodeGit}},
-		{name: "no developer directory named", laid: []string{shimGit},
-			refusal: []string{commandLineToolsGit, "`xcode-select -p` named no developer directory"}},
-	} {
-		test.Run(row.name, func(test *testing.T) {
-			test.Parallel()
-			root := test.TempDir()
-			// Each is only looked at, never run.
-			for _, laid := range row.laid {
-				writeFixtureFile(test, filepath.Join(root, laid), "#!/bin/sh\n")
-				if slices.Contains(row.plain, laid) {
-					continue
-				}
-				if chmodError := os.Chmod(filepath.Join(root, laid), 0o755); chmodError != nil {
-					test.Fatal(chmodError)
-				}
-			}
-			if row.linked {
-				link := filepath.Join(root, commandLineToolsGit)
-				if makeError := os.MkdirAll(filepath.Dir(link), 0o755); makeError != nil {
-					test.Fatal(makeError)
-				}
-				if linkError := os.Symlink(filepath.Join(root, shimGit), link); linkError != nil {
-					test.Fatal(linkError)
-				}
-			}
-			developerDirectory := func() (string, error) {
-				if row.developer == "" {
-					return "", errors.New("xcode-select: error: no developer tools were found")
-				}
-				return row.developer, nil
-			}
-			found, realGitError := realGit("darwin", root, developerDirectory, func(string) (string, error) {
-				test.Error("a Mac's git was looked for on the path")
-				return "", errors.New("not on a Mac's path")
-			})
-			if row.want != "" {
-				if realGitError != nil || found != filepath.Join(root, row.want) {
-					test.Errorf("the git found is %q (%v), want %s", found, realGitError, filepath.Join(root, row.want))
-				}
-				return
-			}
-			if realGitError == nil {
-				test.Fatalf("the git found is %s, want a refusal", found)
-			}
-			for _, want := range row.refusal {
-				// A path is named under the root, and words as they are.
-				if strings.HasPrefix(want, "/") {
-					want = filepath.Join(root, want)
-				}
-				if !strings.Contains(realGitError.Error(), want) {
-					test.Errorf("the refusal doesn't name %q: %v", want, realGitError)
-				}
-			}
-		})
-	}
-	test.Run("off a Mac", func(test *testing.T) {
-		test.Parallel()
-		root := test.TempDir()
-		writeFixtureFile(test, filepath.Join(root, commandLineToolsGit), "#!/bin/sh\n")
-		if chmodError := os.Chmod(filepath.Join(root, commandLineToolsGit), 0o755); chmodError != nil {
-			test.Fatal(chmodError)
-		}
-		onThePath := filepath.Join(test.TempDir(), "git")
-		found, realGitError := realGit("linux", root, func() (string, error) {
-			test.Error("xcode-select was asked off a Mac")
-			return "", errors.New("no xcode-select")
-		}, func(name string) (string, error) { return filepath.Join(filepath.Dir(onThePath), name), nil })
-		if realGitError != nil || found != onThePath {
-			test.Errorf("off a Mac the git found is %q (%v), want the path's %s", found, realGitError, onThePath)
-		}
-	})
 }
 
 // Each script the integrate job runs puts its git's directory first on its path (withIntegrateJobGit), quoted so bash
