@@ -48,6 +48,49 @@ func TestARunUnderAScratchHomeUsesTheMachinesPool(test *testing.T) {
 	}
 }
 
+// A test that reaches the pool in its own process reaches the process's own, never the person's live pool under the
+// account's user cache directory, and the process's home is its own, under the temporary directory (#nxycmsy).
+// TestTheFastTierRefusesCountOnce is such a test: run makes the pool's directory before it refuses `-count=1`. It runs
+// here as a child of this test binary, from TestMain on, with whatever pool home the run that started this one named
+// taken out, and its test log must name a pool and none under the account's home.
+func TestATestReachesAPoolOfItsProcesssOwn(test *testing.T) {
+	test.Parallel()
+	if home := os.Getenv(homeVariable); !strings.HasPrefix(home, os.TempDir()) {
+		test.Errorf("this process's pool hangs from %q, not a home of its own under %s", home, os.TempDir())
+	}
+	account, currentError := user.Current()
+	if currentError != nil {
+		test.Fatal(currentError)
+	}
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	log := filepath.Join(test.TempDir(), "testlog.txt")
+	child := exec.Command(executable, "-test.run=^TestTheFastTierRefusesCountOnce$", "-test.testlogfile="+log)
+	child.Env = outsideThePool(os.Environ())
+	if output, runError := child.CombinedOutput(); runError != nil {
+		test.Fatalf("the fast tier's refusal, run alone: %v\n%s", runError, output)
+	}
+	contents, readError := os.ReadFile(log)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	live := filepath.Join(userCacheDirectoryIn(account.HomeDir), "cohere")
+	reached := false
+	for line := range strings.SplitSeq(string(contents), "\n") {
+		_, path, _ := strings.Cut(line, " ")
+		if strings.HasPrefix(path, live+string(filepath.Separator)) || path == live {
+			test.Errorf("a test in its own process read the live pool: %s", line)
+		}
+		reached = reached || strings.HasSuffix(path, filepath.Join("cohere", "test-slots"))
+	}
+	// A child that reached no pool at all would pass for the wrong reason.
+	if !reached {
+		test.Errorf("the fast tier's refusal reached no pool, so its log proves nothing:\n%s", contents)
+	}
+}
+
 // poolCanBeMade says why the machine's pool can't be made under home, nil when it can: it makes the pool's directory,
 // as poolDirectory does for any run, so the answer is the run's own.
 func poolCanBeMade(home string) error {
