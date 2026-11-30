@@ -54,7 +54,8 @@ well as its TypeScript. A root that's a Go workspace or a Swift package has noth
 and cohere-swift format their own languages, so when such a root holds those files outside every
 TypeScript project's directory, the run adds one more project there: `Format`, the format phase alone, with
 the house format, leaving each TypeScript project's directory to that project. It needs no file of its own.
-`--types` and `--lint` don't run it, and `--no-format` leaves it out.
+`--directory` naming such a root runs it too, beside that root's project. `--types` and `--lint` don't run it,
+and `--no-format` leaves it out.
 
 Finding projects never enters what `.gitignore` ignores, at any level, nor `node_modules`, `.build`,
 `.cache` or `testdata`, nor a directory that is a repository of its own: a submodule stays part of the
