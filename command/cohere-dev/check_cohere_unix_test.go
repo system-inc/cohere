@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
@@ -75,20 +76,22 @@ func TestCheckCohereSaysEachProjectsAccount(test *testing.T) {
 
 // checkCohere times the build of cohere and cohere's own run apart, for the report's build and selfCheck's wall, and
 // hands back the records its cohere printed: its go, a stand-in first on the path, builds a cohere that prints a clean
-// summary. A stand-in cohere, built by nothing, leaves the build untimed.
+// summary. The build and the run each take half a second, and the two together are no more than checkCohere took, so
+// a build counted inside the wall as well, a share of Verify said twice, is red (the Go Square's should on #377). A
+// stand-in cohere, built by nothing, leaves the build untimed.
 // Not parallel: it sets the path and gateCohereVariable with test.Setenv, and the check writes the package-wide
 // streams.
 func TestCheckCohereTimesItsBuildApartFromItsRun(test *testing.T) {
 	tools := test.TempDir()
 	built := filepath.Join(test.TempDir(), "cohere")
-	if writeError := executable_testing.WriteFile(built, []byte("#!/bin/sh\necho '"+
+	if writeError := executable_testing.WriteFile(built, []byte("#!/bin/sh\nsleep 0.5\necho '"+
 		`{"kind":"summary","label":".","language":"Go","verdict":"pass","seconds":0.2,"findings":0,"typeErrors":0,`+
 		`"gaps":{}}'`+"\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	// go builds by copying that cohere to where it was asked to write one.
 	if writeError := executable_testing.WriteFile(filepath.Join(tools, "go"), []byte("#!/bin/sh\n"+
-		"[ \"$1\" = build ] && [ \"$2\" = -o ] || exit 1\ncp "+shellQuoted(built)+" \"$3\"\n"),
+		"[ \"$1\" = build ] && [ \"$2\" = -o ] || exit 1\nsleep 0.5\ncp "+shellQuoted(built)+" \"$3\"\n"),
 		0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -100,13 +103,18 @@ func TestCheckCohereTimesItsBuildApartFromItsRun(test *testing.T) {
 	}
 	environment := func() []string { return os.Environ() }
 	code, checked, ran := 0, false, cohereRan{}
+	started := time.Now()
 	said := capturedErrors(func() {
 		code, checked, ran = checkCohere(worktree, gateCohereArguments, environment, environment)
 	})
+	took := time.Since(started)
 	if code != 0 || !checked || ran.build == nil || ran.wall == nil ||
 		!strings.Contains(string(ran.records), `"seconds":0.2`) {
 		test.Errorf("a built cohere's clean run ended exit %d, checked %t, build %v, wall %v, records %q:\n%s", code,
 			checked, ran.build, ran.wall, ran.records, said)
+	} else if *ran.build < 500*time.Millisecond || *ran.wall < 500*time.Millisecond || *ran.build+*ran.wall > took {
+		test.Errorf("the build took %v and the run %v, of a check that took %v: want each half a second or more, and "+
+			"the two no more than the check, each timed apart", *ran.build, *ran.wall, took)
 	}
 	test.Setenv(gateCohereVariable, filepath.Join(worktree, "nothing"))
 	capturedErrors(func() { _, _, ran = checkCohere(worktree, gateCohereArguments, environment, environment) })
