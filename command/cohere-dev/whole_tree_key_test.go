@@ -109,7 +109,7 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	key := func(test *testing.T, files map[string]string, executables []string, with keyed) string {
 		test.Helper()
 		_, listing := committedTree(test, files, executables...)
-		key, _, keyError := wholeTreeKey(listing, with.reader, with.value, with.binary, with.runner, nil)
+		key, _, keyError := wholeTreeKey(listing, with.reader, with.value, with.binary, with.runner, nil, nil)
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -178,7 +178,7 @@ func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 		"a blank binary":             {keyedReader, " "},
 	} {
 		if key, _, keyError := wholeTreeKey(listing, keyed.reader, func(string) string { return "" }, keyed.binary,
-			"r", nil); keyError == nil {
+			"r", nil, nil); keyError == nil {
 			test.Errorf("%s keyed %s", name, key)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 )
@@ -35,9 +36,12 @@ type wholeTreeGo struct {
 	variables map[string]string
 }
 
-// poolMovedVariables are what cohere-dev's pool sets by its load, never by what a test reads: how many threads a
-// process takes, so no part of a key or a digest holds them. `GOFLAGS`' -p is the other, taken out by withoutPoolFlags.
-var poolMovedVariables = []string{"GOMAXPROCS"}
+// poolMovedVariables are what moves between two runs of one toolchain over one tree, so no part of a key or a digest
+// holds them: `GOMAXPROCS`, which cohere-dev's pool sets by its load, and `GOGCCFLAGS`, which go env reports with a
+// -ffile-prefix-map naming a build directory of its own each run (golang/go#42628), and whose rest follows `GOARCH`
+// and `CC`, which the settings hold, as load leaves it out (CgoToolchainNames). `GOFLAGS`' -p is the pool's other,
+// taken out by withoutPoolFlags.
+var poolMovedVariables = []string{"GOMAXPROCS", "GOGCCFLAGS"}
 
 // readWholeTreeGo is the go the build of the readers said (boxWholeTreeGoMarker), or why output says none: a build
 // that says no root, module cache, build cache or environment names no go a key could hold.
@@ -146,4 +150,31 @@ func (child *wholeTreeGo) goVariables() string {
 		}
 	}
 	return variablesDigest(values)
+}
+
+// goChildModuleFiles are the files besides a package's own that a go child reads to resolve a build: each module's
+// go.mod and go.sum, the workspace's go.work and go.work.sum, and a vendored build's modules.txt.
+var goChildModuleFiles = []string{"go.mod", "go.sum", "go.work", "go.work.sum"}
+
+// goChildReads is what a go a reader's test starts reads in the tree, which no test log shows, so a reader that starts
+// go is keyed and proven on it by construction rather than by its own patterns (#a7n5308): every file go/build matches
+// to a package, the .go files and buildSourceSuffixes' (go/build's list, a .syso among them), each module file
+// (goChildModuleFiles) and vendor/modules.txt, and every file below a package whose files or test files embed, which
+// is a superset of what its patterns embed. graph is the tree's packages as git holds them (readImportGraph).
+func goChildReads(graph importGraph) func(entryPath string) bool {
+	return func(entryPath string) bool {
+		base := path.Base(entryPath)
+		if strings.HasSuffix(base, ".go") || slices.Contains(buildSourceSuffixes, path.Ext(base)) ||
+			slices.Contains(goChildModuleFiles, base) || strings.HasSuffix("/"+entryPath, "/vendor/modules.txt") {
+			return true
+		}
+		for directory := path.Dir(entryPath); ; directory = path.Dir(directory) {
+			if graph.embeds[directory] || graph.testEmbeds[directory] {
+				return true
+			}
+			if directory == "." || directory == "/" {
+				return false
+			}
+		}
+	}
 }
