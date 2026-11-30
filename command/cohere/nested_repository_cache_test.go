@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -22,7 +21,6 @@ import (
 // two writes of one edit. It was the truth about that tree, reproduced cold. This holds the line it raised.
 func TestANestedRepositoryEditReachesItsImportersWarm(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -34,15 +32,12 @@ func TestANestedRepositoryEditReachesItsImportersWarm(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	git := func(directory string, arguments ...string) {
+	// Each repository is the `.git` directory that makes it one, written without git. No index: what either tracks
+	// decides nothing here, where no tracked file is ignored, and a root index without the nested gitlink was green.
+	repository := func(directory string) {
 		test.Helper()
-		command := exec.Command(
-			"git",
-			append([]string{"-c", "user.email=fixture@example.com", "-c", "user.name=fixture"}, arguments...)...,
-		)
-		command.Dir = directory
-		if output, outputError := command.CombinedOutput(); outputError != nil {
-			test.Fatalf("git %v: %v\n%s", arguments, outputError, output)
+		if makeError := os.MkdirAll(filepath.Join(directory, ".git"), 0o755); makeError != nil {
+			test.Fatal(makeError)
 		}
 	}
 
@@ -62,13 +57,8 @@ func TestANestedRepositoryEditReachesItsImportersWarm(test *testing.T) {
 	)
 	write("libraries/base/Event.ts", withoutFinding)
 	write("libraries/base/package.json", `{"name":"base","private":true,"type":"module"}`)
-	nested := filepath.Join(root, "libraries", "base")
-	git(nested, "init", "--quiet")
-	git(nested, "add", "-A")
-	git(nested, "commit", "--quiet", "-m", "base")
-	git(root, "init", "--quiet")
-	git(root, "add", "-A")
-	git(root, "commit", "--quiet", "-m", "project")
+	repository(filepath.Join(root, "libraries", "base"))
+	repository(root)
 
 	finding := regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
 	findings := func(output string) string { return strings.Join(finding.FindAllString(output, -1), "\n") }
@@ -76,7 +66,7 @@ func TestANestedRepositoryEditReachesItsImportersWarm(test *testing.T) {
 	// fixture's settings are written unformatted, and their would-change findings are not what it counts.
 	run := func(arguments ...string) string {
 		test.Helper()
-		output, _ := runCohere(test, binary, root, append(arguments, "--no-format")...)
+		output, _ := runCohereInProcess(test, root, append(arguments, "--no-format")...)
 		return output
 	}
 

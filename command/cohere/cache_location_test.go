@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -25,7 +23,6 @@ import (
 // as a cached run, and says it ran cold.
 func TestTheCacheLivesInTheProjectAndNoCacheTouchesNone(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	home := test.TempDir()
 	project := func(gitignore string) string {
 		root := test.TempDir()
@@ -44,14 +41,9 @@ func TestTheCacheLivesInTheProjectAndNoCacheTouchesNone(test *testing.T) {
 	}
 	run := func(root string, arguments ...string) (string, string) {
 		test.Helper()
-		command := exec.Command(binary, verboseArguments(arguments)...)
-		command.Dir = root
-		command.Env = append(os.Environ(), "HOME="+home, "XDG_CACHE_HOME=")
-		var stdout bytes.Buffer
-		var stderr bytes.Buffer
-		command.Stdout, command.Stderr = &stdout, &stderr
-		requireChildRan(test, command.Run())
-		return stdout.String(), stderr.String()
+		stdout, stderr, _ := runInProcessApart(test, root, []string{"HOME=" + home, "XDG_CACHE_HOME="},
+			verboseArguments(arguments)...)
+		return stdout, stderr
 	}
 
 	first := project("tsconfig.tsbuildinfo\n.cache/\n")

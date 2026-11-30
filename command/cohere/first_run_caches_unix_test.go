@@ -7,7 +7,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,10 +50,12 @@ func TestEveryProjectRunThatKeepsACacheHasItsDirectoryBeforeAnyRunStarts(test *t
 // A fresh tree holding a Go module beside a Swift package records its Go side on its first plain run, so the second
 // replays it (#d46ks7h). Before, the Swift project's run made swift/.cache while the Go census read that directory,
 // and the Go run refused to record a run whose input moved under it, so the second run was cold too, in about one
-// first run in six here. Twelve fresh trees, so the old order shows in most runs of this test without the fix.
+// first run in six here. Twelve fresh trees, so the old order shows in most runs of this test without the fix. Each
+// is a repository just made, a `.git` holding only the `HEAD` `git init` writes and no index, written without git. The
+// runs are in process, and a root of two projects starts each project's run as a child, the built cohere.
 func TestAFreshTreesSecondRunReplaysItsGoSide(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	children := buildCohere(test)
 	fixture, absoluteError := filepath.Abs(filepath.Join(contractFixtureDirectory, "Clean.jsonl"))
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
@@ -77,17 +78,18 @@ func TestAFreshTreesSecondRunReplaysItsGoSide(test *testing.T) {
 				goModuleMarker:        "module example.com/fresh\n\ngo 1.27\n",
 				"alpha/alpha.go":      "// Package alpha is one.\npackage alpha\n\n// MaxSize is a size.\nconst MaxSize = 1\n",
 				"swift/Package.swift": "// swift-tools-version: 6.0\n",
+				".git/HEAD":           "ref: refs/heads/main\n",
 			})
-			initialize := exec.Command("git", "init", "--quiet")
-			initialize.Dir = root
-			if initializeOutput, initializeError := initialize.CombinedOutput(); initializeError != nil {
-				test.Fatalf("git init: %v\n%s", initializeError, initializeOutput)
+			run := func() (string, int) {
+				test.Helper()
+				return runInProcessAs(test, inProcessRun{children: children}, root, environment, "--no-fix",
+					"--verbose")
 			}
-			first, firstExit := runCohereWithEnvironment(test, binary, root, environment, "--no-fix", "--verbose")
+			first, firstExit := run()
 			if firstExit != 0 {
 				test.Fatalf("the first run exited %d:\n%s", firstExit, first)
 			}
-			second, secondExit := runCohereWithEnvironment(test, binary, root, environment, "--no-fix", "--verbose")
+			second, secondExit := run()
 			goSection := second[strings.Index(second, "== . (Go) =="):]
 			goSection = goSection[:strings.Index(goSection, "\n\n")]
 			if secondExit != 0 || !strings.Contains(goSection, "• replayed") {
