@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"go/build"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,10 +29,16 @@ import (
 // didn't type-check (#150, #151). Each was knowable here in seconds. It runs in the repository the head was fetched
 // into:
 //
-//  1. Merge: the merge GitHub's queue would make, the head onto origin/main's tip or --onto, by `git merge-tree
-//     --write-tree` and `git commit-tree`, so only objects are written and no checkout or ref moves, its message a
-//     merge group's, which pullRequestTitle reads the title from as the job does. One that conflicts is refused naming
-//     its paths.
+//  1. Merge: a merge shaped as a merge group's, the head onto --onto, or else onto the newest by committer date of
+//     origin/main and the queue's merge groups as this repository last fetched them (preflightOnlyOntoRefs), by `git
+//     merge-tree --write-tree` and `git commit-tree`, so only objects are written and no checkout or ref moves, its
+//     message a merge group's, which pullRequestTitle reads the title from as the job does. One that conflicts is
+//     refused naming its paths. That base is GitHub's only when the fetch is fresh and names every entry queued ahead:
+//     the queue builds each group on the one before it, and an entry that lands or joins after the fetch is one this
+//     merge doesn't hold, so the clean line says the base's commit, which ref it was and how long ago it was fetched.
+//     The fetch before it is `git fetch --prune origin main
+//     'refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*'`, pruned so a group the queue dropped
+//     isn't kept as a base.
 //  2. Preflight: the job's own checks through its own functions: the title (pullRequestTitle), main holding the head,
 //     the commits' subjects, their task, the landing's subject and the gitlinks (integrateJobPreflight), and the Swift
 //     guard as far as this machine can see it (preflightOnlySwift).
@@ -39,11 +47,19 @@ import (
 //  4. Type-check: go vet of the merge's tree exported to a scratch directory, the packages the merge changes and their
 //     importers, through a pool token, as the job's checks vet it (preflightOnlyTypeCheck). Nothing is built.
 //
-// It reads no network: the head and main must already be here. Each refusal is said as the job says it, `cohere-dev:
-// <refusal>`, and the first exits 1; clean, its last line is `preflight clean: <the landing's subject>, <seconds>`.
+// It reads no network: the head and main must already be here, and go vet runs with the proxy and the checksum
+// database off. Each refusal is said as the job says it, `cohere-dev: <refusal>`, and the first exits 1; clean, its
+// last line is `preflight clean onto <commit> (<ref>, fetched <age> ago), <the landing's subject>, <seconds>`, and
+// what this machine couldn't check after it.
 
-// preflightOnlyOnto is what the merge goes onto when no --onto names it: main's tip as this repository last fetched it.
-const preflightOnlyOnto = "refs/remotes/origin/main"
+// preflightOnlyOntoRefs are what the merge goes onto when no --onto names it, the newest of them by committer date:
+// main's tip, or a merge group GitHub's queue made on top of it, each as this repository last fetched it. Main is
+// among them so a group that has since landed, whose committer date main's tip matches or passes, is never preferred.
+var preflightOnlyOntoRefs = []string{"refs/remotes/origin/main", "refs/remotes/origin/gh-readonly-queue/main/"}
+
+// preflightOnlyVetBound is how long the type-check's go vet may run before it is stopped and the preflight refused, so
+// a vet that hangs costs minutes and never holds the pool's token for good.
+const preflightOnlyVetBound = 10 * time.Minute
 
 // preflightOnlyBranch is the branch the merge's subject names. A merge group's names the pull request's own, which a
 // head fetched by its sha doesn't carry, and pullRequestTitle reads only the subject's shape and its number, which is
@@ -56,12 +72,14 @@ var preflightOnlyIdentity = []string{"GIT_AUTHOR_NAME=cohere-dev preflight",
 	"GIT_AUTHOR_EMAIL=preflight@cohere-dev.invalid", "GIT_COMMITTER_NAME=cohere-dev preflight",
 	"GIT_COMMITTER_EMAIL=preflight@cohere-dev.invalid"}
 
-// preflightOnlyMerged is the merge the preflight judges: onto, main's commit, its first parent; head, the pull
-// request's, its second; and merge itself.
+// preflightOnlyMerged is the merge the preflight judges: onto, main's commit, its first parent, and ontoSaid, where it
+// came from, the ref and its fetch's age (preflightOnlyFetched) or --onto; head, the pull request's, its second; and
+// merge itself.
 type preflightOnlyMerged struct {
-	onto  string
-	head  string
-	merge string
+	onto     string
+	ontoSaid string
+	head     string
+	merge    string
 }
 
 // integrateJobPreflightOnly runs the preflight alone on the merge it makes in the working directory's repository, and
@@ -78,10 +96,10 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 	if code := preflightOnlyRefused(refusal, mergeError); code != 0 {
 		return code
 	}
-	fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only merged %s onto main at %s as %s, as GitHub's queue "+
-		"would, in %s\n", shortCommit(merged.head), shortCommit(merged.onto), shortCommit(merged.merge),
-		integrateJobSeconds(time.Since(started)))
-	subject, refusal, checkError := preflightOnlyChecks(repository, merged, options.Task)
+	fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only merged %s onto main at %s (%s) as %s, as a merge group "+
+		"is made, in %s\n", shortCommit(merged.head), shortCommit(merged.onto), merged.ontoSaid,
+		shortCommit(merged.merge), integrateJobSeconds(time.Since(started)))
+	subject, unchecked, refusal, checkError := preflightOnlyChecks(repository, merged, options.Task)
 	if code := preflightOnlyRefused(refusal, checkError); code != 0 {
 		return code
 	}
@@ -111,7 +129,13 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 		return code
 	}
 	streams.Show(streams.Errors)
-	fmt.Fprintf(streams.Output, "preflight clean: %s, %s\n", subject, integrateJobSeconds(time.Since(started)))
+	// What this machine couldn't check rides on the clean line itself, so a caller reading only the last line or the
+	// exit reads it too.
+	if unchecked != "" {
+		unchecked = "; unchecked here: " + unchecked
+	}
+	fmt.Fprintf(streams.Output, "preflight clean onto %s (%s), %s, %s%s\n", shortCommit(merged.onto), merged.ontoSaid,
+		subject, integrateJobSeconds(time.Since(started)), unchecked)
 	return 0
 }
 
@@ -128,10 +152,10 @@ func preflightOnlyRefused(refusal string, failure error) int {
 	return 1
 }
 
-// preflightOnlyMerge makes in repository the merge GitHub's queue makes of the pull request's head onto main, or says
-// why it can't: a head or a main this repository doesn't hold, since the preflight reads no network, or a merge that
-// conflicts, naming its paths. Its message is a merge group's, `Merge pull request #<number> from <branch>`, a blank
-// line and the title.
+// preflightOnlyMerge makes in repository the merge a merge group is, of the pull request's head onto --onto or the
+// newest of preflightOnlyOntoRefs, or says why it can't: a head or a base this repository doesn't hold, since the
+// preflight reads no network, or a merge that conflicts, naming its paths. Its message is a merge group's, `Merge pull
+// request #<number> from <branch>`, a blank line and the title.
 func preflightOnlyMerge(repository string, options integrateJobOptions) (preflightOnlyMerged, string, error) {
 	head, headError := gitOutput(repository, "rev-parse", "--verify", "--quiet", options.PullRequestHead+"^{commit}")
 	if headError != nil || head == "" {
@@ -139,15 +163,29 @@ func preflightOnlyMerge(repository string, options integrateJobOptions) (preflig
 			"preflight reads no network: fetch it first (git fetch origin %s)", options.PullRequestHead,
 			options.PullRequestHead), nil
 	}
-	ontoName := options.Onto
+	ontoName, ontoSaid := options.Onto, "named by --onto"
 	if ontoName == "" {
-		ontoName = preflightOnlyOnto
+		// Ties go to main, by refname descending: a group that landed is main's tip, the same commit, and names no
+		// entry ahead.
+		newest, newestError := gitOutput(repository, slices.Concat([]string{"for-each-ref", "--sort=-refname",
+			"--sort=-committerdate", "--count=1", "--format=%(refname)%09%(refname:short)"},
+			preflightOnlyOntoRefs)...)
+		if newestError != nil {
+			return preflightOnlyMerged{}, "", newestError
+		}
+		full, short, found := strings.Cut(newest, "\t")
+		if !found {
+			return preflightOnlyMerged{}, "neither origin/main nor a merge group of GitHub's queue is fetched into " +
+				"this repository, and the preflight reads no network: fetch them first (git fetch --prune origin " +
+				"main 'refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*'), or name what the " +
+				"merge goes onto with --onto <sha>", nil
+		}
+		ontoName, ontoSaid = full, short+", "+preflightOnlyFetched(repository, full)
 	}
 	onto, ontoError := gitOutput(repository, "rev-parse", "--verify", "--quiet", ontoName+"^{commit}")
 	if ontoError != nil || onto == "" {
 		return preflightOnlyMerged{}, fmt.Sprintf("%s isn't in this repository, and the preflight reads no network: "+
-			"fetch main first (git fetch origin main), or name what the merge goes onto with --onto <sha>",
-			ontoName), nil
+			"fetch it first, or name a commit this repository holds with --onto <sha>", ontoName), nil
 	}
 	tree, conflicts, treeError := mergedTree(repository, onto, head)
 	if treeError != nil {
@@ -172,7 +210,44 @@ func preflightOnlyMerge(repository string, options integrateJobOptions) (preflig
 		return preflightOnlyMerged{}, "", fmt.Errorf("git commit-tree of the merge: %w: %s", commitError,
 			strings.TrimSpace(committingErrors.String()))
 	}
-	return preflightOnlyMerged{onto: onto, head: head, merge: strings.TrimSpace(string(output))}, "", nil
+	return preflightOnlyMerged{onto: onto, ontoSaid: ontoSaid, head: head, merge: strings.TrimSpace(string(output))},
+		"", nil
+}
+
+// preflightOnlyFetched says how long ago repository fetched reference: by its reflog's last entry, which a fetch writes
+// only when the ref moved, so it can say older than the last fetch and never newer; with no reflog, by FETCH_HEAD's
+// time, which a fetch of any ref writes; and unknown with neither.
+func preflightOnlyFetched(repository string, reference string) string {
+	// Ignored: a ref with no reflog, as a repository logging no ref updates keeps, falls to FETCH_HEAD below.
+	logged, _ := gitOutput(repository, "log", "--walk-reflogs", "-1", "--date=unix", "--format=%gd", reference)
+	if _, stamp, found := strings.Cut(logged, "@{"); found {
+		if seconds, parseError := strconv.ParseInt(strings.TrimSuffix(stamp, "}"), 10, 64); parseError == nil {
+			return "fetched " + agoSaid(time.Since(time.Unix(seconds, 0))) + " ago"
+		}
+	}
+	// Ignored: a repository git can't name FETCH_HEAD's path in says unknown below.
+	fetchHead, _ := gitOutput(repository, "rev-parse", "--git-path", "FETCH_HEAD")
+	if fetchHead != "" && !filepath.IsAbs(fetchHead) {
+		fetchHead = filepath.Join(repository, fetchHead)
+	}
+	if information, statError := os.Stat(fetchHead); fetchHead != "" && statError == nil {
+		return "the last fetch of any ref " + agoSaid(time.Since(information.ModTime())) + " ago"
+	}
+	return "fetched when unknown"
+}
+
+// agoSaid is how long ago, rounded down to its largest unit: seconds under a minute, minutes under an hour, hours
+// under two days, and days after.
+func agoSaid(since time.Duration) string {
+	switch {
+	case since < time.Minute:
+		return fmt.Sprintf("%ds", max(int(since.Seconds()), 0))
+	case since < time.Hour:
+		return fmt.Sprintf("%dm", int(since.Minutes()))
+	case since < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(since.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(since.Hours()/24))
 }
 
 // mergedTree is the tree `git merge-tree --write-tree` writes in repository of head merged onto onto, and the paths
@@ -208,26 +283,27 @@ func mergedTree(repository string, onto string, head string) (string, []string, 
 
 // preflightOnlyChecks are the integrate job's preflight on merged, as job.preflight runs it on the pull request's road,
 // where no --message is given: the title read back from the merge's message, then integrateJobPreflight, then the
-// Swift guard. It returns the landing's subject, or the first refusal.
-func preflightOnlyChecks(repository string, merged preflightOnlyMerged, task string) (string, string, error) {
+// Swift guard. It returns the landing's subject and what the Swift guard couldn't check here, empty when it checked
+// all, or the first refusal.
+func preflightOnlyChecks(repository string, merged preflightOnlyMerged, task string) (string, string, string, error) {
 	mergeMessage, messageError := gitOutput(repository, "log", "-1", "--format=%B", merged.merge)
 	if messageError != nil {
-		return "", "", fmt.Errorf("reading the merge's message: %w", messageError)
+		return "", "", "", fmt.Errorf("reading the merge's message: %w", messageError)
 	}
 	title, refusal := pullRequestTitle(mergeMessage, task)
 	if refusal != "" {
-		return "", refusal, nil
+		return "", "", refusal, nil
 	}
 	_, subject, refusal, preflightError := integrateJobPreflight(repository, merged.onto, merged.head, merged.merge,
 		landingOptions{Task: task, Message: title})
 	if preflightError != nil || refusal != "" {
-		return "", refusal, preflightError
+		return "", "", refusal, preflightError
 	}
 	notice, refusal, swiftError := preflightOnlySwift(repository, merged)
 	if notice != "" {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", notice)
 	}
-	return subject, refusal, swiftError
+	return subject, notice, refusal, swiftError
 }
 
 // preflightOnlySwift is the Swift guard (nameSwiftResolved) as far as this machine can see it, returning what it says
@@ -372,12 +448,21 @@ func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, envir
 	if len(patterns) == 0 {
 		return "no Go package changed, so nothing to vet, exported in " + exported, "", nil
 	}
-	// The export's own go.work is the workspace, never one the account names.
-	vetEnvironment := gateEnvironment(slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
-		return strings.HasPrefix(variable, "GOWORK=")
-	}))
+	// The export's own go.work is the workspace, never one the account names. The proxy and the checksum database are
+	// off, as the integrate job's go commands run on its laid module set: the preflight reads no network, so a module
+	// this machine lacks fails vet naming it rather than being fetched.
+	vetEnvironment := append(gateEnvironment(slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
+		return strings.HasPrefix(variable, "GOWORK=") || strings.HasPrefix(variable, "GOPROXY=") ||
+			strings.HasPrefix(variable, "GOSUMDB=")
+	})), "GOPROXY=off", "GOSUMDB=off")
 	vetStarted := time.Now()
-	code := goVet(tree, patterns, vetEnvironment)
+	bounded, cancel := context.WithTimeout(context.Background(), preflightOnlyVetBound)
+	defer cancel()
+	code := goVet(bounded, tree, patterns, vetEnvironment)
+	if errors.Is(bounded.Err(), context.DeadlineExceeded) {
+		return "", fmt.Sprintf("the merge's tree wasn't type-checked: go vet ran past its bound of %s on %s and was "+
+			"stopped, so the preflight can't say the integrate job would pass it", preflightOnlyVetBound, vetted), nil
+	}
 	if code != 0 {
 		return "", fmt.Sprintf("the merge's tree doesn't type-check: go vet exited %d after %s on %s, in go's words "+
 			"before this, so the integrate job would refuse it", code, integrateJobSeconds(time.Since(vetStarted)),
@@ -448,10 +533,11 @@ func laySubmodule(checkout string, pin string, place string, index string) (stri
 }
 
 // preflightOnlyVetPatterns are the patterns go vet takes in tree, merged's exported, and what they cover: the packages
-// whose files the merge changes from main and every package importing one however deep, as the forecast reads them
-// from git (importGraph.reruns), each that builds here (build.ImportDir); or, when a module or workspace file or a
-// submodule's pin changed, which moves what every package is built from, every module go.work uses outside a
-// submodule, as the gate vets them.
+// whose files the merge changes from main and every package importing one however deep, or importing one the merge
+// deleted or moved away, as the forecast reads them from git (importGraph.reruns), each that builds here
+// (build.ImportDir); or, when a module or workspace file or a submodule's pin changed, which moves what every package
+// is built from, every module go.work uses outside a submodule, as the gate vets them, refusing a module go.work
+// doesn't use as the gate does (readGatedWorkspace).
 func preflightOnlyVetPatterns(repository string, merged preflightOnlyMerged, tree string) ([]string, string, error) {
 	mainObjects, mainError := laidTreeObjects(repository, merged.onto)
 	if mainError != nil {
@@ -490,7 +576,7 @@ func preflightOnlyVetPatterns(repository string, merged preflightOnlyMerged, tre
 			!slices.Contains(moduleDirectories, path.Dir(changedPath))) {
 			continue
 		}
-		covered, readError := project.ReadWorkspace(tree)
+		covered, readError := readGatedWorkspace(tree)
 		if readError != nil {
 			return nil, "", readError
 		}

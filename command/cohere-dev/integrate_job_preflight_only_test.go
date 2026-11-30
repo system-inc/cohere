@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -160,10 +161,11 @@ func TestThePreflightAloneRefusesWhatCostAQueueCycle(test *testing.T) {
 	}
 }
 
-// A clean head passes: merged onto origin/main's tip when no --onto names another, the judge's variables said, its tree
-// vetted through a pool token, here the whole module since the head brings go.mod, and its last line `preflight clean:
-// <the landing's subject>, <seconds>`, exiting 0, no ref of the repository moved. A head that adds a variable of its
-// own beside a judge's, renaming none, passes the same way.
+// A clean head passes: merged onto origin/main's tip when no --onto names another and no merge group of the queue is
+// fetched, the judge's variables said, its tree vetted through a pool token with the proxy and the checksum database
+// off, here the whole module since the head brings go.mod, and its last line `preflight clean onto <commit>
+// (origin/main, fetched <age> ago), <the landing's subject>, <seconds>`, exiting 0, no ref of the repository moved. A
+// head that adds a variable of its own beside a judge's, renaming none, passes the same way.
 func TestThePreflightAlonePassesACleanHead(test *testing.T) {
 	test.Parallel()
 	for _, clean := range []struct {
@@ -188,10 +190,13 @@ func TestThePreflightAlonePassesACleanHead(test *testing.T) {
 			refs := fixture.git(fixture.repository, "for-each-ref")
 			ran := fixture.preflightOnly(nil, "--pull-request-head", head, "--task", fixtureTask, "--title",
 				preflightOnlyTitle+" (#"+fixtureTask+")")
-			want := "preflight clean: Land #" + fixtureTask + ": " + preflightOnlyTitle + ", "
-			if ran.exit != 0 || !strings.HasPrefix(ran.output, want) || strings.Count(ran.output, "\n") != 1 {
-				test.Fatalf("the preflight exited %d and said %q, want 0 and %q:\n%s", ran.exit, ran.output, want,
-					ran.errors)
+			want := "preflight clean onto " + shortCommit(fixture.git(fixture.repository, "rev-parse", "main")) +
+				" (origin/main, fetched "
+			subject := " ago), Land #" + fixtureTask + ": " + preflightOnlyTitle + ", "
+			if ran.exit != 0 || !strings.HasPrefix(ran.output, want) || !strings.Contains(ran.output, subject) ||
+				strings.Contains(ran.output, "unchecked") || strings.Count(ran.output, "\n") != 1 {
+				test.Fatalf("the preflight exited %d and said %q, want 0 and %q then %q:\n%s", ran.exit, ran.output,
+					want, subject, ran.errors)
 			}
 			for _, said := range []string{"cohere-dev: preflight-only merged " + shortCommit(head) + " onto main at ",
 				" hands the candidate's tests " + clean.said + "\n",
@@ -200,8 +205,9 @@ func TestThePreflightAlonePassesACleanHead(test *testing.T) {
 					test.Errorf("the preflight doesn't say %q:\n%s", said, ran.errors)
 				}
 			}
-			if calls := string(readMaybeMissing(test, fixture.goCalls)); !strings.Contains(calls, "vet ") {
-				test.Errorf("the preflight never vetted the merge's tree: %q", calls)
+			if calls := string(readMaybeMissing(test, fixture.goCalls)); !strings.Contains(calls, "vet ") ||
+				!strings.Contains(calls, " | proxy off | sum database off") {
+				test.Errorf("the preflight never vetted the merge's tree offline: %q", calls)
 			}
 			if after := fixture.git(fixture.repository, "for-each-ref"); after != refs {
 				test.Errorf("the preflight moved the repository's refs:\n%s\nfrom\n%s", after, refs)
@@ -244,10 +250,120 @@ func TestThePreflightAloneRefusesAMergeThatDoesntTypeCheck(test *testing.T) {
 	}
 }
 
+// A head that deletes a package main's unchanged code still imports merges clean as text and doesn't build: the
+// preflight vets the importer, which the head never touched, as one importing a package the merge took away
+// (importGraph.reruns), and refuses in go's words naming its file, exiting 1.
+func TestThePreflightAloneRefusesAMergeThatDeletesAnImportedPackage(test *testing.T) {
+	test.Parallel()
+	goPath := needs.Tool(test, "go", "the type-check runs go vet itself")
+	fixture := newIntegrateJobFixture(test)
+	fixture.commitOn(fixture.worktree("a"), map[string]string{
+		"alpha/alpha.go": "package alpha\n\n// Upper is text as it was.\nfunc Upper(text string) string { return text }\n",
+		"beta/beta.go": "package beta\n\nimport \"example.com/fixture/alpha\"\n\n// Said is word as alpha says it.\n" +
+			"func Said(word string) string {\n\treturn alpha.Upper(word)\n}\n",
+	}, "beta: says words through alpha")
+	fixture.git(fixture.repository, "merge", "-q", "--no-ff", "-m", "Merge a", "a")
+	candidate := fixture.candidateFromMain("c")
+	fixture.git(candidate, "rm", "-q", "alpha/alpha.go", "alpha/alpha_test.go")
+	fixture.git(candidate, "commit", "-q", "-m", "base: alpha is gone (#"+fixtureTask+")")
+	head := fixture.git(candidate, "rev-parse", "HEAD")
+	ran := fixture.preflightOnly(own_go_cache.Environment([]string{"PATH=" + filepath.Dir(goPath) +
+		string(os.PathListSeparator) + os.Getenv("PATH"), "GOENV=off", "GOTOOLCHAIN=local"}, test.TempDir()),
+		fixture.preflightOnlyArguments(head, preflightOnlyTitle)...)
+	if ran.exit != 1 || ran.output != "" {
+		test.Fatalf("the preflight exited %d and said %q, want 1 and nothing:\n%s", ran.exit, ran.output, ran.errors)
+	}
+	for _, want := range []string{
+		"beta/beta.go:3:8: ",
+		"cohere-dev: the merge's tree doesn't type-check: go vet exited 1 ",
+		" on 1 package, the ones the merge changes and their importers, in go's words before this",
+	} {
+		if !strings.Contains(ran.errors, want) {
+			test.Errorf("the preflight doesn't say %q:\n%s", want, ran.errors)
+		}
+	}
+}
+
+// committedAt makes a commit of main's tree on main as a merge group of the queue, committed at when, and returns it.
+func (fixture *integrateJobFixture) committedAt(when time.Time) string {
+	fixture.test.Helper()
+	committing := exec.Command("git", "commit-tree", "-p", "main", "-m", "Merge pull request #6 from queued",
+		"main^{tree}")
+	committing.Dir = fixture.repository
+	committing.Env = append(slices.Clip(fixture.environment), "GIT_COMMITTER_DATE="+strconv.FormatInt(when.Unix(), 10)+
+		" +0000")
+	output, commitError := committing.CombinedOutput()
+	if commitError != nil {
+		fixture.test.Fatalf("git commit-tree at %s: %v\n%s", when, commitError, output)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+// With no --onto, the merge goes onto the newest by committer date of origin/main and the queue's merge groups as the
+// repository last fetched them (preflightOnlyOntoRefs), and the clean line says which and how long ago it was
+// fetched: a group queued ahead of main is the base, as GitHub's queue builds on it; a group that landed, main's tip
+// itself, or one older than main, is not; and with neither fetched the preflight refuses, naming the fetch.
+func TestThePreflightAloneMergesOntoTheNewestFetchedQueueEntry(test *testing.T) {
+	test.Parallel()
+	queue := "refs/remotes/origin/gh-readonly-queue/main/"
+	for _, based := range []struct {
+		name string
+		// make lays the fixture's remote refs and returns the commit the merge should go onto and its ref's short
+		// name, both empty when the preflight should refuse.
+		make func(fixture *integrateJobFixture) (string, string)
+	}{
+		{"a group queued ahead of main", func(fixture *integrateJobFixture) (string, string) {
+			fixture.git(fixture.repository, "update-ref", "refs/remotes/origin/main", "main")
+			ahead := fixture.committedAt(time.Now().Add(time.Hour))
+			fixture.git(fixture.repository, "update-ref", queue+"pr-6-ahead", ahead)
+			return ahead, "origin/gh-readonly-queue/main/pr-6-ahead"
+		}},
+		{"a group that landed and one older than main", func(fixture *integrateJobFixture) (string, string) {
+			fixture.git(fixture.repository, "update-ref", "refs/remotes/origin/main", "main")
+			fixture.git(fixture.repository, "update-ref", queue+"pr-5-landed", "main")
+			fixture.git(fixture.repository, "update-ref", queue+"pr-4-older",
+				fixture.committedAt(time.Now().Add(-time.Hour)))
+			return fixture.git(fixture.repository, "rev-parse", "main"), "origin/main"
+		}},
+		{"neither fetched", func(fixture *integrateJobFixture) (string, string) { return "", "" }},
+	} {
+		test.Run(based.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			onto, reference := based.make(fixture)
+			head := fixture.git(fixture.repository, "rev-parse", "a")
+			ran := fixture.preflightOnly(nil, "--pull-request-head", head, "--task", fixtureTask, "--title",
+				preflightOnlyTitle)
+			if onto == "" {
+				want := "neither origin/main nor a merge group of GitHub's queue is fetched into this repository"
+				if ran.exit != 1 || ran.output != "" || !strings.Contains(ran.errors, want) {
+					test.Fatalf("the preflight exited %d and said %q, want 1 saying %q:\n%s", ran.exit, ran.output,
+						want, ran.errors)
+				}
+				return
+			}
+			want := "preflight clean onto " + shortCommit(onto) + " (" + reference + ", fetched "
+			if ran.exit != 0 || !strings.HasPrefix(ran.output, want) || !strings.Contains(ran.output, " ago), ") {
+				test.Fatalf("the preflight exited %d and said %q, want 0 and %q:\n%s", ran.exit, ran.output, want,
+					ran.errors)
+			}
+			if said := "onto main at " +
+				shortCommit(onto) +
+				" (" +
+				reference +
+				", fetched "; !strings.Contains(ran.errors,
+				said) {
+				test.Errorf("the preflight doesn't say %q:\n%s", said, ran.errors)
+			}
+		})
+	}
+}
+
 // The Swift guard runs as far as the machine can see it (preflightOnlySwift): where the root of laid sets is here, the
 // job's own check runs on it, passing a set laid and refusing in the job's words one that isn't; where it isn't, it
 // never refuses: a Package.resolved that is main's passes saying nothing, since main's own jobs build from its set,
-// and one that isn't main's passes saying in one line that it changed and the job's own guard decides.
+// and one that isn't main's passes saying in one line that it changed and the job's own guard decides, which the clean
+// line carries too, so a caller reading only it reads that this machine didn't check it.
 func TestThePreflightAloneRunsTheSwiftGuardAsFarAsItSees(test *testing.T) {
 	test.Parallel()
 	unseenLine := "cohere-dev: preflight can't see Shackler's laid Swift sets: Package.resolved changed (none to " +
@@ -290,13 +406,20 @@ func TestThePreflightAloneRunsTheSwiftGuardAsFarAsItSees(test *testing.T) {
 				}
 				return
 			}
-			if ran.exit != 0 || !strings.HasPrefix(ran.output, "preflight clean: ") {
+			if ran.exit != 0 || !strings.HasPrefix(ran.output, "preflight clean onto ") ||
+				!strings.Contains(ran.output, " (named by --onto), ") {
 				test.Fatalf("the preflight exited %d and said %q, want 0 and clean:\n%s", ran.exit, ran.output,
 					ran.errors)
 			}
 			if saidSwift := strings.Contains(ran.errors, "can't see Shackler's laid Swift sets"); (guarded.said == "" &&
 				saidSwift) || (guarded.said != "" && strings.Count(ran.errors, guarded.said) != 1) {
 				test.Errorf("the preflight's Swift line, want %q once or none:\n%s", guarded.said, ran.errors)
+			}
+			unchecked := "; unchecked here: " + strings.TrimPrefix(guarded.said, "cohere-dev: ")
+			if (guarded.said == "" && strings.Contains(ran.output, "unchecked")) ||
+				(guarded.said != "" && !strings.HasSuffix(ran.output, unchecked)) {
+				test.Errorf("the clean line %q, want it to end %q when the guard couldn't check here, and to say "+
+					"nothing unchecked when it could", ran.output, unchecked)
 			}
 		})
 	}
