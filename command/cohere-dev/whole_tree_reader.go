@@ -31,6 +31,26 @@ type wholeTreeReader struct {
 	// it judges pins (wholeTreeOutside). What the go child reads in the tree, which no test log shows, its key holds by
 	// construction (goChildReads): the one place a key stands on our reading of go rather than on what a log proves.
 	startsGo string
+	// startsCc is why its go child runs cc, empty when it runs none (#tbhxvrw): cgo fixtures that compile C. Only a
+	// reader that starts go may say it, since cc runs as go's child under go's `CGO_` settings, which the go part keys.
+	// Then the wrapper's `PATH` adds a directory of the job's own holding one script, named as `go env CC` answers,
+	// that runs the cc the build of the readers found (wholeTreeCc), and its key holds that cc's real path, the sha256
+	// of its bytes, the script, and on darwin the developer directory and the SDK's version. The headers cc reads are
+	// its own and the SDK's, which no test log shows, so the key stands on cc, the SDK and the `CGO_` settings there,
+	// and the reader's reason says so.
+	startsCc string
+	// startsGit is why its test starts git, empty when it starts none (#tbhxvrw). Then the wrapper's `PATH` adds a
+	// directory of the job's own holding one script, git, that runs the git the build of the readers found
+	// (wholeTreeGit) with its system and user configuration sealed, after go's `bin` when it starts go too; its key
+	// holds that git's real path, its `git --version` and the script; and its test may stat that script, as finding it
+	// on `PATH` does. What git reads, the laid worktree's index and `.git`, no test log shows, and the key stands on it
+	// only because project.ReadWorkspace reads each gitlink's path and mode and never its pin
+	// (project.Gitlink.Pin, the commit), which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds. A skip is decided
+	// only over a laid tree that is its `HEAD` alone (integrateJobRun.wholeTree), so its index lists each gitlink at
+	// the path and mode `HEAD`'s tree does, and the names part holds every path of that tree by its mode, a gitlink's
+	// 160000 among them (wholeTreeKey). It holds no object, so a gitlink's commit moves no part unless a reader judges
+	// that path: a test that read Pin would be keyed on less than it judges.
+	startsGit string
 	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
 	reason string
 }

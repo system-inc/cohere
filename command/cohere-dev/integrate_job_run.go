@@ -229,6 +229,12 @@ type integrateJobRun struct {
 	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
 	// reader that starts go is keyed by, runs, and may read under.
 	wholeTreeGo *wholeTreeGo
+	// wholeTreeGit is the git the build of the whole tree readers said (readWholeTreeGit), nil when it said none: what
+	// a reader that starts git is keyed by and runs.
+	wholeTreeGit *wholeTreeGit
+	// wholeTreeCc is the cc the build of the whole tree readers said (readWholeTreeCc), nil when it said none: what a
+	// reader whose go child runs cc is keyed by and runs.
+	wholeTreeCc *wholeTreeCc
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
