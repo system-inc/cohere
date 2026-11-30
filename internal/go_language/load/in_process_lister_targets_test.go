@@ -106,19 +106,23 @@ func coheresRoot(test *testing.T) string {
 // env file.
 func coheresBuilds(test *testing.T) (project.Workspace, []project.Build) {
 	test.Helper()
-	workspace, builds, _ := coheresBuildsReadBy(test, os.ReadFile)
-	return workspace, builds
+	read := coheresBuildsAt(test, coheresRoot(test))
+	return read.workspace, read.builds
 }
 
-// coheresBuildsReadBy is coheresBuilds with each census file's bytes read by reader, as BuildsFor asks them, and the
-// files no build compiles beside the builds: the header differential serves BuildsFor a truncation of every file
-// through it (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders).
-func coheresBuildsReadBy(
-	test *testing.T,
-	reader func(file string) ([]byte, error),
-) (project.Workspace, []project.Build, []project.Unbuilt) {
+// coheresRead is what coheresBuildsAt reads of a root: its workspace, its census, the builds cohere-go checks it
+// under, and the files no build compiles.
+type coheresRead struct {
+	workspace project.Workspace
+	census    project.Census
+	builds    []project.Build
+	unbuilt   []project.Unbuilt
+}
+
+// coheresBuildsAt is coheresBuilds read at root, cohere's or the header differential's laid copy of it, each census
+// file read whole from the disk as BuildsFor asks it (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders).
+func coheresBuildsAt(test *testing.T, root string) coheresRead {
 	test.Helper()
-	root := coheresRoot(test)
 	workspace, workspaceError := project.ReadWorkspace(root)
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
@@ -160,14 +164,14 @@ func coheresBuildsReadBy(
 		}
 	}
 	builds, unbuilt, buildsError := project.BuildsFor(census, project.HostBuild(buildContext, goFlags), ports,
-		extraTargets, reader)
+		extraTargets, os.ReadFile)
 	if buildsError != nil {
 		test.Fatal(buildsError)
 	}
 	if len(builds) < 2 {
 		test.Fatalf("cohere's census needs %d builds, so no extra build's listing is compared", len(builds))
 	}
-	return workspace, builds, unbuilt
+	return coheresRead{workspace: workspace, census: census, builds: builds, unbuilt: unbuilt}
 }
 
 // requireDoubted fails unless the in-process lister doubts listing directory's ./... under environment, for a reason
