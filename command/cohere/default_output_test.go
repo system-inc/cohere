@@ -55,7 +55,7 @@ func TestADefaultRunPrintsNoNotes(test *testing.T) {
 	}
 	// The first run made the cache directory ignoring itself (#6vhp0vd). Without its ignore file it is the cache an
 	// older cohere made, which the tracked-cache note is still said of, so the default run has that note to hide.
-	if removeError := os.Remove(filepath.Join(cache_directory.Of(root), ".gitignore")); removeError != nil {
+	if removeError := os.Remove(filepath.Join(cache_directory.For(root, "."), ".gitignore")); removeError != nil {
 		test.Fatal(removeError)
 	}
 	discardTable()

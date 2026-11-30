@@ -32,6 +32,8 @@ type packageState struct {
 	discoveredListings        *program.DirectoryListings
 	namedRunLeftOutExtensions []string
 	folderCheckSkipped        string
+	handedCacheDirectory      string
+	handedCacheRoot           string
 	adamicReadinessRequested  bool
 	summaryWritten            bool
 	verdictSent               bool
@@ -82,6 +84,8 @@ func capturePackageState() packageState {
 		discoveredListings:        testInvocation.discoveredListings,
 		namedRunLeftOutExtensions: testInvocation.namedRunLeftOutExtensions,
 		folderCheckSkipped:        testInvocation.folderCheckSkipped,
+		handedCacheDirectory:      testInvocation.handedCacheDirectory,
+		handedCacheRoot:           testInvocation.handedCacheRoot,
 		adamicReadinessRequested:  testInvocation.adamicReadinessRequested,
 		summaryWritten:            testInvocation.summaryWritten,
 		verdictSent:               testInvocation.verdictSent,
@@ -119,6 +123,8 @@ func (state packageState) restore() {
 	testInvocation.discoveredListings = state.discoveredListings
 	testInvocation.namedRunLeftOutExtensions = state.namedRunLeftOutExtensions
 	testInvocation.folderCheckSkipped = state.folderCheckSkipped
+	testInvocation.handedCacheDirectory = state.handedCacheDirectory
+	testInvocation.handedCacheRoot = state.handedCacheRoot
 	testInvocation.adamicReadinessRequested = state.adamicReadinessRequested
 	testInvocation.summaryWritten = state.summaryWritten
 	testInvocation.verdictSent = state.verdictSent

@@ -72,7 +72,7 @@ func TestTheCacheLivesInTheProjectAndNoCacheTouchesNone(test *testing.T) {
 	second := project("tsconfig.tsbuildinfo\n")
 	// The cache directory as an older cohere made it, without the ignore file a run that creates it writes
 	// (#6vhp0vd): the one the note is still said of.
-	if createDirectoryError := os.MkdirAll(cache_directory.Of(second), 0o755); createDirectoryError != nil {
+	if createDirectoryError := os.MkdirAll(cache_directory.For(second, "."), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
 	if _, stderr := run(second, "--no-fix"); !strings.Contains(stderr, "does not ignore .cache/, so cohere's cache") ||

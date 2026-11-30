@@ -79,6 +79,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 	// First, before anything reads them or starts a process that would be given them. See swift_toolchain.go.
 	trustInheritedSwiftResolution(invocation)
+	// So is the cache directory a parent handed, for the same reason. See cohere_invocation_handed_cache_directory.go.
+	if takeHandedCacheDirectoryError := takeHandedCacheDirectory(invocation); takeHandedCacheDirectoryError != nil {
+		return runEnd{}, takeHandedCacheDirectoryError
+	}
 	// A subcommand is matched before the flags are parsed, because the flag package stops at the first
 	// argument it does not recognize and would hand `rename` back as a positional while
 	// swallowing the flags meant for it. The dispatcher forwards unknown arguments untouched, so the
@@ -122,8 +126,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		"apply fixes and format, running no other phase (--no-format to leave formatting out)",
 	)
 	// The promise is about the project's source, and it is stated with its boundary because two writes sit
-	// outside it on purpose. cohere keeps its cache for the project in `<root>/.cache/cohere/`, which is its
-	// own and which `--no-cache` turns off. And the launcher rebuilds cohere itself when its rules
+	// outside it on purpose. cohere keeps its cache for the project in the run root's `.cache/cohere/`
+	// (cache_directory.For), which is its own and which `--no-cache` turns off. And the launcher rebuilds cohere
+	// itself when its rules
 	// changed, into the gitignored `.cache/cohere/` of the cohere checkout; withholding that would run a
 	// binary that does not match the rules on disk. See recordDevelopmentHash in internal/release/dispatch.
 	noFix := commandLine.Bool("no-fix", false,
@@ -332,6 +337,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		LintConfigFileNameGiven: given["lint-config"],
 		Kind:                    projectKind(invocation.environmentValue(projectKindVariable)),
 	})
+	locateHandedCacheRoot(invocation, location, locateError)
 
 	startRunCacheClock(invocation, location, locateError, given)
 

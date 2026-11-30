@@ -31,7 +31,7 @@ func TestALibrarysCacheLeavesBothRepositoriesClean(test *testing.T) {
 	if exitCode != 0 {
 		test.Fatalf("exit %d from a clean fixture:\n%s", exitCode, output)
 	}
-	ignoreFile := filepath.Join(cache_directory.Of(library), ".gitignore")
+	ignoreFile := filepath.Join(cache_directory.For(library, "."), ".gitignore")
 	if contents, readError := os.ReadFile(ignoreFile); readError != nil ||
 		string(contents) != cache_directory.IgnoreFileContents {
 		test.Fatalf("the library got no cache ignoring itself: %q (%v)\n%s", contents, readError, output)
@@ -45,7 +45,7 @@ func TestALibrarysCacheLeavesBothRepositoriesClean(test *testing.T) {
 	// A file in the cache, as the library's format record is written there by a check that formats. Ignored with it,
 	// and without the ignore file what the control shows, since git never shows an empty directory.
 	if writeError := os.WriteFile(
-		filepath.Join(cache_directory.Of(library), "format.gob"),
+		filepath.Join(cache_directory.For(library, "."), "format.gob"),
 		[]byte("a record"),
 		0o644,
 	); writeError != nil {

@@ -38,6 +38,25 @@ struct CacheDirectoryTests {
         #expect(Pipeline.scratchPath(for: root).deletingLastPathComponent().path == directory.path)
     }
 
+    /*
+     A run keeps one cache folder, at its run root (#f2dnhaz): the folder the front door handed is where the scratch
+     goes, a run handed none keeps the package's own, and a relative one is refused, never read against the working
+     directory.
+     */
+    @Test func theScratchIsInTheFolderTheFrontDoorHanded() {
+        let root = URL(fileURLWithPath: "/work/repository/swift_language", isDirectory: true)
+        let handed = "/work/repository/.cache/cohere/projects/swift_language"
+        #expect(
+            Pipeline.scratchPath(for: root, environment: [CacheDirectory.variable: handed]).path == handed + "/swift"
+        )
+        #expect(CacheDirectory.refusal(environment: [CacheDirectory.variable: handed]) == nil)
+        #expect(Pipeline.scratchPath(for: root, environment: [:]).path == root.path + "/.cache/cohere/swift")
+        #expect(CacheDirectory.refusal(environment: [:]) == nil)
+        let relative = [CacheDirectory.variable: ".cache/cohere"]
+        #expect(CacheDirectory.refusal(environment: relative)?.contains("relative") == true)
+        #expect(CacheDirectory.of(root: root, environment: relative).path == root.path + "/.cache/cohere")
+    }
+
     @Test func aDirectoryThatWasThereGetsNoIgnoreFile() throws {
         let root = try Self.temporaryRoot()
         defer { Self.remove(root) }

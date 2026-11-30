@@ -111,6 +111,11 @@ type cohereInvocation struct {
 	environmentLock sync.Mutex
 	// prepareCacheDirectoryOnce makes the project's cache directory once in the run (prepareCacheDirectory).
 	prepareCacheDirectoryOnce sync.Once
+	// handedCacheDirectory is the cache directory this run's parent handed it for its project
+	// (cache_directory.Variable), and handedCacheRoot that project's root once the run has located it, both empty for a
+	// run that is its own run root. See cohere_invocation_handed_cache_directory.go.
+	handedCacheDirectory string
+	handedCacheRoot      string
 	// earlyTypeCheckReleased is closed once the fix phase and any rebuild are over, for COHERE_TEST_HOLD_EARLY_CHECK,
 	// and releaseEarlyTypeCheckOnce closes it once (releaseEarlyTypeCheck).
 	earlyTypeCheckReleased    chan struct{}
