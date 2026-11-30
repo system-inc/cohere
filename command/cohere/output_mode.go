@@ -14,7 +14,6 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/lint/rule"
-	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // How a run prints. The default is the human view: the files cohere rewrote, the findings, and one
@@ -144,7 +143,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	// Decided here, once the phases are known, and kept: a replay prints this count rather than judging the
 	// skips again against phases it did not run.
 	summary.Gaps.RulesSkippingEverything = summary.uncoveredSkips()
-	summary.Gaps.ModifiedBuild = release.Current().SourceTreeModified || report.contractSourceTreeModified
+	summary.Gaps.ModifiedBuild = invocation.provenance.SourceTreeModified || report.contractSourceTreeModified
 	// The phase line's sentence points at notes only --verbose prints, so the footer says the gap itself:
 	// each path that finds one sets Gaps with its count. A gap nothing counted still shows, saying where
 	// to look, so no run falls short in silence.

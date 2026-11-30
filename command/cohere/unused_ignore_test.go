@@ -31,12 +31,11 @@ func unusedIgnoreFixture(test *testing.T, entries string) string {
 
 func TestADeadIgnoreFailsTheRun(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 
 	test.Run("a dead glob is a finding at its file", func(test *testing.T) {
 		test.Parallel()
 		root := unusedIgnoreFixture(test, `, "missing/**"`)
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 1 {
 			test.Fatalf("exit %d with an ignore that matches nothing, want 1:\n%s", code, output)
 		}
@@ -56,7 +55,7 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 
 	test.Run("a live entry is not", func(test *testing.T) {
 		test.Parallel()
-		output, code := runCohere(test, binary, unusedIgnoreFixture(test, ""), "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, unusedIgnoreFixture(test, ""), "--no-fix", "--no-format", "--no-cache")
 		if code != 0 || strings.Contains(output, unusedIgnoreRule) {
 			test.Errorf("exit %d, and a live entry read as dead:\n%s", code, output)
 		}
@@ -65,7 +64,7 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 	test.Run("a generated entry that matches nothing is listed, not a finding", func(test *testing.T) {
 		test.Parallel()
 		root := unusedIgnoreFixture(test, `, {"pattern": "dist/**", "reason": "Built later.", "kind": "generated"}`)
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 0 || strings.Contains(output, unusedIgnoreRule) {
 			test.Errorf("exit %d, and build output not built yet read as dead:\n%s", code, output)
 		}
@@ -77,7 +76,7 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 	test.Run("an input entry that matches nothing is a finding", func(test *testing.T) {
 		test.Parallel()
 		root := unusedIgnoreFixture(test, `, {"pattern": "fixtures/**", "reason": "Recorded.", "kind": "input"}`)
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 1 || !strings.Contains(output, `Unused ignore pattern "fixtures/**"`) {
 			test.Errorf("exit %d, and an input entry that matches nothing was not a finding:\n%s", code, output)
 		}
@@ -86,7 +85,7 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 	test.Run("--json carries the dead entry as a finding", func(test *testing.T) {
 		test.Parallel()
 		root := unusedIgnoreFixture(test, `, "missing/**"`)
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache", "--json")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache", "--json")
 		if code != 1 {
 			test.Fatalf("exit %d, want 1:\n%s", code, output)
 		}
@@ -125,7 +124,7 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 		test.Parallel()
 		root := unusedIgnoreFixture(test, `, "**/*.snapshot"`)
 		writeTree(test, root, map[string]string{"cases.snapshot/Case.ts": "export const snapshotCase = 2;\n"})
-		output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 1 || !strings.Contains(output, `Unused ignore pattern "**/*.snapshot"`) {
 			test.Errorf("exit %d, and the glob that ignores nothing is not a finding:\n%s", code, output)
 		}
@@ -146,7 +145,9 @@ func TestSeveralProjectsFailOnADeadIgnore(test *testing.T) {
 		"second/index.ts":      "export const second = 2;\n",
 		".gitignore":           "tsconfig.tsbuildinfo\n",
 	})
-	output, code := runCohere(test, binary, root, "--no-fix", "--no-format", "--no-cache")
+	// In process, with the built binary as its children: a run of several projects starts each project's as a child.
+	output, code := runInProcessAs(test, inProcessRun{children: binary}, root, nil,
+		verboseArguments([]string{"--no-fix", "--no-format", "--no-cache"})...)
 	if code != 1 {
 		test.Fatalf("exit %d with a dead ignore over green projects, want 1:\n%s", code, output)
 	}

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
 	"github.com/system-inc/cohere/internal/testing/test_log"
@@ -85,6 +86,7 @@ func TestMain(suite *testing.M) {
 	testInvocation.streams.program = os.Args[0]
 	testInvocation.workingDirectory, testInvocation.workingDirectoryError = os.Getwd()
 	testInvocation.executable, testInvocation.executableError = os.Executable()
+	testInvocation.provenance = release.Current()
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(suite.Run(), os.Stderr)
 	stopWatching()

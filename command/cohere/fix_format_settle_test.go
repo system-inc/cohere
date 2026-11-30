@@ -16,7 +16,6 @@ import (
 // same run, and the fixed text is formatted again.
 func TestOneFixFormatRunSettlesAPrintedArrow(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
@@ -25,7 +24,7 @@ func TestOneFixFormatRunSettlesAPrintedArrow(test *testing.T) {
 		"Probe.ts":                 "export function register(listener: () => void): void {\n    listener();\n}\n\nregister(() => { console.log('ready'); });\n",
 	})
 
-	output, code := runCohere(test, binary, root, "--fix", "--format", "Probe.ts")
+	output, code := runCohereInProcess(test, root, "--fix", "--format", "Probe.ts")
 	if code != 0 {
 		test.Fatalf("the writing run exited %d:\n%s", code, output)
 	}
@@ -38,7 +37,7 @@ func TestOneFixFormatRunSettlesAPrintedArrow(test *testing.T) {
 		)
 	}
 
-	output, code = runCohere(test, binary, root, "--no-fix", "--format", "Probe.ts")
+	output, code = runCohereInProcess(test, root, "--no-fix", "--format", "Probe.ts")
 	if code != 0 || !strings.Contains(output, "0 files would change") {
 		test.Fatalf("one --fix --format run left work for the next, exit %d:\n%s", code, output)
 	}
@@ -54,7 +53,6 @@ func TestOneFixFormatRunSettlesAPrintedArrow(test *testing.T) {
 // case in one repository.
 func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
@@ -65,14 +63,14 @@ func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 
 	// No rule asks for a fix, so the formatted file is recorded at its own bytes (the settings files are
 	// formatted alongside it).
-	output, code := runCohere(test, binary, root, "--fix", "--format")
+	output, code := runCohereInProcess(test, root, "--fix", "--format")
 	if code != 0 || readForTest(
 		test,
 		filepath.Join(root, "Producer.ts"),
 	) != "export function value(): number {\n  debugger;\n  return 1;\n}\n" {
 		test.Fatalf("the run before the rule changed the formatted file, exit %d:\n%s", code, output)
 	}
-	output, _ = runCohere(test, binary, root, "--no-fix", "--format")
+	output, _ = runCohereInProcess(test, root, "--no-fix", "--format")
 	if !strings.Contains(output, "0 of 4 files not on record as formatted") {
 		test.Fatalf("the file was not on record before the rule:\n%s", output)
 	}
@@ -80,7 +78,7 @@ func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 	writeTree(test, root, map[string]string{
 		"CohereSettings.json": `{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"error"}}`,
 	})
-	output, code = runCohere(test, binary, root, "--fix", "--format")
+	output, code = runCohereInProcess(test, root, "--fix", "--format")
 	if code != 0 {
 		test.Fatalf("the writing run exited %d:\n%s", code, output)
 	}
@@ -91,7 +89,7 @@ func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 		test.Fatalf("the fix to a recorded file was written unformatted:\n%q\noutput:\n%s", got, output)
 	}
 
-	output, code = runCohere(test, binary, root, "--no-fix", "--format")
+	output, code = runCohereInProcess(test, root, "--no-fix", "--format")
 	if code != 0 || !strings.Contains(output, "0 files would change") {
 		test.Fatalf("one --fix --format run left a recorded file's fix for the next, exit %d:\n%s", code, output)
 	}

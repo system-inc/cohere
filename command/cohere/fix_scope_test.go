@@ -93,7 +93,6 @@ func assertWroteOnlyNamed(test *testing.T, root string, before map[string]string
 
 func TestAFixRunWritesOnlyWhatWasNamed(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 
 	// Within the closure limit: the consumer is checked because it imports the named file, and it
 	// is not written because nobody named it.
@@ -107,7 +106,7 @@ func TestAFixRunWritesOnlyWhatWasNamed(test *testing.T) {
 			"Sibling.ts":  readForTest(test, filepath.Join(root, "Sibling.ts")),
 		}
 
-		output, code := runCohere(test, binary, root, "--fix", "Producer.ts")
+		output, code := runCohereInProcess(test, root, "--fix", "Producer.ts")
 		if code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
@@ -135,7 +134,7 @@ func TestAFixRunWritesOnlyWhatWasNamed(test *testing.T) {
 			"Sibling.ts":  readForTest(test, filepath.Join(root, "Sibling.ts")),
 		}
 
-		output, code := runCohere(test, binary, root, "--fix", "Producer.ts")
+		output, code := runCohereInProcess(test, root, "--fix", "Producer.ts")
 		if code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
@@ -154,7 +153,7 @@ func TestAFixRunWritesOnlyWhatWasNamed(test *testing.T) {
 		root := test.TempDir()
 		fixScopeProject(test, root, nil)
 
-		output, code := runCohere(test, binary, root, "--fix")
+		output, code := runCohereInProcess(test, root, "--fix")
 		if code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
@@ -176,7 +175,6 @@ func TestAFixRunWritesOnlyWhatWasNamed(test *testing.T) {
 // and a submodule, whose `.git` is a gitlink file.
 func TestAFixRunDoesNotWriteIntoANestedRepository(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	nestedViolation := "export function inside(): number {\n    debugger;\n    return 4;\n}\n"
 
 	shapes := []struct {
@@ -195,7 +193,7 @@ func TestAFixRunDoesNotWriteIntoANestedRepository(test *testing.T) {
 			fixScopeProject(test, root, map[string]string{"nested/Inside.ts": nestedViolation})
 			shape.plant(test, filepath.Join(root, "nested"))
 
-			output, code := runCohere(test, binary, root, "--fix")
+			output, code := runCohereInProcess(test, root, "--fix")
 			if code != 0 {
 				test.Fatalf("exit %d:\n%s", code, output)
 			}
@@ -223,7 +221,7 @@ func TestAFixRunDoesNotWriteIntoANestedRepository(test *testing.T) {
 		fixScopeProject(test, root, map[string]string{"nested/Inside.ts": nestedViolation})
 		plantClone(test, filepath.Join(root, "nested"))
 
-		output, code := runCohere(test, binary, root, "--fix", "nested/Inside.ts")
+		output, code := runCohereInProcess(test, root, "--fix", "nested/Inside.ts")
 		if code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
@@ -253,11 +251,10 @@ func plantClone(test *testing.T, directory string) {
 // reformatted proves the format pass reached it; its `debugger` surviving is the boundary.
 func TestAFileTheWalkNeverLintedIsFormattedAndNeverFixed(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	fixScopeProject(test, root, map[string]string{"bundle.js": "var first=1\nfunction run(){debugger;return first}\n"})
 
-	output, code := runCohere(test, binary, root, "--fix")
+	output, code := runCohereInProcess(test, root, "--fix")
 	if code != 0 {
 		test.Fatalf("exit %d:\n%s", code, output)
 	}
