@@ -17,6 +17,19 @@ const processNoun = "threads"
 // threads against it, and a Go process runs ten or more, so sixteen times the group's margin of processes.
 const backstopFactor = 16
 
+// kernelScopes says a bounded run here asks for a user scope whose task limit the kernel holds near the margin
+// (bound_scope.go), since a loaded Linux box outruns the watchdog (#pvey02a).
+const kernelScopes = true
+
+// marginNoun is what a bounded run's margin counts here: the kernel holds the group's tasks, threads included.
+const marginNoun = "tasks"
+
+// platformBoundedMargin is a bounded run's default margin here, in tasks: provisional, 4096 until the real peak of
+// `cohere-dev test --bounded ./command/cohere` is measured on Home through Loom and set here (#pvey02a). A go
+// command, its compiles and its test binaries each run `GOMAXPROCS` threads and more, all counted, so the 512
+// processes macOS allows would refuse such a run threads long before it held 512 processes.
+const platformBoundedMargin = 4096
+
 // groupProcessCount is how many processes are in a process group, read from each /proc/<pid>/stat, whose fifth
 // field is the group. A process that ends between the listing and the read is not counted.
 func groupProcessCount(group int) (int, error) {
