@@ -26,72 +26,78 @@ const importAssignFile = "/repository/source/ImportAssign.ts"
 // a list of message ids: upstream points at three different nodes depending on the shape, and a rule
 // that pointed at the identifier every time would pass every message-id assertion while being wrong
 // on twelve of these.
+//
+// The third column is the message id ESLint's own rule reports for the row, read from a replay through
+// its Linter rather than reasoned: `readonly` for a write to the imported name, `readonlyMember` for a
+// write through a namespace object's members, including handing it to Object.assign (#vnx13nb).
 func TestNoImportAssignFires(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
 		sourceText string
 		wantSpans  []string
+		wantId     string
 	}{
-		{"import mod1 from 'mod'; mod1 = 0", []string{"mod1"}},
-		{"import mod2 from 'mod'; mod2 += 0", []string{"mod2"}},
-		{"import mod3 from 'mod'; mod3++", []string{"mod3"}},
-		{"import mod4 from 'mod'; for (mod4 in foo);", []string{"mod4"}},
-		{"import mod5 from 'mod'; for (mod5 of foo);", []string{"mod5"}},
-		{"import mod6 from 'mod'; [mod6] = foo", []string{"mod6"}},
-		{"import mod7 from 'mod'; [mod7 = 0] = foo", []string{"mod7"}},
-		{"import mod8 from 'mod'; [...mod8] = foo", []string{"mod8"}},
-		{"import mod9 from 'mod'; ({ bar: mod9 } = foo)", []string{"mod9"}},
-		{"import mod10 from 'mod'; ({ bar: mod10 = 0 } = foo)", []string{"mod10"}},
-		{"import mod11 from 'mod'; ({ ...mod11 } = foo)", []string{"mod11"}},
-		{"import {named1} from 'mod'; named1 = 0", []string{"named1"}},
-		{"import {named2} from 'mod'; named2 += 0", []string{"named2"}},
-		{"import {named3} from 'mod'; named3++", []string{"named3"}},
-		{"import {named4} from 'mod'; for (named4 in foo);", []string{"named4"}},
-		{"import {named5} from 'mod'; for (named5 of foo);", []string{"named5"}},
-		{"import {named6} from 'mod'; [named6] = foo", []string{"named6"}},
-		{"import {named7} from 'mod'; [named7 = 0] = foo", []string{"named7"}},
-		{"import {named8} from 'mod'; [...named8] = foo", []string{"named8"}},
-		{"import {named9} from 'mod'; ({ bar: named9 } = foo)", []string{"named9"}},
-		{"import {named10} from 'mod'; ({ bar: named10 = 0 } = foo)", []string{"named10"}},
-		{"import {named11} from 'mod'; ({ ...named11 } = foo)", []string{"named11"}},
-		{"import {named12 as foo} from 'mod'; foo = 0; named12 = 0", []string{"foo"}},
-		{"import * as mod1 from 'mod'; mod1 = 0", []string{"mod1"}},
-		{"import * as mod2 from 'mod'; mod2 += 0", []string{"mod2"}},
-		{"import * as mod3 from 'mod'; mod3++", []string{"mod3"}},
-		{"import * as mod4 from 'mod'; for (mod4 in foo);", []string{"mod4"}},
-		{"import * as mod5 from 'mod'; for (mod5 of foo);", []string{"mod5"}},
-		{"import * as mod6 from 'mod'; [mod6] = foo", []string{"mod6"}},
-		{"import * as mod7 from 'mod'; [mod7 = 0] = foo", []string{"mod7"}},
-		{"import * as mod8 from 'mod'; [...mod8] = foo", []string{"mod8"}},
-		{"import * as mod9 from 'mod'; ({ bar: mod9 } = foo)", []string{"mod9"}},
-		{"import * as mod10 from 'mod'; ({ bar: mod10 = 0 } = foo)", []string{"mod10"}},
-		{"import * as mod11 from 'mod'; ({ ...mod11 } = foo)", []string{"mod11"}},
-		{"import * as mod1 from 'mod'; mod1.named = 0", []string{"mod1.named"}},
-		{"import * as mod2 from 'mod'; mod2.named += 0", []string{"mod2.named"}},
-		{"import * as mod3 from 'mod'; mod3.named++", []string{"mod3.named"}},
-		{"import * as mod4 from 'mod'; for (mod4.named in foo);", []string{"mod4.named"}},
-		{"import * as mod5 from 'mod'; for (mod5.named of foo);", []string{"mod5.named"}},
-		{"import * as mod6 from 'mod'; [mod6.named] = foo", []string{"mod6.named"}},
-		{"import * as mod7 from 'mod'; [mod7.named = 0] = foo", []string{"mod7.named"}},
-		{"import * as mod8 from 'mod'; [...mod8.named] = foo", []string{"mod8.named"}},
-		{"import * as mod9 from 'mod'; ({ bar: mod9.named } = foo)", []string{"mod9.named"}},
-		{"import * as mod10 from 'mod'; ({ bar: mod10.named = 0 } = foo)", []string{"mod10.named"}},
-		{"import * as mod11 from 'mod'; ({ ...mod11.named } = foo)", []string{"mod11.named"}},
-		{"import * as mod12 from 'mod'; delete mod12.named", []string{"mod12.named"}},
-		{"import * as mod from 'mod'; Object.assign(mod, obj)", []string{"mod"}},
-		{"import * as mod from 'mod'; Object.defineProperty(mod, key, d)", []string{"mod"}},
-		{"import * as mod from 'mod'; Object.defineProperties(mod, d)", []string{"mod"}},
-		{"import * as mod from 'mod'; Object.setPrototypeOf(mod, proto)", []string{"mod"}},
-		{"import * as mod from 'mod'; Object.freeze(mod)", []string{"mod"}},
-		{"import * as mod from 'mod'; Reflect.defineProperty(mod, key, d)", []string{"mod"}},
-		{"import * as mod from 'mod'; Reflect.deleteProperty(mod, key)", []string{"mod"}},
-		{"import * as mod from 'mod'; Reflect.set(mod, key, value)", []string{"mod"}},
-		{"import * as mod from 'mod'; Reflect.setPrototypeOf(mod, proto)", []string{"mod"}},
-		{"import mod, * as mod_ns from 'mod'; mod.prop = 0; mod_ns.prop = 0", []string{"mod_ns.prop"}},
-		{"import * as mod from 'mod'; Object?.defineProperty(mod, key, d)", []string{"mod"}},
-		{"import * as mod from 'mod'; (Object?.defineProperty)(mod, key, d)", []string{"mod"}},
-		{"import * as mod from 'mod'; delete mod?.prop", []string{"mod?.prop"}},
+		{"import mod1 from 'mod'; mod1 = 0", []string{"mod1"}, "readonly"},
+		{"import mod2 from 'mod'; mod2 += 0", []string{"mod2"}, "readonly"},
+		{"import mod3 from 'mod'; mod3++", []string{"mod3"}, "readonly"},
+		{"import mod4 from 'mod'; for (mod4 in foo);", []string{"mod4"}, "readonly"},
+		{"import mod5 from 'mod'; for (mod5 of foo);", []string{"mod5"}, "readonly"},
+		{"import mod6 from 'mod'; [mod6] = foo", []string{"mod6"}, "readonly"},
+		{"import mod7 from 'mod'; [mod7 = 0] = foo", []string{"mod7"}, "readonly"},
+		{"import mod8 from 'mod'; [...mod8] = foo", []string{"mod8"}, "readonly"},
+		{"import mod9 from 'mod'; ({ bar: mod9 } = foo)", []string{"mod9"}, "readonly"},
+		{"import mod10 from 'mod'; ({ bar: mod10 = 0 } = foo)", []string{"mod10"}, "readonly"},
+		{"import mod11 from 'mod'; ({ ...mod11 } = foo)", []string{"mod11"}, "readonly"},
+		{"import {named1} from 'mod'; named1 = 0", []string{"named1"}, "readonly"},
+		{"import {named2} from 'mod'; named2 += 0", []string{"named2"}, "readonly"},
+		{"import {named3} from 'mod'; named3++", []string{"named3"}, "readonly"},
+		{"import {named4} from 'mod'; for (named4 in foo);", []string{"named4"}, "readonly"},
+		{"import {named5} from 'mod'; for (named5 of foo);", []string{"named5"}, "readonly"},
+		{"import {named6} from 'mod'; [named6] = foo", []string{"named6"}, "readonly"},
+		{"import {named7} from 'mod'; [named7 = 0] = foo", []string{"named7"}, "readonly"},
+		{"import {named8} from 'mod'; [...named8] = foo", []string{"named8"}, "readonly"},
+		{"import {named9} from 'mod'; ({ bar: named9 } = foo)", []string{"named9"}, "readonly"},
+		{"import {named10} from 'mod'; ({ bar: named10 = 0 } = foo)", []string{"named10"}, "readonly"},
+		{"import {named11} from 'mod'; ({ ...named11 } = foo)", []string{"named11"}, "readonly"},
+		{"import {named12 as foo} from 'mod'; foo = 0; named12 = 0", []string{"foo"}, "readonly"},
+		{"import * as mod1 from 'mod'; mod1 = 0", []string{"mod1"}, "readonly"},
+		{"import * as mod2 from 'mod'; mod2 += 0", []string{"mod2"}, "readonly"},
+		{"import * as mod3 from 'mod'; mod3++", []string{"mod3"}, "readonly"},
+		{"import * as mod4 from 'mod'; for (mod4 in foo);", []string{"mod4"}, "readonly"},
+		{"import * as mod5 from 'mod'; for (mod5 of foo);", []string{"mod5"}, "readonly"},
+		{"import * as mod6 from 'mod'; [mod6] = foo", []string{"mod6"}, "readonly"},
+		{"import * as mod7 from 'mod'; [mod7 = 0] = foo", []string{"mod7"}, "readonly"},
+		{"import * as mod8 from 'mod'; [...mod8] = foo", []string{"mod8"}, "readonly"},
+		{"import * as mod9 from 'mod'; ({ bar: mod9 } = foo)", []string{"mod9"}, "readonly"},
+		{"import * as mod10 from 'mod'; ({ bar: mod10 = 0 } = foo)", []string{"mod10"}, "readonly"},
+		{"import * as mod11 from 'mod'; ({ ...mod11 } = foo)", []string{"mod11"}, "readonly"},
+		{"import * as mod1 from 'mod'; mod1.named = 0", []string{"mod1.named"}, "readonlyMember"},
+		{"import * as mod2 from 'mod'; mod2.named += 0", []string{"mod2.named"}, "readonlyMember"},
+		{"import * as mod3 from 'mod'; mod3.named++", []string{"mod3.named"}, "readonlyMember"},
+		{"import * as mod4 from 'mod'; for (mod4.named in foo);", []string{"mod4.named"}, "readonlyMember"},
+		{"import * as mod5 from 'mod'; for (mod5.named of foo);", []string{"mod5.named"}, "readonlyMember"},
+		{"import * as mod6 from 'mod'; [mod6.named] = foo", []string{"mod6.named"}, "readonlyMember"},
+		{"import * as mod7 from 'mod'; [mod7.named = 0] = foo", []string{"mod7.named"}, "readonlyMember"},
+		{"import * as mod8 from 'mod'; [...mod8.named] = foo", []string{"mod8.named"}, "readonlyMember"},
+		{"import * as mod9 from 'mod'; ({ bar: mod9.named } = foo)", []string{"mod9.named"}, "readonlyMember"},
+		{"import * as mod10 from 'mod'; ({ bar: mod10.named = 0 } = foo)", []string{"mod10.named"}, "readonlyMember"},
+		{"import * as mod11 from 'mod'; ({ ...mod11.named } = foo)", []string{"mod11.named"}, "readonlyMember"},
+		{"import * as mod12 from 'mod'; delete mod12.named", []string{"mod12.named"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Object.assign(mod, obj)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Object.defineProperty(mod, key, d)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Object.defineProperties(mod, d)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Object.setPrototypeOf(mod, proto)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Object.freeze(mod)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Reflect.defineProperty(mod, key, d)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Reflect.deleteProperty(mod, key)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Reflect.set(mod, key, value)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; Reflect.setPrototypeOf(mod, proto)", []string{"mod"}, "readonlyMember"},
+		{"import mod, * as mod_ns from 'mod'; mod.prop = 0; mod_ns.prop = 0", []string{"mod_ns.prop"},
+			"readonlyMember"},
+		{"import * as mod from 'mod'; Object?.defineProperty(mod, key, d)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; (Object?.defineProperty)(mod, key, d)", []string{"mod"}, "readonlyMember"},
+		{"import * as mod from 'mod'; delete mod?.prop", []string{"mod?.prop"}, "readonlyMember"},
 	}
 
 	for _, testCase := range cases {
@@ -101,7 +107,7 @@ func TestNoImportAssignFires(test *testing.T) {
 
 			wantIds := make([]string, len(testCase.wantSpans))
 			for index := range wantIds {
-				wantIds[index] = "noImportAssign"
+				wantIds[index] = testCase.wantId
 			}
 			rule_testing.ExpectFindings(test, result, wantIds...)
 
@@ -211,6 +217,7 @@ func TestNoImportAssignFiresOnCasesUpstreamOmits(test *testing.T) {
 		name       string
 		sourceText string
 		wantSpans  []string
+		wantId     string
 	}{
 		// The shorthand destructuring target. `GetSymbolAtLocation` on this identifier answers with
 		// the object property's own symbol rather than the value being written, which reads exactly
@@ -223,7 +230,7 @@ func TestNoImportAssignFiresOnCasesUpstreamOmits(test *testing.T) {
 		// module block is still read. A statement in an ambient block is a compile error, which is why
 		// neither corpus has one, and the rule reports the write all the same.
 		{"an import inside a declare module block",
-			"declare module 'x' { import named from 'mod'; named = 0; }", []string{"named"}},
+			"declare module 'x' { import named from 'mod'; named = 0; }", []string{"named"}, "readonly"},
 
 		// An import inside a function or a bare block is a compile error (TS1232), and the parser
 		// recovers it as an ordinary import declaration. Upstream reports the write: measured on the
@@ -231,14 +238,14 @@ func TestNoImportAssignFiresOnCasesUpstreamOmits(test *testing.T) {
 		// The rule judged only imports among a file's or a module block's statements until #fcac58b
 		// moved it onto the shared walk, which reaches these too, and that matches upstream (#q488ss2).
 		{"an import recovered inside a function",
-			"function f() { import x from 'y'; x = 1; }", []string{"x"}},
+			"function f() { import x from 'y'; x = 1; }", []string{"x"}, "readonly"},
 		{"an import recovered inside a bare block",
-			"{ import x from 'y'; x = 1; }", []string{"x"}},
+			"{ import x from 'y'; x = 1; }", []string{"x"}, "readonly"},
 
 		{"a shorthand destructuring target on a named import",
-			"import {named} from 'mod'; ({named} = foo)", []string{"named"}},
+			"import {named} from 'mod'; ({named} = foo)", []string{"named"}, "readonly"},
 		{"a shorthand destructuring target on a default import",
-			"import mod from 'mod'; ({mod} = foo)", []string{"mod"}},
+			"import mod from 'mod'; ({mod} = foo)", []string{"mod"}, "readonly"},
 
 		// A parenthesis directly around a namespace member write. The climb passes through the
 		// paren and then compared a wrapped child against an unwrapped left, so every one of these
@@ -254,19 +261,19 @@ func TestNoImportAssignFiresOnCasesUpstreamOmits(test *testing.T) {
 		// The span is the member expression rather than the parenthesis, matching the unwrapped
 		// spelling, which is why these assert spans rather than counts.
 		{"a parenthesized namespace member write",
-			"import * as mod from 'mod'; (mod.named) = 0", []string{"mod.named"}},
+			"import * as mod from 'mod'; (mod.named) = 0", []string{"mod.named"}, "readonlyMember"},
 		{"a doubly parenthesized namespace member write",
-			"import * as mod from 'mod'; ((mod.named)) = 0", []string{"mod.named"}},
+			"import * as mod from 'mod'; ((mod.named)) = 0", []string{"mod.named"}, "readonlyMember"},
 		{"a parenthesized computed namespace member write",
-			"import * as mod from 'mod'; (mod['named']) = 0", []string{"mod['named']"}},
+			"import * as mod from 'mod'; (mod['named']) = 0", []string{"mod['named']"}, "readonlyMember"},
 		{"a parenthesized delete of a namespace member",
-			"import * as mod from 'mod'; delete (mod.named)", []string{"mod.named"}},
+			"import * as mod from 'mod'; delete (mod.named)", []string{"mod.named"}, "readonlyMember"},
 
 		// Two imports in one file. Cheap coverage that the anchor set is per declaration.
 		{"one write with two named imports in the file",
-			"import {a} from 'x'; import {b} from 'y'; b = 0", []string{"b"}},
+			"import {a} from 'x'; import {b} from 'y'; b = 0", []string{"b"}, "readonly"},
 		{"one namespace member write with two namespace imports in the file",
-			"import * as a from 'x'; import * as b from 'y'; b.p = 0", []string{"b.p"}},
+			"import * as a from 'x'; import * as b from 'y'; b.p = 0", []string{"b.p"}, "readonlyMember"},
 
 		// The input that separates node identity from declaration kind, and the only shape that
 		// does once the name pre-filter is in place.
@@ -281,37 +288,37 @@ func TestNoImportAssignFiresOnCasesUpstreamOmits(test *testing.T) {
 		// once. Without this row that mutation survives the entire corpus and every other case here,
 		// which is how it was found.
 		{"a value import and a type-only import binding the same local name",
-			"import type {T} from 'x'; import {T} from 'y'; T = 0", []string{"T"}},
+			"import type {T} from 'x'; import {T} from 'y'; T = 0", []string{"T"}, "readonly"},
 
 		// Element access on a namespace. Upstream's own code routes this through its computed-member
 		// arm and its corpus never exercises it, so the shape is deliberate upstream and untested
 		// upstream.
 		{"a bracketed property write on a namespace import",
-			"import * as mod from 'mod'; mod['named'] = 0", []string{"mod['named']"}},
+			"import * as mod from 'mod'; mod['named'] = 0", []string{"mod['named']"}, "readonlyMember"},
 
 		// A write that precedes the import textually. Imports hoist, so this is the same binding and
 		// upstream would report it; every one of its 59 failing inputs happens to write after the
 		// declaration, so nothing above proves the walk covers the whole file.
 		{"a write above the import declaration", "mod = 0; import mod from 'mod';",
-			[]string{"mod"}},
+			[]string{"mod"}, "readonly"},
 
 		// Two writes to one import. The corpus has exactly one finding per input, so nothing above
 		// proves the walk does not stop at the first.
 		{"two writes to the same import", "import mod from 'mod'; mod = 0; mod = 1",
-			[]string{"mod", "mod"}},
+			[]string{"mod", "mod"}, "readonly"},
 
 		// A logical assignment. `reference.WritesToBinding` accepts any assignment operator and the
 		// corpus only ever uses `=` and `+=`.
 		{"a logical assignment to an import", "import mod from 'mod'; mod ||= 0",
-			[]string{"mod"}},
+			[]string{"mod"}, "readonly"},
 
 		// A prefix update. The corpus has `mod3++` and never `--mod`.
-		{"a prefix decrement of an import", "import mod from 'mod'; --mod", []string{"mod"}},
+		{"a prefix decrement of an import", "import mod from 'mod'; --mod", []string{"mod"}, "readonly"},
 
 		// A write from inside a nested function. Every corpus write sits at the top level, so
 		// nothing above proves the walk descends into bodies.
 		{"a write from inside a function body",
-			"import mod from 'mod'; function f() { mod = 0; }", []string{"mod"}},
+			"import mod from 'mod'; function f() { mod = 0; }", []string{"mod"}, "readonly"},
 	}
 
 	for _, testCase := range cases {
@@ -321,7 +328,7 @@ func TestNoImportAssignFiresOnCasesUpstreamOmits(test *testing.T) {
 
 			wantIds := make([]string, len(testCase.wantSpans))
 			for index := range wantIds {
-				wantIds[index] = "noImportAssign"
+				wantIds[index] = testCase.wantId
 			}
 			rule_testing.ExpectFindings(test, result, wantIds...)
 
