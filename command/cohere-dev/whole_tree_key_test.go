@@ -186,7 +186,8 @@ func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 }
 
 // The proof holds a test's log to its key (#zwaj870): each read its key vouches for passes, and each it can't is
-// refused, so a key that misses what its test reads never records a pass.
+// refused, so a key that misses what its test reads never records a pass. A read below a file the tree holds, as go's
+// module probe stats `<file>/go.mod`, is an absence (#tbhxvrw), though the disk answers it with `ENOTDIR`.
 func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
@@ -210,6 +211,9 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 		{name: "an open of a path it states by name", reader: stated,
 			log: []string{"open ../../documentation/guide.md"}, refused: true},
 		{name: "an absence", log: []string{"stat ../../internal/go.work"}},
+		{name: "a probe below a file of the tree", log: []string{"stat ../../documentation/guide.md/go.mod"}},
+		{name: "an open below a file of the tree", log: []string{"open ../../top.go/go.work"}},
+		{name: "a probe below a file its judges name", log: []string{"stat testdata/data.txt/go.mod"}},
 		{name: "a path the disk holds and the tree doesn't", log: []string{"stat ../../.git"}, refused: true},
 		{name: "outside the tree", log: []string{"open /etc/hosts"}, refused: true},
 		{name: "a chdir followed", log: []string{"chdir ../..", "open documentation/guide.md"}, refused: true},
