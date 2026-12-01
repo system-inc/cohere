@@ -29,6 +29,10 @@ var allowedRuleImports = map[string]bool{
 	// Every rule that decides on a name's `.ts` ending asks it (#kwt1htp), and a guard of its own holds
 	// them to it. It imports only `strings`, so it is a leaf itself and costs a rule edit nothing.
 	"github.com/system-inc/cohere/internal/types/source_name": true,
+	// The string measurements no language owns: JavaScript's whitespace, graphemes and edit distance. They sat under
+	// the shelf's prefix, as ecmascript/text, until the 0.2.0 layout gave them a shelf of their own, and they move no
+	// more often there: the package imports only the standard library.
+	"github.com/system-inc/cohere/internal/text": true,
 	// The ids, phis and single assignment the high-level IR and Adamic's flow graph share (#ejcnkja).
 	// It imports only the standard library, and every rule package that names it reached it through
 	// the high-level IR already, which is under the shelf's prefix, so naming it directly adds no
