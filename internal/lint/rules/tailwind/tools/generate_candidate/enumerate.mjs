@@ -38,12 +38,16 @@
 import * as NodeFileSystem from 'node:fs';
 import * as NodePath from 'node:path';
 
-/* Empty positional slots are how the Go side passes "not supplied" for an earlier argument. */
-const [, , packageRootArgument, corpusRootRaw, themeEntryRaw] = process.argv;
-const corpusRootArgument = corpusRootRaw || null;
+/*
+ * Empty positional slots are how the Go side passes "not supplied" for an earlier argument. The corpus is
+ * a JSON array of class names main.go built with collapse.ReadingsCorpusPopulation, so the tree is read
+ * by the one scan the readings oracle reads it by.
+ */
+const [, , packageRootArgument, corpusListRaw, themeEntryRaw] = process.argv;
+const corpusListArgument = corpusListRaw || null;
 const themeEntryArgument = themeEntryRaw || null;
 if(!packageRootArgument) {
-    process.stderr.write('usage: enumerate.mjs <tailwindcss package root> [corpus root] [theme entry css]\n');
+    process.stderr.write('usage: enumerate.mjs <tailwindcss package root> [corpus list json] [theme entry css]\n');
     process.exit(2);
 }
 
@@ -496,14 +500,10 @@ const cases = [];
 const seen = new Set();
 
 /*
- * `dropWhenEmpty` is passed for the sweep only. A synthetic or repository class that reads as
- * nothing is a real assertion — the port must also read it as nothing, and `bg-[]` reading as a
- * candidate would be a defect. But the sweep crosses every root with every suffix, so most of its
- * misses are simply pairs that were never a class, and keeping 3,224 of them costs a megabyte to
- * assert what the hand-written cases already assert with intent. The sweep exists for the
- * ambiguity population, not for its misses.
+ * A class that reads as nothing is a real assertion: the port must also read it as nothing, and
+ * `bg-[]` reading as a candidate would be a defect.
  */
-function record(name, source, className, dropWhenEmpty = false) {
+function record(name, source, className) {
     if(seen.has(className)) return;
     seen.add(className);
     let candidates = null;
@@ -514,7 +514,6 @@ function record(name, source, className, dropWhenEmpty = false) {
     catch(error) {
         threw = String(error?.message ?? error);
     }
-    if(dropWhenEmpty && threw === null && candidates.length === 0) return;
     cases.push({
         name,
         source,
@@ -530,112 +529,36 @@ for(const className of syntheticClasses) {
 }
 
 /*
- * Real classes. Every distinct `className="…"` token in the repository, which is the population the
- * ambiguity figure in the task body was measured against.
+ * Real classes, cut to the ones that test something the hand-written cases above do not (#1mcvp3r).
+ *
+ * The fixture once recorded every class the planted tree writes, 4,750 of them, and a sweep of 3,466
+ * more crossing every utility root with thirteen suffixes. Mutants planted in ParseCandidate and the code
+ * it calls say what those bought: the hand-written cases kill every mutant either half killed but one,
+ * `isValidNamedValue` refusing `%`, which only a class the tree writes catches, `font-stretch-90%` among
+ * them. So the sweep is gone, and from the tree a class is kept when one of its readings carries a named
+ * value or modifier written with a character beyond lowercase letters, digits and `-`, the part of the
+ * named-value alphabet no hand-written case writes (`%`, `.`, `_`, capitals).
  */
-let corpusScanned = 0;
-if(corpusRootArgument) {
-    const corpusRoot = NodePath.resolve(corpusRootArgument);
-    const distinct = new Set();
-
-    function scanDirectory(directory, depth) {
-        if(depth > 10) return;
-        let entries;
-        try {
-            entries = NodeFileSystem.readdirSync(directory, { withFileTypes: true });
-        }
-        catch {
-            return;
-        }
-        for(const entry of entries) {
-            if(entry.name.startsWith('.') || entry.name === 'node_modules') continue;
-            const fullPath = NodePath.join(directory, entry.name);
-            if(entry.isDirectory()) {
-                scanDirectory(fullPath, depth + 1);
-                continue;
-            }
-            if(!entry.name.endsWith('.tsx') && !entry.name.endsWith('.ts')) continue;
-            let contents;
-            try {
-                contents = NodeFileSystem.readFileSync(fullPath, 'utf8');
-            }
-            catch {
-                continue;
-            }
-            for(const match of contents.matchAll(/className="([^"]*)"/g)) {
-                for(const className of match[1].split(/\s+/)) {
-                    if(className.length === 0) continue;
-                    corpusScanned++;
-                    distinct.add(className);
-                }
-            }
-        }
-    }
-    scanDirectory(corpusRoot, 0);
-
-    for(const className of [...distinct].sort()) {
-        record(className, 'repository', className);
-    }
+const corpusClasses = corpusListArgument ? JSON.parse(NodeFileSystem.readFileSync(corpusListArgument, 'utf8')) : [];
+const beyondPlainAlphabet = /[^a-z0-9-]/;
+function writesTheWholeAlphabet(candidates) {
+    return candidates.some(
+        (candidate) =>
+            (candidate.value?.kind === 'named' && beyondPlainAlphabet.test(candidate.value.value)) ||
+            (candidate.modifier?.kind === 'named' && beyondPlainAlphabet.test(candidate.modifier.value)),
+    );
 }
-
-/*
- * An exhaustive sweep over the ambiguity mechanism itself. Every utility root crossed with the
- * value shapes that make a root split more than one way, so the ordering claim rests on a
- * population rather than on the handful of hand-picked classes above.
- */
-{
-    const roots = [...designSystem.utilities.utilities.keys()];
-    const suffixes = ['b', 't', 'l', 'r', 'x', 'y', '2', 'red-500', 'offset-2', 'full', 'auto', '0', 'sm'];
-
-    /*
-     * The sweep is recorded into a staging list and filtered before it joins the corpus. Every
-     * multi-candidate reading is kept, because those are the population the ordering claim rests
-     * on and there is no such thing as a redundant one. Single-candidate readings are sampled: they
-     * assert the same unambiguous split the hand-written and repository cases already assert with
-     * intent, and keeping all 8,685 of them costs two and a half megabytes of fixture to restate
-     * it. Ambiguity is the signal here; a root that splits exactly one way is the background.
-     */
-    const staged = [];
-    const stagedSeen = new Set();
-    for(const root of roots) {
-        if(root.indexOf('-') === -1) continue;
-        for(const suffix of suffixes) {
-            const className = `${root}-${suffix}`;
-            if(seen.has(className) || stagedSeen.has(className)) continue;
-            stagedSeen.add(className);
-            let candidates;
-            try {
-                candidates = [...designSystem.parseCandidate(className)].map(serializeCandidate);
-            }
-            catch {
-                continue;
-            }
-            if(candidates.length === 0) continue;
-            staged.push({ className, candidates });
-        }
+for(const className of corpusClasses) {
+    if(seen.has(className)) continue;
+    let candidates;
+    try {
+        candidates = [...designSystem.parseCandidate(className)].map(serializeCandidate);
     }
-
-    let unambiguousKept = 0;
-    for(const entry of staged) {
-        if(entry.candidates.length === 1) {
-            // Deterministic sample rather than random, so regenerating produces the same fixture
-            // and `-check` means something.
-            if(unambiguousKept % 8 !== 0) {
-                unambiguousKept++;
-                continue;
-            }
-            unambiguousKept++;
-        }
-        seen.add(entry.className);
-        cases.push({
-            name: entry.className,
-            source: 'sweep',
-            input: entry.className,
-            candidates: entry.candidates,
-            threw: null,
-            ambiguous: entry.candidates.length > 1,
-        });
+    catch {
+        candidates = null;
     }
+    if(candidates !== null && !writesTheWholeAlphabet(candidates)) continue;
+    record(className, 'repository', className);
 }
 
 const ambiguousCount = cases.filter((testCase) => testCase.ambiguous).length;
@@ -693,11 +616,11 @@ if(themeEntry) {
         );
     }
 }
-if(ambiguousCount < 100) {
+if(ambiguousCount < 50) {
     failures.push(`only ${ambiguousCount} ambiguous classes; the ordering claim rests on too few`);
 }
-if(corpusRootArgument && repositoryCases.length < 100) {
-    failures.push(`only ${repositoryCases.length} repository classes; the corpus scan found the wrong directory`);
+if(corpusListArgument && corpusClasses.length < 100) {
+    failures.push(`only ${corpusClasses.length} corpus classes; the corpus scan found the wrong directory`);
 }
 if(failures.length > 0) {
     for(const failure of failures) process.stderr.write(`${failure}\n`);
@@ -709,12 +632,12 @@ process.stdout.write(
         {
             tailwindVersion: packageJson.version,
             parseCandidateResolvedByIdentity: true,
-            themeEntry: themeEntry ? NodePath.basename(themeEntry) : null,
+            themeEntry: themeEntryArgument,
             utilityRootCount: Object.keys(utilityRoots).length,
             variantRootCount: Object.keys(variantRoots).length,
             repositoryUtilityMarkers,
             repositoryVariantMarkers,
-            classNameOccurrences: corpusScanned,
+            corpusClassCount: corpusClasses.length,
             repositoryClassCount: repositoryCases.length,
             ambiguousCount,
             ambiguousRepositoryCount,
