@@ -16,11 +16,12 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load"
 )
 
-// upstreamPackages are the fixture packages x/tools' own test runs the original over, copied unchanged into
-// testdata/src.
+// upstreamPackages are the fixture packages x/tools' own tests run the original over, copied unchanged into
+// testdata/src. The original runs w in a test of its own, skipped on a go command before 1.27, since its %w check is
+// gated on go1.27; this module's go line is 1.27, so w runs with the rest.
 var upstreamPackages = []string{
 	"a", "b", "nofmt", "nonconst", "typeparams", "issue62595", "issue68744", "issue70572", "issue72850", "issue76616",
-	"w",
+	"issue77638", "w",
 }
 
 // The original's test sets its -funcs flag to "Warn,Warnf" on its one global analyzer, and so does this package's
