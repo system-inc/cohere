@@ -195,6 +195,75 @@ func TestDeadDisableFindingsAndFixes(test *testing.T) {
 	}
 }
 
+// The fix finds the reason where the parser does, whitespace, two or more dashes, whitespace (#w2ytm3q).
+// A dash pair touching a name is part of it, so `test-quiet --why` is one name, and a quiet rule is
+// registered under that spelling so the name can be proven dead. Cutting at the first `--` anywhere kept
+// ` --why` as a reason and wrote `test-live --why`, one name that silences nothing, and the `debugger;`
+// that `test-live` was suppressing came back. Each fix is relinted: no finding after it means `test-live`
+// still suppresses.
+func TestDeadDisableFixFindsTheReasonWhereTheParserDoes(test *testing.T) {
+	test.Parallel()
+	gluedName := rule.Rule[rule.NoOptions]{
+		Name: "test-quiet --why",
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{ast.KindSourceFile: func(node *ast.Node) {
+				// Listens and reports nothing, so a directive naming this rule withholds nothing.
+			}}
+		},
+	}
+	for _, fixture := range []struct{ name, source, fixed string }{
+		{
+			"a glued reason on a dead name",
+			"// eslint-disable-next-line test-live, test-quiet --why\ndebugger;\n",
+			"// eslint-disable-next-line test-live\ndebugger;\n",
+		},
+		{
+			"a real reason",
+			"// eslint-disable-next-line test-live, test-quiet -- why\ndebugger;\n",
+			"// eslint-disable-next-line test-live -- why\ndebugger;\n",
+		},
+		{
+			"a glued name kept beside a dead one",
+			"// eslint-disable-next-line test-quiet, test-live, plugin/not-selected--why\ndebugger;\n",
+			"// eslint-disable-next-line test-live, plugin/not-selected--why\ndebugger;\n",
+		},
+	} {
+		test.Run(fixture.name, func(test *testing.T) {
+			test.Parallel()
+			root := test.TempDir()
+			rules := rule_testing.EntriesOf(test, append(deadDirectiveRules(), gluedName)...)
+			lint := func(source string) program.Result {
+				return walkDeadDirectiveFixture(test, deadDirectiveGraph(test, root, source), rules)
+			}
+			if findings := lint(fixture.source).Diagnostics; len(findings) != 1 ||
+				findings[0].RuleName != "unused-disable" {
+				test.Fatalf("want one unused-disable finding, got %v", diagnosticKeys(findings))
+			}
+			fixed, fixTextError := edit.FixText(
+				filepath.Join(root, "main.ts"),
+				fixture.source,
+				func(fileName, text string) ([]edit.Proposal, error) {
+					return edit.ProposalsFrom(lint(text).Diagnostics), nil
+				},
+				2,
+			)
+			if fixTextError != nil {
+				test.Fatal(fixTextError)
+			}
+			if fixed.Text != fixture.fixed {
+				test.Fatalf("fixed text\n got %q\nwant %q", fixed.Text, fixture.fixed)
+			}
+			if after := lint(fixed.Text); len(after.Diagnostics) != 0 || after.Coverage.Suppressed != 1 {
+				test.Fatalf(
+					"after the fix: %v findings and %d withheld, want none and test-live's one",
+					diagnosticKeys(after.Diagnostics),
+					after.Coverage.Suppressed,
+				)
+			}
+		})
+	}
+}
+
 // A cached live name remains live when the same comment has a dead name. The cold run plants
 // a withheld finding, and the warm run must replay it by rule, not merely mark the whole comment used.
 func TestDeadDisableFindingsSurviveReplay(test *testing.T) {
