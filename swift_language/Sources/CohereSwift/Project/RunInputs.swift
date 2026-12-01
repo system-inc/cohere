@@ -36,7 +36,9 @@ import Foundation
    the scripts and the walk's listings are the whole of what decides which files it checks and what it finds there;
  - a `.swift-format` in each directory from each file of ours up to the repository, there or absent, since one
    appearing is a finding and skips formatting, and one deleted lets formatting run;
- - the settings file, there or absent;
+ - the settings files `RuleConfiguration.filesConsulted` names, there or absent: `Cohere.jsonc` and the old
+   `CohereSettings.json` beside it, since the old one appearing or going turns a run into a refusal or adds a note,
+   or the one file `--lint-config` names;
  - the toolchain: the `swift` that `/usr/bin/env` runs (the first on `PATH`), the `swift` xcrun names with the
    compiler and package tools beside it, the toolchain's `ToolchainInfo.plist`, the Xcode around it by its
    `version.plist`, and each SDK's `SDKSettings.json`, so a new Xcode, toolchain or SDK is a miss. Which toolchain
@@ -54,8 +56,9 @@ struct RunInputs {
      The record for a run over `package`, whose file set is `fileSet`. The package's root, each local package's and each
      path dependency's are walked whole, and `linkedPackageRoots` too, the packages an Xcode root's project links;
      `pins` are the package pins an Xcode root's build read (`pinsRead(by:)`), named there or absent wherever they live;
-     `boundary` is the top of the repository holding the root, or the root outside one; `settingsFile` is the settings
-     the run read or looked for; `toolchainExecutable` is the `swift` xcrun names, or nil when it could not be asked.
+     `boundary` is the top of the repository holding the root, or the root outside one; `settingsFiles` are the settings
+     files the run read or looked for; `toolchainExecutable` is the `swift` xcrun names, or nil when it could not be
+     asked.
      */
     static func record(
         package: PackageModel,
@@ -63,7 +66,7 @@ struct RunInputs {
         linkedPackageRoots: [URL] = [],
         pins: [URL] = [],
         boundary: URL,
-        settingsFile: URL,
+        settingsFiles: [URL],
         toolchainExecutable: String?,
         environment: [String: String] = ProcessInfo.processInfo.environment,
     ) -> InputsRecord {
@@ -120,7 +123,9 @@ struct RunInputs {
             }
         }
         inputs.formatConfigurations(above: fileSet.owned.map(\.url), boundary: boundary)
-        inputs.fileOrAbsent(settingsFile)
+        for settingsFile in settingsFiles {
+            inputs.fileOrAbsent(settingsFile)
+        }
         if let toolchainExecutable {
             inputs.toolchain(executable: URL(fileURLWithPath: toolchainExecutable))
         }
