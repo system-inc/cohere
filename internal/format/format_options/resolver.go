@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/system-inc/cohere/internal/settings_file"
 )
 
 // Resolver resolves directories for one run, remembering each directory's answer so a tree of many
@@ -64,6 +66,9 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 		}
 	}
 
+	if refusal := settings_file.Refuse(directory); refusal != nil {
+		return resolved{resolveError: refusal}
+	}
 	path := filepath.Join(directory, SettingsFileName)
 	if _, statError := os.Stat(path); statError == nil {
 		resolution, chainOfError := chainOf(path)

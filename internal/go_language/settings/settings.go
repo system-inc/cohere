@@ -51,6 +51,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/our_tiers"
+	"github.com/system-inc/cohere/internal/settings_file"
 )
 
 // Severity is how strongly a rule's findings count, spelled as the contract prints it.
@@ -126,6 +127,9 @@ func Load(root string, explicitPath string, knownRules []string, modulePaths []s
 		if explicitPath != "" {
 			return Settings{}, fmt.Errorf("reading %s: no such file, and a config named by flag is never replaced "+
 				"by the defaults", path)
+		}
+		if refusal := settings_file.Refuse(root); refusal != nil {
+			return Settings{}, refusal
 		}
 		return defaults(knownRules, fmt.Sprintf("config: no %s beside %s, so every house rule ran at error; "+
 			"put one at %s to change that", settingsFileName, rootManifest(root), path)), nil
