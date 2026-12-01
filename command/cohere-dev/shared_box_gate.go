@@ -502,17 +502,26 @@ ended() { echo "$1 $(($(date +%s) - $2))" > "$beside/$3.end"; }
     go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others |
       grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
   fi
-  # The whole tree readers an integrate job found due (macBoxWholeTreeLine), in a go test of their own whose binaries
-  # run through the job's wrapper, with no PATH, so a child a test starts fails rather than reading what no test log
-  # shows, and writing the test log go test writes only without -exec, which the job holds to each reader's key.
-  # Unquoted, so each is its own argument, an import path holding no space or glob.
-  if [ -n "${wholeTreeDue:-}" ]; then
-    ` + wholeTreeTestLine + ` |
-      grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
-  fi
   ended "$failed" "$started" tests
 ) > "$beside/tests" 2>&1 &
 besideJob "$!"
+# The whole tree readers an integrate job found due (macBoxWholeTreeLine), in a go test of their own whose binaries
+# run through the job's wrapper, with no PATH, so a child a test starts fails rather than reading what no test log
+# shows, and writing the test log go test writes only without -exec, which the job holds to each reader's key. A job of
+# its own beside the module's run, never after it in that run's job, so a reader whose key missed costs its own seconds
+# beside the others rather than adding them to the stage's (#24pasb6: load's 207 s ran after the module's on
+# J-x4ca4ts). Unquoted, so each is its own argument, an import path holding no space or glob.
+wholeTreeJob=""
+if [ -n "${wholeTreeDue:-}" ]; then
+  (
+    started=$(date +%s); failed=0
+    ` + wholeTreeTestLine + ` |
+      grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
+    ended "$failed" "$started" whole-tree
+  ) > "$beside/whole-tree" 2>&1 &
+  besideJob "$!"
+  wholeTreeJob=1
+fi
 # shardJobs is each sharded package's job, its number, a colon and its import path, in the table's order. A row's job
 # reads nothing from the table it is started in, so its input is none.
 shardJobs=""; shardJob=0
@@ -613,6 +622,7 @@ printJob tests; [ "$jobFailed" = 0 ] || testsFailed=1
 for shardJob in $shardJobs; do
   printJob "sharded-${shardJob%%:*}" "sharded:${shardJob#*:}"; [ "$jobFailed" = 0 ] || testsFailed=1
 done
+if [ -n "$wholeTreeJob" ]; then printJob whole-tree; [ "$jobFailed" = 0 ] || testsFailed=1; fi
 # The stage's wall, counted once, is said only of jobs that ran beside each other: in series their own steps add to it.
 if [ -n "$besideAtOnce" ]; then stepStarted=$besideStarted; step beside; fi
 [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"
