@@ -188,7 +188,7 @@ jobs:
                   echo "cohere $version, publish: $publish"
 
             # The suite is not run again (#xf57an5). System Loom's integrate check ran gofmt, vet, every test, the
-            # docs data and cohere itself on this exact commit, the merge the queue then made main's tip, so a
+            # documentation and cohere itself on this exact commit, the merge the queue then made main's tip, so a
             # release builds only what that check passed. The check run is read by its name and its app together,
             # since a workflow could name a check run integrate too, and the newest one decides, so a rerun that
             # failed after one that passed is a refusal.
@@ -277,7 +277,7 @@ jobs:
               with:
                   node-version: 24
 
-            # No module check here: gofmt, vet, the whole suite and the docs data were judged on this commit by
+            # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
             # System Loom's integrate check, which the plan requires passed (#xf57an5). Running them again cost about
             # 30 minutes of a runner and proved nothing new about the same tree.
 

@@ -95,7 +95,7 @@ func run(check bool, checkRendering bool, recapture bool) error {
 	if checkRendering && recapture {
 		return fmt.Errorf("-check-rendering reads the committed examples back; to recapture them, run -check")
 	}
-	scratch, temporaryDirectoryError := os.MkdirTemp("", "cohere-docs-data-")
+	scratch, temporaryDirectoryError := os.MkdirTemp("", "cohere-documentation-")
 	if temporaryDirectoryError != nil {
 		return temporaryDirectoryError
 	}
