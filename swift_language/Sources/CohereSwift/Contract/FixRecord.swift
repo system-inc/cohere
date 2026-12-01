@@ -52,10 +52,10 @@ public struct FixRecord: Codable, Equatable, Sendable {
      */
     public var notWritten: [NotWrittenFile]?
     /*
-     Why formatting the run asked for was skipped, so no file was formatted or reported unformatted: today only a
-     `.swift-format` at or above the files (#bj5egnw). Absent when nothing was skipped, `--no-format`'s own choice
-     included, so a stream from a run without the file is byte for byte what it was. Additive within contract 3: the
-     front door names it on the footer as formatting not checked, and reads a stream without it as nothing skipped.
+     Why the run formatted no file and reported none unformatted: a `.swift-format` at or above the files (#bj5egnw),
+     or `--no-format` turning formatting off (#tv49q78). Absent when formatting ran, so a run that formats writes the
+     bytes it always did. Additive within contract 3: the front door names it on the footer as formatting not checked,
+     and reads a stream without it as nothing skipped.
      */
     public var formattingNotChecked: String?
 

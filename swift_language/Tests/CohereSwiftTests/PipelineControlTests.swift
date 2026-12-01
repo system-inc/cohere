@@ -320,13 +320,23 @@ struct PipelineControlTests {
         #expect(changed.first?["formatted"] as? Bool == true)
     }
 
-    /* `--no-format` keeps the fixers, types and lint, and leaves the formatter out: an unformatted file is neither rewritten nor reported. */
+    /*
+     `--no-format` keeps the fixers, types and lint, and leaves the formatter out: an unformatted file is neither
+     rewritten nor reported. The fix record says formatting was turned off, so the footer marks it as TypeScript's
+     does (#tv49q78), and counts no file as not formatted.
+     */
     @Test func noFormatLeavesTheFormatterOut() async throws {
+        /* The contract's spelling, written out rather than read from the source, so a change to it fails here. */
+        let turnedOff = "formatting was turned off by --no-format"
         let unformatted = Self.cleanSource.replacingOccurrences(of: "value * 2", with: "value  *  2")
         let checked = try await Self.run(source: unformatted, arguments: ["--no-format"])
         #expect(checked.findings.isEmpty, "no format finding: \(checked.findings)")
         #expect(checked.phase("types") == "ran" && checked.phase("lint") == "ran")
-        #expect((checked.of("fix").first?["formatScope"] as? String)?.contains("--no-format") == true)
+        let checkedFix = try #require(checked.of("fix").first)
+        #expect((checkedFix["formatScope"] as? String)?.contains("--no-format") == true)
+        #expect(checkedFix["formattingNotChecked"] as? String == turnedOff)
+        #expect(checkedFix["filesNotFormatted"] as? Int == 0)
+        #expect(checkedFix["notFormattedReasons"] as? [String: Int] == [:])
 
         let fixed = try await Self.run(
             source: unformatted + "\nfileprivate func helper() {}\n",
@@ -337,6 +347,7 @@ struct PipelineControlTests {
         #expect(changed.first?["fixedBy"] as? [String: Int] == ["cohere-swift/private-over-fileprivate": 1])
         #expect(changed.first?["formatted"] as? Bool == false, "the formatter was left out")
         #expect(fixed.of("fix").first?["filesReformatted"] as? Int == 0)
+        #expect(fixed.of("fix").first?["formattingNotChecked"] as? String == turnedOff)
     }
 
     /* Contract 2: a file cohere-swift cannot read is a record, between `project` and the first `phase`, and the run is incomplete. */
