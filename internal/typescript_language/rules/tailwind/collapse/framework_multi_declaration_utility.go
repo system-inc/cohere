@@ -63,6 +63,7 @@ func (utility FrameworkMultiDeclarationUtility) Description() *FunctionalUtility
 		SupportsFractions:   utility.SupportsFractions,
 		DefaultValue:        utility.DefaultValue,
 		DefaultValuePresent: utility.DefaultValuePresent,
+		RefusesEmptyValue:   utility.RefusesEmptyValue,
 	}
 	// Shared with FrameworkFunctionalUtility rather than duplicated, so the two tables cannot drift
 	// about what a BareValueKind means. An inline copy here is what left `aspect` with a nil handler
