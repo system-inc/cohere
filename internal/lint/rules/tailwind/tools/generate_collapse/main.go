@@ -101,6 +101,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
 )
 
 // enumeration is what enumerate.mjs reports.
@@ -688,8 +691,24 @@ var CollapseFamilies = []CollapseFamily{
 		if len(entry.Inputs) != 2 {
 			return nil, fmt.Errorf("family %v does not have exactly two inputs", entry.Inputs)
 		}
-		fmt.Fprintf(&buffer, "\t{First: %q, Second: %q, Output: %q, RequiresLogicalToPhysical: %t},\n",
-			entry.Inputs[0], entry.Inputs[1], entry.Output, entry.RequiresLogicalToPhysical)
+		fields := []string{
+			fmt.Sprintf("First: %q", entry.Inputs[0]),
+			fmt.Sprintf("Second: %q", entry.Inputs[1]),
+			fmt.Sprintf("Output: %q", entry.Output),
+			fmt.Sprintf("RequiresLogicalToPhysical: %t", entry.RequiresLogicalToPhysical),
+		}
+		oneLine := "{" + strings.Join(fields, ", ") + "},"
+		// The tab and the family. One whose line would pass the house's limit, an absorption of two long roots
+		// such as `-backdrop-hue-rotate`, is written a field to a line, which gofmt keeps and aligns.
+		if consistency_no_long_line.TabColumns+utf8.RuneCountInString(oneLine) <= consistency_no_long_line.Limit {
+			fmt.Fprintf(&buffer, "\t%s\n", oneLine)
+			continue
+		}
+		buffer.WriteString("\t{\n")
+		for _, field := range fields {
+			fmt.Fprintf(&buffer, "\t\t%s,\n", field)
+		}
+		buffer.WriteString("\t},\n")
 	}
 
 	fmt.Fprintf(&buffer, `}
