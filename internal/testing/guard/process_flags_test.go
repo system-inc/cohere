@@ -25,40 +25,48 @@ var flagPackageApart = map[string]bool{
 	"ContinueOnError": true, "ErrHelp": true, "UnquoteUsage": true,
 }
 
-// A run's flags are its own (#5e6zvke): command/cohere defines, parses and reads them on a flag set the run builds
-// (newRunFlags), so a run can be called twice in one process, as the seam `run(arguments, environment, streams)`
-// will be by tests running cohere in process. A flag defined on flag.CommandLine is defined once per process, and
-// the second run panics on its redefinition; one read from it reads whatever the last parse left there.
+// A run's flags are its own (#5e6zvke): the run, in internal/front_door, defines, parses and reads them on a flag set
+// it builds (newRunFlags), so a run can be called twice in one process, as the seam `run(arguments, environment,
+// streams)` will be by tests running cohere in process. A flag defined on flag.CommandLine is defined once per process,
+// and the second run panics on its redefinition; one read from it reads whatever the last parse left there.
 //
-// This reads every Go file of command/cohere that is not a test and names, by path and line, each use of a name
-// package flag declares outside flagPackageApart, under whatever name the file imports the package by, a function
-// value as much as a call. A dot import of package flag is named too, since its names then read bare, and so is a
-// flag.NewFlagSet whose error handling is anything but flag.ContinueOnError, such as ExitOnError's value spelled as
-// a number or held in a variable. A set's Init can change its handling too; the guard does not follow that method,
-// which nothing in command/cohere calls.
+// This reads every Go file of command/cohere and internal/front_door that is not a test and names, by path and line,
+// each use of a name package flag declares outside flagPackageApart, under whatever name the file imports the package
+// by, a function value as much as a call. A dot import of package flag is named too, since its names then read bare,
+// and so is a flag.NewFlagSet whose error handling is anything but flag.ContinueOnError, such as ExitOnError's value
+// spelled as a number or held in a variable. A set's Init can change its handling too; the guard does not follow that
+// method, which nothing in either calls.
 func TestCoheresRunUsesNoProcessFlag(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	uses, read, readError := readProcessFlagUses(root, "command/cohere")
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	// A walk that read too few files would pass over code nobody read: command/cohere holds well over a hundred.
-	if read < 100 {
-		test.Fatalf("read %d Go files in command/cohere, too few to be the command", read)
-	}
-	if len(uses) > 0 {
-		test.Errorf(
-			"%d uses of the process's own flag set in command/cohere, which a second run in one process panics on "+
-				"or reads stale, or of an error handling that ends the process beneath main: define and read the "+
-				"flag on the run's own set (newRunFlags), continuing on its error, or hand the value to the code "+
-				"that needs it:\n  %s",
-			len(uses),
-			strings.Join(uses, "\n  "),
-		)
+	// The binary's main reads no flag of its own, and the run, in internal/front_door, defines its flags on its own
+	// set. Each directory has a floor of files it must have read: a walk that read too few would pass over code
+	// nobody read, and internal/front_door holds well over a hundred.
+	for _, guarded := range []struct {
+		directory string
+		floor     int
+	}{{"command/cohere", 1}, {"internal/front_door", 100}} {
+		uses, read, readError := readProcessFlagUses(root, guarded.directory)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if read < guarded.floor {
+			test.Fatalf("read %d Go files in %s, too few to be the command", read, guarded.directory)
+		}
+		if len(uses) > 0 {
+			test.Errorf(
+				"%d uses of the process's own flag set in %s, which a second run in one process panics on "+
+					"or reads stale, or of an error handling that ends the process beneath main: define and read the "+
+					"flag on the run's own set (newRunFlags), continuing on its error, or hand the value to the code "+
+					"that needs it:\n  %s",
+				len(uses),
+				guarded.directory,
+				strings.Join(uses, "\n  "),
+			)
+		}
 	}
 }
 

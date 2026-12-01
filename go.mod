@@ -66,7 +66,7 @@ require (
 	github.com/system-inc/cohere/modules/unicode_properties v0.0.0
 
 	// The CPU profile's reader, in a test only: a profiled run's files are each parsed as `go tool pprof` reads them,
-	// so a missing, empty or truncated profile fails (command/cohere/contract_profile_test.go, #r33n96f).
+	// so a missing, empty or truncated profile fails (internal/front_door/contract_profile_test.go, #r33n96f).
 	github.com/google/pprof v0.0.0-20230207041349-798e818bf904
 
 	// A backtracking regular expression engine with an ECMAScript mode: the rules handed JavaScript regexps

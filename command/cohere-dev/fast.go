@@ -71,7 +71,7 @@ type landingGateEntry struct {
 var landingGateOnly = []landingGateEntry{
 	{
 		// At load about 10.
-		pattern:     "./command/cohere",
+		pattern:     "./internal/front_door",
 		wallSeconds: 9.2, cpuSeconds: 49.4,
 		reason: "it imports every package, so every code edit reruns it, and about 260 of its runs are the real " +
 			"binary type-checking a project",

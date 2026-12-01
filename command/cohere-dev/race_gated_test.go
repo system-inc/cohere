@@ -93,11 +93,8 @@ func TestRacePatternsCarryEachNarrowedEntrysRun(test *testing.T) {
 			test.Fatal(makeError)
 		}
 	}
-	// command/cohere is on the list, and here a file rather than a package.
-	if makeError := os.MkdirAll(filepath.Join(root, "command"), 0o755); makeError != nil {
-		test.Fatal(makeError)
-	}
-	if writeError := os.WriteFile(filepath.Join(root, "command", "cohere"), nil, 0o644); writeError != nil {
+	// internal/front_door is on the list, and here a file rather than a package.
+	if writeError := os.WriteFile(filepath.Join(root, "internal", "front_door"), nil, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
 	want := []string{
