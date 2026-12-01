@@ -97,7 +97,7 @@ func (state *strictVoidReturnState) checkAgainstBaseTypes(member *ast.Node) bool
 			baseMemberSymbol := checker.CheckerGetPropertyOfType(
 				state.ruleContext.TypeChecker,
 				baseType,
-				memberSymbol.Name,
+				memberSymbol.Name(),
 			)
 			if baseMemberSymbol == nil {
 				continue

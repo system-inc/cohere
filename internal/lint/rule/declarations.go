@@ -20,20 +20,20 @@ func DeclarationsIn(sourceFile *ast.SourceFile, symbol *ast.Symbol) []*ast.Node 
 	if symbol == nil || sourceFile == nil {
 		return nil
 	}
-	for index, declaration := range symbol.Declarations {
+	for index, declaration := range symbol.Declarations() {
 		if ast.GetSourceFileOfNode(declaration) == sourceFile {
 			continue
 		}
-		own := make([]*ast.Node, 0, len(symbol.Declarations)-1)
-		own = append(own, symbol.Declarations[:index]...)
-		for _, later := range symbol.Declarations[index+1:] {
+		own := make([]*ast.Node, 0, len(symbol.Declarations())-1)
+		own = append(own, symbol.Declarations()[:index]...)
+		for _, later := range symbol.Declarations()[index+1:] {
 			if ast.GetSourceFileOfNode(later) == sourceFile {
 				own = append(own, later)
 			}
 		}
 		return own
 	}
-	return symbol.Declarations
+	return symbol.Declarations()
 }
 
 // IsDeclaredOnlyInDeclarationFiles reports whether symbol has declarations and every one is in a
@@ -41,7 +41,7 @@ func DeclarationsIn(sourceFile *ast.SourceFile, symbol *ast.Symbol) []*ast.Node 
 // declares. It answers about files and hands back no node, so a rule can ask it without reading another
 // file's syntax, which the type-reach guard trusts.
 func IsDeclaredOnlyInDeclarationFiles(symbol *ast.Symbol) bool {
-	return symbol != nil && len(symbol.Declarations) > 0 && !IsDeclaredInASourceFile(symbol)
+	return symbol != nil && len(symbol.Declarations()) > 0 && !IsDeclaredInASourceFile(symbol)
 }
 
 // IsDeclaredInASourceFile reports whether any declaration of symbol is in a source file rather than a
@@ -52,7 +52,7 @@ func IsDeclaredInASourceFile(symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		sourceFile := ast.GetSourceFileOfNode(declaration)
 		if sourceFile == nil || !sourceFile.IsDeclarationFile {
 			return true
@@ -66,10 +66,10 @@ func IsDeclaredInASourceFile(symbol *ast.Symbol) bool {
 // not IsDeclaredOnlyInDeclarationFiles: a merged symbol can start in a declaration file and also
 // have source declarations. Callers preserving an existing first-declaration query need that order.
 func IsFirstDeclaredInDeclarationFile(symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	file := ast.GetSourceFileOfNode(symbol.Declarations[0])
+	file := ast.GetSourceFileOfNode(symbol.Declarations()[0])
 	return file != nil && file.IsDeclarationFile
 }
 
@@ -82,7 +82,7 @@ func IsDeclaredByADependency(symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if IsDependencyDeclaration(declaration) {
 			return true
 		}
@@ -112,7 +112,7 @@ func IsDeclaredInPackage(symbol *ast.Symbol, packageName string) bool {
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file != nil && packageOfFileName(file.FileName().AsString()) == packageName {
 			return true
@@ -145,7 +145,7 @@ func packageOfFileName(fileName string) string {
 
 // HasDeclarations reports whether the checker supplied any declarations, without exposing syntax.
 func HasDeclarations(symbol *ast.Symbol) bool {
-	return symbol != nil && len(symbol.Declarations) != 0
+	return symbol != nil && len(symbol.Declarations()) != 0
 }
 
 // IsDeclaredInANonDeclarationFile reports whether any declaration with a source file is non-ambient.
@@ -154,7 +154,7 @@ func IsDeclaredInANonDeclarationFile(symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file != nil && !file.IsDeclarationFile {
 			return true
@@ -177,7 +177,7 @@ func IsDeclaredInANonDeclarationFileOutside(symbol *ast.Symbol, within *ast.Node
 	if within != nil {
 		withinFile = ast.GetSourceFileOfNode(within)
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file == nil || file.IsDeclarationFile {
 			continue
@@ -200,7 +200,7 @@ func IsResolvedSymbol(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 		return false
 	}
 	resolved := symbol
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		resolved = checker.SkipAlias(symbol, typeChecker)
 	}
 	return resolved != nil && !typeChecker.IsUnknownSymbol(resolved) && HasDeclarations(resolved)

@@ -120,7 +120,7 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 				// The base type has to be an operation context. Reported rather than skipped, for
 				// the reason in the doc comment.
 				symbol := checker.SymbolOfType(parameterType)
-				if symbol == nil || symbol.Name != "GraphQlOperationContext" {
+				if symbol == nil || symbol.Name() != "GraphQlOperationContext" {
 					ruleContext.ReportNode(parameterNode, buildWrongBaseTypeMessage(
 						ruleContext.TypeChecker.TypeToString(parameterType)))
 					return
@@ -226,7 +226,7 @@ func unwrapToElementType(ruleContext rule.Context, subject *checker.Type) *check
 	for depth := 0; element != nil && depth < unwrapDepthLimit; depth++ {
 		symbol := checker.SymbolOfType(element)
 
-		if symbol != nil && symbol.Name == "Promise" {
+		if symbol != nil && symbol.Name() == "Promise" {
 			if typeArguments := checker.CheckerGetTypeArguments(
 				ruleContext.TypeChecker,
 				element,
@@ -246,7 +246,7 @@ func unwrapToElementType(ruleContext rule.Context, subject *checker.Type) *check
 		// checker resolves `Readonly<T[]>` to `ReadonlyArray<T>`, symbol `ReadonlyArray` and no
 		// alias, so the array arm handles it. Only `Readonly<T>` over a non-array keeps the alias.
 		if aliasSymbol := checker.AliasOfType(element); aliasSymbol != nil {
-			if aliasSymbol.Symbol() != nil && aliasSymbol.Symbol().Name == "Readonly" {
+			if aliasSymbol.Symbol() != nil && aliasSymbol.Symbol().Name() == "Readonly" {
 				if aliasArguments := aliasSymbol.TypeArguments(); len(aliasArguments) > 0 {
 					element = aliasArguments[0]
 					continue
@@ -268,7 +268,7 @@ func unwrapToElementType(ruleContext rule.Context, subject *checker.Type) *check
 			}
 		}
 
-		if symbol != nil && (symbol.Name == "Array" || symbol.Name == "ReadonlyArray") {
+		if symbol != nil && (symbol.Name() == "Array" || symbol.Name() == "ReadonlyArray") {
 			if typeArguments := checker.CheckerGetTypeArguments(
 				ruleContext.TypeChecker,
 				element,

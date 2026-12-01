@@ -746,7 +746,7 @@ func constantCasingClassOf(ruleContext rule.Context, name *ast.Node) *ast.Node {
 		symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
 		if symbol != nil {
 			symbol = checker.SkipAlias(symbol, ruleContext.TypeChecker)
-			for _, declaration := range symbol.Declarations {
+			for _, declaration := range symbol.Declarations() {
 				if declaration.Kind == ast.KindClassDeclaration || declaration.Kind == ast.KindClassExpression {
 					return declaration
 				}

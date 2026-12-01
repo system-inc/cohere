@@ -317,11 +317,11 @@ func newUnsafeArgumentSignature(ruleContext rule.Context, node *ast.Node) *unsaf
 		}
 
 		isRest := false
-		if len(parameter.Declarations) > 0 {
+		if len(parameter.Declarations()) > 0 {
 			// Upstream reads declaration [0] here, and this reproduces that choice rather than
 			// looping. The question is "is THIS parameter a rest parameter", which is a property of
 			// the one declaration a parameter symbol has; a parameter symbol does not merge.
-			isRest = type_checking.IsRestParameterDeclaration(parameter.Declarations[0])
+			isRest = type_checking.IsRestParameterDeclaration(parameter.Declarations()[0])
 		}
 		if !isRest {
 			signature.parameterTypes = append(signature.parameterTypes, parameterType)

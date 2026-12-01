@@ -738,7 +738,7 @@ func immutabilityNodeIsReference(ruleContext rule.Context, node *ast.Node) bool 
 	// through `unsafe.Pointer` and has returned a silently wrong type before, so asserting that what
 	// came back is what was asked for is the only check that can see that failure.
 	symbol := shimchecker.SymbolOfType(valueType)
-	return symbol != nil && (symbol.Name == "RefObject" || symbol.Name == "MutableRefObject")
+	return symbol != nil && (symbol.Name() == "RefObject" || symbol.Name() == "MutableRefObject")
 }
 
 // immutabilityCapturedWrites reports a nested function writing through a captured frozen value.

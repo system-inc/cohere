@@ -115,7 +115,7 @@ func isImplicitArgumentsBinding(ruleContext rule.Context, identifier *ast.Node) 
 	if symbol == nil {
 		return false
 	}
-	return len(symbol.Declarations) == 0
+	return len(symbol.Declarations()) == 0
 }
 
 // isNormalMemberAccess reports whether an identifier is the object of a dotted property read.

@@ -95,10 +95,10 @@ func TestAliasAccessorsWalkTheChainToADeprecation(test *testing.T) {
 
 			// The symbol an import produces must itself be an alias, or the two accessors below are never
 			// reached and every assertion after this is vacuous.
-			if importedUse.Flags&ast.SymbolFlagsAlias == 0 {
+			if importedUse.Flags()&ast.SymbolFlagsAlias == 0 {
 				test.Fatalf("the imported symbol does not carry SymbolFlagsAlias, so the alias "+
 					"accessors are unreachable and this case measures nothing (flags %v)",
-					importedUse.Flags)
+					importedUse.Flags())
 			}
 
 			resolved := checker.CheckerResolveAlias(fileChecker, importedUse)
@@ -112,9 +112,9 @@ func TestAliasAccessorsWalkTheChainToADeprecation(test *testing.T) {
 			// a name that happens to match.
 			const aliasName = "renamed"
 			const originalName = "exported"
-			if resolved.Name != originalName {
+			if resolved.Name() != originalName {
 				test.Errorf("CheckerResolveAlias reached %q; it must reach the original %q rather "+
-					"than stopping at the alias %q", resolved.Name, originalName, aliasName)
+					"than stopping at the alias %q", resolved.Name(), originalName, aliasName)
 			}
 			if got := symbolIsDeprecated(resolved); got != testCase.wantResolvedFindsDeprecation {
 				test.Errorf("reading the resolved symbol alone says deprecated=%v, wanted %v; that is "+
@@ -148,9 +148,9 @@ func TestAliasAccessorsRefuseANonAlias(test *testing.T) {
 
 	// The locally declared function is not an alias of anything.
 	local := aliasSubjectLocalDeclaration(test, fileChecker, sourceFile)
-	if local.Flags&ast.SymbolFlagsAlias != 0 {
+	if local.Flags()&ast.SymbolFlagsAlias != 0 {
 		test.Fatalf("the local declaration carries SymbolFlagsAlias, so it is the wrong subject "+
-			"for this test (flags %v)", local.Flags)
+			"for this test (flags %v)", local.Flags())
 	}
 
 	cases := []struct {
@@ -207,7 +207,7 @@ func aliasChainFindsDeprecation(
 		if symbolIsDeprecated(current) {
 			return true
 		}
-		if current.Flags&ast.SymbolFlagsAlias == 0 {
+		if current.Flags()&ast.SymbolFlagsAlias == 0 {
 			return false
 		}
 		next := checker.CheckerGetImmediateAliasedSymbol(fileChecker, current)
@@ -223,7 +223,7 @@ func aliasChainFindsDeprecation(
 
 // symbolIsDeprecated reads the `@deprecated` tag off a symbol's own declarations.
 func symbolIsDeprecated(symbol *ast.Symbol) bool {
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if ast.IsDeprecatedDeclaration(declaration) {
 			return true
 		}

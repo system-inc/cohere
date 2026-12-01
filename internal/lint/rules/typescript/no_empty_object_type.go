@@ -314,7 +314,7 @@ func scopeStatementsOf(statement *ast.Node) []*ast.Node {
 		var statements []*ast.Node
 		if parent.Parent != nil && parent.Parent.Kind == ast.KindCaseBlock {
 			for _, clause := range parent.Parent.AsCaseBlock().Clauses.Nodes {
-				statements = append(statements, clause.AsCaseOrDefaultClause().Statements.Nodes...)
+				statements = append(statements, clause.Statements()...)
 			}
 		}
 		return statements

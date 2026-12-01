@@ -472,10 +472,10 @@ func iframeMissingSandboxValueIsCrossOrigin(ruleContext rule.Context, value *ast
 	if followConst && ast.IsIdentifier(unwrapped) {
 		if symbol := ruleContext.TypeChecker.GetSymbolAtLocation(
 			unwrapped,
-		); symbol != nil && symbol.ValueDeclaration != nil &&
-			ast.IsVariableDeclaration(symbol.ValueDeclaration) &&
-			ast.GetCombinedNodeFlags(symbol.ValueDeclaration)&ast.NodeFlagsConst != 0 {
-			if initializer := symbol.ValueDeclaration.Initializer(); initializer != nil &&
+		); symbol != nil && symbol.ValueDeclaration() != nil &&
+			ast.IsVariableDeclaration(symbol.ValueDeclaration()) &&
+			ast.GetCombinedNodeFlags(symbol.ValueDeclaration())&ast.NodeFlagsConst != 0 {
+			if initializer := symbol.ValueDeclaration().Initializer(); initializer != nil &&
 				iframeMissingSandboxValueIsCrossOrigin(ruleContext, initializer, false) {
 				return true
 			}

@@ -127,12 +127,12 @@ func jsxNoConstructedContextValuesRenderConst(
 	render *ast.Node,
 ) *ast.Node {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return nil
 	}
 	// The first declaration. A `const` cannot merge with anything, and a function declared with
 	// overloads in a render body is a function declared during render whichever signature answers.
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if !jsxNoConstructedContextValuesRunsWith(
 		jsxNoConstructedContextValuesNearestFunction(declaration),
 		scope,
@@ -251,10 +251,10 @@ func jsxNoConstructedContextValuesLocalDeclaration(
 		return nil
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(target)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return nil
 	}
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if declaration.Kind != ast.KindVariableDeclaration ||
 		jsxNoConstructedContextValuesNearestFunction(declaration) != scope {
 		return nil
