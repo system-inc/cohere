@@ -72,8 +72,8 @@ func readInputs(test *testing.T, paths ...string) ([]recorded.Input, []recorded.
 	return inputs, entries
 }
 
-// fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then the
-// controls TestOracleCanFail compares against.
+// fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then those
+// written for the gaps a litmus found (#3jkxxs1), then the controls TestOracleCanFail compares against.
 var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
 
 // readFixtures reads fixture_inputs.json, with entries that match each fixture's answer by its name alone,
