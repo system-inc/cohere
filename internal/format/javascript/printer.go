@@ -3,6 +3,7 @@ package javascript
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/format/doc"
@@ -77,16 +78,21 @@ func FormatJavaScript(
 	return format(fileName, text, nil, options, "babel", textToDoc)
 }
 
-// FormatJson is Prettier's format for a JSON file, with the parser JSONParser picks. JSON embeds
-// nothing.
+// FormatJson is Prettier's format for a JSON or JSON with comments file, with the parser JsonParser picks.
+// JSON embeds nothing.
 func FormatJson(fileName string, text string, options format_options.Options) (string, error) {
 	return format(fileName, text, nil, options, JsonParser(fileName), nil)
 }
 
-// JsonParser is the parser language-json/languages gives a .json file: the files package managers
-// write (package.json, package-lock.json, composer.json) use json-stringify, which prints the way
-// JSON.stringify does, and every other .json file uses json, which prints with the JavaScript printer.
+// JsonParser is the parser language-json/languages gives a file: a .jsonc file is JSON with Comments,
+// whose jsonc parser takes a text of comments alone and keeps trailing commas; the files package
+// managers write (package.json, package-lock.json, composer.json) use json-stringify, which prints the
+// way JSON.stringify does; and every other .json file uses json. All but json-stringify print with the
+// JavaScript printer.
 func JsonParser(fileName string) string {
+	if strings.EqualFold(filepath.Ext(fileName), ".jsonc") {
+		return "jsonc"
+	}
 	switch filepath.Base(fileName) {
 	case "package.json", "package-lock.json", "composer.json":
 		return "json-stringify"
@@ -124,7 +130,7 @@ func format(
 
 // PrintToDoc is upstream's textToDoc (src/main/multiparser.js) for a JavaScript-family parser: the doc
 // for text embedded in another language's file, with its trailing hardline stripped, for the outer
-// printer to lay out at its own indentation. parser is "typescript", "babel", "json" or
+// printer to lay out at its own indentation. parser is "typescript", "babel", "json", "jsonc" or
 // "json-stringify"; parentParser is the outer file's parser, which upstream sets on every embed.
 func PrintToDoc(fileName string, text string, options format_options.Options, parser string, parentParser string,
 	textToDoc printing.TextToDoc) (doc.Doc, error) {
@@ -169,11 +175,17 @@ func printToDoc(
 	case "babel":
 		root, comments, strippedText, printToDocError = estree.ParseJavaScript(fileName, text, nodes)
 	case "json":
-		root, comments, printToDocError = estree.ParseJson(text, true)
-		// main/normalize-format-options.js: the json parser never prints a trailing comma.
+		root, comments, printToDocError = estree.ParseJson(text, estree.JsonOptions{AllowComments: true})
+		// main/normalize-format-options.js: the json parser never prints a trailing comma. jsonc is not
+		// named there, so it prints one wherever trailingComma asks for it.
 		options.TrailingComma = "none"
+	case "jsonc":
+		root, comments, printToDocError = estree.ParseJson(
+			text,
+			estree.JsonOptions{AllowComments: true, AllowEmpty: true},
+		)
 	case "json-stringify":
-		root, comments, printToDocError = estree.ParseJson(text, false)
+		root, comments, printToDocError = estree.ParseJson(text, estree.JsonOptions{})
 		printer = estreeJsonPrinter
 	default:
 		printToDocError = fmt.Errorf("no parser %q", parser)
