@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/system-inc/cohere/modules/memory_limit"
@@ -36,12 +37,30 @@ var activeMemoryPolicy = func() memoryPolicy {
 	return decideMemoryPolicy(os.LookupEnv, availableMemory)
 }()
 
+// memoryPolicyApplied is whether ApplyMemoryPolicy set the process's collector, which the report states instead of the
+// policy, so a process that was never handed it (a host that embeds a run, and keeps its own collector) is never said
+// to have a collector off.
+var memoryPolicyApplied atomic.Bool
+
 // ApplyMemoryPolicy sets the process's collector percent and memory limit to the policy decided from the machine. It
-// is the binary's to call, once, first in main: the percent and the limit belong to the process, so a program that
-// embeds a run (cohere.Run) keeps its own and this is never done to it at import. A test binary's policy sets
-// neither, so no test needs it called.
+// is the binary's to call, once, first in main, and a host whose whole life is a cohere run calls it the same way
+// (cohere.ApplyMemoryPolicy): the percent and the limit belong to the process, so a program that embeds a run keeps its
+// own and this is never done to it at import or by a run. A test binary's policy sets neither, so no test needs it
+// called.
 func ApplyMemoryPolicy() {
 	activeMemoryPolicy.apply()
+	if activeMemoryPolicy.ceiling != 0 {
+		memoryPolicyApplied.Store(true)
+	}
+}
+
+// memoryLine is the report's account of this process's collector: the policy's own line when its settings were applied
+// or it sets none, and otherwise that the host keeps its own, since the run made no setting it could claim.
+func memoryLine() string {
+	if activeMemoryPolicy.ceiling != 0 && !memoryPolicyApplied.Load() {
+		return "memory: the collector is the host's own, since cohere's memory policy was not applied to this process"
+	}
+	return activeMemoryPolicy.line()
 }
 
 // memoryCeilingFraction is the share of available memory one run may take before collecting.

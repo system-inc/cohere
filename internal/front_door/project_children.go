@@ -33,7 +33,7 @@ type projectChildren struct {
 // all ended.
 func forwardSignalsToChildren() *projectChildren {
 	children := &projectChildren{running: map[*exec.Cmd]bool{}, signals: make(chan os.Signal, 1)}
-	signal.Notify(children.signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	notifyForwardedSignals(children.signals)
 	go func() {
 		for received := range children.signals {
 			children.forward(received)
