@@ -13,8 +13,8 @@
  * # The classes
  *
  * The edge cases below, which no generated tree writes: arbitrary selectors, `&:is(...)`, named groups, container
- * queries, the `(--x)` shorthand, and strings that do not parse at all and reach the fallback. Then every class in
- * the two source trees generated in cohere, collapse/testdata/public_repository/source and
+ * queries, the `(--x)` shorthand, each rewrite of the arbitrary-value printer, and strings that do not parse at all
+ * and reach the fallback. Then every class in the two source trees generated in cohere, collapse/testdata/public_repository/source and
  * collapse/testdata/planted_repository/source, harvested the way the corpus generators harvest them, whose
  * variants are not what the colon fallback alone would answer (#1mcvp3r).
  *
@@ -104,6 +104,15 @@ const edgeCases = [
     'data-[x=a\\_b]:flex',
     'supports-[display:grid]:flex',
     'supports-[font-variation-settings:"wght"_400]:flex',
+    // The arbitrary-value printer's rewrites, one each: the spaces at either end of a function's arguments go, a
+    // `--name()` call after an operator is wrapped in parentheses, and so is one two places after a `>`, which the
+    // value parser holds as a separator rather than a word. A `url()` keeps its underscores, and so does a custom
+    // property, which `var()` decodes with its underscore whole.
+    '[&:not(_p_)]:flex',
+    'data-[x=1_+_--fn(a)]:flex',
+    'data-[x>f()--g(a)]:flex',
+    'supports-[background:url(a_b.png)]:flex',
+    'data-[x=var(--a_b)]:flex',
     // Functional and compound framework variants.
     'aria-checked:flex',
     'min-[100px]:flex',
