@@ -159,7 +159,7 @@ func TestTheDueWholeTreeReadersRunBesideTheModulesRun(test *testing.T) {
 		"TMPDIR="+test.TempDir(), "GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=4", boxBesideVariable+"=on")
 	script := "set -euo pipefail\n" +
 		`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" +
-		`wholeTreeDue=example.com/whole; wholeTreeExec=/usr/bin/true` + "\n" + sharedBoxGate
+		"wholeTreeDue=example.com/whole; wholeTreeExec=/usr/bin/true\n" + sharedBoxGate
 	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
 		strings.Repeat("0", 64), "./internal/edit,./internal/go_language@AtOnce", "./...")
 	gate.Dir, gate.Env = tree, environment
