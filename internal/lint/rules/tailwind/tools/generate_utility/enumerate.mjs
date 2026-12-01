@@ -412,6 +412,22 @@ const syntheticStylesheets = [
         ['rat-1/2', 'rat-4', 'rat-4/2', 'rat-2/3', 'rat-1.5/2', 'rat-0/1', 'rat'],
     ],
     [
+        // A ratio that resolves beside a `--modifier()` that does not. Post-condition 2, `usedModifierFn &&
+        // !resolvedModifierFn && modifier !== null`, is the only gate that rejects `ratm-1/2`: the resolved ratio
+        // satisfies post-condition 4 and the unresolved modifier never trips post-condition 3. `rat-*` cannot
+        // reach it, since its `--modifier(integer)` resolves every denominator a ratio can have, so this
+        // modifier names a theme namespace no number is a key of. `ratm-1/none` is the control: no ratio, the
+        // modifier resolves, and the class compiles.
+        'ratio-with-unresolved-modifier',
+        `@theme { --spacing: 0.25rem; --leading-none: 1; }
+         @utility ratm-* {
+             --a: calc(--value(ratio));
+             --b: calc(--value(integer) * var(--spacing));
+             --c: --modifier(--leading-*);
+         }`,
+        ['ratm-1/2', 'ratm-16/9', 'ratm-4', 'ratm-1/none', 'ratm'],
+    ],
+    [
         // The unnormalized argument spellings. Every `--value()` argument in both repositories is
         // authored already normalized, so normalization changes nothing there but comma spacing and
         // deleting the whole pass changes no reading. These spellings are what it is actually for:
