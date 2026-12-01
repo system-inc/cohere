@@ -303,7 +303,8 @@ var GapRootDescriptions = map[string]*FunctionalUtilityDescription{
 // Declining is the safe direction and it is the one this rule already takes. The gap it leaves is a
 // class this port cannot answer going unreported, which is the state before this function existed.
 // The gap it must never open is a working class reported, which is why an undescribed root returns
-// true rather than false.
+// true rather than false. The one exception is the value-less class on a root a descriptor row
+// measured, where the row's empty reading is Tailwind's own answer rather than a guess (#01gxpa3).
 func ClassValueResolvesIn(candidate *ParsedCandidate, system *LoadedDesignSystem) bool {
 	if candidate == nil || system == nil {
 		return true
@@ -344,6 +345,15 @@ func ClassValueResolvesIn(candidate *ParsedCandidate, system *LoadedDesignSystem
 
 	description := descriptionForRoot(root)
 	if description == nil {
+		// A value-less class on a root only the descriptor rows describe is answered by the row's
+		// measured empty reading, the one Table.Lookup reads: `bg-linear`, `from` and `ring-offset`
+		// carry none, because Tailwind compiles them bare to nothing, so they rank null as Tailwind
+		// ranks them. Any other class on such a root still declines.
+		if candidate.Value == nil {
+			if row, hasRow := baseDescriptors[candidate.Root]; hasRow {
+				return row.axisFor(ModifierAxisFor(candidate.Modifier)).Empty != nil
+			}
+		}
 		return true
 	}
 

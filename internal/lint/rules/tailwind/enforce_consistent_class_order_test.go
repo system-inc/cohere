@@ -799,20 +799,46 @@ func TestClassOrderSortsTemplateRunsLikeThePlugin(test *testing.T) {
 	}
 }
 
-// TestClassOrderRunsWithoutAUtilityEvaluator holds the rule on the fixture theme, `@import "tailwindcss"`
-// alone, which declares no functional `@utility` and so leaves the design system without an evaluator.
-// `-translate-x` is a class the table declines and the rule's ranked filter keeps, so its reading was
-// asked of that nil evaluator and the rule panicked (#xmaj0h6).
+// TestClassOrderRanksValuelessClassesAsTailwindDoes holds the rule to Tailwind on classes written as a
+// functional root with no value, on the fixture theme, `@import "tailwindcss"` alone.
 //
-// Tailwind 4.3.3 ranks `-translate-x` null, asked under no network of a design system built from the same
-// stylesheet: `getClassOrder(["-translate-x", "flex", "items-center"])` answered `[null, 0n, 1n]`, so
-// this literal is already in its order and the rule must leave it. The rule leaves it by declining:
-// the port ranks `-translate-x` where Tailwind ranks it null, so no reading places it.
-func TestClassOrderRunsWithoutAUtilityEvaluator(test *testing.T) {
+// `-translate-x` and `p` compile to nothing bare and rank null, so they lead; `rounded` and `border`
+// compile bare and stay ranked. The rule once ranked every value-less class whose root reads a theme
+// namespace the theme declares, `-translate-x` through `--spacing` among them, and with no reading to
+// place it the rule declined the literal (#01gxpa3); before #xmaj0h6 that same class reached a nil
+// evaluator and panicked. Each order is Tailwind 4.3.3's, asked under no network of a design system
+// built from the same stylesheet:
+//
+//	getClassOrder(["items-center", "-translate-x", "flex"])  [1n, null, 0n]
+//	getClassOrder(["flex", "items-center", "p"])              [0n, 1n, null]
+//	getClassOrder(["flex", "rounded", "border"])              [0n, 1n, 2n]
+func TestClassOrderRanksValuelessClassesAsTailwindDoes(test *testing.T) {
 	test.Parallel()
-	result := runClassOrderFixture(test, "Component.tsx",
-		`const element = <div className="-translate-x flex items-center" />;`)
-	rule_testing.ExpectClean(test, result)
+	for _, testCase := range []struct {
+		name, source, want string
+	}{
+		{
+			name:   "a value-less class that compiles to nothing leads",
+			source: `const element = <div className="items-center -translate-x flex" />;`,
+			want:   `const element = <div className="-translate-x flex items-center" />;`,
+		},
+		{
+			name:   "so does a bare spacing root",
+			source: `const element = <div className="flex items-center p" />;`,
+			want:   `const element = <div className="p flex items-center" />;`,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runClassOrderFixture(test, "Component.tsx", testCase.source)
+			rule_testing.ExpectFixedSource(test, result, testCase.want+"\n")
+		})
+	}
+	test.Run("bare roots that compile stay ranked", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test, runClassOrderFixture(test, "Component.tsx",
+			`const element = <div className="flex rounded border" />;`))
+	})
 }
 
 // The template runs the plugin leaves alone, and so must this rule.

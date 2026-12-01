@@ -70,6 +70,11 @@ type FunctionalUtilityDescription struct {
 	// separately rather than encoded as the empty string.
 	DefaultValue        string
 	DefaultValuePresent bool
+	// RefusesEmptyValue marks a root that compiles to nothing with no value, even where the bare theme
+	// lookup would answer: `translate-x` and `p` consult `--spacing`, which the theme declares, and
+	// Tailwind still compiles them bare to nothing. Carried from FrameworkMultiDeclarationUtility, where
+	// it is measured per root; see ReadingFor there.
+	RefusesEmptyValue bool
 	// HandleBareValue and HandleNegativeBareValue are the root's own bare-value readers. They are
 	// modelled as predicates returning a value because the resolution pipeline only needs to know
 	// what came back, not how the root computed it.
@@ -191,6 +196,9 @@ func ResolveFunctionalUtilityValue(
 	case candidate.Value == nil:
 		// A modifier with no value is not a utility. `bg/50` reaches here and produces nothing.
 		if candidate.Modifier != nil {
+			return ResolvedUtilityValue{}, false
+		}
+		if description.RefusesEmptyValue {
 			return ResolvedUtilityValue{}, false
 		}
 		if description.DefaultValuePresent {
