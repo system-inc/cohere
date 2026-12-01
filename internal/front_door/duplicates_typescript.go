@@ -14,11 +14,11 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/duplicate_functions"
-	"github.com/system-inc/cohere/internal/lint/configuration"
-	"github.com/system-inc/cohere/internal/lint/ecmascript/canonical_function_hash"
-	"github.com/system-inc/cohere/internal/lint/registry"
-	"github.com/system-inc/cohere/internal/lint/suppression"
-	"github.com/system-inc/cohere/internal/types/program"
+	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/canonical_function_hash"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/registry"
+	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
 // defineDuplicatesFlag defines `--duplicates` on a run's flags: a report beside --unused, never a gate (#jfvhbj7,
@@ -63,7 +63,7 @@ func writeTypeScriptDuplicates(
 	requested bool,
 	graph *program.Graph,
 	projectFiles []*ast.SourceFile,
-	lintConfiguration *configuration.Configuration,
+	lintConfiguration *settings.Configuration,
 	location projectLocation,
 ) {
 	if !requested {
@@ -78,9 +78,9 @@ func writeTypeScriptDuplicates(
 		)
 		return
 	}
-	settings := lintConfiguration
-	if settings == nil {
-		loaded, loadForError := configuration.LoadFor(location.LintConfigFileName, registeredRuleNames())
+	projectSettings := lintConfiguration
+	if projectSettings == nil {
+		loaded, loadForError := settings.LoadFor(location.LintConfigFileName, registeredRuleNames())
 		if loadForError != nil {
 			writeDuplicatesReport(
 				invocation,
@@ -90,10 +90,10 @@ func writeTypeScriptDuplicates(
 			)
 			return
 		}
-		settings = loaded
+		projectSettings = loaded
 	}
 	writeDuplicatesReport(invocation, invocation.streams.output,
-		typeScriptDuplicates(invocation, callerContext, graph, projectFiles, settings, location))
+		typeScriptDuplicates(invocation, callerContext, graph, projectFiles, projectSettings, location))
 }
 
 // typeScriptDuplicates is the duplicates report over a TypeScript program: every function of every project file the
@@ -109,7 +109,7 @@ func typeScriptDuplicates(
 	callerContext context.Context,
 	graph *program.Graph,
 	projectFiles []*ast.SourceFile,
-	lintConfiguration *configuration.Configuration,
+	lintConfiguration *settings.Configuration,
 	location projectLocation,
 ) duplicate_functions.Report {
 	started := time.Now()

@@ -138,18 +138,19 @@ var processReadsLeft = map[string]string{
 
 	"internal/go_language/project/workspace.go: ReadWorkspace: filepath.Abs(root)": beneath,
 
-	"internal/lint/configuration/house.go: LoadHouse: filepath.Abs(filepath.Dir(path))": beneath,
+	"internal/settings/house.go: LoadHouse: filepath.Abs(filepath.Dir(path))": beneath,
 
-	"internal/lint/configuration/load.go: LoadFor: filepath.Abs(filepath.Dir(path))": beneath,
+	"internal/settings/load.go: LoadFor: filepath.Abs(filepath.Dir(path))": beneath,
 
-	"internal/lint/configuration/load.go: readConfigLayers: filepath.Abs(path)": beneath,
+	"internal/settings/load.go: readConfigLayers: filepath.Abs(path)": beneath,
 
-	"internal/lint/rules/tailwind/collapse/stylesheet_collector.go: LoadDesignSystem: " +
+	"internal/typescript_language/rules/tailwind/collapse/stylesheet_collector.go: LoadDesignSystem: " +
 		"filepath.Abs(options.EntryPoint)": beneath,
 
-	"internal/lint/rules/tailwind/collapse/stylesheet_collector.go: loadFile: filepath.Abs(path)": beneath,
+	"internal/typescript_language/rules/tailwind/collapse/stylesheet_collector.go: loadFile: " +
+		"filepath.Abs(path)": beneath,
 
-	"internal/lint/rules/tailwind/collapse/theme_loader.go: loadFile: filepath.Abs(path)": beneath,
+	"internal/typescript_language/rules/tailwind/collapse/theme_loader.go: loadFile: filepath.Abs(path)": beneath,
 
 	"internal/program_path/program_path.go: InEnvironment: exec.LookPath(name)": nilIsTheProcesss,
 
@@ -230,7 +231,7 @@ var processReadsLeft = map[string]string{
 
 	"internal/testing/listed_directories/keyed_reads.go: KeyedReads: os.Getwd()": keyedReadsIsTheTests,
 
-	"internal/types/program/program.go: buildOnce: os.Getwd()": beneath,
+	"internal/typescript_language/program/program.go: buildOnce: os.Getwd()": beneath,
 }
 
 // A run's streams are its own (#5e6zvke): command/cohere prints through the run's streams (runStreams), and the run
