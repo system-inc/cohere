@@ -59,12 +59,17 @@ import (
 // didn't run here, a check the tree lacks, the isolation of a change that touches no rule, the docs data replayed or a
 // stand-in cohere it built none of, is left out, never said as 0. Schema 4 said the projects flat, as though they were
 // shares of Verify (the Go Square's must on #377); no job says it.
+//
+// Schema 6 adds testParts, the tests step by its parts, and testRuns, every package run that ran (Kirk's ask on
+// #kv2qe2s, integrate_job_run_test_runs.go), and names verify's docsData part documentation (#27bc2tr). Zach refuses
+// docsData under schema 6 and documentation under 5, so the job says 6 only once Zach's reader takes it.
 
 // integrateJobReportSchema is the schema the report says.
-const integrateJobReportSchema = 5
+const integrateJobReportSchema = 6
 
-// reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost).
-const reportBytesMost = 16 * 1024
+// reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost), 64
+// KiB since schema 6, so a hundred test runs fit.
+const reportBytesMost = 64 * 1024
 
 // reportTextBounds are the most characters Zach takes of each of a failure's texts. A text is cut to that many bytes,
 // at a character's edge, so it holds no more characters than its bound in any counting.
@@ -310,23 +315,26 @@ type integrateJobReport struct {
 	Measured     string             `json:"measured,omitempty"`
 	Machine      *reportMachine     `json:"machine,omitempty"`
 	Verify       *reportVerify      `json:"verify,omitempty"`
+	TestParts    *reportTestParts   `json:"testParts,omitempty"`
+	TestRuns     []reportTestRun    `json:"testRuns,omitempty"`
 	// races is each race the -race run reported, and testsUnread why the tests' output was read only in part, nil
 	// when it was read whole: the account says them (sayReport), and the line never does.
 	races       []raceReport
 	testsUnread error
 }
 
-// reportVerify is the checks step by its parts as schema 5 says it: `{vet, ruleCpu, docsData, build, isolation,
-// selfCheck, format}`, each a part's seconds to a tenth. A part's seconds are a pointer, since one that ran in under a
-// twentieth of a second is said as 0, and one that never ran is left out.
+// reportVerify is the checks step by its parts as schema 6 says it: `{vet, ruleCpu, documentation, build, isolation,
+// selfCheck, format}`, each a part's seconds to a tenth (schema 5 named documentation docsData, and no job says 5 now).
+// A part's seconds are a pointer, since one that ran in under a twentieth of a second is said as 0, and one that
+// never ran is left out.
 type reportVerify struct {
-	Vet       *float64         `json:"vet,omitempty"`
-	RuleCpu   *float64         `json:"ruleCpu,omitempty"`
-	DocsData  *float64         `json:"docsData,omitempty"`
-	Build     *float64         `json:"build,omitempty"`
-	Isolation *float64         `json:"isolation,omitempty"`
-	SelfCheck *reportSelfCheck `json:"selfCheck,omitempty"`
-	Format    *float64         `json:"format,omitempty"`
+	Vet           *float64         `json:"vet,omitempty"`
+	RuleCpu       *float64         `json:"ruleCpu,omitempty"`
+	Documentation *float64         `json:"documentation,omitempty"`
+	Build         *float64         `json:"build,omitempty"`
+	Isolation     *float64         `json:"isolation,omitempty"`
+	SelfCheck     *reportSelfCheck `json:"selfCheck,omitempty"`
+	Format        *float64         `json:"format,omitempty"`
 }
 
 // reportSelfCheck is the self-check's run of cohere as schema 5 says it: wall, its seconds as the job measured them,
@@ -339,7 +347,7 @@ type reportSelfCheck struct {
 
 // verifyTimed says whether verify holds any part of the checks step, so a job that timed none says no verify.
 func verifyTimed(verify reportVerify) bool {
-	return verify.Vet != nil || verify.RuleCpu != nil || verify.DocsData != nil || verify.Build != nil ||
+	return verify.Vet != nil || verify.RuleCpu != nil || verify.Documentation != nil || verify.Build != nil ||
 		verify.Isolation != nil || verify.SelfCheck != nil || verify.Format != nil
 }
 
@@ -681,6 +689,13 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 		verify := job.verify
 		report.Verify = &verify
 	}
+	// From 6: the tests step's parts and its package runs, read from the output that was read whole, as the counts are.
+	if schema >= 6 && runs != nil && report.testsUnread == nil {
+		testsSeconds, stepRan := job.stepSeconds["tests"]
+		report.TestParts = readTestParts(job.testOutput, testsSeconds, stepRan)
+		report.TestRuns = readTestRuns(job.testOutput, modulePath(job.tree, ""), job.rerunCauses,
+			func(line string) { job.say("%s", line) })
+	}
 	return report
 }
 
@@ -741,8 +756,11 @@ func (job *integrateJobRun) sayRace(races []raceReport) {
 }
 
 // reportLine is report, a job's as a schema says it, its JSON in base64, as its line says it. A failure's texts are
-// cut to their bounds, and a message whose escapes would carry the whole past reportBytesMost is cut by half until it
-// fits, so the line is never one Zach refuses for its size.
+// cut to their bounds, and while the whole is past reportBytesMost it is made smaller until it fits, so the line is
+// never one Zach refuses for its size: first the test runs past the slowest reportTestRunsDetailed lose their why and
+// slowest test, then a failure's message is cut by half, then the runs are left out, fastest first, the slowest
+// reportTestRunsDetailed last. Zach reads a list shorter than the runs counted as cut, so a
+// run left out is never read as a replay.
 func reportLine(report integrateJobReport) (string, error) {
 	failure := report.FirstFailure.Failure
 	if failure != nil {
@@ -751,14 +769,28 @@ func reportLine(report integrateJobReport) (string, error) {
 		failure.File = cutText(failure.File, reportTextBounds.file)
 		failure.Message = cutText(failure.Message, reportTextBounds.message)
 	}
+	// The runs are the report's own copy, so cutting them leaves the caller's as they were.
+	report.TestRuns = slices.Clone(report.TestRuns)
+	detailed := len(report.TestRuns)
 	for {
 		contents, marshalError := json.Marshal(report)
 		if marshalError != nil {
 			return "", marshalError
 		}
-		if len(contents) <= reportBytesMost || failure == nil || failure.Message == "" {
+		switch {
+		case len(contents) <= reportBytesMost:
+			return base64.StdEncoding.EncodeToString(contents), nil
+		case detailed > reportTestRunsDetailed:
+			detailed = reportTestRunsDetailed
+			for index := detailed; index < len(report.TestRuns); index++ {
+				report.TestRuns[index].Why, report.TestRuns[index].SlowestTest = "", nil
+			}
+		case failure != nil && failure.Message != "":
+			failure.Message = cutText(failure.Message, len(failure.Message)/2)
+		case len(report.TestRuns) > 0:
+			report.TestRuns = report.TestRuns[:len(report.TestRuns)-1]
+		default:
 			return base64.StdEncoding.EncodeToString(contents), nil
 		}
-		failure.Message = cutText(failure.Message, len(failure.Message)/2)
 	}
 }

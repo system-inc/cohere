@@ -158,7 +158,7 @@ func TestARaceRunWithNoRaceSaysNoRace(test *testing.T) {
 }
 
 // readReportOf is the report the account said, as Zach reads it.
-func readReportOf(test *testing.T, account string) schemaFiveReport {
+func readReportOf(test *testing.T, account string) schemaSixReport {
 	test.Helper()
 	report, _ := readReportLine(test, account)
 	return report

@@ -68,7 +68,7 @@ func TestTheDocsDataCheckReplaysWhenNothingItReadsChanged(test *testing.T) {
 			}
 			// A replay ran nothing here, so the report's verify leaves the docs data out, never says it as 0.
 			report, _ := readReportLine(test, second.errors)
-			docsSaid := report.Verify != nil && report.Verify.DocsData != nil
+			docsSaid := report.Verify != nil && report.Verify.Documentation != nil
 			if docsSaid == row.replayed {
 				test.Errorf("the second job's verify says the docs data %t, want %t: %+v", docsSaid, !row.replayed,
 					report.Verify)
