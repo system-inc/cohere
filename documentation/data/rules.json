@@ -6495,6 +6495,14 @@
             "typeAware": true
         },
         {
+            "name": "cohere-go/consistency-no-foreign-suppression",
+            "language": "Go",
+            "namespace": "cohere-go",
+            "origin": "house",
+            "category": "consistency",
+            "typeAware": false
+        },
+        {
             "name": "cohere-go/consistency-no-grouped-var",
             "language": "Go",
             "namespace": "cohere-go",
