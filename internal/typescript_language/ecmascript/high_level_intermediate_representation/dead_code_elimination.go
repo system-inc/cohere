@@ -20,8 +20,8 @@
 // # What is preserved, and why the list is not a judgement call
 //
 // `pruneableValue` is transcribed rather than reasoned about. The load-bearing entry is that
-// `StartMemoize` and `FinishMemoize` are never pruneable -- upstream's comment is "we can't DCE
-// without losing the memoization guarantees" -- while `PropertyLoad`, `ArrayExpression` and
+// `StartMemoize` and `FinishMemoize` are never pruneable -- upstream's comment says dead code elimination
+// would lose the memoization guarantees -- while `PropertyLoad`, `ArrayExpression` and
 // `LoadGlobal` are. That asymmetry is the whole point: what the developer declared survives in the
 // marker, and the instructions that built it do not.
 package high_level_intermediate_representation
@@ -224,10 +224,8 @@ func pruneableValue(function *Function, value InstructionValue, state *liveIdent
 		return !state.usedByIdOrName(function, shape.LValue.Identifier)
 
 	case *StartMemoize, *FinishMemoize:
-		// Upstream: "This instruction is used by the @enablePreserveExistingMemoizationGuarantees
-		// feature to preserve information about memoization semantics in the original code. We can't
-		//cohere:ignore consistency-no-shouting quotes upstream's text verbatim, so its capitals are theirs
-		// DCE without losing the memoization guarantees."
+		// Upstream keeps these for its `@enablePreserveExistingMemoizationGuarantees` feature, which preserves what the
+		// original code says about memoization, and dead code elimination would lose those guarantees.
 		return false
 
 	case *LoadContext, *DeclareContext, *StoreContext:
