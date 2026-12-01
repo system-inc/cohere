@@ -61,6 +61,10 @@ type Graph struct {
 	contentPack    *ContentPack
 	readIdentities *readIdentities
 
+	// namedRoots are the files the tsconfig named, without the declarations an embedder handed the program
+	// (Options.ExtraRoots), which the program's roots hold too. The guard and ProjectFiles read these.
+	namedRoots []tspath.RootedFilePath
+
 	// LintConfiguration decides which rules apply to which files, and which files are not linted at all.
 	//
 	// Nil means every rule applies to every file, which is what the tests and any caller predating
@@ -189,8 +193,8 @@ func (graph *Graph) timedVerify(options Options) (rootsVerdict, []string) {
 // verifyProjectFiles matches the config's files to the program's, keeps the matches for ProjectFiles,
 // and says what any missing ones mean.
 func (graph *Graph) verifyProjectFiles(inspect func(string) rootState) (rootsVerdict, []string) {
-	rootPaths := make(map[tspath.PathKey]string, len(graph.Configuration.FileNames()))
-	for _, fileName := range graph.Configuration.FileNames() {
+	rootPaths := make(map[tspath.PathKey]string, len(graph.namedRoots))
+	for _, fileName := range graph.namedRoots {
 		rootPaths[toPath(
 			fileName.AsString(),
 			graph.Anchor.Root(),
