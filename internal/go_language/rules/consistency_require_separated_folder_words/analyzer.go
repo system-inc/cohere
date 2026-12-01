@@ -9,6 +9,10 @@
 // part that splits into two or more words is the finding, with the split as the spelling it asks for. The words are
 // policy's, so a word the lists lack is a reviewed change to policy, never a carve-out here.
 //
+// A folder is judged once, not once per package in it (#zmryat5): a folder holding package x and its external test
+// package x_test reports from x, and from x_test only where the build compiles no file of x, which the checker hands
+// the x_test pass under rule.FolderPackage. The defect is the folder's name, and one rename fixes it.
+//
 // testdata and vendor folders are never judged, since the engine never loads a package inside either. A package at
 // its module's root is not judged by its folder, whose name is the module's (typescript-go's tsoptions shim is one).
 // A finding in a file that declares itself `cohere:copied` is withheld by the engine, not the rule, as every house
@@ -48,7 +52,8 @@ var Analyzer = &analysis.Analyzer{
 	Doc: "Flags a package whose folder, the last element of its import path below its module root, runs two or more " +
 		"words together, or whose package clause does where it differs from the folder and is not main, once per " +
 		"package in its first file by name that is neither a test nor generated: a folder at the file's start, and " +
-		"a clause on the clause.",
+		"a clause on the clause. A folder is reported once: an external test package leaves it to the package it " +
+		"tests wherever the build compiles a file of that package.",
 	Run: run,
 }
 
@@ -83,7 +88,9 @@ func run(pass *analysis.Pass) (any, error) {
 	// finding is reported once, for the folder, as consistency-no-utils-folder does.
 	if folderJudged {
 		if replacement, runTogether := folder_words.Separated(folder, goSpelling); runTogether {
-			reportFolder(pass, file, map[string]string{"folder": folder, "replacement": replacement})
+			if !folderReportedByItsPackage(pass) {
+				reportFolder(pass, file, map[string]string{"folder": folder, "replacement": replacement})
+			}
 			return nil, nil
 		}
 	}
@@ -110,6 +117,18 @@ func packageFolder(pass *analysis.Pass) (string, bool) {
 	}
 	isModuleRoot := pass.Module != nil && pass.Module.Path != "" && importPath == pass.Module.Path
 	return path.Base(importPath), !isModuleRoot
+}
+
+// folderReportedByItsPackage is whether an external test package's folder is reported by the package it tests, which
+// is so when this build compiles a file of that package (rule.FolderPackage): a folder is one folder, and its one
+// finding sits with the package a reader opens it for. A pass that is no external test package reports its own folder,
+// and so does one whose host hands it no bit, so a folder is never left unjudged.
+func folderReportedByItsPackage(pass *analysis.Pass) bool {
+	if !strings.HasSuffix(pass.Pkg.Name(), externalTestSuffix) {
+		return false
+	}
+	holds, known := rule.FolderHoldsPackage(pass)
+	return known && holds
 }
 
 // reportedFile is the file the package's one finding is at: the first by base name that is neither a test nor
