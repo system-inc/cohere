@@ -101,6 +101,7 @@
     {"name":"escapes","text":"a\\:b{c:d} .\\31 0{} a{b:\\\\} .a\\\\b{} .x\\{{}"},
     {"name":"escaped astral character","text":".a\\😀{b:c}"},
     {"name":"hex escape then space","text":".\\E9 x{}"},
+    {"name":"property ending in a hex escape then space","text":"a { \\31 0 : b }"},
     {"name":"colon first in a block","text":"a{:b}"},
     {"name":"string first in a block","text":"a{\"x\":b}"},
     {"name":"brackets first","text":"a{(x):b}"},

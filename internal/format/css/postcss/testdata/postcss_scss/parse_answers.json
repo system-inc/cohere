@@ -1,6 +1,6 @@
 {
   "source": "postcss-scss 4.0.9, node_modules/postcss-scss/lib/scss-parse.js in the Prettier fork, scssParse(text, { map: false }), for testdata/postcss_scss/parse_inputs.json, recorded by record-postcss-scss.mjs (attached to #yah3d69) under node v24.14.1",
-  "recorded": "2026-11-25",
+  "recorded": "2026-11-30",
   "answers": [
     {"name":"at-root and nested media","root":"7727dbfef7d69c25:1435"},
     {"name":"bad paren content","root":"939edb5ad8f25399:1285"},
@@ -96,7 +96,9 @@
     {"name":"placeholder standalone in a block","root":"75c9edb4287030e4:1108"},
     {"name":"placeholder template","root":"3e2e993dc1d51814:1377"},
     {"name":"placeholder with a pseudo class","root":"451d71a1dd38f023:784"},
+    {"name":"property ending in a hex escape then space","root":"ce04b9627f06e577:647"},
     {"name":"pseudo selectors","root":"4486802b5392ee0d:1398"},
+    {"name":"rule whose pseudo-class starts with a hyphen","root":"6bc0e27f0fd0f927:413"},
     {"name":"selector broken by a newline before the colon","root":"bd39f927dd3630fa:654"},
     {"name":"slashes in a string","root":"5f6a9ec366cc0a7e:650"},
     {"name":"slashes in url","root":"b3253d03dd59d1d6:878"},
