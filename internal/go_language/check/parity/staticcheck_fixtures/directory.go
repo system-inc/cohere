@@ -1,5 +1,3 @@
-//cohere:file-ignore consistency-require-separated-folder-words staticcheck's name, a project's own spelling
-
 // Package staticcheck_fixtures is staticcheck's own check fixtures, vendored from honnef.co/go/tools at the release
 // go.mod requires (testdata/README.md), so a port's test reads upstream's fixtures from this repository and never
 // from the module cache. It is a package of its own, apart from parity, which nearly every port's test imports, so
