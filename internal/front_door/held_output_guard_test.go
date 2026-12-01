@@ -23,7 +23,7 @@ import (
 // dump nobody reads as the answer. Two things cause it. Something the command started outlives it and
 // still holds the pipe's write end, or the pipe's read end was closed out from under the poller by a
 // stray Close, a second *os.File on one descriptor finalized after the first was closed, so the reader
-// waits for a readiness that never comes. The second hung command/cohere for 20 minutes on 2026-10-03
+// waits for a readiness that never comes. The second hung the run's tests for 20 minutes on 2026-10-03
 // (#zqsdzbq): verdict_test.go wrapped another file's descriptor and dropped the wrapper.
 //
 // So the package's tests run under a watch. A goroutine still waiting on a command's output past
