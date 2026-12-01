@@ -799,6 +799,22 @@ func TestClassOrderSortsTemplateRunsLikeThePlugin(test *testing.T) {
 	}
 }
 
+// TestClassOrderRunsWithoutAUtilityEvaluator holds the rule on the fixture theme, `@import "tailwindcss"`
+// alone, which declares no functional `@utility` and so leaves the design system without an evaluator.
+// `-translate-x` is a class the table declines and the rule's ranked filter keeps, so its reading was
+// asked of that nil evaluator and the rule panicked (#xmaj0h6).
+//
+// Tailwind 4.3.3 ranks `-translate-x` null, asked under no network of a design system built from the same
+// stylesheet: `getClassOrder(["-translate-x", "flex", "items-center"])` answered `[null, 0n, 1n]`, so
+// this literal is already in its order and the rule must leave it. The rule leaves it by declining:
+// the port ranks `-translate-x` where Tailwind ranks it null, so no reading places it.
+func TestClassOrderRunsWithoutAUtilityEvaluator(test *testing.T) {
+	test.Parallel()
+	result := runClassOrderFixture(test, "Component.tsx",
+		`const element = <div className="-translate-x flex items-center" />;`)
+	rule_testing.ExpectClean(test, result)
+}
+
 // The template runs the plugin leaves alone, and so must this rule.
 func TestClassOrderLeavesTemplateRunsThePluginLeaves(test *testing.T) {
 	test.Parallel()
