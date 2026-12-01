@@ -13,7 +13,7 @@ import (
 // taken out, so a value the test's own shell holds decides nothing.
 func handedInvocation(environment ...string) *cohereInvocation {
 	return newCohereInvocation(testInvocation.streams, nil,
-		append(withoutVariable(os.Environ(), cache_directory.Variable), environment...), ProcessStart)
+		append(withoutVariable(os.Environ(), cache_directory.Variable), environment...), ProcessStart())
 }
 
 // TestAProjectsRunKeepsTheFolderItsParentHanded: one of discovery's children keeps its cache in the folder its parent
