@@ -1568,7 +1568,17 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		unavailable = verdict.shardRefusal()
 	}
 	failed := func(importPath string) bool { return slices.Contains(verdict.packagesFailed, importPath) }
-	proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, plainLogs(output, reads), failed)
+	logs, logsError := plainLogs(output, reads)
+	if logsError != nil {
+		job.say("whole tree logs unread: %v", logsError)
+		// As with the test logs unread: a due whole tree reader's log is its proof, so nothing integrates.
+		if len(dueReaders) > 0 {
+			fmt.Fprintf(streams.Errors, "cohere-dev: the tests' output couldn't be read whole, so the whole tree "+
+				"readers that ran can't be proven and nothing integrates: %v\n", logsError)
+			return "", 1
+		}
+	}
+	proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed)
 	if proveError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", proveError)
 		return "", 1
