@@ -27,8 +27,8 @@ import Foundation
  `CohereSettings.json`, the file's old name, is never read (#w4j7hdr). A root holding it and no `Cohere.jsonc` is
  refused by name, in the Go engine's words, rather than run on the defaults: a project not yet renamed would
  otherwise print a clean verdict reached without the settings it meant, and a finding beside that verdict would
- still leave the verdict reached under the wrong settings. A root holding both reads `Cohere.jsonc`, and the note
- names the old file in the same words, so it is never mistaken for one that counts.
+ still leave the verdict reached under the wrong settings. A root holding both reads `Cohere.jsonc` and says nothing
+ of the old file, as the Go engine says nothing: the settings it reads are the ones the project meant.
  */
 public struct RuleConfiguration: Equatable, Sendable {
     /* How strongly a rule's findings count. `off` means the rule runs on no file. */
@@ -63,7 +63,7 @@ public struct RuleConfiguration: Equatable, Sendable {
     public var severities: [String: Severity]
     /* Each rule's options as the config gives them, by rule and then by option, for the rules that read one. */
     public var options: [String: [String: Int]]
-    /* Empty when a config was read and nothing beside it needs a word. Otherwise what the lint line prints under itself. */
+    /* Empty when a config was read. Otherwise the sentence the lint line prints under itself. */
     public var note: String
 
     public init(severities: [String: Severity], options: [String: [String: Int]] = [:], note: String) {
@@ -84,8 +84,8 @@ public struct RuleConfiguration: Equatable, Sendable {
 
     /*
      The files `load` looks at, each of which can change what a run reads: the one `--lint-config` names, read wherever
-     it sits, or else `Cohere.jsonc` at the root and the old `CohereSettings.json` beside it, whose presence turns a run
-     into a refusal or adds a note. The inputs record names each there or absent (`RunInputs`).
+     it sits, or else `Cohere.jsonc` at the root and the old `CohereSettings.json` beside it, whose presence beside no
+     `Cohere.jsonc` turns a run into a refusal. The inputs record names each there or absent (`RunInputs`).
      */
     static func filesConsulted(packageRoot: URL, explicitPath: URL?) -> [URL] {
         if let explicitPath {
@@ -123,13 +123,7 @@ public struct RuleConfiguration: Equatable, Sendable {
                     "config: no Cohere.jsonc beside \(definition), so every house rule ran at error — put one at \(path.path) to change that",
             )
         }
-        var configuration = try parse(Data(contentsOf: path), path: path.path)
-        if retiredPresent {
-            configuration.note = [configuration.note, "config: \(retired.path): \(retiredFileRefusal)"]
-                .filter { !$0.isEmpty }
-                .joined(separator: "; ")
-        }
-        return configuration
+        return try parse(Data(contentsOf: path), path: path.path)
     }
 
     static func parse(_ data: Data, path: String) throws -> RuleConfiguration {
