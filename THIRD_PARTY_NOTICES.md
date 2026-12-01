@@ -143,8 +143,8 @@ THE SOFTWARE.
 
 ### github.com/Microsoft/go-winio
 
-- Source: https://pkg.go.dev/github.com/Microsoft/go-winio@v0.6.2
-- Version: v0.6.2
+- Source: https://pkg.go.dev/github.com/Microsoft/go-winio@v0.6.4
+- Version: v0.6.4
 - License: `MIT`
 - In cohere: A Go module in cohere's build graph. Linked on windows/arm64, windows/amd64 only.
 
@@ -311,8 +311,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### golang.org/x/mod
 
-- Source: https://pkg.go.dev/golang.org/x/mod@v0.41.0
-- Version: v0.41.0
+- Source: https://pkg.go.dev/golang.org/x/mod@v0.43.0
+- Version: v0.43.0
 - License: `BSD-3-Clause`
 - In cohere: A Go module in cohere's build graph.
 
@@ -348,8 +348,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### golang.org/x/sync
 
-- Source: https://pkg.go.dev/golang.org/x/sync@v0.23.0
-- Version: v0.23.0
+- Source: https://pkg.go.dev/golang.org/x/sync@v0.25.0
+- Version: v0.25.0
 - License: `BSD-3-Clause`
 - In cohere: A Go module in cohere's build graph.
 
@@ -385,8 +385,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### golang.org/x/sys
 
-- Source: https://pkg.go.dev/golang.org/x/sys@v0.48.0
-- Version: v0.48.0
+- Source: https://pkg.go.dev/golang.org/x/sys@v0.50.0
+- Version: v0.50.0
 - License: `BSD-3-Clause`
 - In cohere: A Go module in cohere's build graph.
 
@@ -422,8 +422,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### golang.org/x/text
 
-- Source: https://pkg.go.dev/golang.org/x/text@v0.42.0
-- Version: v0.42.0
+- Source: https://pkg.go.dev/golang.org/x/text@v0.44.0
+- Version: v0.44.0
 - License: `BSD-3-Clause`
 - In cohere: A Go module in cohere's build graph.
 
@@ -459,8 +459,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### golang.org/x/tools
 
-- Source: https://pkg.go.dev/golang.org/x/tools@v0.50.0
-- Version: v0.50.0
+- Source: https://pkg.go.dev/golang.org/x/tools@v0.53.0
+- Version: v0.53.0
 - License: `BSD-3-Clause`
 - In cohere: A Go module in cohere's build graph.
 
