@@ -76,8 +76,9 @@ func argumentFramesOf(pass *analysis.Pass, declaration *ast.FuncDecl) map[string
 		}
 		offset := addFields(pass, frame, declaration.Type.Params.List, false, 0)
 		if declaration.Type.Results != nil && len(declaration.Type.Results.List) > 0 {
-			// The results start at an offset aligned for the widest value the architecture aligns.
-			resultsOffset := offset + (-offset & (judged.maximumAlignment - 1))
+			// The results start at an offset aligned to a pointer, even where a wider value aligns wider, as an int64
+			// aligns to 8 on wasm32 beside its 4-byte pointer.
+			resultsOffset := offset + (-offset & (judged.pointerSize - 1))
 			offset = addFields(pass, frame, declaration.Type.Results.List, true, resultsOffset)
 		}
 		frame.size = offset

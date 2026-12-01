@@ -224,9 +224,9 @@ func (walk *assemblyFile) startFunction(lineNumber int, text []string) bool {
 		}
 	}
 	walk.noFrame = strings.Contains(flags, "NOFRAME")
-	// The arguments sit above the function's frame and the return address, and above the saved link register too
-	// where the architecture has one and the function has a frame to save it in.
-	walk.localSize = numberOrZero(text[4]) + walk.judged.integerSize
+	// The arguments sit above the function's frame and the return address's slot, and above the saved link register
+	// too where the architecture has one and the function has a frame to save it in.
+	walk.localSize = numberOrZero(text[4]) + walk.judged.returnAddressSize
 	if walk.judged.linkRegister && !walk.noFrame {
 		walk.localSize += walk.judged.integerSize
 	}
@@ -269,7 +269,7 @@ func (walk *assemblyFile) writesStackPointer(code string) bool {
 // `CallImport`, a call out that may write it, and in a function of the register `ABI` an instruction that writes a
 // result register or a mention of one.
 func (walk *assemblyFile) readResultWrites(code string) {
-	if walk.architectureName == "wasm" && strings.Contains(code, "CallImport") {
+	if isWasm(walk.architectureName) && strings.Contains(code, "CallImport") {
 		walk.wroteResult = true
 	}
 	if walk.abi != "ABIInternal" || walk.wroteResult {
