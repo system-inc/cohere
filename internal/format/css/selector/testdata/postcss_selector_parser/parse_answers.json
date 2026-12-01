@@ -1,6 +1,6 @@
 {
   "source": "postcss-selector-parser 2.2.3, node_modules/postcss-selector-parser/dist/processor.js in the Prettier fork, new Processor(callback).process(selector), for parse_inputs.json, recorded by record-postcss-selector-parser.mjs (attached to #yah3d69) under node v24.14.1",
-  "recorded": "2026-11-25",
+  "recorded": "2026-11-30",
   "answers": [
     {"name":"empty","ast":"26aad1350254b572:124"},
     {"name":"only whitespace","ast":"26aad1350254b572:124"},
@@ -49,6 +49,8 @@
     {"name":"attribute quoted insensitive","ast":"294ca75dc8a319b2:384"},
     {"name":"attribute insensitive tab and trailing space","ast":"2e001f794de98a7a:385"},
     {"name":"attribute uppercase I","ast":"7a9049542d4ad318:356"},
+    {"name":"attribute quoted value then a bare i","ast":"bf1c2d204e5e30ee:351"},
+    {"name":"attribute value ending in i","ast":"300770796a265921:347"},
     {"name":"attribute spaces","ast":"d8b707f6cf5a5684:349"},
     {"name":"attribute padded name","ast":"182b4326c7bfd4a6:358"},
     {"name":"attribute namespace","ast":"957f33453553b31b:362"},
@@ -58,6 +60,8 @@
     {"name":"attribute no value","ast":"6176845ba1d29d74:315"},
     {"name":"attribute double equals","ast":"868a60c57660f54c:347"},
     {"name":"attribute bracket in string","ast":"dc6edc29fde8794b:350"},
+    {"name":"attribute double quoted value ending in two backslashes","ast":"17c8c58232a265e6:356"},
+    {"name":"attribute single quoted two backslashes","ast":"f7c591d93e33889d:352"},
     {"name":"attribute value with spaces","ast":"3f1a06a143d70bac:406"},
     {"name":"attribute lone quote value","ast":"f676ebc9a6616362:355"},
     {"name":"attribute only i","ast":"c41dbe5881a513cf:381"},

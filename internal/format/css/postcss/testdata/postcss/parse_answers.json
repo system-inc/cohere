@@ -1,6 +1,6 @@
 {
   "source": "postcss 8.5.16, node_modules/postcss/lib/parse.js in the Prettier fork, parse.default(text, { map: false }), recorded by record-postcss.mjs (attached to #yah3d69) under node v24.14.1",
-  "recorded": "2026-11-25",
+  "recorded": "2026-11-30",
   "answers": [
     {"name":"CR only","root":"040fcad342b798fc:638"},
     {"name":"CRLF","root":"c78c93e0bb07cb42:1395"},
@@ -96,6 +96,7 @@
     {"name":"one rule","root":"9d048b3f7faea19a:631"},
     {"name":"progid","root":"c6623cd4f5ad4a2b:721"},
     {"name":"progid before a colon","root":"c3b7928a38ba9a9d:644"},
+    {"name":"property ending in a hex escape then space","root":"ce04b9627f06e577:647"},
     {"name":"reversed byte order mark","root":"7ccd1d9c94c096ae:409"},
     {"name":"selector lists","root":"79f572aeaefd6277:463"},
     {"name":"selector with brackets and parens","root":"65e8c27319853124:686"},
