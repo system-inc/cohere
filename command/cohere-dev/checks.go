@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -26,9 +27,10 @@ func testedNamed(covered project.Workspace) string {
 }
 
 // goVet runs go vet of patterns in the worktree, in environment, writing to the terminal, and returns its exit code:
-// the first of the integrate job's checks (integrate_job_run.go).
-func goVet(worktree string, patterns []string, environment []string) int {
-	vet := exec.Command("go", append([]string{"vet"}, patterns...)...)
+// the first of the integrate job's checks (integrate_job_run.go). It is stopped when bounded ends: the preflight bounds
+// it (preflightOnlyVetBound), and the job's own vet passes a context that never does.
+func goVet(bounded context.Context, worktree string, patterns []string, environment []string) int {
+	vet := exec.CommandContext(bounded, "go", append([]string{"vet"}, patterns...)...)
 	vet.Dir, vet.Env = worktree, environment
 	vet.Stdout, vet.Stderr = os.Stdout, os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.

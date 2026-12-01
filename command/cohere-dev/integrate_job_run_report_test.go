@@ -3,13 +3,16 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -49,10 +52,51 @@ type schemaThreeReport struct {
 	Machine *reportMachine `json:"machine"`
 }
 
+// schemaFiveReport is the report as Zach's reader takes schema 5: schema 3's keys and verify, whose keys are exactly
+// its own and selfCheck's exactly wall and projects, so a strict decode refuses any other inside them too, schema 4's
+// flat selfCheck among them.
+type schemaFiveReport struct {
+	schemaThreeReport
+	Verify *struct {
+		Vet       *float64 `json:"vet"`
+		RuleCpu   *float64 `json:"ruleCpu"`
+		DocsData  *float64 `json:"docsData"`
+		Build     *float64 `json:"build"`
+		Isolation *float64 `json:"isolation"`
+		SelfCheck *struct {
+			Wall     *float64           `json:"wall"`
+			Projects map[string]float64 `json:"projects"`
+		} `json:"selfCheck"`
+		Format *float64 `json:"format"`
+	} `json:"verify"`
+}
+
+// verifyKeys are the keys schema 5's verify may hold, fixed by Zach's reader, and zachProjectPattern the names that
+// reader takes for selfCheck's projects, written out here rather than read from reportProjectPattern, so the report is
+// held to the reader's own.
+var (
+	verifyKeys         = []string{"build", "docsData", "format", "isolation", "ruleCpu", "selfCheck", "vet"}
+	zachProjectPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
+)
+
+// readVerifyKeys is the keys report's verify says, sorted, nil when it says no verify.
+func readVerifyKeys(test *testing.T, keys map[string]json.RawMessage) []string {
+	test.Helper()
+	said, found := keys["verify"]
+	if !found {
+		return nil
+	}
+	verify := map[string]json.RawMessage{}
+	if unmarshalError := json.Unmarshal(said, &verify); unmarshalError != nil {
+		test.Fatalf("the report's verify is no object: %v\n%s", unmarshalError, said)
+	}
+	return slices.Sorted(maps.Keys(verify))
+}
+
 // readReportLine reads the one report line errors holds as Zach does: exactly one, base64 that encodes back to itself,
-// at most reportBytesMost bytes, the schema the job says, and that schema's keys alone, machine only from schema 3. It
-// returns the report and its keys as said, so a test can tell a null firstFailure from one left out.
-func readReportLine(test *testing.T, errors string) (schemaThreeReport, map[string]json.RawMessage) {
+// the schema the job says, and held to that schema's contract (readReportContents). It returns the report and its keys
+// as said, so a test can tell a null firstFailure from one left out.
+func readReportLine(test *testing.T, errors string) (schemaFiveReport, map[string]json.RawMessage) {
 	test.Helper()
 	values := []string{}
 	for _, line := range strings.Split(errors, "\n") {
@@ -67,26 +111,66 @@ func readReportLine(test *testing.T, errors string) (schemaThreeReport, map[stri
 	if decodeError != nil || base64.StdEncoding.EncodeToString(contents) != values[0] {
 		test.Fatalf("the report line isn't base64 that encodes back to itself: %v\n%s", decodeError, values[0])
 	}
-	if len(contents) > reportBytesMost {
-		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost)
-	}
-	report := schemaThreeReport{}
-	decoder := json.NewDecoder(bytes.NewReader(contents))
-	decoder.DisallowUnknownFields()
-	if strictError := decoder.Decode(&report); strictError != nil {
-		test.Fatalf("the report holds a key no schema Zach reads takes: %v\n%s", strictError, contents)
-	}
-	keys := map[string]json.RawMessage{}
-	if unmarshalError := json.Unmarshal(contents, &keys); unmarshalError != nil {
-		test.Fatal(unmarshalError)
+	report, keys, refusal := readReportContents(contents)
+	if refusal != nil {
+		test.Fatalf("Zach's reader refuses the report: %v\n%s", refusal, contents)
 	}
 	if report.Schema != integrateJobReportSchema {
 		test.Errorf("the report says schema %d, want %d", report.Schema, integrateJobReportSchema)
 	}
-	if _, said := keys["machine"]; said && report.Schema < 3 {
-		test.Errorf("a schema %d report says schema 3's machine:\n%s", report.Schema, contents)
-	}
 	return report, keys
+}
+
+// readReportContents reads a report's JSON as Zach's reader does, or says why that reader refuses it: at most
+// reportBytesMost bytes, its schema's keys alone, machine only from schema 3 and verify only from schema 5, every
+// second of verify at least 0, and selfCheck's projects at most reportProjectsMost, each named as zachProjectPattern
+// takes. JSON carries no NaN and no infinity, so a second below 0 is the one bad time a line can hold.
+func readReportContents(contents []byte) (schemaFiveReport, map[string]json.RawMessage, error) {
+	report := schemaFiveReport{}
+	if len(contents) > reportBytesMost {
+		return report, nil, fmt.Errorf("the report is %d bytes, past the %d Zach takes", len(contents),
+			reportBytesMost)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(contents))
+	decoder.DisallowUnknownFields()
+	if strictError := decoder.Decode(&report); strictError != nil {
+		return report, nil, fmt.Errorf("the report holds a key no schema Zach reads takes: %w", strictError)
+	}
+	keys := map[string]json.RawMessage{}
+	if unmarshalError := json.Unmarshal(contents, &keys); unmarshalError != nil {
+		return report, nil, unmarshalError
+	}
+	if _, said := keys["machine"]; said && report.Schema < 3 {
+		return report, keys, fmt.Errorf("a schema %d report says schema 3's machine", report.Schema)
+	}
+	verify := report.Verify
+	if verify == nil {
+		return report, keys, nil
+	}
+	if report.Schema < 5 {
+		return report, keys, fmt.Errorf("a schema %d report says schema 5's verify", report.Schema)
+	}
+	seconds := map[string]*float64{"vet": verify.Vet, "ruleCpu": verify.RuleCpu, "docsData": verify.DocsData,
+		"build": verify.Build, "isolation": verify.Isolation, "format": verify.Format}
+	if verify.SelfCheck != nil {
+		seconds["selfCheck.wall"] = verify.SelfCheck.Wall
+		if len(verify.SelfCheck.Projects) > reportProjectsMost {
+			return report, keys, fmt.Errorf("selfCheck holds %d projects, past the %d Zach takes",
+				len(verify.SelfCheck.Projects), reportProjectsMost)
+		}
+		for name, projectSeconds := range verify.SelfCheck.Projects {
+			if !zachProjectPattern.MatchString(name) {
+				return report, keys, fmt.Errorf("selfCheck names the project %q, which Zach refuses", name)
+			}
+			seconds["selfCheck.projects."+name] = &projectSeconds
+		}
+	}
+	for part, value := range seconds {
+		if value != nil && *value < 0 {
+			return report, keys, fmt.Errorf("verify's %s is %v seconds, below 0", part, *value)
+		}
+	}
+	return report, keys, nil
 }
 
 // reportStream is a `go test -json` stream of the events given, one a line.
@@ -171,6 +255,13 @@ func TestTheReportFitsWhatZachTakes(test *testing.T) {
 	output := `{"Action":"output","Package":"a","Test":"TestBig","Output":` + jsonText(message) + `}`
 	job := &integrateJobRun{testOutput: reportStream(output, `{"Action":"fail","Package":"a","Test":"TestBig"}`,
 		`{"Action":"fail","Package":"a","Elapsed":1}`)}
+	// Verify at its widest, every part and as many projects as it holds, each name as long as Zach takes.
+	widest := 1234567.8
+	job.verify = reportVerify{Vet: &widest, RuleCpu: &widest, DocsData: &widest, Build: &widest, Isolation: &widest,
+		Format: &widest, SelfCheck: &reportSelfCheck{Wall: &widest, Projects: map[string]float64{}}}
+	for project := range reportProjectsMost {
+		job.verify.SelfCheck.Projects[strings.Repeat(string(rune('a'+project)), 40)] = widest
+	}
 	line, lineError := job.reportLine(1, integrateJobReportSchema)
 	if lineError != nil {
 		test.Fatal(lineError)
@@ -179,6 +270,10 @@ func TestTheReportFitsWhatZachTakes(test *testing.T) {
 	if report.FirstFailure == nil || report.FirstFailure.Test != "TestBig" ||
 		len(report.FirstFailure.Message) > reportTextBounds.message {
 		test.Errorf("the oversized failure reads %#v", report.FirstFailure)
+	}
+	if report.Verify == nil || report.Verify.SelfCheck == nil ||
+		len(report.Verify.SelfCheck.Projects) != reportProjectsMost {
+		test.Errorf("the oversized report's verify reads %+v, want every part said", report.Verify)
 	}
 }
 
@@ -198,7 +293,10 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 	test.Parallel()
 	green := newIntegrateJobFixture(test)
 	green.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-	ran := green.integrateJob(green.merged())
+	// A clean summary as cohere writes one, its seconds said, after the fixture's own cohere, so this is the one run.
+	cohere := writeCohereStandIn(test, `{"kind":"summary","schemaVersion":1,"label":".","language":"Go",`+
+		`"verdict":"pass","seconds":0.25,"typeErrors":0,"findings":0,"gaps":{}}`, 0)
+	ran := green.integrateJob(green.merged(), gateCohereVariable+"="+cohere)
 	if ran.exit != 0 {
 		test.Fatalf("the green job exited %d:\n%s", ran.exit, ran.errors)
 	}
@@ -220,6 +318,15 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 		(said && (report.Machine == nil || report.Machine.Chip != integrateJobFixtureChip)) {
 		test.Errorf("the green job's report at schema %d says the machine %s, want it from schema 3 alone, its chip %q",
 			integrateJobReportSchema, keys["machine"], integrateJobFixtureChip)
+	}
+	// The fixture's tree holds no rule CPU budget, no docs data's generator and no rule the change touches, and its
+	// cohere is a stand-in, built by nothing, with no format run, so verify says vet and the self-check alone: what
+	// didn't run is left out, never said as 0.
+	if verify := readVerifyKeys(test, keys); !slices.Equal(verify, []string{"selfCheck", "vet"}) {
+		test.Errorf("the green job's verify says %q, want vet and selfCheck alone:\n%s", verify, keys["verify"])
+	} else if selfCheck := report.Verify.SelfCheck; selfCheck == nil || selfCheck.Wall == nil ||
+		!maps.Equal(selfCheck.Projects, map[string]float64{".": 0.3}) {
+		test.Errorf("the green job's selfCheck says %s, want its wall and the root's 0.3", keys["verify"])
 	}
 	// And the log says the machine as it was read whatever the schema, so Shackler's reads are seen before the flip.
 	if !strings.Contains(ran.errors, integrateJobMarker+`machine {"model":`) ||
@@ -470,5 +577,236 @@ func TestAMachineReadThatHangsIsStopped(test *testing.T) {
 	// A sleep left to run out its 30 seconds ends with no error, so the failure is the bound's, read without a clock.
 	if runError == nil || len(output) != 0 {
 		test.Errorf("a read that hangs said %q and failed with %v, want it stopped", output, runError)
+	}
+}
+
+// coherePartsSummaries are the summaries cohere printed on its own tree at 678af6a8, trimmed to what the self-check
+// reads: the Go workspace at the root, the format-only run beside it, and the Swift package.
+const coherePartsSummaries = `{"kind":"summary","schemaVersion":1,"label":".","language":"Go","verdict":"pass",` +
+	`"seconds":20.6422265,"typeErrors":0,"findings":0,"gaps":{}}
+{"kind":"summary","schemaVersion":1,"label":". (Formats)","language":"Format","verdict":"pass",` +
+	`"seconds":0.808212833,"typeErrors":0,"findings":0,"gaps":{}}
+{"kind":"summary","schemaVersion":1,"label":"swift_language","language":"Swift","verdict":"pass",` +
+	`"seconds":56.723043625,"typeErrors":0,"findings":0,"gaps":{}}
+`
+
+// writeCohereStandIn writes a stand-in for the self-check's cohere and returns its path: it sleeps seconds, then prints
+// records, as cohere prints its own after its projects have run.
+func writeCohereStandIn(test *testing.T, records string, seconds int) string {
+	test.Helper()
+	cohere := filepath.Join(test.TempDir(), "cohere")
+	if writeError := executable_testing.WriteFile(cohere, []byte(fmt.Sprintf("#!/bin/sh\nsleep %d\ncat <<'EOF'\n%s\n"+
+		"EOF\n", seconds, records)), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	return cohere
+}
+
+// A job that ran every part of its checks says each in verify, exactly the keys Zach's reader takes, and its parts
+// share out the checks step: vet, the rule CPU budget, the docs data, the isolation and the self-check's wall, each as
+// the job timed it, sum to no more than steps.checks, each part rounded to a tenth as the step is. The projects run
+// side by side inside the wall, here 0.9 s each in a run of one second, so they sum past it and are no share of it,
+// and the format-only run's seconds are format's, never a project's, inside the wall as every project's are, so format
+// is held under the wall rather than added beside it. The build is the stand-in's, built by nothing, so it is left out.
+func TestTheReportSaysEachPartOfVerifyTheJobRan(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	// The isolation test's package sits in go_language, a race token's package, which the gate's listing must find,
+	// and the change adds a rule with a fixture, so the isolation runs.
+	fixture.commitOn(fixture.worktree("a"), map[string]string{
+		ruleCpuCheck:                                   "package registry\n",
+		docsDataGenerator + "/main.go":                 "package main\n\nfunc main() {}\n",
+		unitIsolationFile:                              "package check\n",
+		"internal/go_language/go_language.go":          "package go_language\n",
+		"internal/go_language/rules/gamma/analyzer.go": "package gamma\n",
+		"internal/go_language/rules/gamma/testdata/src/flagged/flagged.go": "package flagged\n",
+	}, "check: every part of verify")
+	cohere := writeCohereStandIn(test, `{"kind":"summary","label":".","language":"Go","verdict":"pass","seconds":0.9}
+{"kind":"summary","label":". (Formats)","language":"Format","verdict":"pass","seconds":0.8}
+{"kind":"summary","label":"swift_language","language":"Swift","verdict":"pass","seconds":0.9}`, 1)
+	// After the fixture's own, so this cohere is the one the job runs.
+	ran := fixture.integrateJob(fixture.merged(), gateCohereVariable+"="+cohere)
+	if ran.exit != 0 {
+		test.Fatalf("the job exited %d:\n%s", ran.exit, ran.errors)
+	}
+	report, keys := readReportLine(test, ran.errors)
+	want := slices.DeleteFunc(slices.Clone(verifyKeys), func(key string) bool { return key == "build" })
+	if verify := readVerifyKeys(test, keys); !slices.Equal(verify, want) {
+		test.Fatalf("the job's verify says %q, want exactly %q:\n%s", verify, want, keys["verify"])
+	}
+	verify := report.Verify
+	if verify.SelfCheck == nil || verify.SelfCheck.Wall == nil {
+		test.Fatalf("the job's selfCheck says no wall: %s", keys["verify"])
+	}
+	shares := []float64{*verify.Vet, *verify.RuleCpu, *verify.DocsData, *verify.Isolation, *verify.SelfCheck.Wall}
+	sum := 0.0
+	for _, share := range shares {
+		sum += share
+	}
+	// Each share and the whole are rounded to a tenth, so each may read up to a twentieth past its own.
+	if roundings := 0.05 * float64(len(shares)+1); sum > report.Steps["checks"]+roundings {
+		test.Errorf("verify's shares sum to %.2f s, past the checks step's whole %v and its roundings' %.2f: %s", sum,
+			report.Steps["checks"], roundings, keys["verify"])
+	}
+	if *verify.SelfCheck.Wall < 1 || *verify.Format > *verify.SelfCheck.Wall {
+		test.Errorf("selfCheck's wall is %v s and format %v s, want the run's second or more, format inside it",
+			*verify.SelfCheck.Wall, *verify.Format)
+	}
+	if wantProjects := map[string]float64{".": 0.9, "swift_language": 0.9}; !maps.Equal(verify.SelfCheck.Projects,
+		wantProjects) || *verify.Format != 0.8 {
+		test.Errorf("selfCheck's projects are %v and format %v, want %v and the format-only run's 0.8",
+			verify.SelfCheck.Projects, *verify.Format, wantProjects)
+	}
+}
+
+// Zach's reader holds a schema 5 line to its contract, and so does the one these tests read with: the whole of verify
+// is taken, and a line whose verify holds schema 4's flat selfCheck, a key of no part, a second below 0, a ninth
+// project or a name outside the pattern is refused whole.
+func TestTheReportReaderHoldsSchemaFiveToItsContract(test *testing.T) {
+	test.Parallel()
+	whole := `{"vet":3.1,"ruleCpu":2.4,"docsData":0.6,"build":4,"isolation":1.2,` +
+		`"selfCheck":{"wall":58.1,"projects":{".":20.6,"swift_language":56.7}},"format":0.8}`
+	if _, keys, refusal := readReportContents([]byte(`{"schema":5,"verify":` + whole + `}`)); refusal != nil ||
+		!slices.Equal(readVerifyKeys(test, keys), verifyKeys) {
+		test.Errorf("Loom's own schema 5 verify is refused (%v) or reads %q", refusal, readVerifyKeys(test, keys))
+	}
+	nine := map[string]float64{}
+	for project := range reportProjectsMost + 1 {
+		nine[fmt.Sprintf("project%d", project)] = 1
+	}
+	for name, verify := range map[string]string{
+		"a flat selfCheck":         `{"selfCheck":{".":20.6,"swift_language":56.7}}`,
+		"a key of no part":         `{"vet":1,"cache":0.4}`,
+		"a key inside selfCheck":   `{"selfCheck":{"wall":1,"build":1}}`,
+		"a second below 0":         `{"isolation":-0.1}`,
+		"a project below 0":        `{"selfCheck":{"projects":{".":-1}}}`,
+		"a ninth project":          `{"selfCheck":{"projects":` + jsonObject(test, nine) + `}}`,
+		"a name outside the shape": `{"selfCheck":{"projects":{"apps/web":1}}}`,
+	} {
+		if _, _, refusal := readReportContents([]byte(`{"schema":5,"verify":` + verify + `}`)); refusal == nil {
+			test.Errorf("a line with %s is taken, want it refused: %s", name, verify)
+		}
+	}
+	if _, _, refusal := readReportContents([]byte(`{"schema":4,"verify":` + whole + `}`)); refusal == nil {
+		test.Error("a schema 4 line holding schema 5's verify is taken, want it refused")
+	}
+}
+
+// jsonObject is values as a JSON object.
+func jsonObject(test *testing.T, values map[string]float64) string {
+	test.Helper()
+	contents, marshalError := json.Marshal(values)
+	if marshalError != nil {
+		test.Fatal(marshalError)
+	}
+	return string(contents)
+}
+
+// verifyReadOf is what verifySelfCheck keeps of ran, and the account it said while reading it.
+func verifyReadOf(test *testing.T, ran cohereRan) (reportVerify, string) {
+	test.Helper()
+	var account bytes.Buffer
+	job := &integrateJobRun{account: bufio.NewWriter(&account)}
+	job.verifySelfCheck(ran)
+	if flushError := job.account.Flush(); flushError != nil {
+		test.Fatal(flushError)
+	}
+	return job.verify, account.String()
+}
+
+// The self-check's parts are read from what its cohere left: its build and its run's wall as the job timed them, to a
+// tenth, and each project from cohere's own summaries. A format-only run's seconds are format's whatever its label,
+// `. (Formats)` or a directory's alone, as a crashed format child's stand-in summary carries its language too, summed
+// when there are several; a label Zach's reader would refuse, or seconds that are no time, is left out, and the account
+// names each. A report under schema 4 says none of it, and a cohere that never ran leaves no selfCheck at all.
+func TestVerifyReadsEachProjectFromCoheresSummaries(test *testing.T) {
+	test.Parallel()
+	build, wall := 4040*time.Millisecond, 58060*time.Millisecond
+	verify, account := verifyReadOf(test, cohereRan{build: &build, wall: &wall, records: []byte(coherePartsSummaries +
+		`{"kind":"summary","label":"documentation","language":"Format","verdict":"fail","seconds":1.25,` +
+		`"error":"the Formats run did not finish"}` + "\n" +
+		`{"kind":"summary","label":"apps/web","language":"TypeScript","seconds":3}` + "\n" +
+		`{"kind":"summary","label":". (folders)","seconds":0.1}` + "\n" +
+		`{"kind":"summary","label":"backwards","language":"Go","seconds":-1}` + "\n" +
+		`{"kind":"finding","path":"a.go","seconds":9}` + "\n" +
+		`{"kind":"summary","language":"Go","seconds":0.04}` + "\n")})
+	if verify.SelfCheck == nil || verify.SelfCheck.Wall == nil || *verify.SelfCheck.Wall != 58.1 ||
+		verify.Build == nil || *verify.Build != 4 {
+		test.Errorf("selfCheck is %+v and build %v, want the wall's 58.1 and the build's 4", verify.SelfCheck,
+			verify.Build)
+	} else if want := map[string]float64{".": 20.7, "swift_language": 56.7}; !maps.Equal(verify.SelfCheck.Projects,
+		want) {
+		test.Errorf("selfCheck's projects are %v, want %v: the root's two runs summed, the format runs and the left "+
+			"out apart", verify.SelfCheck.Projects, want)
+	}
+	if verify.Format == nil || *verify.Format != 2.1 {
+		test.Errorf("format is %v, want both format-only runs' 0.81 and 1.25 summed to 2.1", verify.Format)
+	}
+	if verify.Vet != nil || verify.RuleCpu != nil || verify.DocsData != nil || verify.Isolation != nil {
+		test.Errorf("the self-check said %+v, want no other part", verify)
+	}
+	for _, want := range []string{
+		`verify leaves out "apps/web": its label is no name Zach takes`,
+		`verify leaves out ". (folders)": its label is no name Zach takes`,
+		`verify leaves out "backwards": its seconds, -1, are no time`,
+	} {
+		if !strings.Contains(account, integrateJobMarker+want) {
+			test.Errorf("the account lacks %q:\n%s", want, account)
+		}
+	}
+	if strings.Contains(account, `"documentation"`) || strings.Contains(account, `"swift_language"`) {
+		test.Errorf("the account says a run that was kept was left out:\n%s", account)
+	}
+	job := &integrateJobRun{verify: verify}
+	if job.report(0, 4).Verify != nil {
+		test.Error("a schema 4 report says schema 5's verify")
+	}
+	if said := job.report(0, 5).Verify; said == nil || said.SelfCheck != verify.SelfCheck {
+		test.Errorf("a schema 5 report says the verify %+v, want %+v", said, verify)
+	}
+	if (&integrateJobRun{}).report(0, 5).Verify != nil {
+		test.Error("a job that timed no part says a verify")
+	}
+	if never, _ := verifyReadOf(test, cohereRan{}); verifyTimed(never) {
+		test.Errorf("a cohere that never ran left the verify %+v, want nothing said", never)
+	}
+}
+
+// Past reportProjectsMost projects, selfCheck keeps the slowest, a tie in the run's order, and the account names each
+// left out with its seconds. The tied run is fourteen projects, past the twelve Go's sort orders by insertion, which
+// keeps equals in order by itself, its ten ties first and its four slowest last: an unstable sort keeps tie0, tie5,
+// tie6 and tie7 of the ties, so only a stable one keeps the first four.
+func TestVerifyKeepsTheSlowestEightProjects(test *testing.T) {
+	test.Parallel()
+	records := ""
+	want := map[string]float64{}
+	for index, seconds := range []float64{5, 1, 9, 0.5, 7, 3, 1, 8, 2} {
+		name := fmt.Sprintf("project%d", index)
+		records += fmt.Sprintf(`{"kind":"summary","label":%q,"language":"Go","seconds":%v}`, name, seconds) + "\n"
+		want[name] = seconds
+	}
+	delete(want, "project3")
+	verify, account := verifyReadOf(test, cohereRan{records: []byte(records)})
+	if verify.SelfCheck == nil || !maps.Equal(verify.SelfCheck.Projects, want) {
+		test.Errorf("selfCheck is %+v, want the slowest eight, %v", verify.SelfCheck, want)
+	}
+	if wantSaid := integrateJobMarker + `verify leaves out "project3", 0.5s: selfCheck holds the slowest 8 ` +
+		"projects\n"; account != wantSaid {
+		test.Errorf("the account says %q, want %q", account, wantSaid)
+	}
+	tied, wantTied := "", map[string]float64{}
+	for index := range 14 {
+		seconds := map[bool]float64{true: 2, false: 9}[index < 10]
+		tied += fmt.Sprintf(`{"kind":"summary","label":"tie%d","language":"Go","seconds":%v}`, index, seconds) + "\n"
+		if index < 4 || index >= 10 {
+			wantTied[fmt.Sprintf("tie%d", index)] = seconds
+		}
+	}
+	verify, account = verifyReadOf(test, cohereRan{records: []byte(tied)})
+	if verify.SelfCheck == nil || !maps.Equal(verify.SelfCheck.Projects, wantTied) ||
+		strings.Count(account, "verify leaves out") != 14-reportProjectsMost {
+		test.Errorf("fourteen projects, ten tied, kept %+v and said %q, want the four slowest and the first four "+
+			"ties, %v, and the rest said", verify.SelfCheck, account, wantTied)
 	}
 }

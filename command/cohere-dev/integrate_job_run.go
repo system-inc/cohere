@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -59,6 +60,11 @@ import (
 // (fillPreflight). It lays that commit's tree as a merge's is laid and builds it, measures nothing, its account saying
 // so once, and writes no record, runs the tests and the checks as an integration does, and its last line is `filled
 // <tree>`, with no finisher's lines, nothing committed or pushed.
+//
+// With --preflight-only it judges no merge Loom made, but one it makes itself on the machine it runs on, of a pull
+// request's head onto main, or the newest merge group of GitHub's queue fetched, shaped as the queue makes it, and runs
+// the preflight alone, plus a type-check of the merge's tree, so whoever queues learns a refusal in seconds rather
+// than a queue cycle (#tr0fb8a, integrate_job_preflight_only.go).
 
 // integrateJobCacheVariable is the integrate job's kept directory: its Go build and test cache, `gocache`, kept across
 // jobs, and its replay store, `steps`. Unset, the integrate job's tests run on the Go cache its runner declared, with
@@ -123,17 +129,34 @@ const integrateJobMarker = "land-job: "
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // integrateJobOptions are what integrate-job is told: the merge Loom made, the task it finishes, and what it integrates
-// when its commits don't say it in one subject; or, with Fill, that it judges the commit it runs at, filling.
+// when its commits don't say it in one subject; or, with Fill, that it judges the commit it runs at, filling; or, with
+// PreflightOnly, that it makes the merge of PullRequestHead onto Onto, or when Onto is empty onto the newest fetched of
+// origin/main and the queue's merge groups (preflightOnlyOntoRefs), its message a merge group's for the pull request
+// numbered PullRequest carrying Title, and runs the preflight alone.
 type integrateJobOptions struct {
-	Merge   string
-	Task    string
-	Message string
-	Fill    bool
+	Merge           string
+	Task            string
+	Message         string
+	Fill            bool
+	PreflightOnly   bool
+	PullRequestHead string
+	Title           string
+	Onto            string
+	PullRequest     string
 }
+
+// integrateJobValues are the options integrate-job takes a value for, and preflightOnlyValues the ones only
+// --preflight-only takes.
+var (
+	integrateJobValues  = []string{"merge", "task", "message", "pull-request-head", "title", "onto", "pull-request"}
+	preflightOnlyValues = []string{"pull-request-head", "title", "onto", "pull-request"}
+)
 
 // parseIntegrateJobOptions reads `--merge <sha>`, `--task <id>` and `--message <what it integrates>`, each also as
 // `--name=value`, the merge, whole, and the task required; or `--fill` and `--task <id>`, a fill taking no merge and no
-// message, since it lands nothing.
+// message, since it lands nothing; or `--preflight-only` with `--pull-request-head <sha>`, `--task <id>` and `--title
+// <the pull request's title>` required and `--onto <sha>` and `--pull-request <number>` free, taking no merge and no
+// message, since it makes the merge and reads what landed from the title.
 func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 	options := integrateJobOptions{}
 	named := map[string]bool{}
@@ -142,11 +165,16 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 			options.Fill = true
 			continue
 		}
+		if arguments[index] == "--preflight-only" {
+			options.PreflightOnly = true
+			continue
+		}
 		name, value, joined := strings.Cut(strings.TrimPrefix(arguments[index], "--"), "=")
-		if !strings.HasPrefix(arguments[index], "--") || (name != "merge" && name != "task" && name != "message") {
+		if !strings.HasPrefix(arguments[index], "--") || !slices.Contains(integrateJobValues, name) {
 			return integrateJobOptions{}, fmt.Errorf(
-				"integrate-job takes --merge <sha>, --task <id>, --message <what "+
-					"it integrates> and --fill, and %q is none of them",
+				"integrate-job takes --merge <sha>, --task <id>, --message <what it integrates>, --fill, and "+
+					"--preflight-only with --pull-request-head <sha>, --title <the pull request's title>, "+
+					"--onto <sha> and --pull-request <number>, and %q is none of them",
 				arguments[index],
 			)
 		}
@@ -165,6 +193,39 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 			options.Task = strings.TrimPrefix(strings.TrimSpace(value), "#")
 		case "message":
 			options.Message = strings.TrimSpace(value)
+		case "pull-request-head":
+			options.PullRequestHead = strings.TrimSpace(value)
+		case "title":
+			options.Title = strings.TrimSpace(value)
+		case "onto":
+			options.Onto = strings.TrimSpace(value)
+		case "pull-request":
+			options.PullRequest = strings.TrimPrefix(strings.TrimSpace(value), "#")
+		}
+	}
+	if options.PreflightOnly {
+		for _, name := range []string{"merge", "message"} {
+			if named[name] {
+				return integrateJobOptions{}, fmt.Errorf("integrate-job --preflight-only makes the merge itself and "+
+					"reads what landed from --title, so it takes no --%s", name)
+			}
+		}
+		if options.Fill {
+			return integrateJobOptions{}, errors.New("integrate-job --preflight-only and --fill are two runs: name one")
+		}
+		if options.PullRequestHead == "" || options.Task == "" || !named["title"] {
+			return integrateJobOptions{}, errors.New("integrate-job --preflight-only needs " +
+				"--pull-request-head <sha>, --task <id> and --title <the pull request's title>")
+		}
+		if options.PullRequest != "" && strings.Trim(options.PullRequest, "0123456789") != "" {
+			return integrateJobOptions{}, fmt.Errorf("--pull-request takes the pull request's number, and %q is none",
+				options.PullRequest)
+		}
+		return options, nil
+	}
+	for _, name := range preflightOnlyValues {
+		if named[name] {
+			return integrateJobOptions{}, fmt.Errorf("integrate-job takes --%s only with --preflight-only", name)
 		}
 	}
 	if options.Fill {
@@ -236,6 +297,9 @@ type integrateJobRun struct {
 	// when there was nothing to measure.
 	testOutput []byte
 	measuredAs string
+	// verify is each part of the checks step the job ran here and timed, as schema 5's report says it, its zero value
+	// when it timed none.
+	verify reportVerify
 	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
 	// them (setAsideLeftovers), nil when none were set aside.
 	leftovers chan []string
@@ -258,12 +322,16 @@ type integrateJobRun struct {
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
-// needs and the very last `integrated <tree>`, and 1 when a step refused, the reason in its last lines.
+// needs and the very last `integrated <tree>`, and 1 when a step refused, the reason in its last lines. With
+// --preflight-only it is integrateJobPreflightOnly's, which needs none of a job's history, scratch or git.
 func integrateJob(arguments []string) int {
 	options, parseError := parseIntegrateJobOptions(arguments)
 	if parseError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", parseError)
 		return 2
+	}
+	if options.PreflightOnly {
+		return integrateJobPreflightOnly(options)
 	}
 	// The git is found before anything runs one, and its directory goes first on the job's own path, so every git it
 	// starts, its own, its packages' and its children's, is that one, and the account's path is otherwise as it was.
@@ -684,31 +752,17 @@ const swiftResolvedFile = "swift_language/Package.resolved"
 // is Machines' to make (#je1r32a), which is the road's to fix and never a red of what the job judges.
 func (job *integrateJobRun) nameSwiftResolved() int {
 	judged := map[bool]string{false: "merge", true: "commit"}[job.options.Fill]
-	// Ignored: a tree with no swiftResolvedFile has no Swift package to build, and the read below says why it failed if
-	// one is there.
-	if blob, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet",
-		job.merge+":"+swiftResolvedFile); blob == "" {
-		return 0
-	}
-	// Read whole, never through gitOutput, which trims what it reads, so the hash is of the file's own bytes.
-	reading := exec.Command("git", "cat-file", "blob", job.merge+":"+swiftResolvedFile)
-	reading.Dir = job.repository
-	var readingErrors bytes.Buffer
-	reading.Stderr = &readingErrors
-	contents, readError := reading.Output()
+	sha, readError := swiftResolvedSha(job.repository, job.merge)
 	if readError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: reading the %s's %s: %v: %s\n", judged, swiftResolvedFile, readError,
-			strings.TrimSpace(readingErrors.String()))
+		fmt.Fprintf(streams.Errors, "cohere-dev: reading the %s's %s: %v\n", judged, swiftResolvedFile, readError)
 		return 1
 	}
-	digest := sha256.Sum256(contents)
-	sha := hex.EncodeToString(digest[:])
-	set := filepath.Join(settingOr(integrateJobSwiftResolvedVariable, integrateJobSwiftResolvedRoot), sha)
-	if information, statError := os.Stat(filepath.Join(set, "scratch", "checkouts")); statError != nil ||
-		!information.IsDir() {
-		fmt.Fprintf(streams.Errors, "cohere-dev: no resolved set of cohere-swift's packages is laid at %s for the "+
-			"%s's %s, sha256 %s, so its Swift can't be built offline here: Machines' lay owes it (#je1r32a), which is "+
-			"the road's to fix and never a red of this %s\n", set, judged, swiftResolvedFile, sha, judged)
+	if sha == "" {
+		return 0
+	}
+	set, refusal := laidSwiftSet(sha, judged)
+	if refusal != "" {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", refusal)
 		return 1
 	}
 	if setError := os.Setenv(release.SwiftResolvedVariable, set); setError != nil {
@@ -718,6 +772,40 @@ func (job *integrateJobRun) nameSwiftResolved() int {
 	}
 	fmt.Fprintf(streams.Errors, "cohere-dev: integrate-job builds cohere-swift from the laid set %s\n", set)
 	return 0
+}
+
+// swiftResolvedSha is the sha256 of commit's swiftResolvedFile in repository, the blob's own bytes, or empty when the
+// commit has none, and so no Swift package to build.
+func swiftResolvedSha(repository string, commit string) (string, error) {
+	// Ignored: a tree with no swiftResolvedFile has no Swift package to build, and the read below says why it failed if
+	// one is there.
+	if blob, _ := gitOutput(repository, "rev-parse", "--verify", "--quiet", commit+":"+swiftResolvedFile); blob == "" {
+		return "", nil
+	}
+	// Read whole, never through gitOutput, which trims what it reads, so the hash is of the file's own bytes.
+	reading := exec.Command("git", "cat-file", "blob", commit+":"+swiftResolvedFile)
+	reading.Dir = repository
+	var readingErrors bytes.Buffer
+	reading.Stderr = &readingErrors
+	contents, readError := reading.Output()
+	if readError != nil {
+		return "", fmt.Errorf("%w: %s", readError, strings.TrimSpace(readingErrors.String()))
+	}
+	digest := sha256.Sum256(contents)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+// laidSwiftSet is the laid set of cohere-swift's packages for sha under integrateJobSwiftResolvedRoot, or, when none is
+// laid there, the refusal naming it, judged naming what the job judges.
+func laidSwiftSet(sha string, judged string) (string, string) {
+	set := filepath.Join(settingOr(integrateJobSwiftResolvedVariable, integrateJobSwiftResolvedRoot), sha)
+	if information, statError := os.Stat(filepath.Join(set, "scratch", "checkouts")); statError != nil ||
+		!information.IsDir() {
+		return "", fmt.Sprintf("no resolved set of cohere-swift's packages is laid at %s for the %s's %s, sha256 %s, "+
+			"so its Swift can't be built offline here: Machines' lay owes it (#je1r32a), which is the road's to fix "+
+			"and never a red of this %s", set, judged, swiftResolvedFile, sha, judged)
+	}
+	return set, ""
 }
 
 // reachMerge lays the integrate job's mirrors, borrowing the history Loom's runner laid for the job first
@@ -1617,56 +1705,71 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		return "", 1
 	}
 	// timed runs one check, the account saying its seconds, and returns its exit code and what the gate's account
-	// says of it, empty when it checked nothing.
-	timed := func(name string, check func() (int, string)) (int, string) {
+	// says of it, empty when it checked nothing. A check that says it ran here, passed or refused, keeps its seconds in
+	// part, schema 5's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0.
+	timed := func(name string, part **float64, check func() (int, string, bool)) (int, string) {
 		started := time.Now()
-		code, said := check()
-		job.say("step %s %s", name, integrateJobSeconds(time.Since(started)))
+		code, said, ranHere := check()
+		elapsed := time.Since(started)
+		job.say("step %s %s", name, integrateJobSeconds(elapsed))
+		if part != nil && ranHere {
+			*part = reportSeconds(elapsed)
+		}
 		return code, said
 	}
 	checked := []string{}
 	for _, check := range []struct {
 		name string
-		run  func() (int, string)
+		// part is where verify keeps the check's seconds, nil for the self-check, whose parts, its build, its run and
+		// its summaries, it times apart (verifySelfCheck), so the cache link before them is in no part.
+		part **float64
+		run  func() (int, string, bool)
 	}{
-		{"vet", func() (int, string) {
-			return goVet(job.tree, covered.Patterns(), gateEnvironment(share("go vet"))), "go vet"
+		{"vet", &job.verify.Vet, func() (int, string, bool) {
+			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet"))),
+				"go vet", true
 		}},
-		{"rule-cpu", func() (int, string) {
+		{"rule-cpu", &job.verify.RuleCpu, func() (int, string, bool) {
 			code, ran := checkRuleCpu(job.tree,
 				func() []string { return gateEnvironment(share("the rule CPU budget check")) })
-			return code, map[bool]string{true: "the rule CPU budget"}[ran]
+			return code, map[bool]string{true: "the rule CPU budget"}[ran], ran
 		}},
-		{"isolation", func() (int, string) {
+		{"isolation", &job.verify.Isolation, func() (int, string, bool) {
 			if job.options.Fill {
 				job.say("isolation skipped: %s", fillIsolatesNothing)
-				return 0, ""
+				return 0, "", false
 			}
 			code, ran, said := checkUnitIsolation(job.tree, job.merge,
 				func() []string { return gateEnvironment(share("the unit isolation")) })
-			return code, map[bool]string{true: said}[ran]
+			return code, map[bool]string{true: said}[ran], ran
 		}},
-		{"docs-data", func() (int, string) {
+		{"docs-data", &job.verify.DocsData, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
-			return integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run("docs-data",
-				docsDataKey, job.tree, func() (int, string) {
+			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
+			// nothing.
+			docsRan := false
+			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
+				"docs-data", docsDataKey, job.tree, func() (int, string) {
 					docsCode, docsChecked := checkDocsData(job.tree,
 						func() []string { return gateEnvironment(share("the docs data check")) })
+					docsRan = docsChecked
 					return docsCode, map[bool]string{true: "the docs data"}[docsChecked]
 				})
+			return code, said, docsRan
 		}},
-		{"self-check", func() (int, string) {
+		{"self-check", nil, func() (int, string, bool) {
 			// After the tests, so the cache the runner keeps is never what a test reads.
 			if code := job.linkCohereCache(); code != 0 {
-				return code, ""
+				return code, "", false
 			}
-			code, ran := checkCohere(job.tree, gateCohereArguments,
+			code, ran, cohere := checkCohere(job.tree, gateCohereArguments,
 				func() []string { return gateEnvironment(share("building cohere")) },
 				func() []string { return gateEnvironment(share("cohere on the tree")) })
-			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran]
+			job.verifySelfCheck(cohere)
+			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran], ran
 		}},
 	} {
-		code, said := timed(check.name, check.run)
+		code, said := timed(check.name, check.part, check.run)
 		if code != 0 {
 			return "", code
 		}
