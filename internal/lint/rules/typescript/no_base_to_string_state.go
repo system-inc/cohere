@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/lint/checking"
+	"github.com/system-inc/cohere/internal/lint/ecmascript/scope"
 	"github.com/system-inc/cohere/internal/lint/rule"
 )
 
@@ -42,16 +43,11 @@ func (state *noBaseToStringState) checkExpression(node *ast.Node, knownType *che
 		return
 	}
 
-	// Upstream's literal skip, subsumed here and kept anyway.
-	//
-	// A mutation removing it survives every fixture, so the rule was run with and without the branch
-	// over a regular expression, a string, a number, a boolean and a template, and both versions
-	// answered zero findings on all of them. Every literal type declares its own coercion method, so
-	// the base question below already answers Always and this never decides anything.
-	//
-	// Kept because it is upstream's, because it declines in one kind test what otherwise costs a type
-	// query and a walk, and because the premise is a library declaration rather than this rule's: the
-	// same shape as the boolean carve-out above.
+	// Upstream's literal skip. Under the default options the base question answers Always for every
+	// literal anyway, but a regular expression is the one literal whose type declares no coercion method
+	// of its own: with `ignoredTypeNames` emptied, `${/a/}` reaches Object's `toString` and would report
+	// without this, where upstream's Literal skip stays silent
+	// (TestNoBaseToStringKeepsUpstreamsLiteralAndBooleanSkips).
 	if isNoBaseToStringLiteral(unwrapped) {
 		return
 	}
@@ -189,19 +185,12 @@ func (state *noBaseToStringState) collectToStringCertainty(
 	}
 
 	// Upstream's comment says the Boolean type definition is missing toString(), so without this the
-	// base question would answer Never for a boolean and report on `${true}`.
+	// base question would answer Never for a boolean and report on `${flag}`.
 	//
-	// It is subsumed here and kept anyway. A mutation removing it survives every fixture, which sent
-	// this to a direct comparison rather than to an equivalence argument: the rule was run with and
-	// without the branch over a boolean, a boolean literal, a boolean under String(), and an array of
-	// booleans joined, and both versions answered zero findings on all four. Our lib declares
-	// `toString` on the `Boolean` interface, so the Object-interface test below already answers
-	// Always and this branch never decides anything.
-	//
-	// Kept because it is upstream's and because the premise belongs to a library declaration rather
-	// than to this rule: a lib revision that dropped that declaration would turn this from redundant
-	// into the only thing standing between the rule and a false positive on every interpolated
-	// boolean.
+	// TypeScript's own `Boolean` declares `valueOf`, so with its library the base question below
+	// already answers Always. A program that brings its own library, with a `Boolean` that declares
+	// nothing, is where this alone decides, and upstream stays silent there
+	// (TestNoBaseToStringKeepsUpstreamsLiteralAndBooleanSkips).
 	if type_checking.IsTypeFlagSet(subjectType,
 		checker.TypeFlagsBoolean|checker.TypeFlagsBooleanLiteral) {
 		return noBaseToStringAlways
@@ -383,11 +372,17 @@ func (state *noBaseToStringState) isSymbolToPrimitiveMethod(declaration *ast.Nod
 
 // isBuiltinStringCall is upstream's `isBuiltInStringCall`.
 //
-// Upstream asks scope analysis whether any variable named `String` is declared, and treats "none" as
-// the global. We have no scope index, so the symbol is resolved and its declarations examined: a
-// `String` declared in this file is a shadow, and one declared only in the default library is the
-// builtin. That is the complement of the naive predicate, which the brief warns answers false for
-// exactly the globals a rule like this must recognize.
+// Upstream asks scope analysis whether a variable named `String` with a definition is in scope, and
+// treats "none" as the global; scope.IsGlobalName answers the same question through the checker. Asking the
+// checker alone, whether the symbol has a declaration outside the default library, read a script's
+// top-level `function String` or `const String` as lib's, since there the file's declaration
+// duplicates the global (TS2300, TS2451) and the checker keeps lib's, and reported typescript-eslint
+// 8.71.0's own rows b959df131454, 3879dfa83c53, b28b2297fab1 and 31a295c6f625, which upstream pins
+// clean (#tp98te9).
+//
+// One shape reports here and not upstream, by choice: a file's own `type String` or `interface String`,
+// which `findVariable` counts although a type declares no value, so `String({})` beside one still calls
+// the global and its `[object Object]` is real (see scope.IsGlobalName).
 func (state *noBaseToStringState) isBuiltinStringCall(call *ast.CallExpression) bool {
 	callee := call.Expression
 	if callee == nil || callee.Kind != ast.KindIdentifier ||
@@ -398,15 +393,5 @@ func (state *noBaseToStringState) isBuiltinStringCall(call *ast.CallExpression) 
 		return false
 	}
 
-	symbol := state.ruleContext.TypeChecker.GetSymbolAtLocation(callee)
-	if symbol == nil {
-		// Unresolvable, so nothing says it is a shadow.
-		return true
-	}
-	for _, declaration := range symbol.Declarations {
-		if !noBaseToStringIsDefaultLibraryFile(state.ruleContext, ast.GetSourceFileOfNode(declaration)) {
-			return false
-		}
-	}
-	return true
+	return scope.IsGlobalName(state.ruleContext, callee)
 }

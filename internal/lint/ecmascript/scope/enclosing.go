@@ -1,4 +1,5 @@
-// Package scope answers which construct encloses a node.
+// Package scope answers which construct encloses a node, and, through IsGlobalName, whether a name is a
+// global or a declaration of the file's own.
 //
 // Four rules walked parents looking for a function-like kind, with four different kind sets, and a
 // census measured them disagreeing on five shapes: a getter, a setter, a constructor, a static

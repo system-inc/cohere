@@ -2,6 +2,8 @@ package typescript
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -1343,10 +1345,8 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 // invisible to all three hundred and seventeen rows and then loses every finding on a generic array.
 //
 // The second is the local shadow of `String`. Upstream asks scope analysis whether any variable of
-// that name is declared and treats "none" as the global; we have no scope index, so the symbol is
-// resolved and its declarations examined, and one outside the default library means a shadow. That
-// is the complement of the naive predicate the brief warns about, which answers false for exactly
-// the globals a rule like this must recognize. Upstream shadows String nowhere in its corpus.
+// that name is declared and treats "none" as the global, and scope.IsGlobalName answers the same question
+// through the checker; TestNoBaseToStringReadsStringByScope holds the shapes that decision turns on.
 //
 // Measured against the installed 8.x build, one program per case, with controls in the same runs.
 func TestNoBaseToStringOnShapesUpstreamsCorpusDoesNotWrite(test *testing.T) {
@@ -1372,7 +1372,7 @@ func TestNoBaseToStringOnShapesUpstreamsCorpusDoesNotWrite(test *testing.T) {
 		},
 		{
 			name:       "shadowed-string-call",
-			why:        "a LOCAL function named String, which upstream declines because its scope lookup finds a declaration. We have no scope index, so the symbol's declarations are examined instead and one outside the default library means a shadow. Upstream's corpus shadows String nowhere, so dropping the test survives every imported row and then reports on every call to a user-defined String",
+			why:        "a local function named String, which upstream declines because its scope lookup finds a declaration, and which scope.IsGlobalName finds as a declaration of this file. Dropping the test reports on every call to a user-defined String",
 			sourceText: "function String(x: unknown) { return 'x'; }\ndeclare const o: {};\nString(o);\n",
 			wantIds:    []string{},
 		},
@@ -1394,6 +1394,226 @@ func TestNoBaseToStringOnShapesUpstreamsCorpusDoesNotWrite(test *testing.T) {
 			}
 		})
 	}
+}
+
+// noBaseToStringScriptTsConfiguration is the typed harness's project with TypeScript's own module detection
+// rather than `force`, so a file with no import or export is a script, as typescript-eslint's fixture
+// project reads its rows.
+const noBaseToStringScriptTsConfiguration = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "auto",
+		"types": []
+	},
+	"include": ["**/*.ts"]
+}`
+
+// noBaseToStringOwnLibraryTsConfiguration is a project that brings its own globals in place of
+// TypeScript's library, so a fixture can hand the rule a `Boolean` that declares nothing.
+const noBaseToStringOwnLibraryTsConfiguration = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"noLib": true,
+		"types": []
+	},
+	"include": ["**/*.ts"]
+}`
+
+// noBaseToStringOwnLibrary is the least a program needs for its global types, with a `Boolean` that
+// declares no coercion method of its own, where TypeScript's declares `valueOf`.
+const noBaseToStringOwnLibrary = `interface Object {
+    toString(): string;
+    toLocaleString(): string;
+    valueOf(): Object;
+}
+interface Function {}
+interface CallableFunction {}
+interface NewableFunction {}
+interface IArguments {}
+interface Boolean {}
+interface Number {
+    toString(): string;
+}
+interface String {
+    toString(): string;
+}
+interface RegExp {}
+interface Array<T> {
+    length: number;
+    [index: number]: T;
+    join(separator?: string): string;
+}
+`
+
+// runNoBaseToStringInProject runs the rule, unconfigured, on one file of a program built from the given
+// tsconfig.
+func runNoBaseToStringInProject(
+	test *testing.T,
+	configuration string,
+	files map[string]string,
+) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesWithSetup(test, NoBaseToString, files, noBaseToStringFile,
+		func(directory string) {
+			path := filepath.Join(directory, "tsconfig.json")
+			if writeError := os.WriteFile(path, []byte(configuration), 0o644); writeError != nil {
+				test.Fatalf("writing the tsconfig: %v", writeError)
+			}
+		})
+}
+
+// TestNoBaseToStringReadsStringByScope pins whether `String(value)` calls the global, the way upstream's
+// `findVariable` reads it: the global unless a declaration of this file's is in scope at the call.
+//
+// The script rows are the ones the checker alone answered wrong. A script's top level is the global
+// scope, so a `const String` or `function String` there duplicates lib's (TS2300, TS2451) and the
+// checker keeps lib's; the first four clean rows are typescript-eslint 8.71.0's own rows b959df131454,
+// 3879dfa83c53, b28b2297fab1 and 31a295c6f625 verbatim, which it reported. Every answer and place here
+// is 8.71.0's, replayed through its rule with the row's source type (#tp98te9), except the four rows
+// under the comment in the table, where upstream is clean and cohere reports by choice.
+func TestNoBaseToStringReadsStringByScope(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name       string
+		sourceText string
+		script     bool
+		wantLine   int
+	}{
+		{"a script's const", "\nconst String = (value: unknown) => 'safe';\nString({});\n    ", true, 0},
+		{
+			"a script's const from a function",
+			"\nconst String = (value: unknown) => 'safe';\nfunction f() {\n  String({});\n}\n    ",
+			true,
+			0,
+		},
+		{
+			"a script's function from a function",
+			"\nfunction String(value: unknown) {\n  return 'safe';\n}\nfunction f() {\n  String({});\n}\n    ",
+			true,
+			0,
+		},
+		{
+			"a script's untyped function",
+			"\nfunction String(value) {\n  return value;\n}\ndeclare const myValue: object;\nString(myValue);\n    ",
+			true,
+			0,
+		},
+		{"a script's var", "var String = (value: unknown) => 'safe';\nString({});\n", true, 0},
+		{"a script's class", "class String {\n    constructor(value: unknown) {}\n}\nString({});\n", true, 0},
+		{"a module's const", "const String = (value: unknown) => 'safe';\nString({});\n", false, 0},
+		{
+			"a parameter",
+			"export function f(String: (value: unknown) => string) {\n    return String({});\n}\n",
+			false,
+			0,
+		},
+		{"an import", "import { String } from './elsewhere';\nString({});\n", false, 0},
+		{"a script's global", "String({});\n", true, 1},
+		{"a module's global", "String({});\nexport {};\n", false, 1},
+		{
+			"a script's global beside a block's const",
+			"{\n    const String = (value: unknown) => 'safe';\n}\nString({});\n",
+			true,
+			4,
+		},
+		{
+			"a module's global beside a block's const",
+			"{\n    const String = (value: unknown) => 'safe';\n}\nString({});\nexport {};\n",
+			false,
+			4,
+		},
+		{
+			"a global augmentation",
+			"declare global {\n    var String: (value: unknown) => string;\n}\nString({});\nexport {};\n",
+			false,
+			4,
+		},
+		// A type declares no value, so the call beside it is still the runtime global and its
+		// `[object Object]` a real bug. typescript-eslint 8.71.0 is clean on all four, since its
+		// `findVariable` counts any definition, a type's included; cohere reports by choice. The script
+		// interface is the one that once went silent here, since it merges with lib's `String` and so sat
+		// in the file's locals, while the module's reported.
+		{"a module's type alias", "type String = { tag: 1 };\nString({});\nexport {};\n", false, 2},
+		{"a module's interface", "interface String {\n    tag: 1;\n}\nString({});\nexport {};\n", false, 4},
+		{"a script's type alias", "type String = { tag: 1 };\nString({});\n", true, 2},
+		{"a script's interface", "interface String {\n    tag: 1;\n}\nString({});\n", true, 4},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			var result rule_testing.Result
+			if testCase.script {
+				result = runNoBaseToStringInProject(test, noBaseToStringScriptTsConfiguration,
+					map[string]string{noBaseToStringFile: testCase.sourceText})
+			} else {
+				result = runNoBaseToString(test, testCase.sourceText, "")
+			}
+			if testCase.wantLine == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "baseToString")
+			if _, line, column := result.Diagnostics[0].Location(); line != testCase.wantLine || column != 8 {
+				test.Fatalf("expected the finding at %d:8, got %d:%d", testCase.wantLine, line, column)
+			}
+		})
+	}
+}
+
+// TestNoBaseToStringKeepsUpstreamsLiteralAndBooleanSkips pins the two carve-outs no other fixture can
+// tell from the base question, each where typescript-eslint 8.71.0, replayed through its rule, answers
+// differently without it (#yh6ppg1).
+//
+// A regular expression literal is skipped as a literal. With `ignoredTypeNames` emptied, `RegExp` has
+// no coercion method but Object's, so the base question alone reports `${/a/}`; upstream's Literal skip
+// does not, and a `RegExp` read from a variable still reports.
+//
+// A boolean is Always before any method is looked up. TypeScript's own `Boolean` declares `valueOf`,
+// so the base question answers Always too, and only a program bringing its own library, here one whose
+// `Boolean` declares nothing, can tell the two apart; upstream stays silent there while `{}` reports.
+func TestNoBaseToStringKeepsUpstreamsLiteralAndBooleanSkips(test *testing.T) {
+	test.Parallel()
+
+	const noIgnoredNames = `{"ignoredTypeNames": []}`
+	test.Run("a regular expression literal in a template", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test, runNoBaseToString(test, "export const Text = `${/a/}`;\n", noIgnoredNames))
+	})
+	test.Run("a regular expression literal under String", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test, runNoBaseToString(test, "export const Text = String(/a/);\n", noIgnoredNames))
+	})
+	test.Run("a regular expression read from a variable", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectFindings(test, runNoBaseToString(test,
+			"const pattern = /a/;\nexport const Text = `${pattern}`;\n", noIgnoredNames), "baseToString")
+	})
+
+	ownLibrary := func(test *testing.T, sourceText string) rule_testing.Result {
+		test.Helper()
+		return runNoBaseToStringInProject(test, noBaseToStringOwnLibraryTsConfiguration, map[string]string{
+			noBaseToStringFile:              sourceText,
+			"/repository/source/globals.ts": noBaseToStringOwnLibrary,
+		})
+	}
+	test.Run("a boolean whose Boolean declares nothing", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test,
+			ownLibrary(test, "declare const flag: boolean;\nexport const Text = `${flag}`;\n"))
+	})
+	test.Run("booleans joined whose Boolean declares nothing", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test,
+			ownLibrary(test, "declare const flags: boolean[];\nexport const Text = flags.join(', ');\n"))
+	})
+	test.Run("an object under the same library", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectFindings(test,
+			ownLibrary(test, "declare const thing: {};\nexport const Text = `${thing}`;\n"), "baseToString")
+	})
 }
 
 // TestNoBaseToStringRequiresTheTypedHarness pins the checker guards.
