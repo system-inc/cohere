@@ -173,6 +173,10 @@ func (job *integrateJobRun) sayPackages(output []byte) {
 			continue
 		}
 		counts := packagesCounted(run.stream)
+		if counts.unread != nil {
+			job.say("packages %s unread: %v", run.name, counts.unread)
+			continue
+		}
 		job.say("packages %s %d ran, %d replayed (cached)", run.name, counts.ended-counts.replayed, counts.replayed)
 		for _, ranLine := range counts.ran {
 			job.say("ran %s %s", run.name, ranLine)
@@ -260,10 +264,12 @@ func (job *integrateJobRun) sayTreeDifference(when string, trees []string) {
 
 // packageCounts is what packagesCached read of the test packages: how many ended, a pass or a fail, how many of them
 // replayed from the cache and how many failed, and each that ran rather than replayed, by import path in order, its
-// test binary's seconds after it and `failed` when it failed.
+// test binary's seconds after it and `failed` when it failed. unread is why a stream was read only in part, a line
+// past the reader's buffer, nil when every one was read whole: counts read in part are no count of the run.
 type packageCounts struct {
 	ended, replayed, failed int
 	ran                     []string
+	unread                  error
 }
 
 // packagesCached reads streams, each one go test's `go test -json` (a part, testParts), and counts their packages. In
@@ -274,6 +280,7 @@ type packageCounts struct {
 func packagesCached(streams ...[]byte) packageCounts {
 	ended, replayed := map[string]bool{}, map[string]bool{}
 	seconds, failed := map[string]float64{}, map[string]bool{}
+	var unread error
 	for _, stream := range streams {
 		partEnded, partCached := map[string]bool{}, map[string]bool{}
 		partElapsed, partFailed := map[string]float64{}, map[string]bool{}
@@ -295,6 +302,7 @@ func packagesCached(streams ...[]byte) packageCounts {
 				}
 			}
 		}
+		unread = errors.Join(unread, scanner.Err())
 		for name := range partEnded {
 			replayed[name] = (!ended[name] || replayed[name]) && partCached[name]
 			ended[name] = true
@@ -304,7 +312,7 @@ func packagesCached(streams ...[]byte) packageCounts {
 			}
 		}
 	}
-	counts := packageCounts{ended: len(ended), ran: []string{}}
+	counts := packageCounts{ended: len(ended), ran: []string{}, unread: unread}
 	for _, name := range slices.Sorted(maps.Keys(ended)) {
 		if failed[name] {
 			counts.failed++
@@ -324,13 +332,17 @@ func packagesCached(streams ...[]byte) packageCounts {
 
 // packagesCounted is packagesCached of every part of section, one run of the tests' output, the plain run's or the
 // -race run's, each part read as its own stream (testParts), never the section whole: a package whose shard 1 replayed
-// and shard 2 ran read as replayed from the whole, which hid shard 2's run from the counts (#mcmxn9v).
+// and shard 2 ran read as replayed from the whole, which hid shard 2's run from the counts (#mcmxn9v). A section
+// read only in part says why in unread.
 func packagesCounted(section []byte) packageCounts {
+	parts, partsError := testParts(section)
 	streams := [][]byte{}
-	for _, part := range testParts(section) {
+	for _, part := range parts {
 		streams = append(streams, part.stream)
 	}
-	return packagesCached(streams...)
+	counts := packagesCached(streams...)
+	counts.unread = errors.Join(partsError, counts.unread)
+	return counts
 }
 
 // sizeKilobytes is `du -sk` of path.

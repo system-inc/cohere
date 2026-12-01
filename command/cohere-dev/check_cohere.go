@@ -174,8 +174,8 @@ func checkCohere(
 
 // cohereProblems is every reason a run's records refuse a landing: each finding, by its place and rule, and each
 // summary that failed, counted type errors or findings, carried an error, or named a gap. A run with no summary
-// at all is one, since every run ends on one. A gap is any field of a summary's gaps that is not zero, false or
-// empty, so a gap added later is refused without this changing.
+// at all is one, since every run ends on one, and so is output read only in part. A gap is any field of a summary's
+// gaps that is not zero, false or empty, so a gap added later is refused without this changing.
 func cohereProblems(output []byte) []string {
 	var problems []string
 	summaries := 0
@@ -217,6 +217,10 @@ func cohereProblems(output []byte) []string {
 				problems = append(problems, fmt.Sprintf("%s: %s", label, strings.Join(why, "; ")))
 			}
 		}
+	}
+	// A record past the line that stopped the read is unread, so a run read in part is never read as one that passed.
+	if scanError := scanner.Err(); scanError != nil {
+		problems = append(problems, "cohere's output couldn't be read whole: "+scanError.Error())
 	}
 	if summaries == 0 {
 		problems = append(problems, "cohere printed no summary, so nothing says what it checked")

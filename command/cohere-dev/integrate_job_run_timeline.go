@@ -24,8 +24,9 @@ type timedEvent struct {
 
 // plainTimeline reads output, the tests' script's, for its plain run's package results: every pass or fail of a
 // package before boxRaceMarker, but a package of the shard table's, whose shards are runs of their own. It returns how
-// many there were and when the first and the last came after began, the moment the script started.
-func plainTimeline(output []byte, began time.Time) (int, time.Duration, time.Duration) {
+// many there were and when the first and the last came after began, the moment the script started, and why the run
+// was read only in part, a line past the reader's buffer, when it was.
+func plainTimeline(output []byte, began time.Time) (int, time.Duration, time.Duration, error) {
 	plain, _, _ := bytes.Cut(output, []byte("\n"+boxRaceMarker+"\n"))
 	sharded := map[string]bool{}
 	for line := range strings.SplitSeq(boxShardTable, "\n") {
@@ -53,15 +54,18 @@ func plainTimeline(output []byte, began time.Time) (int, time.Duration, time.Dur
 		}
 	}
 	if count == 0 {
-		return 0, 0, 0
+		return 0, 0, 0, scanner.Err()
 	}
-	return count, first.Sub(began), last.Sub(began)
+	return count, first.Sub(began), last.Sub(began), scanner.Err()
 }
 
 // sayPlainTimeline says plainTimeline of output, the script having started at began, or that the plain run gave no
-// package result to time.
+// package result to time, after why it was read only in part, when it was.
 func (job *integrateJobRun) sayPlainTimeline(output []byte, began time.Time) {
-	count, first, last := plainTimeline(output, began)
+	count, first, last, unread := plainTimeline(output, began)
+	if unread != nil {
+		job.say("timeline tests unread past a line, so it times what came before: %v", unread)
+	}
 	if count == 0 {
 		job.say("timeline tests no package result to time")
 		return

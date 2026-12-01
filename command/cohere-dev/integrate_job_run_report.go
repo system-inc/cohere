@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"os/exec"
@@ -82,32 +83,75 @@ type reportFailure struct {
 }
 
 // reportRun is what one `go test -json` stream of the tests' script said, for the report: the packages that ended,
-// replayed and failed, each top-level test by package and name and whether it failed, and its first failure.
+// replayed and failed, each top-level test by package and name and whether it failed, its first failure, each race the
+// race detector reported in it, and why it was read only in part, nil when it was read whole.
 type reportRun struct {
 	ended, replayed, failed int
 	tests                   map[string]bool
 	testOrder               []string
 	first                   *reportFailure
+	races                   []raceReport
+	unread                  error
 }
+
+// raceReport is one report of the race detector in a run's stream: the package and top-level test whose output
+// test2json gave it to, the test empty when it was the package's own, and its text, from raceReportStart to the rule
+// that ends it.
+type raceReport struct {
+	packageName, test, text string
+}
+
+// raceDetected is what testing says of a race, `race detected during execution of test` on a test that raced and
+// `race detected outside of test execution` on its package: the whole of what the failure's own output says of the race
+// when test2json gave the race detector's report to another test running beside it or to the package (#j8jzzv7).
+const raceDetected = "race detected"
+
+// raceLinesSaid is how many lines of a race report the account prints, so a report of deep stacks can't fill the log.
+const raceLinesSaid = 60
+
+// reportSaidNothing is a failure's message when its output says nothing past go's own framing.
+const reportSaidNothing = "it failed, and said nothing of why"
 
 // reportFailureLocation is a line of a test's output naming where it failed, `<file>.go:<line>: `, as `testing`
 // prints it, indented under the test.
 var reportFailureLocation = regexp.MustCompile(`^\s*([A-Za-z0-9_./-]+\.go):([0-9]+): `)
 
 // readReportRun reads stream, the tests' script's `go test -json` for one run, for the report, its packages counted
-// part by part (packagesCounted) and its tests and first failure in the stream's order.
+// part by part (packagesCounted) and its tests, first failure and race reports in the stream's order. A stream that
+// couldn't be read whole, a line past the reader's buffer, is said in unread, so nothing of it reads as clean.
 func readReportRun(stream []byte) reportRun {
 	run := reportRun{tests: map[string]bool{}}
 	counts := packagesCounted(stream)
-	run.ended, run.replayed, run.failed = counts.ended, counts.replayed, counts.failed
+	run.ended, run.replayed, run.failed, run.unread = counts.ended, counts.replayed, counts.failed, counts.unread
 	// Each top-level test's output and each package's own, by key, until it ends, so a failure's message is its own.
 	testOutput, packageOutput := map[string][]string{}, map[string][]string{}
+	// racing is each package whose race report the stream is inside, by the report's index in races, from its
+	// opening line to the rule that ends it: a report's lines are the race's, never its test's as well.
+	racing := map[string]int{}
 	scanner := bufio.NewScanner(bytes.NewReader(stream))
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		var event testEvent
 		if json.Unmarshal(scanner.Bytes(), &event) != nil || event.Package == "" {
 			continue
+		}
+		topLevel, _, _ := strings.Cut(event.Test, "/")
+		if event.Action == "output" {
+			text := strings.TrimSpace(event.Output)
+			index, reading := racing[event.Package]
+			switch {
+			case text == raceReportStart:
+				racing[event.Package] = len(run.races)
+				run.races = append(run.races, raceReport{packageName: event.Package, test: topLevel,
+					text: event.Output})
+				continue
+			case reading && text == raceReportEnd:
+				delete(racing, event.Package)
+				continue
+			case reading:
+				run.races[index].text += event.Output
+				continue
+			}
 		}
 		if event.Test == "" {
 			switch event.Action {
@@ -119,11 +163,12 @@ func readReportRun(stream []byte) reportRun {
 				if event.Action == "fail" && run.first == nil {
 					run.first = &reportFailure{Package: event.Package,
 						Message: reportMessage(packageOutput[event.Package])}
+					raced := strings.Contains(run.first.Message, raceDetected)
+					run.first.Message = raceLed(run.first.Message, raceOf(run.races, event.Package, "", raced))
 				}
 			}
 			continue
 		}
-		topLevel, _, _ := strings.Cut(event.Test, "/")
 		key := event.Package + " " + topLevel
 		switch {
 		case event.Action == "output":
@@ -138,10 +183,48 @@ func readReportRun(stream []byte) reportRun {
 			}
 			if run.first == nil {
 				run.first = testFailure(event.Package, topLevel, testOutput[key])
+				raced := strings.Contains(run.first.Message, raceDetected)
+				run.first.Message = raceLed(run.first.Message, raceOf(run.races, event.Package, topLevel, raced))
 			}
 		}
 	}
+	run.unread = errors.Join(run.unread, scanner.Err())
 	return run
+}
+
+// raceOf is the race report of races, a run's so far, that a failure of test in packageName ran into, test empty for
+// the package's own failure: the first the stream gave its own output, or, for a test testing failed for a race
+// (raced) whose report test2json gave another test or the package, the first its package reported. It is nil when
+// there is none, and a test that failed for another reason never takes a race beside it as its own.
+func raceOf(races []raceReport, packageName string, test string, raced bool) *raceReport {
+	for index, race := range races {
+		if race.packageName == packageName && race.test == test {
+			return &races[index]
+		}
+	}
+	if !raced {
+		return nil
+	}
+	for index, race := range races {
+		if race.packageName == packageName {
+			return &races[index]
+		}
+	}
+	return nil
+}
+
+// raceLed is message led by race's report, so a failure the race detector caused names its race, its first lines
+// kept first when the report's bound cuts the message (reportLine), and message alone when there is no race. A message
+// that said nothing past the race is the race alone.
+func raceLed(message string, race *raceReport) string {
+	if race == nil {
+		return message
+	}
+	led := strings.TrimRight(race.text, "\n")
+	if message == reportSaidNothing {
+		return led
+	}
+	return led + "\n" + message
 }
 
 // testFailure is the failure of test in packageName, its message its output, and its file and line the first line of
@@ -162,15 +245,16 @@ func testFailure(packageName string, test string, output []string) *reportFailur
 }
 
 // reportMessage is a failure's output as its message: every line but go's and test2json's own framing, `=== RUN` and
-// its kin, `--- FAIL` and `--- PASS` headers, and the package's `FAIL` and `ok` lines, each trimmed of its end and of
-// the indent testing gives a test's lines.
+// its kin, `--- FAIL` and `--- PASS` headers, the package's `FAIL` and `ok` lines, and the rule that opens a race
+// report, whose report leads the message (raceLed), each trimmed of its end and of the indent testing gives a test's
+// lines.
 func reportMessage(output []string) string {
 	lines := []string{}
 	for _, chunk := range output {
 		for _, line := range strings.Split(strings.TrimRight(chunk, "\n"), "\n") {
 			trimmed := strings.TrimSpace(line)
 			switch {
-			case trimmed == "", trimmed == "FAIL", trimmed == "PASS",
+			case trimmed == "", trimmed == "FAIL", trimmed == "PASS", trimmed == raceReportEnd,
 				strings.HasPrefix(trimmed, "=== "), strings.HasPrefix(trimmed, "--- "),
 				strings.HasPrefix(trimmed, "FAIL\t"), strings.HasPrefix(trimmed, "ok  \t"):
 				continue
@@ -180,7 +264,7 @@ func reportMessage(output []string) string {
 		}
 	}
 	if len(lines) == 0 {
-		return "it failed, and said nothing of why"
+		return reportSaidNothing
 	}
 	return strings.Join(lines, "\n")
 }
@@ -226,6 +310,10 @@ type integrateJobReport struct {
 	Measured     string             `json:"measured,omitempty"`
 	Machine      *reportMachine     `json:"machine,omitempty"`
 	Verify       *reportVerify      `json:"verify,omitempty"`
+	// races is each race the -race run reported, and testsUnread why the tests' output was read only in part, nil
+	// when it was read whole: the account says them (sayReport), and the line never does.
+	races       []raceReport
+	testsUnread error
 }
 
 // reportVerify is the checks step by its parts as schema 5 says it: `{vet, ruleCpu, docsData, build, isolation,
@@ -334,6 +422,13 @@ func (job *integrateJobRun) verifySelfCheck(ran cohereRan) {
 			order = append(order, label)
 		}
 		projects[label] += summary.Seconds
+	}
+	if scanError := scanner.Err(); scanError != nil {
+		// A summary past the line that stopped the read is unread, so what was read before it would say less than
+		// ran: the projects and format are left out, as a part never read is.
+		job.say("verify leaves out selfCheck's projects and format: cohere's records are unread past a line: %v",
+			scanError)
+		projects, order, formatted = map[string]float64{}, nil, false
 	}
 	if len(order) > reportProjectsMost {
 		// The slowest are kept, since the comment is read for where the seconds went; a tie keeps the run's order.
@@ -504,12 +599,22 @@ func readReportMachine(operatingSystem string, run machineRunner, swift string) 
 // report is the report of a job that exited code, as schema says it, for job's report line.
 func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	report := integrateJobReport{Schema: schema}
+	var runs []reportRun
+	raced := false
 	if job.testOutput != nil {
-		plain, race, raced := bytes.Cut(job.testOutput, []byte("\n"+boxRaceMarker+"\n"))
-		runs := []reportRun{readReportRun(plain)}
+		plain, race, cut := bytes.Cut(job.testOutput, []byte("\n"+boxRaceMarker+"\n"))
+		runs, raced = []reportRun{readReportRun(plain)}, cut
 		if raced {
 			runs = append(runs, readReportRun(race))
+			report.races = runs[1].races
 		}
+		for _, run := range runs {
+			report.testsUnread = errors.Join(report.testsUnread, run.unread)
+		}
+	}
+	// Output read only in part reads as tests the job never reached, its counts and its failure left out, so a stream
+	// cut short is never said as the tests it held.
+	if runs != nil && report.testsUnread == nil {
 		report.Packages, report.Tests = &reportPackages{}, &reportTests{}
 		// Schema 2 says the -race run's packages as race, so its packages are the plain run's alone.
 		counted := runs
@@ -589,7 +694,8 @@ func (job *integrateJobRun) machineOf() *reportMachine {
 }
 
 // sayReport says the report of a job that exited code on one line, `integrate-job: report <base64 of its JSON>`
-// (reportLine).
+// (reportLine), after the -race run's first race (sayRace) and why the tests' output was read only in part, when it
+// was, each read in the report's one pass over the tests' output.
 func (job *integrateJobRun) sayReport(code int) {
 	// The machine as it was read, in the job's log whatever the schema, so Shackler's own reads are seen before the
 	// report's schema says them (#rfthhkg).
@@ -598,7 +704,12 @@ func (job *integrateJobRun) sayReport(code int) {
 			job.say("machine %s", said)
 		}
 	}
-	line, lineError := job.reportLine(code, integrateJobReportSchema)
+	report := job.report(code, integrateJobReportSchema)
+	job.sayRace(report.races)
+	if report.testsUnread != nil {
+		job.say("report tests unread, so its packages, tests and first failure are left out: %v", report.testsUnread)
+	}
+	line, lineError := reportLine(report)
 	if lineError != nil {
 		job.say("report unsaid: %v", lineError)
 		return
@@ -606,11 +717,33 @@ func (job *integrateJobRun) sayReport(code int) {
 	job.say("report %s", line)
 }
 
-// reportLine is the report of a job that exited code, as schema says it, its JSON in base64, as its line says it. A
-// failure's texts are cut to their bounds, and a message whose escapes would carry the whole past reportBytesMost is
-// cut by half until it fits, so the line is never one Zach refuses for its size.
-func (job *integrateJobRun) reportLine(code int, schema int) (string, error) {
-	report := job.report(code, schema)
+// sayRace says the first race report of races, the -race run's, on the account, naming its package and test, a line
+// each up to raceLinesSaid and how many more it cut: a red -race run said only that a package failed and testing's
+// `race detected` line, so nobody could name the race (#j8jzzv7). It says nothing when the run reported no race.
+func (job *integrateJobRun) sayRace(races []raceReport) {
+	if len(races) == 0 {
+		return
+	}
+	where := "outside any test"
+	if races[0].test != "" {
+		where = "in " + races[0].test
+	}
+	job.say("race %s %s, the first of %d races the -race run reported:", races[0].packageName, where, len(races))
+	lines := strings.Split(strings.TrimRight(races[0].text, "\n"), "\n")
+	for index, line := range lines {
+		if index == raceLinesSaid {
+			job.say("race cut at %d lines, %d more", raceLinesSaid, len(lines)-raceLinesSaid)
+			break
+		}
+		// Trimmed whole, so a report's blank line says `race` alone, never with a space after it.
+		job.say("%s", strings.TrimRight("race "+line, " \t\r"))
+	}
+}
+
+// reportLine is report, a job's as a schema says it, its JSON in base64, as its line says it. A failure's texts are
+// cut to their bounds, and a message whose escapes would carry the whole past reportBytesMost is cut by half until it
+// fits, so the line is never one Zach refuses for its size.
+func reportLine(report integrateJobReport) (string, error) {
 	failure := report.FirstFailure.Failure
 	if failure != nil {
 		failure.Package = cutText(failure.Package, reportTextBounds.packageName)
