@@ -3,7 +3,7 @@ package registry
 import (
 	"testing"
 
-	"github.com/system-inc/cohere/internal/lint/configuration"
+	"github.com/system-inc/cohere/internal/settings"
 )
 
 // BenchmarkLoadForAProjectConfiguration loads a project's config against the real registry, which is what
@@ -19,7 +19,7 @@ import (
 func BenchmarkLoadForAProjectConfiguration(benchmark *testing.B) {
 	names := Names()
 	for benchmark.Loop() {
-		if _, loadForError := configuration.LoadFor(projectConfigurationPath(), names); loadForError != nil {
+		if _, loadForError := settings.LoadFor(projectConfigurationPath(), names); loadForError != nil {
 			benchmark.Fatal(loadForError)
 		}
 	}
