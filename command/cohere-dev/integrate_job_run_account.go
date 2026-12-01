@@ -272,11 +272,18 @@ type packageCounts struct {
 	unread                  error
 }
 
+// replayedLine says whether output, a package's own line of a go test stream, says it replayed: `(cached)` as a field
+// of its own, wherever it stands, since go test writes a coverage note or `[no tests to run]` after it on some.
+func replayedLine(output string) bool {
+	return slices.Contains(strings.Fields(output), "(cached)")
+}
+
 // packagesCached reads streams, each one go test's `go test -json` (a part, testParts), and counts their packages. In
-// one stream a package replayed when its package output line ends in `(cached)`. Across them a package ended when any
-// stream ended it, replayed only when every stream that ended it replayed, and failed when any failed it, and its
-// seconds are the sum over the streams that ran it: a sharded package's shards are one test binary run once a shard,
-// so a shard that replayed never hides one that ran, and its line says every second its shards ran (#mcmxn9v).
+// one stream a package replayed when its package output line says `(cached)` (replayedLine). Across them a package
+// ended when any stream ended it, replayed only when every stream that ended it replayed, and failed when any failed
+// it, and its seconds are the sum over the streams that ran it: a sharded package's shards are one test binary run
+// once a shard, so a shard that replayed never hides one that ran, and its line says every second its shards ran
+// (#mcmxn9v).
 func packagesCached(streams ...[]byte) packageCounts {
 	ended, replayed := map[string]bool{}, map[string]bool{}
 	seconds, failed := map[string]float64{}, map[string]bool{}
@@ -297,7 +304,7 @@ func packagesCached(streams ...[]byte) packageCounts {
 				partElapsed[event.Package] = event.Elapsed
 				partFailed[event.Package] = event.Action == "fail"
 			case "output":
-				if strings.HasSuffix(strings.TrimSpace(event.Output), "(cached)") {
+				if replayedLine(event.Output) {
 					partCached[event.Package] = true
 				}
 			}

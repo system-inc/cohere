@@ -362,7 +362,7 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 	if partsError != nil {
 		job.say("why tests the tests' output is unread past a line, so no part after it names a cause: %v", partsError)
 	}
-	for _, part := range parts {
+	for partIndex, part := range parts {
 		counts := packagesCached(part.stream)
 		if counts.unread != nil {
 			job.say("why tests %s unread: %v", cmp.Or(part.name, "the plain run"), counts.unread)
@@ -392,8 +392,8 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 			if job.rerunCauses == nil {
 				job.rerunCauses = map[string]string{}
 			}
-			job.rerunCauses[testRunKey(ranPackage, part.name)] = cause
 			if part.name == "" {
+				job.rerunCauses[testRunKey(ranPackage, partIndex)] = cause
 				job.say("why tests %s: %s", ranPackage, cause)
 				continue
 			}
@@ -404,6 +404,7 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 			if unfound != "" {
 				cause = "its test log wasn't found, so no read is named (" + unfound + "); " + cause
 			}
+			job.rerunCauses[testRunKey(ranPackage, partIndex)] = cause
 			job.say("why tests %s %s: %s", ranPackage, part.name, cause)
 		}
 	}

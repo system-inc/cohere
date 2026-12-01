@@ -21,9 +21,11 @@ import (
 
 // reportTestParts is the tests step by its parts as schema 6 says it, each in seconds, left out when it didn't run:
 // plain, the plain run's job (the whole tree readers' own go test runs inside it, after the plain one); shards, the
-// slowest sharded package's job; race, the -race run's jobs; and box, the rest of the step, outside every test job.
-// beside is whether the jobs ran at once, as the job's forecast asks when few will rerun: then shards and race ran
-// beside plain, and box is the step less the stage's wall. Run one after another, the four add up to the step.
+// sharded packages' jobs; race, the -race run's jobs; and box, the rest of the step, outside every test job. beside is
+// whether the jobs ran at once, as the job's forecast asks when few will rerun: then shards and race are each the
+// slowest of their jobs, beside plain, and box is the step less the stage's wall. Run one after another, shards and
+// race are their jobs summed, and the four add up to the step. A -race run the box never printed, after a plain run
+// that failed, is in box, since no step says its seconds.
 type reportTestParts struct {
 	Plain  *float64 `json:"plain,omitempty"`
 	Shards *float64 `json:"shards,omitempty"`
@@ -64,21 +66,44 @@ const (
 	reportTestRunsDetailed = 10
 )
 
-// The patterns Zach takes a run's texts by: a row whose package doesn't fit is left out, and a why or a test name that
-// doesn't fit is left out of its row. A why longer than its bound is cut at a word first (reportWhy).
+// The patterns Zach takes a run's texts by, Loom's own (IntegrateLandings.ts, integrateJobTest*Pattern): a package
+// or a test opens with a letter, a digit or an underscore, the root package being `.`. A row whose package doesn't fit
+// is left out, and a why or a test name that doesn't fit is left out of its row. A why longer than its bound is cut at
+// a word first (reportWhy). Each is also held free of reportHousePaths.
 var (
-	reportRunPackagePattern = regexp.MustCompile(`^[A-Za-z0-9_./-]{1,100}$`)
+	reportRunPackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
 	reportWhyPattern        = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
-	reportTestNamePattern   = regexp.MustCompile(`^[A-Za-z0-9_./-]{1,100}$`)
+	reportTestNamePattern   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
 )
+
+// reportHousePaths are the house's own paths, Loom's HousePathMarks (HousePaths.ts): a text holding any of them never
+// reaches a public pull request's comment, so a run's package, test or why holding one is left out as a pattern miss
+// is (the leak of Nov 28).
+var reportHousePaths = []string{"/Users/", "/home/ahra", "/opt/loom"}
+
+// reportShardsMost is the most shards Zach takes a run's shard to be of.
+const reportShardsMost = 1000
+
+// reportTakes says whether text fits pattern and holds no house path, as Zach takes a run's text.
+func reportTakes(pattern *regexp.Regexp, text string) bool {
+	if !pattern.MatchString(text) {
+		return false
+	}
+	for _, mark := range reportHousePaths {
+		if strings.Contains(text, mark) {
+			return false
+		}
+	}
+	return true
+}
 
 // reportWhyMost is the most characters of a why Zach takes.
 const reportWhyMost = 200
 
-// testRunKey keys a package run by its import path and its part's name (testPart.name), as sayWhy and testRuns read
-// it.
-func testRunKey(importPath string, part string) string {
-	return importPath + "\x00" + part
+// testRunKey keys a package run by its import path and its part's place among the tests' parts (testParts), as sayWhy
+// and testRuns read them, so two parts of one name, two narrowed -race runs of one package, are two runs.
+func testRunKey(importPath string, part int) string {
+	return importPath + "\x00" + strconv.Itoa(part)
 }
 
 // readTestParts reads the tests step's parts from output, the tests' script's, by the steps its box said it ended
@@ -87,7 +112,8 @@ func testRunKey(importPath string, part string) string {
 // read against, and stepRan whether the step said them. It is nil when the script said no test job's step.
 func readTestParts(output []byte, testsSeconds float64, stepRan bool) *reportTestParts {
 	parts := reportTestParts{}
-	// The stage's wall, the slowest shard's and -race job's seconds, and the plain job's, each 0 until a step says it.
+	// The stage's wall, the slowest shard's and -race job's seconds, and the plain job's, each 0 until a step says it,
+	// and the shards' and -race jobs' sums, which are theirs when the jobs ran one after another.
 	stage, shards, race, plain := 0.0, 0.0, 0.0, 0.0
 	sharded, raced, planned, staged := false, false, false, false
 	shardsSum, raceSum := 0.0, 0.0
@@ -133,6 +159,9 @@ func readTestParts(output []byte, testsSeconds float64, stepRan bool) *reportTes
 		parts.Plain = &plain
 	}
 	if sharded {
+		if !parts.Beside {
+			shards = shardsSum
+		}
 		parts.Shards = &shards
 	}
 	if raced {
@@ -163,7 +192,7 @@ func readTestRuns(output []byte, module string, causes map[string]string, leftOu
 	// fails here.
 	parts, _ := testParts(output)
 	runs := []reportTestRun{}
-	for _, part := range parts {
+	for partIndex, part := range parts {
 		race := strings.HasPrefix(part.name, "-race")
 		var shard *reportShard
 		if _, after, isShard := strings.Cut(part.name, "shard "); isShard {
@@ -172,7 +201,8 @@ func readTestRuns(output []byte, module string, causes map[string]string, leftOu
 			shardIndex, _ := strconv.Atoi(index)
 			// Ignored: as the index.
 			shardOf, _ := strconv.Atoi(of)
-			if shardIndex >= 1 && shardOf >= 2 {
+			// A package run in one shard, `1 of 1`, is said as unsharded, since Zach takes a shard of 2 or more alone.
+			if shardIndex >= 1 && shardOf >= 2 && shardIndex <= shardOf && shardOf <= reportShardsMost {
 				shard = &reportShard{Index: shardIndex, Of: shardOf}
 			}
 		}
@@ -185,8 +215,7 @@ func readTestRuns(output []byte, module string, causes map[string]string, leftOu
 			if json.Unmarshal(scanner.Bytes(), &event) != nil || event.Package == "" {
 				continue
 			}
-			if event.Action == "output" && event.Test == "" &&
-				strings.HasSuffix(strings.TrimSpace(event.Output), "(cached)") {
+			if event.Action == "output" && event.Test == "" && replayedLine(event.Output) {
 				cached[event.Package] = true
 				continue
 			}
@@ -212,16 +241,16 @@ func readTestRuns(output []byte, module string, causes map[string]string, leftOu
 				continue
 			}
 			named := belowModule(importPath, module)
-			if !reportRunPackagePattern.MatchString(named) {
-				leftOut(fmt.Sprintf("test runs leave out %s %s: its name is no package Zach takes, %s", importPath,
-					part.name, reportRunPackagePattern))
+			if !reportTakes(reportRunPackagePattern, named) {
+				leftOut(fmt.Sprintf("test runs leave out %s %s: its name is no package Zach takes, %s, or holds a "+
+					"house path", importPath, part.name, reportRunPackagePattern))
 				continue
 			}
 			// Ignored: elapsed seconds are never negative, and reportTenths says only that.
 			seconds, _ := reportTenths(ended[importPath])
 			run := reportTestRun{Package: named, Seconds: seconds, Shard: shard, Race: race,
-				Why: reportWhy(causes[testRunKey(importPath, part.name)])}
-			if test, found := slowest[importPath]; found && reportTestNamePattern.MatchString(test.Name) {
+				Why: reportWhy(causes[testRunKey(importPath, partIndex)])}
+			if test, found := slowest[importPath]; found && reportTakes(reportTestNamePattern, test.Name) {
 				// Ignored: as the run's own seconds.
 				test.Seconds, _ = reportTenths(test.Seconds)
 				run.SlowestTest = &test
@@ -256,7 +285,8 @@ func belowModule(importPath string, module string) string {
 }
 
 // reportWhy is cause as a run's why: cut at a word to fit reportWhyMost with `...` after it, and empty when it is
-// empty or still holds a character Zach doesn't take, or a link, which would render on a public comment.
+// empty or still holds a character Zach doesn't take, a link, which would render on a public comment, or a house
+// path.
 func reportWhy(cause string) string {
 	why := strings.Join(strings.Fields(cause), " ")
 	if len(why) > reportWhyMost {
@@ -266,7 +296,7 @@ func reportWhy(cause string) string {
 		}
 		why = strings.TrimRight(cut, " ,;:") + "..."
 	}
-	if strings.Contains(why, "://") || !reportWhyPattern.MatchString(why) {
+	if strings.Contains(why, "://") || !reportTakes(reportWhyPattern, why) {
 		return ""
 	}
 	return why
