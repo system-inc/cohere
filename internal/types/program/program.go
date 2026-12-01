@@ -10,6 +10,7 @@
 package program
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -365,7 +366,7 @@ func buildOnce(options Options) (*Graph, error) {
 		tspath.RootedFilePath(configurationFileName),
 		&core.CompilerOptions{},
 		nil,
-		fileSystem,
+		tsoptions.NewDefaultParseConfigHost(fileSystem),
 		nil,
 	)
 	if len(configurationErrors) > 0 {
@@ -465,11 +466,16 @@ func buildOnce(options Options) (*Graph, error) {
 		programHost = timedHost
 	}
 	programStarted := time.Now()
-	builtProgram := compiler.NewProgram(compiler.ProgramOptions{
+	// The compiler fails a build only when its context is cancelled, and a build here has no caller to cancel
+	// it, so the background context never does. The error is still a build that produced no program, and loud.
+	builtProgram, newProgramError := compiler.NewProgram(context.Background(), compiler.ProgramOptions{
 		Config:         parsedCommandLine,
 		Host:           programHost,
 		SingleThreaded: singleThreaded,
 	})
+	if newProgramError != nil {
+		return nil, fmt.Errorf("building a program from %s: %w", configurationFileName, newProgramError)
+	}
 	if options.Timing != nil {
 		options.Timing.Program += time.Since(programStarted)
 		options.Timing.SourceFileLoads += timedHost.loads.Load()

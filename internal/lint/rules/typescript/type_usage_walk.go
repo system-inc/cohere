@@ -137,14 +137,14 @@ func (walk *typeUsageWalk) visitType(subject *checker.Type, assumeMultipleUses b
 // default, each at most once.
 func (walk *typeUsageWalk) visitTypeParameter(subject *checker.Type, assumeMultipleUses bool) {
 	symbol := subject.Symbol()
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return
 	}
 
 	// Upstream reads `getDeclarations()?.[0]`. This is the "what single thing is this" question
 	// rather than the "does any declaration match" one: a type parameter is one declaration, and
 	// upstream records exactly one. Looping would be wider than upstream rather than safer.
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if declaration.Kind != ast.KindTypeParameter {
 		return
 	}
@@ -203,7 +203,7 @@ func (walk *typeUsageWalk) visitTypeReference(subject *checker.Type, assumeMulti
 				// ReadonlyArray is considered a single use, so the symbol name is what separates
 				// the two rather than the target's shape.
 				symbol := subject.Symbol()
-				thisAssumeMultipleUses = isReturnType && symbol != nil && symbol.Name == "Array"
+				thisAssumeMultipleUses = isReturnType && symbol != nil && symbol.Name() == "Array"
 			default:
 				// Any other kind of type reference always counts as multiple uses.
 				thisAssumeMultipleUses = true

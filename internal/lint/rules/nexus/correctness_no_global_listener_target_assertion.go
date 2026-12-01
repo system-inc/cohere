@@ -190,11 +190,11 @@ func correctnessNoGlobalListenerTargetAssertionHandler(ruleContext rule.Context,
 		return nil
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(handler)
-	if symbol == nil || symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol == nil || symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		return nil
 	}
 	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
-	if len(declarations) != 1 || len(symbol.Declarations) != 1 {
+	if len(declarations) != 1 || len(symbol.Declarations()) != 1 {
 		return nil
 	}
 	declaration := declarations[0]
@@ -224,7 +224,7 @@ func correctnessNoGlobalListenerTargetAssertionIsGlobalVariable(ruleContext rule
 	if !correctnessNoGlobalListenerTargetAssertionFromDefaultLibrary(ruleContext, symbol) {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindVariableDeclaration {
 			return false
 		}
@@ -236,10 +236,10 @@ func correctnessNoGlobalListenerTargetAssertionIsGlobalVariable(ruleContext rule
 // and every one of them is in a default library file. Every rather than any, so a project
 // declaration merged into a library one makes the symbol something this rule has not read.
 func correctnessNoGlobalListenerTargetAssertionFromDefaultLibrary(ruleContext rule.Context, symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file == nil || !rule.IsSourceFileDefaultLibrary(ruleContext.Program, file) {
 			return false
@@ -262,7 +262,7 @@ func correctnessNoGlobalListenerTargetAssertionAt(
 	}
 	object := ast.SkipParentheses(property.Expression)
 	if object.Kind != ast.KindIdentifier ||
-		object.Text() != event.Name ||
+		object.Text() != event.Name() ||
 		ruleContext.TypeChecker.GetSymbolAtLocation(object) != event {
 		return nil
 	}
@@ -308,8 +308,8 @@ func correctnessNoGlobalListenerTargetAssertionIsSpecific(ruleContext rule.Conte
 			continue
 		}
 		symbol := checker.SymbolOfType(part)
-		if symbol == nil || symbol.Flags&ast.SymbolFlagsInterface == 0 ||
-			correctnessNoGlobalListenerTargetAssertionGeneralTypes[symbol.Name] ||
+		if symbol == nil || symbol.Flags()&ast.SymbolFlagsInterface == 0 ||
+			correctnessNoGlobalListenerTargetAssertionGeneralTypes[symbol.Name()] ||
 			!correctnessNoGlobalListenerTargetAssertionFromDefaultLibrary(ruleContext, symbol) ||
 			!correctnessNoGlobalListenerTargetAssertionExtendsElement(ruleContext, symbol) {
 			return false
@@ -337,7 +337,7 @@ func correctnessNoGlobalListenerTargetAssertionExtendsElement(ruleContext rule.C
 			if baseSymbol == nil || seen[baseSymbol] {
 				continue
 			}
-			if baseSymbol.Name == "Element" &&
+			if baseSymbol.Name() == "Element" &&
 				correctnessNoGlobalListenerTargetAssertionFromDefaultLibrary(ruleContext, baseSymbol) {
 				return true
 			}

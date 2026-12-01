@@ -189,7 +189,7 @@ func correctnessNoMockOnModuleNamespaceUnwrap(expression *ast.Node) *ast.Node {
 // `import * as` declaration in this file that is not type-only.
 func correctnessNoMockOnModuleNamespaceIsNamespace(ruleContext rule.Context, identifier *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
-	if symbol == nil || symbol.Flags&ast.SymbolFlagsAlias == 0 {
+	if symbol == nil || symbol.Flags()&ast.SymbolFlagsAlias == 0 {
 		return false
 	}
 	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)

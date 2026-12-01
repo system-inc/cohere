@@ -511,10 +511,10 @@ func chainReadsAGetter(ruleContext rule.Context, initializer *ast.Node) bool {
 		if symbol == nil {
 			continue
 		}
-		if symbol.Flags&ast.SymbolFlagsGetAccessor != 0 {
+		if symbol.Flags()&ast.SymbolFlagsGetAccessor != 0 {
 			return true
 		}
-		for _, declaration := range symbol.Declarations {
+		for _, declaration := range symbol.Declarations() {
 			if declaration.Kind == ast.KindGetAccessor {
 				return true
 			}

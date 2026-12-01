@@ -550,7 +550,7 @@ func applyAtomicTransfer(
 // `context.report({ node: node.parent })` where `node` is the assigned expression. Both message arms
 // report on the same node; only the text differs.
 func reportNonAtomicUpdate(ruleContext rule.Context, event atomicEvent) {
-	name := event.symbol.Name
+	name := event.symbol.Name()
 	if event.isProperty {
 		ruleContext.ReportNode(event.assignment, rule.Message{
 			Id: messageRequireAtomicUpdatesProperty.Id,

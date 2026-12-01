@@ -44,7 +44,7 @@ func typeMatchesStringSpecifier(
 		symbol = alias.Symbol()
 	}
 
-	if symbol != nil && slices.Contains(names, symbol.Name) {
+	if symbol != nil && slices.Contains(names, symbol.Name()) {
 		return true
 	}
 
@@ -224,7 +224,7 @@ func wholeTypeMatchesSpecifier(
 	}
 	var declarations []*ast.Node
 	if symbol != nil {
-		declarations = symbol.Declarations
+		declarations = symbol.Declarations()
 	}
 	declarationFiles := Map(declarations, func(declaration *ast.Node) *ast.SourceFile {
 		return ast.GetSourceFileOfNode(declaration)
@@ -362,7 +362,7 @@ func valueMatchesSpecifier(
 	if symbol == nil {
 		return false
 	}
-	declarations := symbol.Declarations
+	declarations := symbol.Declarations()
 	declarationFiles := make([]*ast.SourceFile, 0, len(declarations))
 	for _, declaration := range declarations {
 		declarationFiles = append(declarationFiles, ast.GetSourceFileOfNode(declaration))

@@ -819,32 +819,23 @@ func TestStrictStopsAtANonStrictDirective(test *testing.T) {
 	}
 }
 
-// The CommonJS half of Safe mode is unreachable in this harness, and that is measured.
+// Safe resolves to Global for a CommonJS file and to Function for any other script, as upstream does.
 //
-// `Safe` resolves to Global when the file is CommonJS and to Function otherwise. A mutant forcing
-// that test to false survives every fixture in this file, and no fixture can kill it: probed across
-// five spellings -- `module.exports = 1`, `module.exports = function f() {}`, `exports.foo = 1`,
-// `const x = require('y')`, and both together -- `CommonJSModuleIndicator` is nil for every one of
-// them in a `.ts` file.
-//
-// The corpus now runs on a `.js` path, and the indicator is still nil there, because this harness
-// parses without binding. So the branch is not dead code and it is not covered either. It would fire
-// for a `.js` file in a real run, which this tree does not currently lint but the config could
-// include. The alternative to recording it
-// was deleting the branch as unreachable, which would be wrong for the same reason: the verdict is a
-// fact about the harness and the file extension, not about the rule.
-//
-// This test asserts the reachable half, so a change that broke Safe entirely still fails.
-func TestStrictSafeResolvesToFunctionForAScript(test *testing.T) {
+// Until the fork's sync to microsoft/TypeScript a2287367ff (#gyvcrq3) the CommonJS half was unreachable
+// here: `CommonJSModuleIndicator` was set by the binder, and this harness parses without binding, so
+// `module.exports = ...` resolved to Function, the divergence this test recorded. The parser now sets the
+// indicator itself (parser.go, finishSourceFile), so the CommonJS spelling resolves to Global, as
+// ESLint's does, and the test holds both halves. A mutant forcing the test to false fails the second.
+func TestStrictSafeResolvesByWhetherTheScriptIsCommonJS(test *testing.T) {
 	test.Parallel()
 
 	// A script with a top-level function and no directive: Function mode reports, Global would
 	// have reported on the whole program instead, so the message id separates them.
 	rule_testing.ExpectFindings(test, runStrict(test, strictCase{
 		sourceText: "function foo() { return; }", options: rule.Configured(StrictSafe)}), "function")
-	// And the CommonJS spelling resolves the same way here, which is the divergence itself.
+	// And the CommonJS spelling resolves to Global, which reports the program, not the function.
 	rule_testing.ExpectFindings(test, runStrict(test, strictCase{
 		sourceText: "module.exports = function foo() { return; };",
 		options:    rule.Configured(StrictSafe),
-	}), "function")
+	}), "global")
 }

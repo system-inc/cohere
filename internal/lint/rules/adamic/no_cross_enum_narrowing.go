@@ -85,7 +85,7 @@ var NoCrossEnumNarrowing = rule.Rule[rule.NoOptions]{
 				}
 			},
 			ast.KindCaseClause: func(node *ast.Node) {
-				clause := node.AsCaseOrDefaultClause()
+				clause := node.AsCaseClause()
 				if clause == nil ||
 					node.Parent == nil ||
 					node.Parent.Parent == nil ||
@@ -196,7 +196,7 @@ func crossEnumDeclaredTypes(tc *checker.Checker, node *ast.Node) []*checker.Type
 			return slots
 		}
 	}
-	if symbol := tc.GetSymbolAtLocation(unwrapped); symbol != nil && symbol.Flags&ast.SymbolFlagsAlias == 0 {
+	if symbol := tc.GetSymbolAtLocation(unwrapped); symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias == 0 {
 		return []*checker.Type{checker.CheckerGetTypeOfSymbol(tc, symbol)}
 	}
 	return []*checker.Type{tc.GetTypeAtLocation(unwrapped)}
@@ -209,16 +209,16 @@ func crossEnumOwner(tc *checker.Checker, literalType *checker.Type) *ast.Symbol 
 		return nil
 	}
 	symbol := checker.SymbolOfType(literalType)
-	if symbol == nil || symbol.Flags&ast.SymbolFlagsEnumMember == 0 {
+	if symbol == nil || symbol.Flags()&ast.SymbolFlagsEnumMember == 0 {
 		return nil
 	}
 	// The binder sets a member's parent to its enum, which answers without asking the checker for the
 	// enum declaration's type once per member per comparison.
-	if symbol.Parent != nil && symbol.Parent.Flags&ast.SymbolFlagsEnum != 0 {
-		return symbol.Parent
+	if symbol.Parent() != nil && symbol.Parent().Flags()&ast.SymbolFlagsEnum != 0 {
+		return symbol.Parent()
 	}
-	if symbol.ValueDeclaration == nil || symbol.ValueDeclaration.Parent == nil {
+	if symbol.ValueDeclaration() == nil || symbol.ValueDeclaration().Parent == nil {
 		return nil
 	}
-	return checker.SymbolOfType(tc.GetTypeAtLocation(symbol.ValueDeclaration.Parent))
+	return checker.SymbolOfType(tc.GetTypeAtLocation(symbol.ValueDeclaration().Parent))
 }

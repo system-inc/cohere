@@ -113,7 +113,7 @@ func correctnessNoWriteOnlyCollectionCheck(ruleContext rule.Context, declaration
 		return
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations) != 1 || symbol.Declarations[0] != declaration {
+	if symbol == nil || len(symbol.Declarations()) != 1 || symbol.Declarations()[0] != declaration {
 		return
 	}
 
@@ -233,10 +233,10 @@ func correctnessNoWriteOnlyCollectionIsWrite(ruleContext rule.Context, reference
 // of the default library's Array, Map or Set, with every declaration there.
 func correctnessNoWriteOnlyCollectionIsWriter(ruleContext rule.Context, name *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		owner := declaration.Parent
 		if owner == nil || owner.Kind != ast.KindInterfaceDeclaration || owner.Name() == nil {
 			return false

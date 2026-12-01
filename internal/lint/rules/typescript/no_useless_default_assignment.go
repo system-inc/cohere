@@ -392,8 +392,8 @@ func contextualParameterType(ruleContext rule.Context, node *ast.Node) (*checker
 		if parameterSymbol == nil {
 			return nil, false
 		}
-		if parameterSymbol.ValueDeclaration != nil &&
-			type_checking.IsRestParameterDeclaration(parameterSymbol.ValueDeclaration) {
+		if parameterSymbol.ValueDeclaration() != nil &&
+			type_checking.IsRestParameterDeclaration(parameterSymbol.ValueDeclaration()) {
 			return nil, false
 		}
 		if type_checking.IsSymbolFlagSet(parameterSymbol, ast.SymbolFlagsOptional) {

@@ -282,7 +282,7 @@ func isLocallyBound(ruleContext rule.Context, identifier *ast.Node) bool {
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		// An ambient declaration declares a name that already exists rather than introducing a
 		// binding, so it is not a shadow however it is spelled. This matters because `declare
 		// global { function require(...) }` sits in a source file and would otherwise read as one:

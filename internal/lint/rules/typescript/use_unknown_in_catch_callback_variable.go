@@ -175,7 +175,7 @@ var UseUnknownInCatchCallbackVariable = rule.Rule[rule.NoOptions]{
 					// element type rather than the container. A rest parameter that is neither an
 					// array nor a tuple cannot be spread from a well-typed call at all, and
 					// upstream flags it outright rather than trying to look inside.
-					if declaration := firstParameter.ValueDeclaration; declaration != nil &&
+					if declaration := firstParameter.ValueDeclaration(); declaration != nil &&
 						type_checking.IsRestParameterDeclaration(declaration) {
 						switch {
 						case checker.CheckerIsArrayType(ruleContext.TypeChecker, firstParameterType),

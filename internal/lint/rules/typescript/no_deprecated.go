@@ -289,10 +289,10 @@ func deprecationLinkText(ruleContext rule.Context, link *ast.Node) string {
 // at the name, followed through any alias, with at least one declaration.
 func deprecationLinkNameResolves(ruleContext rule.Context, linkName *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(linkName)
-	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbol = checker.CheckerResolveAlias(ruleContext.TypeChecker, symbol)
 	}
-	return symbol != nil && len(symbol.Declarations) > 0
+	return symbol != nil && len(symbol.Declarations()) > 0
 }
 
 // deprecationLinkNameEnd is upstream's `findLinkNameEnd`: how much of the text after a link's name
@@ -342,7 +342,7 @@ func deprecationOnSymbol(ruleContext rule.Context, symbol *ast.Symbol) (string, 
 	if symbol == nil {
 		return "", false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if reason, found := deprecationReasonOnDeclaration(ruleContext, declaration); found {
 			return reason, true
 		}
@@ -369,7 +369,7 @@ func deprecationInAliasChain(ruleContext rule.Context, symbol *ast.Symbol, check
 	if symbol == nil {
 		return "", false
 	}
-	if symbol.Flags&ast.SymbolFlagsAlias == 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias == 0 {
 		if checkTarget {
 			return deprecationOnSymbol(ruleContext, symbol)
 		}
@@ -379,11 +379,11 @@ func deprecationInAliasChain(ruleContext rule.Context, symbol *ast.Symbol, check
 	target := checker.CheckerResolveAlias(ruleContext.TypeChecker, symbol)
 
 	chainSymbol := symbol
-	for chainSymbol != nil && chainSymbol.Flags&ast.SymbolFlagsAlias != 0 {
+	for chainSymbol != nil && chainSymbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		if reason, found := deprecationOnSymbol(ruleContext, chainSymbol); found {
 			return reason, true
 		}
-		if len(chainSymbol.Declarations) == 0 {
+		if len(chainSymbol.Declarations()) == 0 {
 			break
 		}
 		next := checker.CheckerGetImmediateAliasedSymbol(ruleContext.TypeChecker, chainSymbol)
@@ -543,10 +543,10 @@ func deprecationOnSignatureDeclaration(ruleContext rule.Context, callLike *ast.N
 // property whose type is function-like carries its tag on the symbol rather than on any signature,
 // which is why the test is on the declaration's kind rather than on whether the thing is callable.
 func declaresAsFunctionOrMethod(symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	switch symbol.Declarations[0].Kind {
+	switch symbol.Declarations()[0].Kind {
 	case ast.KindMethodDeclaration, ast.KindFunctionDeclaration, ast.KindMethodSignature:
 		return true
 	}
@@ -558,7 +558,7 @@ func deprecationForCallLike(ruleContext rule.Context, node *ast.Node, callLike *
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(node)
 
 	aliased := symbol
-	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		aliased = checker.CheckerResolveAlias(ruleContext.TypeChecker, symbol)
 	}
 
@@ -678,7 +678,7 @@ func deprecationReasonFor(ruleContext rule.Context, node *ast.Node) (string, boo
 			if parent.Kind == ast.KindShorthandPropertyAssignment {
 				var valueDeclaration *ast.Node
 				if propertySymbol != nil {
-					valueDeclaration = propertySymbol.ValueDeclaration
+					valueDeclaration = propertySymbol.ValueDeclaration()
 				}
 				if valueDeclaration != nil {
 					return deprecationOnSymbol(ruleContext,

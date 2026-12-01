@@ -242,10 +242,9 @@ func checkStrict(ruleContext rule.Context, file *ast.Node, mode StrictMode) {
 		// options is clean with it and reports twice without it. Those cases are recorded as
 		// unimportable in the test rather than being approximated.
 		//
-		// `CommonJSModuleIndicator` is what our parser sets for a file using `require` or
-		// `module.exports`. Measured: it stays nil for `module.exports = 1` in a `.ts` file, so
-		// even this half is narrower here than upstream, and Safe resolves to Function for
-		// effectively every script this tree can produce.
+		// `CommonJSModuleIndicator` is what the parser sets for a file using `require` or
+		// `module.exports` and no module syntax, since the fork's sync to a2287367ff (#gyvcrq3)
+		// at parse time, so this half matches upstream's.
 		if source.CommonJSModuleIndicator != nil {
 			resolvedMode = StrictGlobal
 		} else {

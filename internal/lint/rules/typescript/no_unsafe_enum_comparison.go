@@ -118,7 +118,7 @@ var NoUnsafeEnumComparison = rule.Rule[rule.NoOptions]{
 			},
 
 			ast.KindCaseClause: func(node *ast.Node) {
-				clause := node.AsCaseOrDefaultClause()
+				clause := node.AsCaseClause()
 				// A `default` clause has no test. Upstream returns early on `node.test == null`,
 				// and our AST spells the two as different kinds, so registering only `KindCaseClause`
 				// already excludes the default. The nil check remains because a malformed parse can
@@ -384,7 +384,7 @@ func noUnsafeEnumComparisonBaseEnumType(typeChecker *checker.Checker, subjectTyp
 	if !type_checking.IsSymbolFlagSet(symbol, ast.SymbolFlagsEnumMember) {
 		return subjectType
 	}
-	declaration := symbol.ValueDeclaration
+	declaration := symbol.ValueDeclaration()
 	if declaration == nil || declaration.Parent == nil {
 		return subjectType
 	}

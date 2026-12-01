@@ -323,7 +323,7 @@ func correctnessRequireChildProcessErrorListenerNamesError(ruleContext rule.Cont
 func correctnessRequireChildProcessErrorListenerVariableIsHandled(ruleContext rule.Context, symbol *ast.Symbol) bool {
 	sourceFile := ruleContext.SourceFile
 	declarations := rule.DeclarationsIn(sourceFile, symbol)
-	if len(declarations) == 0 || len(declarations) != len(symbol.Declarations) {
+	if len(declarations) == 0 || len(declarations) != len(symbol.Declarations()) {
 		return true
 	}
 	declarationNames := map[*ast.Node]bool{}
@@ -353,7 +353,7 @@ func correctnessRequireChildProcessErrorListenerVariableIsHandled(ruleContext ru
 		}
 		declarationNames[declaration.Name()] = true
 	}
-	name := symbol.Name
+	name := symbol.Name()
 
 	handled := false
 	var visit func(node *ast.Node) bool

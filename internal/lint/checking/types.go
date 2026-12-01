@@ -165,7 +165,7 @@ func CollectAllCallSignatures(typeChecker *checker.Checker, subjectType *checker
 }
 
 func IsSymbolFlagSet(symbol *ast.Symbol, flag ast.SymbolFlags) bool {
-	return symbol != nil && symbol.Flags&flag != 0
+	return symbol != nil && symbol.Flags()&flag != 0
 }
 
 func IsCallback(
@@ -175,9 +175,9 @@ func IsCallback(
 ) bool {
 	subjectType := checker.CheckerGetApparentType(typeChecker, typeChecker.GetTypeOfSymbolAtLocation(parameter, node))
 
-	if parameter.ValueDeclaration != nil &&
-		ast.IsParameterDeclaration(parameter.ValueDeclaration) &&
-		parameter.ValueDeclaration.AsParameterDeclaration().DotDotDotToken != nil {
+	if parameter.ValueDeclaration() != nil &&
+		ast.IsParameterDeclaration(parameter.ValueDeclaration()) &&
+		parameter.ValueDeclaration().AsParameterDeclaration().DotDotDotToken != nil {
 		subjectType = checker.CheckerGetIndexTypeOfType(
 			typeChecker,
 			subjectType,

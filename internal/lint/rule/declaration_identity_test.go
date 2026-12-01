@@ -17,11 +17,11 @@ func TestDeclarationIdentityReadersPreserveFirstAnyAndFile(test *testing.T) {
 		any, first bool
 	}{
 		{"nil", nil, false, false},
-		{"empty", &ast.Symbol{}, false, false},
-		{"foreign", &ast.Symbol{Declarations: []*ast.Node{foreign}}, false, false},
-		{"own", &ast.Symbol{Declarations: []*ast.Node{own}}, true, true},
-		{"foreign then own", &ast.Symbol{Declarations: []*ast.Node{foreign, own}}, true, false},
-		{"own then foreign", &ast.Symbol{Declarations: []*ast.Node{own, foreign}}, true, true},
+		{"empty", symbolDeclaring(), false, false},
+		{"foreign", symbolDeclaring(foreign), false, false},
+		{"own", symbolDeclaring(own), true, true},
+		{"foreign then own", symbolDeclaring(foreign, own), true, false},
+		{"own then foreign", symbolDeclaring(own, foreign), true, true},
 	} {
 		set := map[*ast.Node]bool{own: true, foreign: false}
 		got := [4]bool{
@@ -35,7 +35,7 @@ func TestDeclarationIdentityReadersPreserveFirstAnyAndFile(test *testing.T) {
 			test.Errorf("%s: got %v, want %v", tc.name, got, want)
 		}
 	}
-	if rule.IsDeclaredInFile(home, &ast.Symbol{Declarations: []*ast.Node{nil}}) {
+	if rule.IsDeclaredInFile(home, symbolDeclaring(nil)) {
 		test.Error("nil declaration counted as own")
 	}
 	if rule.FirstDeclarationInSet(shared, nil) || rule.HasDeclarationInSet(shared, nil) {

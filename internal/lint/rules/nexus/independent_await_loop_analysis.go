@@ -120,7 +120,7 @@ func (analysis *independentAwaitLoopAnalysis) awaitsTheItemItself(operand *ast.N
 			return false
 		}
 		initializer := analysis.loop.AsForInOrOfStatement().Initializer
-		for _, declaration := range symbol.Declarations {
+		for _, declaration := range symbol.Declarations() {
 			if declaration.Pos() >= initializer.Pos() && declaration.End() <= initializer.End() {
 				return true
 			}
@@ -211,13 +211,13 @@ func (analysis *independentAwaitLoopAnalysis) calleeMakesOrderedCall(callee *ast
 	if symbol == nil {
 		return false
 	}
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbol = checker.SkipAlias(symbol, analysis.ruleContext.TypeChecker)
 		if symbol == nil {
 			return false
 		}
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if body := independentAwaitLoopFunctionBody(declaration); body != nil && analysis.bodyMakesOrderedCall(body) {
 			return true
 		}
@@ -272,10 +272,10 @@ func (analysis *independentAwaitLoopAnalysis) symbolOf(identifier *ast.Node) *as
 // isOuter answers whether a binding outlives one iteration: no declaration of it lies inside the
 // loop. An unresolved name is a global and outer by definition.
 func (analysis *independentAwaitLoopAnalysis) isOuter(symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return true
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if ast.GetSourceFileOfNode(declaration) == analysis.ruleContext.SourceFile &&
 			declaration.Pos() >= analysis.loop.Pos() && declaration.End() <= analysis.loop.End() {
 			return false
@@ -713,7 +713,8 @@ func (analysis *independentAwaitLoopAnalysis) isGuardedByTaint(
 				return true
 			}
 			for _, clause := range caseBlock.AsCaseBlock().Clauses.Nodes {
-				if analysis.containsTaint(clause.AsCaseOrDefaultClause().Expression) {
+				// Only a case clause has a test; a default clause has nothing evaluated at dispatch.
+				if clause.Kind == ast.KindCaseClause && analysis.containsTaint(clause.AsCaseClause().Expression) {
 					return true
 				}
 			}
@@ -751,7 +752,7 @@ func (analysis *independentAwaitLoopAnalysis) isGuardedByTaint(
 		}
 		if parent.Kind == ast.KindCaseClause || parent.Kind == ast.KindDefaultClause {
 			if withSiblings &&
-				analysis.earlierSiblingJumpsOnTaint(parent.AsCaseOrDefaultClause().Statements.Nodes, child) {
+				analysis.earlierSiblingJumpsOnTaint(parent.Statements(), child) {
 				return true
 			}
 		}

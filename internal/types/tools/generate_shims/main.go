@@ -408,8 +408,15 @@ func main() {
 					// with upstream's name in a comment beside it: a mirror is reached only by offset, so a name no
 					// reader reads is upstream's spelling for nothing, and the blank field keeps its type, which is
 					// all a layout is made of. Only the outermost mirror has readers, so a pointed-to one is all blank.
+					//
+					// Each mirror is written once. Upstream's unexported structs can point to each other in a cycle,
+					// and following the pointers without remembering what was written recursed until the stack
+					// overflowed (the sync to microsoft/TypeScript a2287367ff, #gyvcrq3). A mirror written, or being
+					// written, already stands for its struct, and the pointer to it is one word either way.
+					emittedMirrors := map[string]bool{}
 					var emitExtraStruct func(name string, structType *types.Struct, readFields []string) bool
 					emitExtraStruct = func(name string, structType *types.Struct, readFields []string) bool {
+						emittedMirrors[name] = true
 						standsIn := false
 						declaredNames.declare(mirrorName(name), "the mirror of upstream's struct "+goPackage.Name+"."+
 							name)
@@ -477,7 +484,9 @@ func main() {
 						shimBuilder.WriteString("\n}\n")
 
 						for _, dependency := range dependencies {
-							emitExtraStruct(dependency.string, dependency.Struct, nil)
+							if !emittedMirrors[dependency.string] {
+								emitExtraStruct(dependency.string, dependency.Struct, nil)
+							}
 						}
 						return standsIn
 					}

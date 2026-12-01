@@ -362,10 +362,10 @@ func staticPropertyName(property *ast.Node) (string, bool) {
 // passing case, so answering nil is the behavior rather than a fallback.
 func resolvedDeclaration(ruleContext rule.Context, identifier *ast.Node) *ast.Node {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return nil
 	}
-	return symbol.Declarations[0]
+	return symbol.Declarations()[0]
 }
 
 // isStaticCreateElementCallee reports whether a callee is a dotted member named `createElement`.

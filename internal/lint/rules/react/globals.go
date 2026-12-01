@@ -563,9 +563,9 @@ func statementListOf(node *ast.Node) ([]*ast.Node, bool) {
 	case ast.KindBlock:
 		return node.AsBlock().Statements.Nodes, true
 	case ast.KindCaseClause:
-		return node.AsCaseOrDefaultClause().Statements.Nodes, true
+		return node.Statements(), true
 	case ast.KindDefaultClause:
-		return node.AsCaseOrDefaultClause().Statements.Nodes, true
+		return node.Statements(), true
 	}
 	return nil, false
 }
@@ -636,11 +636,11 @@ func declaredOutsideCompilationRoot(ruleContext rule.Context, identifier *ast.No
 
 	// No binding anywhere in the program. `someUnknownGlobal = true` is upstream's own first
 	// corpus case and it lands here.
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return true
 	}
 
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declarationIsInsideRoot(declaration, root) {
 			return false
 		}

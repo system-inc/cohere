@@ -104,10 +104,10 @@ func readsVoidValue(tc *checker.Checker, target *checker.Type) bool {
 // a local class with an unused type argument merely wearing the name is not one.
 func isVoidPromise(valueType *checker.Type) bool {
 	if valueType.ObjectFlags()&checker.ObjectFlagsReference == 0 || valueType.Target() == nil ||
-		valueType.Target().Symbol() == nil || valueType.Target().Symbol().Name != "Promise" {
+		valueType.Target().Symbol() == nil || valueType.Target().Symbol().Name() != "Promise" {
 		return false
 	}
-	for _, declaration := range valueType.Target().Symbol().Declarations {
+	for _, declaration := range valueType.Target().Symbol().Declarations() {
 		if sourceFile := ast.GetSourceFileOfNode(declaration); sourceFile != nil && sourceFile.IsDeclarationFile {
 			return true
 		}

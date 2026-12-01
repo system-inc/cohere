@@ -75,7 +75,7 @@ var NoLabelVariable = rule.Rule[rule.NoOptions]{
 				// Asked at the labeled statement rather than inside it, which is upstream's own
 				// anchor and is what makes a binding declared in the label's body not clash.
 				for _, symbol := range ruleContext.TypeChecker.GetSymbolsInScope(node, ast.SymbolFlagsValue) {
-					if symbol.Name == labelName {
+					if symbol.Name() == labelName {
 						ruleContext.ReportNode(node, messageNoLabelVariable)
 						return
 					}
