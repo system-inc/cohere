@@ -38,6 +38,11 @@ import (
 //
 //	✓ 💎 1.9s (480 rules • 3,926 checked) • standard library: 258 from the binary
 //
+// A Go run that withheld house rules' findings in files a generator wrote, or in copies of upstream source, counts
+// them, and `--verbose` says them by rule (#gqy2c8a):
+//
+//	✓ 💎 1.9s (480 rules • 3,926 checked) • 3 findings withheld in generated files
+//
 // A count is exact, its thousands grouped, and a count of zero is left out. In order: the verdict
 // and time, what was found, what was cohered, the parentheses, and anything the run did not check.
 //
@@ -147,6 +152,11 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	// count holds, so a cold run that reused them reads as such.
 	if summary.PackageCache != nil && summary.PackageCache.FromSystemCache > 0 {
 		line += " • " + summary.PackageCache.segment()
+	}
+	// What a Go run withheld of house rules' findings in generated and copied files, which no finding count holds, so a
+	// withheld finding is never invisible (#gqy2c8a). Not a marker of what went unchecked: those files are not ours.
+	if segment := summary.Withheld.segment(); segment != "" {
+		line += " • " + segment
 	}
 	// A Go run whose findings cache could not be read or written, which stderr says one by one, says how many where
 	// people look (#27r8r24). Marked as a warning, since the next run pays for it, but apart from the markers of what

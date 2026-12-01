@@ -219,6 +219,11 @@ type contractLintRecord struct {
 	// BuildsWidthFromHostLive is whether that heap alone decided BuildsAtOnce, every build's share at the share gate
 	// low, additive within contract 3 (#ghb3rcn), absent when the first build's holding was measured instead.
 	BuildsWidthFromHostLive bool `json:"buildsWidthFromHostLive"`
+	// WithheldAsGenerated and WithheldAsCopied are cohere-go's, additive within contract 3: by rule, how many findings
+	// of a house rule it dropped because their file is generated, or a copy of upstream source, `{}` when none.
+	// cohere-swift sends neither, which decodes as nil and says nothing (#gqy2c8a).
+	WithheldAsGenerated map[string]int `json:"withheldAsGenerated"`
+	WithheldAsCopied    map[string]int `json:"withheldAsCopied"`
 	// OffReasons is why the settings turn each rule off, for each off cohere-go's settings explain, additive
 	// within contract 3 (#v11k0g2). Nil from a child that never explains its offs, cohere-swift's, so only an
 	// child that sends it can say a rule is off with no reason given.
@@ -1143,6 +1148,15 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 
 	if record.ConfigNote != "" {
 		fmt.Fprintf(accountOutput(run.invocation, run.out), "  %s\n", record.ConfigNote)
+	}
+	// What a house rule found in a file it does not judge, said so a withheld finding is never invisible
+	// (#gqy2c8a): counted in the footer, by rule here and in `--json`. A child that sends neither count says nothing.
+	if record.WithheldAsGenerated != nil || record.WithheldAsCopied != nil {
+		withheld := newWithheldFindings(record.WithheldAsGenerated, record.WithheldAsCopied)
+		run.invocation.summary.Withheld = withheld
+		for _, line := range withheld.accountLines() {
+			fmt.Fprintf(accountOutput(run.invocation, run.out), "  lint: %s\n", line)
+		}
 	}
 	run.writeExcluded()
 	streams.Show(run.out)
