@@ -75,10 +75,11 @@
 //     in the sets because a later pass needs them, and because adding a variant later invalidates
 //     every existing exhaustive switch, so the shape is fixed now. A pass must not read the absence
 //     of one as evidence about the source:
-//     `Optional` (terminal) - an optional chain currently lowers to a `PropertyLoad` or
-//     `ComputedLoad` with the `Optional` flag set, which records the optionality but not the
-//     short-circuit control flow, so a pass asking "does this run on every path" gets the wrong
-//     answer for `a?.b.c`; this is the likeliest of these to mislead.
+//     `Optional` (terminal) - produced only in part. A chain with a dot link lowers to it
+//     (`builder_lower_optional.go`), but `a?.[k]` alone still lowers to a `ComputedLoad` with its
+//     `Optional` flag set, and an optional call to a call with its flag set. A flag records the
+//     optionality but not the short-circuit control flow, so a pass asking "does this run on every
+//     path" gets the wrong answer there; this is the likeliest of these to mislead.
 //     `Sequence` (terminal) - a comma expression lowers both operands into one block, which is
 //     correct for evaluation order and loses the construct.
 //     `MaybeThrow` (terminal) - see above.

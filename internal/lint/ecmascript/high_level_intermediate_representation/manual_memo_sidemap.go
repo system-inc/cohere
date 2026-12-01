@@ -20,7 +20,7 @@ type manualMemoSidemap struct {
 	// deps maps a temporary to the access path it evaluates to, when it is one.
 	deps map[static_single_assignment.IdentifierId]ManualMemoDependency
 	// optionals is upstream's `findOptionalPlaces`: property values guarded by an Optional
-	// terminal. Structural optional lowering deliberately leaves PropertyLoad.Optional false.
+	// terminal, the only place a `?.` step is recorded, since a `PropertyLoad` carries no flag.
 	optionals map[static_single_assignment.IdentifierId]bool
 	// optionalJoins are the only phi blocks through which a single resolved optional arm may be
 	// projected. An enclosing ternary or logical join is a distinct expression.

@@ -405,28 +405,15 @@ func isLikelyComponentFunction(function *Function) bool {
 // or not the object is a known temporary, so it falls back to the bare object; the other two only
 // contribute when the value resolves through the temporaries map, because their subject is the
 // value being destructured rather than a syntactic object.
+//
+// The load inside an optional link needs no arm of its own, as upstream's does not. It sits in its
+// chain's consequent block, which runs only once the branch has tested the object, so it proves
+// that object non-null exactly where it runs; the guard itself reaches the tree through
+// `hoistableFromOptionals`.
 func maybeNonNullInInstruction(value InstructionValue,
 	temporaries temporaries) (ReactiveScopeDependency, bool) {
 	switch shape := value.(type) {
 	case *PropertyLoad:
-		if shape.Optional {
-			// An optional load proves nothing about its object. `arg?.items` is the guard against
-			// `arg` being null, so reading it is not evidence that `arg` is non-null -- it is
-			// evidence the program expects it might be.
-			//
-			// Recording it anyway makes the dependency tree's cursor non-null at that step, which
-			// takes the `hoistableCursor.nonNull` arm in `addDependency` and flattens `arg?.items`
-			// to `arg.items`. The comparison then reports an optionality mismatch against a source
-			// that wrote `arg?.items`, which is a disagreement this pass manufactured.
-			//
-			// Upstream reaches the same answer differently. Its hoistable set is keyed by optional
-			// block -- `collectOptionalChainSidemap` builds `optionalBlock -> baseObject?.a`
-			// (`CollectHoistablePropertyLoads.ts:94`) -- so the guard survives into the tree and the
-			// optional arm fires. That 418-line pass is driven by `Optional` terminals, which this
-			// lowering does not produce: measured on the fixture, the only terminals are `Return`.
-			// Optionality lives on the instruction here, so the same fact is read from the flag.
-			return ReactiveScopeDependency{}, false
-		}
 		if resolved, ok := temporaries[shape.Object.Identifier]; ok {
 			return resolved, true
 		}

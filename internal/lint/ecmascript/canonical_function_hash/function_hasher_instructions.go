@@ -136,8 +136,7 @@ func (hasher *functionHasher) instruction(
 		object, objectError := hasher.value(typed.Object)
 		hasher.set(lvalue, duplicate_functions.NewDigestBuilder("property-load").Digest(object).Text(
 			typed.Property,
-		).Flag(typed.Optional).
-			Digest(*memory).Sum())
+		).Digest(*memory).Sum())
 		return objectError
 	case *high_level_intermediate_representation.PropertyStore:
 		object, objectError := hasher.value(typed.Object)

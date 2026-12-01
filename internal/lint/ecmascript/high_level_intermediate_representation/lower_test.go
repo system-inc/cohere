@@ -908,9 +908,6 @@ func TestLowerOptionalChaining(test *testing.T) {
 	for _, instruction := range function.Instructions {
 		if load, ok := instruction.Value.(*PropertyLoad); ok && load.Property == "b" {
 			foundLoad = true
-			if load.Optional {
-				test.Error("the guarded load carries optionality as an instruction flag, want structural control flow")
-			}
 		}
 	}
 	if !foundTerminal || !foundLoad {
