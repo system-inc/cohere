@@ -895,6 +895,7 @@ func unnamedParametersNote(signature *types.Signature) string {
 // lineWidth. A word wider than a line has one to itself.
 func writeComment(builder *strings.Builder, text string) {
 	line := "//"
+	// Go whitespace: the text becomes a Go comment in Go source, so Go's set is the one that reads it.
 	for _, word := range strings.Fields(text) {
 		if line != "//" && len(line)+1+len(word) > lineWidth {
 			builder.WriteString(line)
@@ -949,6 +950,7 @@ func deprecatedDeclarations(files []*ast.File) map[string]string {
 		}
 		for paragraph := range strings.SplitSeq(documentation.Text(), "\n\n") {
 			if strings.HasPrefix(paragraph, "Deprecated: ") {
+				// Go whitespace: a Go doc comment's paragraph, from go/ast, split as Go reads its own source.
 				deprecations[name] = strings.Join(strings.Fields(paragraph), " ")
 				return
 			}

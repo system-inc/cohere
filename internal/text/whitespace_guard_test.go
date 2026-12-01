@@ -41,11 +41,10 @@ var goWhitespaceUnswept = map[string]int{
 	"internal/typescript_language/ecmascript/dot_notation/dot_notation.go": 1,
 	"internal/typescript_language/rules/typescript/no_deprecated.go":       1,
 	"internal/typescript_language/rules/typescript/no_invalid_this.go":     1,
-	// The program's verbs and the shim generator, which came under this walk when the program joined the rules on
-	// the internal/typescript_language shelf, and have not been swept: whether each reads JavaScript is still to be
+	// The program's verbs, which came under this walk when the program joined the rules on the
+	// internal/typescript_language shelf, and have not been swept: whether each reads JavaScript is still to be
 	// decided, one call at a time.
 	"internal/typescript_language/rename/mention.go":             1,
-	"internal/typescript_language/tools/generate_shims/main.go":  1,
 	"internal/typescript_language/unused_exports/intentional.go": 4,
 }
 
