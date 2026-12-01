@@ -66,5 +66,5 @@ func requireIdenticalLeavingAlone(
 			}
 		}
 	}
-	compareIdentical(test, originalFindings, portFindings)
+	compareIdentical(test, loads, originalFindings, portFindings)
 }
