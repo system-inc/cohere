@@ -68,6 +68,17 @@ func TestOnlyCoheresMainExitsTheProcess(test *testing.T) {
 	if reading.inMain == 0 {
 		test.Fatal("command/cohere's func main holds no exit the walk could see, so it did not read main")
 	}
+	// The public package at the module's root, which a program embedding a run calls, is a second starting point: it
+	// returns its exit code as the run does, and holds no func main.
+	embedder, embedderError := readProcessExits(root, ".", childRoot)
+	if embedderError != nil {
+		test.Fatal(embedderError)
+	}
+	for _, exit := range embedder.exits {
+		if !slices.Contains(reading.exits, exit) {
+			reading.exits = append(reading.exits, exit)
+		}
+	}
 	if len(reading.exits) > 0 {
 		test.Errorf(
 			"%d calls end the process beneath cohere's func main, so a run that reaches one can never return to its "+
