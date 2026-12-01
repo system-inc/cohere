@@ -12,17 +12,17 @@ import (
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
-// measureLandingGateVariable opts in to measuring each landing-gate-only entry's CPU, which the nightly sets.
-const measureLandingGateVariable = "COHERE_MEASURE_LANDING_GATE"
+// measureIntegrateJobOnlyVariable opts in to measuring each integrate-job-only entry's CPU, which the nightly sets.
+const measureIntegrateJobOnlyVariable = "COHERE_MEASURE_INTEGRATE_JOB_ONLY"
 
-// Every entry the fast tier leaves to the landing gate was recorded above fastBudgetCPUSeconds of CPU, and
+// Every entry the fast tier leaves to the integrate job was recorded above fastBudgetCPUSeconds of CPU, and
 // still costs more than fastEvictionCPUSeconds measured alone now. One that got cheap belongs back in the
 // edit loop, and one that names nothing is refused. An entry recorded at or under the budget is refused
 // too, so one cannot be added unmeasured or below the bar; that half judges a number in this file, which no
 // load moves. The live half judges CPU, user plus system time, against a bar a third lower, so the
 // scatter between runs cannot flip it; the wall is logged beside it and judges nothing.
 //
-// The measured half is opt-in, run by the nightly (bench/nightly.zsh) with COHERE_MEASURE_LANDING_GATE set:
+// The measured half is opt-in, run by the nightly (bench/nightly.zsh) with COHERE_MEASURE_INTEGRATE_JOB_ONLY set:
 // it judges this desk machine's CPU, so it is a measurement, and no gate runs it (#xc29pnd). The half that
 // judges the numbers in this file runs everywhere, since no load moves it. Under the fast tier the whole test
 // skips, since listing the module's packages is the gate's work, not the edit loop's.
@@ -32,10 +32,10 @@ const measureLandingGateVariable = "COHERE_MEASURE_LANDING_GATE"
 // measures (1.0 dry run 39276248388). The opt-in keeps it to the desk, where the nightly sets it.
 //
 // Not parallel: the package's other tests beside it would compete for the cores and stretch what it logs.
-func TestEveryLandingGateOnlyEntryStillEarnsItsPlace(test *testing.T) {
+func TestEveryIntegrateJobOnlyEntryStillEarnsItsPlace(test *testing.T) {
 	if os.Getenv(fastTierVariable) != "" {
 		test.Skip(
-			"measuring the landing gate's entries is the landing gate's job, left to it by cohere-dev test --fast",
+			"measuring these entries is left to the integrate job by cohere-dev test --fast",
 		)
 	}
 	root, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
@@ -45,14 +45,14 @@ func TestEveryLandingGateOnlyEntryStillEarnsItsPlace(test *testing.T) {
 	// The entries' own packages, never the whole module, so this test reruns when they change and not whenever any
 	// file in the tree does (#0zdyk51). A pattern that names no package fails the listing in go's words.
 	patterns := []string{}
-	for _, entry := range landingGateOnly {
+	for _, entry := range integrateJobOnly {
 		patterns = append(patterns, entry.pattern)
 	}
 	packages, modulePackagesInError := modulePackagesIn(root, os.Environ(), patterns)
 	if modulePackagesInError != nil {
 		test.Fatal(modulePackagesInError)
 	}
-	for _, entry := range landingGateOnly {
+	for _, entry := range integrateJobOnly {
 		// Not parallel: each entry's measurement would compete with the others' for the cores.
 		test.Run(entry.pattern, func(test *testing.T) {
 			if !packages[entry.pattern] {
@@ -69,7 +69,7 @@ func TestEveryLandingGateOnlyEntryStillEarnsItsPlace(test *testing.T) {
 					float64(fastBudgetCpuSeconds),
 				)
 			}
-			needs.OptIn(test, measureLandingGateVariable, "it measures each entry's CPU on this machine, a "+
+			needs.OptIn(test, measureIntegrateJobOnlyVariable, "it measures each entry's CPU on this machine, a "+
 				"measurement the nightly makes, not a gate's check")
 			wall, cpu := measureTests(test, root, entry.pattern)
 			test.Logf(
@@ -83,7 +83,7 @@ func TestEveryLandingGateOnlyEntryStillEarnsItsPlace(test *testing.T) {
 			if cpu <= fastEvictionCpuSeconds {
 				test.Errorf(
 					"%s costs %.1fs of CPU alone (%.1fs of wall), at or under the eviction bar of %.0fs of CPU, so "+
-						"it belongs back in the fast tier: remove it from landingGateOnly",
+						"it belongs back in the fast tier: remove it from integrateJobOnly",
 					entry.pattern,
 					cpu,
 					wall,
