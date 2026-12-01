@@ -1256,7 +1256,12 @@ public struct Pipeline {
         )
     }
 
-    /* The fix line's numbers. Rewrites, fixes and reformats are separate counts, so a run where only the formatter moved reads differently from one where a fixer did. */
+    /*
+     The fix line's numbers. Rewrites, fixes and reformats are separate counts, so a run where only the formatter moved
+     reads differently from one where a fixer did. `formattingNotChecked` is the `.swift-format` skip, and a
+     `--no-format` run names its own choice there whatever else it met, so the footer marks every run that formatted
+     nothing by request.
+     */
     private func fixRecord(
         scope: FileScope,
         considered: Int,
@@ -1284,7 +1289,7 @@ public struct Pipeline {
                     : scope.everything ? "every file in the package" : scope.description,
             changedFiles: rewritten,
             notWritten: notWritten,
-            formattingNotChecked: formattingNotChecked,
+            formattingNotChecked: options.runFormat ? formattingNotChecked : HouseSwiftFormat.formattingTurnedOff,
         )
     }
 

@@ -238,6 +238,12 @@ struct HouseSwiftFormatTests {
         let formatOnly = try await Self.run(source: source, leftover: true, arguments: ["--format-only"])
         #expect(formatOnly.onDisk == source)
         #expect(formatOnly.run.findings == ["cohere-swift/consistency-require-formatting:1"])
+
+        /* Formatting turned off is the reason given: nothing was kept from a formatter the run never asked for. */
+        let noFormat = try await Self.run(source: source, leftover: true, arguments: ["--no-fix", "--no-format"])
+        let noFormatFix = try #require(noFormat.run.of("fix").first)
+        #expect(noFormatFix["formattingNotChecked"] as? String == HouseSwiftFormat.formattingTurnedOff)
+        #expect(noFormatFix["notFormattedReasons"] as? [String: Int] == [:])
     }
 
     /* Without the file the same package runs as it always did: formatted, no leftover finding, no skip in the fix record. */
@@ -253,6 +259,7 @@ struct HouseSwiftFormatTests {
         let written = try await Self.run(source: source, leftover: false, arguments: ["--fix"])
         #expect(written.onDisk == PipelineControlTests.cleanSource)
         #expect(written.run.of("fix").first?["filesReformatted"] as? Int == 1)
+        #expect(written.run.of("fix").first?["formattingNotChecked"] == nil)
     }
 
     @Test func aFormatKeyInTheProjectSettingsIsRefusedByName() {
