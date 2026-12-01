@@ -11,6 +11,9 @@ type cacheUse struct {
 	FilesReplayed int `json:"filesReplayed"`
 	// Off is `--no-cache`: nothing read, nothing written.
 	Off bool `json:"off"`
+	// OffReason is why the run takes `--no-cache` whether or not it was given: the binary doing its work could not be
+	// found, and every cache is keyed on it (Request.RunningExecutableError). Absent when the run could name it.
+	OffReason string `json:"offReason,omitempty"`
 
 	// MissReason is why a run the cache could have answered whole was not, and FindingsMissReason why its
 	// files' findings were not replayed: nothing on record, a key whose named part moved, or files with no

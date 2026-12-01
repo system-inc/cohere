@@ -147,18 +147,20 @@ func Run(invocation Invocation) int {
 			running = resolved
 		}
 	} else {
-		// Without a running executable the key is the cohere's alone, as it was.
+		// Without it the run keeps no cache and says why (Request.RunningExecutableError), since a key on Self[0]
+		// alone could replay what another binary's code computed.
 		running = ""
 	}
 	return front_door.RunRequest(front_door.Request{
-		Arguments:             arguments,
-		Environment:           environment,
-		WorkingDirectory:      workingDirectory,
-		WorkingDirectoryError: workingDirectoryError,
-		Executable:            executable,
-		ExecutableError:       executableError,
-		RunningExecutable:     running,
-		Self:                  self,
+		Arguments:              arguments,
+		Environment:            environment,
+		WorkingDirectory:       workingDirectory,
+		WorkingDirectoryError:  workingDirectoryError,
+		Executable:             executable,
+		ExecutableError:        executableError,
+		RunningExecutable:      running,
+		RunningExecutableError: runningError,
+		Self:                   self,
 		// The process that started this one, whose published Swift resolution the run trusts, as the binary's main
 		// hands it: a Self child is this program again, started by the run that published one.
 		ParentProcess: os.Getppid(),

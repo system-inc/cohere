@@ -107,6 +107,10 @@ type cohereInvocation struct {
 	// (Request.RunningExecutable). The caches are keyed on both: executable is the cohere the children are, and this is
 	// the code that computes what a cache holds, which are one file except in a host that embeds the run.
 	runningExecutable string
+	// cachesOffReason is why the run keeps no cache though nobody gave `--no-cache`, empty when it may keep them: a
+	// clause the report says after "which the run set since". Set from Request.RunningExecutableError, and read by run,
+	// which then takes `--no-cache` as given.
+	cachesOffReason string
 	// provenance is the build the run is, as its request named it (Request.Provenance): what its version
 	// report says, and what its caches are keyed on.
 	provenance release.Provenance

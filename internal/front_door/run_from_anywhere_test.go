@@ -236,13 +236,15 @@ func runInProcess(
 // starting the test binary: a root with Go or several projects names a built cohere (buildCohere).
 // Its standard input is input, the nothing a null device reads when it names none, as an editor's save hands a
 // buffer on stdin. Its parent is the pid parent names, the process's own parent when it names none, as a binary the
-// test started would see the test's.
+// test started would see the test's. Its runningExecutableError is why the binary doing the work could not be named,
+// nil when it could.
 type inProcessRun struct {
-	provenance release.Provenance
-	executable string
-	children   string
-	input      string
-	parent     int
+	provenance             release.Provenance
+	executable             string
+	children               string
+	input                  string
+	parent                 int
+	runningExecutableError error
 }
 
 // runInProcessAs is runInProcess as run names, its build and its children.
@@ -394,6 +396,8 @@ func runRequestForTest(
 		Started:         time.Now(),
 		Provenance:      run.provenance,
 		ParentProcess:   cmp.Or(run.parent, os.Getppid()),
+		// Nil unless the test names why the running binary could not be named.
+		RunningExecutableError: run.runningExecutableError,
 	}
 	if run.children != "" {
 		request.Executable, request.ExecutableError = run.children, nil

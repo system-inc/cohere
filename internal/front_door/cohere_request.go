@@ -34,6 +34,10 @@ type Request struct {
 	// modification time, so a run never replays what another build of either computed. Empty means Executable, the
 	// ordinary case where one binary is both.
 	RunningExecutable string
+	// RunningExecutableError is why the binary doing this run's work could not be named. Every cache is keyed on that
+	// binary, so a run without it keeps none: it runs as under `--no-cache`, which it takes as given, and says why
+	// (cohereInvocation.cachesOffReason).
+	RunningExecutableError error
 	// Self is the command line that starts this same cohere as a child: each child is Self[0] with Self[1:] before
 	// its own arguments, which is how an embedder whose binary is not cohere (`adamic cohere`) has the run start
 	// itself. Nil means Executable alone. Self[0] is an absolute path to a regular file (cohere.Run resolves it), and
@@ -72,6 +76,10 @@ func RunRequest(request Request) int {
 	invocation.parentProcess = request.ParentProcess
 	invocation.self = slices.Clone(request.Self)
 	invocation.runningExecutable = request.RunningExecutable
+	if request.RunningExecutableError != nil {
+		invocation.cachesOffReason = fmt.Sprintf("the binary doing its work could not be found (%v)",
+			request.RunningExecutableError)
+	}
 	invocation.provenance = request.Provenance
 	if invocation.provenance == (release.Provenance{}) {
 		invocation.provenance = release.Current()

@@ -46,6 +46,7 @@ type packageState struct {
 	parentProcess             int
 	self                      []string
 	runningExecutable         string
+	cachesOffReason           string
 	provenance                release.Provenance
 	started                   time.Time
 	environment               []string
@@ -101,6 +102,7 @@ func capturePackageState() packageState {
 		parentProcess:             testInvocation.parentProcess,
 		self:                      testInvocation.self,
 		runningExecutable:         testInvocation.runningExecutable,
+		cachesOffReason:           testInvocation.cachesOffReason,
 		provenance:                testInvocation.provenance,
 		started:                   testInvocation.started,
 		environment:               testInvocation.environment,
@@ -143,6 +145,7 @@ func (state packageState) restore() {
 	testInvocation.parentProcess = state.parentProcess
 	testInvocation.self = state.self
 	testInvocation.runningExecutable = state.runningExecutable
+	testInvocation.cachesOffReason = state.cachesOffReason
 	testInvocation.provenance = state.provenance
 	testInvocation.started = state.started
 	testInvocation.environmentLock.Lock()
