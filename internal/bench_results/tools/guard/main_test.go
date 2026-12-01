@@ -549,3 +549,45 @@ func TestATableEraRecordIsRefusedTonightAndAsTheBaseline(test *testing.T) {
 		test.Errorf("a night against a refused baseline is on record: %q", nights)
 	}
 }
+
+// storedBaseline is a baseline as the nightly guard keeps it in its state directory, the real one of cohere's root
+// taken on 2026-11-22, so the guard is held to reading what it has already written, not only what it writes now.
+var storedBaseline = filepath.Join("testdata", "stored-baseline.json")
+
+// The guard reads the baseline it stored, and judges a night against it. A record's JSON fields were renamed on
+// 2026-11-25 (`engineSeconds` to `summarySeconds`, `engine` to `projectKind`, #9gjmwgs) with the committed records
+// migrated and the guard's own state not, and the guard, which refuses a field the record does not have, failed to
+// read its baseline every night after it, measuring nothing for five nights (#78cfkzr). A rename that leaves the
+// stored baseline unreadable fails here instead: migrate testdata/stored-baseline.json and the state directory's
+// baselines (~/Library/Application Support/cohere/speed-guard) in the same change.
+func TestTheGuardReadsTheBaselineItStored(test *testing.T) {
+	test.Parallel()
+	baseline, readRecordError := readRecord(storedBaseline)
+	if readRecordError != nil {
+		test.Fatalf("the stored baseline does not read: %v", readRecordError)
+	}
+	if validateError := bench_results.Validate(baseline); validateError != nil {
+		test.Fatalf("the stored baseline does not validate: %v", validateError)
+	}
+	state := test.TempDir()
+	stored, readStoredError := os.ReadFile(storedBaseline)
+	if readStoredError != nil {
+		test.Fatal(readStoredError)
+	}
+	if writeError := os.WriteFile(filepath.Join(state, "baseline-"+baseline.Project.Name+".json"), stored,
+		0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	// Tonight is the stored baseline itself, judged against itself: the same quiet median, so a pass.
+	exit, printed, said := runGuard("-state", state, "-tonight", storedBaseline)
+	if exit != 0 {
+		test.Fatalf("judging a night against the stored baseline exited %d:\n%s%s", exit, printed, said)
+	}
+	var result printedResult
+	if decodeError := json.Unmarshal([]byte(printed), &result); decodeError != nil {
+		test.Fatalf("printed %q: %v", printed, decodeError)
+	}
+	if result.Verdict != bench_results.GuardVerdictPass || result.Ratio != 1 {
+		test.Errorf("a night equal to the stored baseline printed %+v", result)
+	}
+}
