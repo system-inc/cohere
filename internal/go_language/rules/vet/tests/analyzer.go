@@ -5,7 +5,7 @@
 // does not exist or ends in a malformed suffix, or whose output comment is not its last comment block; and the misuse
 // of *testing.F in a Fuzz function (see fuzz.go).
 //
-// It is translated, not copied, from golang.org/x/tools@v0.50.0 go/analysis/passes/tests/tests.go, with the helper it
+// It is translated, not copied, from golang.org/x/tools@v0.53.0 go/analysis/passes/tests/tests.go, with the helper it
 // calls from x/tools' internal packages, typesinternal.IsTypeNamed, translated beside it, and it reports the
 // original's messages word for word, at the same position and over the same range. Like the original it requires no
 // other analyzer: it reads each test file's top-level declarations in order and walks a Fuzz function's body with
