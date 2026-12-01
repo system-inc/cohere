@@ -262,7 +262,7 @@ func TestTheReportFitsWhatZachTakes(test *testing.T) {
 	for project := range reportProjectsMost {
 		job.verify.SelfCheck.Projects[strings.Repeat(string(rune('a'+project)), 40)] = widest
 	}
-	line, lineError := job.reportLine(1, integrateJobReportSchema)
+	line, lineError := reportLine(job.report(1, integrateJobReportSchema))
 	if lineError != nil {
 		test.Fatal(lineError)
 	}
@@ -522,7 +522,7 @@ func TestTheReportSaysTheMachineFromSchemaThree(test *testing.T) {
 			test.Errorf("a schema %d report says the machine: %s", schema, contents)
 		}
 	}
-	line, lineError := job.reportLine(0, 3)
+	line, lineError := reportLine(job.report(0, 3))
 	if lineError != nil {
 		test.Fatal(lineError)
 	}
