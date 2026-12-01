@@ -5,11 +5,16 @@ import (
 	"github.com/system-inc/cohere/internal/format/javascript"
 )
 
-// The JSON printers: Prettier's json and json-stringify parsers, chosen by file name inside
-// javascript.FormatJSON, the way language-json's languages choose them.
+// The JSON printers: Prettier's json, jsonc and json-stringify parsers, chosen by file name inside
+// javascript.FormatJson, the way language-json's languages choose them. `.jsonc` is JSON with Comments,
+// a settings file's extension (Cohere.jsonc), and a markdown fence's jsonc reaches it through
+// embeddedFileNames.
 func init() {
-	Register(".json", func(fileName string, text string, options format_options.Options) (string, error) {
+	print := func(fileName string, text string, options format_options.Options) (string, error) {
 		return javascript.FormatJson(fileName, text, options)
-	})
-	RegisterDoc(".json", javascript.PrintToDoc)
+	}
+	for _, extension := range []string{".json", ".jsonc"} {
+		Register(extension, print)
+		RegisterDoc(extension, javascript.PrintToDoc)
+	}
 }
