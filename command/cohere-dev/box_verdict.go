@@ -73,6 +73,9 @@ type boxVerdict struct {
 	race *boxVerdict
 	// refused is why the box refused to run the tests at all (sharedBoxRefusedMarker), empty when it ran them.
 	refused string
+	// unread is why the run's output was read only in part, a line past the reader's buffer, nil when it was read
+	// whole: a run read in part is no verdict, since a failure past the line would read as a pass.
+	unread error
 	// optIn is every test or subtest, by import path, whose skip said it is opt-in (needs.OptInPhrase): no gate's
 	// test, so the job's account names it as opt-in rather than as run nowhere.
 	optIn map[string][]string
@@ -246,6 +249,7 @@ func readTestJson(output []byte) boxVerdict {
 			}
 		}
 	}
+	verdict.unread = scanner.Err()
 	verdict.finishShardedRuns()
 	return verdict
 }
@@ -464,7 +468,13 @@ func readBoxRun(output []byte, runError error, box string, commit string, races 
 		}
 	}
 	raceFailed := verdict.race != nil && verdict.race.failed()
+	unread := verdict.unread
+	if verdict.race != nil {
+		unread = errors.Join(unread, verdict.race.unread)
+	}
 	switch {
+	case unread != nil:
+		return boxVerdict{}, fmt.Sprintf("%s's run couldn't be read whole: %v", box, unread)
 	// A refusal is the box declining to vouch for this landing: a mirror that doesn't hold the commit, a toolchain
 	// that isn't the pinned one, or a module cache that doesn't match go.sum.
 	case verdict.refused != "":
