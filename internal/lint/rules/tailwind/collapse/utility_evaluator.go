@@ -15,7 +15,12 @@ type UtilityEvaluator struct {
 }
 
 // Has reports whether a root is defined by an `@utility` block this evaluator holds.
+//
+// A nil evaluator holds none; see compile for why one can be nil.
 func (evaluator *UtilityEvaluator) Has(root string) bool {
+	if evaluator == nil {
+		return false
+	}
 	_, found := evaluator.Definitions[root]
 	return found
 }
@@ -62,6 +67,14 @@ func (evaluator *UtilityEvaluator) compileWithoutRatioSplice(candidate *ParsedCa
 }
 
 func (evaluator *UtilityEvaluator) compile(candidate *ParsedCandidate, removals utilityRemovals) ([]*Node, bool) {
+	// A design system whose stylesheets declare no functional `@utility` has no evaluator at all:
+	// stylesheet_collector.go builds one only when there is a definition to hold, so Utilities()
+	// returns nil. Such an evaluator answers as one that holds no definition for the root does,
+	// because that is what it is. Without this, a class the table declines on a theme of only
+	// `@import "tailwindcss"`, `-translate-x` among them, panicked here instead of being declined.
+	if evaluator == nil {
+		return nil, false
+	}
 	if candidate == nil || candidate.Kind != ParsedCandidateKindFunctional {
 		return nil, false
 	}
