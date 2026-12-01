@@ -51,7 +51,7 @@ struct ContractFixtureTests {
     @Test func theInputsRecordRoundTrips() throws {
         let line =
             #"{"kind":"inputs","files":["/p/.git/index","/p/Package.swift"],"directories":["/p"],"#
-            + #""absent":["/p/CohereSettings.json"],"#
+            + #""absent":["/p/Cohere.jsonc"],"#
             + #""trackedIgnored":[{"index":"/p/.git/index","root":"/p","scope":""}]}"#
         let original = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? NSDictionary
         let reparsed = try JSONSerialization.jsonObject(with: Self.roundTrip(line, kind: "inputs")) as? NSDictionary
