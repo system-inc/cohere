@@ -21,7 +21,9 @@ import (
 // micromark 4.0.2's with micromark-extension-gfm 3.0.0, micromark-extension-math 3.1.0,
 // @braindb/micromark-extension-wiki-link 0.1.0 and the fork's own liquid and html-text extensions, from the
 // Prettier fork's node_modules and src, each package's production build, which is what the bundle carries,
-// run by Node 24.14.1 on 2026-11-26.
+// run by Node 24.14.1 on 2026-11-26. TestHtmlFlowEvents and TestHtmlTextOverrideEvents were recorded again whole
+// on 2026-11-30, when a fixture joined each for a litmus gap (#gnejse1), by the same recorders (the events one as
+// record-markdown.mjs, attached there), and every earlier answer came back the same.
 // The one thing Node cannot reproduce is the bundle's rewritten Unicode punctuation class, which is why the Go
 // side generates that table from the bundle instead; inputs here should not depend on a code point whose
 // classification changed between the bundle's Unicode and the recording Node's.

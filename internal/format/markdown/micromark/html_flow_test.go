@@ -152,6 +152,8 @@ var htmlFlowFixtures = []string{
 
 	// Interrupting a paragraph: every kind but 7.
 	"a\n<div>",
+	// A kind 6 name is matched lowercased, so an upper-case one interrupts too, where kind 7 could not (#gnejse1).
+	"a\n<DIV>",
 	"a\n<div>\nb",
 	"a\n</div>",
 	"a\n<div/>",

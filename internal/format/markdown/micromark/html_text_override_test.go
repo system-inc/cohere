@@ -37,6 +37,9 @@ var htmlTextOverrideFixtures = []string{
 	// tagOpenAttributeNameAfter, tagOpenAttributeValueBefore.
 	"a <b c\n  =d> e",
 	"a <b c\n\t=d> e",
+	// A `.` in the name, so the line ending after it is the copy's to keep: core, which takes the name too, would
+	// make it a linePrefix (#gnejse1).
+	"a <b c.d\n  =e> f",
 	"a <b c=\n  d> e",
 	"a <b c=\n\t\"d\"> e",
 
