@@ -54,7 +54,8 @@ func nodeOf(node *ast.Node) ast.Kind {
 func writesTheTree(node *ast.Node, list *ast.NodeList, symbol *ast.Symbol, nodes []*ast.Node) {
 	list.Nodes[0] = node                      // want: writes an element of NodeList.Nodes
 	node.Flags |= 1                           // want: writes Node.Flags
-	symbol.Members["name"] = symbol           // want: writes an entry of Symbol.Members
+	symbol.Members().Set("name", symbol)      // want: calls SymbolMap.Set, which writes the ast.SymbolTable
+	symbol.SetDeclarations(nodes)             // want: calls Symbol.SetDeclarations, which writes the *ast.Symbol
 	nodes[0] = node                           // want: writes an element of a []*ast.Node
 	slices.Reverse(list.Nodes)                // want: writes in place, by slices.Reverse, an element of NodeList.Nodes
 	_ = append(list.Nodes[:0], list.Nodes...) // want: appends onto a slice of NodeList.Nodes
