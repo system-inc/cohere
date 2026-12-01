@@ -17,7 +17,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/lint/ecmascript/text"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // classAttributePattern finds the static class strings this corpus is built from.
