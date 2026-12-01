@@ -1,11 +1,11 @@
 package loop_closure
 
 // bootstrapVersion is the language version the toolchain's bootstrap packages are held to, x/tools'
-// stdlib.BootstrapVersion at v0.50.0 (go1.24.6, whose language version is go1.24).
+// stdlib.BootstrapVersion at v0.53.0 (go1.24.6, whose language version is go1.24).
 const bootstrapVersion = "go1.24"
 
 // bootstrapPackages is the standard library's packages that must build with the bootstrap toolchain, x/tools'
-// stdlib bootstrap table at v0.50.0, extracted there from cmd/dist's bootstrapDirs, in its order. Every path in it has
+// stdlib bootstrap table at v0.53.0, extracted there from cmd/dist's bootstrapDirs, in its order. Every path in it has
 // no dot in its first element and none is `testdata`, so each is one x/tools' packagepath.MaybeStdPackage accepts, and
 // the port reads this table alone where the original asks both.
 var bootstrapPackages = map[string]bool{
