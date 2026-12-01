@@ -354,7 +354,6 @@ func (collector *dependencyCollector) handleInstruction(instruction *Instruction
 		collector.visitDependency(collector.temporaries.getProperty(
 			instructionValue.Object,
 			instructionValue.Property,
-			instructionValue.Optional,
 		))
 	case *StoreLocal:
 		collector.visitDependency(collector.temporaries.resolve(instructionValue.Value))

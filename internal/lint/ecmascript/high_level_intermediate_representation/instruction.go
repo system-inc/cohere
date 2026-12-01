@@ -124,10 +124,6 @@ const (
 type PropertyLoad struct {
 	Object   Place
 	Property string
-	// Optional records that this came from `a?.b`, so a nullish object yields undefined rather
-	// than throwing. The branch itself is a terminal; this flag is what tells a pass reading one
-	// instruction that the load cannot throw.
-	Optional bool
 }
 
 // PropertyStore writes a statically named property.

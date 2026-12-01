@@ -37,11 +37,11 @@ func scopeTerminalsIn(function *Function) []*Scope {
 // The variant is constructed, which is the whole reason it was added
 // ---------------------------------------------------------------------------
 
-// TestScopeTerminalsAreBuilt is the guard against this variant becoming a second `Optional`.
+// TestScopeTerminalsAreBuilt is the guard against this variant becoming what `Optional` once was.
 //
-// `Optional` is declared in this package's terminal set and is never constructed: on `props?.a?.b`
-// the lowering produces zero `Optional` terminals and two `PropertyLoad` with `Optional: true`. A
-// terminal nothing builds is worse than no terminal, because a consumer writes an arm for it, the
+// `Optional` was declared in this package's terminal set long before anything constructed it: on
+// `props?.a?.b` the lowering produced zero `Optional` terminals and carried the `?.` as a flag on
+// two loads instead. A terminal nothing builds is worse than no terminal, because a consumer writes an arm for it, the
 // arm never fires, and the dead branch reads as coverage.
 //
 // Four stages declined to add `Scope` early for exactly that reason. This test is what makes the
