@@ -100,6 +100,10 @@ type cohereInvocation struct {
 	// parentProcess is the pid of the process that started the run, as its request named it: the one process whose
 	// published Swift resolution the run trusts (trustInheritedSwiftResolution).
 	parentProcess int
+	// self is the command line that starts this same cohere as a child, nil when it is executable alone (Request.Self).
+	// The caches stay keyed on executable, which an embedder makes self[0] (cohere.Run), the one file whose bytes are
+	// the cohere's code.
+	self []string
 	// provenance is the build the run is, as its request named it (Request.Provenance): what its version
 	// report says, and what its caches are keyed on.
 	provenance release.Provenance
@@ -259,6 +263,22 @@ func (invocation *cohereInvocation) cohereExecutable() (string, error) {
 		return "", errors.New("the run was handed no executable")
 	}
 	return invocation.executable, nil
+}
+
+// childCommand is the command line that starts this same cohere as a child with arguments: the run's Self, whose first
+// element is the program and the rest what precedes the child's own arguments (an embedder's `adamic cohere`), or the
+// executable alone when the run was handed no Self. It is a fresh slice, so a caller may append to it.
+func (invocation *cohereInvocation) childCommand(
+	arguments ...string,
+) (program string, commandArguments []string, commandError error) {
+	if len(invocation.self) == 0 {
+		executable, executableError := invocation.cohereExecutable()
+		if executableError != nil {
+			return "", nil, executableError
+		}
+		return executable, slices.Clone(arguments), nil
+	}
+	return invocation.self[0], append(slices.Clone(invocation.self[1:]), arguments...), nil
 }
 
 // setEnvironment gives the run's variable name value, for the run and every child it starts after.

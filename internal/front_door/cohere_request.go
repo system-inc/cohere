@@ -3,6 +3,7 @@ package front_door
 import (
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
@@ -28,6 +29,11 @@ type Request struct {
 	// ParentProcess is the pid of the process that started the run, whose published Swift resolution the run trusts
 	// (trustInheritedSwiftResolution): main hands it os.Getppid().
 	ParentProcess int
+	// Self is the command line that starts this same cohere as a child: each child is Self[0] with Self[1:] before
+	// its own arguments, which is how an embedder whose binary is not cohere (`adamic cohere`) has the run start
+	// itself. Nil means Executable alone. The run cache stays keyed on Executable's bytes, so an embedder names
+	// Self[0] there.
+	Self []string
 	// Input, Output and Errors are the run's standard input, output and error.
 	Input  *os.File
 	Output *os.File
@@ -58,6 +64,7 @@ func RunRequest(request Request) int {
 		request.WorkingDirectory, request.WorkingDirectoryError
 	invocation.executable, invocation.executableError = request.Executable, request.ExecutableError
 	invocation.parentProcess = request.ParentProcess
+	invocation.self = slices.Clone(request.Self)
 	invocation.provenance = request.Provenance
 	if invocation.provenance == (release.Provenance{}) {
 		invocation.provenance = release.Current()

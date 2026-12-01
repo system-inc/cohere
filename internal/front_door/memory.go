@@ -36,9 +36,11 @@ var activeMemoryPolicy = func() memoryPolicy {
 	return decideMemoryPolicy(os.LookupEnv, availableMemory)
 }()
 
-// Process-wide, and fine for one run: the collector's percent and the memory limit belong to the process, decided
-// once at initialization from the machine, so every run in the process shares the one policy.
-func init() {
+// ApplyMemoryPolicy sets the process's collector percent and memory limit to the policy decided from the machine. It
+// is the binary's to call, once, first in main: the percent and the limit belong to the process, so a program that
+// embeds a run (cohere.Run) keeps its own and this is never done to it at import. A test binary's policy sets
+// neither, so no test needs it called.
+func ApplyMemoryPolicy() {
 	activeMemoryPolicy.apply()
 }
 

@@ -127,7 +127,8 @@ func runGoProject(
 	if argumentsError != nil {
 		return runEnd{exitCode: 1}, argumentsError
 	}
-	executable, executableError := invocation.cohereExecutable()
+	executable, childArguments, executableError :=
+		invocation.childCommand(append([]string{GoLanguageVerb}, arguments...)...)
 	if executableError != nil {
 		return runEnd{exitCode: 1}, fmt.Errorf(
 			"finding this cohere's own executable, which runs as cohere-go: %w",
@@ -159,7 +160,7 @@ func runGoProject(
 	run.childEnvironment = []string{goChildVariable + "=1"}
 	run.spellUnderGivenRoot(location.Root)
 	// The run's stderr is read here, after the run cache began, so the child writes into the recording's tee.
-	exitCode, runError := runContractBinary(invocation, executable, append([]string{GoLanguageVerb}, arguments...), run,
+	exitCode, runError := runContractBinary(invocation, executable, childArguments, run,
 		invocation.streams.errorsFile)
 	// A test instrument: a file written after the child read the tree and before its run is recorded, holding
 	// COHERE_TEST_WRITE_AFTER_GO_CHILD_TEXT, so a test can change an input the verdict was read from. See

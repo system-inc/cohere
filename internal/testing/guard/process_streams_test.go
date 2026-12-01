@@ -81,6 +81,16 @@ const finishIsTheProcesss = "Finish finishes the process's own pair, for cohere-
 const dispatchsModuleLookup = "cohere-dispatch's lookup from its own process; a cohere run calls " +
 	"FindModuleDirectoryFrom with its request's executable and directory"
 
+// askedByAnEmbedder is why cohere.Run still reads the process: the embedder handed no environment, directory or Self,
+// which asks for its own process's.
+const askedByAnEmbedder = "an embedder that hands no environment, directory or Self asks for its own process's"
+
+// parentIsTheProcesss is why cohere.Run reads its process's parent: the run trusts the Swift resolution the process
+// that started this one published, as the binary's main does, and an Invocation names no parent, since no caller could
+// name one more truly than the process's own.
+const parentIsTheProcesss = "the Swift resolution a run trusts is the one its process's parent published, and that " +
+	"parent is the process's"
+
 // memoryPolicyIsTheProcesss is why memory.go still reads the process's environment.
 const memoryPolicyIsTheProcesss = "the memory policy is the process's, decided once at initialization from the " +
 	"machine, so every run shares it"
@@ -99,6 +109,15 @@ const keyedReadsIsTheTests = "a test's reader of its own test log, called by tes
 // The guard fails on a read not named and on a name no read stands at, so a read moved to the run's own cannot quietly
 // move back.
 var processReadsLeft = map[string]string{
+	// The public package at the module's root, which a program embedding a run imports.
+	"./cohere.go: Run: os.Environ()": askedByAnEmbedder,
+
+	"./cohere.go: Run: os.Executable()": askedByAnEmbedder,
+
+	"./cohere.go: Run: os.Getwd()": askedByAnEmbedder,
+
+	"./cohere.go: Run: os.Getppid()": parentIsTheProcesss,
+
 	// The run, internal/front_door.
 	"internal/front_door/memory.go: var activeMemoryPolicy: os.LookupEnv as a value": memoryPolicyIsTheProcesss,
 
@@ -289,6 +308,17 @@ func TestTheRunReadsTheProcessOnlyWhereNamed(test *testing.T) {
 	reads, packages, readError := readProcessReads(root, "command/cohere", childRoot)
 	if readError != nil {
 		test.Fatal(readError)
+	}
+	// The public package at the module's root, which a program that embeds a run calls and command/cohere does not
+	// import, is a second starting point: its reads are the embedder's to ask for, and each is named below.
+	embedderReads, _, embedderReadError := readProcessReads(root, ".", childRoot)
+	if embedderReadError != nil {
+		test.Fatal(embedderReadError)
+	}
+	for _, read := range embedderReads {
+		if !slices.Contains(reads, read) {
+			reads = append(reads, read)
+		}
 	}
 	// As the exit guard's floor: a walk that lost its imports reads a handful of packages.
 	if packages < 90 {
