@@ -48,13 +48,17 @@ type graph struct {
 	// compiled is go list -compiled's answer for each package with cgo files by import path, on the load of a
 	// project with cgo of its own, and nil on the load that translates nothing (see listCompiled).
 	compiled map[string]*compiledPackage
+
+	// folderPackages is whether each external test package's own package has files in this build, filled as
+	// addTestVariants adds it (see FolderPackages).
+	folderPackages *FolderPackages
 }
 
 // newGraph is the listing's packages and the test variants go test would build of each root, without go test's
 // synthesized main, which is generated and imports nothing a rule reads. compiled is the cgo tool's translation of the
 // packages with cgo files, or nil when nothing is translated.
 func newGraph(listed *listing, workspace string, compiled map[string]*compiledPackage) *graph {
-	built := &graph{nodes: map[string]*node{}, compiled: compiled}
+	built := &graph{nodes: map[string]*node{}, compiled: compiled, folderPackages: newFolderPackages()}
 	for _, listedPackage := range listed.packages {
 		added := built.add(newNode(listedPackage, listedPackage.ImportPath, workspace,
 			compiled[listedPackage.ImportPath]))
@@ -218,7 +222,8 @@ func resolvedImports(listedPackage *listedPackage, imported []string) map[string
 // outputs when p is translated. Every package the tests reach that imports p is built again against it,
 // "q [p.test]", so the tests see one p, from q's own compiled files; one the in-package tests import is a cycle,
 // which go test refuses. "p_test [p.test]" is the external tests, against "p [p.test]" when there is one, and has
-// no cgo, since go refuses import "C" in a test file. dependencies are the listing's (see newListedDependencies).
+// no cgo, since go refuses import "C" in a test file, and graph's folderPackages says whether p has files in this
+// build beside it. dependencies are the listing's (see newListedDependencies).
 func (graph *graph) addTestVariants(
 	listed *listing,
 	root *listedPackage,
@@ -308,6 +313,7 @@ func (graph *graph) addTestVariants(
 		}
 		externalNode := newNode(external, path+"_test"+suffix, workspace, nil)
 		externalNode.loaded.ForTest = path
+		graph.folderPackages.record(externalNode.loaded.ID, root)
 		externalNode.imports = resolvedImports(root, root.XTestImports)
 		for written, resolved := range externalNode.imports {
 			if variant, found := variantOf[resolved]; found {

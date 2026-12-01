@@ -8,6 +8,7 @@ import (
 	"go/types"
 	"maps"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -262,6 +263,10 @@ type CacheSession struct {
 	// which each entry written keeps (see load.Bodiless), nil for none.
 	bodiless *load.Bodiless
 
+	// folderPackages is the last Restore's load's answer of whether each external test package's own package has files
+	// in its build, which that package's key holds (keyInputs), nil for none.
+	folderPackages *load.FolderPackages
+
 	// trusted are the hits whose entry's findings and answers hold for the package as the run finds it (see
 	// cache_session_reads.go), and byIdentifier every package the load reached, by ID, which a read names its owner by.
 	trusted      map[*packages.Package]bool
@@ -346,6 +351,31 @@ func (session *CacheSession) keyContextOf(loader string) cache.Context {
 	return keyContextOf(session.caching.Context, session.caching.CgoToolchain, loader)
 }
 
+// keyInputs is the extra inputs the session keys a package by: Caching.ExtraInputs', and for an external test package
+// whether the package it tests has files in this build, from the load's own table (load.FolderPackages, #zmryat5). A
+// rule that judges folders reports the folder from the external tests only when that package has none, so their
+// findings read the bit, and an entry keyed without it would restore a finding gone stale once the folder's package
+// lost its last file or gained its first. The bit is in the portable part too, as every extra input is (see
+// cache.Keys): an extra build whose bit differs from the host's has other findings there, and must never restore the
+// external tests' findings from the host's run.
+func (session *CacheSession) keyInputs() func(*packages.Package) ([]string, error) {
+	extraInputs, folderPackages := session.caching.ExtraInputs, session.folderPackages
+	return func(keyed *packages.Package) ([]string, error) {
+		var inputs []string
+		if extraInputs != nil {
+			read, readError := extraInputs(keyed)
+			if readError != nil {
+				return nil, readError
+			}
+			inputs = read
+		}
+		if hasFiles, external := folderPackages.HasFiles(keyed.ID); external {
+			inputs = append(slices.Clone(inputs), "folder package has files: "+strconv.FormatBool(hasFiles))
+		}
+		return inputs, nil
+	}
+}
+
 // keyContextOf is the context a session whose Caching holds context and cgoToolchain keys a load under loader by
 // (CacheSession.keyContextOf), for one who names a build's pack before that session is made (ProjectPackPlace).
 func keyContextOf(context cache.Context, cgoToolchain []string, loader string) cache.Context {
@@ -391,13 +421,17 @@ func (session *CacheSession) keyStandardLibraryApart() {
 // fact analyzer on that importer runs on everything it imports. So a hit that falls short becomes a miss, which can
 // ask more of the rest, until nothing changes. A package the run reloads to answer a question (see Reload) is never
 // restored, from either store. sizes are the load's, which only the restore from the host's run reads: every key
-// holds the build's target already.
+// holds the build's target already. folderPackages is the load's, which every key of an external test package holds
+// (keyInputs).
 func (session *CacheSession) Restore(
 	loader string,
 	sizes types.Sizes,
 	reachable []*packages.Package,
 	analyzed []*packages.Package,
+	folderPackages *load.FolderPackages,
 ) map[*packages.Package]*load.Restored {
+	// Before anything is keyed, and replaced on every load, so a key never reads an earlier load's table.
+	session.folderPackages = folderPackages
 	// Before anything of the project's store is read, and before the counts start over, which carry the answer.
 	session.takeReadCold()
 	session.opened = true
@@ -452,7 +486,7 @@ func (session *CacheSession) Restore(
 	if session.caching.Store != nil || session.keepsForBuilds {
 		keysStarted := time.Now()
 		var keysError error
-		keyed, keysError = cache.Keys(reachable, session.keyContextOf(loader), session.caching.ExtraInputs,
+		keyed, keysError = cache.Keys(reachable, session.keyContextOf(loader), session.keyInputs(),
 			session.caching.Files, session.caching.Held)
 		// Keys a run with a store computes anyway; without one, they are the keep's alone.
 		if session.caching.Store == nil {

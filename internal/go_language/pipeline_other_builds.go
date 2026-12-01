@@ -834,6 +834,7 @@ func (pipeline *pipeline) extraBuildRun(
 			Cache:          session,
 			Withheld:       over.Withheld,
 			Bodiless:       over.Bodiless,
+			FolderPackages: over.FolderPackages,
 			// Nothing reads the build's syntax after its rules: the merge reads only what the run hands it.
 			ReleaseAnalyzed: true,
 			ReadFile:        pipeline.sourceReader(nil, over.Rewritten),

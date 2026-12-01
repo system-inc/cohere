@@ -60,7 +60,7 @@ func (pipeline *pipeline) beginSpeculativeLint(overlap *load.Overlap) {
 		defer func() { speculation.panicked = recover() }()
 		speculation.pass = pipeline.lintPackages(overlap.Packages, overlap.Rewritten, overlap.Withheld,
 			check.Options{Ready: overlap.Ready, Abandon: speculation.abandon, Reads: overlap.Reads,
-				Bodiless: overlap.Bodiless, WalkSlots: overlap.WalkSlots})
+				Bodiless: overlap.Bodiless, WalkSlots: overlap.WalkSlots, FolderPackages: overlap.FolderPackages})
 	}()
 }
 
