@@ -23,7 +23,8 @@ import (
 // a shallow checkout, a git it can't read, or a pin `HEAD` itself doesn't name, exits 1, and the workflow fails rather
 // than skipping a release or cutting one on every merge.
 
-// releasedBinary is a binary a release ships and what it is built from: starts, the Go commands that build it, whose
+// releasedBinary is a part a release ships, a binary or another part users install, and what it is built from: starts,
+// the Go commands that build it, whose
 // packages in our own modules are reached through their imports and compared by what a build of each reads, embedded
 // policy and data and default.pgo among them, with the module and workspace files that pin what they link from outside
 // (buildInputsDiffer); also, paths compared whole; and pins, what builds it as a file in the tree names it.
@@ -59,13 +60,19 @@ const releaseDriver = "command/cohere-release"
 // releasedBinaries are the binaries a release ships, in the order the answer names them: cohere, which links
 // TypeScript's shims through the workspace and stamps the compiler's upstream from `.gitmodules`; and cohere-swift,
 // built by SwiftPM from swift_language, whose Package.swift names its Swift tools and whose Package.resolved pins what
-// it links. cohere-dispatch is a dev checkout's launcher, and no release ships it.
+// it links. cohere-dispatch is a dev checkout's launcher, and no release ships it. A release follows what users
+// install, not only binaries (system_cohere's ruling on #5dzpmgm), so the parts after them ship on their own too, each
+// naming itself on the answer: the settings schemas the dispatcher package carries (SettingsSchemaFileNames in
+// internal/release/packaging), the licenses and notices every package carries, and the VS Code extension's sources.
 var releasedBinaries = []releasedBinary{
 	{name: "cohere", starts: []string{"command/cohere", releaseDriver},
 		also: []string{"TypeScript", ".gitmodules", ".github/scripts/release-go-version.sh"},
 		pins: []releasePin{releaseGoPin, releaseJobPin}},
 	{name: "cohere-swift", starts: []string{releaseDriver}, also: []string{"swift_language"},
 		pins: []releasePin{releaseJobPin}},
+	{name: "schemas", also: []string{"schema/CohereSettings.schema.json", "schema/NexusCohereSettings.schema.json"}},
+	{name: "notices", also: []string{"LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD_PARTY_NOTICES.md"}},
+	{name: "vscode-extension", also: []string{"editors/vscode"}},
 }
 
 // changelogSeries is the heading release-go-version.sh reads the 0.2 series' Go under, `## 0.2` alone.
