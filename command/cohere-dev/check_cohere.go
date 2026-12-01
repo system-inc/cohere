@@ -90,21 +90,37 @@ const cohereMissMost = 300
 // `--host-build-only` does, and print the records.
 var gateCohereArguments = []string{"--no-fix", "--json"}
 
+// cohereRan is what the self-check's cohere left for the integrate job's report (verifySelfCheck): the records it
+// printed, and how long cohere's build and its own run took, each nil when that never happened here, a stand-in cohere
+// building nothing.
+type cohereRan struct {
+	records []byte
+	build   *time.Duration
+	wall    *time.Duration
+}
+
 // checkCohere builds cohere at the worktree's tree and runs it with arguments at its root, `--no-fix --json` and what a
 // run narrows to, and refuses the landing unless every summary passes with 0 findings, 0 type errors and no gap. The
-// boolean reports whether the check ran. build and run are the environments for the build and the run, each asked when
-// it starts, so either widens once the pool goes idle.
-func checkCohere(worktree string, arguments []string, build func() []string, run func() []string) (int, bool) {
+// boolean reports whether the check ran, and cohereRan what the report reads of it, its build and its run timed apart,
+// since the run's projects run side by side and their seconds say nothing of the build. build and run are the
+// environments for the build and the run, each asked when it starts, so either widens once the pool goes idle.
+func checkCohere(
+	worktree string,
+	arguments []string,
+	build func() []string,
+	run func() []string,
+) (int, bool, cohereRan) {
+	ran := cohereRan{}
 	binary := os.Getenv(gateCohereVariable)
 	if binary == "" {
 		if _, statError := os.Stat(filepath.Join(worktree, cohereSource)); statError != nil {
 			fmt.Fprintf(streams.Errors, "cohere-dev: no %s here, so no cohere to run on the tree\n", cohereSource)
-			return 0, false
+			return 0, false, ran
 		}
 		directory, temporaryDirectoryError := os.MkdirTemp("", "cohere-dev-gate-")
 		if temporaryDirectoryError != nil {
 			fmt.Fprintf(streams.Errors, "cohere-dev: making a place to build cohere: %v\n", temporaryDirectoryError)
-			return 1, true
+			return 1, true, ran
 		}
 		// Ignored: a temporary directory left behind costs a binary's worth of disk, and the gate's verdict
 		// is already decided.
@@ -116,12 +132,15 @@ func checkCohere(worktree string, arguments []string, build func() []string, run
 		building.Stdout, building.Stderr = os.Stdout, os.Stderr
 		streams.Show(streams.Output)
 		streams.Show(streams.Errors)
-		if runError := building.Run(); runError != nil {
+		buildError := building.Run()
+		built := time.Since(buildStarted)
+		ran.build = &built
+		if buildError != nil {
 			fmt.Fprintln(streams.Errors, "cohere-dev: cohere did not build at the tree being landed, so nothing landed")
-			return exitCodeOf(runError), true
+			return exitCodeOf(buildError), true, ran
 		}
 		fmt.Fprintf(streams.Errors, "cohere-dev: cohere built for the self-check in %s\n",
-			time.Since(buildStarted).Round(100*time.Millisecond))
+			built.Round(100*time.Millisecond))
 	}
 	started := time.Now()
 	checking := exec.Command(binary, arguments...)
@@ -132,6 +151,8 @@ func checkCohere(worktree string, arguments []string, build func() []string, run
 	streams.Show(streams.Errors)
 	// Its exit is read from the records, which say why, and a run that wrote none is refused below.
 	runError := checking.Run()
+	wall := time.Since(started)
+	ran.records, ran.wall = output.Bytes(), &wall
 	for _, line := range cohereAccount(output.Bytes()) {
 		fmt.Fprintf(streams.Errors, "cohere-dev: self-check %s\n", line)
 	}
@@ -144,11 +165,11 @@ func checkCohere(worktree string, arguments []string, build func() []string, run
 		for _, problem := range problems {
 			fmt.Fprintf(streams.Errors, "  %s\n", problem)
 		}
-		return 1, true
+		return 1, true, ran
 	}
 	fmt.Fprintf(streams.Errors, "cohere-dev: cohere on the tree reads 0, every language, no gaps (%s)\n",
-		time.Since(started).Round(time.Second))
-	return 0, true
+		wall.Round(time.Second))
+	return 0, true, ran
 }
 
 // cohereProblems is every reason a run's records refuse a landing: each finding, by its place and rule, and each
