@@ -389,6 +389,10 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 			log, logged := reads[part.work][ranPackage]
 			changed := readsNamed(log, directories[ranPackage], job.tree, partLast, tree)
 			cause := rerunCause(ranPackage, partBinaries, partLast, environment, changed)
+			if job.rerunCauses == nil {
+				job.rerunCauses = map[string]string{}
+			}
+			job.rerunCauses[testRunKey(ranPackage, part.name)] = cause
 			if part.name == "" {
 				job.say("why tests %s: %s", ranPackage, cause)
 				continue
