@@ -190,6 +190,7 @@ func (job *integrateJobRun) wholeTree(
 			kept = append(kept, importPath)
 			continue
 		}
+		job.wholeTreeTaken = append(job.wholeTreeTaken, importPath)
 		if _, by, found := store.recorded(wholeTreeStep, key); found {
 			job.say("skipped %s: unchanged since %s, key %s (%s)", reader.directory, strings.TrimPrefix(by,
 				"recorded by "), key, store.recordPath(wholeTreeStep, key))

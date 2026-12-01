@@ -310,6 +310,10 @@ type integrateJobRun struct {
 	// wholeTreePasses is each due whole tree reader whose test passed with its log proven, kept in the replay store
 	// only once the job has passed (keepWholeTreePasses).
 	wholeTreePasses []dueWholeTreeReader
+	// wholeTreeTaken is each keyed whole tree reader wholeTree took out of the module's go test, by import path, the
+	// ones it skipped and the ones it ran apart, which the why record lists beside the module's packages (#24pasb6):
+	// without them a reader that ran apart was never in the last job's record, and read as new on every job.
+	wholeTreeTaken []string
 	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
 	// reader that starts go is keyed by, runs, and may read under.
 	wholeTreeGo *wholeTreeGo
@@ -1553,7 +1557,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return "", 1
 		}
 	}
-	job.sayWhy(output, gated.listing.packages, gated.races, moved, testEnvironment(output),
+	job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken), gated.races, moved,
+		testEnvironment(output),
 		gateEnvironment(share("the test binaries")), reads)
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, gated.races)
 	for _, step := range verdict.steps {
