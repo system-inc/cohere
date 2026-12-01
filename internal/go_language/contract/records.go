@@ -1,7 +1,7 @@
 // Package contract is the record stream cohere-go prints on stdout, documentation/contract/Contract.md's contract 4,
 // which the front door already renders for cohere-swift.
 //
-// The JSON names here are the contract's and the front door's (command/cohere/swift_records.go), spelled
+// The JSON names here are the contract's and the front door's (internal/front_door/swift_records.go), spelled
 // verbatim. Speaking the contract the front door already renders is what gives a Go run the same finding
 // lines, phase line, coverage notes, footer and exit code as a TypeScript or Swift run, with no printer
 // written twice.

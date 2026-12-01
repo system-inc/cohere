@@ -113,8 +113,8 @@ type Record struct {
 // and commas (`darwin/arm64 cgo tags a,b`).
 const BuildsSeparator = "; "
 
-// ProjectKind is one kind of project cohere checks, named as `COHERE_PROJECT_KIND` names it (command/cohere/root.go's
-// projectKind), whose project a record's runs checked alone.
+// ProjectKind is one kind of project cohere checks, named as `COHERE_PROJECT_KIND` names it
+// (internal/front_door/root.go's projectKind), whose project a record's runs checked alone.
 type ProjectKind string
 
 // ProjectKindGoModule is a Go module or workspace, checked by cohere-go, the only kind a run is narrowed to so far:

@@ -14,7 +14,7 @@ import (
 // The fixture's two packages, as the stand-in go lists them.
 const (
 	partsAlpha   = "example.com/fixture/alpha"
-	partsCommand = "example.com/fixture/command/cohere"
+	partsCommand = "example.com/fixture/internal/front_door"
 )
 
 // partsWork is the line a go test -json -work prints first, naming name, a work directory under the tests' `TMPDIR`.
@@ -110,18 +110,18 @@ func newPartsFixture(test *testing.T) (*integrateJobFixture, string) {
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	worktree := fixture.worktree("a")
-	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "data.txt"), "one\n")
+	writeFixtureFile(test, filepath.Join(worktree, "internal", "front_door", "data.txt"), "one\n")
 	writeFixtureFile(test, filepath.Join(worktree, "alpha", "fixture.txt"), "one\n")
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the packages' data"))
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
-	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", filepath.Join(tree, "command", "cohere")))
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", filepath.Join(tree, "internal", "front_door")))
 	return fixture, integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
 }
 
 // A shard that reran on a read is said by its package and its shard, naming the path its own log says it read, while
-// the shard beside it replayed (#39hqrxk): the front door's command/cohere ran 37 to 40 s in shard 2 of 3 on every job
-// with its other shards replayed, and no line said why, since one shard's `(cached)` read as the whole package's
+// the shard beside it replayed (#39hqrxk): the front door's internal/front_door ran 37 to 40 s in shard 2 of 3 on every
+// job with its other shards replayed, and no line said why, since one shard's `(cached)` read as the whole package's
 // (#9pzhgen). The shard that replayed says nothing, and the package is no plain run's rerun.
 func TestAShardThatRanOnAReadNamesIt(test *testing.T) {
 	test.Parallel()
@@ -130,8 +130,9 @@ func TestAShardThatRanOnAReadNamesIt(test *testing.T) {
 		partsPassed(partsCommand, true)))
 	fixture.plantLog("go-build1", partsAlpha, "getenv HOME\n")
 	fixture.plantLog("go-build3", partsCommand, "open data.txt\n")
-	errors := fixture.rerunAfterChange(kept, map[string]string{filepath.Join("command", "cohere", "data.txt"): "two\n"})
-	want := "its test binary is the last job's, so an input it reads changed: it reads command/cohere/data.txt, " +
+	errors := fixture.rerunAfterChange(kept,
+		map[string]string{filepath.Join("internal", "front_door", "data.txt"): "two\n"})
+	want := "its test binary is the last job's, so an input it reads changed: it reads internal/front_door/data.txt, " +
 		"which changed since the last job"
 	if said, _ := partSaid(errors, partsCommand, "shard 2 of 2"); said != want {
 		test.Errorf("the second job says shard 2 ran because %q, want %q:\n%s", said, want, errors)
@@ -160,11 +161,11 @@ func TestARacePartThatRanOnAReadNamesIt(test *testing.T) {
 	fixture.plantLog("go-build3", partsAlpha, "open "+filepath.Join(tree, "alpha", "fixture.txt")+"\n")
 	fixture.plantLog("go-build5", partsCommand, "open data.txt\n")
 	errors := fixture.rerunAfterChange(kept, map[string]string{
-		filepath.Join("command", "cohere", "data.txt"): "two\n", filepath.Join("alpha", "fixture.txt"): "two\n",
+		filepath.Join("internal", "front_door", "data.txt"): "two\n", filepath.Join("alpha", "fixture.txt"): "two\n",
 	})
 	for _, row := range []struct{ ranPackage, part, reads string }{
 		{partsAlpha, "-race", "alpha/fixture.txt"},
-		{partsCommand, "-race shard 2 of 2", "command/cohere/data.txt"},
+		{partsCommand, "-race shard 2 of 2", "internal/front_door/data.txt"},
 	} {
 		want := "its test binary is the last job's, so an input it reads changed: it reads " + row.reads +
 			", which changed since the last job"
