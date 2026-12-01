@@ -952,7 +952,7 @@ var ignoredTopLevelKeys = map[string]string{
 		"native printers replaced Prettier, so the linter leaves them alone on purpose: they are the " +
 		"formatter's, not a rule's.",
 
-	"output": "how a run prints, read by the command (command/cohere/output_settings.go) from the file cohere " +
+	"output": "how a run prints, read by the command (internal/front_door/output_settings.go) from the file cohere " +
 		"reads first. It decides nothing a rule does, so the linter leaves it alone on purpose.",
 
 	"go": "cohere-go's rules, read by internal/go_language/settings. A repository that holds both a tsconfig and " +

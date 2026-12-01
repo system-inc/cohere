@@ -25,7 +25,7 @@ func TestAnIntegrateJobRunsItsTestPartsAsItsForecastSays(test *testing.T) {
 	}{
 		{"the first job", integrateJobMarker + "test parts in series: no record of the last job's tree at ",
 			"besideAsked=off"},
-		{"the second job", integrateJobMarker + "test parts beside: 0 of 2 test packages and 0 of 1 -race runs are " +
+		{"the second job", integrateJobMarker + "test parts beside: 0 of 3 test packages and 0 of 1 -race runs are " +
 			"forecast to rerun, from 0 paths changed", "besideAsked=on"},
 	} {
 		ran := fixture.integrateJob(merge, kept)

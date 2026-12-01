@@ -24,10 +24,10 @@ var processStreams = map[string][]string{
 	"syscall": {"Setenv", "Unsetenv", "Clearenv", "Exec", "ForkExec", "StartProcess"},
 }
 
-// processReads are the reads of the process a run must take from its request instead (cohereRequest), by the import
-// path that declares them: the environment and the answers taken from it, the user's cache and home directories and
-// the temporary directory; the command line; the working directory, and filepath.Abs, which resolves against it; the
-// executable; and exec.LookPath, which searches the process's PATH.
+// processReads are the reads of the process a run must take from its request instead (front_door.Request), by the
+// import path that declares them: the environment and the answers taken from it, the user's cache and home directories
+// and the temporary directory; the command line; the working directory, and filepath.Abs, which resolves against it;
+// the executable; and exec.LookPath, which searches the process's PATH.
 var processReads = map[string][]string{
 	"os": {
 		"Getenv", "LookupEnv", "Environ", "ExpandEnv", "UserCacheDir", "UserHomeDir", "TempDir", "Args", "Getwd",
@@ -93,14 +93,14 @@ const dispatchsFallback = "cohere-dispatch's fallback when it hands no environme
 const keyedReadsIsTheTests = "a test's reader of its own test log, called by tests alone, which starts a relative " +
 	"path where the test binary runs, as cmd/go does; dispatch's formatter imports the package for its listings"
 
-// processReadsLeft is each read of the process a cohere run still makes, in command/cohere outside func main or in a
+// processReadsLeft is each read of the process a cohere run still makes, in internal/front_door or in a
 // package of ours it imports, keyed per read: `path: declaration: what(argument)`, the declaration a function or a
 // package-level `var name`, with ` #2` and on for a declaration's second read of the same argument, and why it stays.
 // The guard fails on a read not named and on a name no read stands at, so a read moved to the run's own cannot quietly
 // move back.
 var processReadsLeft = map[string]string{
-	// command/cohere's own run.
-	"command/cohere/memory.go: var activeMemoryPolicy: os.LookupEnv as a value": memoryPolicyIsTheProcesss,
+	// The run, internal/front_door.
+	"internal/front_door/memory.go: var activeMemoryPolicy: os.LookupEnv as a value": memoryPolicyIsTheProcesss,
 
 	// The packages beneath it.
 	"internal/command_line/streams/streams.go: Finish: os.Args": finishIsTheProcesss,
@@ -222,13 +222,13 @@ var processReadsLeft = map[string]string{
 // its own copy, which every child it starts is given, so a write of the process's environment would reach every
 // run's, and a child given none, or started where the process stands rather than where the run does, would escape it.
 //
-// This reads every Go file of command/cohere that is not a test and names, by path and line, each use outside func
-// main of what processStreams names, under whatever name the file imports the package by, a reference as much as a
-// call. main hands the process's streams and environment to the run it starts, and the process's streams to the
-// cohere-go child mode, and nothing else may name them. A dot import of one of those packages is named too. So is
-// each child exec.Command or exec.CommandContext makes that its function does not hold in a variable and hand to
-// placeChild, the type checker telling which variable a call is handed, one placed in a literal empty directory, and
-// an exec.Cmd built as a literal, which no call places. The process's reads are
+// This reads every Go file of command/cohere and internal/front_door that is not a test and names, by path and line,
+// each use outside command/cohere's func main of what processStreams names, under whatever name the file imports the
+// package by, a reference as much as a call. command/cohere's main hands the process's streams and environment to the
+// run it starts, and the process's streams to the cohere-go child mode, and nothing else may name them. A dot import of
+// one of those packages is named too. So is each child exec.Command or exec.CommandContext makes that its function does
+// not hold in a variable and hand to placeChild, the type checker telling which variable a call is handed, one placed
+// in a literal empty directory, and an exec.Cmd built as a literal, which no call places. The process's reads are
 // TestTheRunReadsTheProcessOnlyWhereNamed's.
 func TestCoheresRunUsesNoProcessStream(test *testing.T) {
 	test.Parallel()
@@ -236,38 +236,50 @@ func TestCoheresRunUsesNoProcessStream(test *testing.T) {
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	reading, readError := readProcessStreamUses(root, "command/cohere")
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	// A walk that read too few files, or missed main, would pass over code nobody read.
-	if reading.read < 100 {
-		test.Fatalf("read %d Go files in command/cohere, too few to be the command", reading.read)
-	}
-	if reading.inMain == 0 {
-		test.Fatal("command/cohere's func main names no process stream the walk could see, so it did not read main")
-	}
-	if len(reading.uses) > 0 {
-		test.Errorf(
-			"%d uses of the process's own streams, environment or working directory beneath cohere's func main, "+
-				"which write around the run's recording or reach every run's: print through the run's streams "+
-				"(invocation.streams), write the run's environment (invocation.setEnvironment), and start a child "+
-				"through exec.Cmd placed with the run's environment and directory (placeChild):\n  %s",
-			len(reading.uses),
-			strings.Join(reading.uses, "\n  "),
-		)
+	// The binary's func main is the one place that names the process's streams, so command/cohere is read with its
+	// main allowed and must hold one that names them. The run, internal/front_door, is read with none: a func main
+	// there would be as much a use as any other function's. Each has a floor of the files it must have read, which a
+	// walk that read too few, or missed main, would fail.
+	for _, guarded := range []struct {
+		directory string
+		holdsMain bool
+		floor     int
+	}{{"command/cohere", true, 1}, {"internal/front_door", false, 100}} {
+		reading, readError := readProcessStreamUses(root, guarded.directory, guarded.holdsMain)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if reading.read < guarded.floor {
+			test.Fatalf("read %d Go files in %s, too few to be the command", reading.read, guarded.directory)
+		}
+		if guarded.holdsMain && reading.inMain == 0 {
+			test.Fatalf("%s's func main names no process stream the walk could see, so it did not read main",
+				guarded.directory)
+		}
+		if len(reading.uses) > 0 {
+			test.Errorf(
+				"%d uses of the process's own streams, environment or working directory in %s beneath cohere's "+
+					"func main, which write around the run's recording or reach every run's: print through the "+
+					"run's streams (invocation.streams), write the run's environment (invocation.setEnvironment), "+
+					"and start a child through exec.Cmd placed with the run's environment and directory "+
+					"(placeChild):\n  %s",
+				len(reading.uses),
+				guarded.directory,
+				strings.Join(reading.uses, "\n  "),
+			)
+		}
 	}
 }
 
-// A run reads the process only through its request (#5e6zvke): main hands runRequest the command line, environment,
-// working directory and executable, and everything beneath reads the run's own (invocation.arguments,
-// invocation.environmentValue, invocation.workingDirectory with absoluteFrom, invocation.cohereExecutable), so two
-// runs in one process, each with a request of its own, read nothing of each other's. This reads command/cohere and
-// every package of ours it imports, as TestOnlyCoheresMainExitsTheProcess does, stopping at the child's root, and names
-// each read processReads lists outside command/cohere's func main, keyed per read, a package-level variable's and an
-// init's among them, since what initialization reads every run after it is handed, and each child command/cohere
-// starts by a bare name, which exec.Command looks up in the process's PATH. Each must be
-// one processReadsLeft names with why it stays, and each name must still stand.
+// A run reads the process only through its request (#5e6zvke): main hands front_door.RunRequest the command line,
+// environment, working directory and executable, and everything beneath reads the run's own (invocation.arguments,
+// invocation.environmentValue, invocation.workingDirectory with absoluteFrom, invocation.cohereExecutable), so two runs
+// in one process, each with a request of its own, read nothing of each other's. This reads command/cohere and every
+// package of ours it imports, internal/front_door the run among them, as TestOnlyCoheresMainExitsTheProcess does,
+// stopping at the child's root, and names each read processReads lists outside command/cohere's func main, keyed per
+// read, a package-level variable's and an init's among them, since what initialization reads every run after it is
+// handed, and each child the run starts by a bare name, which exec.Command looks up in the process's PATH. Each must
+// be one processReadsLeft names with why it stays, and each name must still stand.
 func TestTheRunReadsTheProcessOnlyWhereNamed(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
@@ -365,7 +377,7 @@ import "os"
 
 var _ = os.Stdout
 `)
-	reading, readError := readProcessStreamUses(root, "command/tool")
+	reading, readError := readProcessStreamUses(root, "command/tool", true)
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -385,6 +397,36 @@ var _ = os.Stdout
 	if strings.Join(reading.uses, "\n") != strings.Join(want, "\n") || reading.read != 2 || reading.inMain != 3 {
 		test.Errorf("read %d files, %d uses in main, and found\n  %s\nwant 2 files, 3 in main and\n  %s", reading.read,
 			reading.inMain, strings.Join(reading.uses, "\n  "), strings.Join(want, "\n  "))
+	}
+}
+
+// The stream guard allows a func main only in the binary's own directory: the same planted file, read as the run's,
+// names the stream its main uses, so a func main grown inside internal/front_door goes red.
+func TestTheStreamGuardAllowsMainOnlyInTheBinarysDirectory(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFixture(test, root, "internal/runtool/run.go", `package runtool
+
+import "os"
+
+func main() {
+	_ = os.Stdout // want, unless the directory is the binary's
+}
+`)
+	asBinary, binaryError := readProcessStreamUses(root, "internal/runtool", true)
+	if binaryError != nil {
+		test.Fatal(binaryError)
+	}
+	if len(asBinary.uses) != 0 || asBinary.inMain != 1 {
+		test.Errorf("read as the binary's, found %q with %d in main, want none and 1", asBinary.uses, asBinary.inMain)
+	}
+	asRun, runError := readProcessStreamUses(root, "internal/runtool", false)
+	if runError != nil {
+		test.Fatal(runError)
+	}
+	want := []string{"internal/runtool/run.go:6: os.Stdout"}
+	if strings.Join(asRun.uses, "\n") != strings.Join(want, "\n") || asRun.inMain != 0 {
+		test.Errorf("read as the run's, found %q with %d in main, want %q and 0", asRun.uses, asRun.inMain, want)
 	}
 }
 
@@ -524,8 +566,9 @@ func (refusedImporter) Import(path string) (*types.Package, error) {
 
 // readProcessStreamUses reads every Go file in directory, relative to root, that is not a test, for the process
 // streams processStreams names and the children placeChild never places, type-checking the files together so a child
-// is told by its variable.
-func readProcessStreamUses(root string, directory string) (processStreamReading, error) {
+// is told by its variable. holdsMain is whether directory is the binary's, whose func main may name the process: in
+// the run's own directory a func main is a function like any other.
+func readProcessStreamUses(root string, directory string, holdsMain bool) (processStreamReading, error) {
 	reading := processStreamReading{}
 	paths, globError := filepath.Glob(filepath.Join(root, filepath.FromSlash(directory), "*.go"))
 	if globError != nil {
@@ -557,7 +600,7 @@ func readProcessStreamUses(root string, directory string) (processStreamReading,
 			relative:  directory + "/" + filepath.Base(files.Position(parsed.Package).Filename),
 			file:      parsed,
 			files:     files,
-		}, true, information)
+		}, holdsMain, information)
 		if readError != nil {
 			return reading, readError
 		}
@@ -595,9 +638,9 @@ type fileUses struct {
 	reads    []string
 }
 
-// processUsesOf is found's uses of the process. holdsGuardedMain is whether found is in the command whose func main
-// may name the process. information, the command's type-checked scopes, is handed for command/cohere's own files,
-// whose children are judged, and nil for the packages beneath it.
+// processUsesOf is found's uses of the process. holdsGuardedMain is whether found is in the binary's package, whose
+// func main may name the process. information, the type-checked scopes of a directory read whole, is handed for the
+// binary's and the run's own files, whose children are judged, and nil for the packages beneath them.
 func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info) (fileUses, error) {
 	uses := fileUses{}
 	// The local name each package of processStreams and processReads goes by in this file.
@@ -850,9 +893,9 @@ func childrenNotPlaced(
 // the process would share what it holds.
 var processStreamHolders = map[string]string{
 	"internal/command_line/streams.Output": "the process's buffered stdout for cohere-dev and cohere-dispatch, which " +
-		"TestCoheresRunUsesNoProcessStream keeps command/cohere from naming",
+		"TestCoheresRunUsesNoProcessStream keeps internal/front_door from naming",
 	"internal/command_line/streams.Errors": "the process's buffered stderr for cohere-dev and cohere-dispatch, which " +
-		"TestCoheresRunUsesNoProcessStream keeps command/cohere from naming",
+		"TestCoheresRunUsesNoProcessStream keeps internal/front_door from naming",
 	"internal/release/dispatch.Report": "cohere-dispatch's progress on the process's stderr: a cohere run makes its " +
 		"own (dispatch.NewProgressOver) and hands it to ResolveSwiftBinary, and reaches no use of this one, which " +
 		"TestCoheresRunReachesNoHolderLeftToAnotherCommand checks",

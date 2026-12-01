@@ -20,8 +20,6 @@ import (
 // entry runs its whole package unless it names a run, which TestEveryRaceRunSelectsItsPackagesConcurrencyTests holds
 // to every test of its package the guard calls concurrent.
 var raceGated = []raceEntry{
-	{directory: "command/cohere", reason: "TestFormatInParallelLeavesTheRulesToTheSerialPath formats files at once " +
-		"(fix_parallel_test.go)"},
 	{directory: "command/cohere-dev", reason: "the pool's tokens, its line, borrowing and the bounded run's watchdog " +
 		"run side by side, and its tests call code that writes the package-wide streams, which raced on Home " +
 		"(#bnabymg)"},
@@ -30,6 +28,10 @@ var raceGated = []raceEntry{
 	{
 		directory: "internal/edit/write_root",
 		reason:    "TestCopiesAskedAtOnceAgree asks for one copy from several goroutines",
+	},
+	{
+		directory: "internal/front_door",
+		reason:    "TestFormatInParallelLeavesTheRulesToTheSerialPath formats files at once (fix_parallel_test.go)",
 	},
 	{
 		directory: "internal/go_language",
