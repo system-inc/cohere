@@ -7,9 +7,11 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"go/version"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/system-inc/cohere/modules/go_listing"
@@ -19,9 +21,12 @@ type loader struct {
 	configuration Configuration
 	fileSet       *token.FileSet
 	sizes         types.Sizes
-	listed        *listing
-	roots         map[string]bool
-	fromExports   map[string]bool
+	// goLanguage is the language version of the go command that answered the listing, which a package in no module
+	// is checked at (languageVersion).
+	goLanguage  string
+	listed      *listing
+	roots       map[string]bool
+	fromExports map[string]bool
 
 	// exportImporter reads export data, and is not safe for concurrent use, so exportLock guards it.
 	exportImporter types.Importer
@@ -144,9 +149,7 @@ func (loader *loader) check(
 		Sizes: loader.sizes,
 		Error: func(typeCheckError error) { checked.Errors = append(checked.Errors, typeCheckError) },
 	}
-	if listedPackage.Module != nil && listedPackage.Module.GoVersion != "" {
-		configuration.GoVersion = "go" + listedPackage.Module.GoVersion
-	}
+	configuration.GoVersion = loader.languageVersion(listedPackage)
 	// Ignored: the error handler has every error, so Check's own return adds nothing.
 	checked.Types, _ = configuration.Check(packagePath, loader.fileSet, checked.Syntax, info)
 	parsed := checked.Syntax
@@ -157,6 +160,36 @@ func (loader *loader) check(
 		checked.TypesInfo = info
 	}
 	return checked, parsed
+}
+
+// defaultGoModuleVersion is the go version cmd/go gives a go.mod with no go line (gover.DefaultGoModVersion).
+const defaultGoModuleVersion = "1.16"
+
+// languageVersion is the language version listedPackage is type-checked at, as cohere's loader checks it
+// (internal/go_language/load's languageVersion), so a test loading through here sees the versions production sees
+// (#0dqtgdd): its module's go line; for a package in no module, the standard library's or one in `GOPATH` mode, the go
+// command's own, as cmd/go compiles it at the toolchain's -lang; and for a module whose go.mod has no go line, go1.16,
+// as cmd/go compiles and vets it.
+func (loader *loader) languageVersion(listedPackage *go_listing.Package) string {
+	switch {
+	case listedPackage.Module == nil:
+		return loader.goLanguage
+	case listedPackage.Module.GoVersion == "":
+		return "go" + defaultGoModuleVersion
+	}
+	return "go" + listedPackage.Module.GoVersion
+}
+
+// goLanguage is the language version a go command's `GOVERSION` names, "go1.27" for go1.27.4: the first field that
+// names a version, since a development toolchain reports `devel go1.28-...` and one built with experiments adds
+// ` X:...`, and empty when none does.
+func goLanguage(goVersion string) string {
+	for _, field := range strings.Fields(goVersion) {
+		if language := version.Lang(field); language != "" {
+			return language
+		}
+	}
+	return ""
 }
 
 // testVariants type-checks each named package's tests as go test builds them, for every named package at once,
