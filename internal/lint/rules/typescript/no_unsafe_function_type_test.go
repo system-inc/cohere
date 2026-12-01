@@ -1,12 +1,32 @@
 package typescript
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
 const unsafeFunctionFile = "/repository/source/Thing.ts"
+
+// Every fixture runs typed, since the shadow guard asks the checker; through the untyped harness the
+// rule declines every file and each clean fixture would pass having proven nothing.
+
+// runUnsafeFunctionTypeAsAScript runs the rule typed on a fixture its program reads as a script, under
+// the project no-wrapper-object-types' script fixtures use, as typescript-eslint's tester parses a row
+// that sets no source type of its own.
+func runUnsafeFunctionTypeAsAScript(test *testing.T, sourceText string) rule_testing.Result {
+	test.Helper()
+	files := map[string]string{unsafeFunctionFile: sourceText}
+	return rule_testing.RunTypedFilesWithSetup(test, NoUnsafeFunctionType, files, unsafeFunctionFile,
+		func(directory string) {
+			path := filepath.Join(directory, "tsconfig.json")
+			if writeError := os.WriteFile(path, []byte(wrapperObjectScriptTsConfiguration), 0o644); writeError != nil {
+				test.Fatalf("writing the script tsconfig: %v", writeError)
+			}
+		})
+}
 
 func TestNoUnsafeFunctionTypeFires(test *testing.T) {
 	test.Parallel()
@@ -34,7 +54,7 @@ func TestNoUnsafeFunctionTypeFires(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(
 				test,
-				rule_testing.Run(test, NoUnsafeFunctionType, unsafeFunctionFile, testCase.sourceText),
+				rule_testing.RunTyped(test, NoUnsafeFunctionType, unsafeFunctionFile, testCase.sourceText),
 				"bannedFunctionType",
 			)
 		})
@@ -68,29 +88,220 @@ func TestNoUnsafeFunctionTypeStaysSilent(test *testing.T) {
 		// testing found it surviving with the rest of the pair in place.
 		{"a qualified name ending in Function", "export let handler: Foo.Function;\n"},
 		{"a namespaced import member", "import * as ns from './ns.ts';\nexport let handler: ns.Function;\n"},
-		// The shadowing guard. A file that declares its own Function type is skipped entirely, so the
-		// rule cannot flag a type the author defined.
+		// The shadowing guard. A `Function` the file declares is the author's type, not the global.
 		{"a locally declared interface", "interface Function {\n    tag: string;\n}\nexport let handler: Function;\n"},
 		{"a locally declared type alias", "type Function = (input: string) => void;\nexport let handler: Function;\n"},
 		{"a locally declared class", "class Function {\n    tag = 'x';\n}\nexport let handler: Function;\n"},
 		// An enum shadows too, measured with the checker rather than assumed: an enum declares a
 		// value and a type of the same name, so the annotation resolves to the enum rather than to
-		// the global. The shadow walk counted only interface, type alias and class until it was
-		// lifted onto the shelf, so this was a false positive on a name the author owns.
+		// the global.
 		{"a locally declared enum", "enum Function {\n    A,\n}\nexport let handler: Function;\n"},
 		// oxc's own passing test case, and it was a false positive here until oxc's fixtures were
-		// read. A top-level scan misses a declaration nested inside a block, so the shadow check has
-		// to walk the whole file.
+		// read: the annotation inside the block names the block's alias.
 		{"a block-scoped type alias", "{\n    type Function = () => void;\n    let value: Function;\n}\n"},
 		{"a generic signature", "export let value: <T>(input: T) => T;\n"},
+		// A type parameter shadows as a declaration does, `infer` included, and so does an import.
+		// The file-wide walk this replaced counted none of them and reported each; every row here
+		// replayed clean through typescript-eslint 8.71.0's rule.
+		{"a type parameter of an alias", "export type Box<Function> = Function;\n"},
+		{
+			"an infer declaration",
+			"export type Unwrap<Value> = Value extends Array<infer Function> ? Function : never;\n",
+		},
+		{
+			"a type parameter of a function",
+			"export function identity<Function>(value: Function): Function {\n    return value;\n}\n",
+		},
+		{"a type parameter of a class", "export class Holder<Function> {\n    held?: Function;\n}\n"},
+		{"a type parameter of an interface", "export interface Wrapper<Function> {\n    held: Function;\n}\n"},
+		{"a mapped type's key", "export type Mapped = { [Function in \"a\" | \"b\"]: Function };\n"},
+		{"an imported name", "import { Function } from \"./elsewhere\";\nexport let handler: Function;\n"},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(
 				test,
-				rule_testing.Run(test, NoUnsafeFunctionType, unsafeFunctionFile, testCase.sourceText),
+				rule_testing.RunTyped(test, NoUnsafeFunctionType, unsafeFunctionFile, testCase.sourceText),
 			)
+		})
+	}
+}
+
+// unsafeFunctionPlacedCase is a source that reports once, and the line and column it reports at.
+type unsafeFunctionPlacedCase struct {
+	name       string
+	sourceText string
+	wantLine   int
+	wantColumn int
+}
+
+// expectOneUnsafeFunctionAt asserts a run reported once, at the case's place.
+func expectOneUnsafeFunctionAt(test *testing.T, result rule_testing.Result, testCase unsafeFunctionPlacedCase) {
+	test.Helper()
+	rule_testing.ExpectFindings(test, result, "bannedFunctionType")
+	_, line, column := result.Diagnostics[0].Location()
+	if line != testCase.wantLine || column != testCase.wantColumn {
+		test.Fatalf("expected the finding at %d:%d, got %d:%d", testCase.wantLine, testCase.wantColumn, line, column)
+	}
+}
+
+// TestNoUnsafeFunctionTypeReadsShadowsByScope pins that a shadow reaches only the references its scope
+// holds, so the global `Function` beside it still reports.
+//
+// The file-wide walk this replaced skipped the whole file on any declared `Function`, so it went silent
+// on every one of these, the direction a clean fixture never catches. Each place is typescript-eslint
+// 8.71.0's answer, replayed through its rule.
+func TestNoUnsafeFunctionTypeReadsShadowsByScope(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []unsafeFunctionPlacedCase{
+		{"another alias's global", "export type Box<Function> = Function;\nexport type Other = Function;\n", 2, 21},
+		{
+			"outside the function whose type parameter it is",
+			"export function identity<Function>(value: Function): Function {\n    return value;\n}\n" +
+				"export let other: Function;\n",
+			4,
+			19,
+		},
+		{
+			"outside the block that declares it",
+			"{\n    type Function = () => void;\n}\nexport let handler: Function;\n",
+			4,
+			21,
+		},
+		{
+			"outside the namespace that declares it",
+			"namespace Space {\n    export interface Function {\n        tag: string;\n    }\n}\n" +
+				"export let handler: Function;\n",
+			6,
+			21,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectOneUnsafeFunctionAt(test,
+				rule_testing.RunTyped(test, NoUnsafeFunctionType, unsafeFunctionFile, testCase.sourceText), testCase)
+		})
+	}
+}
+
+// TestNoUnsafeFunctionTypeReadsAGlobalAugmentationAsTheGlobal pins that `declare global` adds to the
+// global `Function` rather than shadowing it.
+//
+// The augmentation is a declaration of this file, so asking the checker whether the name resolves to one
+// goes silent on the use outside the block, which upstream reports. Inside the block upstream's scope
+// holds the declaration and stays silent. Each answer and place is typescript-eslint 8.71.0's.
+func TestNoUnsafeFunctionTypeReadsAGlobalAugmentationAsTheGlobal(test *testing.T) {
+	test.Parallel()
+
+	augmentation := "declare global {\n    interface Function {\n        tag: string;\n    }\n"
+	for _, testCase := range []struct {
+		name       string
+		sourceText string
+	}{
+		{
+			"a use inside the block",
+			augmentation + "    interface Holder {\n        held: Function;\n    }\n}\nexport {};\n",
+		},
+		{"a declaration inside the block", augmentation + "    let held: Function;\n}\nexport {};\n"},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test,
+				rule_testing.RunTyped(test, NoUnsafeFunctionType, unsafeFunctionFile, testCase.sourceText))
+		})
+	}
+
+	for _, testCase := range []unsafeFunctionPlacedCase{
+		{"a use outside the block", augmentation + "}\nexport let handler: Function;\n", 6, 21},
+		{
+			"a use inside a block that declares no shadow",
+			"declare global {\n    interface Holder {\n        held: Function;\n    }\n}\nexport {};\n",
+			3,
+			15,
+		},
+		{
+			"a use outside an ambient module's interface",
+			"declare module \"elsewhere\" {\n    interface Function {\n        tag: string;\n    }\n}\n" +
+				"export let handler: Function;\n",
+			6,
+			21,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectOneUnsafeFunctionAt(test,
+				rule_testing.RunTyped(test, NoUnsafeFunctionType, unsafeFunctionFile, testCase.sourceText), testCase)
+		})
+	}
+}
+
+// TestNoUnsafeFunctionTypeReadsAScriptsGlobals pins a script's top level as the global scope upstream reads
+// it as.
+//
+// There `type Function = () => void` duplicates lib's `Function` (TS2300), and the checker resolves the
+// annotation to lib's, so asking it alone reports a type the author declared. A declaration in a block is
+// still a block's. Each answer and place is typescript-eslint 8.71.0's, replayed with a script's source
+// type.
+func TestNoUnsafeFunctionTypeReadsAScriptsGlobals(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name       string
+		sourceText string
+	}{
+		{"an alias", "type Function = () => void;\nlet handler: Function;\n"},
+		{"an interface", "interface Function {\n    tag: string;\n}\nlet handler: Function;\n"},
+		{"an enum", "enum Function {\n    A,\n}\nlet handler: Function;\n"},
+		{"a class", "class Function {}\nlet handler: Function;\n"},
+		{
+			"a reference in a function",
+			"type Function = () => void;\nfunction make() {\n    let handler: Function;\n    return handler;\n}\n",
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runUnsafeFunctionTypeAsAScript(test, testCase.sourceText))
+		})
+	}
+
+	for _, testCase := range []unsafeFunctionPlacedCase{
+		{"no declaration", "let handler: Function;\n", 1, 14},
+		{"a declaration in a block", "{\n    type Function = () => void;\n}\nlet handler: Function;\n", 4, 14},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectOneUnsafeFunctionAt(test, runUnsafeFunctionTypeAsAScript(test, testCase.sourceText), testCase)
+		})
+	}
+}
+
+// TestNoUnsafeFunctionTypeReportsWhereUpstreamsLookupLooksPast pins two findings upstream does not make,
+// both cohere's on purpose.
+//
+// typescript-eslint 8.71.0 is clean on each, replayed through its rule. Its `isReferenceToGlobalFunction`
+// takes the first reference of the name that the annotation's scope holds, not the annotation's own: in
+// the first that is the initializer's write to the value `Function`, and in the second the true branch's
+// `Function`, which resolves to the `infer`. Neither is what the annotation names. A value declares no
+// type, and an `infer` reaches only the true branch, so both annotations are lib's `Function`, as the
+// checker says. Neither shape is a row of typescript-eslint's corpus.
+func TestNoUnsafeFunctionTypeReportsWhereUpstreamsLookupLooksPast(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []unsafeFunctionPlacedCase{
+		{"a value with an initializer", "let Function = 1;\nexport let handler: Function;\n", 2, 21},
+		{
+			"an infer name reused in the false branch",
+			"export type Unwrap<Value> = Value extends Array<infer Function> ? Function : Function;\n",
+			1,
+			78,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			expectOneUnsafeFunctionAt(test,
+				rule_testing.RunTyped(test, NoUnsafeFunctionType, unsafeFunctionFile, testCase.sourceText), testCase)
 		})
 	}
 }
