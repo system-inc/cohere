@@ -9,9 +9,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/testing/process_reading"
 )
 
 // A stamped tree reads as on its stamp, nothing named. Then a scratch directory a test writes into it reads as
@@ -174,6 +177,13 @@ func TestAJobKilledWhileItsTreeIsHeldLeavesTheNextOneItsLay(test *testing.T) {
 	}
 	// Ignored: a job killed by its signal exits with it, which is the point.
 	_ = job.Wait()
+	// Killing the job ends the job alone. The stand-in tests it started go on waiting for tests.go, and once let go
+	// they write into this test's folders, which Go removes when the test ends, and removed with a writer still in
+	// them the cleanup failed "directory not empty" (J-x0nh36d, #3jrc9zb). So they're let go here and waited for,
+	// by the pid they wrote, before anything else runs.
+	if pid := waitForTheKilledJobsTests(test, fixture.replies); !processGone(pid) {
+		test.Fatalf("the killed job's stand-in tests, pid %d, still run as the next job starts", pid)
+	}
 	information, statError := os.Stat(filepath.Join(tree, "command"))
 	if statError != nil || information.Mode().Perm()&0o200 != 0 {
 		test.Fatalf("the killed job's tree isn't held still, so this shows nothing: %v, %v", information, statError)
@@ -186,4 +196,37 @@ func TestAJobKilledWhileItsTreeIsHeldLeavesTheNextOneItsLay(test *testing.T) {
 		test.Fatalf("the job after the killed one exited %d and integrated %q:\n%s", ran.exit, ran.integrated,
 			ran.errors)
 	}
+}
+
+// waitForTheKilledJobsTests lets a killed job's stand-in tests go, by writing tests.go into replies, and waits until
+// the process that wrote its pid to tests.started there has exited, reading the process table (process_reading),
+// never signalling it: it is the killed job's child, not this test's. It returns that pid. A stand-in still running
+// after two minutes fails the test.
+func waitForTheKilledJobsTests(test *testing.T, replies string) int {
+	test.Helper()
+	said, readError := os.ReadFile(filepath.Join(replies, "tests.started"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	pid, parseError := strconv.Atoi(strings.TrimSpace(string(said)))
+	if parseError != nil || pid <= 1 {
+		test.Fatalf("the stand-in tests wrote %q as their pid", said)
+	}
+	if writeError := os.WriteFile(filepath.Join(replies, "tests.go"), nil, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
+		if processGone(pid) {
+			return pid
+		}
+		if time.Now().After(deadline) {
+			test.Fatalf("the killed job's stand-in tests, pid %d, still run two minutes after they were let go", pid)
+		}
+	}
+}
+
+// processGone says whether no process holds pid, as the process table reads it.
+func processGone(pid int) bool {
+	_, describeError := process_reading.Describe(pid)
+	return errors.Is(describeError, process_reading.ErrNoProcess)
 }
