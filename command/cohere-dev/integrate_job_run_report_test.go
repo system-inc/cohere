@@ -52,32 +52,66 @@ type schemaThreeReport struct {
 	Machine *reportMachine `json:"machine"`
 }
 
-// schemaFiveReport is the report as Zach's reader takes schema 5: schema 3's keys and verify, whose keys are exactly
-// its own and selfCheck's exactly wall and projects, so a strict decode refuses any other inside them too, schema 4's
-// flat selfCheck among them.
-type schemaFiveReport struct {
+// schemaSixReport is the report as Zach's reader takes schema 6: schema 3's keys, verify, whose keys are exactly its
+// own and selfCheck's exactly wall and projects, so a strict decode refuses any other inside them too, schema 4's flat
+// selfCheck and schema 5's docsData among them, and testParts and testRuns, each held to its own keys the same way.
+type schemaSixReport struct {
 	schemaThreeReport
 	Verify *struct {
-		Vet       *float64 `json:"vet"`
-		RuleCpu   *float64 `json:"ruleCpu"`
-		DocsData  *float64 `json:"docsData"`
-		Build     *float64 `json:"build"`
-		Isolation *float64 `json:"isolation"`
-		SelfCheck *struct {
+		Vet           *float64 `json:"vet"`
+		RuleCpu       *float64 `json:"ruleCpu"`
+		Documentation *float64 `json:"documentation"`
+		Build         *float64 `json:"build"`
+		Isolation     *float64 `json:"isolation"`
+		SelfCheck     *struct {
 			Wall     *float64           `json:"wall"`
 			Projects map[string]float64 `json:"projects"`
 		} `json:"selfCheck"`
 		Format *float64 `json:"format"`
 	} `json:"verify"`
+	TestParts *struct {
+		Plain  *float64 `json:"plain"`
+		Shards *float64 `json:"shards"`
+		Race   *float64 `json:"race"`
+		Box    *float64 `json:"box"`
+		Beside *bool    `json:"beside"`
+	} `json:"testParts"`
+	TestRuns []struct {
+		Package string  `json:"package"`
+		Seconds float64 `json:"seconds"`
+		Shard   *struct {
+			Index int `json:"index"`
+			Of    int `json:"of"`
+		} `json:"shard"`
+		Race        *bool  `json:"race"`
+		Why         string `json:"why"`
+		SlowestTest *struct {
+			Name    string  `json:"name"`
+			Seconds float64 `json:"seconds"`
+		} `json:"slowestTest"`
+	} `json:"testRuns"`
 }
 
-// verifyKeys are the keys schema 5's verify may hold, fixed by Zach's reader, and zachProjectPattern the names that
-// reader takes for selfCheck's projects, written out here rather than read from reportProjectPattern, so the report is
-// held to the reader's own.
+// verifyKeys are the keys schema 6's verify may hold, fixed by Zach's reader, and zachProjectPattern,
+// zachRunPackagePattern, zachRunTestPattern and zachWhyPattern the names that reader takes for selfCheck's projects, a
+// test run's package and slowest test, and a run's why, with zachHousePaths, which none of a run's texts may hold, all
+// written out here rather than read from the job's own, so the report is held to the reader's own
+// (IntegrateLandings.ts and HousePaths.ts in loom's system_loom_api/test-breakdown, #kv2qe2s).
 var (
-	verifyKeys         = []string{"build", "docsData", "format", "isolation", "ruleCpu", "selfCheck", "vet"}
-	zachProjectPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
+	verifyKeys            = []string{"build", "documentation", "format", "isolation", "ruleCpu", "selfCheck", "vet"}
+	zachProjectPattern    = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
+	zachRunPackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
+	zachRunTestPattern    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
+	zachWhyPattern        = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
+	zachHousePaths        = []string{"/Users/", "/home/ahra", "/opt/loom"}
 )
+
+// zachTakes says whether Zach's reader takes text by pattern: it fits, and holds no house path.
+func zachTakes(pattern *regexp.Regexp, text string) bool {
+	return pattern.MatchString(text) && !slices.ContainsFunc(zachHousePaths, func(mark string) bool {
+		return strings.Contains(text, mark)
+	})
+}
 
 // readVerifyKeys is the keys report's verify says, sorted, nil when it says no verify.
 func readVerifyKeys(test *testing.T, keys map[string]json.RawMessage) []string {
@@ -96,7 +130,7 @@ func readVerifyKeys(test *testing.T, keys map[string]json.RawMessage) []string {
 // readReportLine reads the one report line errors holds as Zach does: exactly one, base64 that encodes back to itself,
 // the schema the job says, and held to that schema's contract (readReportContents). It returns the report and its keys
 // as said, so a test can tell a null firstFailure from one left out.
-func readReportLine(test *testing.T, errors string) (schemaFiveReport, map[string]json.RawMessage) {
+func readReportLine(test *testing.T, errors string) (schemaSixReport, map[string]json.RawMessage) {
 	test.Helper()
 	values := []string{}
 	for _, line := range strings.Split(errors, "\n") {
@@ -125,8 +159,8 @@ func readReportLine(test *testing.T, errors string) (schemaFiveReport, map[strin
 // reportBytesMost bytes, its schema's keys alone, machine only from schema 3 and verify only from schema 5, every
 // second of verify at least 0, and selfCheck's projects at most reportProjectsMost, each named as zachProjectPattern
 // takes. JSON carries no NaN and no infinity, so a second below 0 is the one bad time a line can hold.
-func readReportContents(contents []byte) (schemaFiveReport, map[string]json.RawMessage, error) {
-	report := schemaFiveReport{}
+func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMessage, error) {
+	report := schemaSixReport{}
 	if len(contents) > reportBytesMost {
 		return report, nil, fmt.Errorf("the report is %d bytes, past the %d Zach takes", len(contents),
 			reportBytesMost)
@@ -143,6 +177,9 @@ func readReportContents(contents []byte) (schemaFiveReport, map[string]json.RawM
 	if _, said := keys["machine"]; said && report.Schema < 3 {
 		return report, keys, fmt.Errorf("a schema %d report says schema 3's machine", report.Schema)
 	}
+	if refusal := testRunsRefusal(report, keys); refusal != nil {
+		return report, keys, refusal
+	}
 	verify := report.Verify
 	if verify == nil {
 		return report, keys, nil
@@ -150,7 +187,7 @@ func readReportContents(contents []byte) (schemaFiveReport, map[string]json.RawM
 	if report.Schema < 5 {
 		return report, keys, fmt.Errorf("a schema %d report says schema 5's verify", report.Schema)
 	}
-	seconds := map[string]*float64{"vet": verify.Vet, "ruleCpu": verify.RuleCpu, "docsData": verify.DocsData,
+	seconds := map[string]*float64{"vet": verify.Vet, "ruleCpu": verify.RuleCpu, "documentation": verify.Documentation,
 		"build": verify.Build, "isolation": verify.Isolation, "format": verify.Format}
 	if verify.SelfCheck != nil {
 		seconds["selfCheck.wall"] = verify.SelfCheck.Wall
@@ -171,6 +208,51 @@ func readReportContents(contents []byte) (schemaFiveReport, map[string]json.RawM
 		}
 	}
 	return report, keys, nil
+}
+
+// testRunsRefusal is why Zach's reader refuses report's testParts or testRuns, nil when it takes them: each only from
+// schema 6, every second at least 0, at most reportTestRunsMost runs, each a package and slowest test Zach's patterns
+// take, a why its pattern takes holding no link, a shard from 1 of at least 2, and race only ever true.
+func testRunsRefusal(report schemaSixReport, keys map[string]json.RawMessage) error {
+	_, partsSaid := keys["testParts"]
+	_, runsSaid := keys["testRuns"]
+	if (partsSaid || runsSaid) && report.Schema < 6 {
+		return fmt.Errorf("a schema %d report says schema 6's testParts or testRuns", report.Schema)
+	}
+	if parts := report.TestParts; parts != nil {
+		for name, value := range map[string]*float64{"plain": parts.Plain, "shards": parts.Shards,
+			"race": parts.Race, "box": parts.Box} {
+			if value != nil && *value < 0 {
+				return fmt.Errorf("testParts' %s is %v seconds, below 0", name, *value)
+			}
+		}
+		if parts.Beside != nil && !*parts.Beside {
+			return errors.New("testParts says beside false, which is said by leaving it out")
+		}
+	}
+	if len(report.TestRuns) > reportTestRunsMost {
+		return fmt.Errorf("testRuns holds %d runs, past the %d Zach takes", len(report.TestRuns), reportTestRunsMost)
+	}
+	for _, run := range report.TestRuns {
+		switch {
+		case !zachTakes(zachRunPackagePattern, run.Package):
+			return fmt.Errorf("a test run names the package %q, which Zach refuses", run.Package)
+		case run.Seconds < 0:
+			return fmt.Errorf("the test run of %s is %v seconds, below 0", run.Package, run.Seconds)
+		case run.Shard != nil && (run.Shard.Index < 1 || run.Shard.Of < 2 || run.Shard.Of > 1000 ||
+			run.Shard.Index > run.Shard.Of):
+			return fmt.Errorf("the test run of %s says shard %+v", run.Package, *run.Shard)
+		case run.Race != nil && !*run.Race:
+			return fmt.Errorf("the test run of %s says race false, which is said by leaving it out", run.Package)
+		case run.Why != "" && (!zachTakes(zachWhyPattern, run.Why) || strings.Contains(run.Why, "://")):
+			return fmt.Errorf("the test run of %s says a why Zach refuses: %q", run.Package, run.Why)
+		case run.SlowestTest != nil && (!zachTakes(zachRunTestPattern, run.SlowestTest.Name) ||
+			run.SlowestTest.Seconds < 0):
+			return fmt.Errorf("the test run of %s says a slowest test Zach refuses: %+v", run.Package,
+				*run.SlowestTest)
+		}
+	}
+	return nil
 }
 
 // reportStream is a `go test -json` stream of the events given, one a line.
@@ -257,8 +339,8 @@ func TestTheReportFitsWhatZachTakes(test *testing.T) {
 		`{"Action":"fail","Package":"a","Elapsed":1}`)}
 	// Verify at its widest, every part and as many projects as it holds, each name as long as Zach takes.
 	widest := 1234567.8
-	job.verify = reportVerify{Vet: &widest, RuleCpu: &widest, DocsData: &widest, Build: &widest, Isolation: &widest,
-		Format: &widest, SelfCheck: &reportSelfCheck{Wall: &widest, Projects: map[string]float64{}}}
+	job.verify = reportVerify{Vet: &widest, RuleCpu: &widest, Documentation: &widest, Build: &widest,
+		Isolation: &widest, Format: &widest, SelfCheck: &reportSelfCheck{Wall: &widest, Projects: map[string]float64{}}}
 	for project := range reportProjectsMost {
 		job.verify.SelfCheck.Projects[strings.Repeat(string(rune('a'+project)), 40)] = widest
 	}
@@ -639,7 +721,7 @@ func TestTheReportSaysEachPartOfVerifyTheJobRan(test *testing.T) {
 	if verify.SelfCheck == nil || verify.SelfCheck.Wall == nil {
 		test.Fatalf("the job's selfCheck says no wall: %s", keys["verify"])
 	}
-	shares := []float64{*verify.Vet, *verify.RuleCpu, *verify.DocsData, *verify.Isolation, *verify.SelfCheck.Wall}
+	shares := []float64{*verify.Vet, *verify.RuleCpu, *verify.Documentation, *verify.Isolation, *verify.SelfCheck.Wall}
 	sum := 0.0
 	for _, share := range shares {
 		sum += share
@@ -660,16 +742,16 @@ func TestTheReportSaysEachPartOfVerifyTheJobRan(test *testing.T) {
 	}
 }
 
-// Zach's reader holds a schema 5 line to its contract, and so does the one these tests read with: the whole of verify
-// is taken, and a line whose verify holds schema 4's flat selfCheck, a key of no part, a second below 0, a ninth
-// project or a name outside the pattern is refused whole.
-func TestTheReportReaderHoldsSchemaFiveToItsContract(test *testing.T) {
+// Zach's reader holds a schema 6 line to its contract, and so does the one these tests read with: the whole of verify
+// is taken, and a line whose verify holds schema 4's flat selfCheck, schema 5's docsData, a key of no part, a second
+// below 0, a ninth project or a name outside the pattern is refused whole.
+func TestTheReportReaderHoldsSchemaSixToItsContract(test *testing.T) {
 	test.Parallel()
-	whole := `{"vet":3.1,"ruleCpu":2.4,"docsData":0.6,"build":4,"isolation":1.2,` +
+	whole := `{"vet":3.1,"ruleCpu":2.4,"documentation":0.6,"build":4,"isolation":1.2,` +
 		`"selfCheck":{"wall":58.1,"projects":{".":20.6,"swift_language":56.7}},"format":0.8}`
-	if _, keys, refusal := readReportContents([]byte(`{"schema":5,"verify":` + whole + `}`)); refusal != nil ||
+	if _, keys, refusal := readReportContents([]byte(`{"schema":6,"verify":` + whole + `}`)); refusal != nil ||
 		!slices.Equal(readVerifyKeys(test, keys), verifyKeys) {
-		test.Errorf("Loom's own schema 5 verify is refused (%v) or reads %q", refusal, readVerifyKeys(test, keys))
+		test.Errorf("Loom's own schema 6 verify is refused (%v) or reads %q", refusal, readVerifyKeys(test, keys))
 	}
 	nine := map[string]float64{}
 	for project := range reportProjectsMost + 1 {
@@ -678,13 +760,14 @@ func TestTheReportReaderHoldsSchemaFiveToItsContract(test *testing.T) {
 	for name, verify := range map[string]string{
 		"a flat selfCheck":         `{"selfCheck":{".":20.6,"swift_language":56.7}}`,
 		"a key of no part":         `{"vet":1,"cache":0.4}`,
+		"schema 5's docsData":      `{"docsData":0.6}`,
 		"a key inside selfCheck":   `{"selfCheck":{"wall":1,"build":1}}`,
 		"a second below 0":         `{"isolation":-0.1}`,
 		"a project below 0":        `{"selfCheck":{"projects":{".":-1}}}`,
 		"a ninth project":          `{"selfCheck":{"projects":` + jsonObject(test, nine) + `}}`,
 		"a name outside the shape": `{"selfCheck":{"projects":{"apps/web":1}}}`,
 	} {
-		if _, _, refusal := readReportContents([]byte(`{"schema":5,"verify":` + verify + `}`)); refusal == nil {
+		if _, _, refusal := readReportContents([]byte(`{"schema":6,"verify":` + verify + `}`)); refusal == nil {
 			test.Errorf("a line with %s is taken, want it refused: %s", name, verify)
 		}
 	}
@@ -743,7 +826,7 @@ func TestVerifyReadsEachProjectFromCoheresSummaries(test *testing.T) {
 	if verify.Format == nil || *verify.Format != 2.1 {
 		test.Errorf("format is %v, want both format-only runs' 0.81 and 1.25 summed to 2.1", verify.Format)
 	}
-	if verify.Vet != nil || verify.RuleCpu != nil || verify.DocsData != nil || verify.Isolation != nil {
+	if verify.Vet != nil || verify.RuleCpu != nil || verify.Documentation != nil || verify.Isolation != nil {
 		test.Errorf("the self-check said %+v, want no other part", verify)
 	}
 	for _, want := range []string{

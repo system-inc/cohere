@@ -297,6 +297,9 @@ type integrateJobRun struct {
 	// when there was nothing to measure.
 	testOutput []byte
 	measuredAs string
+	// rerunCauses is why each package run that ran rather than replayed ran, as the account's why-line says it
+	// (sayWhy), by testRunKey, for schema 6's testRuns, empty when no cause was read.
+	rerunCauses map[string]string
 	// verify is each part of the checks step the job ran here and timed, as schema 5's report says it, its zero value
 	// when it timed none.
 	verify reportVerify
@@ -1758,7 +1761,7 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 				func() []string { return gateEnvironment(share("the unit isolation")) })
 			return code, map[bool]string{true: said}[ran], ran
 		}},
-		{"docs-data", &job.verify.DocsData, func() (int, string, bool) {
+		{"docs-data", &job.verify.Documentation, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
 			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
 			// nothing.
