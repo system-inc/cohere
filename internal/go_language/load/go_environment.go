@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/build"
+	"go/version"
 	"maps"
 	"os"
 	"os/exec"
@@ -287,6 +288,21 @@ func (goEnvironment *GoEnvironment) value(name string) string {
 		return strings.Join(goEnvironment.reported.goFlags, " ")
 	}
 	return goEnvironment.answer[name]
+}
+
+// toolchainLanguage is the language version of the go command the answer is from, by its `GOVERSION`, "go1.27" for
+// go1.27.4: the version cmd/go compiles a package in no module at (-lang), and the one go/packages checks such a
+// package at, the minor version it asks the same go command for (gocommand.GoVersion). Never runtime.Version(), which
+// is the release cohere-go was built with and may be another (GoVersionsDiffer). A development toolchain reports
+// `devel go1.28-...` and one built with experiments adds ` X:...`, so it is the first field that names a version, and
+// empty when none does.
+func (goEnvironment *GoEnvironment) toolchainLanguage() string {
+	for _, field := range strings.Fields(goEnvironment.value("GOVERSION")) {
+		if language := version.Lang(field); language != "" {
+			return language
+		}
+	}
+	return ""
 }
 
 // Values is go env's answer of every variable a reader reads, by name, as it reports them under the environment as

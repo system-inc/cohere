@@ -464,7 +464,8 @@ func loadUnder(
 		}
 		translationElapsed = time.Since(translationStarted)
 	}
-	roots, loaded, loadError := fromSource(workspace, listed, buildContext, caching, overlay, compiled, ended)
+	roots, loaded, loadError := fromSource(workspace, listed, buildContext, goEnvironment.toolchainLanguage(), caching,
+		overlay, compiled, ended)
 	if loadError != nil {
 		return nil, loadError
 	}
@@ -540,10 +541,13 @@ func hasOwnCgo(listed *listing, workspace string) bool {
 // checked with package "C" faked. caching's Begin, when set, is given the graph once the Restorer has decided and
 // before the first type check, with ended, closed when the load returns, for what is final only then. caching's AtGate,
 // when set, is told the counts there, after Begin, and its error ends the load before the first type check.
+// toolchainLanguage is the language version of the go command that answered the listing, which a package in no module
+// is checked at (GoEnvironment.toolchainLanguage).
 func fromSource(
 	workspace string,
 	listed *listing,
 	buildContext *build.Context,
+	toolchainLanguage string,
 	caching Caching,
 	overlay map[string][]byte,
 	compiled map[string]*compiledPackage,
@@ -567,6 +571,7 @@ func fromSource(
 		typeChecker.slots = caching.Pool
 	}
 	typeChecker.timeline = caching.Timeline
+	typeChecker.toolchainLanguage = toolchainLanguage
 	reachable := typeChecker.connect()
 	if caching.rootSyntaxOnly {
 		for _, current := range reachable {
