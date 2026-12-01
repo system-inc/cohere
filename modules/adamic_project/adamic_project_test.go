@@ -18,7 +18,7 @@ import (
 //
 //	sameOptionValue accepting any value: TestParseRefusesWhatAProjectMayNotSay
 //	sameOptionValue comparing strings with case: TestParseReadsAProject
-//	withoutJsoncSyntax reading // inside a string as a comment: TestParseReadsAProject
+//	jsonc.Standardize reading // inside a string as a comment: TestParseReadsAProject
 //	the default include given when files is set: TestParseReadsAProject
 //	CompilerOptions handing out the table itself: TestCompilerOptionsAreTheFixedTableForTheHost
 //	TsconfigJson writing sourceExtensions inside compilerOptions: TestTsconfigJsonIsTheProjectAsTypeScriptReadsIt

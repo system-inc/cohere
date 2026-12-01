@@ -25,6 +25,7 @@ use (
 	./modules/adamic_project
 	./modules/go_cache
 	./modules/go_listing
+	./modules/jsonc
 	./modules/memory_limit
 	./modules/mutation_aliasing
 	./modules/product_store_manifest
