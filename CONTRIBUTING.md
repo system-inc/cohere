@@ -584,10 +584,12 @@ their roads. Kirk turns it on himself, last: after the history purge (#vb7pqzy),
 commit, and after setting each package's npm trust to publish directly (below), with
 `gh variable set RELEASE_ON_MERGE --body true -R system-inc/cohere`. `release.yml` runs on every push to main:
 
-1. **The gate.** `go run ./command/cohere-dev binaries-changed` (#5dzpmgm) compares each shipped binary's inputs
-   with the last `v0.2.*` tag: the Go packages feeding `cohere` and `cohere-dispatch`, cohere-swift's sources, the
-   embedded policy and data, `default.pgo`, and the Go and Swift versions. With none moved, the run ends in
-   seconds and publishes nothing.
+1. **The gate.** `go run ./command/cohere-dev binaries-changed` (#5dzpmgm) compares what each shipped part is made
+   from with the last `v0.2.*` tag in the history: the Go packages feeding `cohere` and `cohere-release`, with the
+   embedded policy and data and `default.pgo`, and cohere-swift's sources; the Go the changelog names and the release
+   job whole, runner and environment included; the settings schemas, the licenses and notices, and the VS Code
+   extension's shipped files and the script that packages it. With none moved, the run ends in seconds and publishes
+   nothing.
 2. **The plan.** The version is 0.2.N. A push whose N is no higher than the last tag's publishes nothing and says
    so. The suite isn't run again: System Loom's `integrate` check judged this exact commit before the queue merged
    it, and the plan refuses a commit whose newest `integrate` run, from the `system-loom` app, didn't conclude
