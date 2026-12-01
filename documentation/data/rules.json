@@ -2748,7 +2748,7 @@
             "namespace": "@typescript-eslint",
             "origin": "typescript-eslint",
             "upstreamName": "@typescript-eslint/no-unsafe-function-type",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["bannedFunctionType"],
             "sets": [
                 {
