@@ -227,7 +227,9 @@ func findingsOver(
 // RequireIdentical runs original and port over the fixture packages patterns name, and their findings must be the
 // same multiset, each the same in every field: its range, its message, its related entries and its fixes. Each side's
 // count is logged, since two empty sides would match and prove nothing, and the test fails if the original finds
-// nothing at all. It loads for the machine's own target, and Target.RequireIdentical for another.
+// nothing at all, and where a fixture's declaration has a doc comment opening "Found by both", if either side finds
+// nothing within its lines (see requireFoundByBoth). It loads for the machine's own target, and
+// Target.RequireIdentical for another.
 func RequireIdentical(
 	test testing.TB,
 	original *analysis.Analyzer,
@@ -252,14 +254,15 @@ func requireIdentical(
 ) {
 	test.Helper()
 	defer target.held(test)()
-	originalFindings, portFindings := findingsOver(test, original, port,
-		loadFixtures(test, target, testdata, patterns, expected))
-	compareIdentical(test, originalFindings, portFindings)
+	loads := loadFixtures(test, target, testdata, patterns, expected)
+	originalFindings, portFindings := findingsOver(test, original, port, loads)
+	compareIdentical(test, loads, originalFindings, portFindings)
 }
 
-// compareIdentical is RequireIdentical's comparison of the findings each side made: each side's count logged, the test
-// failed when the original found nothing, and every finding one side alone makes named.
-func compareIdentical(test testing.TB, originalFindings []Finding, portFindings []Finding) {
+// compareIdentical is RequireIdentical's comparison of the findings each side made over loads: each side's count
+// logged, the test failed when the original found nothing, every finding one side alone makes named, and every case of
+// the fixtures marked found by both that either side finds nothing in named (see requireFoundByBoth).
+func compareIdentical(test testing.TB, loads []loadedFixtures, originalFindings []Finding, portFindings []Finding) {
 	test.Helper()
 	test.Logf("the original found %d, the port %d", len(originalFindings), len(portFindings))
 	if len(originalFindings) == 0 {
@@ -271,6 +274,7 @@ func compareIdentical(test testing.TB, originalFindings []Finding, portFindings 
 	for _, extra := range Difference(portFindings, originalFindings) {
 		test.Errorf("the port found %s, and the original did not", extra)
 	}
+	requireFoundByBoth(test, loads, originalFindings, portFindings)
 }
 
 // adjudicatedPattern is one comment in a differences fixture, the text after its `// port ` opening: `finds:` and
