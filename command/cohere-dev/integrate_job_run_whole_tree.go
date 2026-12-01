@@ -182,7 +182,7 @@ func (job *integrateJobRun) wholeTree(
 			kept = append(kept, importPath)
 			continue
 		}
-		key, inputs, keyError := wholeTreeKey(listing, reader, func(name string) string {
+		key, inputs, keyError := wholeTreeKey(job.tree, listing, reader, func(name string) string {
 			return job.wholeTreeValue(reader, name)
 		}, binary, wholeTreeRunner, job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc, repository, childReads)
 		if keyError != nil {

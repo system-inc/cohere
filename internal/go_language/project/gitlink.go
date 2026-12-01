@@ -24,13 +24,9 @@ type Gitlink struct {
 // which digests each gitlink by path and mode and not by its pinned commit (#m1daxxk), so a check that comes to read
 // Pin needs the digest to take the object too, or a replay serves a verdict over another pin.
 func GitlinksOf(worktree string) ([]Gitlink, error) {
-	listing, gitError := gitOutput(worktree, "ls-files", "--stage", "-z")
-	if gitError != nil {
-		return nil, fmt.Errorf("listing %s's files: %w", worktree, gitError)
-	}
-	entries, parseError := git_tree.ParseIndexListing(listing)
-	if parseError != nil {
-		return nil, fmt.Errorf("reading %s's index: %w", worktree, parseError)
+	entries, entriesError := IndexEntries(worktree)
+	if entriesError != nil {
+		return nil, entriesError
 	}
 	var links []Gitlink
 	// pinned is where each path already listed sits in links and the stage its pin was read at, so a
@@ -56,6 +52,21 @@ func GitlinksOf(worktree string) ([]Gitlink, error) {
 		}
 	}
 	return links, nil
+}
+
+// IndexEntries is every entry of a worktree's index, each stage of a conflicted path its own, with its mode and object,
+// read from git's -z listing, `ls-files --stage -z` run in the worktree, the one git a check starts there. load's
+// header differential writes a laid copy's index from it (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders).
+func IndexEntries(worktree string) ([]git_tree.IndexEntry, error) {
+	listing, gitError := gitOutput(worktree, "ls-files", "--stage", "-z")
+	if gitError != nil {
+		return nil, fmt.Errorf("listing %s's files: %w", worktree, gitError)
+	}
+	entries, parseError := git_tree.ParseIndexListing(listing)
+	if parseError != nil {
+		return nil, fmt.Errorf("reading %s's index: %w", worktree, parseError)
+	}
+	return entries, nil
 }
 
 // stagePreference ranks the stage a conflicted gitlink's pin is read from, lowest first: a merged entry
