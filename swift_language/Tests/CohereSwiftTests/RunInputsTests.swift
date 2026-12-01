@@ -27,7 +27,8 @@ struct RunInputsTests {
         var developer: URL
         var toolchainExecutable: URL
         var pathDirectory: URL
-        var settingsFile: URL
+        /* The settings files the run looked for, as `RuleConfiguration.filesConsulted` names them. */
+        var settingsFiles: [URL]
 
         init() throws {
             base = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -42,14 +43,14 @@ struct RunInputsTests {
                 "Toolchains/XcodeDefault.xctoolchain/usr/bin/swift"
             )
             pathDirectory = base.appendingPathComponent("bin", isDirectory: true)
-            settingsFile = root.appendingPathComponent("CohereSettings.json")
+            settingsFiles = RuleConfiguration.filesConsulted(packageRoot: root, explicitPath: nil)
             try Self.write(
                 [
                     ".gitignore": "Ignored.swift\n",
                     ".git/info/exclude": "",
                     "package/Package.swift": "// swift-tools-version:6.2\n",
                     "package/Package.resolved": "{\"pins\":[]}\n",
-                    "package/CohereSettings.json": "{\"swift\":{\"rules\":{}}}\n",
+                    "package/Cohere.jsonc": "{\"swift\":{\"rules\":{}}}\n",
                     "package/Sources/App/App.swift": "struct App {}\n",
                     "package/Sources/App/Second.swift": "struct Second {}\n",
                     "package/project.yml": "name: App\n",
@@ -129,7 +130,7 @@ struct RunInputsTests {
                 package: package,
                 fileSet: fileSet,
                 boundary: repository,
-                settingsFile: settingsFile,
+                settingsFiles: settingsFiles,
                 toolchainExecutable: toolchainExecutable.path,
                 environment: ["PATH": pathDirectory.path],
             )
@@ -281,16 +282,50 @@ struct RunInputsTests {
         #expect(
             try !Self.moved(in: project) {
                 try Self.rewrite(
-                    project.settingsFile,
+                    project.root.appendingPathComponent("Cohere.jsonc"),
                     "{\"swift\":{\"rules\":{\"cohere-swift/force-cast\":\"off\"}}}\n",
                 )
             }
             .isEmpty
         )
-        project.settingsFile = project.base.appendingPathComponent("Elsewhere/CohereSettings.json")
-        try Project.write(["Elsewhere/CohereSettings.json": "{}\n"], under: project.base)
-        let moved = try Self.moved(in: project) { try Self.rewrite(project.settingsFile, "{\"swift\":{}}\n") }
-        #expect(moved.holds(project.settingsFile))
+        let elsewhere = project.base.appendingPathComponent("Elsewhere/Cohere.jsonc")
+        project.settingsFiles = RuleConfiguration.filesConsulted(packageRoot: project.root, explicitPath: elsewhere)
+        try Project.write(["Elsewhere/Cohere.jsonc": "{}\n"], under: project.base)
+        let moved = try Self.moved(in: project) { try Self.rewrite(elsewhere, "{\"swift\":{}}\n") }
+        #expect(moved.holds(elsewhere))
+    }
+
+    /*
+     Beside a root no walk reaches, `Cohere.jsonc` is named as a file and the old `CohereSettings.json` as absent, so an
+     edit to the one, or the other appearing, which turns the run into a refusal, is a replay's miss (#w4j7hdr).
+     */
+    @Test func bothSettingsNamesAreNamedBesideTheRoot() throws {
+        try XcodeTypesPhaseTests.withFolder { folder in
+            let project = folder.appendingPathComponent("project", isDirectory: true)
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            try Project.write(["Cohere.jsonc": "{}\n"], under: folder)
+            let current = folder.appendingPathComponent("Cohere.jsonc")
+            let retired = folder.appendingPathComponent("CohereSettings.json")
+            let record = RunInputs.record(
+                package: PackageModel(name: "Fixture", root: project, toolsVersion: "", targets: []),
+                fileSet: FileSet(filesInPackage: [], owned: [], excluded: [], note: ""),
+                boundary: folder,
+                settingsFiles: RuleConfiguration.filesConsulted(packageRoot: folder, explicitPath: nil),
+                toolchainExecutable: nil,
+                environment: [:],
+            )
+            #expect(Moved(paths: record.files).holds(current))
+            #expect(Moved(paths: record.absent).holds(retired))
+
+            let before = Self.signatures(of: record)
+            Thread.sleep(forTimeInterval: 0.01)
+            try Project.write(["CohereSettings.json": "{}\n"], under: folder)
+            try Self.rewrite(current, "{\"swift\":{}}\n")
+            let after = Self.signatures(of: record)
+            let moved = Moved(paths: before.keys.filter { before[$0] != after[$0] })
+            #expect(moved.holds(retired), "the old settings file appeared and no recorded path moved for it")
+            #expect(moved.holds(current))
+        }
     }
 
     /* The repository's `.gitignore` sits above the package, where no walk goes, and decides what is ours all the same, as `info/exclude` does. */
@@ -440,7 +475,7 @@ struct RunInputsTests {
                 fileSet: FileSet(filesInPackage: [], owned: [], excluded: [], note: ""),
                 pins: RunInputs.pinsRead(by: generated),
                 boundary: folder,
-                settingsFile: folder.appendingPathComponent("CohereSettings.json"),
+                settingsFiles: RuleConfiguration.filesConsulted(packageRoot: folder, explicitPath: nil),
                 toolchainExecutable: nil,
                 environment: [:],
             )

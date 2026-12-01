@@ -1,12 +1,13 @@
 import Foundation
 
 /*
- Which rules run and at what severity, from the `swift` block of `CohereSettings.json`:
+ Which rules run and at what severity, from the `swift` block of `Cohere.jsonc`:
 
      { "swift": { "rules": { "cohere-swift/force-unwrapping": "error" } } }
 
  A value is a severity (`error`, `warning`, `off`) or an array whose first element is one, the shape the
- TypeScript config uses. Severities and strictness only, never allow lists or ignore names.
+ TypeScript config uses. Severities and strictness only, never allow lists or ignore names. The file is JSON with
+ comments, `//` and block comments and trailing commas, read by `JSONWithComments`.
 
  An array's second element is the rule's options, an object, and only a rule that reads one may be given it
  (`optionsRead`). Any other key, a value of the wrong type, or an option cohere-swift does not read is refused by
@@ -22,6 +23,12 @@ import Foundation
  TypeScript loader refuses, because every rule runs, and the note this carries says so on every run, so a
  missing config never reads as a configured clean tree. A config that exists and cannot be read is an
  error, never a fallback to the defaults.
+
+ `CohereSettings.json`, the file's old name, is never read (#w4j7hdr). A root holding it and no `Cohere.jsonc` is
+ refused by name, in the Go engine's words, rather than run on the defaults: a project not yet renamed would
+ otherwise print a clean verdict reached without the settings it meant, and a finding beside that verdict would
+ still leave the verdict reached under the wrong settings. A root holding both reads `Cohere.jsonc`, and the note
+ names the old file in the same words, so it is never mistaken for one that counts.
  */
 public struct RuleConfiguration: Equatable, Sendable {
     /* How strongly a rule's findings count. `off` means the rule runs on no file. */
@@ -39,10 +46,24 @@ public struct RuleConfiguration: Equatable, Sendable {
         public var description: String { "reading \(path): \(reason)" }
     }
 
+    /* The root holds the settings file's old name and not its new one, so nothing it holds is read. */
+    public struct RetiredFileFailure: Error, CustomStringConvertible {
+        public var path: String
+
+        public var description: String { "\(path): \(RuleConfiguration.retiredFileRefusal)" }
+    }
+
+    /* The settings file a project's root holds, unless `--lint-config` names another. */
+    static let fileName = "Cohere.jsonc"
+    /* The settings file's old name, looked for only to be refused by name. */
+    static let retiredFileName = "CohereSettings.json"
+    /* The Go engine's words for the old file, word for word, so the two engines name it alike. */
+    static let retiredFileRefusal = "CohereSettings.json is no longer read; rename it Cohere.jsonc"
+
     public var severities: [String: Severity]
     /* Each rule's options as the config gives them, by rule and then by option, for the rules that read one. */
     public var options: [String: [String: Int]]
-    /* Empty when a config was read. Otherwise the sentence the lint line prints under itself. */
+    /* Empty when a config was read and nothing beside it needs a word. Otherwise what the lint line prints under itself. */
     public var note: String
 
     public init(severities: [String: Severity], options: [String: [String: Int]] = [:], note: String) {
@@ -62,6 +83,18 @@ public struct RuleConfiguration: Equatable, Sendable {
     }
 
     /*
+     The files `load` looks at, each of which can change what a run reads: the one `--lint-config` names, read wherever
+     it sits, or else `Cohere.jsonc` at the root and the old `CohereSettings.json` beside it, whose presence turns a run
+     into a refusal or adds a note. The inputs record names each there or absent (`RunInputs`).
+     */
+    static func filesConsulted(packageRoot: URL, explicitPath: URL?) -> [URL] {
+        if let explicitPath {
+            return [explicitPath]
+        }
+        return [packageRoot.appendingPathComponent(fileName), packageRoot.appendingPathComponent(retiredFileName)]
+    }
+
+    /*
      `definition` is the file the project is defined by, which the config is looked for beside and the note names:
      `Package.swift` for a package, `project.yml` for an xcodegen root, the `.xcodeproj` for a committed project.
      */
@@ -70,7 +103,10 @@ public struct RuleConfiguration: Equatable, Sendable {
         explicitPath: URL?,
         definition: String = "Package.swift",
     ) throws -> RuleConfiguration {
-        let path = explicitPath ?? packageRoot.appendingPathComponent("CohereSettings.json")
+        let path = explicitPath ?? packageRoot.appendingPathComponent(fileName)
+        /* Looked for only beside the project: a file named by flag is read wherever it sits, whatever lies beside it. */
+        let retired = packageRoot.appendingPathComponent(retiredFileName)
+        let retiredPresent = explicitPath == nil && FileManager.default.fileExists(atPath: retired.path)
         guard FileManager.default.fileExists(atPath: path.path) else {
             if explicitPath != nil {
                 throw ReadFailure(
@@ -78,17 +114,38 @@ public struct RuleConfiguration: Equatable, Sendable {
                     reason: "no such file, and a config named by flag is never replaced by the defaults",
                 )
             }
+            if retiredPresent {
+                throw RetiredFileFailure(path: retired.path)
+            }
             return RuleConfiguration(
                 severities: [:],
                 note:
-                    "config: no CohereSettings.json beside \(definition), so every house rule ran at error — put one at \(path.path) to change that",
+                    "config: no Cohere.jsonc beside \(definition), so every house rule ran at error — put one at \(path.path) to change that",
             )
         }
-        return try parse(Data(contentsOf: path), path: path.path)
+        var configuration = try parse(Data(contentsOf: path), path: path.path)
+        if retiredPresent {
+            configuration.note = [configuration.note, "config: \(retired.path): \(retiredFileRefusal)"]
+                .filter { !$0.isEmpty }
+                .joined(separator: "; ")
+        }
+        return configuration
     }
 
     static func parse(_ data: Data, path: String) throws -> RuleConfiguration {
-        guard let document = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        let parsed: Any
+        do {
+            parsed = try JSONSerialization.jsonObject(with: JSONWithComments.plainJSON(from: data))
+        }
+        catch let failure as JSONWithComments.UnclosedComment {
+            throw ReadFailure(path: path, reason: failure.description)
+        }
+        catch {
+            /* The decoder's own words carry the line and column, which the comments made spaces leave where they were. */
+            let reason = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String ?? "\(error)"
+            throw ReadFailure(path: path, reason: "not JSON with comments: \(reason)")
+        }
+        guard let document = parsed as? [String: Any] else {
             throw ReadFailure(path: path, reason: "the top level is not an object")
         }
         if document["format"] != nil {
