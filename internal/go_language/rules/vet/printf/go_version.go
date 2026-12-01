@@ -43,12 +43,13 @@ func before(fileVersion string, release string) bool {
 	return version.Compare(version.Lang(fileVersion), version.Lang(release)) < 0
 }
 
-// fileUsesGoVersion reports whether file may use the features of the Go release, false when the type checker
-// recorded no version for it, such as a file it ignored: x/tools' analyzerutil.FileUsesGoVersion. A non-test file of
+// fileUsesGoVersion reports whether file may use the features of the Go release, false when its version is unknown:
+// the type checker recorded none for it, such as for a file it ignored, or recorded one that is empty or invalid, as
+// for a package type-checked with no Config.GoVersion: x/tools' analyzerutil.FileUsesGoVersion. A non-test file of
 // a bootstrap package reads as bootstrapVersion's, since it must compile with that toolchain.
 func fileUsesGoVersion(pass *analysis.Pass, file *ast.File, release string) bool {
-	fileVersion, recorded := pass.TypesInfo.FileVersions[file]
-	if !recorded {
+	fileVersion := pass.TypesInfo.FileVersions[file]
+	if !version.IsValid(fileVersion) {
 		return false
 	}
 	packagePath := pass.Pkg.Path()

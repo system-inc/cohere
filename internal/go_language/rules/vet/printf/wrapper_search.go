@@ -226,6 +226,12 @@ func (search *wrapperSearch) propagate(candidate *wrapper, call *ast.CallExpr, k
 	if call != nil && !search.forwardsWell(candidate, call, kind) {
 		return
 	}
+	// A wrapper that forwards to both a printf and an errorf is an errorf, which also takes %w, whichever call is
+	// seen last (issue 77638), so a printf met after the errorf leaves it as it is. The original makes kind an errorf
+	// here, which then changes nothing.
+	if kind == kindPrintf && search.kinds.byObject[candidate.object] == kindErrorf {
+		return
+	}
 	if search.kinds.byObject[candidate.object] == kind {
 		return
 	}
