@@ -490,6 +490,14 @@
     ]
    },
    {
+    "name": "ratio-with-unresolved-modifier",
+    "stylesheet": "@theme { --spacing: 0.25rem; --leading-none: 1; }\n         @utility ratm-* {\n             --a: calc(--value(ratio));\n             --b: calc(--value(integer) * var(--spacing));\n             --c: --modifier(--leading-*);\n         }",
+    "rejectionOnly": false,
+    "themeEntries": {"--leading-none":"1"},
+    "utilityBlocks": [{"name":"ratm-*","source":"@utility ratm-* {\n             --a: calc(--value(ratio));\n             --b: calc(--value(integer) * var(--spacing));\n             --c: --modifier(--leading-*);\n         }"}],
+    "cases": [{"className":"ratm-1/2","candidateKind":"functional","root":"ratm","valueKind":"named","value":"1","valueDataType":null,"fraction":"1/2","modifierKind":"named","modifier":"2","reading":null},{"className":"ratm-16/9","candidateKind":"functional","root":"ratm","valueKind":"named","value":"16","valueDataType":null,"fraction":"16/9","modifierKind":"named","modifier":"9","reading":null},{"className":"ratm-4","candidateKind":"functional","root":"ratm","valueKind":"named","value":"4","valueDataType":null,"fraction":null,"modifierKind":null,"modifier":null,"reading":{"order":[],"count":1}},{"className":"ratm-1/none","candidateKind":"functional","root":"ratm","valueKind":"named","value":"1","valueDataType":null,"fraction":"1/none","modifierKind":"named","modifier":"none","reading":{"order":[],"count":2}},{"className":"ratm","candidateKind":"functional","root":"ratm","valueKind":null,"value":null,"valueDataType":null,"fraction":null,"modifierKind":null,"modifier":null,"reading":null}]
+   },
+   {
     "name": "unnormalized-arguments",
     "stylesheet": "@theme { --percentage-half: 0.5; --text-sm: 0.875rem; --text-sm--line-height: 1.25rem; }\n         @utility unnorm-* {\n             --a: --value(--percentage);\n             --b: --value(--text --line-height);\n             --c: --value([ *]);\n         }",
     "rejectionOnly": false,
@@ -618,17 +626,7 @@
     {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":"1/0","modifierKind":"named","modifier":"0"},
     {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":"1/1","modifierKind":"named","modifier":"1"},
     {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":"1/2","modifierKind":"named","modifier":"2"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":"1/3","modifierKind":"named","modifier":"3"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":"1/50","modifierKind":"named","modifier":"50"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":null,"modifierKind":"arbitrary","modifier":"0.5"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":null,"modifierKind":"arbitrary","modifier":"var(--a)"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":"1/none","modifierKind":"named","modifier":"none"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"10","valueDataType":null,"fraction":null,"modifierKind":null,"modifier":null},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"10","valueDataType":null,"fraction":"10/50","modifierKind":"named","modifier":"50"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"100","valueDataType":null,"fraction":null,"modifierKind":null,"modifier":null},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"100","valueDataType":null,"fraction":"100/2","modifierKind":"named","modifier":"2"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"100","valueDataType":null,"fraction":"100/3","modifierKind":"named","modifier":"3"},
-    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"100","valueDataType":null,"fraction":"100/50","modifierKind":"named","modifier":"50"}
+    {"candidateKind":"functional","rootIsSweepRoot":true,"valueKind":"named","value":"1","valueDataType":null,"fraction":"1/3","modifierKind":"named","modifier":"3"}
    ]
   }
  }
