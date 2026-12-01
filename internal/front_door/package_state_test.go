@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
-	"github.com/system-inc/cohere/internal/types/program"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // packageState is what one run of cohere writes to testInvocation, the run state the in-process tests share,

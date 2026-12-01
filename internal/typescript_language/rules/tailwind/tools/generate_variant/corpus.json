@@ -1,0 +1,12 @@
+[
+    {
+        "name": "planted",
+        "path": "internal/typescript_language/rules/tailwind/collapse/testdata/planted_repository/styles/theme.css",
+        "sourceRoot": "internal/typescript_language/rules/tailwind/collapse/testdata/planted_repository/source"
+    },
+    {
+        "name": "public",
+        "path": "internal/typescript_language/rules/tailwind/collapse/testdata/public_theme/theme.css",
+        "sourceRoot": "internal/typescript_language/rules/tailwind/collapse/testdata/public_repository/source"
+    }
+]
