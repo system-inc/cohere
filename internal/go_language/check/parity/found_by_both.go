@@ -1,6 +1,7 @@
 package parity
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -58,13 +59,12 @@ func caseFolders(fixtures loadedFixtures) []caseFolder {
 	return folders
 }
 
-// requireFoundByBoth fails, naming the case, for each declaration in the fixtures loads loaded whose doc comment opens
-// with foundByBoth and within whose lines, its doc's among them, either side finds nothing, with both counts. Two
-// sides that find nothing there agree, so the comparison passes them, and the case proves nothing, as every case of a
-// fixture read at a Go version past the one its check needs would: a package in no module is checked at the go
-// command's own version. It reads every Go file of the folders the patterns name (see caseFolders), whichever the
-// target builds, since a case in a file the load left out is found by neither, and places each case by its adjusted
-// position, as a finding is placed, so one under a `//line` directive is in the file the directive names.
+// requireFoundByBoth fails, naming the case, for each case the fixtures loads loaded mark with a comment opening
+// foundByBoth within whose lines either side finds nothing, with both counts (see markedCases). Two sides that find
+// nothing there agree, so a comparison passes them, and the case proves nothing, as every case of a fixture read at a
+// Go version past the one its check needs would: a package in no module is checked at the go command's own version.
+// It reads every Go file of the folders the patterns name (see caseFolders), whichever the target builds, since a case
+// in a file the load left out is found by neither.
 func requireFoundByBoth(
 	test testing.TB,
 	loads []loadedFixtures,
@@ -103,32 +103,18 @@ func requireFoundByBoth(
 				if file == nil {
 					return parseError
 				}
-				for _, declaration := range file.Decls {
-					var documentation *ast.CommentGroup
-					switch typed := declaration.(type) {
-					case *ast.FuncDecl:
-						documentation = typed.Doc
-					case *ast.GenDecl:
-						documentation = typed.Doc
-					}
-					if documentation == nil || !strings.HasPrefix(documentation.Text(), foundByBoth) {
-						continue
-					}
+				marked, markError := markedCases(fileSet, file)
+				if markError != nil {
+					return markError
+				}
+				for _, each := range marked {
 					cases++
-					start := fileSet.Position(declaration.Pos())
-					end := fileSet.Position(declaration.End())
-					// The case opens with its doc comment, where a check of comments finds it, unless a `//line`
-					// directive in the doc moves the declaration, to another file or other lines, where the doc's lines
-					// are not.
-					opening := fileSet.Position(documentation.Pos())
-					if opening.Filename == start.Filename && opening.Line <= start.Line {
-						start = opening
-					}
-					caseFile := fixtures.fileName(start.Filename)
+					caseFile := fixtures.fileName(each.file)
 					foundBy := func(findings []Finding) int {
 						count := 0
 						for _, finding := range findings {
-							if finding.File == caseFile && start.Line <= finding.Line && finding.Line <= end.Line {
+							if finding.File == caseFile && each.firstLine <= finding.Line &&
+								finding.Line <= each.lastLine {
 								count++
 							}
 						}
@@ -137,7 +123,7 @@ func requireFoundByBoth(
 					original, port := foundBy(originalFindings), foundBy(portFindings)
 					if original == 0 || port == 0 {
 						test.Errorf("%s:%d is marked found by both, and the original found %d there, the port %d, so "+
-							"it proves nothing", caseFile, start.Line, original, port)
+							"it proves nothing", caseFile, each.line, original, port)
 					}
 				}
 				return nil
@@ -150,4 +136,171 @@ func requireFoundByBoth(
 	if cases > 0 {
 		test.Logf("cases marked found by both: %d", cases)
 	}
+}
+
+// markedCase is one case a fixture marks found by both: the file and the lines it reaches, by adjusted position, as a
+// finding is placed, and the line it is named by, where its marker opens.
+type markedCase struct {
+	file      string
+	line      int
+	firstLine int
+	lastLine  int
+}
+
+// markedCases is every case file marks with a comment group opening foundByBoth, each reaching by where its marker
+// sits:
+//   - A declaration's doc comment reaches from the doc's first line through the declaration's last, unless a `//line`
+//     directive in the doc moves the declaration, to another file or to earlier lines, where it reaches from the
+//     declaration's first line instead.
+//   - A marker in a list of statements, a block or a case of a switch or select, reaches from its first line
+//     through the line before the next comment group that opens "Found by", whatever outcome it names, or through
+//     the block's closing brace or the clause's last line, whichever comes first. A marker trailing a statement is on
+//     that statement's line, so it reaches the statement too.
+//   - Any other marker, at file level or in a parenthesized declaration's list of specifications, as an import's
+//     trailing comment, or a doc split from its declaration by a blank line, reaches the declaration or
+//     specification it sits on or above, the first in its list whose last line is the marker's line or after it: from
+//     the earlier of the two's first lines through the declaration's or specification's last. A marker with none
+//     after it reaches only its own lines.
+//
+// A marker opens at its first comment that is no directive (see markerOpening), and a reach that a `//line` directive
+// splits across two files cannot be placed by lines, so it fails, named.
+func markedCases(fileSet *token.FileSet, file *ast.File) ([]markedCase, error) {
+	marked := []markedCase{}
+	documentations := map[*ast.CommentGroup]bool{}
+	for _, declaration := range file.Decls {
+		var documentation *ast.CommentGroup
+		switch typed := declaration.(type) {
+		case *ast.FuncDecl:
+			documentation = typed.Doc
+		case *ast.GenDecl:
+			documentation = typed.Doc
+		}
+		if documentation == nil {
+			continue
+		}
+		documentations[documentation] = true
+		if !strings.HasPrefix(documentation.Text(), foundByBoth) {
+			continue
+		}
+		start := fileSet.Position(declaration.Pos())
+		end := fileSet.Position(declaration.End())
+		opening := fileSet.Position(documentation.Pos())
+		if opening.Filename == start.Filename && opening.Line <= start.Line {
+			start = opening
+		}
+		marked = append(marked, markedCase{file: start.Filename, line: start.Line, firstLine: start.Line,
+			lastLine: end.Line})
+	}
+	for index, group := range file.Comments {
+		if documentations[group] || !strings.HasPrefix(group.Text(), foundByBoth) {
+			continue
+		}
+		opening := markerOpening(group)
+		start := fileSet.Position(opening)
+		end := fileSet.Position(group.End())
+		if statements := enclosingStatements(file, group); statements != nil {
+			end = fileSet.Position(statements.End())
+			for _, next := range file.Comments[index+1:] {
+				if !strings.HasPrefix(next.Text(), "Found by") {
+					continue
+				}
+				if next.Pos() < statements.End() {
+					// The line before the next marker's, which a `//line` directive may still put in another file,
+					// as the check below names.
+					end = fileSet.Position(next.Pos())
+					end.Line--
+				}
+				break
+			}
+		} else if reached := reachedDeclaration(fileSet, file, group); reached != nil {
+			end = fileSet.Position(reached.End())
+			if reached.Pos() < group.Pos() {
+				start = fileSet.Position(reached.Pos())
+			}
+		}
+		if start.Filename != end.Filename {
+			return nil, fmt.Errorf("the case marked found by both at %s:%d reaches into %s, past a `//line` "+
+				"directive, so its lines cannot be placed", start.Filename, start.Line, end.Filename)
+		}
+		marked = append(marked, markedCase{file: start.Filename, line: fileSet.Position(opening).Line,
+			firstLine: start.Line, lastLine: end.Line})
+	}
+	return marked, nil
+}
+
+// markerOpening is where a marker opens: its group's first comment that is no directive, since a `//line` directive
+// the group opens with, as `//line moved.go:20:9` directly above the marker, moves the marker itself and is no part of
+// it.
+func markerOpening(group *ast.CommentGroup) token.Pos {
+	for _, comment := range group.List {
+		isDirective := slices.ContainsFunc(directivePrefixes, func(prefix string) bool {
+			return strings.HasPrefix(comment.Text, prefix)
+		})
+		if !isDirective {
+			return comment.Pos()
+		}
+	}
+	return group.Pos()
+}
+
+// enclosingStatements is the innermost block, or case of a switch or select, that holds group among its statements,
+// or nil where group sits in none, at file level or among a declaration's specifications.
+func enclosingStatements(file *ast.File, group *ast.CommentGroup) ast.Node {
+	var innermost ast.Node
+	ast.Inspect(file, func(node ast.Node) bool {
+		if node == nil || node.End() < group.Pos() || group.End() < node.Pos() {
+			return false
+		}
+		switch typed := node.(type) {
+		case *ast.BlockStmt:
+			if typed.Lbrace < group.Pos() && group.End() <= typed.Rbrace {
+				innermost = typed
+			}
+		case *ast.CaseClause:
+			if typed.Colon < group.Pos() && group.End() <= typed.End() {
+				innermost = typed
+			}
+		case *ast.CommClause:
+			if typed.Colon < group.Pos() && group.End() <= typed.End() {
+				innermost = typed
+			}
+		case *ast.GenDecl:
+			// A parenthesized declaration's specifications are no statements, even in a function's body.
+			if typed.Lparen.IsValid() && typed.Lparen < group.Pos() && group.End() <= typed.Rparen {
+				innermost = nil
+			}
+		}
+		return true
+	})
+	return innermost
+}
+
+// reachedDeclaration is the declaration or specification group sits on or above, among the specifications of the
+// innermost parenthesized declaration that holds it, or else the file's declarations: the first whose last line,
+// unmoved by any `//line` directive, is group's first line or after it, or nil where none is.
+func reachedDeclaration(fileSet *token.FileSet, file *ast.File, group *ast.CommentGroup) ast.Node {
+	candidates := []ast.Node{}
+	for _, declaration := range file.Decls {
+		candidates = append(candidates, declaration)
+	}
+	ast.Inspect(file, func(node ast.Node) bool {
+		if node == nil || node.End() < group.Pos() || group.End() < node.Pos() {
+			return false
+		}
+		if typed, isGeneral := node.(*ast.GenDecl); isGeneral && typed.Lparen.IsValid() &&
+			typed.Lparen < group.Pos() && group.End() <= typed.Rparen {
+			candidates = []ast.Node{}
+			for _, specification := range typed.Specs {
+				candidates = append(candidates, specification)
+			}
+		}
+		return true
+	})
+	line := fileSet.PositionFor(group.Pos(), false).Line
+	for _, candidate := range candidates {
+		if fileSet.PositionFor(candidate.End(), false).Line >= line {
+			return candidate
+		}
+	}
+	return nil
 }

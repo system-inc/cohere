@@ -412,7 +412,8 @@ func fixesText(written string) (string, bool) {
 // nested below it, so a fixture tree with nested packages takes one call for each. It loads for the machine's own
 // target, and Target.RequireOnlyAdjudicated for another, and reads the records of every Go and assembly file of that
 // directory (see recordFiles), whichever target builds it, so a record in a file the target does not build fails
-// unmatched.
+// unmatched. A case of the fixture marked "Found by both" fails where either side finds nothing within it, as under
+// RequireIdentical (see requireFoundByBoth).
 func RequireOnlyAdjudicated(
 	test testing.TB,
 	original *analysis.Analyzer,
@@ -461,6 +462,9 @@ func requireOnlyAdjudicated(
 	recorded := adjudicated(test, folder, loads[0].fileName, given)
 	test.Logf("the original found %d, the port %d, and the records withhold %d fixes and omit %d related entries",
 		len(originalFindings), len(portFindings), len(recorded.withheld), len(recorded.omitted))
+	// A case the fixture marks found by both is held as RequireIdentical holds one, beside the records that judge
+	// everything else.
+	requireFoundByBoth(test, loads, originalFindings, portFindings)
 	for _, record := range recorded.findsNothing {
 		test.Errorf("%s:%d records `finds nothing`, which holds only where the original panics: call "+
 			"RequirePortWhereOriginalPanics", record.File, record.Line)

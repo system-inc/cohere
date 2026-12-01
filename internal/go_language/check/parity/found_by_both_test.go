@@ -65,3 +65,39 @@ func TestRequireIdenticalFailsACaseOfAPackageNamedByImportPath(test *testing.T) 
 		RequireIdentical(recording, original, port, testdata, "example.com/whole/named")
 	}), "named/named.go:9 is marked found by both, and the original found 0 there, the port 0")
 }
+
+// A marker that is no declaration's doc reaches past its own line, each shape as its rule says: a group of statements
+// through the line before the next marker, a trailing comment the whole specification it ends, as an import's
+// trailing comment reaches its import, and a doc a blank line splits from its function the whole function, a
+// `//line` directive opening that doc moving it with the function. Each case's finding is on a line past the marker's
+// own, so a reach cut to the marker's lines would name all four.
+func TestRequireIdenticalReachesEachShapeOfMarker(test *testing.T) {
+	test.Parallel()
+	requireFailures(test, failuresOf(test, func(recording testing.TB) {
+		RequireIdentical(recording, original, port, analysistest.TestData(), "found_by_both_reach")
+	}))
+}
+
+// A marker among statements reaches no further than the line before the next marker, of any outcome, or its block's
+// closing brace, so a call past either is no finding of its case.
+func TestRequireIdenticalBoundsAMarkerAmongStatements(test *testing.T) {
+	test.Parallel()
+	requireFailures(test, failuresOf(test, func(recording testing.TB) {
+		RequireIdentical(recording, original, port, analysistest.TestData(), "found_by_both_bounded")
+	}),
+		"found_by_both_bounded/found_by_both_bounded.go:8 is marked found by both, and the original found 0 there, "+
+			"the port 0",
+		"found_by_both_bounded/found_by_both_bounded.go:14 is marked found by both, and the original found 0 there, "+
+			"the port 0",
+	)
+}
+
+// RequireOnlyAdjudicated holds a differences fixture's cases marked found by both as RequireIdentical does, beside the
+// records that judge every other finding there.
+func TestRequireOnlyAdjudicatedFailsACaseFoundByNeither(test *testing.T) {
+	test.Parallel()
+	requireFailures(test, failuresOf(test, func(recording testing.TB) {
+		RequireOnlyAdjudicated(recording, original, port, analysistest.TestData(), "adjudicated_found_by_neither")
+	}), "adjudicated_found_by_neither/adjudicated_found_by_neither.go:12 is marked found by both, and the original "+
+		"found 0 there, the port 0")
+}
