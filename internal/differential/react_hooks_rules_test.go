@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/lint/registry"
+	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 
 // reactHooksRules names exactly the react-hooks rules cohere registers (#a2sc8d3).

@@ -1,0 +1,14 @@
+[
+    {
+        "name": "public",
+        "path": "internal/typescript_language/rules/tailwind/collapse/testdata/public_theme/theme.css",
+        "corpusRoot": "internal/typescript_language/rules/tailwind/collapse/testdata/public_repository/source",
+        "populations": ["registry", "descriptor", "wave1", "wave2b", "wave2c", "wave3", "wave4", "wave5", "corpus"]
+    },
+    {
+        "name": "planted",
+        "path": "internal/typescript_language/rules/tailwind/collapse/testdata/planted_repository/styles/theme.css",
+        "corpusRoot": "internal/typescript_language/rules/tailwind/collapse/testdata/planted_repository/source",
+        "populations": ["registry", "corpus"]
+    }
+]
