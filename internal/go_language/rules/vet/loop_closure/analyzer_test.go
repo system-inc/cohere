@@ -27,10 +27,10 @@ var legacyPackages = []string{"a", "subtests", "typeparams", "parity"}
 // versions/go22.txtar, extracted with its internal testfiles, which this module cannot import, so the archive is
 // extracted with the public txtar package instead, and run as upstream runs it, with no flags. Its twin go18.txtar,
 // which upstream keeps and no longer runs, is run the same way. The legacy fixtures a, subtests and typeparams hold
-// wants that are right only below go1.22, and outside a module their files have no version, which is newer than any,
-// so upstream runs none of them; here they run in a module at go1.21, where every want holds. The parity package's
-// wants, ours, run there too, so what the parity test compares is what each line says. Each load holds the port to
-// every want the original expects, and to nothing more.
+// wants that are right only below go1.22, and outside a module their files have no version, which is not known to be
+// older, so upstream runs none of them; here they run in a module at go1.21, where every want holds. The parity
+// package's wants, ours, run there too, so what the parity test compares is what each line says. Each load holds the
+// port to every want the original expects, and to nothing more.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	for _, archive := range []string{"go18.txtar", "go22.txtar"} {
@@ -116,11 +116,12 @@ func shapes(values []int, group Group) {
 // What no fixture package can reach, the judgment of a package by its import path, is run over a package built by
 // hand from one type-checked file, which the harness's Analyze runs the original and the port over in one checker. A
 // bootstrap package of the standard library is held to the bootstrap toolchain's go1.24 whatever its files say,
-// except its tests, a file the type checker recorded no version for is judged, and errgroup's Group is the
-// package-level one. go list resolves each of these paths to the standard library or refuses it, so only a package
-// built by hand can name them, and the harness's loaders, which go through go list, cannot. Each case's count is the
-// original's, checked so a case cannot fall silent, and the port must find exactly what the original finds, each the
-// same in every field, as the harness's Difference compares them.
+// except its tests, a file the type checker recorded no version for, or no valid one, is passed over, in a package no
+// bootstrap rule would pass over, and errgroup's Group is the package-level one. go list resolves each of these paths
+// to the standard library or refuses it, so only a package built by hand can name them, and the harness's loaders,
+// which go through go list, cannot. Each case's count is the original's, checked so a case cannot fall silent, and the
+// port must find exactly what the original finds, each the same in every field, as the harness's Difference compares
+// them.
 func TestPortJudgesAPackageByItsPathAsTheOriginalDoes(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -129,13 +130,16 @@ func TestPortJudgesAPackageByItsPathAsTheOriginalDoes(test *testing.T) {
 		fileName    string
 		source      string
 		recorded    bool
-		found       int
+		// replacedVersion, when not empty, is recorded for the file in place of the version the checker recorded.
+		replacedVersion string
+		found           int
 	}{
-		{"a bootstrap package's file", "container/heap", "heap.go", bootstrapSource, true, 0},
-		{"a bootstrap package's test", "container/heap", "heap_test.go", bootstrapSource, true, 1},
-		{"another package's file", "fixtures/heap", "heap.go", bootstrapSource, true, 1},
-		{"a file with no recorded version", "container/heap", "heap.go", bootstrapSource, false, 1},
-		{"errgroup's own and a local Group", "golang.org/x/sync/errgroup", "local.go", localGroupSource, true, 1},
+		{"a bootstrap package's file", "container/heap", "heap.go", bootstrapSource, true, "", 0},
+		{"a bootstrap package's test", "container/heap", "heap_test.go", bootstrapSource, true, "", 1},
+		{"another package's file", "fixtures/heap", "heap.go", bootstrapSource, true, "", 1},
+		{"a file with no recorded version", "fixtures/heap", "heap.go", bootstrapSource, false, "", 0},
+		{"a file with an invalid version", "fixtures/heap", "heap.go", bootstrapSource, true, "1.21", 0},
+		{"errgroup's own and a local Group", "golang.org/x/sync/errgroup", "local.go", localGroupSource, true, "", 1},
 	}
 	for _, judged := range cases {
 		test.Run(judged.name, func(subtest *testing.T) {
@@ -143,6 +147,9 @@ func TestPortJudgesAPackageByItsPathAsTheOriginalDoes(test *testing.T) {
 			checked := checkedByHand(subtest, judged.packagePath, judged.fileName, judged.source)
 			if !judged.recorded {
 				delete(checked.information.FileVersions, checked.file)
+			}
+			if judged.replacedVersion != "" {
+				checked.information.FileVersions[checked.file] = judged.replacedVersion
 			}
 			outcomes, analyzeError := parity.Analyze(
 				[]parity.Pair{{Name: passName, Original: loopclosure.Analyzer, Port: Analyzer}},
