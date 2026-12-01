@@ -261,7 +261,7 @@ func TestRequireDescriptionCoversWhatCohereHonors(test *testing.T) {
 		{sourceText: "// oxlint-disable-next-line foo", wantSpans: []string{"// oxlint-disable-next-line foo"}},
 		{sourceText: "/* oxlint-enable foo */", wantSpans: []string{"/* oxlint-enable foo */"}},
 		{sourceText: "{/* cohere-disable-next-line */}", wantSpans: []string{"/* cohere-disable-next-line */"}},
-		// The same separator grammar as the eslint spelling, not cohere's laxer one.
+		// The same separator grammar as the eslint spelling.
 		{sourceText: "// cohere-disable-next-line foo -- ", wantSpans: []string{"// cohere-disable-next-line foo -- "}},
 		{
 			sourceText: "// cohere-disable-next-line foo--bar",
