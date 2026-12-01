@@ -652,6 +652,62 @@ func TestUnclaimedSwiftIsAScriptsOnlyRootInOrOutOfARepository(test *testing.T) {
 	}
 }
 
+// A scripts-only root's run is handed the Swift the root's ignorePatterns match, which its child's walk, reading only
+// the tree's ignore files, would otherwise check (#75p367n): the script the patterns match is in its yield, absolute,
+// and the one beside it, which the run checks, is not, nor one .gitignore ignores, which the walk leaves out itself.
+// The yield file is written for them alone, as no other project here leaves it anything. A package at the root is
+// handed none, since its run checks what its targets compile whatever the patterns say.
+func TestAScriptsOnlyRootIsHandedTheSwiftTheIgnorePatternsMatch(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		".gitignore":                    "Built.swift\n",
+		"modules/ebay/EbayVision.swift": "print(1)\n",
+		"data/Skip.swift":               "print(2)\n",
+		"data/Built.swift":              "print(3)\n",
+	}
+	ignorePatterns := []string{"data/**"}
+	atRoot := discoveredProject{Directory: ".", Kind: projectKindSwiftPackage}
+
+	root := newRepository(test, files)
+	found, discoverProjectsError := discoverProjects(root, ignorePatterns)
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	if !slices.Contains(found.Projects, atRoot) {
+		test.Fatalf("no scripts-only root among %+v, so this tests nothing", found.Projects)
+	}
+	// Through the file the child reads, which is written though the run yields nothing else.
+	yieldFile, writeProjectYieldError := writeProjectYield(found.swiftYield(atRoot), test.TempDir())
+	if writeProjectYieldError != nil {
+		test.Fatal(writeProjectYieldError)
+	}
+	if yieldFile == "" {
+		test.Fatalf("no yield file was written for the scripts-only root, so its child is handed nothing to leave out")
+	}
+	contents, readError := os.ReadFile(yieldFile)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	var handed projectYield
+	if decodeError := json.Unmarshal(contents, &handed); decodeError != nil {
+		test.Fatal(decodeError)
+	}
+	if want := []string{filepath.Join(root, "data", "Skip.swift")}; !reflect.DeepEqual(handed.Ignored, want) {
+		test.Errorf("the scripts-only root is handed %v to leave out, want %v", handed.Ignored, want)
+	}
+
+	files["Package.swift"] = discoveryPackage
+	files["Sources/Toy/Toy.swift"] = "let toy = 1\n"
+	packageRoot := newRepository(test, files)
+	found, discoverProjectsError = discoverProjects(packageRoot, ignorePatterns)
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	if yield := found.swiftYield(atRoot); len(yield.Ignored) > 0 {
+		test.Errorf("a package at the root is handed %v to leave out, want none", yield.Ignored)
+	}
+}
+
 // ahra's shape: a TypeScript program at the root, a package below it, and a script under no Swift project. The
 // script's Swift run is the child's at the repository's root, through the --directory and kind a discovered
 // project's run is given, labelled beside the TypeScript project there (#wpd36zj).

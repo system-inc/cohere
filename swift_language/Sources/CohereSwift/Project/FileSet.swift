@@ -76,7 +76,11 @@ public struct FileSet: Equatable, Sendable {
         self.note = note
     }
 
-    public static func build(package: PackageModel) throws -> FileSet {
+    /*
+     `ignored` are the Swift files the root's `ignorePatterns` match, as the front door hands a scripts-only root them
+     (`ProjectYield`), each absolute with symbolic links resolved. The walk leaves them out before it reads any.
+     */
+    public static func build(package: PackageModel, ignored: Set<String> = []) throws -> FileSet {
         /* Nil outside a git repository, which is an answer ("there are no ignore rules to apply") rather than an empty set. */
         let ignoreRules = IgnoreRules.Repository.containing(package.root).map { IgnoreRules(repository: $0) }
         var filesInPackage: [URL] = []
@@ -128,6 +132,9 @@ public struct FileSet: Equatable, Sendable {
          this, no walk ran there, and a copy of ahraos-presence checked neither Glyph script nor named it, 1,342 files
          where its checkout checks 1,343 (the presence Circle, 2026-11-07). A file a target compiles is still ours there,
          ignored or not, as the note says.
+
+         A file the root's `ignorePatterns` match, which the walk's ignore files know nothing of, is left out before it
+         is read, so it is neither checked nor named, as discovery never counts it (#75p367n).
          */
         let walkRules =
             ignoreRules
@@ -163,7 +170,9 @@ public struct FileSet: Equatable, Sendable {
             var projectDirectories: [String: Bool] = [:]
             var scriptModules = Set<String>()
             for path in visible.sorted()
-            where path.hasPrefix(rootPath) && path.hasSuffix(".swift") && !compiled.contains(path) {
+            where path.hasPrefix(rootPath) && path.hasSuffix(".swift") && !compiled.contains(path)
+                && !ignored.contains(path)
+            {
                 let packageRoot = Self.coveringRoot(
                     of: path,
                     resolvedRoot: resolvedRoot,
