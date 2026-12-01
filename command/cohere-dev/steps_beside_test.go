@@ -50,6 +50,7 @@ test)
   done
   case " $* " in
   *" -race "*) echo '{"Action":"pass","Package":"example.com/raced"}' ;;
+  *" -exec "*) echo '{"Action":"pass","Package":"example.com/whole"}' ;;
   *)
     if [ -n "${GATE_MODULE_FAILS:-}" ]; then echo '{"Action":"fail","Package":"example.com/module"}'; exit 1; fi
     echo '{"Action":"pass","Package":"example.com/module"}' ;;
@@ -130,6 +131,53 @@ func TestTheGatesTestRunsRunBesideEachOther(test *testing.T) {
 				test.Errorf("the run doesn't say the stage's own wall:\n%s", said)
 			}
 		})
+	}
+}
+
+// The whole tree readers an integrate job found due run in a job of their own beside the module's run, never after it
+// in the module's job (#24pasb6): with the barrier at four, the module's run, the readers', the -race run and the
+// narrowed -race run each wait for the others to start, so a readers' run started only once the module's ended would
+// leave the module's waiting out its time. Its output is printed after the module's and before the race marker, so
+// the job reads it as a part of the plain run, and it says its own step beside the others.
+func TestTheDueWholeTreeReadersRunBesideTheModulesRun(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	goroot := filepath.Join(test.TempDir(), "go")
+	writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
+	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(barrierGo),
+		0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	digest := toolchainDigest(test, goroot)
+	tree := test.TempDir()
+	writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+	environment := append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
+		"TMPDIR="+test.TempDir(), "GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=4", boxBesideVariable+"=on")
+	script := "set -euo pipefail\n" +
+		`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" +
+		`wholeTreeDue=example.com/whole; wholeTreeExec=/usr/bin/true` + "\n" + sharedBoxGate
+	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
+		strings.Repeat("0", 64), "./internal/edit,./internal/go_language@AtOnce", "./...")
+	gate.Dir, gate.Env = tree, environment
+	output, gateError := gate.CombinedOutput()
+	said := string(output)
+	if strings.Contains(said, "example.com/alone") || gateError != nil {
+		test.Fatalf("a run waited out its time alone, so the readers' run didn't start beside the module's (%v):\n%s",
+			gateError, said)
+	}
+	module := strings.Index(said, `"Package":"example.com/module"`)
+	whole := strings.Index(said, `"Package":"example.com/whole"`)
+	marker := strings.Index(said, boxRaceMarker+"\n")
+	if module < 0 || whole < module || marker < whole {
+		test.Errorf("the runs aren't printed module, readers, race marker:\n%s", said)
+	}
+	if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(boxStepMarker+"whole-tree") + ` [0-9]+ ` + boxStepBeside +
+		`$`).MatchString(said) {
+		test.Errorf("the readers' run doesn't say its own step beside the others:\n%s", said)
 	}
 }
 
