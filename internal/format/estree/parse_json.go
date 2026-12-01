@@ -11,9 +11,19 @@ import (
 	"github.com/system-inc/cohere/internal/format/printing"
 )
 
+// JsonOptions are createJsonParse's options in src/language-json/parse/json.js, which tell Prettier's json
+// parsers apart: json and jsonc allow comments and json-stringify does not, and only jsonc allows a text with
+// no value.
+type JsonOptions struct {
+	AllowComments bool
+	// AllowEmpty takes a text of comments and nothing else, which Babel's parseExpression refuses as empty
+	// input, as a JsonRoot with no node, its comments left for the printer to place, as upstream's jsonc
+	// parser does.
+	AllowEmpty bool
+}
+
 // ParseJson is Prettier's json parsers, src/language-json/parse/json.js: Babel's parseExpression over
-// the text, checked by assertJsonNode, wrapped in a JsonRoot. allowComments false is json-stringify,
-// which refuses a comment.
+// the text, checked by assertJsonNode, wrapped in a JsonRoot.
 //
 // Babel parses any JavaScript expression and assertJsonNode then refuses everything that is not JSON
 // (with JSON5's identifiers and signs). This parses only that subset directly, and refuses whatever
@@ -26,19 +36,22 @@ import (
 // tree. Comments are Line and Block nodes, the typescript-estree spelling, where Babel says
 // CommentLine and CommentBlock; the printer treats the two spellings identically everywhere.
 //
-// allowEmpty (jsonc) is not supported: no parser our files resolve to sets it.
-//
 // Every refusal is marked printing.Syntax, so the format phase skips a file that is not JSON rather
 // than reporting a broken formatter.
-func ParseJson(text string, allowComments bool) (*Node, []*Node, error) {
-	root, comments, parseJsonError := parseJson(text, allowComments)
+func ParseJson(text string, options JsonOptions) (*Node, []*Node, error) {
+	root, comments, parseJsonError := parseJson(text, options)
 	return root, comments, printing.Syntax(parseJsonError)
 }
 
-func parseJson(text string, allowComments bool) (*Node, []*Node, error) {
+func parseJson(text string, options JsonOptions) (*Node, []*Node, error) {
 	reader := &jsonReader{text: text}
 	reader.skipTrivia()
 	if reader.position >= len(text) {
+		// Upstream falls back to Babel's parse of a whole program, which takes a text of comments as an
+		// empty one and refuses an unterminated comment, as the reader's trivia error does here.
+		if options.AllowEmpty && reader.triviaError == nil {
+			return New("JsonRoot", 0, len(text), nil), reader.comments, nil
+		}
 		return nil, nil, fmt.Errorf("json: empty input")
 	}
 	expression, parseValueError := reader.parseValue()
@@ -52,7 +65,7 @@ func parseJson(text string, allowComments bool) (*Node, []*Node, error) {
 	if reader.position < len(text) {
 		return nil, nil, reader.errorf("unexpected %q", reader.text[reader.position:min(reader.position+10, len(text))])
 	}
-	if !allowComments && len(reader.comments) > 0 {
+	if !options.AllowComments && len(reader.comments) > 0 {
 		return nil, nil, fmt.Errorf("json: Comment is not allowed in JSON")
 	}
 	root := New("JsonRoot", 0, len(text), []Property{{"node", expression}})

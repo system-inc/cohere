@@ -54,7 +54,7 @@ type settings struct {
 	// tree once the doc is laid out, or nil for the heap (#fyw36kf).
 	docs *docMemory
 
-	// Parser is upstream's options.parser: "typescript", "babel" for JavaScript, or "json" or
+	// Parser is upstream's options.parser: "typescript", "babel" for JavaScript, or "json", "jsonc" or
 	// "json-stringify" for JSON files.
 	// Only print/key.js and utilities/print-string.js read it.
 	Parser string
