@@ -37,7 +37,8 @@ import SwiftSyntax
  be a type of ours. The style's calls must resolve to Foundation's `Date.ISO8601FormatStyle`, its base to
  Foundation's `iso8601` or initializer, the formatter to Foundation's `NSISO8601DateFormatter` (its initializer and
  `string(from:)`), and the cuts to the standard library's `prefix`, `split` and `first` and Foundation's
- `components(separatedBy:)`.
+ `components(separatedBy:)`. Foundation's `iso8601` is the one Foundation declares, as the demangler places it: one
+ of ours in an extension of a Foundation type opens its symbol with Foundation's type all the same (#qr09n8r).
 
  A formatter is a class, and anyone holding it can set its `timeZone`, so a formatter is read only where the file
  shows every touch: `ISO8601DateFormatter()` called inline, or a local `let` initialized that way whose every use
@@ -325,7 +326,7 @@ public struct ConsistencyNoIsoStringDateCut: TypedFileRule {
         func isDefaultZoneStyle(_ expression: ExprSyntax) -> Bool {
             if let member = expression.as(MemberAccessExprSyntax.self) {
                 return member.declName.baseName.text == "iso8601" && member.declName.argumentNames == nil
-                    && resolves(member.declName.baseName, { $0.symbol.hasPrefix("s:10Foundation") })
+                    && resolves(member.declName.baseName, { $0.isDeclared(inModule: "Foundation") })
             }
             guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil,
                 call.arguments.allSatisfy({
@@ -379,7 +380,7 @@ public struct ConsistencyNoIsoStringDateCut: TypedFileRule {
                         let style = argument.expression.as(MemberAccessExprSyntax.self), style.base == nil,
                         style.declName.baseName.text == "iso8601",
                         style.declName.argumentNames == nil,
-                        resolves(style.declName.baseName, { $0.symbol.hasPrefix("s:10Foundation") }),
+                        resolves(style.declName.baseName, { $0.isDeclared(inModule: "Foundation") }),
                         resolves(member.declName.baseName, to: ConsistencyNoIsoStringDateCut.dateFormatted)
                     else { return nil }
                     return Rendering(fields: ConsistencyNoIsoStringDateCut.internetDateTime)

@@ -110,9 +110,31 @@ public struct FileSymbols: Sendable {
             guard !rest.starts(with: "So".utf8), !rest.starts(with: "SC".utf8),
                 rest.first == UInt8(ascii: "S") || rest.first == UInt8(ascii: "s")
             else { return .elsewhere }
-            let demangler = context.map(\.demangler) ?? (try? SwiftDemangler.shared())
-            guard let module = demangler?.module(ofSymbol: symbol) else { return .unplaced }
+            guard let module = placedModule else { return .unplaced }
             return module == "Swift" || module.hasPrefix("_") ? .standardLibrary : .elsewhere
+        }
+
+        /* The module the demangler places the declaration in (`SwiftDemangler.module(ofSymbol:)`), nil when it places it in none. */
+        private var placedModule: String? {
+            let demangler = context.map(\.demangler) ?? (try? SwiftDemangler.shared())
+            return demangler?.module(ofSymbol: symbol)
+        }
+
+        /*
+         Declared by this module itself, as the demangler places it (`origin`'s answer for the standard library). A
+         member another module's extension adds to one of its types is the extending module's: our `iso8601` in an
+         `extension FormatStyle where Self == Date.ISO8601FormatStyle` is
+         `s:10Foundation11FormatStyleP7ControlAA4DateV07ISO8601bC0VRszrlE7iso8601AHvpZ`, which opens as Foundation's own
+         does and is `Control`'s (#qr09n8r). A symbol the demangler cannot place is not the module's, and is logged as
+         `isStandardLibrary` logs one, so what hinged on it is reported unchecked rather than clean.
+         */
+        public func isDeclared(inModule module: String) -> Bool {
+            guard symbol.hasPrefix("s:") else { return false }
+            guard let placed = placedModule else {
+                context?.unplaced?.record(symbol)
+                return false
+            }
+            return placed == module
         }
 
         /*
