@@ -92,16 +92,26 @@ type schemaSixReport struct {
 	} `json:"testRuns"`
 }
 
-// verifyKeys are the keys schema 6's verify may hold, fixed by Zach's reader, and zachProjectPattern, zachRunPattern
-// and zachWhyPattern the names that reader takes for selfCheck's projects, a test run's package and slowest test, and
-// a run's why, written out here rather than read from the job's own patterns, so the report is held to the reader's
-// own (agreed with Loom's API on #kv2qe2s).
+// verifyKeys are the keys schema 6's verify may hold, fixed by Zach's reader, and zachProjectPattern,
+// zachRunPackagePattern, zachRunTestPattern and zachWhyPattern the names that reader takes for selfCheck's projects, a
+// test run's package and slowest test, and a run's why, with zachHousePaths, which none of a run's texts may hold, all
+// written out here rather than read from the job's own, so the report is held to the reader's own
+// (IntegrateLandings.ts and HousePaths.ts in loom's system_loom_api/test-breakdown, #kv2qe2s).
 var (
-	verifyKeys         = []string{"build", "documentation", "format", "isolation", "ruleCpu", "selfCheck", "vet"}
-	zachProjectPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
-	zachRunPattern     = regexp.MustCompile(`^[A-Za-z0-9_./-]{1,100}$`)
-	zachWhyPattern     = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
+	verifyKeys            = []string{"build", "documentation", "format", "isolation", "ruleCpu", "selfCheck", "vet"}
+	zachProjectPattern    = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
+	zachRunPackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
+	zachRunTestPattern    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
+	zachWhyPattern        = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
+	zachHousePaths        = []string{"/Users/", "/home/ahra", "/opt/loom"}
 )
+
+// zachTakes says whether Zach's reader takes text by pattern: it fits, and holds no house path.
+func zachTakes(pattern *regexp.Regexp, text string) bool {
+	return pattern.MatchString(text) && !slices.ContainsFunc(zachHousePaths, func(mark string) bool {
+		return strings.Contains(text, mark)
+	})
+}
 
 // readVerifyKeys is the keys report's verify says, sorted, nil when it says no verify.
 func readVerifyKeys(test *testing.T, keys map[string]json.RawMessage) []string {
@@ -225,17 +235,18 @@ func testRunsRefusal(report schemaSixReport, keys map[string]json.RawMessage) er
 	}
 	for _, run := range report.TestRuns {
 		switch {
-		case !zachRunPattern.MatchString(run.Package):
+		case !zachTakes(zachRunPackagePattern, run.Package):
 			return fmt.Errorf("a test run names the package %q, which Zach refuses", run.Package)
 		case run.Seconds < 0:
 			return fmt.Errorf("the test run of %s is %v seconds, below 0", run.Package, run.Seconds)
-		case run.Shard != nil && (run.Shard.Index < 1 || run.Shard.Of < 2 || run.Shard.Index > run.Shard.Of):
+		case run.Shard != nil && (run.Shard.Index < 1 || run.Shard.Of < 2 || run.Shard.Of > 1000 ||
+			run.Shard.Index > run.Shard.Of):
 			return fmt.Errorf("the test run of %s says shard %+v", run.Package, *run.Shard)
 		case run.Race != nil && !*run.Race:
 			return fmt.Errorf("the test run of %s says race false, which is said by leaving it out", run.Package)
-		case run.Why != "" && (!zachWhyPattern.MatchString(run.Why) || strings.Contains(run.Why, "://")):
+		case run.Why != "" && (!zachTakes(zachWhyPattern, run.Why) || strings.Contains(run.Why, "://")):
 			return fmt.Errorf("the test run of %s says a why Zach refuses: %q", run.Package, run.Why)
-		case run.SlowestTest != nil && (!zachRunPattern.MatchString(run.SlowestTest.Name) ||
+		case run.SlowestTest != nil && (!zachTakes(zachRunTestPattern, run.SlowestTest.Name) ||
 			run.SlowestTest.Seconds < 0):
 			return fmt.Errorf("the test run of %s says a slowest test Zach refuses: %+v", run.Package,
 				*run.SlowestTest)
