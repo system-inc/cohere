@@ -58,7 +58,12 @@ type CollapseFamily struct {
 // corners, the `mask-*` edges and `border-spacing` collapse through a utility relationship rather
 // than a property one.
 var CollapseFamilies = []CollapseFamily{
-	{First: "-backdrop-hue-rotate", Second: "backdrop-hue-rotate", Output: "backdrop-hue-rotate", RequiresLogicalToPhysical: false},
+	{
+		First:                     "-backdrop-hue-rotate",
+		Second:                    "backdrop-hue-rotate",
+		Output:                    "backdrop-hue-rotate",
+		RequiresLogicalToPhysical: false,
+	},
 	{First: "-bg-conic", Second: "bg-conic", Output: "bg-conic", RequiresLogicalToPhysical: false},
 	{First: "-bottom", Second: "-inset", Output: "-inset", RequiresLogicalToPhysical: false},
 	{First: "-bottom", Second: "-inset-y", Output: "-inset-y", RequiresLogicalToPhysical: true},
@@ -169,7 +174,12 @@ var CollapseFamilies = []CollapseFamily{
 	{First: "-translate-x", Second: "translate-x", Output: "translate-x", RequiresLogicalToPhysical: false},
 	{First: "-translate-y", Second: "translate-y", Output: "translate-y", RequiresLogicalToPhysical: false},
 	{First: "-translate-z", Second: "translate-z", Output: "translate-z", RequiresLogicalToPhysical: false},
-	{First: "-underline-offset", Second: "underline-offset", Output: "underline-offset", RequiresLogicalToPhysical: false},
+	{
+		First:                     "-underline-offset",
+		Second:                    "underline-offset",
+		Output:                    "underline-offset",
+		RequiresLogicalToPhysical: false,
+	},
 	{First: "-z", Second: "z", Output: "z", RequiresLogicalToPhysical: false},
 	{First: "border", Second: "border-b", Output: "border", RequiresLogicalToPhysical: false},
 	{First: "border", Second: "border-l", Output: "border", RequiresLogicalToPhysical: false},
