@@ -141,13 +141,14 @@ func withoutDeadNames(comment string, kept []string) string {
 	}
 	skipSpace()
 	start := position
-	// The reason starts where the parser's does, searched from the comment marker as the parser
-	// searches. A first `--` anywhere would cut `no-console --why`, one name, into a name and a reason,
-	// and keeping `no-debugger` would then write `no-debugger --why`, a name that silences nothing.
-	// A separator before start would mean the parser read no names, which a fix keeping names never
-	// meets, so max only keeps the slice below in order.
-	if separator, _, found := directives.ReasonSeparator(comment[2:bodyEnd]); found {
-		bodyEnd = max(start, 2+separator)
+	// The reason starts where the parser's does, found in the text the parser reads, a star-continued
+	// block joined into one line, and mapped back here. A first `--` anywhere would cut
+	// `no-console --why`, one name, into a name and a reason, and keeping `no-debugger` would then write
+	// `no-debugger --why`, a name that silences nothing; a search of the raw comment would miss the
+	// reason in `a\n *-- why` and drop it. A separator before start would mean the parser read no
+	// names, which a fix keeping names never meets, so max only keeps the slice below in order.
+	if separator, found := directives.ReasonOffset(comment); found {
+		bodyEnd = max(start, separator)
 	}
 	end := start + len(text.TrimWhitespace(comment[start:bodyEnd]))
 	return comment[:start] + strings.Join(kept, ", ") + commentLineBreaks(comment[start:end]) + comment[end:]
