@@ -77,6 +77,8 @@ func runCommandLine() int {
 		return printSwiftToolchain(settingOr(swiftPathVariable, os.Getenv("PATH")), streams.Output)
 	case "measure":
 		return measure(os.Args[2:])
+	case "binaries-changed":
+		return binariesChangedVerb(os.Args[2:])
 	case "integrate-job":
 		// At the priority it was started with, never niced: its measurement is Shackler's numbers of record.
 		return integrateJob(os.Args[2:])
@@ -96,6 +98,7 @@ func usage() int {
 			marginNoun, platformBoundedMargin)+
 		"           on Linux the kernel holds the group's tasks, threads included, where a user scope can be made\n"+
 		"       cohere-dev measure [<commit>]   the landing's measurement on Shackler alone, landing nothing\n"+
+		"       cohere-dev binaries-changed   whether the released binaries changed since the last v0.2.N tag\n"+
 		"       cohere-dev integrate-job --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       cohere-dev integrate-job --fill --task <id>   main's tip judged as laid, filling the cache, measuring "+
 		"nothing\n"+

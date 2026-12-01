@@ -455,8 +455,10 @@ func Render(version string, date string, changed map[string]SetChanges, first ma
 // major.minor.patch. A prerelease, which release.Build allows, has no section of its own: the section is
 // written for the release it leads to.
 //
-// Below 1.0.0 the minor is semver's breaking slot, so a Major change moves the minor rather than the
-// major: 0.3.0 may remove a set that 0.2.x carried. Leaving 0.x for 1.0.0 is always allowed.
+// Below 1.0.0 the version is Kirk's numbering, not semver's (#4dhh2hn): 0.2.N, N the highest pull request merged
+// into main when it was cut, and the minor moves only when Kirk says. The number says nothing about the size of a
+// change, so any version after the last is allowed, whatever the rule sets did. Leaving 0.x for 1.0.0 is always
+// allowed.
 func RequireBump(previous string, next string, bump Bump) error {
 	from, parseVersionError := parseVersion(previous)
 	if parseVersionError != nil {
@@ -472,17 +474,11 @@ func RequireBump(previous string, next string, bump Bump) error {
 			return fmt.Errorf("%s comes before %s", next, previous)
 		}
 		return nil
-	case to[0] == 0 && to[1] != from[1]:
-		if to[1] < from[1] {
-			return fmt.Errorf("%s comes before %s", next, previous)
+	case to[0] == 0:
+		if to[1] < from[1] || (to[1] == from[1] && to[2] <= from[2]) {
+			return fmt.Errorf("%s does not come after %s", next, previous)
 		}
 		return nil
-	case to[0] == 0 && bump != Patch:
-		return fmt.Errorf(
-			"%s is a patch after %s, and a rule set changed in a way that can fail a project that passed or break a configuration, which below 1.0.0 needs the next minor version",
-			next,
-			previous,
-		)
 	case bump == Major:
 		return fmt.Errorf(
 			"%s keeps the major version of %s, and a rule set was removed, so a configuration that extends it no longer loads, which needs a major version",
