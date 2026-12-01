@@ -30,12 +30,12 @@ var flagPackageApart = map[string]bool{
 // streams)` will be by tests running cohere in process. A flag defined on flag.CommandLine is defined once per process,
 // and the second run panics on its redefinition; one read from it reads whatever the last parse left there.
 //
-// This reads every Go file of command/cohere and internal/front_door that is not a test and names, by path and line,
-// each use of a name package flag declares outside flagPackageApart, under whatever name the file imports the package
-// by, a function value as much as a call. A dot import of package flag is named too, since its names then read bare,
-// and so is a flag.NewFlagSet whose error handling is anything but flag.ContinueOnError, such as ExitOnError's value
-// spelled as a number or held in a variable. A set's Init can change its handling too; the guard does not follow that
-// method, which nothing in either calls.
+// This reads every Go file of command/cohere, internal/front_door and the public package at the module's root that is
+// not a test and names, by path and line, each use of a name package flag declares outside flagPackageApart, under
+// whatever name the file imports the package by, a function value as much as a call. A dot import of package flag is
+// named too, since its names then read bare, and so is a flag.NewFlagSet whose error handling is anything but
+// flag.ContinueOnError, such as ExitOnError's value spelled as a number or held in a variable. A set's Init can change
+// its handling too; the guard does not follow that method, which nothing in either calls.
 func TestCoheresRunUsesNoProcessFlag(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
@@ -48,7 +48,7 @@ func TestCoheresRunUsesNoProcessFlag(test *testing.T) {
 	for _, guarded := range []struct {
 		directory string
 		floor     int
-	}{{"command/cohere", 1}, {"internal/front_door", 100}} {
+	}{{"command/cohere", 1}, {"internal/front_door", 100}, {".", 1}} {
 		uses, read, readError := readProcessFlagUses(root, guarded.directory)
 		if readError != nil {
 			test.Fatal(readError)

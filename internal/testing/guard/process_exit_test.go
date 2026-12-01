@@ -54,7 +54,7 @@ func TestOnlyCoheresMainExitsTheProcess(test *testing.T) {
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	reading, readError := readProcessExits(root, "command/cohere", childRoot)
+	reading, readError := readProcessExits(root, "command/cohere", childRoot, true)
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -70,7 +70,7 @@ func TestOnlyCoheresMainExitsTheProcess(test *testing.T) {
 	}
 	// The public package at the module's root, which a program embedding a run calls, is a second starting point: it
 	// returns its exit code as the run does, and holds no func main.
-	embedder, embedderError := readProcessExits(root, ".", childRoot)
+	embedder, embedderError := readProcessExits(root, ".", childRoot, false)
 	if embedderError != nil {
 		test.Fatal(embedderError)
 	}
@@ -180,7 +180,7 @@ import "os"
 
 func Never() { os.Exit(5) }
 `)
-	reading, readError := readProcessExits(root, "command/tool", "internal/child")
+	reading, readError := readProcessExits(root, "command/tool", "internal/child", true)
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -201,6 +201,54 @@ func Never() { os.Exit(5) }
 	}
 }
 
+// The walk from the public package at the module's root lets no func main off (#kvxzwaa): that package is a library
+// a host calls, so a function there named main is a function like any other, and its exit and its read of the process
+// are named. Read as a binary's, the same file's main is allowed, so the flag, not the name, is what decides.
+func TestAnEmbeddersMainIsGuardedLikeAnyOtherFunction(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFixture(test, root, "embed.go", `package embed
+
+import "os"
+
+func main() {
+	_ = os.Getenv("HOST") // want
+	os.Exit(1) // want
+}
+`)
+	for _, read := range []struct {
+		name      string
+		holdsMain bool
+		exits     []string
+		reads     []string
+	}{
+		{
+			name:  "as the library it is",
+			exits: []string{"./embed.go:7: os.Exit"},
+			reads: []string{"./embed.go: main: os.Getenv(\"HOST\")"},
+		},
+		{name: "as a binary's", holdsMain: true},
+	} {
+		test.Run(read.name, func(test *testing.T) {
+			test.Parallel()
+			reading, readError := readProcessExits(root, ".", "internal/child", read.holdsMain)
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			if !slices.Equal(reading.exits, read.exits) {
+				test.Errorf("found exits %q, want %q", reading.exits, read.exits)
+			}
+			reads, _, readsError := readProcessReads(root, ".", "internal/child", read.holdsMain)
+			if readsError != nil {
+				test.Fatal(readsError)
+			}
+			if !slices.Equal(reads, read.reads) {
+				test.Errorf("found reads %q, want %q", reads, read.reads)
+			}
+		})
+	}
+}
+
 // processExitReading is what readProcessExits found: each exit beneath main as `path:line: what`, sorted, the paths
 // relative to the root; how many exits stand in main; and how many packages it read.
 type processExitReading struct {
@@ -211,12 +259,13 @@ type processExitReading struct {
 
 // readProcessExits reads the package in mainDirectory, relative to root, and every package of ours it imports,
 // directly or not, for the exits processExits names, never descending into child or any package below it. Only the
-// package in mainDirectory has a main whose exits are allowed.
-func readProcessExits(root string, mainDirectory string, child string) (processExitReading, error) {
+// package in mainDirectory has a main whose exits are allowed, and only when holdsMain says it is a binary's: the
+// public package at the module's root is a library, where a func main is a function like any other.
+func readProcessExits(root string, mainDirectory string, child string, holdsMain bool) (processExitReading, error) {
 	reading := processExitReading{}
 	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) ([]string, error) {
 		imported, exits, inMain, fileError := processExitsOf(found.files, found.file, found.relative,
-			found.directory == mainDirectory)
+			holdsMain && found.directory == mainDirectory)
 		reading.exits = append(reading.exits, exits...)
 		reading.inMain += inMain
 		return imported, fileError
