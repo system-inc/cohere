@@ -24,7 +24,7 @@ func TestADirectiveFileReplaysAndCountsItsDirectivesAsAColdRunDoes(test *testing
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
 	fixture.write(
-		"CohereSettings.json",
+		"Cohere.jsonc",
 		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","@typescript-eslint/non-nullable-type-assertion-style":"error"}}`,
 	)
 	value := func(union string) {
@@ -175,7 +175,7 @@ func TestADirectiveFileReplaysWithItsAdamicReadiness(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
 	fixture.write(
-		"CohereSettings.json",
+		"Cohere.jsonc",
 		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","@typescript-eslint/non-nullable-type-assertion-style":"error"}}`,
 	)
 	fixture.write(

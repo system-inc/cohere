@@ -20,7 +20,7 @@ func TestALateEarlyFormatScopeFindsWhatAPromptOneDoes(test *testing.T) {
 	root := test.TempDir()
 	files := map[string]string{
 		"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
-		"CohereSettings.json": `{"rules":{"no-debugger":"error"}}`,
+		"Cohere.jsonc": `{"rules":{"no-debugger":"error"}}`,
 		// Unformatted TypeScript, in the program.
 		"source/Spaced.ts": "export const spaced   =   1\n",
 		// A lint finding, formatted.

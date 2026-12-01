@@ -375,8 +375,8 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      `{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"error"}}`,
-		"NexusCohereSettings.json": `{"format":{"ignore":[]}}`,
+		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		// The project's own files: a fixable finding and a formatting one, which no run inside the
 		// library may touch.
 		"Producer.ts":         "export function value(): number {\n  debugger;\n  return 1;\n}\n",
@@ -554,7 +554,7 @@ func relativeIn(test testing.TB, root string, path string) string {
 func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 	test.Parallel()
 	root := nestedTree(test)
-	writeTree(test, root, map[string]string{"CohereSettings.json": `{"ignorePatterns":["library/**"]}`})
+	writeTree(test, root, map[string]string{"Cohere.jsonc": `{"ignorePatterns":["library/**"]}`})
 	formatter := prettierLike()
 	formatter.enumerate = func(walkRoot string) (format_files.Enumeration, error) {
 		return format_files.Enumerate(walkRoot, formatter.Handles)
@@ -586,15 +586,15 @@ func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"files\": [\"Root.ts\"] }\n",
-		"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\" }\n",
-		"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [] } }\n",
+		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\" }\n",
+		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		".gitignore":               ".cache/\n",
 		"Root.ts":                  "export const root = 1;\n",
 		".gitmodules":              "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
 		"library/.git":             "gitdir: ../.git/modules/library\n",
-		"library/CohereSettings.json": "{ \"extends\": \"./NexusCohereSettings.json\", " +
+		"library/Cohere.jsonc": "{ \"extends\": \"./NexusCohere.jsonc\", " +
 			"\"ignorePatterns\": [\"vendored/**\"] }\n",
-		"library/NexusCohereSettings.json": "{ \"format\": { \"ignore\": [] } }\n",
+		"library/NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		"library/vendored/Theirs.ts":       "export const theirs   =   1\n",
 		"library/Unprintable.ts":           "let value: ?string = null;\n",
 		"library/Drifted.ts":               "export const drifted   =   1\n",

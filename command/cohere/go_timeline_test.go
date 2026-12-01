@@ -198,7 +198,7 @@ func TestANarrowedRunOfNoGoProjectRefusesAGoOnlySwitch(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		".gitignore": ".cache/\n",
-		"apps/web/CohereSettings.json": "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
+		"apps/web/Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
 			"        \"" + configuration.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n",
 		"apps/web/tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",

@@ -31,7 +31,7 @@ func TestEveryKeyInEverySetReachesARegisteredRule(test *testing.T) {
 	}
 	for _, setName := range setNames {
 		directory := test.TempDir()
-		path := filepath.Join(directory, "CohereSettings.json")
+		path := filepath.Join(directory, "Cohere.jsonc")
 		if writeError := os.WriteFile(path, []byte(`{"extends": "`+setName+`"}`), 0o600); writeError != nil {
 			test.Fatal(writeError)
 		}

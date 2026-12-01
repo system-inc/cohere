@@ -1453,7 +1453,7 @@ specifically for the boundary can, so the boundary needs its own table.
 it is the only one that sees this. Not `go test`. Not the sweep. Seed a small tree with a
 config that actually exercises your options, and read what comes back:
 
-    <scratchpad>/probetree/CohereSettings.json     {"rules": {"<your rule>": ["error", <options>]}}
+    <scratchpad>/probetree/Cohere.jsonc     {"rules": {"<your rule>": ["error", <options>]}}
     <scratchpad>/probetree/tsconfig.json           the harness tsconfig, copied
     <scratchpad>/probetree/source/Probe1.ts        source that must report
     <scratchpad>/probetree/source/Probe2.ts        source that must not
@@ -1828,9 +1828,9 @@ your package, which is the whole reason not to. A duplicate name panics at start
 rather than one rule silently losing, so a collision is a crash in the first second
 rather than a gap nobody measures.
 
-Then add the rule name to `/Users/kirkouimet/Projects/ahra/CohereSettings.json` in the
+Then add the rule name to `/Users/kirkouimet/Projects/ahra/Cohere.jsonc` in the
 rules block. **Not `.oxlintrc.json`**, which is oxlint's own config and which cohere no
-longer reads. The live guards name `CohereSettings.json` at
+longer reads. The live guards name `Cohere.jsonc` at
 `internal/lint/registry/live_wiring_test.go:12` and `internal/lint/configuration/live_test.go`.
 
 **Grep that file for your rule name first.** Many rules are already enabled there.
@@ -2023,7 +2023,7 @@ an explicit nil-options fallback and a fixture that bypasses the decoder.** If t
 genuinely cannot work without its options, set `RequiresOptions: true` on the
 registration, whose doc comment records the inert-rule defect that field exists for.
 
-**A probe tree's config must be named `CohereSettings.json` and puts rules at the JSON
+**A probe tree's config must be named `Cohere.jsonc` and puts rules at the JSON
 top level.** A wrong filename is worse than a wrong shape: cohere exits before linting
 and prints nothing your grep will catch, so you get a zero that was never a
 measurement. An author seeded `{"cohere":{"rules":...}}` and got `was offered no
@@ -2295,7 +2295,7 @@ leftovers. Delete file by file; `-r` is blocked at the harness.
 
 Before you commit, confirm both halves:
 
-    grep '"<rule-name>"' /Users/kirkouimet/Projects/ahra/CohereSettings.json   # returns a hit
+    grep '"<rule-name>"' /Users/kirkouimet/Projects/ahra/Cohere.jsonc   # returns a hit
     go test -count=1 ./internal/lint/registry/                                 # green
 
 Run `EnableRule.ts` from `/Users/kirkouimet/Projects/ahra` rather than hand-editing the
@@ -2611,7 +2611,7 @@ Two ways this bites, both of which look like a bug in your own rule:
 
 **Your findings count looks doubled.** You port the core rule, measure it on the tree, and
 the number reads as though the rule fires twice per site. It does, because the extension is
-separately enabled. Check `CohereSettings.json` for `@typescript-eslint/` plus your rule's
+separately enabled. Check `Cohere.jsonc` for `@typescript-eslint/` plus your rule's
 bare name before you write the count down, and say so in your report.
 
 **The temptation is to narrow your rule so it stops overlapping.** Do not. Your rule is

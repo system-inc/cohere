@@ -31,7 +31,7 @@ func subprojectRepository(test *testing.T, index string) (repository string, pro
 		"app/other.generated.ts":  "export const other = 1;\n",
 		"app/scratch.ts":          "export const scratch = 1;\n",
 		"app/stray/scratch.ts":    "export const stray = 1;\n",
-		"app/CohereSettings.json": `{"extends": "../nexus/NexusCohereSettings.json", "rules": {}}`,
+		"app/Cohere.jsonc": `{"extends": "../nexus/NexusCohere.jsonc", "rules": {}}`,
 		// The index alone makes the tree a repository to the walk: it finds the repository by its `.git`, and of the
 		// rest reads only the config and info/exclude, either of which may be absent. With no config the object
 		// format is SHA-1's, which these were recorded in.

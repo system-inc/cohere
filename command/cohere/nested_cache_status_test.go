@@ -91,11 +91,11 @@ func libraryFixture(test *testing.T) (string, string) {
 	}
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration,
-		"CohereSettings.json": "{ \"rules\": {} }\n",
+		"Cohere.jsonc": "{ \"rules\": {} }\n",
 		"index.ts":            "export const value = 1;\n",
 		".gitmodules":         "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
 	})
-	entries, rootTrackedError := git_index_testing.Tracked(root, "tsconfig.json", "CohereSettings.json", "index.ts",
+	entries, rootTrackedError := git_index_testing.Tracked(root, "tsconfig.json", "Cohere.jsonc", "index.ts",
 		".gitmodules")
 	if rootTrackedError != nil {
 		test.Fatal(rootTrackedError)

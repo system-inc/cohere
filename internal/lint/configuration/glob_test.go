@@ -49,8 +49,8 @@ func TestCompiledGlobsAnswerAsMatchDid(test *testing.T) {
 	test.Parallel()
 	forms := 0
 	for _, name := range SetNames() {
-		directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "` + name + `"}`})
-		loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+		directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "` + name + `"}`})
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 
 		patterns := append([]string{}, loaded.IgnorePatterns...)
 		for _, override := range loaded.Overrides {

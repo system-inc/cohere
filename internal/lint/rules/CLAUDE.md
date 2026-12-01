@@ -65,7 +65,7 @@ actually shipped. It covers, in the order you will need them:
 - the shelf at `internal/lint/ecmascript/` and `internal/lint/checking/`, and why to probe
   a helper against upstream rather than against its doc comment
 - the mutation sweep (`tools/score_one_mutation.sh`), spans, message text, and fixers
-- registering, enabling in `CohereSettings.json`, and the several ways a rule ends up
+- registering, enabling in `Cohere.jsonc`, and the several ways a rule ends up
   registered and inert
 - running dry against the real tree, and the six distinct kinds of zero
 - the guards in `internal/lint/registry/` that catch what your own tests cannot
@@ -99,4 +99,4 @@ Current status lives in the rules spreadsheet, not here.
     TypeScript/ and TypeScript-shim/    the vendored compiler and its linkname shims
 
 The gate is `go build ./... && go test -count=1 ./...`, and the config that decides whether
-a rule ever runs is `/Users/kirkouimet/Projects/ahra/CohereSettings.json`.
+a rule ever runs is `/Users/kirkouimet/Projects/ahra/Cohere.jsonc`.

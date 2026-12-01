@@ -19,8 +19,8 @@ func TestOneFixFormatRunSettlesAPrintedArrow(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      `{"extends":"./NexusCohereSettings.json","rules":{"nexus/consistency-no-multiline-arrow-function":"error"}}`,
-		"NexusCohereSettings.json": `{"format":{"tabWidth":4,"singleQuote":true,"printWidth":120,"ignore":[]}}`,
+		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"nexus/consistency-no-multiline-arrow-function":"error"}}`,
+		"NexusCohere.jsonc": `{"format":{"tabWidth":4,"singleQuote":true,"printWidth":120,"ignore":[]}}`,
 		"Probe.ts":                 "export function register(listener: () => void): void {\n    listener();\n}\n\nregister(() => { console.log('ready'); });\n",
 	})
 
@@ -56,8 +56,8 @@ func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      `{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"off"}}`,
-		"NexusCohereSettings.json": `{"format":{"ignore":[]}}`,
+		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"off"}}`,
+		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		"Producer.ts":              "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 	})
 
@@ -76,7 +76,7 @@ func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 	}
 
 	writeTree(test, root, map[string]string{
-		"CohereSettings.json": `{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"error"}}`,
+		"Cohere.jsonc": `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
 	})
 	output, code = runCohereInProcess(test, root, "--fix", "--format")
 	if code != 0 {

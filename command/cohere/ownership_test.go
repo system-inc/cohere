@@ -268,7 +268,7 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 		"packages/a/src/inner.ts":        debugger,
 		"packages/a/notes.json":          `{"a":1}`,
 		"settings/Cohere.json":           settings,
-		"packages/a/CohereSettings.json": `{"rules":{}}`,
+		"packages/a/Cohere.jsonc": `{"rules":{}}`,
 	})
 
 	output, code := runInProcessWithSwiftBinary(test, withChildren, "", root, "--no-fix", "--lint-config",
@@ -303,7 +303,7 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 		"tsconfig.json":       `{"files":[],"references":[{"path":"./tsconfig.app.json"}]}`,
 		"tsconfig.app.json":   `{` + ownershipOptions + `,"include":["src"]}`,
 		"src/main.ts":         debugger,
-		"CohereSettings.json": settings,
+		"Cohere.jsonc": settings,
 	})
 	output, code = runInProcessWithSwiftBinary(test, withChildren, "", solution, "--no-fix", "--no-format")
 	if code == 0 ||

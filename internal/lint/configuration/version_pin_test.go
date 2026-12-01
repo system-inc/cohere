@@ -116,14 +116,14 @@ func writeSettingsFiles(test *testing.T, files map[string]string) string {
 			test.Fatal(writeError)
 		}
 	}
-	return filepath.Join(directory, "CohereSettings.json")
+	return filepath.Join(directory, "Cohere.jsonc")
 }
 
 func TestOnlyTheProjectsOwnFilePinsCohere(test *testing.T) {
 	test.Parallel()
 	// The baseline: the project's own pin is read.
 	loaded, loadError := Load(
-		writeSettingsFiles(test, map[string]string{"CohereSettings.json": `{"cohere": "^1.0.0"}`}),
+		writeSettingsFiles(test, map[string]string{"Cohere.jsonc": `{"cohere": "^1.0.0"}`}),
 	)
 	if loadError != nil {
 		test.Fatal(loadError)
@@ -132,7 +132,7 @@ func TestOnlyTheProjectsOwnFilePinsCohere(test *testing.T) {
 		test.Fatalf("the project's pin was not read: %+v", loaded.CohereVersion)
 	}
 
-	unpinned, loadError := Load(writeSettingsFiles(test, map[string]string{"CohereSettings.json": `{"rules": {}}`}))
+	unpinned, loadError := Load(writeSettingsFiles(test, map[string]string{"Cohere.jsonc": `{"rules": {}}`}))
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
@@ -142,14 +142,14 @@ func TestOnlyTheProjectsOwnFilePinsCohere(test *testing.T) {
 
 	_, loadError = Load(writeSettingsFiles(test, map[string]string{
 		"Base.json":           `{"cohere": "^1.0.0"}`,
-		"CohereSettings.json": `{"extends": "./Base.json"}`,
+		"Cohere.jsonc": `{"extends": "./Base.json"}`,
 	}))
 	if loadError == nil || !strings.Contains(loadError.Error(), "only the project's own file may pin") {
 		test.Fatalf("a pin in an extended file should be refused, got %v", loadError)
 	}
 
-	_, loadError = Load(writeSettingsFiles(test, map[string]string{"CohereSettings.json": `{"cohere": "1.x"}`}))
-	if loadError == nil || !strings.Contains(loadError.Error(), "CohereSettings.json") {
+	_, loadError = Load(writeSettingsFiles(test, map[string]string{"Cohere.jsonc": `{"cohere": "1.x"}`}))
+	if loadError == nil || !strings.Contains(loadError.Error(), "Cohere.jsonc") {
 		test.Fatalf("a malformed pin should be refused naming the file, got %v", loadError)
 	}
 }
@@ -159,7 +159,7 @@ func TestOnlyTheProjectsOwnFilePinsCohere(test *testing.T) {
 func TestAPublishedReleaseOutsideThePinRefusesNamingBothVersions(test *testing.T) {
 	original := releaseVersion
 	test.Cleanup(func() { releaseVersion = original })
-	path := writeSettingsFiles(test, map[string]string{"CohereSettings.json": `{"cohere": "^1.0.0"}`})
+	path := writeSettingsFiles(test, map[string]string{"Cohere.jsonc": `{"cohere": "^1.0.0"}`})
 
 	// The baseline: a release inside the range loads.
 	releaseVersion = func() string { return "1.4.0" }

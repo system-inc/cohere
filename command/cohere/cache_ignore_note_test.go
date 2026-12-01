@@ -30,7 +30,7 @@ func TestTheIgnoreNoteReadsTheRepositorysRules(test *testing.T) {
 		root := newRepository(test, map[string]string{
 			".gitignore":                   fixture.rootRules,
 			"apps/web/tsconfig.json":       incrementalFixtureConfiguration + "\n",
-			"apps/web/CohereSettings.json": "{ \"rules\": {} }\n",
+			"apps/web/Cohere.jsonc": "{ \"rules\": {} }\n",
 			"apps/web/index.ts":            "export const value = 1;\n",
 		})
 		project := filepath.Join(root, "apps", "web")

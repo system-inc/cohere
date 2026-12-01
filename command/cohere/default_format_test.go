@@ -18,8 +18,8 @@ func TestABareRunFormats(test *testing.T) {
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
 			"tsconfig.json":            fixScopeTsconfig,
-			"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\", \"rules\": { \"no-debugger\": \"error\" } }\n",
-			"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
+			"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+			"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
 			".gitignore":               ".cache/\n",
 			"Ugly.ts":                  unformatted,
 			"Debugged.ts":              "export function value(): number {\n  debugger;\n  return 1;\n}\n",

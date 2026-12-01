@@ -4,7 +4,7 @@ import "github.com/system-inc/cohere/internal/lint/rule"
 
 // init registers @typescript-eslint/restrict-template-expressions.
 //
-// Registered and deliberately not enabled in the live config. CohereSettings.json carries
+// Registered and deliberately not enabled in the live config. Cohere.jsonc carries
 // `"typescript/restrict-template-expressions": "off"`, a standing decision somebody made under the
 // old short spelling. That key cannot resolve against this registration: `settingFor` matches
 // exactly, then trims the rule name off the config key, and the old key is shorter than

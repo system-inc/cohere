@@ -21,7 +21,7 @@ import (
  * true}]` loaded clean and reported 0 where the option exists to report 1, while every
  * prefer-destructuring fixture stayed green. PortingARule.md section 7c is that blindness.
  *
- * So every row here starts from config text: it is written to a CohereSettings.json, loaded by
+ * So every row here starts from config text: it is written to a Cohere.jsonc, loaded by
  * `configuration.Load`, resolved, handed through `Options().Decode` exactly as the lint walk does,
  * and the decoded value runs the rule. Each row is a pair. The control writes the rule without the
  * element under test, the treatment writes upstream's spelling with it, and the two must disagree.
@@ -441,7 +441,7 @@ func TestANullInARulesOptionsIsRefused(test *testing.T) {
 	}
 }
 
-// optionsThroughTheConfigLayer writes one rule's config value to a CohereSettings.json, loads and
+// optionsThroughTheConfigLayer writes one rule's config value to a Cohere.jsonc, loads and
 // resolves it, and decodes the result through the registry exactly as the lint walk does, returning the rule
 // bound to it.
 func optionsThroughTheConfigLayer(test *testing.T, ruleName string, value string) (rule.Bound, error) {
@@ -450,7 +450,7 @@ func optionsThroughTheConfigLayer(test *testing.T, ruleName string, value string
 		test.Fatalf("the row's config value is not JSON: %s", value)
 	}
 	directory := test.TempDir()
-	path := filepath.Join(directory, "CohereSettings.json")
+	path := filepath.Join(directory, "Cohere.jsonc")
 	contents := `{"rules": {"` + ruleName + `": ` + value + `}}`
 	if writeError := os.WriteFile(path, []byte(contents), 0o600); writeError != nil {
 		test.Fatalf("writing %s: %v", path, writeError)

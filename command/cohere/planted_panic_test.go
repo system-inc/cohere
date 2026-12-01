@@ -67,7 +67,7 @@ func TestARuleCrashFailsTheRunAndNamesItselfAsCohere(test *testing.T) {
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
 			"tsconfig.json":       fixScopeTsconfig,
-			"CohereSettings.json": `{"rules":{` + rules + `}}`,
+			"Cohere.jsonc": `{"rules":{` + rules + `}}`,
 			"crashes.ts":          "// cohere-test: panic here\n" + body,
 			"survives.ts":         body,
 		})

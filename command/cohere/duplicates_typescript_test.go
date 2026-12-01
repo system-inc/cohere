@@ -29,7 +29,7 @@ func duplicatesProject(test *testing.T, extra map[string]string) string {
 	root := test.TempDir()
 	files := map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration,
-		"CohereSettings.json": `{"rules":{}}`,
+		"Cohere.jsonc": `{"rules":{}}`,
 		".gitignore":          "tsconfig.tsbuildinfo\n",
 		"scoreOne.ts":         score("scoreOne", "values", "weight", "total", "value * weight"),
 		"scoreTwo.ts":         score("scoreTwo", "readings", "factor", "sum", "factor * value"),

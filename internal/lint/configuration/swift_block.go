@@ -9,7 +9,7 @@ import (
 )
 
 // The `swift` block is cohere-swift's, which reads it itself
-// (swift_language/Sources/CohereSwift/Command/RuleConfiguration.swift), from the CohereSettings.json beside the
+// (swift_language/Sources/CohereSwift/Command/RuleConfiguration.swift), from the Cohere.jsonc beside the
 // project's root or the one --lint-config names, and refuses what it does not read. That reader takes one
 // file and never follows `extends`, so this loader leaves the block's insides alone and refuses only a block
 // no Swift run would ever read, naming the file: a block that loads and configures nothing is the silent

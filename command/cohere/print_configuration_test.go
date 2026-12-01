@@ -85,7 +85,7 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 		"Other.ts":            "const other = projectGlobal;\n",
 		"theme.css":           "@import 'tailwindcss';\n",
 		"Base.json":           `{"extends":"cohere:adamic","rules":{"no-var":"error"}}`,
-		"CohereSettings.json": settings,
+		"Cohere.jsonc": settings,
 	})
 	run := func(file string) ([]byte, int) {
 		test.Helper()
@@ -162,7 +162,7 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 		test.Errorf("overrides = %s", doc["overrides"])
 	} else if overrides[0].Index != 0 ||
 		overrides[0].Reason != "generated fixture" ||
-		overrides[0].File != filepath.Join(root, "CohereSettings.json") ||
+		overrides[0].File != filepath.Join(root, "Cohere.jsonc") ||
 		!reflect.DeepEqual(overrides[0].Files, []string{"Thing.ts"}) ||
 		!reflect.DeepEqual(overrides[0].Rules["no-var"], []json.RawMessage{json.RawMessage("0")}) {
 		test.Errorf("matched override = %+v", overrides[0])
@@ -173,7 +173,7 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	}
 	if len(departures) != 1 ||
 		departures["no-var"].Reason != "migration" ||
-		departures["no-var"].File != filepath.Join(root, "CohereSettings.json") {
+		departures["no-var"].File != filepath.Join(root, "Cohere.jsonc") {
 		test.Errorf("departures = %s", doc["departures"])
 	}
 	var rules map[string][]json.RawMessage
@@ -231,7 +231,7 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	}
 	// The real lint path refuses React settings; inspection must refuse them too, never print them.
 	bad := strings.Replace(settings, `"settings":{`, `"settings":{"react":{"version":"19.2"},`, 1)
-	if writeError := os.WriteFile(filepath.Join(root, "CohereSettings.json"), []byte(bad), 0o644); writeError != nil {
+	if writeError := os.WriteFile(filepath.Join(root, "Cohere.jsonc"), []byte(bad), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
 	if output, code := run("Thing.ts"); code == 0 || !bytes.Contains(output, []byte(`"react"`)) {
@@ -290,7 +290,7 @@ func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 		"Thing.ts":            "export const thing = 1;\n",
 		"Other.ts":            "export const other = 2;\n",
 		"Base.json":           base,
-		"CohereSettings.json": settings,
+		"Cohere.jsonc": settings,
 	})
 	read := func(file string) (map[string]string, printedUnusedDisable) {
 		test.Helper()
@@ -364,7 +364,7 @@ func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 			changed = strings.Replace(settings, `"rules":{"unused-disable":"error"}`, `"rules":{}`, 1)
 		}
 		if writeError := os.WriteFile(
-			filepath.Join(root, "CohereSettings.json"),
+			filepath.Join(root, "Cohere.jsonc"),
 			[]byte(changed),
 			0o644,
 		); writeError != nil {

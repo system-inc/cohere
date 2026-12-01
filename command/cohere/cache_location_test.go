@@ -28,8 +28,8 @@ func TestTheCacheLivesInTheProjectAndNoCacheTouchesNone(test *testing.T) {
 		root := test.TempDir()
 		files := map[string]string{
 			"tsconfig.json":            incrementalFixtureConfiguration,
-			"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\", \"rules\": { \"no-debugger\": \"error\" } }\n",
-			"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [] } }\n",
+			"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+			"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 			"index.ts":                 "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 			"Ugly.ts":                  "export const ugly   =   1\n",
 		}

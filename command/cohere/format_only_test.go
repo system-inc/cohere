@@ -20,8 +20,8 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 	debugged := "export function value(): number {\n  debugger;\n  return 1;\n}\n"
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      `{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"error"}}`,
-		"NexusCohereSettings.json": `{"format":{"ignore":["tsconfig.json"]}}`,
+		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"NexusCohere.jsonc": `{"format":{"ignore":["tsconfig.json"]}}`,
 		".gitignore":               ".cache/\n",
 		// Formatted, and a lint finding with a fix: the gate's verdict must not hear it.
 		"Producer.ts":         debugged,
@@ -223,8 +223,8 @@ func TestFormatOnlyBuildsNoGraph(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            "{ \"compilerOptions\": \n",
-		"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\" }\n",
-		"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
+		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\" }\n",
+		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
 		".gitignore":               ".cache/\n",
 		"Tidy.ts":                  "export const tidy = 1;\n",
 	})
@@ -280,8 +280,8 @@ func TestANamedDirectoryNeverFormatsWhatTheIgnoreLayersKeepOut(test *testing.T) 
 			root := test.TempDir()
 			files := map[string]string{
 				"tsconfig.json":            fixScopeTsconfig,
-				"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\", \"ignorePatterns\": [\"source/gaps/**\"] }\n",
-				"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [] } }\n",
+				"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"ignorePatterns\": [\"source/gaps/**\"] }\n",
+				"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 				".gitignore":               ".cache/\nsource/generated/\n",
 				"source/Kept.ts":           misformatted,
 			}

@@ -28,7 +28,7 @@ var rootFixtures = map[string]map[string]string{
 	"configured": {
 		"go.work":             "go 1.27\n\nuse .\n",
 		"go.mod":              "module example.com/configured\n\ngo 1.27\n",
-		"CohereSettings.json": `{"go": {"rules": {"` + parallelRule + `": "off"}}}`,
+		"Cohere.jsonc": `{"go": {"rules": {"` + parallelRule + `": "off"}}}`,
 	},
 }
 
@@ -191,8 +191,8 @@ func TestNoConfigRunsEveryRuleAtErrorAndSaysWhere(test *testing.T) {
 				test.Fatalf("loading with no config: %v", loadError)
 			}
 			requireEveryRuleAtError(test, loaded)
-			want := "config: no CohereSettings.json beside " + testCase.manifest + ", so every house rule ran at " +
-				"error; put one at " + filepath.Join(root, "CohereSettings.json") + " to change that"
+			want := "config: no Cohere.jsonc beside " + testCase.manifest + ", so every house rule ran at " +
+				"error; put one at " + filepath.Join(root, "Cohere.jsonc") + " to change that"
 			if loaded.Note != want {
 				test.Errorf("note is %q, want %q", loaded.Note, want)
 			}

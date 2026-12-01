@@ -75,8 +75,8 @@ func TestACrlfFilesWouldChangeFindingSaysWhy(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\", \"rules\": {} }\n",
-		"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [] } }\n",
+		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		// Formatted but for its line endings.
 		"Windows.ts": "export const windows = 1;\r\nexport const checkout = 2;\r\n",
 		// Line endings already LF, and unformatted.

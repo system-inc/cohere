@@ -6,14 +6,14 @@ import (
 	"testing"
 )
 
-// A project with no CohereSettings.json records its runs and replays them, and creating one afterward is
+// A project with no Cohere.jsonc records its runs and replays them, and creating one afterward is
 // noticed (#e0tybvv). Zero config is a missing settings file, and the run declared the file as an input it
 // read, so recording stat'ed a file that was not there and refused the whole record: no zero-config project
 // ever replayed. The file is an input by its absence, since creating one changes what runs.
 func TestAZeroConfigProjectReplaysAndNoticesASettingsFileCreated(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
-	fixture.remove("CohereSettings.json")
+	fixture.remove("Cohere.jsonc")
 	fixture.write("source/debug.ts", "export function stop(): void {\n    debugger;\n}\n")
 	fixture.commit()
 
@@ -26,11 +26,11 @@ func TestAZeroConfigProjectReplaysAndNoticesASettingsFileCreated(test *testing.T
 	}
 
 	// The settings file turns off a rule the house stack reports here.
-	fixture.write("CohereSettings.json", `{"rules":{"no-debugger":"off"}}`)
+	fixture.write("Cohere.jsonc", `{"rules":{"no-debugger":"off"}}`)
 	warm, warmExit := fixture.run(true, "--no-fix")
 	cold, coldExit := fixture.run(false, "--no-fix")
 	if isRunCacheReplay(warm) {
-		test.Fatalf("a run after CohereSettings.json was created replayed the zero-config run:\n%s", warm)
+		test.Fatalf("a run after Cohere.jsonc was created replayed the zero-config run:\n%s", warm)
 	}
 	finding := regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
 	findings := func(output string) string { return strings.Join(finding.FindAllString(output, -1), "\n") }
@@ -43,7 +43,7 @@ func TestAZeroConfigProjectReplaysAndNoticesASettingsFileCreated(test *testing.T
 	}
 	if findings(warm) != findings(cold) || warmExit != coldExit {
 		test.Errorf(
-			"after CohereSettings.json was created the run reported other findings than a run with no cache:\n--- warm\n%s\n--- cold\n%s",
+			"after Cohere.jsonc was created the run reported other findings than a run with no cache:\n--- warm\n%s\n--- cold\n%s",
 			warm,
 			cold,
 		)

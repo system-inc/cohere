@@ -35,7 +35,7 @@ func TestEveryFileWalkedOnAForeignCheckerFindsTheSame(test *testing.T) {
 	}
 	common := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
-		"CohereSettings.json": `{"rules":{"@typescript-eslint/no-floating-promises":"error",` +
+		"Cohere.jsonc": `{"rules":{"@typescript-eslint/no-floating-promises":"error",` +
 			`"@typescript-eslint/no-unsafe-assignment":"error",` +
 			`"@typescript-eslint/no-misused-promises":"error","@typescript-eslint/no-redundant-type-constituents":"error"}}`,
 	}

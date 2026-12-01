@@ -28,7 +28,7 @@ func TestAMissingGeneratedFileLeadsAsOneCause(test *testing.T) {
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
 			"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","types":[],"lib":["es2022"],"skipLibCheck":true},"include":["next-env.d.ts","app"]}`,
-			"CohereSettings.json": `{"rules":{}}`,
+			"Cohere.jsonc": `{"rules":{}}`,
 			".gitignore":          ".next/\n.cache/\n",
 			"next-env.d.ts":       nextEnvironment,
 			"app/page.ts":         page,
@@ -186,7 +186,7 @@ func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 			"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
 				`"module":"esnext","moduleResolution":"bundler","types":[` + types + `],` +
 				`"lib":["es2022"],"skipLibCheck":true},"include":["app"]}`,
-			"CohereSettings.json": `{"rules":{}}`,
+			"Cohere.jsonc": `{"rules":{}}`,
 			".gitignore":          "node_modules/\n",
 			"app/page.ts":         page,
 		})

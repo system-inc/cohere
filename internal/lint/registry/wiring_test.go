@@ -14,11 +14,11 @@ import (
 // registered rule ever runs, and this reads them through the chain a real project extends. It is read from
 // that package's testdata rather than copied here, so the two tests that read it can't drift apart.
 func projectConfigurationPath() string {
-	return filepath.Join("..", "configuration", "testdata", "project", "CohereSettings.json")
+	return filepath.Join("..", "configuration", "testdata", "project", "Cohere.jsonc")
 }
 
 // A rule's fixture proves it works. The config decides whether it runs, and nothing else connects
-// the two: `rule_testing` never reads `CohereSettings.json`, so a rule can pass both directions of its own
+// the two: `rule_testing` never reads `Cohere.jsonc`, so a rule can pass both directions of its own
 // pair and be inert on every real file.
 //
 // That happened. The first `@next/next` rule registered as `next-no-assign-module-variable` while

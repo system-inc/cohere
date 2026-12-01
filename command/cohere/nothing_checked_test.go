@@ -30,7 +30,7 @@ const noFilesToCheckMarker = "⚠ no files to check"
 var legacyIgnored = excludedReason{
 	Reason: `matched ignorePatterns "legacy/**"`,
 	Count:  2,
-	Source: "CohereSettings.json",
+	Source: "Cohere.jsonc",
 }
 
 func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
@@ -45,7 +45,7 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 	}
 	quiet := []string{"--no-fix", "--no-format", "--no-cache"}
 	everyLegacyFileIgnored := `no files checked: 2 files excluded, ` +
-		`matched ignorePatterns "legacy/**" (CohereSettings.json)`
+		`matched ignorePatterns "legacy/**" (Cohere.jsonc)`
 
 	for _, testCase := range []struct {
 		name      string
@@ -84,7 +84,7 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 		{name: "named paths that reach only ignored files", files: withIndex, settings: legacyIgnoredSettings,
 			arguments: quiet, paths: []string{"legacy"},
 			sentence: `no files checked: 3 files excluded, 1 outside the named paths; ` +
-				`2 matched ignorePatterns "legacy/**" (CohereSettings.json)`,
+				`2 matched ignorePatterns "legacy/**" (Cohere.jsonc)`,
 			excluded: []excludedReason{{Reason: outsideNamedPaths, Count: 1}, legacyIgnored}},
 
 		// A program with no file of its own had nothing to keep out: the warning, and a pass.
@@ -112,7 +112,7 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 			root := test.TempDir()
 			tree := map[string]string{
 				"tsconfig.json":       incrementalFixtureConfiguration,
-				"CohereSettings.json": testCase.settings,
+				"Cohere.jsonc": testCase.settings,
 				".gitignore":          "tsconfig.tsbuildinfo\n.cache/\n",
 				"NOTES.md":            "# Notes\n",
 			}

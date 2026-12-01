@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The `swift` block in CohereSettings.json is cohere-swift's, and one settings file configures every
+// The `swift` block in Cohere.jsonc is cohere-swift's, and one settings file configures every
 // child: the TypeScript loader leaves the block to that cohere-swift and refuses one no Swift run reads.
 
 const swiftOnlySettings = "{ \"swift\": { \"rules\": { \"cohere-swift/file-length\": [\"error\", { \"max\": 1 }] } } }\n"
@@ -47,7 +47,7 @@ func TestASwiftPackageWhoseSettingsHoldOnlyASwiftBlockRuns(test *testing.T) {
 	root := newRepository(test, map[string]string{
 		"Package.swift":         discoveryPackage,
 		"Sources/Toy/Toy.swift": "let toy = 1\n",
-		"CohereSettings.json":   swiftOnlySettings,
+		"Cohere.jsonc":   swiftOnlySettings,
 	})
 	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
 	if exitCode != 0 || strings.Contains(output, "does not implement") {
@@ -69,7 +69,7 @@ func TestATypeScriptProgramAndASwiftPackageShareOneSettingsFile(test *testing.T)
 	swiftBinary, log := loggingSwiftBinary(test)
 	root := mixedRepository(test, ".")
 	writeTree(test, root, map[string]string{
-		"CohereSettings.json": "{ \"rules\": {}, \"swift\": { \"rules\": { \"cohere-swift/file-length\": \"error\" } } }\n",
+		"Cohere.jsonc": "{ \"rules\": {}, \"swift\": { \"rules\": { \"cohere-swift/file-length\": \"error\" } } }\n",
 	})
 	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
 	if exitCode != 0 ||
@@ -97,14 +97,14 @@ func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 
 	typeScriptOnly := newRepository(test, map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration + "\n",
-		"CohereSettings.json": "{ \"rules\": {}, \"swift\": { \"rules\": {} } }\n",
+		"Cohere.jsonc": "{ \"rules\": {}, \"swift\": { \"rules\": {} } }\n",
 		"index.ts":            "export const value = 1;\n",
 		".gitignore":          "tsconfig.tsbuildinfo\n",
 	})
 	for _, arguments := range [][]string{{"--no-fix"}, {"--no-fix", "--directory", typeScriptOnly}} {
 		output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, typeScriptOnly, arguments...)
 		if exitCode == 0 ||
-			!strings.Contains(output, `CohereSettings.json declares "swift"`) ||
+			!strings.Contains(output, `Cohere.jsonc declares "swift"`) ||
 			!strings.Contains(output, "holds no Swift project") {
 			test.Errorf(
 				"a swift block beside only a tsconfig was not refused by name, run with %v (exit %d):\n%s",
@@ -117,7 +117,7 @@ func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 
 	// The block at the repository's root, the package below it: the package's run reads the settings beside
 	// its own Package.swift, so nothing reads the root's. Only discovery reads that file this side of the child.
-	packageBelow := newRepository(test, map[string]string{"CohereSettings.json": swiftOnlySettings})
+	packageBelow := newRepository(test, map[string]string{"Cohere.jsonc": swiftOnlySettings})
 	writeTree(
 		test,
 		filepath.Join(packageBelow, "apple", "Toy"),
@@ -125,7 +125,7 @@ func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 	)
 	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, packageBelow, "--no-fix")
 	if exitCode == 0 ||
-		!strings.Contains(output, `CohereSettings.json declares "swift"`) ||
+		!strings.Contains(output, `Cohere.jsonc declares "swift"`) ||
 		!strings.Contains(output, "holds no Swift project") {
 		test.Errorf(
 			"a swift block at the root above the package was not refused by name (exit %d):\n%s",
@@ -138,7 +138,7 @@ func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 		"Package.swift":         discoveryPackage,
 		"Sources/Toy/Toy.swift": "let toy = 1\n",
 		"Base.json":             swiftOnlySettings,
-		"CohereSettings.json":   "{ \"extends\": \"./Base.json\" }\n",
+		"Cohere.jsonc":   "{ \"extends\": \"./Base.json\" }\n",
 	})
 	output, exitCode = runWithSwiftBinary(test, binary, swiftBinary, inBase, "--no-fix")
 	if exitCode == 0 || !strings.Contains(output, `Base.json declares "swift", and it is extended by`) {

@@ -41,7 +41,7 @@ func TestAFixRunNeverWritesThroughALinkOutsideTheRoot(test *testing.T) {
 		source := "let value = 1;\nexport { value };\n"
 		writeTree(test, base, map[string]string{
 			"root/tsconfig.json":           `{"compilerOptions":{"strict":true,"noEmit":true},"include":["**/*.ts"]}`,
-			"root/CohereSettings.json":     `{"rules":{"prefer-const":"error"}}`,
+			"root/Cohere.jsonc":     `{"rules":{"prefer-const":"error"}}`,
 			"root/Plain.ts":                source,
 			"root/real/Inside.ts":          source,
 			"outside/directory/Outside.ts": source,
@@ -225,13 +225,13 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 		// Not parallel: each case writes the package's streams through applyProposedFixes, as the test says above.
 		test.Run(testCase.name, func(test *testing.T) {
 			graph, directory := buildNarrowFixtureGraph(test, map[string]string{
-				"CohereSettings.json": `{"rules":{"` + testCase.rule + `":"error"}}` + "\n",
+				"Cohere.jsonc": `{"rules":{"` + testCase.rule + `":"error"}}` + "\n",
 				"Racing.ts":           testCase.read,
 			})
 			location := projectLocation{
 				Root:               directory,
 				ConfigFileName:     filepath.Join(directory, "tsconfig.json"),
-				LintConfigFileName: filepath.Join(directory, "CohereSettings.json"),
+				LintConfigFileName: filepath.Join(directory, "Cohere.jsonc"),
 			}
 			if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
 				test.Fatal(configureLintError)

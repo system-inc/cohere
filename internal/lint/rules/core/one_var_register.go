@@ -11,7 +11,7 @@ import "github.com/system-inc/cohere/internal/lint/rule"
 // union of a string enum and two object shapes, which no one Go struct decodes. See
 // `DecodeOneDeclarationOptions`.
 //
-// Deliberately not enabled in `CohereSettings.json`. See `one_var.md` and the entry in
+// Deliberately not enabled in `Cohere.jsonc`. See `one_var.md` and the entry in
 // `internal/lint/registry/live_wiring_test.go`.
 func init() {
 	rule.Register(rule.Registration[OneDeclarationSettings]{Rule: OneDeclaration, Decode: DecodeOneDeclarationOptions})

@@ -36,7 +36,7 @@ run as a child of itself, so it ships on every platform `cohere` does. It loads 
 its types, through the `go` on your `PATH`, formats with gofmt, and runs vet's analyzers and the house
 rules over what it loaded. A `go.work` is one project over every module it uses, so a module a workspace
 uses is checked as part of that workspace, and a `go.mod` no workspace uses is a project of its own. Its
-rules are set under a `go` key in `CohereSettings.json`, and a finding is suppressed with
+rules are set under a `go` key in `Cohere.jsonc`, and a finding is suppressed with
 `//cohere:ignore <rule> <reason>`, where the reason is required.
 
 ## Running it
@@ -101,7 +101,7 @@ read by cohere's compiler, System, Inc.'s fork of TypeScript; `tsc` ignores it.
 `libfoo.a` beside your code is left alone. A claimed `.a` file that `.gitignore` ignores (C and C++
 templates list `*.a`) is checked and not formatted, and the run names it and says so in the footer.
 
-## CohereSettings.json
+## Cohere.jsonc
 
 With no settings file, cohere applies the house stack, each set where the code shows it fits:
 
@@ -118,7 +118,7 @@ package.json is never the evidence: a dependency the code never imports applies 
 `sets:` line names each set and why. The house format applies too, so the first run rewrites files into
 the house style.
 
-To go your own way, write a `CohereSettings.json`. One that names no `cohere:` set keeps the detected
+To go your own way, write a `Cohere.jsonc`. One that names no `cohere:` set keeps the detected
 stack and applies its own rules and format on top:
 
 ```json
@@ -154,15 +154,15 @@ The keys:
   `trailingComma`, `bracketSpacing`, `bracketSameLine`, `arrowParens`, `endOfLine`, and `ignore`, a list
   of paths the formatter leaves alone. An option outside that list is an error.
 
-The full reference, every key with an example, is [schema/CohereSettings.md](schema/CohereSettings.md).
+The full reference, every key with an example, is [schema/Cohere.md](schema/Cohere.md).
 It is generated from the loader itself, along with two JSON schemas an editor can validate against
-through a `"$schema"` key: [schema/CohereSettings.schema.json](schema/CohereSettings.schema.json) for a
-project's file and [schema/NexusCohereSettings.schema.json](schema/NexusCohereSettings.schema.json) for
+through a `"$schema"` key: [schema/Cohere.schema.json](schema/Cohere.schema.json) for a
+project's file and [schema/NexusCohere.schema.json](schema/NexusCohere.schema.json) for
 the Nexus tier. Both ship in the package, so the path works offline and matches the installed cohere:
 
 ```json
 {
-    "$schema": "./node_modules/@system-inc/cohere/schema/CohereSettings.schema.json"
+    "$schema": "./node_modules/@system-inc/cohere/schema/Cohere.schema.json"
 }
 ```
 
@@ -187,7 +187,7 @@ spellings also work.
 A directive that silences nothing while its named rules ran reports as `unused-disable`, an
 **error by default**. It fails `--lint` and `--no-fix`, and `--no-fix` shows its repair as a
 change it would make; `--fix` removes the comment, or only its dead names, preserving live and
-unselected names and the reason. Configure its severity in `CohereSettings.json`, including in
+unselected names and the reason. Configure its severity in `Cohere.jsonc`, including in
 file overrides:
 
 ```json
@@ -221,7 +221,7 @@ is a linter check, so it is configurable without being an entry in `cohere --rul
 | `--formats LIST`        | format only these kinds of file wherever they live: `json`, `markdown`, `yaml`, `css` and `graphql`; naming this or `--languages` checks exactly that                          |
 | `--directory PATH`      | the project root (default: the nearest `tsconfig.json` or `Package.swift` above you)                                                                                           |
 | `--tsconfig PATH`       | the tsconfig that defines the program (default: the nearest `tsconfig.json`)                                                                                                   |
-| `--lint-config PATH`    | the settings file, relative to `--directory` if given, else to where you run it (default: `CohereSettings.json` at the project root)                                           |
+| `--lint-config PATH`    | the settings file, relative to `--directory` if given, else to where you run it (default: `Cohere.jsonc` at the project root)                                           |
 | `--no-cache`            | read and write no cache, so every phase computes from source                                                                                                                   |
 | `--stdin-filepath PATH` | with `--fix`, read one file from stdin and print the fixed text, writing nothing                                                                                               |
 | `--explain FILE`        | report what every rule did on one file, and why it ran or did not, writing nothing                                                                                             |
@@ -321,7 +321,7 @@ pipe, a file or `NO_COLOR` gets no color codes at all.
 `--phases` puts where the time went first inside the parentheses: 🕸 building the graph (read, parse,
 bind), 🪄 fixing, 💅 formatting, 🔷 the type check, 👑 lint, and 🧹 unused when `--unused` ran. A phase
 that did not run is left out. Each file is formatted once its fixes settle, so the two interleave: 💅 is
-the time a format was running and 🪄 the rest of the fix phase, and together they are its time. To make that a project's default, set it in `CohereSettings.json`:
+the time a format was running and 🪄 the rest of the fix phase, and together they are its time. To make that a project's default, set it in `Cohere.jsonc`:
 
 ```json
 { "output": { "phases": true } }

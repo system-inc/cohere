@@ -98,7 +98,7 @@ own AST converter, and it would have to stay faithful as the vendored compiler m
 
 ### 3. Nobody here is asking for it
 
-The name does not appear in `CohereSettings.json` under any spelling, and it is not configured in any
+The name does not appear in `Cohere.jsonc` under any spelling, and it is not configured in any
 ESLint config across the repositories checked. There is no standing decision to honour and no user
 waiting on it.
 

@@ -127,7 +127,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory: "internal/go_language/load",
 		keyed:     true,
 		judges: []string{"**/*.go", "**/*.c", "**/*.h", "**/*.s", "**/go.mod", "**/go.sum", "**/go.work",
-			"**/go.work.sum", "CohereSettings.json", "**/.gitignore", "TypeScript"},
+			"**/go.work.sum", "Cohere.jsonc", "**/.gitignore", "TypeScript"},
 		judgesGoHeaders: []string{"**/*.go"},
 		environment:     []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
 		startsGo: "its listing tests run go list and go env over cohere's workspace and its fixtures, and hold the " +
@@ -141,7 +141,7 @@ var wholeTreeReaders = []wholeTreeReader{
 			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
 		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +
 			"directory's entries by name and type, the header of every file go/build reads one of, the module " +
-			"files, CohereSettings.json and every ignore file, the census's walk, and the TypeScript submodule " +
+			"files, Cohere.jsonc and every ignore file, the census's walk, and the TypeScript submodule " +
 			"go.work uses, by its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
 			"are each below a package that embeds, so its go child's reads key them by content (goChildReads) " +
 			"(#tbhxvrw). Its tests and its go child read a Go file only for its go/build header, which the " +

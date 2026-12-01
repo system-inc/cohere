@@ -107,7 +107,7 @@ func TestEveryProjectsSummaryNamesItsLanguage(test *testing.T) {
 		"go.mod":              "module example.com/named\n\ngo 1.27\n",
 		"go.sum":              "",
 		"a.go":                goReplaySource("named", "Greet"),
-		"CohereSettings.json": "{ \"go\": { \"rules\": {} } }\n",
+		"Cohere.jsonc": "{ \"go\": { \"rules\": {} } }\n",
 		"README.md":           "# named\n",
 	})
 	if named := languages(goRoot); !slices.Equal(named, []string{"Format", "Go"}) {

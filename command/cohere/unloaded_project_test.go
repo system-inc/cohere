@@ -22,7 +22,7 @@ func TestAProjectWhoseTsconfigFailsToLoadIsJudgedByThatFailureAlone(test *testin
 	withChildren := inProcessRun{children: buildCohere(test)}
 	root := newRepository(test, map[string]string{
 		"tsconfig.json": `{` + ownershipOptions + `,"include":["**/*.ts"]}`,
-		"CohereSettings.json": `{"rules":{"no-debugger":"error","@typescript-eslint/no-unsafe-call":"error",` +
+		"Cohere.jsonc": `{"rules":{"no-debugger":"error","@typescript-eslint/no-unsafe-call":"error",` +
 			`"@typescript-eslint/no-unsafe-member-access":"error"}}`,
 		"index.ts":           "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 		"wire/tsconfig.json": `{"extends":"./libraries/structure/TypeScriptConfiguration.jsonc"}`,

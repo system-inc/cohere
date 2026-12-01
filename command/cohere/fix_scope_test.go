@@ -44,8 +44,8 @@ func fixScopeProject(test *testing.T, root string, extra map[string]string) {
 	test.Helper()
 	files := map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      `{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"error"}}`,
-		"NexusCohereSettings.json": `{"format":{"ignore":[]}}`,
+		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		"Producer.ts":              "export function value(): number {\n    debugger;\n    return 1;\n}\n",
 		"Consumer.ts":              "import { value } from './Producer';\n\nexport function doubled(): number {\n    debugger;\n    return value() * 2;\n}\n",
 		"Sibling.ts":               "export function alone(): number {\n    debugger;\n    return 3;\n}\n",

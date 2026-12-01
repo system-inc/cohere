@@ -550,7 +550,7 @@ on `^0.1.0` takes 0.1.x patches and never a 0.2.0 it didn't choose.
 From 1.0.0, what each part means, as Kirk set it:
 
 - **Major** breaks a configuration or a command line that worked: a key, a flag or a set name removed or
-  reinterpreted, so an existing `CohereSettings.json` or script no longer means what it did.
+  reinterpreted, so an existing `Cohere.jsonc` or script no longer means what it did.
 - **Minor** can fail a project that passed: a rule turned on in a set, a severity raised, a rule's
   options changed, a setting like an ignore pattern changed. A project takes that by taking the minor.
 - **Patch** can only relax or fix: a rule turned off, a severity lowered, a bug fixed.

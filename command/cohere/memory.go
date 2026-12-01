@@ -25,7 +25,7 @@ import (
 // default does, and the run never swaps.
 //
 // `GOGC` or `GOMEMLIMIT` in the environment wins: the runtime has already read it, and the policy steps
-// aside. It is not a CohereSettings.json key, because it is a property of the machine, not the project.
+// aside. It is not a Cohere.jsonc key, because it is a property of the machine, not the project.
 //
 // A test binary keeps the default. It is not a run that dies seconds later: it builds graph after graph for
 // minutes, and with collection off it would hold every one of them up to the ceiling.

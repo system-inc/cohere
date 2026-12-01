@@ -40,7 +40,7 @@ func fixtureProject(test *testing.T) string {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration,
-		"CohereSettings.json": `{"rules":{}}`,
+		"Cohere.jsonc": `{"rules":{}}`,
 		"index.ts":            "export const value = 1;\n",
 		"sub/deeper/Thing.ts": "export const thing = 2;\n",
 		".gitignore":          "tsconfig.tsbuildinfo\n",
@@ -540,7 +540,7 @@ func TestAScopedRunKeepsItsScopeAfterAFixRewritesAFile(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration,
-		"CohereSettings.json": `{"rules":{"no-debugger":"error"}}`,
+		"Cohere.jsonc": `{"rules":{"no-debugger":"error"}}`,
 		"Scoped.ts":           "export function scoped(): number {\n    debugger;\n    return 1;\n}\n",
 		"Other.ts":            "export const other: number = 2;\n",
 		"Another.ts":          "export const another: number = 3;\n",

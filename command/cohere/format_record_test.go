@@ -345,8 +345,8 @@ func TestTheRecordFollowsTheFormatterNotTheBinary(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\", \"rules\": {} }\n",
-		"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [] } }\n",
+		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		"Tidy.ts":                  "export const tidy = 1;\n",
 		"Ugly.ts":                  "export const ugly   =   1\n",
 	})
@@ -387,12 +387,12 @@ func TestAPlainRunFormatsOnlyWhatIsNotOnRecord(test *testing.T) {
 	// only the formatter collapses.
 	fixed := "export function value(): number {\n  const count = 1;\n\n  debugger;\n\n  return count;\n}\n"
 	settings := func(severity string) string {
-		return "{ \"extends\": \"./NexusCohereSettings.json\", \"rules\": { \"no-debugger\": \"" + severity + "\" } }\n"
+		return "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"" + severity + "\" } }\n"
 	}
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      settings("off"),
-		"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [] } }\n",
+		"Cohere.jsonc":      settings("off"),
+		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		".gitignore":               ".cache/\n",
 		"Tidy.ts":                  "export const tidy = 1;\n",
 		"Ugly.ts":                  "export const ugly   =   1\n",
@@ -445,7 +445,7 @@ func TestAPlainRunFormatsOnlyWhatIsNotOnRecord(test *testing.T) {
 	// 3. The rule turned on, Fixed.ts is fixed. Its bytes are still on record, so the scope holds only the
 	// settings file just written, and Fixed.ts is formatted because the fixer proposed a change there.
 	writeTree(test, root, map[string]string{
-		"CohereSettings.json": settings("error"),
+		"Cohere.jsonc": settings("error"),
 	})
 	output = run()
 	if !strings.Contains(output, "format scope: 1 of 6 files not on record as formatted") {

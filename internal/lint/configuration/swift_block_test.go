@@ -17,24 +17,24 @@ const swiftBlock = `"swift": {"rules": {"cohere-swift/file-length": ["error", {"
 // makes of a Swift-only package's settings. Another key the loader does not know is still refused beside it.
 func TestASwiftBlockLoadsAndAnUnknownKeyBesideItIsStillRefused(test *testing.T) {
 	test.Parallel()
-	alone := writeConfigs(test, map[string]string{"CohereSettings.json": `{` + swiftBlock + `}`})
-	loadOrFail(test, filepath.Join(alone, "CohereSettings.json"))
+	alone := writeConfigs(test, map[string]string{"Cohere.jsonc": `{` + swiftBlock + `}`})
+	loadOrFail(test, filepath.Join(alone, "Cohere.jsonc"))
 	if _, ignorePatternsOfError := IgnorePatternsOf(
-		filepath.Join(alone, "CohereSettings.json"),
+		filepath.Join(alone, "Cohere.jsonc"),
 	); ignorePatternsOfError != nil {
 		test.Errorf("discovery's read refused a swift block: %v", ignorePatternsOfError)
 	}
 
 	withRules := writeConfigs(
 		test,
-		map[string]string{"CohereSettings.json": `{"rules": {"no-debugger": "error"}, ` + swiftBlock + `}`},
+		map[string]string{"Cohere.jsonc": `{"rules": {"no-debugger": "error"}, ` + swiftBlock + `}`},
 	)
-	loadOrFail(test, filepath.Join(withRules, "CohereSettings.json"))
+	loadOrFail(test, filepath.Join(withRules, "Cohere.jsonc"))
 
-	beside := writeConfigs(test, map[string]string{"CohereSettings.json": `{` + swiftBlock + `, "swiftRules": {}}`})
+	beside := writeConfigs(test, map[string]string{"Cohere.jsonc": `{` + swiftBlock + `, "swiftRules": {}}`})
 	refusedWith(
 		test,
-		filepath.Join(beside, "CohereSettings.json"),
+		filepath.Join(beside, "Cohere.jsonc"),
 		`"swiftRules", which this loader does not implement`,
 	)
 }
@@ -45,10 +45,10 @@ func TestASwiftBlockInAnExtendedBaseIsRefusedNamingIt(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
 		"Base.json":           `{"rules": {}, ` + swiftBlock + `}`,
-		"CohereSettings.json": `{"extends": "./Base.json"}`,
+		"Cohere.jsonc": `{"extends": "./Base.json"}`,
 	})
 	base := filepath.Join(directory, "Base.json")
-	own := filepath.Join(directory, "CohereSettings.json")
+	own := filepath.Join(directory, "Cohere.jsonc")
 	want := `lint config ` + base + ` declares "swift", and it is extended by ` + own
 	refusedWith(test, own, want)
 	if _, ignorePatternsOfError := IgnorePatternsOf(
@@ -70,8 +70,8 @@ func TestASwiftBlockInASetIsRefused(test *testing.T) {
 	); loadError == nil || !strings.Contains(loadError.Error(), `rule set cohere:swifty declares "swift"`) {
 		test.Errorf("a set holding a swift block, read directly, was not refused naming it: %v", loadError)
 	}
-	directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "cohere:swifty"}`})
-	refusedWith(test, filepath.Join(directory, "CohereSettings.json"), `rule set cohere:swifty declares "swift"`)
+	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "cohere:swifty"}`})
+	refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `rule set cohere:swifty declares "swift"`)
 }
 
 // A swift block is read only beside a Swift project, by the linter's own rule: a regular Package.swift, a
@@ -103,7 +103,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			files := map[string]string{"CohereSettings.json": settings}
+			files := map[string]string{"Cohere.jsonc": settings}
 			for name, contents := range testCase.files {
 				files[name] = contents
 			}
@@ -116,7 +116,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 					test.Fatal(createDirectoryError)
 				}
 			}
-			path := filepath.Join(directory, "CohereSettings.json")
+			path := filepath.Join(directory, "Cohere.jsonc")
 			checkSwiftBlockHasAReaderError := CheckSwiftBlockHasAReader(path)
 			if testCase.read {
 				if checkSwiftBlockHasAReaderError != nil {
@@ -139,10 +139,10 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 	test.Run("no swift block, or a file that does not parse", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"CohereSettings.json": `{"rules": {}}`,
+			"Cohere.jsonc": `{"rules": {}}`,
 			"Broken.json":         `{"swift": `,
 		})
-		for _, name := range []string{"CohereSettings.json", "Broken.json"} {
+		for _, name := range []string{"Cohere.jsonc", "Broken.json"} {
 			if checkSwiftBlockHasAReaderError := CheckSwiftBlockHasAReader(
 				filepath.Join(directory, name),
 			); checkSwiftBlockHasAReaderError != nil {

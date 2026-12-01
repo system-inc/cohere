@@ -581,7 +581,7 @@ func TestConsistencyNoShoutingSetsAsideTheGeneratedMarker(test *testing.T) {
 // The ruling of 2026-11-06 (#4b337jk) is that shouting has no per-project allow list, so the rule registers
 // with no decoder and the config layer refuses any option written for it, `allow` included. This reads the
 // registration the catalog holds, as a lint run does; the config layer's refusal for that arity is
-// TestTheShoutingRuleRefusesAnAllowList's, in the registry, through a written CohereSettings.json. The
+// TestTheShoutingRuleRefusesAnAllowList's, in the registry, through a written Cohere.jsonc. The
 // text rules corpus cannot carry the row: a case's outcome is its findings, and its adapter stops at a
 // refused option rather than judging it.
 func TestConsistencyNoShoutingTakesNoOptions(test *testing.T) {

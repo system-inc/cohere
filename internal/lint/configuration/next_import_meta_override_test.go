@@ -11,9 +11,9 @@ import (
 func TestNextLeavesImportMetaPathsToTestsAndEslintConfigs(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"CohereSettings.json": `{"extends": "cohere:next"}`,
+		"Cohere.jsonc": `{"extends": "cohere:next"}`,
 	})
-	loaded, loadError := Load(filepath.Join(directory, "CohereSettings.json"))
+	loaded, loadError := Load(filepath.Join(directory, "Cohere.jsonc"))
 	if loadError != nil {
 		test.Fatal(loadError)
 	}

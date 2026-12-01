@@ -28,8 +28,8 @@ func adamicProject(test *testing.T, extra map[string]string) string {
     "include": ["src"]
 }
 `,
-		"CohereSettings.json":      `{"extends":"./NexusCohereSettings.json","rules":{}}`,
-		"NexusCohereSettings.json": `{"format":{"ignore":["tsconfig.json","*.json"]}}`,
+		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{}}`,
+		"NexusCohere.jsonc": `{"format":{"ignore":["tsconfig.json","*.json"]}}`,
 		".gitignore":               ".cache/\n",
 		"src/geometry.a":           "export function area(width: number, height: number): number {\n  return width * height;\n}\n",
 		"src/main.a":               "import { area } from \"./geometry.a\";\n\nexport const total: string = area(2, 3);\n",

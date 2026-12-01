@@ -75,7 +75,7 @@ func TestOpenFlag(test *testing.T) {
 			root := test.TempDir()
 			writeTree(test, root, map[string]string{
 				"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022"},"include":["*.ts"]}`,
-				"CohereSettings.json": testCase.settings,
+				"Cohere.jsonc": testCase.settings,
 				"A.ts":                testCase.source,
 			})
 			if len(testCase.paths) > 0 {
@@ -278,10 +278,10 @@ func TestOpenDiscoveredProjects(test *testing.T) {
 	}
 	writeTree(test, root, map[string]string{
 		"types/tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true},"include":["*.ts"]}`,
-		"types/CohereSettings.json": `{"rules":{}}`,
+		"types/Cohere.jsonc": `{"rules":{}}`,
 		"types/Types.ts":            "export const value: number = 'x';\n",
 		"lint/tsconfig.json":        `{"compilerOptions":{"noEmit":true},"include":["*.ts"]}`,
-		"lint/CohereSettings.json":  `{"rules":{"no-debugger":"error"}}`,
+		"lint/Cohere.jsonc":  `{"rules":{"no-debugger":"error"}}`,
 		"lint/Lint.ts":              "debugger;\nexport {};\n",
 	})
 	editor := test.TempDir()
@@ -320,7 +320,7 @@ func TestOpenCrash(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":       fixScopeTsconfig,
-		"CohereSettings.json": `{"rules":{"cohere-test/panics-on-marked-file":"error"}}`,
+		"Cohere.jsonc": `{"rules":{"cohere-test/panics-on-marked-file":"error"}}`,
 	})
 	for _, plant := range []bool{true, false} {
 		source := "export {};\n"

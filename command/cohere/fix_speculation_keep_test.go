@@ -26,8 +26,8 @@ import (
 // Not parallel: it sets the package-level parallelFormatWorkers, which the fix phase's format pass reads
 func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 	files := map[string]string{
-		"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\", \"rules\": { \"no-debugger\": \"error\" } }\n",
-		"NexusCohereSettings.json": "{ \"format\": { \"ignore\": [] } }\n",
+		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		"Ugly.ts":                  "export const ugly   =   1\n",
 		"Tidy.ts":                  "export const tidy = 1;\n",
 		"notes.md":                 "#  Notes\n\nSome   text.\n",
@@ -46,7 +46,7 @@ func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 		location := projectLocation{
 			Root:               directory,
 			ConfigFileName:     filepath.Join(directory, "tsconfig.json"),
-			LintConfigFileName: filepath.Join(directory, "CohereSettings.json"),
+			LintConfigFileName: filepath.Join(directory, "Cohere.jsonc"),
 		}
 		if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
 			test.Fatal(configureLintError)

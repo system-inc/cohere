@@ -28,7 +28,7 @@ func checkIgnoreFixture(test *testing.T, files map[string]string) string {
 	root := test.TempDir()
 	tree := map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration,
-		"CohereSettings.json": checkIgnoreSettings,
+		"Cohere.jsonc": checkIgnoreSettings,
 		".gitignore":          "tsconfig.tsbuildinfo\n",
 		"index.ts":            "export const value = 1;\n",
 	}
@@ -175,7 +175,7 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
 			"tsconfig.json":       incrementalFixtureConfiguration,
-			"CohereSettings.json": `{"rules": {}}`,
+			"Cohere.jsonc": `{"rules": {}}`,
 			".gitignore":          "tsconfig.tsbuildinfo\n",
 			"index.ts":            "export const value = 1;\n",
 		})
@@ -218,7 +218,7 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 			root := test.TempDir()
 			writeTree(test, root, map[string]string{
 				"tsconfig.json":                  incrementalFixtureConfiguration,
-				"CohereSettings.json":            `{"rules": {"no-debugger": "error"}}`,
+				"Cohere.jsonc":            `{"rules": {"no-debugger": "error"}}`,
 				".gitignore":                     "tsconfig.tsbuildinfo\n",
 				"index.ts":                       "export const value = 1;\n",
 				directory + "/Broken.ts":         "export const broken: number = \"text\";\n",
