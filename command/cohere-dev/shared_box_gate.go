@@ -80,14 +80,16 @@ fi
 const sharedBoxRefusedMarker = "cohere-dev-gate: refused "
 
 // macBoxGoroot is where Machines lays the Go toolchain on the house Macs, root-owned, outside loom's home, and
-// macBoxToolchainDigest is sharedBoxGate's digest of it: go1.27.1 darwin/arm64 as go.dev ships it
-// (go1.27.1.darwin-arm64.tar.gz, sha256 ee215d57..., matching go.dev's published one), read by this digest on Sun2 and
-// on Marin (#rr818c8, Nov 16). A Mac on another Go refuses until this moves. macBoxPlatform is the platform that
+// macBoxToolchainDigest is sharedBoxGate's digest of it: go1.27.4 darwin/arm64 as go.dev ships it
+// (go1.27.4.darwin-arm64.tar.gz, sha256 91a44a2b..., matching go.dev's published one), laid by Machines on Shackler
+// at a path of its own beside go1.27.1's and read there by this digest (#2ag3jq3, Dec 1), since Kirk's rule is the
+// newest Go always. A path per version lets one change move the path and the digest together while main's own judge
+// still reads the old one. A Mac on another Go refuses until this moves. macBoxPlatform is the platform that
 // toolchain builds for, which the digest vouches for, so the two move together: it is the platform the gate's tests
 // and its -race run compile under, which the race guard reads test files by (raceGateContext, #f3m0x6j).
 const (
-	macBoxGoroot          = "/opt/loom-tools/go"
-	macBoxToolchainDigest = "4256a1b77627be7a90f81396a371991e6232f1d1f0d55df55d4ad1f58f43405b"
+	macBoxGoroot          = "/opt/loom-tools/go1.27.4"
+	macBoxToolchainDigest = "43ecdc72afbd1ad070dca9b54b42a05365ec5515125dc82689ae404b8ca255fe"
 	macBoxPlatform        = "darwin/arm64"
 )
 
