@@ -49,5 +49,8 @@ func (castSetters setStateCastSetters) step(
 			castSetters[instructionValue.LValue.Identifier] = true
 			castSetters[target] = true
 		}
+	default:
+		// A cast, and the loads and local stores that keep the checker's type, are what carry a setter
+		// the checker can't see; every other kind ends the chain, as StoreContext does above.
 	}
 }

@@ -54,5 +54,8 @@ func (referenceValues setStateReferenceValues) step(
 			referenceValues[instructionValue.LValue.Identifier] = true
 			referenceValues[target] = true
 		}
+	default:
+		// Only `current`, member loads, loads, stores and casts carry a ref value; arithmetic and every
+		// other kind produce a value of their own, which upstream's type stops at too.
 	}
 }
