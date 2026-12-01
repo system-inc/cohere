@@ -10,6 +10,7 @@
         ".graphql",
         ".js",
         ".json",
+        ".jsonc",
         ".jsx",
         ".md",
         ".mjs",

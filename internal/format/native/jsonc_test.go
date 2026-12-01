@@ -1,0 +1,225 @@
+package native
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/format/printing"
+	"github.com/system-inc/cohere/internal/testing/recorded"
+)
+
+// jsoncDirectory holds the jsonc printer's recorded set (#z7d22mf): inputs.json, JSON with comments written for the
+// test, with comments in every position, trailing commas present and absent, nesting, lines that break and files
+// that hold no value; file_answers.json, what the fork printed for each as fixture.jsonc; and fence_answers.json,
+// what it printed for each in a jsonc fence of fixture.md. The answers came from the fork's bundles, recovered from
+// cohere's history and checked against the pin before an answer was taken, run by node in a sandbox that denied the
+// network and every write outside a scratch directory; the recorder is record-jsonc.mjs, attached to #z7d22mf.
+var jsoncDirectory = filepath.Join("testdata", "jsonc")
+
+// jsoncOptionSets are the options the recorder passed the fork under each name, spelled out so a change to the
+// defaults cannot leave these answers compared under options they were not recorded for: the house's, Prettier's
+// own defaults, and the house's under each other trailingComma a project may set.
+var jsoncOptionSets = []struct {
+	name    string
+	options format_options.Options
+}{
+	{"house", jsoncHouseOptions("all")},
+	{"Prettier's defaults", format_options.Options{
+		TabWidth:        2,
+		UseTabs:         false,
+		Semi:            true,
+		SingleQuote:     false,
+		PrintWidth:      80,
+		TrailingComma:   "all",
+		BracketSpacing:  true,
+		BracketSameLine: false,
+		ArrowParens:     "always",
+		EndOfLine:       "lf",
+	}},
+	{"house, trailingComma es5", jsoncHouseOptions("es5")},
+	{"house, trailingComma none", jsoncHouseOptions("none")},
+}
+
+// jsoncHouseOptions are format_options.Default() as the recorder passed them, with trailingComma given.
+func jsoncHouseOptions(trailingComma string) format_options.Options {
+	return format_options.Options{
+		TabWidth:        4,
+		UseTabs:         false,
+		Semi:            true,
+		SingleQuote:     true,
+		PrintWidth:      120,
+		TrailingComma:   trailingComma,
+		BracketSpacing:  true,
+		BracketSameLine: false,
+		ArrowParens:     "always",
+		EndOfLine:       "lf",
+	}
+}
+
+// jsoncAnswer is one recorded answer: the input it was recorded for, the option set's name, and the Fingerprint of
+// what the fork printed or of the error it gave.
+type jsoncAnswer struct {
+	recorded.RecordedFor
+	Options string `json:"options"`
+	oracle_testing.Answer
+}
+
+// jsoncKey is an answer's name as Match pairs it: the input's name and the option set's.
+func jsoncKey(name string, options string) string {
+	return name + ", options " + options
+}
+
+// jsoncFenced is an input in a jsonc fence, as the recorder built it. Every input is empty or ends in a newline,
+// which the recorder refused to record otherwise.
+func jsoncFenced(text string) string {
+	return "```jsonc\n" + text + "```\n"
+}
+
+// TestJsoncMatchesTheFork formats each input as a .jsonc file and in a markdown jsonc fence under every option set
+// and holds it to the fork's recorded answer, both ways: the same text as the fork's, or a refusal on both sides,
+// ours a syntax error; and our output formatted again is itself, since the format phase writes a file only once a
+// pass leaves it unchanged. A mismatch prints ours in full, since the fork's text is kept only as its fingerprint.
+func TestJsoncMatchesTheFork(test *testing.T) {
+	test.Parallel()
+	inputs, inputEntries, readInputsError := recorded.ReadInputs(filepath.Join(jsoncDirectory, "inputs.json"))
+	if readInputsError != nil {
+		test.Fatal(readInputsError)
+	}
+	for _, kind := range []struct{ answers, fileName string }{
+		{"file_answers.json", "fixture.jsonc"},
+		{"fence_answers.json", "fixture.md"},
+	} {
+		answersFile, readJsonError := recorded.ReadJson[recorded.Answers[jsoncAnswer]](
+			filepath.Join(jsoncDirectory, kind.answers),
+		)
+		if readJsonError != nil {
+			test.Fatal(readJsonError)
+		}
+		var caseEntries []recorded.Entry
+		for index, input := range inputs {
+			for _, optionSet := range jsoncOptionSets {
+				caseEntries = append(caseEntries, recorded.Entry{
+					Name:  jsoncKey(input.Name, optionSet.name),
+					Input: inputEntries[index].Input,
+				})
+			}
+		}
+		answerEntries := make([]recorded.Entry, len(answersFile.Answers))
+		for index, answer := range answersFile.Answers {
+			answerEntries[index] = recorded.Entry{
+				Name:  jsoncKey(answer.Name, answer.Options),
+				Input: answer.Entry().Input,
+			}
+		}
+		indexes, matchError := recorded.Match(caseEntries, answerEntries)
+		if matchError != nil {
+			test.Fatalf("%s: %v: record them again with record-jsonc.mjs, attached to #z7d22mf", kind.answers,
+				matchError)
+		}
+		for index, input := range inputs {
+			text := input.Text
+			if kind.fileName == "fixture.md" {
+				text = jsoncFenced(input.Text)
+			}
+			for optionSetIndex, optionSet := range jsoncOptionSets {
+				answer := answersFile.Answers[indexes[index*len(jsoncOptionSets)+optionSetIndex]]
+				formatter := Formatter{Options: optionSet.options}
+				ours, formatError := formatter.Format(kind.fileName, text)
+				label := kind.fileName + ", " + jsoncKey(input.Name, optionSet.name)
+				switch {
+				case answer.Refused():
+					if formatError == nil || !printing.IsSyntax(formatError) {
+						test.Errorf("%s: the fork refused it (%v) and Format gave %q, %v", label, answer.Answer, ours,
+							formatError)
+					}
+					continue
+				case formatError != nil:
+					test.Errorf("%s: Format: %v", label, formatError)
+					continue
+				case !answer.Is(ours):
+					test.Errorf("%s: %s", label, answer.Against(ours))
+					continue
+				}
+				again, formatAgainError := formatter.Format(kind.fileName, ours)
+				if formatAgainError != nil || again != ours {
+					test.Errorf("%s: a second pass over ours gave %v and\n%s", label, formatAgainError, again)
+				}
+			}
+		}
+		test.Logf("%d inputs as %s under %d option sets, answered by %s, recorded %s", len(inputs), kind.fileName,
+			len(jsoncOptionSets), answersFile.Source, answersFile.Recorded)
+	}
+}
+
+// TestJsoncKeepsEveryComment holds the recorded set to what it is for, so an answer recorded from a fork that
+// dropped a comment could not pass it: every comment of every input is in our output under every option set. Our
+// output is the fork's, which TestJsoncMatchesTheFork holds.
+func TestJsoncKeepsEveryComment(test *testing.T) {
+	test.Parallel()
+	inputs, _, readInputsError := recorded.ReadInputs(filepath.Join(jsoncDirectory, "inputs.json"))
+	if readInputsError != nil {
+		test.Fatal(readInputsError)
+	}
+	comments := 0
+	for _, input := range inputs {
+		for _, optionSet := range jsoncOptionSets {
+			ours, formatError := Formatter{Options: optionSet.options}.Format("fixture.jsonc", input.Text)
+			if formatError != nil {
+				test.Errorf("%s: Format: %v", jsoncKey(input.Name, optionSet.name), formatError)
+				continue
+			}
+			for _, comment := range jsoncComments(input.Text) {
+				comments++
+				if !strings.Contains(ours, comment) {
+					test.Errorf("%s: %q is not in\n%s", jsoncKey(input.Name, optionSet.name), comment, ours)
+				}
+			}
+		}
+	}
+	if comments == 0 {
+		test.Fatal("the inputs hold no comment, so this proves nothing")
+	}
+}
+
+// jsoncComments are the line and block comments of a text of the corpus, as written. A multi-line block comment is
+// given line by line, trimmed, since the printer reindents it; the corpus writes no comment marker inside a string.
+func jsoncComments(text string) []string {
+	var comments []string
+	for position := 0; position < len(text); position++ {
+		rest := text[position:]
+		switch {
+		case strings.HasPrefix(rest, "//"):
+			end := strings.IndexByte(rest, '\n')
+			if end < 0 {
+				end = len(rest)
+			}
+			comments = append(comments, rest[:end])
+			position += end
+		case strings.HasPrefix(rest, "/*"):
+			end := strings.Index(rest, "*/") + len("*/")
+			for _, line := range strings.Split(rest[:end], "\n") {
+				comments = append(comments, strings.TrimSpace(line))
+			}
+			position += end - 1
+		}
+	}
+	return comments
+}
+
+// TestJsoncIsRegisteredForFilesAndFences: the format walk offers a .jsonc file to the printer rather than declining
+// it, whatever its name's case, and a markdown jsonc fence reaches the same printer through embeddedFileNames.
+func TestJsoncIsRegisteredForFilesAndFences(test *testing.T) {
+	test.Parallel()
+	formatter := Formatter{Options: format_options.Default()}
+	for _, name := range []string{"Cohere.jsonc", "settings.JSONC"} {
+		if !formatter.Handles(name) {
+			test.Errorf("the formatter declines %s", name)
+		}
+	}
+	if embeddedFileNames["jsonc"] != "embedded.jsonc" || !formatter.Handles(embeddedFileNames["jsonc"]) {
+		test.Errorf("a jsonc fence formats as %q, which no printer handles", embeddedFileNames["jsonc"])
+	}
+}
