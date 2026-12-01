@@ -707,19 +707,25 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 	loader.recordReads(current)
 }
 
+// defaultGoModuleVersion is the go version cmd/go gives a go.mod with no go line (gover.DefaultGoModVersion).
+const defaultGoModuleVersion = "1.16"
+
 // languageVersion is the language version listedPackage is type-checked at, as go/packages' loadPackage sets
 // types.Config.GoVersion: its module's go line, and for a package in no module, the standard library's or one in
-// `GOPATH` mode, the go command's own (toolchainLanguage), as cmd/go compiles it at the toolchain's -lang. Empty, the
-// type checker records each file's version as empty, which an analyzer reads as unknown, and one gated on a version,
-// as printf's search for wrappers through interface methods is, skips the file.
+// `GOPATH` mode, the go command's own (toolchainLanguage), as cmd/go compiles it at the toolchain's -lang. A module
+// whose go.mod has no go line, which go list lists with no go version, a go.work's module or a dependency, is checked
+// at go1.16, as cmd/go compiles and vets every package of such a module (its gc.go and vet config read
+// gover.DefaultGoModVersion there); go/packages checks one at the go command's own, and go vet's is the one followed.
+// Empty, the type checker records each file's version as empty, which an analyzer reads as unknown, and one gated on
+// a version, as loopclosure's judgment and printf's search for wrappers through interface methods are, skips the file.
 func (loader *loader) languageVersion(listedPackage *listedPackage) string {
 	switch {
 	case listedPackage.Module == nil:
 		return loader.toolchainLanguage
-	case listedPackage.Module.GoVersion != "":
-		return "go" + listedPackage.Module.GoVersion
+	case listedPackage.Module.GoVersion == "":
+		return "go" + defaultGoModuleVersion
 	}
-	return ""
+	return "go" + listedPackage.Module.GoVersion
 }
 
 // recordReads marks current, just checked, never restorable when the load knows it can never be (see build_reads). A

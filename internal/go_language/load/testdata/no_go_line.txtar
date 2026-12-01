@@ -1,0 +1,22 @@
+A workspace using a module whose go.mod has no go line, which cmd/go compiles and vets at go1.16
+(gover.DefaultGoModVersion), so every iteration of a loop shares one variable, and a goroutine started as the loop's
+last statement may read a later iteration's value: go vet's loopclosure reports it.
+
+-- go.work --
+go 1.21
+
+use ./legacy
+-- legacy/go.mod --
+module example.com/legacy
+-- legacy/legacy.go --
+// Package legacy is in a module with no go line.
+package legacy
+
+// Spawn starts a goroutine for each value, each reading the loop's one variable.
+func Spawn(values []int, use func(int)) {
+	for _, value := range values {
+		go func() {
+			use(value)
+		}()
+	}
+}
