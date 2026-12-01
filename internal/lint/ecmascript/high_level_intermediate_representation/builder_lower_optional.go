@@ -43,10 +43,10 @@ func isOptionalChainLink(node *ast.Node) bool {
 // lowerOptionalChain lowers one link of an optional chain into upstream's block shape.
 //
 // This is `lowerOptionalMemberExpression` (`BuildHIR.ts:2820`), and the shape is the reason it
-// exists rather than a preference. `PropertyLoad.Optional` was carrying optionality as a flag on the
-// instruction, which is not what the analyses downstream read: `collectOptionalChainSidemap` matches
-// on an `Optional` terminal and the branching around it, so with none it returned empty and the
-// optional half of dependency collection never ran. This closes the dot-property portion of
+// exists rather than a preference. A flag on the load instruction is not what the analyses
+// downstream read: `collectOptionalChainSidemap` matches on an `Optional` terminal and the branching
+// around it, so with none it returned empty and the optional half of dependency collection never
+// ran. This closes the dot-property portion of
 // `DependencyGapOptionalChains`; computed links and optional calls remain declared there.
 //
 // The block shape, which is upstream's:

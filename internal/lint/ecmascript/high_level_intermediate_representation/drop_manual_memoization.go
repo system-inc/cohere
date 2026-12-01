@@ -65,23 +65,13 @@
 // idempotent and a caller who ran it first would get markers whose operands name pre-renaming
 // identifiers -- an error that produces plausible output. See `dropAfterConstructIsRefused`.
 //
-// # Divergence from React: optionality is read here, not reconstructed
+// # Optionality is recovered from control flow, as upstream recovers it
 //
-// React spends the last fifty lines of its file on `findOptionalPlaces`, which walks `optional`
-// terminals and their branch arms to recover which places came from `?.`. It needs that because its
-// `PropertyLoad` does not carry the flag.
-//
-// Ours does: `PropertyLoad.Optional` is set at lowering (`lower_expression.go:190`), so
-// `props.a?.b` arrives already marked and the reconstruction is unnecessary. Transcribing
-// `findOptionalPlaces` here would have been worse than redundant -- it would have been silently
-// empty, because it keys on the `Optional` terminal, which `lower.go:78` records as declared and
-// never constructed in this tree. A faithful transcription would have returned an empty set at
-// every call site, marked every `?.` dependency as non-optional, and passed every test written from
-// unguarded fixtures.
-//
-// That is the exact failure the rule exists to catch, in the pass that feeds it: `props.a` and
+// A `PropertyLoad` carries no `?.`: lowering puts an optional link's load in its chain's consequent
+// block, behind an `Optional` terminal. So `findManualMemoOptionalPlaces` walks those terminals, as
+// React's `findOptionalPlaces` does, and the flag on each path step comes from there. `props.a` and
 // `props?.a` differ by one character at path depth one, and upstream's `areEqualPaths` compares the
-// flag. `TestDropManualMemoizationOptionalPathsSurvive` pins it.
+// flag. `TestDropManualMemoizationRecoversOptionalPlacesFromControlFlow` pins it.
 //
 // # Divergence from React: `React.useMemo` arrives as a MethodCall with a Primitive property
 //
@@ -161,9 +151,8 @@ func DropManualMemoization(function *Function) ManualMemoization {
 
 	// An optional chain in the dependency array spans blocks rather than being one `PropertyLoad`.
 	//
-	// `collectManualMemoTemporaries` reads `PropertyLoad.Optional` off the instruction, and the
-	// optional lowering leaves that false by construction: optionality lives on the `Optional`
-	// terminal, which is upstream's shape. So `props?.items` never lands in `sidemap.deps`,
+	// `collectManualMemoTemporaries` reads the chain one instruction at a time, and on its own that
+	// walk does not carry the chain's result into `sidemap.deps`. So `props?.items` never lands there,
 	// `extractManualMemoArguments` abandons the whole list on its first missing element, and `Deps`
 	// stays nil -- which disables the comparison entirely.
 	//
@@ -500,9 +489,9 @@ func collectManualMemoTemporaries(function *Function, instruction *Instruction, 
 		sidemap.depsLists[target] = places
 
 	case *PropertyLoad:
-		// Extending an existing path by one step. New structural chains record optionality on their
-		// terminal, while computed accesses and older call shapes may still carry the instruction
-		// flag. Reading both preserves the source spelling across that transition.
+		// Extending an existing path by one step. Whether the step was `?.` is read from the
+		// `Optional` terminal that guards it, through `sidemap.optionals`, as upstream reads it: the
+		// load itself is an ordinary one inside the chain's consequent block.
 		object, ok := sidemap.deps[instructionValue.Object.Identifier]
 		if !ok {
 			return
@@ -511,7 +500,7 @@ func collectManualMemoTemporaries(function *Function, instruction *Instruction, 
 		path = append(path, object.Path...)
 		path = append(path, DependencyPathEntry{
 			Property: instructionValue.Property,
-			Optional: instructionValue.Optional || sidemap.optionals[target],
+			Optional: sidemap.optionals[target],
 		})
 		sidemap.deps[target] = ManualMemoDependency{Root: object.Root, Path: path}
 

@@ -13,17 +13,13 @@ import (
 // comparison then reports an optionality mismatch against a source that wrote `arg?.items`, which is
 // a disagreement the analysis manufactured.
 //
-// # Why this is read from a flag rather than ported
+// # How the guard reaches the tree
 //
 // Upstream keys its hoistable set by optional block: `collectOptionalChainSidemap` builds
 // `optionalBlock -> baseObject?.a` (`CollectHoistablePropertyLoads.ts:94`), so the guard survives
-// into the tree and the optional arm fires. That pass is 418 lines and is driven by `Optional`
-// terminals. This lowering does not produce them -- measured on the fixture below, the only
-// terminals are `Return` -- so the same fact is read from `PropertyLoad.Optional`, which upstream
-// does not have because its optionality lives in control flow.
-//
-// The two halves are atomic. Measured, neither alone moves anything: the hoistable change without
-// the flag reaching the tree is inert, and the flag without this change is flattened at the arm.
+// into the tree and the optional arm fires. This package does the same: `a?.b` lowers to an
+// `Optional` terminal whose load sits in the chain's consequent block, and the chain's base reaches
+// the analysis through `hoistableFromOptionals` rather than through the load.
 func TestOptionalLoadsProveNothingAboutTheirObject(test *testing.T) {
 	test.Parallel()
 
@@ -79,22 +75,14 @@ func TestOptionalLoadsProveNothingAboutTheirObject(test *testing.T) {
 	}
 }
 
-// TestOptionalHoistableIsNotRecorded is the direct assertion, at the analysis rather than the rule.
+// TestUnconditionalLoadProvesItsObjectNonNull is the direct assertion on the load arm, at the
+// analysis rather than the rule.
 //
-// Kept separate from the fixture-level test above because it fails for one reason: an optional load
-// contributing a non-null fact. A rule-level assertion can go green for several.
-func TestOptionalHoistableIsNotRecorded(test *testing.T) {
+// Kept separate from the fixture-level test above because it fails for one reason: a load that
+// stopped contributing its object. That is the whole input to this analysis, and a rule-level
+// assertion can go green without it.
+func TestUnconditionalLoadProvesItsObjectNonNull(test *testing.T) {
 	test.Parallel()
-
-	optional := &PropertyLoad{
-		Object:   Place{Identifier: 7},
-		Property: "items",
-		Optional: true,
-	}
-	if _, recorded := maybeNonNullInInstruction(optional, temporaries{}); recorded {
-		test.Error("an optional load contributed a non-null fact about its object; `a?.b` is the " +
-			"guard against `a` being null and proves the opposite")
-	}
 
 	unconditional := &PropertyLoad{
 		Object:   Place{Identifier: 7},
@@ -102,8 +90,7 @@ func TestOptionalHoistableIsNotRecorded(test *testing.T) {
 	}
 	path, recorded := maybeNonNullInInstruction(unconditional, temporaries{})
 	if !recorded {
-		test.Fatal("an unconditional load contributed nothing; that is the whole input to this " +
-			"analysis and the assertion above would pass vacuously without it")
+		test.Fatal("an unconditional load contributed nothing; that is the whole input to this analysis")
 	}
 	if path.Identifier != 7 {
 		test.Errorf("recorded identifier %d, want 7", path.Identifier)

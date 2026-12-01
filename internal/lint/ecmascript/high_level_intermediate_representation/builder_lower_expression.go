@@ -187,12 +187,11 @@ func (builder *builder) lowerPropertyAccess(node *ast.Node) Place {
 	}
 	expression := node.AsPropertyAccessExpression()
 	object := builder.lowerExpressionToPlace(expression.Expression)
-	optional := expression.QuestionDotToken != nil
 	name := ""
 	if expression.Name() != nil {
 		name = expression.Name().Text()
 	}
-	return builder.emit(&PropertyLoad{Object: object, Property: name, Optional: optional}, node)
+	return builder.emit(&PropertyLoad{Object: object, Property: name}, node)
 }
 
 func (builder *builder) lowerElementAccess(node *ast.Node) Place {

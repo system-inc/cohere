@@ -348,8 +348,7 @@ func collectTemporariesInto(
 			}
 			switch value := instruction.Value.(type) {
 			case *PropertyLoad:
-				into[instruction.LValue.Identifier] =
-					into.getProperty(value.Object, value.Property, value.Optional)
+				into[instruction.LValue.Identifier] = into.getProperty(value.Object, value.Property)
 			case *LoadLocal:
 				source := function.Identifiers[value.Place.Identifier]
 				if lvalue.Name == "" && source != nil && source.Name != "" {
@@ -733,8 +732,7 @@ func nestedAccessesByBlock(function *Function, temps temporaries) ([]ReactiveSco
 					record(block.Id, temps.resolveWithPath(outer, dep.Path))
 				}
 			case *PropertyLoad:
-				record(block.Id,
-					temps.getProperty(value.Object, value.Property, value.Optional))
+				record(block.Id, temps.getProperty(value.Object, value.Property))
 			default:
 				EachPlace(instruction.Value, func(place Place, role PlaceRole) {
 					if role != PlaceRoleDefine {
