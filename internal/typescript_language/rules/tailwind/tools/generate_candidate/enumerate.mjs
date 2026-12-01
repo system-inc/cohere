@@ -293,6 +293,9 @@ const syntheticClasses = [
     'w-1/2/3',
     'aspect-16/9',
     'basis-1/3',
+    // A named value is the closed alphabet `[a-zA-Z0-9_.%-]`: capitals are in it and `#` is not.
+    'bg-Red',
+    'bg-#0088cc',
 
     // The ambiguity that decides this port. Every one of these yields more than one candidate and
     // the order is what picks the winner.
@@ -346,6 +349,10 @@ const syntheticClasses = [
     'bg-[unbalanced(]',
     'bg-[unbalanced)]',
     'nonexistent-[10px]',
+    // The root ends at the first `-[`, so a second one stays in the value. A typehint is lowercase letters and
+    // dashes only, so `16` before a colon is not one.
+    "content-['a-[b]']",
+    'aspect-[16:9]',
 
     // Arbitrary values in the `(…)` shorthand.
     'bg-(--my-var)',
@@ -390,6 +397,8 @@ const syntheticClasses = [
     'bg-red-500/(notavar)',
     'bg-red-500/!',
     'text-[12px]/none',
+    // An empty third part is falsy upstream, so it does not reject the class.
+    'bg-red-500/50/',
 
     // Importance, both spellings.
     'underline!',
@@ -402,6 +411,8 @@ const syntheticClasses = [
     '!!underline',
     '!',
     'flex!',
+    // The trailing `!` is taken and the leading one is then part of the base, which names no utility.
+    '!flex!',
 
     // Variants: static.
     'hover:underline',
@@ -414,6 +425,8 @@ const syntheticClasses = [
     'motion-safe:underline',
     'print:hidden',
     'rtl:text-right',
+    // A static variant given a value is no variant.
+    'hover-foo:flex',
 
     // Variants: functional.
     'aria-disabled:underline',
@@ -472,6 +485,8 @@ const syntheticClasses = [
     '[@supports(display:grid)]:flex',
     '[&:hover]:[&:focus]:flex',
     '[&{color:red}]:flex',
+    // An at-rule carrying a selector, otherwise a valid arbitrary value, is still rejected.
+    '[@supports(display:grid)&]:flex',
 
     // Combinations.
     'hover:bg-red-500/50!',
