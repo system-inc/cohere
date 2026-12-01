@@ -235,20 +235,52 @@ func gather(source sources, scratch string, recapture bool) (documentation_data.
 	return inputs, nil
 }
 
-// captureLintTests runs the lint tests with each asserted case recorded into directory.
+// captureLintTests runs the lint tests with each asserted case printed to their output (capture.ToOutput), and writes
+// the records it read there into directory, one JSON object a line, as ReadCaptures reads them.
 //
-// No -count=1, as no gate run passes it: Go keys a cached test result on the environment the test reads,
-// and the harness reads COHERE_DOCS_CAPTURE, which names a fresh temporary directory every run. So each
-// package that records misses the cache and reruns, and a package that never reads the variable records
-// nothing and may stay cached.
+// No -count=1, as no gate run passes it: Go keys a cached test result on the environment the test reads, and
+// capture.ToOutput is the same every run, so a package whose tests didn't change replays its output, its records
+// among it, and only the rest rerun (#27bc2tr). -v, since go test prints a passing package's output only then. On a
+// failure, everything the tests printed but the records is said, so the failure reads as it would.
 func captureLintTests(directory string) error {
-	test := exec.Command("go", "test", capturedPackages)
-	test.Env = append(os.Environ(), capture.Variable+"="+directory)
-	test.Stdout, test.Stderr = os.Stderr, os.Stderr
-	if runError := test.Run(); runError != nil {
+	test := exec.Command("go", "test", "-v", capturedPackages)
+	test.Env = append(os.Environ(), capture.Variable+"="+capture.ToOutput)
+	var output bytes.Buffer
+	test.Stdout, test.Stderr = &output, os.Stderr
+	runError := test.Run()
+	records, rest, readError := capturedOutput(output.Bytes())
+	if runError != nil {
+		// Ignored: the failure is the tests', and what they said is the most a failed write can lose.
+		os.Stderr.Write(rest)
 		return fmt.Errorf("the lint tests failed under capture, so their cases are not all asserted: %w", runError)
 	}
-	return nil
+	if readError != nil {
+		return fmt.Errorf("reading the records the lint tests printed: %w", readError)
+	}
+	if createDirectoryError := os.MkdirAll(directory, 0o755); createDirectoryError != nil {
+		return createDirectoryError
+	}
+	return os.WriteFile(filepath.Join(directory, "capture-output.jsonl"), records, 0o644)
+}
+
+// capturedOutput splits output, what the lint tests printed under capture.ToOutput, into its records, each line's
+// JSON after capture.OutputPrefix, one a line, and the rest of what it printed. A line holding the prefix anywhere but
+// at its start is no record a write made whole, and fails the read rather than being dropped or read in part.
+func capturedOutput(output []byte) ([]byte, []byte, error) {
+	// The records, a line each, and every other line the tests printed, kept for a failure to say.
+	records := bytes.Buffer{}
+	rest := bytes.Buffer{}
+	for _, line := range bytes.SplitAfter(output, []byte("\n")) {
+		if record, isRecord := bytes.CutPrefix(line, []byte(capture.OutputPrefix)); isRecord {
+			records.Write(record)
+			continue
+		}
+		if bytes.Contains(line, []byte(capture.OutputPrefix)) {
+			return nil, nil, fmt.Errorf("a record's line was broken by other output: %q", line)
+		}
+		rest.Write(line)
+	}
+	return records.Bytes(), rest.Bytes(), nil
 }
 
 // binaryHelp builds the cohere binary and returns what its flag sets print: the top level's, and each
