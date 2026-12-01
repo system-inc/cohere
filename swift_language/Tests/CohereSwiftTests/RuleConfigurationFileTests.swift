@@ -6,8 +6,8 @@ import Testing
 /*
  The settings file a root holds is `Cohere.jsonc`, JSON with comments, and `CohereSettings.json`, its old name, is never
  read (#w4j7hdr): a root holding only the old file is refused in the Go engine's words, and a root holding both reads
- `Cohere.jsonc` and names the old file in the same words. Each test here asks only what `load` has always answered, so
- each runs against a tree that still read the old name, and fails there.
+ `Cohere.jsonc` and says nothing of the old file, as the Go engine says nothing. Each test here asks only what `load`
+ has always answered, so each runs against a tree that still read the old name, and fails there.
  */
 struct RuleConfigurationFileTests {
     static let consistencyNoPrint = "cohere-swift/consistency-no-print"
@@ -74,19 +74,15 @@ struct RuleConfigurationFileTests {
         }
     }
 
-    /* Red under: a load that reads the old name, which turns the rule off here, or one that says nothing of it. */
-    @Test func withBothTheNewOneIsReadAndTheOldOneNamed() throws {
+    /* Red under: a load that reads the old name, which turns the rule off here, or one that refuses or notes it. */
+    @Test func withBothTheNewOneIsReadAndTheOldOneIsNot() throws {
         try Self.withRoot([
-            "Cohere.jsonc": #"{"swift":{"rules":{}}}"#,
+            "Cohere.jsonc": #"{"swift":{"rules":{"cohere-swift/consistency-no-print":"warning"}}}"#,
             "CohereSettings.json": #"{"swift":{"rules":{"cohere-swift/consistency-no-print":"off"}}}"#,
         ]) { root in
-            let retired = root.appendingPathComponent("CohereSettings.json").path
             let configuration = try RuleConfiguration.load(packageRoot: root, explicitPath: nil)
-            #expect(configuration.severity(of: Self.consistencyNoPrint) == .error)
-            #expect(
-                configuration.note
-                    == "config: \(retired): CohereSettings.json is no longer read; rename it Cohere.jsonc"
-            )
+            #expect(configuration.severity(of: Self.consistencyNoPrint) == .warning)
+            #expect(configuration.note.isEmpty, "\(configuration.note)")
         }
     }
 
