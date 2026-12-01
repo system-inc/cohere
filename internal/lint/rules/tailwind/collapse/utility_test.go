@@ -934,6 +934,25 @@ func TestUtilitySpacingMultiplierRejects(test *testing.T) {
 	test.Logf("%d accepted and %d rejected spacing multipliers", len(accepted), len(rejected))
 }
 
+// TestNilUtilityEvaluatorHoldsNothing pins the evaluator a design system has when its stylesheets
+// declare no functional `@utility`: Utilities() is nil then, and every caller that asks it must get
+// the answer an evaluator holding no definition gives rather than a panic (#xmaj0h6).
+func TestNilUtilityEvaluatorHoldsNothing(test *testing.T) {
+	test.Parallel()
+	var evaluator *UtilityEvaluator
+	candidate := &ParsedCandidate{Kind: ParsedCandidateKindFunctional, Root: "translate-x"}
+
+	if evaluator.Has("translate-x") {
+		test.Error("a nil evaluator reported holding translate-x")
+	}
+	if reading, compiled := evaluator.Reading(candidate); compiled {
+		test.Errorf("a nil evaluator read %v", reading)
+	}
+	if nodes, compiled := evaluator.Compile(candidate); compiled || nodes != nil {
+		test.Errorf("a nil evaluator compiled %d nodes", len(nodes))
+	}
+}
+
 // TestUtilityNormalizesValueArguments pins the registration-time rewrites, which are invisible in
 // every reading they are right about.
 //
