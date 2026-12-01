@@ -208,6 +208,7 @@ func (holder *heldExportData) Restore(
 	_ types.Sizes,
 	reachable []*packages.Package,
 	_ []*packages.Package,
+	_ *FolderPackages,
 ) map[*packages.Package]*Restored {
 	holder.lock.Lock()
 	defer holder.lock.Unlock()

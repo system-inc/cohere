@@ -51,6 +51,13 @@ type Options struct {
 	// a body from its types alone (#b2t9xmf). Nil, every entry says it recorded none, and such a question reloads.
 	Bodiless *load.Bodiless
 
+	// FolderPackages is the load's Loaded.FolderPackages, or Overlap.FolderPackages for a run beside the load: whether
+	// the package each external test package tests has files in this build, handed every pass on an external test
+	// package under rule.FolderPackage (see checker.Options.FolderPackages), and held in that package's cache key
+	// (CacheSession.keyInputs), since a rule that judges folders reads it there (#zmryat5). Nil, no pass holds it, and
+	// such a rule reports every folder from every package in it, as before.
+	FolderPackages *load.FolderPackages
+
 	// ReleaseAnalyzed lets each analyzed package's syntax and type information go once the rules have finished on it,
 	// as a dependency's already go, rather than when the run ends; the Result is the same either way. Run then
 	// leaves the analyzed packages without their Syntax and TypesInfo, so only a caller that runs once over a load
@@ -475,6 +482,11 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 	checkerOptions.Declarations = options.Declarations
 	checkerOptions.Inheritance = options.Inheritance
 	checkerOptions.FactHosts = options.FactHosts
+	// The same table the findings cache keys an external test package's entry on (CacheSession.keyInputs), so a pass
+	// never reads a bit its entry was not keyed by.
+	if options.FolderPackages != nil {
+		checkerOptions.FolderPackages = options.FolderPackages.HasFiles
+	}
 	checkerOptions.RecordBodies = options.RecordBodies
 	checkerOptions.FollowsStanding = followerOf(options.StandingFollowers)
 	// The standing bodies follow StandingAfter, on the census path the analyzer the facts' reach settles by, so a run
@@ -534,7 +546,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 		if !session.opened {
 			var reachable []*packages.Package
 			packages.Visit(analyzed, nil, func(visited *packages.Package) { reachable = append(reachable, visited) })
-			session.Restore(load.LoaderSource, LoadedSizes(reachable), reachable, analyzed)
+			session.Restore(load.LoaderSource, LoadedSizes(reachable), reachable, analyzed, options.FolderPackages)
 		}
 		// The resolver reads answers of the packages the session restored, and keeps those it computes for the store.
 		// It is made once the session has restored, which lets go of the last run's. Under a run beside the load the
@@ -938,6 +950,8 @@ func abandoned(abandon <-chan struct{}) bool {
 // stands there, once Run sets StandingBodies (#e4rd5dw), and FollowsStanding names the actions that follow
 // StandingAfter's there: each dispatcher's, and the representation's build, which then leaves unbuilt what stands for
 // every rule its dispatcher starts (followsStanding), and Run's adds its Options.StandingFollowers (followerOf).
+// FolderPackage hands each pass on an external test package whether the package it tests has files in the build, once
+// Run sets FolderPackages (#zmryat5).
 func DispatchOptions() *checker.Options {
 	return &checker.Options{
 		Dependents:      rule.Dependents,
@@ -953,6 +967,7 @@ func DispatchOptions() *checker.Options {
 		BodyRecords:     rule.BodyRecords,
 		Standing:        rule.Standing,
 		FollowsStanding: followsStanding,
+		FolderPackage:   rule.FolderPackage,
 	}
 }
 

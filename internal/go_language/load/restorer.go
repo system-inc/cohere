@@ -20,12 +20,15 @@ const (
 // types from its export data, and only when a package it does check imports it, directly or through other restored
 // packages. sizes are the load's, the build's, by which every package it checks is measured: a package checked under
 // other sizes evaluated `unsafe.Sizeof` and its kin to other constants, so its findings are not the build's (#61qj12v).
+// folderPackages is the load's Loaded.FolderPackages, whole already, which a key of an external test package holds,
+// since a rule's verdict there reads it (#zmryat5).
 type Restorer interface {
 	Restore(
 		loader string,
 		sizes types.Sizes,
 		reachable []*packages.Package,
 		analyzed []*packages.Package,
+		folderPackages *FolderPackages,
 	) map[*packages.Package]*Restored
 }
 
