@@ -163,7 +163,7 @@ The record is awareness, never a gate on speed: a landing that makes cohere slow
 The record lives beside main, never in its tree, so the tree that lands is the gated tree (#6v8r4nn; until then it was
 spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in `COHERE_PERFORMANCE_BASELINE`, the
 record's JSON in base64, and the job prints its own record the same way on its last lines once its checks pass,
-`land-job: performance <base64>`, which Loom reads from the job's log and keeps by main's commit. There is no kept
+`integrate-job: performance <base64>`, which Loom reads from the job's log and keeps by main's commit. There is no kept
 file, and a job that refuses, or a fill, prints no record. A tree with no `command/cohere` has nothing to measure,
 and the job says so. Each phase's seconds are on the job's account. `cohere-dev measure [<commit>]` runs the
 measurement alone, from any worktree: it pushes the commit to Loom's feed, runs the script in Shackler's gap, and

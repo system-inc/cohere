@@ -121,9 +121,9 @@ const integrateJobBox = performanceBox
 var integrateJobScratch = filepath.Join(strings.TrimPrefix(macBoxScratch, "~/"), "integrate-job")
 
 // integrateJobMarker opens each of the integrate job's lines Loom's finisher reads. Its value is the finisher's grammar
-// (LandFinishJudge.ts in loom), so it keeps the old word until it flips in the same window as the finisher's own
-// rename (#je6yfxt).
-const integrateJobMarker = "land-job: "
+// (IntegrateJobMarkers.ts in loom), which reads this word and the old `land-job: `, one of them through a whole job's
+// log, never a mix, so every line takes this one constant (#je6yfxt).
+const integrateJobMarker = "integrate-job: "
 
 // fullCommit is a commit as `--merge` names it, whole.
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -1568,7 +1568,17 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		unavailable = verdict.shardRefusal()
 	}
 	failed := func(importPath string) bool { return slices.Contains(verdict.packagesFailed, importPath) }
-	proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, plainLogs(output, reads), failed)
+	logs, logsError := plainLogs(output, reads)
+	if logsError != nil {
+		job.say("whole tree logs unread: %v", logsError)
+		// As with the test logs unread: a due whole tree reader's log is its proof, so nothing integrates.
+		if len(dueReaders) > 0 {
+			fmt.Fprintf(streams.Errors, "cohere-dev: the tests' output couldn't be read whole, so the whole tree "+
+				"readers that ran can't be proven and nothing integrates: %v\n", logsError)
+			return "", 1
+		}
+	}
+	proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed)
 	if proveError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", proveError)
 		return "", 1
