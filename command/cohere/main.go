@@ -46,7 +46,7 @@ func main() {
 		Output:                os.Stdout,
 		Errors:                os.Stderr,
 		VerdictFile:           verdictFile,
-		Started:               front_door.ProcessStart,
+		Started:               front_door.ProcessStart(),
 		Provenance:            release.Current(),
 	}))
 }

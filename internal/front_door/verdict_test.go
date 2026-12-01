@@ -35,7 +35,7 @@ func TestTheVerdictDescriptorIsNotInheritedByAChild(test *testing.T) {
 		testInvocation.streams,
 		nil,
 		[]string{VerdictVariable + "=" + strconv.Itoa(descriptor)},
-		ProcessStart,
+		processStart,
 	)
 	// The child is this test binary, which says whether it holds the descriptor, given the run's environment as
 	// every child the run starts is. The variable is read from the environment its command was started with, since
@@ -91,7 +91,7 @@ func TestAVerdictDescriptorThatIsNotAPipeIsLeftAlone(test *testing.T) {
 		testInvocation.streams,
 		nil,
 		[]string{VerdictVariable + "=" + strconv.Itoa(int(log.Fd()))},
-		ProcessStart,
+		processStart,
 	)
 	invocation.verdictFile = takeRunVerdictFile(invocation)
 	if invocation.verdictFile != nil {
@@ -130,7 +130,7 @@ func TestAVerdictDescriptorThatIsNotAPipeIsLeftAlone(test *testing.T) {
 		testInvocation.streams,
 		nil,
 		[]string{VerdictVariable + "=" + strconv.Itoa(descriptor)},
-		ProcessStart,
+		processStart,
 	))
 	if file == nil {
 		// Ignored: the test fails on the next line whatever the close does.

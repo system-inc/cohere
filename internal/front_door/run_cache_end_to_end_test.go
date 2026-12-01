@@ -76,7 +76,7 @@ func TestMain(suite *testing.M) {
 		newRunStreams(os.Stdin, os.Stdout, os.Stderr),
 		verdictFile,
 		os.Environ(),
-		ProcessStart,
+		processStart,
 	)
 	testInvocation.output = outputSettings{Mode: outputVerbose}
 	// The test process's own command line, directory and executable, as main hands a run the process's.

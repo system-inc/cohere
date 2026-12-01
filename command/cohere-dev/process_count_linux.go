@@ -25,7 +25,7 @@ const kernelScopes = true
 const marginNoun = "tasks"
 
 // platformBoundedMargin is a bounded run's default margin here, in tasks: provisional, 4096 until the real peak of
-// `cohere-dev test --bounded ./command/cohere` is measured on Home through Loom and set here (#pvey02a). A go
+// `cohere-dev test --bounded ./internal/front_door` is measured on Home through Loom and set here (#pvey02a). A go
 // command, its compiles and its test binaries each run `GOMAXPROCS` threads and more, all counted, so the 512
 // processes macOS allows would refuse such a run threads long before it held 512 processes.
 const platformBoundedMargin = 4096
