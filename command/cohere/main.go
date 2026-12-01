@@ -37,18 +37,19 @@ func main() {
 	workingDirectory, workingDirectoryError := os.Getwd()
 	executable, executableError := os.Executable()
 	os.Exit(front_door.RunRequest(front_door.Request{
-		Arguments:             os.Args,
-		Environment:           os.Environ(),
-		WorkingDirectory:      workingDirectory,
-		WorkingDirectoryError: workingDirectoryError,
-		Executable:            executable,
-		ExecutableError:       executableError,
-		RunningExecutable:     executable,
-		Input:                 os.Stdin,
-		Output:                os.Stdout,
-		Errors:                os.Stderr,
-		VerdictFile:           verdictFile,
-		Started:               front_door.ProcessStart(),
-		Provenance:            release.Current(),
+		Arguments:              os.Args,
+		Environment:            os.Environ(),
+		WorkingDirectory:       workingDirectory,
+		WorkingDirectoryError:  workingDirectoryError,
+		Executable:             executable,
+		ExecutableError:        executableError,
+		RunningExecutable:      executable,
+		RunningExecutableError: executableError,
+		Input:                  os.Stdin,
+		Output:                 os.Stdout,
+		Errors:                 os.Stderr,
+		VerdictFile:            verdictFile,
+		Started:                front_door.ProcessStart(),
+		Provenance:             release.Current(),
 	}))
 }

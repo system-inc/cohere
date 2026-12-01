@@ -147,23 +147,25 @@ func Run(invocation Invocation) int {
 			running = resolved
 		}
 	} else {
-		// Without a running executable the key is the cohere's alone, as it was.
+		// Without it the run keeps no cache and says why (Request.RunningExecutableError), since a key on Self[0]
+		// alone could replay what another binary's code computed.
 		running = ""
 	}
 	return front_door.RunRequest(front_door.Request{
-		Arguments:             arguments,
-		Environment:           environment,
-		WorkingDirectory:      workingDirectory,
-		WorkingDirectoryError: workingDirectoryError,
-		Executable:            executable,
-		ExecutableError:       executableError,
-		RunningExecutable:     running,
-		Self:                  self,
-		Input:                 input,
-		Output:                output,
-		Errors:                errorsFile,
-		Started:               started,
-		Provenance:            release.Current(),
+		Arguments:              arguments,
+		Environment:            environment,
+		WorkingDirectory:       workingDirectory,
+		WorkingDirectoryError:  workingDirectoryError,
+		Executable:             executable,
+		ExecutableError:        executableError,
+		RunningExecutable:      running,
+		RunningExecutableError: runningError,
+		Self:                   self,
+		Input:                  input,
+		Output:                 output,
+		Errors:                 errorsFile,
+		Started:                started,
+		Provenance:             release.Current(),
 	})
 }
 
