@@ -1,0 +1,19 @@
+{
+ "part": 16,
+ "parts": 16,
+ "continues": ["cases",39,"theme","optionQueries"],
+ "value": {
+  "cases": [
+   {
+    "theme": {
+     "optionQueries": [
+      {"variable":"--shadow-press","hasDefault":false},
+      {"variable":"--animate-wobble","hasDefault":false},
+      {"variable":"--container-column","hasDefault":false},
+      {"variable":"--does-not-exist","get":null,"hasDefault":false,"options":0}
+     ]
+    }
+   }
+  ]
+ }
+}

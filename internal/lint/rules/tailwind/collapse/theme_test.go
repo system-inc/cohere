@@ -99,6 +99,10 @@ type themeResolutionFixture struct {
 	// is the answer either way, filled by readStatedAnswers.
 	StatedResolveValue statedString `json:"resolveValue"`
 	ResolveValue       *string      `json:"-"`
+	// StatedResolveInline is Resolve asked with the caller's ThemeOptionInline, left out when it is
+	// ResolveValue; ResolveInline is the answer either way, filled by readStatedAnswers.
+	StatedResolveInline statedString `json:"resolveInline"`
+	ResolveInline       *string      `json:"-"`
 }
 
 type themeResolveWithFixture struct {
@@ -186,21 +190,24 @@ func readStatedAnswers(test *testing.T, caseName string, theme *themeFixture) {
 	for index := range theme.Resolutions {
 		resolution := &theme.Resolutions[index]
 		resolution.ResolveValue = resolution.StatedResolveValue.value
-		if resolution.StatedResolveValue.stated {
-			continue
-		}
-		if resolution.Resolve == nil {
-			test.Fatalf("%s: a resolveValue is left out beside a resolve that found nothing", caseName)
-		}
-		value := *resolution.Resolve
-		if inner, isVariable := strings.CutPrefix(value, "var("); isVariable && strings.HasSuffix(inner, ")") {
-			inner = strings.TrimSuffix(inner, ")")
-			if fallback := strings.Index(inner, ", "); fallback != -1 {
-				inner = inner[:fallback]
+		if !resolution.StatedResolveValue.stated {
+			if resolution.Resolve == nil {
+				test.Fatalf("%s: a resolveValue is left out beside a resolve that found nothing", caseName)
 			}
-			value = entryFor(unescapeCssIdentifier(inner), "ResolveValue beside "+*resolution.Resolve).Value
+			value := *resolution.Resolve
+			if inner, isVariable := strings.CutPrefix(value, "var("); isVariable && strings.HasSuffix(inner, ")") {
+				inner = strings.TrimSuffix(inner, ")")
+				if fallback := strings.Index(inner, ", "); fallback != -1 {
+					inner = inner[:fallback]
+				}
+				value = entryFor(unescapeCssIdentifier(inner), "ResolveValue beside "+*resolution.Resolve).Value
+			}
+			resolution.ResolveValue = &value
 		}
-		resolution.ResolveValue = &value
+		resolution.ResolveInline = resolution.StatedResolveInline.value
+		if !resolution.StatedResolveInline.stated {
+			resolution.ResolveInline = resolution.ResolveValue
+		}
 	}
 }
 
@@ -450,6 +457,23 @@ func expectThemeMatchesTailwind(test *testing.T, fixture themeCorpus) {
 					),
 				)
 
+				// The caller's inline bit is the only way an entry declared without inline answers its
+				// literal, so this is the question that decides whether Resolve honours the caller's options.
+				gotInline, gotInlineOk := theme.Resolve(
+					want.CandidateValue,
+					candidatePresent,
+					want.ThemeKeys,
+					ThemeOptionInline,
+				)
+				assertOptionalString(
+					test, gotInline, gotInlineOk, want.ResolveInline,
+					fmt.Sprintf(
+						"Resolve(%s, %v, inline)",
+						describeCandidate(want.CandidateValue, candidatePresent),
+						want.ThemeKeys,
+					),
+				)
+
 				gotValue, gotValueOk := theme.ResolveValue(want.CandidateValue, candidatePresent, want.ThemeKeys)
 				assertOptionalString(
 					test, gotValue, gotValueOk, want.ResolveValue,
@@ -537,7 +561,7 @@ func expectThemeMatchesTailwind(test *testing.T, fixture themeCorpus) {
 	}
 
 	totalComparisons := totalEntries + totalNamespaceEntries + totalKeysInNamespace +
-		totalResolutions*2 + totalResolveWith + totalNested + totalOptionQueries*3
+		totalResolutions*3 + totalResolveWith + totalNested + totalOptionQueries*3
 
 	test.Logf(
 		"tailwind %s: %d repository and %d synthetic design systems; %d theme entries, "+
