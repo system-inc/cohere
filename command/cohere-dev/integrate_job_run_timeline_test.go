@@ -21,11 +21,13 @@ func TestThePlainRunsTimelineReadsItsOwnPackageResults(test *testing.T) {
 		`{"Time":"` + at(40) + `","Action":"pass","Package":"github.com/system-inc/cohere/internal/go_language"}` +
 		"\n" + boxRaceMarker + "\n" +
 		`{"Time":"` + at(50) + `","Action":"pass","Package":"example.com/alpha"}` + "\n")
-	count, first, last := plainTimeline(output, began)
-	if count != 2 || first != 10250*time.Millisecond || last != 31*time.Second {
-		test.Errorf("the timeline reads %d results from %s to %s, want 2 from 10.25s to 31s", count, first, last)
+	count, first, last, unread := plainTimeline(output, began)
+	if unread != nil || count != 2 || first != 10250*time.Millisecond || last != 31*time.Second {
+		test.Errorf("the timeline reads %d results from %s to %s (%v), want 2 from 10.25s to 31s", count, first, last,
+			unread)
 	}
-	if count, _, _ := plainTimeline([]byte(boxMarker+"abc on darwin/arm64\n"), began); count != 0 {
-		test.Errorf("a run with no package result reads %d results", count)
+	if count, _, _, unread := plainTimeline([]byte(boxMarker+"abc on darwin/arm64\n"), began); count != 0 ||
+		unread != nil {
+		test.Errorf("a run with no package result reads %d results (%v)", count, unread)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -209,8 +210,8 @@ type testPart struct {
 // job's output whole, then its step line, a shard's after its marker and the -race parts after boxRaceMarker, and each
 // go test opens its own lines with the work directory it names, so a part runs from a marker, a step line or its work
 // directory's line to the next of them. A job of several go tests, the -race runs narrowed to their tests, is a part
-// for each.
-func testParts(output []byte) []testPart {
+// for each. Output read only in part, a line past the reader's buffer, returns the parts before it and why.
+func testParts(output []byte) ([]testPart, error) {
 	section := ""
 	parts := []testPart{{}}
 	scanner := bufio.NewScanner(bytes.NewReader(output))
@@ -247,7 +248,7 @@ func testParts(output []byte) []testPart {
 		}
 		parts[len(parts)-1].stream = append(append(parts[len(parts)-1].stream, line...), '\n')
 	}
-	return parts
+	return parts, scanner.Err()
 }
 
 // racePackages is each race token's package, its run cut off (racePatterns), each once, in order.
@@ -264,10 +265,15 @@ func racePackages(races []string) []string {
 // plainLogs is every package's test log from the plain run's parts of output, the run before boxRaceMarker, each
 // package's lines from all of its parts joined in the order they ran, read from reads by each part's work directory:
 // the shape proveWholeTree holds a whole tree reader's reads to, as testReads gave it before it kept each part apart
-// (#39hqrxk). The -race parts are left out, as they were, since a reader is proven by the run it keys.
-func plainLogs(output []byte, reads map[string]map[string][]string) map[string][]string {
+// (#39hqrxk). The -race parts are left out, as they were, since a reader is proven by the run it keys. Output read
+// only in part is no log of every part, so it returns none and why.
+func plainLogs(output []byte, reads map[string]map[string][]string) (map[string][]string, error) {
+	parts, partsError := testParts(output)
+	if partsError != nil {
+		return nil, fmt.Errorf("the tests' output was read only in part: %w", partsError)
+	}
 	logs := map[string][]string{}
-	for _, part := range testParts(output) {
+	for _, part := range parts {
 		if strings.HasPrefix(part.name, "-race") {
 			continue
 		}
@@ -275,7 +281,7 @@ func plainLogs(output []byte, reads map[string]map[string][]string) map[string][
 			logs[importPath] = append(logs[importPath], log...)
 		}
 	}
-	return logs
+	return logs, nil
 }
 
 // testLogsMissing is why a part's go test has no logs in reads, testReads of the tests' work folder, to read, empty
@@ -352,8 +358,17 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 		raceLast = &rerunRecord{Binaries: last.RaceBinaries, Moved: last.Moved, Environment: last.Environment,
 			Tree: last.Tree, Stamp: last.Stamp}
 	}
-	for _, part := range testParts(output) {
-		ran := packagesCached(part.stream).ran
+	parts, partsError := testParts(output)
+	if partsError != nil {
+		job.say("why tests the tests' output is unread past a line, so no part after it names a cause: %v", partsError)
+	}
+	for _, part := range parts {
+		counts := packagesCached(part.stream)
+		if counts.unread != nil {
+			job.say("why tests %s unread: %v", cmp.Or(part.name, "the plain run"), counts.unread)
+			continue
+		}
+		ran := counts.ran
 		if len(ran) == 0 {
 			continue
 		}
