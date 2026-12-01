@@ -454,7 +454,8 @@ func filesystemStamp(directory string) (time.Time, error) {
 }
 
 // prepareCacheDirectory creates the project's cache directory before anything is read or recorded, and
-// warns once when the project's .gitignore does not ignore it.
+// warns once when git's rules do not ignore it, naming the .gitignore beside the `.cache` that holds it
+// (cacheHolder): the run root's for a folder the run was handed, and the project's own for its own.
 //
 // Created first because the run cache records the project root's directory as an input, at modification
 // time. Creating `.cache` moves the root's time, and doing it after the inputs were recorded would make
@@ -478,7 +479,7 @@ func prepareCacheDirectory(invocation *cohereInvocation, root string) {
 			showWarning(invocation)
 			return
 		}
-		ignoreFile := filepath.Join(root, gitignore.IgnoreFileName)
+		ignoreFile := filepath.Join(cacheHolder(directory, root), gitignore.IgnoreFileName)
 		// Asked as git asks it, from the repository's root down to the project, so a repository whose root
 		// `.gitignore` ignores `.cache/` silences it for every project beneath, one of discovery's children among
 		// them. Rooted at the project, every such child said its cache would be tracked, which git would not do.
@@ -508,6 +509,19 @@ func prepareCacheDirectory(invocation *cohereInvocation, root string) {
 			showWarning(invocation)
 		}
 	})
+}
+
+// cacheHolder is the directory whose `.cache` holds directory, root's cache directory: the run root for a folder the
+// run was handed below the root's (cache_directory.For), and root itself for its own. The note names its .gitignore,
+// since `.cache/` added to the project's would leave a cache under the run root's tracked all the same (#f2dnhaz).
+// A directory under no `.cache` is no folder For names, so the note names root's, as it always did.
+func cacheHolder(directory string, root string) string {
+	for parent := filepath.Dir(directory); parent != filepath.Dir(parent); parent = filepath.Dir(parent) {
+		if filepath.Base(parent) == ".cache" {
+			return filepath.Dir(parent)
+		}
+	}
+	return root
 }
 
 // ignoreRulesRoot is the repository whose ignore rules govern root: the nearest directory at or above it holding a
