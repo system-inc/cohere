@@ -378,18 +378,24 @@ struct XcodeProjectPipelineTests {
         )
     }
 
-    static func run(root: URL, arguments: [String]) async throws -> Run {
+    /* A run of cohere-swift at `root`, in this process, given `environment` as the front door would give it. */
+    static func run(
+        root: URL,
+        arguments: [String],
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+    ) async throws -> Run {
         let options = try CommandOptions.parse(
             ["--contract", "\(ProgramVersion.contract)", "--root", root.path] + arguments,
             workingDirectory: root,
         )
         var lines = Data()
-        let exitCode = try await Pipeline(
+        var pipeline = Pipeline(
             options: options,
             writer: ContractWriter { lines.append($0) },
             workingDirectory: root,
         )
-        .run()
+        pipeline.environment = environment
+        let exitCode = try await pipeline.run()
         let records = try lines.split(separator: UInt8(ascii: "\n")).map { line in
             try #require(try JSONSerialization.jsonObject(with: Data(line)) as? [String: Any])
         }

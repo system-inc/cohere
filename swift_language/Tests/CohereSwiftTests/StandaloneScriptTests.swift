@@ -307,6 +307,49 @@ struct StandaloneScriptTests {
     }
 
     /*
+     A scripts-only root's walk reads only the tree's ignore files, so a script the root's `ignorePatterns` match was
+     checked there though discovery never counted it (#75p367n). The front door now hands the run the files the patterns
+     match, in the file `COHERE_PROJECT_YIELD` names: the one handed is neither checked nor named, its force unwrap
+     unreported, and the script beside it is checked as before.
+     */
+    @Test func aScriptTheRootsIgnorePatternsMatchIsNeitherCheckedNorNamed() async throws {
+        let root = try Self.scriptsOnlyRoot()
+        defer { XcodeProjectPipelineTests.remove(root) }
+        let skipped = root.appendingPathComponent("data/Skip.swift")
+        try FileManager.default.createDirectory(
+            at: skipped.deletingLastPathComponent(),
+            withIntermediateDirectories: true,
+        )
+        try "import Foundation\n\nlet value: Int? = Int(\"1\")\nprint(value!)\n".write(
+            to: skipped,
+            atomically: true,
+            encoding: .utf8,
+        )
+        let yield = root.appendingPathComponent(".git/yield.json")
+        try JSONSerialization.data(withJSONObject: ["directories": [], "ignored": [skipped.path]])
+            .write(to: yield)
+
+        let run = try await XcodeProjectPipelineTests.run(
+            root: root,
+            arguments: ["--no-fix", "--no-cache"],
+            environment: ProcessInfo.processInfo.environment.merging(
+                [ProjectYield.variable: yield.path],
+                uniquingKeysWith: { _, handed in handed },
+            ),
+        )
+
+        #expect(run.findings.isEmpty, "\(run.of("finding"))")
+        #expect(run.exitCode == 0)
+        #expect(Self.scriptTargets(run) == ["EbayVision:1"])
+        #expect(
+            Self.excluded(run) == [
+                "Leftover.swift: no target of this package compiles it, and it holds only declarations, so it is no script to check alone"
+            ]
+        )
+        #expect(run.of("project").first?["filesOurs"] as? Int == 1)
+    }
+
+    /*
      A scripts-only root outside any repository, where discovery now gives one too (#wpd36zj), checks its scripts as
      it does inside one: the walk reads the tree's own ignore files (#13nbb1s), so the script is checked, the file of
      declarations named, and what discovery never enters left out.

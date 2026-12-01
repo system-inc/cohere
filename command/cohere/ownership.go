@@ -360,7 +360,7 @@ func mentionsReferences(configurationFile string) bool {
 // writeProjectYield writes what one project yields to a file of its own for its run to read, and returns
 // the path, or "" when it yields nothing.
 func writeProjectYield(yield projectYield, directory string) (string, error) {
-	if len(yield.Files) == 0 && len(yield.Directories) == 0 && len(yield.LeftOutExtensions) == 0 {
+	if yield.yieldsNothing() {
 		return "", nil
 	}
 	encoded, encodeError := json.Marshal(yield)
@@ -466,11 +466,10 @@ func yieldsFile(directories []string, fileName string) bool {
 // nothing, so a run that is not one of several keeps the key it had.
 func projectYieldFingerprint(invocation *cohereInvocation) string {
 	yield, yieldError := invocation.yield()
-	if yieldError != nil ||
-		(len(yield.Files) == 0 && len(yield.Directories) == 0 && len(yield.LeftOutExtensions) == 0) {
+	if yieldError != nil || yield.yieldsNothing() {
 		return ""
 	}
-	// Ignored: a projectYield is three lists of strings, which always encode.
+	// Ignored: a projectYield is four lists of strings, which always encode.
 	encoded, _ := json.Marshal(yield)
 	digest := sha256.Sum256(encoded)
 	return hex.EncodeToString(digest[:])
