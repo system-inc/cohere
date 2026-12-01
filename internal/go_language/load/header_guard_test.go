@@ -18,10 +18,73 @@ import (
 
 // stringOnlyPackages are the packages whose every function reads and writes values alone, never a file, the working
 // directory or the environment, so the guard lets a function that reaches cohere's tree call any of them, and reads no
-// path in what is passed to them. testing is among them but for Chdir, which the guard refuses in every test.
+// path in what is passed to them. testing is among them but for Chdir, which the guard refuses in every test, and fmt
+// but for its readers, which streamReaders refuses.
 var stringOnlyPackages = []string{
-	"bytes", "cmp", "encoding/json", "errors", "fmt", "go/ast", "go/token", "io", "maps", "math", "reflect", "slices",
-	"sort", "strconv", "strings", "sync", "sync/atomic", "testing", "time", "unicode", "unicode/utf8",
+	"bytes", "cmp", "errors", "fmt", "go/ast", "go/token", "maps", "math", "slices", "sort", "strconv", "strings",
+	"sync", "sync/atomic", "testing", "time", "unicode", "unicode/utf8",
+}
+
+// stringOnlyFunctions are the functions of io, encoding/json and reflect that a function reaching cohere's tree calls
+// today, which read and write values alone, each with why. Those packages are no string only package: io and
+// encoding/json read whatever reader they are handed, a file opened on the tree among them, and reflect calls a
+// method by its name, so each of their functions is held to the lists by name.
+var stringOnlyFunctions = map[string]string{
+	"encoding/json.Marshal":            "it encodes a value it is handed",
+	"reflect.DeepEqual":                "it compares two values",
+	"reflect.ValueOf":                  "it wraps a value",
+	"reflect.New":                      "it makes a zero value of a type",
+	"reflect.MakeMapWithSize":          "it makes an empty map of a type",
+	"(*reflect.MapIter).Next":          "it steps through a map",
+	"(*reflect.MapIter).Key":           "it reads a map's key",
+	"(*reflect.MapIter).Value":         "it reads a map's element",
+	"(reflect.StructField).IsExported": "it reads a field's name",
+	"(reflect.Type).Elem":              "it reads a type",
+	"(reflect.Type).Field":             "it reads a struct's field",
+	"(reflect.Type).Key":               "it reads a map's key type",
+	"(reflect.Value).CanSet":           "it reads whether a value is addressable",
+	"(reflect.Value).Elem":             "it reads what a pointer or an interface holds",
+	"(reflect.Value).Field":            "it reads a struct's field",
+	"(reflect.Value).Index":            "it reads a slice's element",
+	"(reflect.Value).Interface":        "it unwraps a value",
+	"(reflect.Value).IsNil":            "it reads whether a value is nil",
+	"(reflect.Value).Kind":             "it reads a value's kind",
+	"(reflect.Value).Len":              "it reads a length",
+	"(reflect.Value).MapRange":         "it starts a step through a map",
+	"(reflect.Value).NumField":         "it counts a struct's fields",
+	"(reflect.Value).Set":              "it sets a value",
+	"(reflect.Value).SetMapIndex":      "it sets a map's element",
+	"(reflect.Value).SetString":        "it sets a string",
+	"(reflect.Value).String":           "it reads a string",
+	"(reflect.Value).Type":             "it reads a value's type",
+}
+
+// streamReaders are the functions the guard refuses a function reaching cohere's tree, whatever list names them or
+// whatever the differential compares, each with why: each reads all a reader holds, or calls a function the guard
+// never sees, so a test calling one through a file of the tree reads its body.
+var streamReaders = map[string]string{
+	"io.ReadAll":                   "it reads a reader to its end",
+	"io.ReadFull":                  "it reads a reader into a buffer",
+	"io.ReadAtLeast":               "it reads a reader into a buffer",
+	"io.Copy":                      "it copies a reader to its end",
+	"io.CopyN":                     "it copies a reader's first bytes",
+	"io.CopyBuffer":                "it copies a reader to its end",
+	"fmt.Fscan":                    "it scans values from a reader",
+	"fmt.Fscanf":                   "it scans values from a reader",
+	"fmt.Fscanln":                  "it scans values from a reader",
+	"encoding/json.NewDecoder":     "its decoder reads a reader",
+	"(reflect.Value).Call":         "it calls a function value the guard never sees",
+	"(reflect.Value).CallSlice":    "it calls a function value the guard never sees",
+	"(reflect.Value).MethodByName": "it takes a method by its name, which the guard never sees",
+}
+
+// valueOnly reports whether callee reads and writes values alone, a string only package's function or one
+// stringOnlyFunctions names, and never one streamReaders refuses.
+func valueOnly(callee *types.Func) bool {
+	if streamReaders[callee.FullName()] != "" {
+		return false
+	}
+	return slices.Contains(stringOnlyPackages, callee.Pkg().Path()) || stringOnlyFunctions[callee.FullName()] != ""
 }
 
 // filePrimitivePackages are the packages whose functions read or write the file or directory their arguments name,
@@ -74,10 +137,13 @@ type treeGuard struct {
 //     names, or passes a path that starts above load's directory to anything that could read it, but into testdata;
 //   - the tree's closure: every function of the test files that reaches coheresRoot, through any chain of the test
 //     files' functions and package variables, and every function of the test files those call, calls or takes as a
-//     value nothing outside the test files but a string only package (stringOnlyPackages), a go/parser parse whose
-//     mode is a constant reading the package clause or the imports alone, a function readTreeSide's closure calls (but
-//     a file primitive's, filePrimitivePackages), which the differential compares over the copy, a function
-//     treeCallees names, or the one callee treePairs lets a caller have;
+//     value nothing outside the test files but a string only package's function or one stringOnlyFunctions names, a
+//     go/parser parse whose mode is a constant reading the package clause or the imports alone, a function
+//     readTreeSide's closure calls (but a file primitive's, filePrimitivePackages), which the differential compares
+//     over the copy, a function treeCallees names, or the one callee treePairs lets a caller have; never a reader
+//     streamReaders refuses, whatever names it, and never a function value the test files don't declare, a field of
+//     another package's type or of load's own, a package variable outside the test files, or a parameter a function
+//     outside them hands its argument, called or taken;
 //   - no thin pass: at least the seven tests that read cohere's tree reach it, the differential's side reaches no
 //     root of its own and a tree test runs it, and every entry of treeCallees, treePairs and treeAbsolutes is used and
 //     none of treeCallees is one the differential compares, so a stale entry is refused too.
@@ -96,7 +162,8 @@ type treeGuard struct {
 //     reran. The closure rule keeps such a reader out of load's tests; it can't keep it out of the readers it trusts.
 //   - cohere's root reached another way than the rules spell: an absolute path written out, a path climbed with
 //     filepath.Dir from one go answered (`go env GOWORK`, go list -m's Dir), or a reader of the test files' own
-//     directory, whose files are load's test binary's and so keyed by its hash.
+//     directory, whose Go files the key reads whole by their content, never by their header (#7b9japd): the test
+//     binary's hash alone would miss an edit to a comment, which leaves the binary byte-identical.
 func TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders(test *testing.T) {
 	test.Parallel()
 	for callee, reason := range treeCallees {
@@ -162,6 +229,14 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 	declarations := map[*types.Func]*ast.FuncDecl{}
 	initializers := map[*types.Var][]ast.Expr{}
 	callees := map[*ast.Ident]*ast.CallExpr{}
+	// The names written to rather than read, an assignment's left side or a composite literal's field, and the
+	// selection each selector's name makes, which names a field by the type it is reached through.
+	written := map[*ast.Ident]bool{}
+	selections := map[*ast.Ident]*types.Selection{}
+	// The parameters of the test files' functions: a declared function's by the function, and a function literal's,
+	// whose arguments a caller outside the test files may hand it.
+	parameterOwners := map[*types.Var]*types.Func{}
+	literalParameters := map[*types.Var]bool{}
 	for _, file := range loaded.Syntax {
 		if !strings.HasSuffix(loaded.Fset.Position(file.Package).Filename, "_test.go") {
 			continue
@@ -171,6 +246,13 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 			case *ast.FuncDecl:
 				if function, isFunction := info.Defs[declared.Name].(*types.Func); isFunction {
 					declarations[function] = declared
+					for _, field := range declared.Type.Params.List {
+						for _, name := range field.Names {
+							if parameter, isParameter := info.Defs[name].(*types.Var); isParameter {
+								parameterOwners[parameter] = function
+							}
+						}
+					}
 				}
 			case *ast.GenDecl:
 				for _, specification := range declared.Specs {
@@ -189,13 +271,69 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 			}
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
-			if call, isCall := node.(*ast.CallExpr); isCall {
-				if name := calledName(call.Fun); name != nil {
-					callees[name] = call
+			switch spelled := node.(type) {
+			case *ast.CallExpr:
+				if name := calledName(spelled.Fun); name != nil {
+					callees[name] = spelled
+				}
+			case *ast.AssignStmt:
+				for _, left := range spelled.Lhs {
+					if name := calledName(left); name != nil {
+						written[name] = true
+					}
+				}
+			case *ast.KeyValueExpr:
+				if name, isName := spelled.Key.(*ast.Ident); isName {
+					written[name] = true
+				}
+			case *ast.SelectorExpr:
+				if selection := info.Selections[spelled]; selection != nil {
+					selections[spelled.Sel] = selection
+				}
+			case *ast.FuncLit:
+				for _, field := range spelled.Type.Params.List {
+					for _, name := range field.Names {
+						if parameter, isParameter := info.Defs[name].(*types.Var); isParameter {
+							literalParameters[parameter] = true
+						}
+					}
 				}
 			}
 			return true
 		})
+	}
+	// takenAsValue are the test files' functions some name takes as a value rather than calls, which a function
+	// outside the test files may then call with arguments of its own.
+	takenAsValue := map[*types.Func]bool{}
+	for identifier, used := range info.Uses {
+		function, isFunction := used.(*types.Func)
+		if isFunction && declarations[function.Origin()] != nil && callees[identifier] == nil {
+			takenAsValue[function.Origin()] = true
+		}
+	}
+	// declaredByTests reports whether the test files declare variable and hand it its every value: a package
+	// variable, a local, a field of their types, or a parameter of a function of theirs only their own calls call.
+	declaredByTests := func(variable *types.Var) bool {
+		// A generic type's field is declared once, on its origin.
+		origin := variable.Origin()
+		if origin.Pkg() != loaded.Types ||
+			!strings.HasSuffix(loaded.Fset.Position(origin.Pos()).Filename, "_test.go") ||
+			literalParameters[origin] {
+			return false
+		}
+		owner := parameterOwners[origin]
+		return owner == nil || !takenAsValue[owner]
+	}
+	// outsideName names a variable the test files don't declare: a field by the type it is reached through, a package
+	// variable by its package, and a parameter handed by a function outside the test files by its name.
+	outsideName := func(identifier *ast.Ident, variable *types.Var) string {
+		if selection := selections[identifier]; selection != nil && variable.IsField() {
+			return fmt.Sprintf("(%s).%s", types.TypeString(selection.Recv(), nil), variable.Name())
+		}
+		if variable.Pkg() != nil && variable.Parent() == variable.Pkg().Scope() {
+			return variable.Pkg().Path() + "." + variable.Name()
+		}
+		return "the parameter " + variable.Name()
 	}
 	var found []string
 
@@ -233,7 +371,7 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 				}
 				usedAbsolutes[enclosing] = true
 			}
-			if slices.Contains(stringOnlyPackages, function.Pkg().Path()) || enclosing == guard.rootHelper {
+			if valueOnly(function.Origin()) || enclosing == guard.rootHelper {
 				return true
 			}
 			arguments := call.Args
@@ -344,9 +482,11 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 		found = append(found, fmt.Sprintf("%d tests reach %s, fewer than %d, so the guard read the wrong package",
 			len(treeTests), guard.rootHelper, guard.treeTests))
 	}
-	// eachCallee calls visit with each function outside the test files function calls or takes as a value, a string
-	// only package's and a header parse's left out, through package variables too.
-	eachCallee := func(function *types.Func, visit func(identifier *ast.Ident, callee *types.Func)) {
+	// eachCallee calls visit with each function outside the test files function calls or takes as a value, a value
+	// only one's (valueOnly) and a header parse's left out, and outside with each function value the test files don't
+	// declare that it calls through or takes, through package variables too.
+	eachCallee := func(function *types.Func, visit func(identifier *ast.Ident, callee *types.Func),
+		outside func(identifier *ast.Ident, variable *types.Var)) {
 		read := map[*types.Var]bool{}
 		var inspect func(node ast.Node)
 		inspect = func(node ast.Node) {
@@ -358,13 +498,18 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 				switch used := info.Uses[identifier].(type) {
 				case *types.Func:
 					callee := used.Origin()
-					if declarations[callee] != nil || callee.Pkg() == nil ||
-						slices.Contains(stringOnlyPackages, callee.Pkg().Path()) ||
+					if declarations[callee] != nil || callee.Pkg() == nil || valueOnly(callee) ||
 						headerParse(info, callee, callees[identifier]) {
 						return true
 					}
 					visit(identifier, callee)
 				case *types.Var:
+					// A function value set from outside, a field of go/build.Context or a package variable of load's
+					// own, is a call the guard can't follow to what it reads.
+					_, isFunction := used.Type().Underlying().(*types.Signature)
+					if isFunction && !written[identifier] && !declaredByTests(used) {
+						outside(identifier, used)
+					}
 					if values, isInitialized := initializers[used]; isInitialized && !read[used] {
 						read[used] = true
 						for _, value := range values {
@@ -408,7 +553,7 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 				if !slices.Contains(filePrimitivePackages, callee.Pkg().Path()) {
 					compared[callee.FullName()] = true
 				}
-			})
+			}, func(*ast.Ident, *types.Var) { /* The closure's own walk refuses a function value from outside. */ })
 		}
 	}
 
@@ -418,6 +563,11 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 		caller := callerName(function)
 		eachCallee(function, func(identifier *ast.Ident, callee *types.Func) {
 			full := callee.FullName()
+			if reason := streamReaders[full]; reason != "" {
+				found = append(found, fmt.Sprintf("%s: %s reaches cohere's tree and calls %s, which streamReaders "+
+					"refuses: %s", where(identifier), caller, full, reason))
+				return
+			}
 			if pair := caller + " -> " + full; guard.pairs[pair] != "" {
 				usedPairs[pair] = true
 				return
@@ -431,6 +581,14 @@ func (guard treeGuard) findings(loaded *packages.Package) ([]string, []string) {
 			}
 			found = append(found, fmt.Sprintf("%s: %s reaches cohere's tree and calls %s, which the differential "+
 				"does not compare and treeCallees does not name", where(identifier), caller, full))
+		}, func(identifier *ast.Ident, variable *types.Var) {
+			taken := "takes"
+			if callees[identifier] != nil {
+				taken = "calls through"
+			}
+			found = append(found, fmt.Sprintf("%s: %s reaches cohere's tree and %s %s, a function value the test "+
+				"files don't declare, which the guard can't follow", where(identifier), caller, taken,
+				outsideName(identifier, variable)))
 		})
 	}
 	for _, name := range slices.Sorted(maps.Keys(guard.callees)) {
@@ -520,14 +678,24 @@ var plantedFiles = map[string]string{
 		"// Compared stands for a function the differential compares over its copy, which a list names too.\n" +
 		"func Compared(directory string) {}\n\n" +
 		"// Derived stands for a function the differential compares over its copy, which no list names.\n" +
-		"func Derived(directory string) {}\n",
+		"func Derived(directory string) {}\n\n" +
+		"// Host stands for a type outside the test files whose field holds a reader.\n" +
+		"type Host struct{ Open func(string) }\n\n" +
+		"// Opener stands for a package variable outside the test files that holds a reader.\n" +
+		"var Opener = func(string) {}\n\n" +
+		"// Hand stands for a function that hands a callback of the test files a reader of its own.\n" +
+		"func Hand(use func(read func(string))) { use(Unnamed) }\n",
 	"planted_test.go": `package planted
 
 import (
+	"encoding/json"
+	"fmt"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -566,6 +734,13 @@ func TestReachesTheTree(test *testing.T) {
 	open := os.ReadFile
 	_ = open
 	_ = strings.Repeat(root, 1)
+	Host{}.Open(root)
+	Opener(root)
+	Hand(func(read func(string)) { read(root) })
+	_, _ = io.ReadAll(strings.NewReader(root))
+	_, _ = fmt.Fscan(strings.NewReader(root))
+	_ = json.NewDecoder(strings.NewReader(root))
+	_ = reflect.ValueOf(reader{}).MethodByName(root).Call(nil)
 }
 
 func header(root string) {
@@ -599,9 +774,11 @@ func TestSpellsTheWorkingDirectory(test *testing.T) {
 // The guard sees each spelling of a way to the tree and nothing else: a test that reaches the root helper, and every
 // function of the test files it reaches, a method and a package variable's function among them, is held to the list,
 // a header parse passing and a parse of a whole file, a parse whose mode is no constant and a reader taken as a value
-// refused; a function the compared side calls passes unnamed but a file primitive's, and a list that names one is
-// refused; a test of a fixture reads what it likes, into testdata too; every spelling of the working directory and a
-// path above it is refused anywhere; and an entry nothing uses is stale.
+// refused; a call through a field outside the test files, a package variable outside them and a parameter a function
+// outside them hands its argument is refused, and so is each reader streamReaders names, io's, fmt's, encoding/json's
+// and reflect's; a function the compared side calls passes unnamed but a file primitive's, and a list that names one
+// is refused; a test of a fixture reads what it likes, into testdata too; every spelling of the working directory and
+// a path above it is refused anywhere; and an entry nothing uses is stale.
 func TestTheTreeGuardSeesEachSpelling(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
@@ -616,6 +793,7 @@ func TestTheTreeGuardSeesEachSpelling(test *testing.T) {
 			"path/filepath.Abs":            "planted",
 			"path/filepath.Join":           "planted",
 			"example.com/planted.Gone":     "planted",
+			"example.com/planted.Hand":     "planted",
 		},
 		pairs: map[string]string{
 			"header -> example.com/planted.Paired": "planted",
@@ -626,25 +804,43 @@ func TestTheTreeGuardSeesEachSpelling(test *testing.T) {
 	}
 	found, treeTests := guard.findings(loaded)
 	unnamed := ", which the differential does not compare and treeCallees does not name"
+	outside := ", a function value the test files don't declare, which the guard can't follow"
+	refused := ", which streamReaders refuses: "
 	want := []string{
-		"planted_test.go:18:47: TestReachesTheTree reaches cohere's tree and calls os.ReadFile" + unnamed,
-		"planted_test.go:22:45: (reader).read reaches cohere's tree and calls os.Open" + unnamed,
-		"planted_test.go:27:12: readSide reaches cohere's tree and calls os.ReadFile" + unnamed,
-		"planted_test.go:36:2: TestReachesTheTree reaches cohere's tree and calls example.com/planted.Unnamed" +
+		"planted_test.go:22:47: TestReachesTheTree reaches cohere's tree and calls os.ReadFile" + unnamed,
+		"planted_test.go:26:45: (reader).read reaches cohere's tree and calls os.Open" + unnamed,
+		"planted_test.go:31:12: readSide reaches cohere's tree and calls os.ReadFile" + unnamed,
+		"planted_test.go:40:2: TestReachesTheTree reaches cohere's tree and calls example.com/planted.Unnamed" +
 			unnamed,
-		"planted_test.go:37:2: TestReachesTheTree reaches cohere's tree and calls example.com/planted.Paired" + unnamed,
-		"planted_test.go:42:16: TestReachesTheTree reaches cohere's tree and calls go/parser.ParseFile" + unnamed,
-		"planted_test.go:43:13: TestReachesTheTree reaches cohere's tree and calls os.ReadFile" + unnamed,
-		"planted_test.go:50:16: header reaches cohere's tree and calls go/parser.ParseFile" + unnamed,
-		"planted_test.go:65:9: TestSpellsTheWorkingDirectory spells the working directory through os.Getwd",
-		"planted_test.go:66:15: TestSpellsTheWorkingDirectory spells the working directory through runtime.Caller",
-		"planted_test.go:67:6: TestSpellsTheWorkingDirectory reads the working directory from PWD",
-		"planted_test.go:68:2: TestSpellsTheWorkingDirectory spells the working directory through (*testing.T).Chdir",
-		"planted_test.go:69:21: TestSpellsTheWorkingDirectory passes \"../../go.work\", a path above its directory, " +
+		"planted_test.go:41:2: TestReachesTheTree reaches cohere's tree and calls example.com/planted.Paired" + unnamed,
+		"planted_test.go:46:16: TestReachesTheTree reaches cohere's tree and calls go/parser.ParseFile" + unnamed,
+		"planted_test.go:47:13: TestReachesTheTree reaches cohere's tree and calls os.ReadFile" + unnamed,
+		"planted_test.go:50:9: TestReachesTheTree reaches cohere's tree and calls through " +
+			"(example.com/planted.Host).Open" + outside,
+		"planted_test.go:51:2: TestReachesTheTree reaches cohere's tree and calls through example.com/planted.Opener" +
+			outside,
+		"planted_test.go:52:33: TestReachesTheTree reaches cohere's tree and calls through the parameter read" +
+			outside,
+		"planted_test.go:53:12: TestReachesTheTree reaches cohere's tree and calls io.ReadAll" + refused +
+			"it reads a reader to its end",
+		"planted_test.go:54:13: TestReachesTheTree reaches cohere's tree and calls fmt.Fscan" + refused +
+			"it scans values from a reader",
+		"planted_test.go:55:11: TestReachesTheTree reaches cohere's tree and calls encoding/json.NewDecoder" +
+			refused + "its decoder reads a reader",
+		"planted_test.go:56:32: TestReachesTheTree reaches cohere's tree and calls (reflect.Value).MethodByName" +
+			refused + "it takes a method by its name, which the guard never sees",
+		"planted_test.go:56:51: TestReachesTheTree reaches cohere's tree and calls (reflect.Value).Call" + refused +
+			"it calls a function value the guard never sees",
+		"planted_test.go:61:16: header reaches cohere's tree and calls go/parser.ParseFile" + unnamed,
+		"planted_test.go:76:9: TestSpellsTheWorkingDirectory spells the working directory through os.Getwd",
+		"planted_test.go:77:15: TestSpellsTheWorkingDirectory spells the working directory through runtime.Caller",
+		"planted_test.go:78:6: TestSpellsTheWorkingDirectory reads the working directory from PWD",
+		"planted_test.go:79:2: TestSpellsTheWorkingDirectory spells the working directory through (*testing.T).Chdir",
+		"planted_test.go:80:21: TestSpellsTheWorkingDirectory passes \"../../go.work\", a path above its directory, " +
 			"to os.ReadFile",
-		"planted_test.go:70:20: TestSpellsTheWorkingDirectory passes \"..\", a path above its directory, to " +
+		"planted_test.go:81:20: TestSpellsTheWorkingDirectory passes \"..\", a path above its directory, to " +
 			"path/filepath.Join",
-		"planted_test.go:71:9: TestSpellsTheWorkingDirectory makes a path absolute, which only coheresRoot and the " +
+		"planted_test.go:82:9: TestSpellsTheWorkingDirectory makes a path absolute, which only coheresRoot and the " +
 			"functions treeAbsolutes names may",
 		"treeAbsolutes names TestGone, which nothing uses",
 		"treeCallees names example.com/planted.Compared, which the differential compares over its copy",
