@@ -1,6 +1,10 @@
 package high_level_intermediate_representation
 
-import "github.com/system-inc/cohere/modules/static_single_assignment"
+import (
+	"slices"
+
+	"github.com/system-inc/cohere/modules/static_single_assignment"
+)
 
 type manualMemoValidator struct {
 	function *Function
@@ -338,11 +342,9 @@ func (validator *manualMemoValidator) compareInferredDependencies(scope *Reactiv
 	// Upstream reads `state.manualMemoState`, a single open block, because it asserts memo blocks do
 	// not nest. This walks whichever blocks are open; with the non-nesting invariant holding there
 	// is exactly one, and if it ever does not hold this compares against each rather than silently
-	// picking one.
-	for id, sourceDependencies := range validator.sourceDeps {
-		if !validator.openMemoBlocks[id] {
-			continue
-		}
+	// picking one, in the order their memo calls were met (openMemoIdsInOrder).
+	for _, id := range validator.openMemoIdsInOrder() {
+		sourceDependencies := validator.sourceDeps[id]
 		// An empty source array is not "nothing to compare against", it is the strictest thing a
 		// developer can write. `useCallback(fn, [])` promises the value never changes, so every
 		// inferred dependency contradicts it and upstream reports each one with "Inferred
@@ -379,4 +381,23 @@ func (validator *manualMemoValidator) compareInferredDependencies(scope *Reactiv
 			})
 		}
 	}
+}
+
+// openMemoIdsInOrder is the ids of the open memo blocks that recorded source dependencies, ascending. An id is the
+// order DropManualMemoization met its memo call in, so this is the order the blocks appear in the function.
+//
+// Ranging over sourceDeps, a map, gave findings in Go's map order whenever two blocks were open at once, so the same
+// program could report its findings in a different order run to run (#mryytx0, found by #6d8y0pf's audit of every
+// map range in this package). Upstream never has two open, since it rejects nested memo markers; this tree accepts
+// them, because once memo callbacks are inlined the markers do nest (see openMemoBlocks), so it states an order rather
+// than refuse them. Measured on React's vendored corpus, no comparison yet meets two open blocks, so this is a guard.
+func (validator *manualMemoValidator) openMemoIdsInOrder() []int {
+	ids := make([]int, 0, len(validator.sourceDeps))
+	for id := range validator.sourceDeps {
+		if validator.openMemoBlocks[id] {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
