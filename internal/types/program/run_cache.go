@@ -116,7 +116,20 @@ var ErrRunCacheMiss = errors.New("run cache miss")
 
 // RunCacheKey hashes what identifies a run apart from its files. It is RunCacheKeyPartsOf's key.
 func RunCacheKey(executable string, arguments []string, workingDirectory string, facts ...string) (string, error) {
-	parts, runCacheKeyPartsOfError := RunCacheKeyPartsOf(executable, arguments, workingDirectory, facts...)
+	return RunCacheKeyRunning(executable, "", arguments, workingDirectory, facts...)
+}
+
+// RunCacheKeyRunning is RunCacheKey for a run whose work is done by the code of another binary than executable's, the
+// host that embeds it, whose file's path, size and modification time are in the key as executable's are.
+func RunCacheKeyRunning(
+	executable string,
+	running string,
+	arguments []string,
+	workingDirectory string,
+	facts ...string,
+) (string, error) {
+	parts, runCacheKeyPartsOfError := RunCacheKeyPartsOfRunning(
+		executable, running, arguments, workingDirectory, facts...)
 	if runCacheKeyPartsOfError != nil {
 		return "", runCacheKeyPartsOfError
 	}
@@ -132,17 +145,33 @@ func RunCacheKeyPartsOf(
 	workingDirectory string,
 	facts ...string,
 ) (RunCacheKeyParts, error) {
+	return RunCacheKeyPartsOfRunning(executable, "", arguments, workingDirectory, facts...)
+}
+
+// RunCacheKeyPartsOfRunning is RunCacheKeyPartsOf for a run whose work is done by the code of running, a binary other
+// than executable, which the key then holds the identity of too, in its binary part: a change to either is a change
+// of binary. Empty running is none, and the parts are RunCacheKeyPartsOf's.
+func RunCacheKeyPartsOfRunning(
+	executable string,
+	running string,
+	arguments []string,
+	workingDirectory string,
+	facts ...string,
+) (RunCacheKeyParts, error) {
 	if executable == "" {
 		return RunCacheKeyParts{}, errors.New("locating the running binary: the run was handed none")
 	}
-	// Resolved, as the callers resolve the directory, so a binary reached through a link keys as itself (#547dhjz).
-	binary := executable
-	if resolved, resolveSymlinksError := filepath.EvalSymlinks(executable); resolveSymlinksError == nil {
-		binary = resolved
+	binaryValues, binaryError := binaryIdentity(executable)
+	if binaryError != nil {
+		return RunCacheKeyParts{}, binaryError
 	}
-	information, statError := os.Stat(binary)
-	if statError != nil {
-		return RunCacheKeyParts{}, fmt.Errorf("reading the running binary: %w", statError)
+	if running != "" {
+		runningValues, runningError := binaryIdentity(running)
+		if runningError != nil {
+			return RunCacheKeyParts{}, runningError
+		}
+		binaryValues = append(binaryValues, "running")
+		binaryValues = append(binaryValues, runningValues...)
 	}
 	part := func(values ...string) string {
 		hash := sha256.New()
@@ -153,12 +182,26 @@ func RunCacheKeyPartsOf(
 		return fmt.Sprintf("%x", hash.Sum(nil))
 	}
 	return RunCacheKeyParts{
-		Binary: part(fmt.Sprintf("version %d", runCacheVersion), binary, fmt.Sprintf("%d", information.Size()),
-			fmt.Sprintf("%d", information.ModTime().UnixNano()), runtime.GOOS, runtime.GOARCH),
+		Binary:    part(append([]string{fmt.Sprintf("version %d", runCacheVersion)}, binaryValues...)...),
 		Directory: part(workingDirectory),
 		Arguments: part(append([]string{fmt.Sprintf("%d", len(arguments))}, arguments...)...),
 		Facts:     part(append([]string{fmt.Sprintf("%d facts", len(facts))}, facts...)...),
 	}, nil
+}
+
+// binaryIdentity is what a key holds of one binary: its path with links resolved, so a binary reached through a link
+// keys as itself (#547dhjz), its size and modification time, and the platform.
+func binaryIdentity(executable string) ([]string, error) {
+	binary := executable
+	if resolved, resolveSymlinksError := filepath.EvalSymlinks(executable); resolveSymlinksError == nil {
+		binary = resolved
+	}
+	information, statError := os.Stat(binary)
+	if statError != nil {
+		return nil, fmt.Errorf("reading the running binary: %w", statError)
+	}
+	return []string{binary, fmt.Sprintf("%d", information.Size()), fmt.Sprintf("%d", information.ModTime().UnixNano()),
+		runtime.GOOS, runtime.GOARCH}, nil
 }
 
 // RecordRunCache captures a run that just finished.

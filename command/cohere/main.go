@@ -44,6 +44,7 @@ func main() {
 		Executable:            executable,
 		ExecutableError:       executableError,
 		ParentProcess:         os.Getppid(),
+		RunningExecutable:     executable,
 		Input:                 os.Stdin,
 		Output:                os.Stdout,
 		Errors:                os.Stderr,

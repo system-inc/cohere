@@ -45,6 +45,7 @@ type packageState struct {
 	executableError           error
 	parentProcess             int
 	self                      []string
+	runningExecutable         string
 	provenance                release.Provenance
 	started                   time.Time
 	environment               []string
@@ -99,6 +100,7 @@ func capturePackageState() packageState {
 		executableError:           testInvocation.executableError,
 		parentProcess:             testInvocation.parentProcess,
 		self:                      testInvocation.self,
+		runningExecutable:         testInvocation.runningExecutable,
 		provenance:                testInvocation.provenance,
 		started:                   testInvocation.started,
 		environment:               testInvocation.environment,
@@ -140,6 +142,7 @@ func (state packageState) restore() {
 	testInvocation.executableError = state.executableError
 	testInvocation.parentProcess = state.parentProcess
 	testInvocation.self = state.self
+	testInvocation.runningExecutable = state.runningExecutable
 	testInvocation.provenance = state.provenance
 	testInvocation.started = state.started
 	testInvocation.environmentLock.Lock()

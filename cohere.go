@@ -53,10 +53,9 @@ type Invocation struct {
 	// no such file. That one path is what every child is started by, what cohere-swift is looked for beside, and what
 	// the caches are keyed on, by its path, size and modification time.
 	//
-	// Self[0] must be the binary the caller is running. The caches are keyed on that file because it is the cohere's
-	// code, and the work a Run does in process is the running binary's own, so a Self[0] naming another binary files
-	// one binary's results under the other's identity. A caller that is not `adamic cohere`, a test of a host, says so
-	// by the binary it names.
+	// The caches are keyed on two files, each by path, size and modification time: Self[0], the cohere its children
+	// are, and the binary the caller is running, whose code does the work a Run does in process. For `adamic cohere`
+	// they are one file; where they differ, what one computed is never filed under the other's identity.
 	Self []string
 }
 
@@ -129,17 +128,27 @@ func Run(invocation Invocation) int {
 		return refuse(errorsFile, program,
 			fmt.Errorf("the working directory %q is not an absolute path", workingDirectory))
 	}
-	executable, executableError := "", error(nil)
+	// The binary whose code does this run's work, which is the cohere's own only when Self names none other.
+	running, runningError := os.Executable()
+	executable, executableError := running, runningError
 	var self []string
 	if len(invocation.Self) > 0 {
+		executable, executableError = "", nil
 		resolved, resolveError := resolveSelf(invocation.Self[0], environment, workingDirectory)
 		if resolveError != nil {
 			return refuse(errorsFile, program, resolveError)
 		}
 		executable = resolved
 		self = append([]string{resolved}, invocation.Self[1:]...)
+	}
+	if runningError == nil {
+		// Links followed, so the same file named two ways is one key.
+		if resolved, linksError := filepath.EvalSymlinks(running); linksError == nil {
+			running = resolved
+		}
 	} else {
-		executable, executableError = os.Executable()
+		// Without a running executable the key is the cohere's alone, as it was.
+		running = ""
 	}
 	return front_door.RunRequest(front_door.Request{
 		Arguments:             arguments,
@@ -148,6 +157,7 @@ func Run(invocation Invocation) int {
 		WorkingDirectoryError: workingDirectoryError,
 		Executable:            executable,
 		ExecutableError:       executableError,
+		RunningExecutable:     running,
 		Self:                  self,
 		// The process that started this one, whose published Swift resolution the run trusts, as the binary's main
 		// hands it: a Self child is this program again, started by the run that published one.
