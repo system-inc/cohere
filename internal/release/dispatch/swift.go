@@ -125,6 +125,23 @@ func ResolveSwiftBinary(
 	if _, statError := os.Stat(binaryPath); statError == nil {
 		return binaryPath, false, nil
 	}
+
+	// One build at a time into the one SwiftPM scratch: processes that find the binary missing at once, a test
+	// binary's plain and -race runs beside each other or its shards, each built into it, and one emptied it while
+	// another wrote (J-5gae2bg, #5etdsev). The committed binary's build is held the same way (swiftSourceLock).
+	if createDirectoryError := os.MkdirAll(paths.CacheDirectory, 0o755); createDirectoryError != nil {
+		return "", false, fmt.Errorf("creating %s: %w", paths.CacheDirectory, createDirectoryError)
+	}
+	unlock, lockExclusiveError := lockExclusive(paths.swiftBuildLock())
+	if lockExclusiveError != nil {
+		return "", false, lockExclusiveError
+	}
+	defer unlock()
+	// Asked again under the lock: a run that waited here behind another that built this same binary finds it, and
+	// builds nothing.
+	if _, statError := os.Stat(binaryPath); statError == nil {
+		return binaryPath, false, nil
+	}
 	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(run.Progress, binaryPath, binaryPath)
 	if takeSharedSwiftEngineError != nil {
 		return "", false, takeSharedSwiftEngineError
