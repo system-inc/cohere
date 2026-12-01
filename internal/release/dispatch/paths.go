@@ -137,6 +137,11 @@ func (paths Paths) SwiftCommittedBuildDirectory() string {
 	return filepath.Join(paths.CacheDirectory, "swift-build-committed")
 }
 
+// swiftBuildLock serializes building the working tree's binary into its SwiftPM scratch (SwiftBuildDirectory).
+func (paths Paths) swiftBuildLock() string {
+	return filepath.Join(paths.CacheDirectory, "swift-build.lock")
+}
+
 // swiftSourceLock serializes moving the worktree and building in it.
 func (paths Paths) swiftSourceLock() string {
 	return filepath.Join(paths.CacheDirectory, "swift-source.lock")
