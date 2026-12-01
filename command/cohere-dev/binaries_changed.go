@@ -3,13 +3,16 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // cohere-dev binaries-changed: whether the binaries a release ships changed since the last release (#5dzpmgm, Kirk's
@@ -33,6 +36,10 @@ type releasedBinary struct {
 	starts []string
 	also   []string
 	pins   []releasePin
+	// shipped is a directory whose files ship but those its ignore file, shippedIgnore inside it, leaves out, each
+	// file compared on its own (shippedDiffer), so a test the package never carries changes nothing it ships.
+	shipped       string
+	shippedIgnore string
 }
 
 // releasePin is a part of what builds a release, read from file at a revision by read: what names it, or empty where
@@ -62,17 +69,29 @@ const releaseDriver = "command/cohere-release"
 // built by SwiftPM from swift_language, whose Package.swift names its Swift tools and whose Package.resolved pins what
 // it links. cohere-dispatch is a dev checkout's launcher, and no release ships it. A release follows what users
 // install, not only binaries (system_cohere's ruling on #5dzpmgm), so the parts after them ship on their own too, each
-// naming itself on the answer: the settings schemas the dispatcher package carries (SettingsSchemaFileNames in
-// internal/release/packaging), the licenses and notices every package carries, and the VS Code extension's sources.
+// naming itself on the answer, and each made by the release job: the settings schemas the dispatcher package carries
+// and the licenses and notices every package carries, read from the lists the release copies them by, so one added
+// there is compared here; and the VS Code extension, its sources but what its `.vscodeignore` leaves out, and the
+// script that packages it, which names the packager's version and writes what the .vsix carries beside them.
 var releasedBinaries = []releasedBinary{
 	{name: "cohere", starts: []string{"command/cohere", releaseDriver},
 		also: []string{"TypeScript", ".gitmodules", ".github/scripts/release-go-version.sh"},
 		pins: []releasePin{releaseGoPin, releaseJobPin}},
 	{name: "cohere-swift", starts: []string{releaseDriver}, also: []string{"swift_language"},
 		pins: []releasePin{releaseJobPin}},
-	{name: "schemas", also: []string{"schema/CohereSettings.schema.json", "schema/NexusCohereSettings.schema.json"}},
-	{name: "notices", also: []string{"LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD_PARTY_NOTICES.md"}},
-	{name: "vscode-extension", also: []string{"editors/vscode"}},
+	{name: "schemas", also: shippedSchemas(), pins: []releasePin{releaseJobPin}},
+	{name: "notices", also: release.LegalFileNames, pins: []releasePin{releaseJobPin}},
+	{name: "vscode-extension", also: []string{".github/scripts/package-vscode-extension.sh"},
+		pins: []releasePin{releaseJobPin}, shipped: "editors/vscode", shippedIgnore: ".vscodeignore"},
+}
+
+// shippedSchemas are the settings schemas the dispatcher package ships, by their paths in the repository.
+func shippedSchemas() []string {
+	paths := []string{}
+	for _, name := range release.SettingsSchemaFileNames {
+		paths = append(paths, release.SchemaDirectoryName+"/"+name)
+	}
+	return paths
 }
 
 // changelogSeries is the heading release-go-version.sh reads the 0.2 series' Go under, `## 0.2` alone.
@@ -197,6 +216,9 @@ func binariesChanged(repository string, released string, head string) ([]string,
 		if differs == "" {
 			differs = pathsDiffer(repository, released, head, binary.also, binary.name)
 		}
+		if differs == "" && binary.shipped != "" {
+			differs = shippedDiffer(repository, released, head, binary.shipped, binary.shippedIgnore, binary.name)
+		}
 		if differs != "" {
 			changed = append(changed, binary.name)
 			because = append(because, binary.name+" by "+differs)
@@ -251,6 +273,66 @@ func pathsDiffer(repository string, from string, to string, paths []string, what
 		}
 	}
 	return ""
+}
+
+// shippedDiffer names the first file of directory that ships whose object differs between two revisions, from and
+// to, in repository, or a file that ships at one and not the other, or is empty when every one is the same. What
+// ships is each file of directory but those its ignore file, read at that revision, leaves out (ignoredWhenShipped).
+// what names the part in a reason the trees couldn't be read for, which counts as differing.
+func shippedDiffer(repository string, from string, to string, directory string, ignore string, what string) string {
+	shipped := [2]map[string]string{}
+	for index, revision := range []string{from, to} {
+		listing, listError := readTreeListing(repository, revision)
+		if listError != nil {
+			return "the tree " + what + " is built from, which could not be read"
+		}
+		// Ignored: a revision with no ignore file ships every file, which is what its absence means.
+		rules, _ := gitOutput(repository, "show", revision+":"+directory+"/"+ignore)
+		shipped[index] = map[string]string{}
+		for entryPath, object := range listing.objects {
+			name, inside := strings.CutPrefix(entryPath, directory+"/")
+			if !inside || listing.holdsBelow(entryPath) || ignoredWhenShipped(name, rules) {
+				continue
+			}
+			shipped[index][name] = object
+		}
+	}
+	names := slices.Sorted(maps.Keys(shipped[0]))
+	for name := range shipped[1] {
+		if _, before := shipped[0][name]; !before {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if shipped[0][name] != shipped[1][name] {
+			return directory + "/" + name
+		}
+	}
+	return ""
+}
+
+// ignoredWhenShipped says whether rules, an ignore file's lines as vsce reads them, leave out name, a path inside the
+// directory they govern. It reads the two shapes the extension's `.vscodeignore` uses, a name's suffix (`*.test.js`)
+// and a directory whole (`test-vscode/**`); any other pattern leaves nothing out, so a rule it can't read compares
+// more, never less.
+func ignoredWhenShipped(name string, rules string) bool {
+	for line := range strings.SplitSeq(rules, "\n") {
+		rule := strings.TrimSpace(line)
+		switch {
+		case rule == "" || strings.HasPrefix(rule, "#"):
+			continue
+		case strings.HasSuffix(rule, "/**") && !strings.ContainsAny(strings.TrimSuffix(rule, "/**"), "*?[!"):
+			if strings.HasPrefix(name, strings.TrimSuffix(rule, "**")) {
+				return true
+			}
+		case strings.HasPrefix(rule, "*") && !strings.ContainsAny(rule[1:], "*?[/!"):
+			if strings.HasSuffix(path.Base(name), rule[1:]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // binariesLine is the answer release.yml's gate reads, the last line on stdout: `binaries changed: <names>`, or
