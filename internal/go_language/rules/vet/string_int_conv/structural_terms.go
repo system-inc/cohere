@@ -1,13 +1,9 @@
 package string_int_conv
 
 import (
-	"errors"
 	"fmt"
 	"go/types"
 )
-
-// errorEmptyTypeSet is the error of a constraint no type satisfies. x/tools' typeparams ErrEmptyTypeSet.
-var errorEmptyTypeSet = errors.New("empty type set")
 
 // maximumTermCount is the most terms a union's term set may hold before the computation gives up, as the original's
 // does.
@@ -20,45 +16,32 @@ type termSet struct {
 	terms    termList
 }
 
-// structuralTerms is the normalized terms of parameter's constraint: one term for each type, or each `~T`, a type in
-// its set may be, none for a constraint every type satisfies, and an error for one that is invalid, too complex, or
-// empty. Their order is the original's, which decides the type a finding names. x/tools' typeparams StructuralTerms.
-func structuralTerms(parameter *types.TypeParam) ([]*types.Term, error) {
-	constraint := parameter.Constraint()
-	if constraint == nil {
-		return nil, fmt.Errorf("%s has nil constraint", parameter)
+// termSetOf is the type of each normalized term of constraint, an interface or a union: one for each type, or each
+// `~T`, a type in its set may be, in the original's order, which decides the type a finding names. It lists none for a
+// constraint every type satisfies, one no type satisfies, and one that is invalid or too complex, which the original
+// reads as every type. x/tools' typeparams termSetOf.
+func termSetOf(constraint types.Type) []types.Type {
+	// An interface of methods alone, which every type with them satisfies, is answered before any computation, as
+	// the original answers it, with the same answer the computation gives.
+	constraintInterface, isInterface := constraint.(*types.Interface)
+	if isInterface && constraintInterface.IsMethodSet() {
+		return nil
 	}
-	constraintInterface, isInterface := constraint.Underlying().(*types.Interface)
-	if !isInterface {
-		return nil, fmt.Errorf("constraint is %T, not *types.Interface", constraint.Underlying())
-	}
-	return computeTermSet(constraintInterface)
-}
-
-// computeTermSet is the normalized terms of an interface, nil for every type, and errorEmptyTypeSet for none.
-// x/tools' typeparams computeTermSet.
-func computeTermSet(constraint types.Type) ([]*types.Term, error) {
 	computed, computeError := computeTermSetOf(constraint, map[types.Type]*termSet{})
-	if computeError != nil {
-		return nil, computeError
+	if computeError != nil || computed.terms.isAll() || computed.terms.isEmpty() {
+		return nil
 	}
-	if computed.terms.isEmpty() {
-		return nil, errorEmptyTypeSet
-	}
-	if computed.terms.isAll() {
-		return nil, nil
-	}
-	terms := []*types.Term{}
+	var termTypes []types.Type
 	for _, member := range computed.terms {
-		terms = append(terms, types.NewTerm(member.tilde, member.denoted))
+		termTypes = append(termTypes, member.denoted)
 	}
-	return terms, nil
+	return termTypes
 }
 
 // computeTermSetOf is the term set of candidate, remembered in seen, which finds a cycle in a constraint's declaration.
 // x/tools' typeparams computeTermSetInternal, less its debug tracing, which is off in the original.
 //
-// Mutates: seen is the memo of one computation, which computeTermSet makes and every recursive call fills, so a type
+// Mutates: seen is the memo of one computation, which termSetOf makes and every recursive call fills, so a type
 // met again is answered from it, or found to be a cycle where its computation has not finished.
 func computeTermSetOf(candidate types.Type, seen map[types.Type]*termSet) (*termSet, error) {
 	if candidate == nil {
