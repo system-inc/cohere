@@ -36,10 +36,11 @@ func File(context *rule.Context, node Positioner) *ast.File {
 }
 
 // LanguageVersion is the Go language version node is written in, such as "go1.22": its file's own, from a
-// `//go:build` line naming one, and otherwise its package's, as the type checker recorded it. It is "" where neither
-// says, as for a package loaded outside a module, and for a node in none of the package's files: staticcheck's
-// code.LanguageVersion, whose comment walks through why the type checker's record is the answer. A syntax-only context
-// holds the record as FileGoVersions, read before its TypesInfo was dropped.
+// `//go:build` line naming one, and otherwise its package's, as the type checker recorded it. A package loaded outside
+// a module is read at the go command's own version, as cmd/go reads one. It is "" where neither says, as for a package
+// type-checked with no version, and for a node in none of the package's files: staticcheck's code.LanguageVersion,
+// whose comment walks through why the type checker's record is the answer. A syntax-only context holds the record as
+// FileGoVersions, read before its TypesInfo was dropped.
 func LanguageVersion(context *rule.Context, node Positioner) string {
 	if context.IsSyntaxOnly() {
 		file := File(context, node)
