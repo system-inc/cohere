@@ -1,6 +1,7 @@
 package core
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/lint/testing"
@@ -486,40 +487,54 @@ func TestNoRegexSpacesParsesTheCookedPatternAndReportsRawOffsets(test *testing.T
 	})
 }
 
-// TestNoRegexSpacesDropsAPatternItCannotMap covers the one branch a mutation sweep found nothing
-// else reaching: a string literal holding an escape form the cooked-to-raw mapping does not model.
+// TestNoRegexSpacesMapsAcrossALineContinuation covers a string literal holding a line continuation,
+// a backslash before a real line break, which cooks to nothing at all: `'bar\<newline>    baz'`
+// cooks to `bar    baz`. The run is there, and the fix has to land on the raw spaces past the
+// continuation rather than three bytes short of them.
 //
-// A line continuation is the reachable case. `'a\<newline>  b'` cooks to `a  b`, so the backslash
-// and the newline together produce no cooked character at all, and the one-raw-escape to
-// one-cooked-character correspondence the mapping is built on does not hold across it. Every offset
-// after that point would be shifted, which moves a finding rather than losing one, so the case is
-// dropped instead of guessed at.
-//
-// This is silence by design rather than a gap worth closing later. The run really is there and a
-// perfect rule would report it, but a finding at a position derived from a correspondence already
-// known to be wrong is worse than no finding: the fix would rewrite bytes nobody pointed at.
-func TestNoRegexSpacesDropsAPatternItCannotMap(test *testing.T) {
+// This rule used to drop these patterns, because the cooked-to-raw mapping counted a continuation
+// as one cooked character and every offset after it would have been shifted. The mapping now spends
+// it as nothing, so the finding is where the spaces are.
+func TestNoRegexSpacesMapsAcrossALineContinuation(test *testing.T) {
 	test.Parallel()
 
-	// A real line continuation inside the argument, written as an actual newline in the source.
-	// Here it sits before the run, so the walk desynchronizes while cooked characters remain and
-	// the loop's own bail is what fires.
-	test.Run("a continuation before the run", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.Run(test, NoRegexSpaces, regexSpacesFile,
-			"var foo = new RegExp('bar\\\n    baz');"))
-	})
+	cases := []struct {
+		name       string
+		sourceText string
+		wantSource string
+	}{
+		{
+			// Before the run, every offset after the continuation moves by its width.
+			"a continuation before the run",
+			"var foo = new RegExp('bar\\\n    baz');",
+			"var foo = new RegExp('bar\\\n {4}baz');",
+		},
+		{
+			"a continuation over CRLF before the run",
+			"var foo = new RegExp('bar\\\r\n  baz');",
+			"var foo = new RegExp('bar\\\r\n {2}baz');",
+		},
+		{
+			// After the run, the walk finishes the cooked text with the continuation still unread,
+			// which is a different branch from the one before it.
+			"a continuation after the run",
+			"var foo = new RegExp('a  b\\\n');",
+			"var foo = new RegExp('a {2}b\\\n');",
+		},
+	}
 
-	// And here it sits after the run, which is a different branch and the only input that reaches
-	// the final length check. Cooked is exhausted while raw still holds the continuation, so the
-	// loop never notices: without the check the offsets look complete and well formed, and the rule
-	// reports a run whose position rests on a correspondence that stopped being true. A mutation
-	// sweep is what found this, and the case before it does not cover it.
-	test.Run("a continuation after the run", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.Run(test, NoRegexSpaces, regexSpacesFile,
-			"var foo = new RegExp('a  b\\\n');"))
-	})
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, NoRegexSpaces, regexSpacesFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "multipleSpaces")
+			reported := testCase.sourceText[result.Diagnostics[0].Range.Pos():result.Diagnostics[0].Range.End()]
+			if reported == "" || strings.Trim(reported, " ") != "" {
+				test.Errorf("finding = %q, want only the run of spaces", reported)
+			}
+			rule_testing.ExpectFixedSource(test, result, testCase.wantSource)
+		})
+	}
 }
 
 // TestNoRegexSpacesMapsThroughEveryEscapeForm exists because a mutation sweep found the escape

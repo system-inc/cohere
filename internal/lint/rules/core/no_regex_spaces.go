@@ -257,7 +257,7 @@ func firstConsecutiveSpaces(pattern string, flags regex_syntax.RegexFlags) (int,
 // the strength of its doc comment: 18 raw and cooked pairs from this corpus, and the two
 // implementations agreed on 17.
 //
-// The eighteenth was a trailing line continuation, where the shipped mapper returned a complete
-// mapping and should have declined, because its terminal check confirmed only that the cooked text
-// had finished and not that the raw one had. That was a live defect in its own rule as well as this
-// one, and it is fixed there rather than worked around here.
+// The eighteenth was a trailing line continuation, which the shipped mapper left unread and
+// unchecked. That was a live defect in its own rule as well as this one, and it is fixed there
+// rather than worked around here: a continuation, trailing or not, is now read as the empty value
+// ECMAScript gives it, so a run on either side of one is reported where it is.
