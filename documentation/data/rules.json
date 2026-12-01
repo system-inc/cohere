@@ -7283,7 +7283,8 @@
             "namespace": "cohere-swift",
             "origin": "house",
             "category": "consistency",
-            "typeAware": false
+            "typeAware": false,
+            "typeScriptRules": ["nexus/consistency-require-separated-folder-words"]
         },
         {
             "name": "cohere-swift/contains-over-filter",
@@ -9360,7 +9361,8 @@
                 }
             ],
             "swift": {
-                "verdict": "Port"
+                "verdict": "Ported",
+                "swiftRule": "cohere-swift/consistency-require-separated-folder-words"
             }
         },
         {
