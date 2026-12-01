@@ -174,4 +174,11 @@ enum HouseSwiftFormat {
     /* Why a run that asked for formatting formatted nothing: the fix record's reason and its `formattingNotChecked`. */
     static let formattingSkipped =
         "a .swift-format is at or above the files, so formatting was skipped until it is deleted"
+
+    /*
+     Why a `--no-format` run formatted nothing: its fix record's `formattingNotChecked`, so the footer says formatting
+     was not checked, as a TypeScript run without a formatter says it (#tv49q78). It counts no file as not formatted,
+     since nothing stood in the way of a formatter nobody asked for.
+     */
+    static let formattingTurnedOff = "formatting was turned off by --no-format"
 }
