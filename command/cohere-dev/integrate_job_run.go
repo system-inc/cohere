@@ -47,8 +47,8 @@ import (
 //     Loom hands it in performanceBaselineVariable (#6v8r4nn).
 //  5. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
 //     are the gate box's, on the Go cache integrateJobCacheVariable keeps, or an empty one.
-//  6. Checks: go vet, the rule CPU budget, the unit isolation, the docs data and cohere on the tree, through the gate's
-//     own functions, a step whose inputs a passed run keyed replaying it (integrateJobReplay).
+//  6. Checks: go vet, the rule CPU budget, the unit isolation, the documentation and cohere on the tree, through the
+//     gate's own functions, a step whose inputs a passed run keyed replaying it (integrateJobReplay).
 //  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
 //     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
@@ -420,7 +420,7 @@ func integrateJob(arguments []string) int {
 	}
 	// An integrate job has no network, so when Loom hands it a laid module set in `GOMODCACHE`, its own go commands
 	// read that set with the proxy and the checksum database off, as its scripts do: the test listing, go vet, the rule
-	// CPU budget, the unit isolation, the docs data, cohere's build and cohere's own go children. Each then fails
+	// CPU budget, the unit isolation, the documentation, cohere's build and cohere's own go children. Each then fails
 	// naming a module the set lacks, never waiting on a network it can't reach (#5wj23dd).
 	if strings.TrimSpace(os.Getenv("GOMODCACHE")) != "" {
 		for _, setting := range [][2]string{{"GOPROXY", "off"}, {"GOSUMDB", "off"}} {
@@ -1727,9 +1727,9 @@ func (job *integrateJobRun) landingLines() (string, error) {
 const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing of its own"
 
 // checks runs the gate's other checks here, each through the gate's own function and in its environment: go vet, the
-// rule CPU budget, the unit isolation of the rules the landing changes, the docs data, replayed when its inputs match a
-// pass the store recorded (integrateJobReplay), and cohere on the tree, on the cohere cache the runner keeps when it
-// declares one (linkCohereCache). share is the pool token's environment for a step.
+// rule CPU budget, the unit isolation of the rules the landing changes, the documentation, replayed when its inputs
+// match a pass the store recorded (integrateJobReplay), and cohere on the tree, on the cohere cache the runner keeps
+// when it declares one (linkCohereCache). share is the pool token's environment for a step.
 func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
@@ -1775,19 +1775,19 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 				func() []string { return gateEnvironment(share("the unit isolation")) })
 			return code, map[bool]string{true: said}[ran], ran
 		}},
-		{"docs-data", &job.verify.Documentation, func() (int, string, bool) {
+		{"documentation", &job.verify.Documentation, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
 			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
 			// nothing.
-			docsRan := false
+			documentationRan := false
 			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
-				"docs-data", docsDataKey, job.tree, func() (int, string) {
-					docsCode, docsChecked := checkDocsData(job.tree,
-						func() []string { return gateEnvironment(share("the docs data check")) })
-					docsRan = docsChecked
-					return docsCode, map[bool]string{true: "the docs data"}[docsChecked]
+				"documentation", documentationKey, job.tree, func() (int, string) {
+					documentationCode, documentationChecked := checkDocumentation(job.tree,
+						func() []string { return gateEnvironment(share("the documentation check")) })
+					documentationRan = documentationChecked
+					return documentationCode, map[bool]string{true: "the documentation"}[documentationChecked]
 				})
-			return code, said, docsRan
+			return code, said, documentationRan
 		}},
 		{"self-check", nil, func() (int, string, bool) {
 			// After the tests, so the cache the runner keeps is never what a test reads.

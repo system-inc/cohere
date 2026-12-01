@@ -168,7 +168,7 @@ func withToken(what string, work func(environment []string) int) int {
 }
 
 // withSteppedToken is withToken for work that runs several go commands one after another, the landing
-// gate's vet, tests and docs check. Each asks step for its environment first, and step rebalances the run's
+// gate's vet, tests and documentation check. Each asks step for its environment first, and step rebalances the run's
 // share with the pool as it is now (tokenRun.step), so a run that started on a busy pool widens once the
 // pool goes idle, and one that borrowed gives its tokens back to anyone who has arrived since.
 func withSteppedToken(what string, steps func(step func(name string) []string) int) int {
