@@ -283,6 +283,10 @@ func cohereAccount(output []byte) []string {
 		}
 		lines = append(lines, line)
 	}
+	// Its account says the records past a line it couldn't read are unread, and cohereProblems refuses the run.
+	if scanError := scanner.Err(); scanError != nil {
+		lines = append(lines, "records unread past a line: "+scanError.Error())
+	}
 	return lines
 }
 
