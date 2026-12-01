@@ -32,7 +32,9 @@ func TestPortMatchesOriginalFindingForFinding(test *testing.T) {
 }
 
 // The differences fixture holds the cases where the two could plausibly disagree. It records nothing, because the
-// two read the same form and differ nowhere, so the two must agree there finding for finding.
+// two read the same form and differ nowhere, so the two must agree there finding for finding. It is a module at Go
+// 1.22, older than the Go 1.23 from which the check finds nothing, since a package in no module is checked at the go
+// command's own version.
 func TestPortDiffersFromOriginalOnlyWhereItIsRight(test *testing.T) {
 	test.Parallel()
 	parity.RequireIdentical(test, sa1015.Analyzer, Analyzer, analysistest.TestData(), "differences")
