@@ -27,6 +27,27 @@ func newWithheldFindings(asGenerated map[string]int, asCopied map[string]int) *w
 	return withheld
 }
 
+// joined is withheld with other's counts added, rule by rule, for a footer that sums several projects' summaries: nil
+// while neither is a Go run's, so a root with no Go project says nothing.
+func (withheld *withheldFindings) joined(other *withheldFindings) *withheldFindings {
+	if other == nil {
+		return withheld
+	}
+	sum := newWithheldFindings(nil, nil)
+	for _, part := range []*withheldFindings{withheld, other} {
+		if part == nil {
+			continue
+		}
+		for rule, count := range part.AsGenerated {
+			sum.AsGenerated[rule] += count
+		}
+		for rule, count := range part.AsCopied {
+			sum.AsCopied[rule] += count
+		}
+	}
+	return sum
+}
+
 // segment is the footer's count of what was withheld, empty when nothing was, so a run that withheld findings never
 // reads like one that found none there:
 //
