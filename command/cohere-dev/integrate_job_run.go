@@ -121,9 +121,9 @@ const integrateJobBox = performanceBox
 var integrateJobScratch = filepath.Join(strings.TrimPrefix(macBoxScratch, "~/"), "integrate-job")
 
 // integrateJobMarker opens each of the integrate job's lines Loom's finisher reads. Its value is the finisher's grammar
-// (LandFinishJudge.ts in loom), so it keeps the old word until it flips in the same window as the finisher's own
-// rename (#je6yfxt).
-const integrateJobMarker = "land-job: "
+// (IntegrateJobMarkers.ts in loom), which reads this word and the old `land-job: `, one of them through a whole job's
+// log, never a mix, so every line takes this one constant (#je6yfxt).
+const integrateJobMarker = "integrate-job: "
 
 // fullCommit is a commit as `--merge` names it, whole.
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
