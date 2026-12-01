@@ -29,7 +29,7 @@ var docsDataFiles = []string{"documentation", "CHANGELOG.md", "swift_language", 
 // docsDataKey keys the docs data check (checkDocsData) for the replay store by everything its -check reads, from the
 // tree's `HEAD` in git alone (#0g9pbgt): a change that touches none of it replays the check, which took 31 s on
 // Shackler for a change to tests outside it (J-ttynkm3). The check builds the generator and command/cohere, whose help
-// it reads, and runs `go test` of internal/lint/..., whose cases it recaptures; so its inputs are every directory those
+// it reads, and runs `go test` of capture.Root, whose cases it recaptures; so its inputs are every directory those
 // reach, tests and testdata included, compared whole, and the files the documentation data reads by path. Each input
 // is a line, its path and its object, and the key their sha256. A key that moves when it needn't costs a run of the
 // check, never a stale pass, and a tree that can't be read gives no key, so the check runs.
