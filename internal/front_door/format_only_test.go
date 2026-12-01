@@ -166,6 +166,48 @@ func TestTheFormatWalkChecksModuleAndCommonJsTypeScript(test *testing.T) {
 	}
 }
 
+// TestTheFormatWalkChecksJsonWithComments: the walk offers a `.jsonc` file to the printer, so the gate names one
+// formatting would change, a writing run leaves the fork's answer with its comments where they sat and its trailing
+// commas as Prettier's jsonc writes them, and one that does not parse is named as unchecked (#z7d22mf). It was
+// declined as a type no printer handles, counted under declined but never checked.
+func TestTheFormatWalkChecksJsonWithComments(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	fixScopeProject(test, root, nil)
+	// The settings files are formatted first, so the gate below hears only the file under test.
+	if output, code := runCohereInProcess(test, root, "--format-only"); code != 0 {
+		test.Fatalf("the writing format-only run exited %d:\n%s", code, output)
+	}
+	settings := filepath.Join(root, "Settings.jsonc")
+	writeTree(test, root, map[string]string{"Settings.jsonc": "// The top.\n" +
+		"{\"format\": {\"tabWidth\": 2,}, // After the block.\n" +
+		"  /* What no phase reads. */ \"ignorePatterns\": [\"build/**\",],\n}\n"})
+
+	output, code := runCohereInProcess(test, root, "--no-fix", "--format-only", "--format-all")
+	if line := settings + ":1:1 - --fix would rewrite this file: format [fix/would-change]"; code != 1 ||
+		!strings.Contains(output, line) {
+		test.Fatalf("the gate exited %d and did not name %s as would-change:\n%s", code, settings, output)
+	}
+	if output, code := runCohereInProcess(test, root, "--format-only"); code != 0 {
+		test.Fatalf("the writing format-only run exited %d:\n%s", code, output)
+	}
+	// The fork's answer under Prettier's defaults, which this project's format block leaves in place.
+	const forkAnswer = "// The top.\n" +
+		"{\n  \"format\": { \"tabWidth\": 2 }, // After the block.\n" +
+		"  /* What no phase reads. */ \"ignorePatterns\": [\"build/**\"],\n}\n"
+	if got := readForTest(test, settings); got != forkAnswer {
+		test.Errorf("Settings.jsonc was written as\n%s\nand the fork prints\n%s", got, forkAnswer)
+	}
+
+	broken := filepath.Join(root, "Broken.jsonc")
+	writeTree(test, root, map[string]string{"Broken.jsonc": "{ \"a\": // dangling\n"})
+	output, code = runCohereInProcess(test, root, "--no-fix", "--format-only", "--format-all")
+	if line := broken + ":1:1 - the formatter could not check this file: " + unparseableSkipReason +
+		" [format/unchecked]"; code != 1 || !strings.Contains(output, line) {
+		test.Fatalf("the gate exited %d and did not name %s as unchecked:\n%s", code, broken, output)
+	}
+}
+
 // TestOnlyAFileTheFormatterCouldNotReadIsUnchecked: a skip that is about the file (it does not parse) or a
 // formatter that broke on it is a file nobody checked; a skip about the run (outside the named paths, a
 // type the formatter does not handle) is a file that was never the run's to check.
