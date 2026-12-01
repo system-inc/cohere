@@ -1,6 +1,8 @@
 package core
 
 import (
+	"sort"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/lint/ecmascript/control_flow_graph"
@@ -133,6 +135,13 @@ func noUselessReturnCheckRoot(ruleContext rule.Context, root *ast.Node) {
 		},
 	})
 
+	// Reported in source order rather than in the graph's block order. Every fix here retains the whole
+	// function, so the fixes of one root tie on their range, and the fix pass keeps report order on a
+	// tie: the first reported is the one that lands this pass. ESLint's linter sorts its findings by
+	// place before fixing, so its pass removes the first `return;` in the function. In the graph's block
+	// order the `return;` after an `if` was reported before the one inside it, and landed first where
+	// ESLint's does not.
+	useless := []*ast.Node{}
 	for _, block := range graph.Blocks {
 		// A return in unreachable code is not useless, it is dead, and deleting it is a different
 		// rule's business. `function foo() { return; doSomething(); }` is clean upstream.
@@ -154,13 +163,19 @@ func noUselessReturnCheckRoot(ruleContext rule.Context, root *ast.Node) {
 			if noUselessReturnTheCompilerRequiresIt(ruleContext, root, candidate) {
 				continue
 			}
-
-			if fix, canFix := noUselessReturnFix(ruleContext, candidate); canFix {
-				ruleContext.ReportNodeWithFixes(candidate, messageNoUselessReturn, fix)
-				continue
-			}
-			ruleContext.ReportNode(candidate, messageNoUselessReturn)
+			useless = append(useless, candidate)
 		}
+	}
+
+	sort.SliceStable(useless, func(first int, second int) bool {
+		return useless[first].Pos() < useless[second].Pos()
+	})
+	for _, candidate := range useless {
+		if fix, canFix := noUselessReturnFix(ruleContext, candidate); canFix {
+			ruleContext.ReportNodeWithFixes(candidate, messageNoUselessReturn, fix)
+			continue
+		}
+		ruleContext.ReportNode(candidate, messageNoUselessReturn)
 	}
 }
 
@@ -463,6 +478,17 @@ func noUselessReturnMaybeTypeOfKind(checkedType *checker.Type, kind checker.Type
 // surrounding whitespace alone. That matters for a deletion fixer in this tree specifically: a span
 // built from `Pos()` would eat the preceding trivia, and a span built from a neighbouring node's
 // offset is how a sibling rule stranded TypeScript type annotations across eight files.
+//
+// # The removal retains its whole function
+//
+// What is removed is that span, and the fix claims the whole enclosing function, writing the rest back
+// unchanged, as upstream's FixTracker does (no-useless-return.js:282-284 at 10.8.1). Each return was
+// judged useless against the function as it stands, and a fix that changes that function's control flow
+// in the same pass invalidates the judgment: no-else-return unwrapping `else { work(); }` beside the
+// `return;` before it made `work()` run on both paths when both landed together (eslint/eslint#8026,
+// #sxkq7wk). Retained, one fix lands per function per pass and the rest are judged again against what
+// landed. Two useless returns of one function go one per pass too, the first reported first, as
+// ESLint's one pass removes only the first.
 func noUselessReturnFix(ruleContext rule.Context, node *ast.Node) (rule.Fix, bool) {
 	if !noUselessReturnIsRemovable(node) {
 		return rule.Fix{}, false
@@ -473,7 +499,7 @@ func noUselessReturnFix(ruleContext rule.Context, node *ast.Node) (rule.Fix, boo
 		return rule.Fix{}, false
 	}
 
-	return ruleContext.RemoveNode(node), true
+	return ruleContext.RetainEnclosingFunction(node, ruleContext.RemoveNode(node)), true
 }
 
 // noUselessReturnHasCommentInside scans the statement's own text for a comment.

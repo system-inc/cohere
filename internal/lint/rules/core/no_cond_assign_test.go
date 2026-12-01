@@ -49,7 +49,7 @@ func TestNoAssignmentInConditionFiresUnderExceptParens(test *testing.T) {
 				testCase.sourceText,
 				exceptParensOptions,
 			)
-			rule_testing.ExpectFindings(test, result, "condAssign")
+			rule_testing.ExpectFindings(test, result, "missing")
 		})
 	}
 }
@@ -98,7 +98,7 @@ func TestNoAssignmentInConditionFiresUnderAlways(test *testing.T) {
 				testCase.sourceText,
 				alwaysOptions,
 			)
-			rule_testing.ExpectFindings(test, result, "condAssign")
+			rule_testing.ExpectFindings(test, result, "unexpected")
 		})
 	}
 }
@@ -232,7 +232,7 @@ func TestNoAssignmentInConditionBeyondTheUpstreamCorpus(test *testing.T) {
 		rule_testing.ExpectClean(test, result)
 
 		result = rule_testing.Run(test, NoAssignmentInCondition, assignmentInConditionFile, "if (a = b);")
-		rule_testing.ExpectFindings(test, result, "condAssign")
+		rule_testing.ExpectFindings(test, result, "missing")
 	})
 
 	test.Run("an unrecognized mode string is treated as the default", func(test *testing.T) {
@@ -261,7 +261,7 @@ func TestNoAssignmentInConditionBeyondTheUpstreamCorpus(test *testing.T) {
 				source,
 				exceptParensOptions,
 			)
-			rule_testing.ExpectFindings(test, result, "condAssign")
+			rule_testing.ExpectFindings(test, result, "missing")
 		}
 	})
 
@@ -272,7 +272,7 @@ func TestNoAssignmentInConditionBeyondTheUpstreamCorpus(test *testing.T) {
 		// them twice. This is the case that separates those two defects.
 		result := rule_testing.RunWithOptions(test, NoAssignmentInCondition, assignmentInConditionFile,
 			"if ((a = b) || (c = d)) { }", alwaysOptions)
-		rule_testing.ExpectFindings(test, result, "condAssign", "condAssign")
+		rule_testing.ExpectFindings(test, result, "unexpected", "unexpected")
 	})
 
 	test.Run("a for initializer is not the test, even when the test also assigns", func(test *testing.T) {
@@ -293,7 +293,7 @@ func TestNoAssignmentInConditionBeyondTheUpstreamCorpus(test *testing.T) {
 			source,
 			alwaysOptions,
 		)
-		rule_testing.ExpectFindings(test, result, "condAssign")
+		rule_testing.ExpectFindings(test, result, "unexpected")
 		reported := result.Diagnostics[0].Range.Pos()
 		if want := 14; reported != want {
 			test.Fatalf(
@@ -319,7 +319,7 @@ func TestNoAssignmentInConditionBeyondTheUpstreamCorpus(test *testing.T) {
 		// nested statements rather than top-level ones.
 		result := rule_testing.RunWithOptions(test, NoAssignmentInCondition, assignmentInConditionFile,
 			"if (a) { } else if (b = c) { }", exceptParensOptions)
-		rule_testing.ExpectFindings(test, result, "condAssign")
+		rule_testing.ExpectFindings(test, result, "missing")
 	})
 
 	test.Run("a getter body in a test position stops the ancestor walk", func(test *testing.T) {

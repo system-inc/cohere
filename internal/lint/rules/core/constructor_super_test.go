@@ -40,7 +40,7 @@ func TestConstructorSuperFires(test *testing.T) {
 		sourceText string
 		messageId  string
 	}{
-		// missingAll: 15 inputs
+		// missingAll: 14 inputs
 		{`class A extends null { constructor() { } }`, `class A extends null { constructor() { } }`, `missingAll`},
 		{`class A extends B { constructor() { } }`, `class A extends B { constructor() { } }`, `missingAll`},
 		{
@@ -84,11 +84,6 @@ func TestConstructorSuperFires(test *testing.T) {
 			`missingAll`,
 		},
 		{
-			`class A extends B { constructor() { a && super(); } }`,
-			`class A extends B { constructor() { a && super(); } }`,
-			`missingAll`,
-		},
-		{
 			`class A extends B { constructor() { return; super(); } }`,
 			`class A extends B { constructor() { return; super(); } }`,
 			`missingAll`,
@@ -118,7 +113,13 @@ func TestConstructorSuperFires(test *testing.T) {
                             }
 
                         }`, `missingAll`},
-		// missingSome: 13 inputs
+		// missingSome: 14 inputs. The first is the one row whose id is ESLint's rather than oxc's
+		// snapshot's (#vnx13nb): oxc says `missingAll`, but the call runs whenever `a` is truthy.
+		{
+			`class A extends B { constructor() { a && super(); } }`,
+			`class A extends B { constructor() { a && super(); } }`,
+			`missingSome`,
+		},
 		{
 			`class A extends B { constructor() { if (a) super(); } }`,
 			`class A extends B { constructor() { if (a) super(); } }`,
@@ -1092,6 +1093,116 @@ func TestConstructorSuperRequiresARealValueFromAnExtendsNullConstructor(test *te
 			rule_testing.ExpectFindings(test,
 				rule_testing.Run(test, ConstructorSuper, constructorSuperFile, testCase.sourceText),
 				"missingAll")
+		})
+	}
+}
+
+// TestConstructorSuperForksWhereEsLintForks pins the short circuit to ESLint's reading (#vnx13nb).
+//
+// Oxc's snapshot says `missingAll` for `a && super();`, because its graph drops the skipped operand,
+// and the port reproduced it. ESLint's code path analysis forks at every operator that may skip an
+// operand, wherever the operator sits, so the call is on some paths rather than none. Every row
+// below was replayed through ESLint's own Linter and records exactly what it reported. The clean
+// rows are the other half: a call that is not skipped counts wherever it sits in an expression, and
+// two arms that both call are every path.
+func TestConstructorSuperForksWhereEsLintForks(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		body    string
+		wantIds []string
+	}{
+		{"a || super();", []string{"missingSome"}},
+		{"a ?? super();", []string{"missingSome"}},
+		{"a &&= super();", []string{"missingSome"}},
+		{"a ||= super();", []string{"missingSome"}},
+		{"a ??= super();", []string{"missingSome"}},
+		{"a ? super() : x;", []string{"missingSome"}},
+		{"a ? x : super();", []string{"missingSome"}},
+		{"a && b && super();", []string{"missingSome"}},
+		{"a && (b || super());", []string{"missingSome"}},
+		{"(a || b) && super();", []string{"missingSome"}},
+		{"x = a && super();", []string{"missingSome"}},
+		{"foo(a && super());", []string{"missingSome"}},
+		{"var x = a && super();", []string{"missingSome"}},
+		{"`${a && super()}`;", []string{"missingSome"}},
+		{"if (a && super()) {}", []string{"missingSome"}},
+		{"label: a && super();", []string{"missingSome"}},
+		{"a?.(super());", []string{"missingSome"}},
+		{"a?.b(super());", []string{"missingSome"}},
+		{"a?.[super()];", []string{"missingSome"}},
+		{"a && super(); b && super();", []string{"missingSome", "duplicate"}},
+		{"a ? super() : super();", nil},
+		{"x = a ? super() : super();", nil},
+		{"foo(super());", nil},
+		{"x = super();", nil},
+		{"var x = super();", nil},
+		{"if (super()) {}", nil},
+		{"switch (super()) {}", nil},
+		// The call is the chain's object rather than after its `?.`, so it always runs.
+		{"x.y(super())?.z;", nil},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.body, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, ConstructorSuper, constructorSuperFile,
+				"class A extends B { constructor() { "+testCase.body+" } }")
+			if len(testCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+		})
+	}
+}
+
+// TestConstructorSuperJudgesTheReturningPaths pins ESLint's decision over exits
+// (eslint/lib/rules/constructor-super.js:253-266 and 430-449).
+//
+// ESLint judges only the paths that return. A `throw` is not one, a `return <expression>` is one
+// that counts as having called, and a bare `return;` is one whose answer is what ran before it. The
+// first row was a false `missingSome` before this was threaded through: the `return` comes after
+// the call, so the path it ends did call. Every row was replayed through ESLint's Linter.
+func TestConstructorSuperJudgesTheReturningPaths(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		body    string
+		wantIds []string
+	}{
+		{"super(); if (a) return;", nil},
+		{"if (a) return b;", []string{"missingSome"}},
+		{"if (a) return b; else return;", []string{"missingSome"}},
+		// A bare `return` after the call is a returning path that called, so this is `missingSome`.
+		{"if (a) { super(); return; }", []string{"missingSome"}},
+		// A return inside a switch clause carries out of the switch, though the clause and the
+		// default both go on to call.
+		{"switch (a) { case 0: if (b) return; super(); break; default: super(); }", []string{"missingSome"}},
+		{"switch (a) { case 0: return b; default: super(); }", nil},
+		// A clause that throws is no returning path, so what it called before throwing does not
+		// make the switch miss one.
+		{"switch (a) { case 0: throw super(); default: super(); }", nil},
+		{"switch (a) { case 0: if (b) { super(); throw x; } else { super(); throw y; } default: super(); }", nil},
+		{"try {} finally { throw super(); }", nil},
+		{"return a;", nil},
+		{"throw x;", nil},
+		{"if (a) throw x; else throw y;", nil},
+		{"a && super(); throw x;", nil},
+		{"if (a) return; super(); throw x;", []string{"missingAll"}},
+		{"if (a) { super(); throw x; }", []string{"missingAll"}},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.body, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, ConstructorSuper, constructorSuperFile,
+				"class A extends B { constructor() { "+testCase.body+" } }")
+			if len(testCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
 		})
 	}
 }

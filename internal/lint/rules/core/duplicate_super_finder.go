@@ -164,7 +164,7 @@ func (finder *duplicateSuperFinder) walkStatement(node *ast.Node, insideLoop boo
 func (finder *duplicateSuperFinder) walkStatementList(statements []*ast.Node, insideLoop bool) {
 	for _, statement := range statements {
 		finder.walkStatement(statement, insideLoop)
-		if superFlowOfStatement(statement).exits {
+		if superFlowOfStatement(statement, superNever).exits {
 			return
 		}
 	}

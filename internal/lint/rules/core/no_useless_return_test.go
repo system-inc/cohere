@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/lint/rule"
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
@@ -131,6 +132,9 @@ func TestNoUselessReturnFires(test *testing.T) {
 		source    string
 		findings  int
 		wantFixed string
+		// onePass checks wantFixed against one pass of the fix pass rather than every fix applied at
+		// once, for a case whose fixes overlap and so land one per pass.
+		onePass bool
 	}{
 		{name: "invalid0", source: "function foo() { return; }", findings: 1, wantFixed: "function foo() {  }"},
 		{
@@ -179,19 +183,18 @@ func TestNoUselessReturnFires(test *testing.T) {
 			findings:  1,
 			wantFixed: "function wrapper() { if (foo) { bar();  } else { baz(); } }",
 		},
-		// Upstream's recorded output keeps the second `return;`, and that is an artifact of its
-		// fix pass rather than of the rule. Measured: it reports both returns and both fixes
-		// rewrite the whole function, range [0,47], because upstream wraps every repair in
-		// FixTracker.retainEnclosingFunction to avoid conflicting with no-else-return. Two
-		// overlapping fixes cannot both apply in one pass, so ESLint drops the second and its
-		// corpus records the intermediate text. Run to a fixed point it produces exactly what
-		// is asserted here, and so does our linter in one pass, since our fixes are the two
-		// return statements themselves and do not overlap.
+		// Upstream's recorded output keeps the second `return;`. It reports both returns and both
+		// fixes rewrite the whole function, because upstream wraps every repair in
+		// FixTracker.retainEnclosingFunction to avoid conflicting with no-else-return, so one lands
+		// per pass. This port's fixes retain the function too (#sxkq7wk), so the two cannot be
+		// applied together as ExpectFixedSource would, and the case runs one pass of the fix pass
+		// instead, the pass upstream's output records.
 		{
 			name:      "invalid8",
 			source:    "\n              function foo() {\n                if (foo) {\n                  return;\n                }\n                return;\n              }\n            ",
 			findings:  2,
-			wantFixed: "\n              function foo() {\n                if (foo) {\n                  \n                }\n                \n              }\n            ",
+			wantFixed: "\n              function foo() {\n                if (foo) {\n                  \n                }\n                return;\n              }\n            ",
+			onePass:   true,
 		},
 		{
 			name:      "invalid9",
@@ -301,7 +304,53 @@ func TestNoUselessReturnFires(test *testing.T) {
 				}
 				return
 			}
+			if testCase.onePass {
+				fixed := fixedInOnePass(test, testCase.source, rule.Bind(NoUselessReturn, rule.Given[rule.NoOptions]{}))
+				if fixed != testCase.wantFixed {
+					test.Errorf("one pass left\n  %q\nwant\n  %q", fixed, testCase.wantFixed)
+				}
+				return
+			}
 			rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
+		})
+	}
+}
+
+// Two useless returns of one function, through the fix pass. Each removal retains the function, as
+// upstream's FixTracker does, so the first reported lands and the second waits a pass. Removed together
+// they agreed with ESLint's fixpoint and left its one pass behind, and the same fixes landed beside
+// no-else-return's unwrap changed what the function did (see
+// TestNoElseReturnAndNoUselessReturnLandOnePerPass). Both expectations are ESLint's installed Linter's,
+// one pass of its SourceCodeFixer and its verifyAndFix, and returns in two functions still go in one pass.
+func TestNoUselessReturnRemovesOnePerFunctionPerPass(test *testing.T) {
+	test.Parallel()
+	bound := rule.Bind(NoUselessReturn, rule.Given[rule.NoOptions]{})
+
+	cases := []struct {
+		name         string
+		source       string
+		wantOnePass  string
+		wantFixpoint string
+	}{
+		{"two returns in one function",
+			"function stop(flag) {\n  if (flag) {\n    return;\n  }\n  return;\n}\n",
+			"function stop(flag) {\n  if (flag) {\n    \n  }\n  return;\n}\n",
+			"function stop(flag) {\n  if (flag) {\n    \n  }\n  \n}\n"},
+		{"one return in each of two functions",
+			"function first() { run(); return; }\nfunction second() { run(); return; }\n",
+			"function first() { run();  }\nfunction second() { run();  }\n",
+			"function first() { run();  }\nfunction second() { run();  }\n"},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := fixedInOnePass(test, testCase.source, bound); got != testCase.wantOnePass {
+				test.Errorf("one pass left\n  %q\nwant\n  %q", got, testCase.wantOnePass)
+			}
+			if got := fixedThroughTheFixPass(test, testCase.source, bound); got != testCase.wantFixpoint {
+				test.Errorf("the fixpoint is\n  %q\nwant\n  %q", got, testCase.wantFixpoint)
+			}
 		})
 	}
 }

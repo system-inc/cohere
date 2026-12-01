@@ -21,6 +21,11 @@ import (
 // expectation compared against the whole file has to be transformed the same way. That is what
 // logicalAssignmentAsWritten does, and it is the harness fact the brief records a porter chasing
 // through the intermediate representation and the shim before finding.
+//
+// The `with` cases once ran untyped, because the typed harness forces every fixture to be a module and
+// the rule read a module as strict, which turned the `with` guard off. The rule now reads strictness
+// as upstream's global scope does, from a "use strict" prologue alone, so both harnesses give the
+// `with` cases upstream's answer and the split is gone (#sxkq7wk).
 func runLogicalAssignment(test *testing.T, testCase struct {
 	source  string
 	options rule.Given[LogicalAssignmentOperatorsOptions]
@@ -31,52 +36,17 @@ func runLogicalAssignment(test *testing.T, testCase struct {
 	if !configured {
 		options = DefaultLogicalAssignmentOperatorsSettings()
 	}
-	if logicalAssignmentNeedsScriptSource(testCase.source) {
-		return rule_testing.RunWithOptions(test, LogicalAssignmentOperators, "logical.ts",
-			testCase.source, options)
-	}
 	return rule_testing.RunTypedWithOptions(test, LogicalAssignmentOperators, "logical.ts",
 		testCase.source, options)
 }
 
-// logicalAssignmentNeedsScriptSource picks the untyped harness for the `with` cases, and the reason
-// is a fact about the harness rather than about the rule.
-//
-// `rule_testing`'s tsconfig pins `moduleDetection: "force"` (internal/rule_testing/program.go:27),
-// which makes every typed fixture an external module no matter what it contains. A module is strict
-// by specification, and `with` is illegal in strict code, so under RunTyped the rule's `isStrict`
-// is unconditionally true and the non-strict `with` branch is unreachable through that harness.
-// Upstream runs its whole corpus at `sourceType: "script"`, where those seven cases are the only
-// thing exercising that branch.
-//
-// The untyped harness parses the text without forcing moduleness, so it reproduces upstream's
-// source type for exactly these cases. What it costs is the checker, which those cases do not need:
-// none of them shadows `undefined` or `Boolean`, so the nil-checker fallback gives the same answer a
-// real checker would. The two harness limitations are disjoint, which is the only reason splitting
-// on the source works at all.
-//
-// Pinned by TestLogicalAssignmentOperatorsWithBlocksNeedAScriptSource below, with controls, so this
-// split is a measured claim rather than a convenience.
-func logicalAssignmentNeedsScriptSource(source string) bool {
-	return strings.Contains(source, "with (")
-}
-
 // logicalAssignmentAsWritten transforms an expectation the way the harness transformed its input.
 //
-// The two harnesses differ here and the difference is invisible until a whole-file comparison runs.
 // `RunTyped` writes `strings.TrimSpace(contents)+"\n"` to disk (internal/rule_testing/program.go),
 // so every expectation compared against the rewritten file needs the same trim and terminator.
-// `Run` parses the string as given and does not trim, so applying the transform there would add a
-// newline the file does not have.
-//
-// Keyed on the same predicate that picks the harness, so the two cannot drift: a case routed to the
-// untyped harness is compared untrimmed, and one routed to the typed harness is compared trimmed.
-// Padding the rule to make either comparison line up would be the wrong repair, since the
-// difference is in the harness rather than in the fixer.
-func logicalAssignmentAsWritten(original string, expected string) string {
-	if logicalAssignmentNeedsScriptSource(original) {
-		return expected
-	}
+// Padding the rule to make the comparison line up would be the wrong repair, since the difference is
+// in the harness rather than in the fixer.
+func logicalAssignmentAsWritten(expected string) string {
 	return strings.TrimSpace(expected) + "\n"
 }
 
@@ -139,7 +109,7 @@ func TestLogicalAssignmentOperatorsFixes(test *testing.T) {
 				options rule.Given[LogicalAssignmentOperatorsOptions]
 			}{testCase.source, testCase.options})
 			rule_testing.ExpectFixedSource(test, result,
-				logicalAssignmentAsWritten(testCase.source, testCase.fixedSource))
+				logicalAssignmentAsWritten(testCase.fixedSource))
 		})
 		checked++
 	}
@@ -193,7 +163,7 @@ func TestLogicalAssignmentOperatorsSuggestions(test *testing.T) {
 					continue
 				}
 				applied := applyLogicalAssignmentFixes(result.SourceFile.Text(), offered[index].Fixes)
-				if applied != logicalAssignmentAsWritten(testCase.source, want.output) {
+				if applied != logicalAssignmentAsWritten(want.output) {
 					test.Errorf("applying %q produced\n  %q\nwant\n  %q",
 						want.id, applied, want.output)
 				}
@@ -578,7 +548,7 @@ func TestLogicalAssignmentOperatorsHandlesNilOptions(test *testing.T) {
 
 	result := rule_testing.RunTyped(test, LogicalAssignmentOperators, "logical.ts", "a = a || b")
 	rule_testing.ExpectFindings(test, result, "assignment")
-	rule_testing.ExpectFixedSource(test, result, logicalAssignmentAsWritten("a = a || b", "a ||= b"))
+	rule_testing.ExpectFixedSource(test, result, logicalAssignmentAsWritten("a ||= b"))
 
 	// The control: the if-statement arm must stay off under the default, or the fallback would be
 	// enforcing something nobody configured.
@@ -680,7 +650,7 @@ func TestLogicalAssignmentOperatorsTypeScriptShapes(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
 			if testCase.wantFixed != "" {
 				rule_testing.ExpectFixedSource(test, result,
-					logicalAssignmentAsWritten(testCase.source, testCase.wantFixed))
+					logicalAssignmentAsWritten(testCase.wantFixed))
 			}
 		})
 	}
@@ -718,7 +688,7 @@ func TestLogicalAssignmentOperatorsNeverExpansionKeepsTheTargetText(test *testin
 				repairs = result.Diagnostics[0].Suggestions[0].Fixes
 			}
 			applied := applyLogicalAssignmentFixes(result.SourceFile.Text(), repairs)
-			if applied != logicalAssignmentAsWritten(testCase.source, testCase.want) {
+			if applied != logicalAssignmentAsWritten(testCase.want) {
 				test.Errorf("expanded to\n  %q\nwant\n  %q", applied, testCase.want)
 			}
 		})
@@ -762,68 +732,70 @@ func TestLogicalAssignmentOperatorsResolvesUndefinedThroughTheChecker(test *test
 	rule_testing.ExpectClean(test, shadowedCast)
 }
 
-// TestLogicalAssignmentOperatorsWithBlocksNeedAScriptSource pins the harness split above, with the
-// controls that make it a measurement rather than an assertion.
+// TestLogicalAssignmentOperatorsReadsAModuleAsUpstreamsGlobalScope pins where the `with` guard turns
+// off: a "use strict" prologue, and not a module.
 //
-// The claim has two halves and each needs its own control, because a split that is wrong in either
-// direction would leave seven imported cases passing for the wrong reason.
+// Upstream asks its global scope (logical-assignment-operators.js:293 at 10.8.1), which a module leaves
+// sloppy, so an assignment inside `with` in a module is offered as a suggestion there, and ESLint's
+// installed Linter, parsing each source below as a TypeScript module, offers a suggestion and fixes
+// nothing on the first three. This port read a module as strict and applied the repair (#sxkq7wk). The
+// typed harness forces every fixture to be a module, which is what makes each case a module. A module
+// holding `with` never runs, since `with` is a syntax error in strict code, so declining there costs
+// nothing.
 //
-// First: under the typed harness a `with` block reads as strict, so the rule offers an unattended
-// fix where upstream offers a suggestion. That is the harness forcing moduleness, not a rule defect,
-// and the assertion here is that the difference is real and in the direction claimed.
-//
-// Second: the untyped harness reproduces upstream, and the checker those cases give up is one they
-// never needed. The control for that is a shadowing case run untyped, which reports where it should
-// be clean, showing the nil-checker fallback is a real limitation that simply does not reach here.
-func TestLogicalAssignmentOperatorsWithBlocksNeedAScriptSource(test *testing.T) {
+// The prologue case has no upstream answer, because ESLint's parser refuses `with` under "use strict"
+// outright. It is here so the prologue half of logicalAssignmentIsStrict is not dead: our parser builds
+// the tree anyway, and the code cannot run, so the repair is as harmless there as declining is above.
+func TestLogicalAssignmentOperatorsReadsAModuleAsUpstreamsGlobalScope(test *testing.T) {
 	test.Parallel()
 
-	source := "with (object) a = a || b"
+	cases := []struct {
+		name        string
+		source      string
+		options     LogicalAssignmentOperatorsOptions
+		wantFix     bool
+		wantSuggest bool
+	}{
+		{"a module leaves the guard on for the assignment shape", "with (scope) total = total || fallback",
+			DefaultLogicalAssignmentOperatorsSettings(), false, true},
+		{"a module leaves the guard on for the never shape", "with (scope) total ||= fallback",
+			logicalAssignmentNeverOptions(), false, true},
+		{"a module leaves the guard on for a member access", "with (scope) entry.count || (entry.count = start)",
+			DefaultLogicalAssignmentOperatorsSettings(), false, true},
+		{"a prologue turns it off", "\"use strict\";\nwith (scope) total = total || fallback",
+			DefaultLogicalAssignmentOperatorsSettings(), true, false},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedWithOptions(test, LogicalAssignmentOperators, "logical.ts",
+				testCase.source, testCase.options)
+			if len(result.Diagnostics) != 1 {
+				test.Fatalf("wanted one finding, got %d", len(result.Diagnostics))
+			}
+			if gotFix := len(result.Diagnostics[0].Fixes) > 0; gotFix != testCase.wantFix {
+				test.Errorf("carried a fix: %v, want %v", gotFix, testCase.wantFix)
+			}
+			if gotSuggest := len(result.Diagnostics[0].Suggestions) > 0; gotSuggest != testCase.wantSuggest {
+				test.Errorf("offered a suggestion: %v, want %v", gotSuggest, testCase.wantSuggest)
+			}
+		})
+	}
+}
 
-	// Untyped, which is upstream's script source type: the identifier may be a scrutinee property,
-	// so the repair is offered rather than applied.
-	untyped := rule_testing.RunWithOptions(test, LogicalAssignmentOperators, "logical.ts",
-		source, DefaultLogicalAssignmentOperatorsSettings())
-	if len(untyped.Diagnostics) != 1 {
-		test.Fatalf("untyped: wanted one finding, got %d", len(untyped.Diagnostics))
+// The `if` repair is four edits, the last a semicolon inserted where the third, a removal, ends
+// (logical-assignment-operators.js:621-671 at 10.8.1). The fix pass refused that insertion as touching the
+// removal and applied the other three, so the next line's `(flush)()` became a call on `limit`. Merged into
+// one fix, the repair lands whole. ESLint's installed Linter leaves exactly this text, in one pass and at
+// its fixpoint.
+func TestLogicalAssignmentOperatorsIfRepairLandsWhole(test *testing.T) {
+	test.Parallel()
+	options := rule.Configured(logicalAssignmentAlwaysIfOptions())
+	fixed := fixedThroughTheFixPass(test, "if (total) { total = limit }\n(flush)()\n",
+		rule.Bind(LogicalAssignmentOperators, options))
+	if want := "total &&= limit;\n(flush)()\n"; fixed != want {
+		test.Errorf("fixed to\n  %q\nwant\n  %q", fixed, want)
 	}
-	if len(untyped.Diagnostics[0].Suggestions) != 1 || len(untyped.Diagnostics[0].Fixes) != 0 {
-		test.Errorf("untyped: wanted one suggestion and no fix, got %d suggestions and %d fixes",
-			len(untyped.Diagnostics[0].Suggestions), len(untyped.Diagnostics[0].Fixes))
-	}
-
-	// Typed, where moduleDetection force makes the file a module and therefore strict. The rule
-	// then treats the identifier as an ordinary variable and applies the repair. This is asserted
-	// rather than avoided, so a later harness change that stops forcing moduleness fails here and
-	// names the reason instead of silently making the split above pointless.
-	typed := rule_testing.RunTypedWithOptions(test, LogicalAssignmentOperators, "logical.ts",
-		source, DefaultLogicalAssignmentOperatorsSettings())
-	if len(typed.Diagnostics) != 1 {
-		test.Fatalf("typed: wanted one finding, got %d", len(typed.Diagnostics))
-	}
-	if len(typed.Diagnostics[0].Fixes) == 0 {
-		test.Errorf("typed: expected the forced module to read as strict and carry a fix, got %d fixes",
-			len(typed.Diagnostics[0].Fixes))
-	}
-
-	// The control on the other limitation: a shadowed `undefined` needs the checker, and the
-	// untyped harness cannot see it. This case is clean upstream and reports here, which is what
-	// makes the split above load bearing rather than arbitrary. No `with` case shadows anything,
-	// so the two limitations never overlap.
-	shadowed := rule_testing.RunWithOptions(test, LogicalAssignmentOperators, "logical.ts",
-		"{\n    const undefined = 0;\n    if (a == undefined) a = b\n}",
-		logicalAssignmentAlwaysIfOptions())
-	if len(shadowed.Diagnostics) != 1 {
-		test.Errorf("control: the untyped harness was expected to miss the shadow and report, got %d findings",
-			len(shadowed.Diagnostics))
-	}
-
-	// And the same case typed, which is clean. Together these two say exactly what each harness can
-	// and cannot see.
-	resolved := rule_testing.RunTypedWithOptions(test, LogicalAssignmentOperators, "logical.ts",
-		"{\n    const undefined = 0;\n    if (a == undefined) a = b\n}",
-		logicalAssignmentAlwaysIfOptions())
-	rule_testing.ExpectClean(test, resolved)
 }
 
 // TestLogicalAssignmentOperatorsWrapsWhereUpstreamWraps covers the outer-parenthesis decision on
@@ -883,7 +855,7 @@ func TestLogicalAssignmentOperatorsWrapsWhereUpstreamWraps(test *testing.T) {
 			}{testCase.source, rule.Given[LogicalAssignmentOperatorsOptions]{}})
 			rule_testing.ExpectFindings(test, result, "logical")
 			rule_testing.ExpectFixedSource(test, result,
-				logicalAssignmentAsWritten(testCase.source, testCase.want))
+				logicalAssignmentAsWritten(testCase.want))
 		})
 	}
 }
