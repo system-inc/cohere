@@ -27,8 +27,8 @@ var legacyPackages = []string{"a", "subtests", "typeparams", "parity"}
 // versions/go22.txtar, extracted with its internal testfiles, which this module cannot import, so the archive is
 // extracted with the public txtar package instead, and run as upstream runs it, with no flags. Its twin go18.txtar,
 // which upstream keeps and no longer runs, is run the same way. The legacy fixtures a, subtests and typeparams hold
-// wants that are right only below go1.22, and outside a module their files have no version, which is not known to be
-// older, so upstream runs none of them; here they run in a module at go1.21, where every want holds. The parity
+// wants that are right only below go1.22, and outside a module their files are at the go command's own version, go1.22
+// or later, so upstream runs none of them; here they run in a module at go1.21, where every want holds. The parity
 // package's wants, ours, run there too, so what the parity test compares is what each line says. Each load holds the
 // port to every want the original expects, and to nothing more.
 func TestPortMatchesUpstreamWants(test *testing.T) {
@@ -47,12 +47,12 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 }
 
 // Over x/tools' fixtures and parity's, the second holding every branch of the judgment and the shapes most likely to
-// differ, the original and the port find the same findings, each the same in every field. Each load judges the files
-// at the versions it gives them: the two archives' modules, the legacy fixtures and parity in a module at go1.21, and
-// the same packages outside a module, where only a file whose build line names a version is judged. The harness reads
-// each load's environment off its directory, a module where it holds a go.mod, with its go.work where it holds one,
-// and a tree laid out by import path where it holds neither, so each load is one call, logging its counts under its
-// own subtest.
+// differ, the original and the port find the same findings, each the same in every field. Each load judges the files at
+// the versions it gives them: the two archives' modules, the legacy fixtures and parity in a module at go1.21, and the
+// same packages outside a module, at the go command's own version, where only a file whose build line names an older
+// one is judged. The harness reads each load's environment off its directory, a module where it holds a go.mod, with
+// its go.work where it holds one, and a tree laid out by import path where it holds neither, so each load is one call,
+// logging its counts under its own subtest.
 func TestPortMatchesOriginalFindingForFinding(test *testing.T) {
 	test.Parallel()
 	for _, archive := range []string{"go18.txtar", "go22.txtar"} {
