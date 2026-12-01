@@ -29,11 +29,16 @@ type Request struct {
 	// ParentProcess is the pid of the process that started the run, whose published Swift resolution the run trusts
 	// (trustInheritedSwiftResolution): main hands it os.Getppid().
 	ParentProcess int
+	// RunningExecutable is the binary whose code does this run's work in this process, which a host that embeds the run
+	// names apart from Executable (the cohere its children are). The caches are keyed on both files, by path, size and
+	// modification time, so a run never replays what another build of either computed. Empty means Executable, the
+	// ordinary case where one binary is both.
+	RunningExecutable string
 	// Self is the command line that starts this same cohere as a child: each child is Self[0] with Self[1:] before
 	// its own arguments, which is how an embedder whose binary is not cohere (`adamic cohere`) has the run start
 	// itself. Nil means Executable alone. Self[0] is an absolute path to a regular file (cohere.Run resolves it), and
-	// is also the Executable: the run cache is keyed on that one file, by its path, size and modification time, and
-	// cohere-swift is looked for beside it.
+	// is also the Executable: cohere-swift is looked for beside it, and the run cache is keyed on it, by its path, size
+	// and modification time, beside RunningExecutable.
 	Self []string
 	// Input, Output and Errors are the run's standard input, output and error.
 	Input  *os.File
@@ -66,6 +71,7 @@ func RunRequest(request Request) int {
 	invocation.executable, invocation.executableError = request.Executable, request.ExecutableError
 	invocation.parentProcess = request.ParentProcess
 	invocation.self = slices.Clone(request.Self)
+	invocation.runningExecutable = request.RunningExecutable
 	invocation.provenance = request.Provenance
 	if invocation.provenance == (release.Provenance{}) {
 		invocation.provenance = release.Current()
