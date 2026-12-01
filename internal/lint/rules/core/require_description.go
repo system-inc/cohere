@@ -80,8 +80,8 @@ type RequireDescriptionOptions struct {
 //
 // The description is what follows the first whitespace-dashes-whitespace (`/\s-{2,}\s/u`), trimmed,
 // and it has to be non-empty. So `-- ` with nothing after it is no reason, and `foo--bar` is not a
-// separator at all, even for a `cohere-` spelling whose own suppression parser reads `bar` as a
-// reason. Measured: `// eslint-disable-next-line foo--bar`, `... foo --` and `... foo -- ` all report;
+// separator at all, for a `cohere-` spelling too, which the suppression parser reads the same way.
+// Measured: `// eslint-disable-next-line foo--bar`, `... foo --` and `... foo -- ` all report;
 // `... foo -- -- ` and `... foo -- --bar` do not, since the second piece is `--` and `--bar`.
 //
 // # The span is the comment, and the comment cannot silence its own finding
