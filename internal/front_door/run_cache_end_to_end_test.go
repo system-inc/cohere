@@ -809,7 +809,7 @@ func isRunCacheReplay(output string) bool { return strings.HasPrefix(output, "ca
 // pinGoEnvironment sets the go command's caches and settings in the environment as the caller has them, before
 // TestMain moves `HOME`. The go command finds its build cache, its module cache and its settings file under
 // `HOME`, so every test that built this command under the fake home compiled the whole module cold and lost
-// the house's -trimpath: about a minute per package run, the most of command/cohere's wall (#nxgt2ca). A
+// the house's -trimpath: about a minute per package run, the most of this package's wall (#nxgt2ca). A
 // variable the caller already set is left as it is. They are read in this process, as go env answers them
 // (go_root.Settings), so the test binary starts no go to learn them.
 func pinGoEnvironment() {
