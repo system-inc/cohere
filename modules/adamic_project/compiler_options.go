@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/modules/jsonc"
 )
 
 // FixedCompilerOptions are the compiler options the language fixes, for each host, as the JSON values a
@@ -52,9 +54,9 @@ var FixedCompilerOptions = map[Host]map[string]any{
 // for the host. The options are read in sorted order, so when several are wrong the one refused is the same
 // every time.
 func checkCompilerOptions(contents json.RawMessage, host Host) error {
-	options, decodeError := decodeObject(contents, "compilerOptions")
-	if decodeError != nil {
-		return decodeError
+	options, membersError := jsonc.ObjectMembers(contents, "compilerOptions")
+	if membersError != nil {
+		return fmt.Errorf("%s: %w", FileName, membersError)
 	}
 	for _, name := range slices.Sorted(maps.Keys(options)) {
 		fixed, isFixed := FixedCompilerOptions[host][name]

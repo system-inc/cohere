@@ -8,8 +8,8 @@
 // repeat one at its fixed value. TsconfigJson writes the tsconfig.json cohere's TypeScript fork reads in its
 // place.
 //
-// It is a module of its own, in cohere's modules/, with nothing beyond the standard library, so Adamic can
-// require it by tag without requiring cohere's root module.
+// It is a module of its own, in cohere's modules/, with nothing beyond the standard library and the jsonc
+// module beside it, so Adamic can require it by tag without requiring cohere's root module.
 package adamic_project
 
 import (
@@ -19,6 +19,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/system-inc/cohere/modules/jsonc"
 )
 
 // FileName is the name of a project's file, in the project's root directory.
@@ -61,13 +63,13 @@ func Read(directory string) (Project, error) {
 // at anything but its fixed value is refused by name; when several are wrong, the first in sorted order is
 // the one named, so the message is the same every time.
 func Parse(contents []byte) (Project, error) {
-	stripped, strippingError := withoutJsoncSyntax(contents)
-	if strippingError != nil {
-		return Project{}, strippingError
+	standardized, standardizeError := jsonc.Standardize(contents)
+	if standardizeError != nil {
+		return Project{}, fmt.Errorf("%s: %w", FileName, standardizeError)
 	}
-	members, decodeError := decodeObject(stripped, "the project")
-	if decodeError != nil {
-		return Project{}, decodeError
+	members, membersError := jsonc.ObjectMembers(standardized, "the project")
+	if membersError != nil {
+		return Project{}, fmt.Errorf("%s: %w", FileName, membersError)
 	}
 	for _, key := range slices.Sorted(maps.Keys(members)) {
 		if !slices.Contains(keys, key) {
