@@ -53,18 +53,14 @@ func runNoBaseToString(test *testing.T, sourceText string, options string) rule_
 		decodeNoBaseToStringOptionsForTest(test, options))
 }
 
-// TestNoBaseToStringStaysSilentOnUpstreamPassCases is the imported clean corpus, verbatim.
+// TestNoBaseToStringStaysSilentOnUpstreamPassCases keeps the one row of upstream's clean list the docs
+// read as this rule's clean example.
 //
-// All two hundred and twenty-three of upstream's passing inputs, extracted from the clone's test
-// file by parsing it with the TypeScript compiler rather than by reading it, then byte verified.
-// Every one was replayed through the installed 8.x build with a real type checker, one program per
-// case, and all two hundred and twenty-three reported nothing.
-//
-// This list is where the rule's difficulty lives. Deciding that a value stringifies usefully means
-// walking its type: through unions and intersections, into tuple elements and array element types,
-// down a type parameter to its constraint, and finally asking whether any of three coercion methods
-// is declared somewhere other than on Object itself. Every one of those steps has a passing case
-// here that a wrong answer would turn into a false positive on ordinary code.
+// TestCohereAgreesWithEsLintsCorpora (internal/lint/registry) replays all two hundred and
+// twenty-three of upstream's passing rows from typescript-eslint 8.71.0 and agrees on every one, so
+// they are proven there: every step of the type walk, through unions, intersections, tuples, arrays
+// and a type parameter's constraint, has its clean row in the corpus. The four that shadow `String`
+// with a declaration of their own are also TestNoBaseToStringReadsStringByScope's script rows.
 func TestNoBaseToStringStaysSilentOnUpstreamPassCases(test *testing.T) {
 	test.Parallel()
 
@@ -72,370 +68,7 @@ func TestNoBaseToStringStaysSilentOnUpstreamPassCases(test *testing.T) {
 		sourceText string
 		options    string
 	}{
-		{sourceText: "`${''}`;", options: ""},
-		{sourceText: "`${'text'}`;", options: ""},
-		{sourceText: "`${true}`;", options: ""},
-		{sourceText: "`${false}`;", options: ""},
-		{sourceText: "`${1}`;", options: ""},
-		{sourceText: "`${1n}`;", options: ""},
-		{sourceText: "`${[]}`;", options: ""},
-		{sourceText: "`${/regex/}`;", options: ""},
-		{sourceText: "`${__dirname === 'foobar'}`;", options: ""},
-		{sourceText: "`${{}.constructor()}`;", options: ""},
-		{sourceText: "`${() => {}}`;", options: ""},
-		{sourceText: "`${function () {}}`;", options: ""},
-		{sourceText: "'' + 'text';", options: ""},
-		{sourceText: "'' + true;", options: ""},
-		{sourceText: "'' + false;", options: ""},
 		{sourceText: "'' + 1;", options: ""},
-		{sourceText: "'' + 1n;", options: ""},
-		{sourceText: "'' + [];", options: ""},
-		{sourceText: "'' + /regex/;", options: ""},
-		{sourceText: "'' + (__dirname === 'foobar');", options: ""},
-		{sourceText: "'' + {}.constructor();", options: ""},
-		{sourceText: "'' + (() => {});", options: ""},
-		{sourceText: "'' + function () {};", options: ""},
-		{sourceText: "'text' + true;", options: ""},
-		{sourceText: "'text' + false;", options: ""},
-		{sourceText: "'text' + 1;", options: ""},
-		{sourceText: "'text' + 1n;", options: ""},
-		{sourceText: "'text' + [];", options: ""},
-		{sourceText: "'text' + /regex/;", options: ""},
-		{sourceText: "'text' + (__dirname === 'foobar');", options: ""},
-		{sourceText: "'text' + {}.constructor();", options: ""},
-		{sourceText: "'text' + (() => {});", options: ""},
-		{sourceText: "'text' + function () {};", options: ""},
-		{sourceText: "true + false;", options: ""},
-		{sourceText: "true + 1;", options: ""},
-		{sourceText: "true + 1n;", options: ""},
-		{sourceText: "true + [];", options: ""},
-		{sourceText: "true + /regex/;", options: ""},
-		{sourceText: "true + (__dirname === 'foobar');", options: ""},
-		{sourceText: "true + {}.constructor();", options: ""},
-		{sourceText: "true + (() => {});", options: ""},
-		{sourceText: "true + function () {};", options: ""},
-		{sourceText: "false + 1;", options: ""},
-		{sourceText: "false + 1n;", options: ""},
-		{sourceText: "false + [];", options: ""},
-		{sourceText: "false + /regex/;", options: ""},
-		{sourceText: "false + (__dirname === 'foobar');", options: ""},
-		{sourceText: "false + {}.constructor();", options: ""},
-		{sourceText: "false + (() => {});", options: ""},
-		{sourceText: "false + function () {};", options: ""},
-		{sourceText: "1 + 1n;", options: ""},
-		{sourceText: "1 + [];", options: ""},
-		{sourceText: "1 + /regex/;", options: ""},
-		{sourceText: "1 + (__dirname === 'foobar');", options: ""},
-		{sourceText: "1 + {}.constructor();", options: ""},
-		{sourceText: "1 + (() => {});", options: ""},
-		{sourceText: "1 + function () {};", options: ""},
-		{sourceText: "1n + [];", options: ""},
-		{sourceText: "1n + /regex/;", options: ""},
-		{sourceText: "1n + (__dirname === 'foobar');", options: ""},
-		{sourceText: "1n + {}.constructor();", options: ""},
-		{sourceText: "1n + (() => {});", options: ""},
-		{sourceText: "1n + function () {};", options: ""},
-		{sourceText: "[] + /regex/;", options: ""},
-		{sourceText: "[] + (__dirname === 'foobar');", options: ""},
-		{sourceText: "[] + {}.constructor();", options: ""},
-		{sourceText: "[] + (() => {});", options: ""},
-		{sourceText: "[] + function () {};", options: ""},
-		{sourceText: "/regex/ + (__dirname === 'foobar');", options: ""},
-		{sourceText: "/regex/ + {}.constructor();", options: ""},
-		{sourceText: "/regex/ + (() => {});", options: ""},
-		{sourceText: "/regex/ + function () {};", options: ""},
-		{sourceText: "(__dirname === 'foobar') + {}.constructor();", options: ""},
-		{sourceText: "(__dirname === 'foobar') + (() => {});", options: ""},
-		{sourceText: "(__dirname === 'foobar') + function () {};", options: ""},
-		{sourceText: "({}).constructor() + (() => {});", options: ""},
-		{sourceText: "({}).constructor() + function () {};", options: ""},
-		{sourceText: "(() => {}) + function () {};", options: ""},
-		{sourceText: "''.toString();", options: ""},
-		{sourceText: "'text'.toString();", options: ""},
-		{sourceText: "true.toString();", options: ""},
-		{sourceText: "false.toString();", options: ""},
-		{sourceText: "(1).toString();", options: ""},
-		{sourceText: "1n.toString();", options: ""},
-		{sourceText: "[].toString();", options: ""},
-		{sourceText: "/regex/.toString();", options: ""},
-		{sourceText: "(__dirname === 'foobar').toString();", options: ""},
-		{sourceText: "({}).constructor().toString();", options: ""},
-		{sourceText: "(() => {}).toString();", options: ""},
-		{sourceText: "(function () {}).toString();", options: ""},
-		{sourceText: "\ndeclare const a: {\n  [Symbol.toPrimitive](): string;\n};\n\n`${a}`;\n    ", options: ""},
-		{sourceText: "\ndeclare const a: {\n  valueOf(): string;\n};\n\n`${a}`;\n    ", options: ""},
-		{sourceText: "\nlet value = '';\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = 'text';\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = true;\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = false;\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = 1;\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = 1n;\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = [];\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = /regex/;\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{
-			sourceText: "\nlet value = __dirname === 'foobar';\nvalue.toString();\nlet text = `${value}`;\n    ",
-			options:    "",
-		},
-		{sourceText: "\nlet value = {}.constructor();\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = () => {};\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "\nlet value = function () {};\nvalue.toString();\nlet text = `${value}`;\n    ", options: ""},
-		{sourceText: "String('');", options: ""},
-		{sourceText: "String('text');", options: ""},
-		{sourceText: "String(true);", options: ""},
-		{sourceText: "String(false);", options: ""},
-		{sourceText: "String(1);", options: ""},
-		{sourceText: "String(1n);", options: ""},
-		{sourceText: "String([]);", options: ""},
-		{sourceText: "String(/regex/);", options: ""},
-		{sourceText: "String(__dirname === 'foobar');", options: ""},
-		{sourceText: "String({}.constructor());", options: ""},
-		{sourceText: "String(() => {});", options: ""},
-		{sourceText: "String(function () {});", options: ""},
-		{sourceText: "\nconst String = (value: unknown) => 'safe';\nString({});\n    ", options: ""},
-		{
-			sourceText: "\nconst String = (value: unknown) => 'safe';\nfunction f() {\n  String({});\n}\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nfunction String(value: unknown) {\n  return 'safe';\n}\nfunction f() {\n  String({});\n}\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nfunction someFunction() {}\nsomeFunction.toString();\nlet text = `${someFunction}`;\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nfunction someFunction() {}\nsomeFunction.toLocaleString();\nlet text = `${someFunction}`;\n    ",
-			options:    "",
-		},
-		{sourceText: "unknownObject.toString();", options: ""},
-		{sourceText: "unknownObject.toLocaleString();", options: ""},
-		{sourceText: "unknownObject.someOtherMethod();", options: ""},
-		{
-			sourceText: "\nclass CustomToString {\n  toString() {\n    return 'Hello, world!';\n  }\n}\n'' + new CustomToString();\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nconst literalWithToString = {\n  toString: () => 'Hello, world!',\n};\n'' + literalWithToString;\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nconst printer = (inVar: string | number | boolean) => {\n  inVar.toString();\n};\nprinter('');\nprinter(1);\nprinter(true);\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nconst printer = (inVar: string | number | boolean) => {\n  inVar.toLocaleString();\n};\nprinter('');\nprinter(1);\nprinter(true);\n    ",
-			options:    "",
-		},
-		{sourceText: "let _ = {} * {};", options: ""},
-		{sourceText: "let _ = {} / {};", options: ""},
-		{sourceText: "let _ = ({} *= {});", options: ""},
-		{sourceText: "let _ = ({} /= {});", options: ""},
-		{sourceText: "let _ = ({} = {});", options: ""},
-		{sourceText: "let _ = {} == {};", options: ""},
-		{sourceText: "let _ = {} === {};", options: ""},
-		{sourceText: "let _ = {} in {};", options: ""},
-		{sourceText: "let _ = {} & {};", options: ""},
-		{sourceText: "let _ = {} ^ {};", options: ""},
-		{sourceText: "let _ = {} << {};", options: ""},
-		{sourceText: "let _ = {} >> {};", options: ""},
-		{sourceText: "\nfunction tag() {}\ntag`${{}}`;\n    ", options: ""},
-		{
-			sourceText: "\ninterface Brand {}\nfunction test(v: string & Brand): string {\n  return `${v}`;\n}\n    ",
-			options:    "",
-		},
-		{sourceText: "'' += new Error();", options: ""},
-		{sourceText: "'' += new URL();", options: ""},
-		{sourceText: "'' += new URLSearchParams();", options: ""},
-		{sourceText: "\nNumber(1);\n    ", options: ""},
-		{sourceText: "String(/regex/);", options: "{\"ignoredTypeNames\": [\"RegExp\"]}"},
-		{
-			sourceText: "\ntype Foo = { a: string } | { b: string };\ndeclare const foo: Foo;\nString(foo);\n      ",
-			options:    "{\"ignoredTypeNames\": [\"Foo\"]}",
-		},
-		{
-			sourceText: "\ninterface MyError<T> {}\ndeclare const error: MyError<number>;\nerror.toString();\n      ",
-			options:    "{\"ignoredTypeNames\": [\"MyError\"]}",
-		},
-		{
-			sourceText: "\ntype MyError<T> = {};\ndeclare const error: MyError<number>;\nerror.toString();\n      ",
-			options:    "{\"ignoredTypeNames\": [\"MyError\"]}",
-		},
-		{
-			sourceText: "\nclass MyError<T> {}\ndeclare const error: MyError<number>;\nerror.toString();\n      ",
-			options:    "{\"ignoredTypeNames\": [\"MyError\"]}",
-		},
-		{
-			sourceText: "\ninterface Animal {}\ninterface Serializable {}\ninterface Cat extends Animal, Serializable {}\n\ndeclare const whiskers: Cat;\nwhiskers.toString();\n      ",
-			options:    "{\"ignoredTypeNames\": [\"Animal\"]}",
-		},
-		{
-			sourceText: "\ninterface MyError extends Error {}\n\ndeclare const error: MyError;\nerror.toString();\n      ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass BaseError extends Error {\n  code?: string;\n}\n\nclass Boom<T> extends BaseError {\n  details: T;\n}\n\nfunction bar<T>(error: Boom<T>) {\n  console.log(error.toString());\n}\n      ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass UnknownBase {}\nclass CustomError extends UnknownBase {}\n\ndeclare const err: CustomError;\nerr.toString();\n      ",
-			options:    "{\"ignoredTypeNames\": [\"UnknownBase\"]}",
-		},
-		{
-			sourceText: "\ninterface Animal {}\ninterface Dog extends Animal {}\ninterface Cat extends Animal {}\n\ndeclare const dog: Dog;\ndeclare const cat: Cat;\ncat.toString();\n      ",
-			options:    "{\"ignoredTypeNames\": [\"Animal\"]}",
-		},
-		{
-			sourceText: "\nfunction String(value) {\n  return value;\n}\ndeclare const myValue: object;\nString(myValue);\n    ",
-			options:    "",
-		},
-		{sourceText: "\nimport { String } from 'foo';\nString({});\n    ", options: ""},
-		{
-			sourceText: "\nclass Foo {\n  toString(): string;\n  toString(options: { verbose: boolean }): string;\n  toString(options?: { verbose: boolean }) {\n    return 'Hello, world!';\n  }\n}\n'' + new Foo();\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  toString(prefix?: string): string {\n    return (prefix ?? '') + 'Hello, world!';\n  }\n}\n'' + new Foo();\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\ndeclare module 'guid' {\n  export function toString(id: number): string;\n  export function toString(id: number, format: string): string;\n}\nimport * as GUID from 'guid';\nGUID.toString(123);\n    ",
-			options:    "",
-		},
-		{sourceText: "\n['foo', 'bar'].join('');\n    ", options: ""},
-		{sourceText: "\n([{ foo: 'foo' }, 'bar'] as string[]).join('');\n    ", options: ""},
-		{sourceText: "\nfunction foo<T extends string>(array: T[]) {\n  return array.join();\n}\n    ", options: ""},
-		{sourceText: "\nclass Foo {\n  toString() {\n    return '';\n  }\n}\n[new Foo()].join();\n    ", options: ""},
-		{sourceText: "\nclass Foo {\n  join() {}\n}\nconst foo = new Foo();\nfoo.join();\n    ", options: ""},
-		{sourceText: "\ndeclare const array: string[];\narray.join('');\n    ", options: ""},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string & Foo)[];\narray.join('');\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: (string & Foo)[] | (string & Bar)[];\narray.join('');\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: (string & Foo)[] & (string & Bar)[];\narray.join('');\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const tuple: [string & Foo, string & Bar];\ntuple.join('');\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string] & [Foo];\ntuple.join('');\n    ",
-			options:    "",
-		},
-		{sourceText: "\nString(['foo', 'bar']);\n    ", options: ""},
-		{sourceText: "\nString([{ foo: 'foo' }, 'bar'] as string[]);\n    ", options: ""},
-		{sourceText: "\nfunction foo<T extends string>(array: T[]) {\n  return String(array);\n}\n    ", options: ""},
-		{sourceText: "\nclass Foo {\n  toString() {\n    return '';\n  }\n}\nString([new Foo()]);\n    ", options: ""},
-		{sourceText: "\ndeclare const array: string[];\nString(array);\n    ", options: ""},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string & Foo)[];\nString(array);\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: (string & Foo)[] | (string & Bar)[];\nString(array);\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: (string & Foo)[] & (string & Bar)[];\nString(array);\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const tuple: [string & Foo, string & Bar];\nString(tuple);\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string] & [Foo];\nString(tuple);\n    ",
-			options:    "",
-		},
-		{sourceText: "\n['foo', 'bar'].toString();\n    ", options: ""},
-		{sourceText: "\n([{ foo: 'foo' }, 'bar'] as string[]).toString();\n    ", options: ""},
-		{
-			sourceText: "\nfunction foo<T extends string>(array: T[]) {\n  return array.toString();\n}\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  toString() {\n    return '';\n  }\n}\n[new Foo()].toString();\n    ",
-			options:    "",
-		},
-		{sourceText: "\ndeclare const array: string[];\narray.toString();\n    ", options: ""},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string & Foo)[];\narray.toString();\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: (string & Foo)[] | (string & Bar)[];\narray.toString();\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: (string & Foo)[] & (string & Bar)[];\narray.toString();\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const tuple: [string & Foo, string & Bar];\ntuple.toString();\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string] & [Foo];\ntuple.toString();\n    ",
-			options:    "",
-		},
-		{sourceText: "\n`${['foo', 'bar']}`;\n    ", options: ""},
-		{sourceText: "\n`${[{ foo: 'foo' }, 'bar'] as string[]}`;\n    ", options: ""},
-		{sourceText: "\nfunction foo<T extends string>(array: T[]) {\n  return `${array}`;\n}\n    ", options: ""},
-		{sourceText: "\nclass Foo {\n  toString() {\n    return '';\n  }\n}\n`${[new Foo()]}`;\n    ", options: ""},
-		{sourceText: "\ndeclare const array: string[];\n`${array}`;\n    ", options: ""},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string & Foo)[];\n`${array}`;\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: (string & Foo)[] | (string & Bar)[];\n`${array}`;\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: (string & Foo)[] & (string & Bar)[];\n`${array}`;\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const tuple: [string & Foo, string & Bar];\n`${tuple}`;\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string] & [Foo];\n`${tuple}`;\n    ",
-			options:    "",
-		},
-		{sourceText: "\nlet objects = [{}, {}];\nString(...objects);\n    ", options: ""},
-		{
-			sourceText: "\ntype Constructable<Entity> = abstract new (...args: any[]) => Entity;\n\ninterface GuildChannel {\n  toString(): `<#${string}>`;\n}\n\ndeclare const foo: Constructable<GuildChannel & { bar: 1 }>;\nclass ExtendedGuildChannel extends foo {}\ndeclare const bb: ExtendedGuildChannel;\nbb.toString();\n    ",
-			options:    "",
-		},
-		{
-			sourceText: "\ntype Constructable<Entity> = abstract new (...args: any[]) => Entity;\n\ninterface GuildChannel {\n  toString(): `<#${string}>`;\n}\n\ndeclare const foo: Constructable<{ bar: 1 } & GuildChannel>;\nclass ExtendedGuildChannel extends foo {}\ndeclare const bb: ExtendedGuildChannel;\nbb.toString();\n    ",
-			options:    "",
-		},
-		{sourceText: "\ntype Value = string | Value[];\ndeclare const v: Value;\n\nString(v);\n    ", options: ""},
-		{sourceText: "\ntype Value = (string | Value)[];\ndeclare const v: Value;\n\nString(v);\n    ", options: ""},
-		{sourceText: "\ntype Value = Value[];\ndeclare const v: Value;\n\nString(v);\n    ", options: ""},
-		{sourceText: "\ntype Value = [Value];\ndeclare const v: Value;\n\nString(v);\n    ", options: ""},
-		{sourceText: "\ndeclare const v: ('foo' | 'bar')[][];\nString(v);\n    ", options: ""},
-		{sourceText: "\ndeclare const x: unknown;\n`${x})`;\n    ", options: ""},
-		{sourceText: "\ndeclare const x: unknown;\nx.toString();\n    ", options: ""},
-		{sourceText: "\ndeclare const x: unknown;\nx.toLocaleString();\n    ", options: ""},
-		{sourceText: "\ndeclare const x: unknown;\n'' + x;\n    ", options: ""},
-		{sourceText: "\ndeclare const x: unknown;\nString(x);\n    ", options: ""},
-		{sourceText: "\ndeclare const x: unknown;\n'' += x;\n    ", options: ""},
-		{sourceText: "\nfunction foo<T>(x: T) {\n  String(x);\n}\n    ", options: ""},
-		{sourceText: "\ndeclare const x: any;\n`${x})`;\n    ", options: ""},
-		{sourceText: "\ndeclare const x: any;\nx.toString();\n    ", options: ""},
-		{sourceText: "\ndeclare const x: any;\nx.toLocaleString();\n    ", options: ""},
-		{sourceText: "\ndeclare const x: any;\n'' + x;\n    ", options: ""},
-		{sourceText: "\ndeclare const x: any;\nString(x);\n    ", options: ""},
-		{sourceText: "\ndeclare const x: any;\n'' += x;\n    ", options: ""},
 	}
 	for index, testCase := range cases {
 		test.Run(noBaseToStringCaseName(index), func(test *testing.T) {
@@ -445,17 +78,26 @@ func TestNoBaseToStringStaysSilentOnUpstreamPassCases(test *testing.T) {
 	}
 }
 
-// TestNoBaseToStringFiresOnUpstreamFailCases is the imported failing corpus, verbatim, with the span
-// and the rendered message of every finding asserted.
+// TestNoBaseToStringFiresOnUpstreamFailCases keeps the rows of upstream's failing list whose message
+// the vendored corpus cannot read, with the span and the rendered message of every finding asserted.
 //
-// The message is the reason this table asserts text rather than ids. Upstream interpolates two
-// values into it, the source text of the offending expression and a three-valued certainty, and the
-// corpus records both per case rather than recording line numbers. So the certainty is stated data
-// here, not something recovered: fifty-one findings say the value may stringify uselessly and
-// forty-three say it will, and no message id assertion can tell those apart.
+// TestCohereAgreesWithEsLintsCorpora replays all ninety-four of upstream's failing rows and agrees on
+// every finding's place and id. It compares ids and never the rendered text, and the text carries
+// the certainty the type walk computes: "may" where a union's constituents disagree, "will" where
+// none stringifies usefully. A walk that answered the wrong certainty would keep every place and id
+// and pass the corpus, so each row here is one certainty decision with its sentence asserted:
 //
-// Both ids are represented, seventy-seven for a plain stringification and seventeen for an array
-// join, because joining an array of objects has the same defect through a different door.
+//	may     unknown under checkUnknown, and an unconstrained type parameter under it
+//	will    a plain object, and a parenthesized one whose name drops the parentheses
+//	may     a union whose constituents disagree; will, one where none is useful
+//	will    an intersection with no useful constituent
+//	both    the join door: an array of objects, and one of a mixed union
+//	both    a tuple with a useless element, and one with a mixed element
+//	will    an intersection of tuples
+//	may     a type parameter constrained to a mixed union, on the join door and on toString
+//	both    the recursive aliases, which only terminate through the visited list
+//
+// The row concatenating an empty object onto a string is the docs' firing example.
 func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 	test.Parallel()
 
@@ -476,51 +118,6 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			},
 		},
 		{
-			sourceText: "\ndeclare const x: unknown;\nx.toString();\n      ",
-			options:    "{\"checkUnknown\": true}",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"x"},
-			wantMessages: []string{
-				"'x' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ndeclare const x: unknown;\nx.toLocaleString();\n      ",
-			options:    "{\"checkUnknown\": true}",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"x"},
-			wantMessages: []string{
-				"'x' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ndeclare const x: unknown;\n'' + x;\n      ",
-			options:    "{\"checkUnknown\": true}",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"x"},
-			wantMessages: []string{
-				"'x' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ndeclare const x: unknown;\nString(x);\n      ",
-			options:    "{\"checkUnknown\": true}",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"x"},
-			wantMessages: []string{
-				"'x' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ndeclare const x: unknown;\n'' += x;\n      ",
-			options:    "{\"checkUnknown\": true}",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"x"},
-			wantMessages: []string{
-				"'x' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
 			sourceText: "\nfunction foo<T>(x: T) {\n  String(x);\n}\n      ",
 			options:    "{\"checkUnknown\": true}",
 			wantIds:    []string{"baseToString"},
@@ -530,25 +127,7 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			},
 		},
 		{
-			sourceText: "`${{}})`;",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"{}"},
-			wantMessages: []string{
-				"'{}' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
 			sourceText: "({}).toString();",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"{}"},
-			wantMessages: []string{
-				"'{}' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "({}).toLocaleString();",
 			options:    "",
 			wantIds:    []string{"baseToString"},
 			wantSpans:  []string{"{}"},
@@ -566,43 +145,7 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			},
 		},
 		{
-			sourceText: "String({});",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"{}"},
-			wantMessages: []string{
-				"'{}' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "'' += {};",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"{}"},
-			wantMessages: []string{
-				"'{}' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
 			sourceText: "\nlet someObjectOrString = Math.random() ? { a: true } : 'text';\nsomeObjectOrString.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"someObjectOrString"},
-			wantMessages: []string{
-				"'someObjectOrString' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nlet someObjectOrString = Math.random() ? { a: true } : 'text';\nsomeObjectOrString.toLocaleString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"someObjectOrString"},
-			wantMessages: []string{
-				"'someObjectOrString' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nlet someObjectOrString = Math.random() ? { a: true } : 'text';\nsomeObjectOrString + '';\n      ",
 			options:    "",
 			wantIds:    []string{"baseToString"},
 			wantSpans:  []string{"someObjectOrString"},
@@ -620,57 +163,12 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			},
 		},
 		{
-			sourceText: "\nlet someObjectOrObject = Math.random() ? { a: true, b: true } : { a: true };\nsomeObjectOrObject.toLocaleString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"someObjectOrObject"},
-			wantMessages: []string{
-				"'someObjectOrObject' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nlet someObjectOrObject = Math.random() ? { a: true, b: true } : { a: true };\nsomeObjectOrObject + '';\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"someObjectOrObject"},
-			wantMessages: []string{
-				"'someObjectOrObject' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
 			sourceText: "\ninterface A {}\ninterface B {}\nfunction test(intersection: A & B): string {\n  return `${intersection}`;\n}\n      ",
 			options:    "",
 			wantIds:    []string{"baseToString"},
 			wantSpans:  []string{"intersection"},
 			wantMessages: []string{
 				"'intersection' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const foo: string | Foo;\n`${foo}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"foo"},
-			wantMessages: []string{
-				"'foo' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const foo: Bar | Foo;\n`${foo}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"foo"},
-			wantMessages: []string{
-				"'foo' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const foo: Bar & Foo;\n`${foo}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"foo"},
-			wantMessages: []string{
-				"'foo' will use Object's default stringification format ('[object Object]') when stringified.",
 			},
 		},
 		{
@@ -683,15 +181,6 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			},
 		},
 		{
-			sourceText: "\nconst array = [{}, {}];\narray.join('');\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"Using `join()` for array will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
 			sourceText: "\nclass A {\n  a: string;\n}\n[new A(), 'str'].join('');\n      ",
 			options:    "",
 			wantIds:    []string{"baseArrayJoin"},
@@ -701,52 +190,7 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			},
 		},
 		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string | Foo)[];\narray.join('');\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"Using `join()` for array may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string & Foo) | (string | Foo)[];\narray.join('');\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"Using `join()` for array may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: Foo[] & Bar[];\narray.join('');\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"Using `join()` for array will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: string[] | Foo[];\narray.join('');\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"Using `join()` for array may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
 			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string, Foo];\ntuple.join('');\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"Using `join()` for tuple will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo, Foo];\ntuple.join('');\n      ",
 			options:    "",
 			wantIds:    []string{"baseArrayJoin"},
 			wantSpans:  []string{"tuple"},
@@ -764,30 +208,12 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			},
 		},
 		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string, string] | [Foo, Foo];\ntuple.join('');\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"Using `join()` for tuple may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
 			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo, string] & [Foo, Foo];\ntuple.join('');\n      ",
 			options:    "",
 			wantIds:    []string{"baseArrayJoin"},
 			wantSpans:  []string{"tuple"},
 			wantMessages: []string{
 				"Using `join()` for tuple will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nconst array = ['string', { foo: 'bar' }];\narray.join('');\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"Using `join()` for array may use Object's default stringification format ('[object Object]') when stringified.",
 			},
 		},
 		{
@@ -800,444 +226,12 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			},
 		},
 		{
-			sourceText: "\nString([{}, {}]);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"[{}, {}]"},
-			wantMessages: []string{
-				"'[{}, {}]' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nconst array = [{}, {}];\nString(array);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass A {\n  a: string;\n}\nString([new A(), 'str']);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"[new A(), 'str']"},
-			wantMessages: []string{
-				"'[new A(), 'str']' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string | Foo)[];\nString(array);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string & Foo) | (string | Foo)[];\nString(array);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: Foo[] & Bar[];\nString(array);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: string[] | Foo[];\nString(array);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string, Foo];\nString(tuple);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo, Foo];\nString(tuple);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo | string, string];\nString(tuple);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string, string] | [Foo, Foo];\nString(tuple);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo, string] & [Foo, Foo];\nString(tuple);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nconst array = ['string', { foo: 'bar' }];\nString(array);\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ntype Bar = Record<string, string>;\nfunction foo<T extends string | Bar>(array: T[]) {\n  return String(array);\n}\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ndeclare const a:\n  | {\n      [Symbol.toPrimitive](): string;\n    }\n  | {\n      other: true;\n    };\n\n`${a}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"a"},
-			wantMessages: []string{
-				"'a' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ndeclare const a:\n  | {\n      valueOf(): string;\n    }\n  | {\n      other: true;\n    };\n\n`${a}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"a"},
-			wantMessages: []string{
-				"'a' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\n[{}, {}].toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"[{}, {}]"},
-			wantMessages: []string{
-				"'[{}, {}]' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nconst array = [{}, {}];\narray.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass A {\n  a: string;\n}\n[new A(), 'str'].toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"[new A(), 'str']"},
-			wantMessages: []string{
-				"'[new A(), 'str']' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string | Foo)[];\narray.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string & Foo) | (string | Foo)[];\narray.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: Foo[] & Bar[];\narray.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: string[] | Foo[];\narray.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string, Foo];\ntuple.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo, Foo];\ntuple.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo | string, string];\ntuple.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string, string] | [Foo, Foo];\ntuple.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo, string] & [Foo, Foo];\ntuple.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nconst array = ['string', { foo: 'bar' }];\narray.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ntype Bar = Record<string, string>;\nfunction foo<T extends string | Bar>(array: T[]) {\n  return array.toString();\n}\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\n`${[{}, {}]}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"[{}, {}]"},
-			wantMessages: []string{
-				"'[{}, {}]' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nconst array = [{}, {}];\n`${array}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass A {\n  a: string;\n}\n`${[new A(), 'str']}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"[new A(), 'str']"},
-			wantMessages: []string{
-				"'[new A(), 'str']' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string | Foo)[];\n`${array}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: (string & Foo) | (string | Foo)[];\n`${array}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\nclass Bar {\n  bar: string;\n}\ndeclare const array: Foo[] & Bar[];\n`${array}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const array: string[] | Foo[];\n`${array}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string, Foo];\n`${tuple}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo, Foo];\n`${tuple}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo | string, string];\n`${tuple}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [string, string] | [Foo, Foo];\n`${tuple}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nclass Foo {\n  foo: string;\n}\ndeclare const tuple: [Foo, string] & [Foo, Foo];\n`${tuple}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"tuple"},
-			wantMessages: []string{
-				"'tuple' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\nconst array = ['string', { foo: 'bar' }];\n`${array}`;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ntype Bar = Record<string, string>;\nfunction foo<T extends string | Bar>(array: T[]) {\n  return `${array}`;\n}\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array"},
-			wantMessages: []string{
-				"'array' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ntype Bar = Record<string, string>;\nfunction foo<T extends string | Bar>(array: T[]) {\n  array[0].toString();\n}\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"array[0]"},
-			wantMessages: []string{
-				"'array[0]' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
 			sourceText: "\ntype Bar = Record<string, string>;\nfunction foo<T extends string | Bar>(value: T) {\n  value.toString();\n}\n      ",
 			options:    "",
 			wantIds:    []string{"baseToString"},
 			wantSpans:  []string{"value"},
 			wantMessages: []string{
 				"'value' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ntype Bar = Record<string, string>;\ndeclare const foo: Bar | string;\nfoo.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"foo"},
-			wantMessages: []string{
-				"'foo' may use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ntype Bar = Record<string, string>;\nfunction foo<T extends string | Bar>(array: T[]) {\n  return array;\n}\nfoo([{ foo: 'foo' }]).join();\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"foo([{ foo: 'foo' }])"},
-			wantMessages: []string{
-				"Using `join()` for foo([{ foo: 'foo' }]) will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ntype Bar = Record<string, string>;\nfunction foo<T extends string | Bar>(array: T[]) {\n  return array;\n}\nfoo([{ foo: 'foo' }, 'bar']).join();\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"foo([{ foo: 'foo' }, 'bar'])"},
-			wantMessages: []string{
-				"Using `join()` for foo([{ foo: 'foo' }, 'bar']) may use Object's default stringification format ('[object Object]') when stringified.",
 			},
 		},
 		{
@@ -1265,51 +259,6 @@ func TestNoBaseToStringFiresOnUpstreamFailCases(test *testing.T) {
 			wantSpans:  []string{"v"},
 			wantMessages: []string{
 				"'v' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ndeclare const v: { foo: string }[][];\nv.join();\n      ",
-			options:    "",
-			wantIds:    []string{"baseArrayJoin"},
-			wantSpans:  []string{"v"},
-			wantMessages: []string{
-				"Using `join()` for v will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ninterface Dog extends Animal {}\n\ndeclare const labrador: Dog;\nlabrador.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"labrador"},
-			wantMessages: []string{
-				"'labrador' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ninterface A extends B {}\ninterface B extends A {}\n\ndeclare const a: A;\na.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"a"},
-			wantMessages: []string{
-				"'a' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ninterface Base {}\ninterface Left extends Base {}\ninterface Right extends Base {}\ninterface Diamond extends Left, Right {}\n\ndeclare const d: Diamond;\nd.toString();\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"d"},
-			wantMessages: []string{
-				"'d' will use Object's default stringification format ('[object Object]') when stringified.",
-			},
-		},
-		{
-			sourceText: "\ntype Mapped = { [K in 'toString']: () => string };\ndeclare const x: Mapped;\n'' + x;\n      ",
-			options:    "",
-			wantIds:    []string{"baseToString"},
-			wantSpans:  []string{"x"},
-			wantMessages: []string{
-				"'x' will use Object's default stringification format ('[object Object]') when stringified.",
 			},
 		},
 	}
