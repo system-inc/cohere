@@ -163,6 +163,11 @@ function serializeTheme(theme) {
             candidateValueIsNull: candidateValue === null,
             themeKeys,
             resolve: theme.resolve(candidateValue, themeKeys),
+            // The same question with the caller passing `ThemeOptions.INLINE`, which is `1` in the const enum
+            // the package does not export. `resolve` honours it beside the entry's own options, so every
+            // entry answers its literal value here, which no entry's own options can show for an entry
+            // declared without inline.
+            resolveInline: theme.resolve(candidateValue, themeKeys, 1),
             resolveValue: theme.resolveValue(candidateValue, themeKeys),
         });
     }
@@ -232,6 +237,18 @@ function serializeTheme(theme) {
         hasDefault: theme.hasDefault('--does-not-exist'),
         options: theme.getOptions('--does-not-exist'),
     });
+    // `getOptions` and `hasDefault` unescape the key they are given, so a key that escapes is asked
+    // again in its escaped spelling, the one a `var()` names it by. `get` does not unescape, so it misses.
+    for(const { variable } of entries) {
+        const escaped = escapeIdentifier(variable);
+        if(escaped === variable) continue;
+        optionQueries.push({
+            variable: escaped,
+            get: theme.get([escaped]),
+            hasDefault: theme.hasDefault(escaped),
+            options: theme.getOptions(escaped),
+        });
+    }
 
     leaveOutRepeatedValues(entries, namespaceResults, resolutions, optionQueries);
 
@@ -260,6 +277,8 @@ function serializeTheme(theme) {
  *   - `get` and `getOptions`: the variable asked about;
  *   - `resolveValue`: the variable inside `resolve`'s `var(...)`, before any `, fallback`, unescaped;
  *     when `resolve` is no `var()`, an inline entry's literal, `resolve` itself.
+ *   - `resolveInline`: not an entry but `resolveValue` beside it, as Tailwind answered it before any
+ *     answer was left out, since asking inline returns the literal `resolveValue` reads.
  *
  * Mutates: namespaceResults, resolutions and optionQueries lose the answers their entries already state
  */
@@ -282,6 +301,7 @@ function leaveOutRepeatedValues(entries, namespaceResults, resolutions, optionQu
         if(query.options === entry.options) delete query.options;
     }
     for(const resolution of resolutions) {
+        if(resolution.resolveInline === resolution.resolveValue) delete resolution.resolveInline;
         if(resolution.resolveValue === null || resolution.resolve === null) continue;
         let derived = resolution.resolve;
         if(resolution.resolve.startsWith('var(') && resolution.resolve.endsWith(')')) {
@@ -301,6 +321,16 @@ function unescapeIdentifier(escaped) {
         if(codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) return '\ufffd';
         return String.fromCodePoint(codePoint);
     });
+}
+
+/*
+ * escapeIdentifier spells a theme key the way a stylesheet may escape it: a backslash before each ASCII
+ * character an identifier cannot hold bare. It only writes the question; the answer is Tailwind's. Every
+ * key begins `--`, so none of `CSS.escape`'s leading-digit rules can apply, and no escaped character is a
+ * hex digit, so `unescapeIdentifier` reads each back as itself.
+ */
+function escapeIdentifier(identifier) {
+    return identifier.replace(/[^\w\-\u0080-￿]/g, '\\$&');
 }
 
 /*
@@ -347,6 +377,11 @@ const syntheticStylesheets = [
     ['nested sub variable', '@theme { --text-sm: 1rem; --text-sm--line-height: 1.5; }'],
     ['nested without parent', '@theme { --text-sm--line-height: 1.5; }'],
     ['double nested', '@theme { --text-sm: 1rem; --text-sm--line-height--x: 2; }'],
+    // A nested key reads its own inline bit, so the line-height comes back literal beside a `var()` size.
+    [
+        'inline nested under a var() parent',
+        '@theme { --text-sm: 1rem; }\n@theme inline { --text-sm--line-height: 1.5; }',
+    ],
 
     // The dot-to-underscore fallback in key resolution.
     ['underscore key for dotted value', '@theme { --spacing-1_5: 0.375rem; }'],
@@ -372,6 +407,8 @@ const syntheticStylesheets = [
     ['empty value', '@theme { --color-a: ; }'],
     ['value with newline', '@theme { --font-sans: a,\n    b; }'],
     ['escaped key', '@theme { --color-a\\/b: red; }'],
+    // Options other than none, so asking `getOptions` the escaped spelling tells an unescaped lookup from a miss.
+    ['escaped key with options', '@theme default inline { --color-a\\/b: red; }'],
 ];
 
 const cases = [];
