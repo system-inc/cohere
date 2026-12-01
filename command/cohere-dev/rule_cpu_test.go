@@ -60,7 +60,7 @@ exit 0
 	}
 	lines := strings.Split(strings.TrimSpace(string(commands)), "\n")
 	if len(lines) != 1 || !strings.Contains(lines[0], "-count=1 -timeout=30s -run=^"+ruleCpuTest+"$ -v "+
-		"./internal/lint/registry") {
+		"./internal/typescript_language/registry") {
 		test.Fatalf("the check ran %q, want the uncached, bounded CPU check alone", lines)
 	}
 	if writeError := os.WriteFile(marker, nil, 0o644); writeError != nil {
