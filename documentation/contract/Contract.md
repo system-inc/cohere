@@ -991,6 +991,14 @@ that never does: it prints a reason beside its rule in the coverage, as `off bec
 rule off with no reason given, which only a project outside our tiers can have. cohere-swift writes
 none, and its offs are marked neither way.
 
+cohere-go's lint record carries `withheldAsGenerated` and `withheldAsCopied`, additive within contract 3
+and cohere-go's alone: by rule, how many findings of a house rule it dropped because their file is
+generated, or a copy of upstream source, as `"withheldAsGenerated":{"cohere-go/x":2}`, each `{}` when
+none. The front door says them so a withheld finding is never invisible (#gqy2c8a): counted in the
+footer when there are any (`3 findings withheld in generated files`), by rule under `--verbose`, and
+in the summary's `withheld`, `{"asGenerated":{...},"asCopied":{...}}`, on every Go run. Neither is a
+gap, and neither moves the verdict. cohere-swift writes neither, and its summary has no `withheld`.
+
 cohere-go's lint record carries `childProcessesAfterLoad` and `childProcessesAfterLoadNamed`
 (#sktb2y8), additive within contract 3 and cohere-go's alone: how many go commands the run started
 after its first load began, and each by go and its first arguments, sorted, as
