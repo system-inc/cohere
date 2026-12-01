@@ -1245,6 +1245,24 @@
                         }
                     }
                 },
+                "withheld": {
+                    "type": "object",
+                    "description": "What a Go run withheld of house rules' findings, by rule: in files a generator wrote, and in copies of upstream source, neither of which the house standards judge (#gqy2c8a). Each is {} when none. Not a gap, and it never moves the verdict. Present on every Go run, from a replay too, and absent for every other run.",
+                    "additionalProperties": false,
+                    "required": ["asGenerated", "asCopied"],
+                    "properties": {
+                        "asGenerated": {
+                            "type": "object",
+                            "description": "By rule, how many findings of a house rule were withheld because their file is generated.",
+                            "additionalProperties": { "type": "integer", "minimum": 1 }
+                        },
+                        "asCopied": {
+                            "type": "object",
+                            "description": "By rule, how many findings of a house rule were withheld because their file declares itself a copy of upstream source.",
+                            "additionalProperties": { "type": "integer", "minimum": 1 }
+                        }
+                    }
+                },
                 "swift": {
                     "type": "object",
                     "description": "What only a Swift run says of itself. Absent for every other run, and for a Swift run with nothing here to say.",
