@@ -5,8 +5,8 @@
 // other: the harness (internal/typescript_language/rule_testing) is imported by every rule package's tests, and the
 // generator (internal/documentation_data) imports every rule package through the registry.
 //
-// Nothing is written unless COHERE_DOCS_CAPTURE names a directory, so an ordinary test run pays one
-// string comparison per assertion and touches no file.
+// Nothing is written unless COHERE_DOCS_CAPTURE names a directory, or says ToOutput, so an ordinary test run pays
+// one string comparison per assertion and touches no file.
 package capture
 
 import (
@@ -17,8 +17,17 @@ import (
 	"sync"
 )
 
-// Variable is the environment variable naming the directory records are written to.
+// Variable is the environment variable naming the directory records are written to, or saying ToOutput.
 const Variable = "COHERE_DOCS_CAPTURE"
+
+// ToOutput is Variable's value that writes each record to the test's own output, a line opening OutputPrefix, rather
+// than to a file. Go replays a cached test's output and never its files, and keys the result on the variable's value,
+// which is the same every run, so a recapture reruns only the packages whose tests changed and replays the records of
+// the rest (#27bc2tr). The generator runs the tests with -v, so a passing package's output is printed and read.
+const ToOutput = "output"
+
+// OutputPrefix opens each record's line under ToOutput, its JSON after it.
+const OutputPrefix = "cohere-docs-capture: "
 
 // Root is the tree, from the module's root, whose tests assert rule cases through the harness, and so the tests the
 // generator reruns to recapture the examples: every package under it. Its one home, since the generator runs it and
@@ -70,8 +79,10 @@ var (
 	output     *os.File
 )
 
-// Write appends a record to this process's file in Directory, one JSON object per line. A test binary
-// is one process and packages run as separate binaries, so a file per process is never shared.
+// Write appends a record to this process's file in Directory, one JSON object per line, or under ToOutput prints it
+// on a line of its own opening OutputPrefix. A test binary is one process and packages run as separate binaries, so a
+// file per process is never shared. A line is one write, and the file's own lock holds a write whole against the
+// testing package's lines from tests beside it; JSON escapes every newline a record's texts hold.
 func Write(record Record) error {
 	directory := Directory()
 	if directory == "" {
@@ -83,6 +94,10 @@ func Write(record Record) error {
 	}
 	writeMutex.Lock()
 	defer writeMutex.Unlock()
+	if directory == ToOutput {
+		_, writeError := os.Stdout.Write(append([]byte(OutputPrefix), append(encoded, '\n')...))
+		return writeError
+	}
 	if output == nil {
 		if createDirectoryError := os.MkdirAll(directory, 0o755); createDirectoryError != nil {
 			return createDirectoryError
