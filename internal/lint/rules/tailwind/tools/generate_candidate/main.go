@@ -30,11 +30,17 @@
 // root comes first, `border` with the named value `b` second. A fixture that recorded candidates as
 // an unordered set would agree with a port that had them backwards.
 //
-// The fixture also carries the design system's own tables, because `parseCandidate` is not a pure
+// The test also needs the design system's own tables, because `parseCandidate` is not a pure
 // function of its input: it asks `utilities.has`, `variants.has`, `variants.kind` and
 // `variants.compoundsWith`, and those answers come from this repository's `@theme` and `@utility`
-// blocks as much as from the framework. Capturing them is what makes the Go test a test of the
-// parser rather than of a hand-typed stub.
+// blocks as much as from the framework. Answering from them is what makes the Go test a test of the
+// parser rather than of a hand-typed stub. They are recorded once, as classorder_fixtures' registration
+// for the system whose entry point this capture names, and this tool fails unless the tables Node
+// measured here are those (#1mcvp3r), so candidate_test.go reads that copy.
+//
+// The repository classes are the tree's corpus as collapse.ReadingsCorpusPopulation reads it, the same
+// scan the readings oracle reads it by, handed to Node as a list. enumerate.mjs says which of them the
+// fixture keeps and why: the cut was measured by mutants, not guessed.
 //
 // `-check` regenerates and fails when any committed part differs from what the document splits into
 // now, or a part is left past them, which is what makes a
@@ -53,7 +59,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 
+	tailwind "github.com/system-inc/cohere/internal/lint/rules/tailwind/collapse"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -83,7 +91,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	generated, enumerateError := enumerate(*packageRoot, *corpusRoot, *themeEntry)
+	generated, enumerateError := generate(*packageRoot, *corpusRoot, *themeEntry)
 	if enumerateError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "enumerate: %v\n", enumerateError)
@@ -119,7 +127,7 @@ func main() {
 		ThemeEntry               *string           `json:"themeEntry"`
 		UtilityRootCount         int               `json:"utilityRootCount"`
 		VariantRootCount         int               `json:"variantRootCount"`
-		ClassNameOccurrences     int               `json:"classNameOccurrences"`
+		CorpusClassCount         int               `json:"corpusClassCount"`
 		RepositoryClassCount     int               `json:"repositoryClassCount"`
 		AmbiguousCount           int               `json:"ambiguousCount"`
 		AmbiguousRepositoryCount int               `json:"ambiguousRepositoryCount"`
@@ -140,7 +148,7 @@ func main() {
 		os.Stderr,
 		"wrote %s: tailwind %s via %s, %d utility roots and %d variant roots; "+
 			"%d classes read, of which %d yield more than one candidate; "+
-			"the repository contributed %d distinct classes from %d occurrences, %d of them ambiguous\n",
+			"%d of the corpus's %d classes kept, %d of them ambiguous\n",
 		*output,
 		summary.TailwindVersion,
 		entry,
@@ -149,9 +157,127 @@ func main() {
 		len(summary.Cases),
 		summary.AmbiguousCount,
 		summary.RepositoryClassCount,
-		summary.ClassNameOccurrences,
+		summary.CorpusClassCount,
 		summary.AmbiguousRepositoryCount,
 	)
+}
+
+// classOrderFixture is where the registration tables are recorded, one system per theme entry point.
+var classOrderFixture = filepath.Join("internal", "lint", "rules", "tailwind", "collapse", "testdata",
+	"classorder_fixtures")
+
+// generate builds the corpus, runs the Node side over it, holds the tables it measured to the recorded
+// registration, and returns the fixture without them.
+func generate(packageRoot, corpusRoot, themeEntry string) ([]byte, error) {
+	corpusList := ""
+	if corpusRoot != "" {
+		corpus, corpusError := tailwind.ReadingsCorpusPopulation(corpusRoot)
+		if corpusError != nil {
+			return nil, corpusError
+		}
+		scratch, scratchError := os.MkdirTemp("", "generate-candidate-")
+		if scratchError != nil {
+			return nil, scratchError
+		}
+		corpusList = filepath.Join(scratch, "corpus.json")
+		defer func() {
+			// Ignored: a temporary file left behind is the system's to clear, and the fixture is unaffected.
+			_ = os.Remove(corpusList)
+			// Ignored: as above, and a directory still holding a file it could not remove stays with it.
+			_ = os.Remove(scratch)
+		}()
+		encoded, encodeError := json.Marshal(corpus)
+		if encodeError != nil {
+			return nil, encodeError
+		}
+		if writeError := os.WriteFile(corpusList, encoded, 0o644); writeError != nil {
+			return nil, writeError
+		}
+	}
+
+	measured, enumerateError := enumerate(packageRoot, corpusList, themeEntry)
+	if enumerateError != nil {
+		return nil, enumerateError
+	}
+	var document struct {
+		TailwindVersion             string          `json:"tailwindVersion"`
+		CandidateResolvedByIdentity bool            `json:"parseCandidateResolvedByIdentity"`
+		ThemeEntry                  *string         `json:"themeEntry"`
+		UtilityRootCount            int             `json:"utilityRootCount"`
+		VariantRootCount            int             `json:"variantRootCount"`
+		RepositoryUtilityMarkers    json.RawMessage `json:"repositoryUtilityMarkers"`
+		RepositoryVariantMarkers    json.RawMessage `json:"repositoryVariantMarkers"`
+		CorpusClassCount            int             `json:"corpusClassCount"`
+		RepositoryClassCount        int             `json:"repositoryClassCount"`
+		AmbiguousCount              int             `json:"ambiguousCount"`
+		AmbiguousRepositoryCount    int             `json:"ambiguousRepositoryCount"`
+		UtilityRoots                json.RawMessage `json:"utilityRoots,omitempty"`
+		VariantRoots                json.RawMessage `json:"variantRoots,omitempty"`
+		CompoundsForSelectorsProbes json.RawMessage `json:"compoundsForSelectorsProbes"`
+		Cases                       json.RawMessage `json:"cases"`
+	}
+	if decodeError := json.Unmarshal(measured, &document); decodeError != nil {
+		return nil, fmt.Errorf("decoding the capture: %w", decodeError)
+	}
+	recordError := holdToRecordedRegistration(themeEntry, document.UtilityRoots, document.VariantRoots)
+	if recordError != nil {
+		return nil, recordError
+	}
+	document.UtilityRoots, document.VariantRoots = nil, nil
+	return json.Marshal(document)
+}
+
+// variantRegistration is one variant root's registration, as both the capture and the recorded copy hold it.
+type variantRegistration struct {
+	Kind          string `json:"kind"`
+	Compounds     int    `json:"compounds"`
+	CompoundsWith int    `json:"compoundsWith"`
+}
+
+// holdToRecordedRegistration fails unless the tables Node measured are classorder_fixtures' registration
+// for the system whose entry point is themeEntry, which is the copy candidate_test.go answers from.
+func holdToRecordedRegistration(themeEntry string, utilityRoots, variantRoots json.RawMessage) error {
+	joined, joinError := recorded.Join(classOrderFixture)
+	if joinError != nil {
+		return fmt.Errorf("reading %s: %w", classOrderFixture, joinError)
+	}
+	var fixture struct {
+		Systems []struct {
+			EntryPoint   string `json:"entryPoint"`
+			Registration struct {
+				UtilityRoots map[string][]string            `json:"utilityRoots"`
+				VariantRoots map[string]variantRegistration `json:"variantRoots"`
+			} `json:"registration"`
+		} `json:"systems"`
+	}
+	if decodeError := json.Unmarshal(joined, &fixture); decodeError != nil {
+		return fmt.Errorf("decoding %s: %w", classOrderFixture, decodeError)
+	}
+	var measured struct {
+		UtilityRoots map[string][]string            `json:"utilityRoots"`
+		VariantRoots map[string]variantRegistration `json:"variantRoots"`
+	}
+	measured.UtilityRoots = map[string][]string{}
+	measured.VariantRoots = map[string]variantRegistration{}
+	if decodeError := json.Unmarshal(utilityRoots, &measured.UtilityRoots); decodeError != nil {
+		return fmt.Errorf("decoding the measured utility roots: %w", decodeError)
+	}
+	if decodeError := json.Unmarshal(variantRoots, &measured.VariantRoots); decodeError != nil {
+		return fmt.Errorf("decoding the measured variant roots: %w", decodeError)
+	}
+	for _, system := range fixture.Systems {
+		if system.EntryPoint != filepath.ToSlash(themeEntry) {
+			continue
+		}
+		if !reflect.DeepEqual(system.Registration.UtilityRoots, measured.UtilityRoots) ||
+			!reflect.DeepEqual(system.Registration.VariantRoots, measured.VariantRoots) {
+			return fmt.Errorf("the tables measured on %s differ from the registration %s records for it; "+
+				"regenerate that fixture first", themeEntry, classOrderFixture)
+		}
+		return nil
+	}
+	return fmt.Errorf("%s records no system with the entry point %s, and the registration is read from there",
+		classOrderFixture, themeEntry)
 }
 
 // enumerate runs the Node side and returns its JSON.
@@ -159,16 +285,16 @@ func main() {
 // Tailwind is JavaScript and there is no faithful way to ask it these questions from Go. The
 // boundary is here, at generation time, and never at lint time: the committed fixture is what the
 // test reads.
-func enumerate(packageRoot, corpusRoot, themeEntry string) ([]byte, error) {
+func enumerate(packageRoot, corpusList, themeEntry string) ([]byte, error) {
 	directory, toolDirectoryError := toolDirectory()
 	if toolDirectoryError != nil {
 		return nil, toolDirectoryError
 	}
 	script := filepath.Join(directory, "enumerate.mjs")
 
-	// The Node side reads its arguments positionally, so an empty corpus root still has to occupy
+	// The Node side reads its arguments positionally, so an empty corpus list still has to occupy
 	// its slot when a theme entry follows it.
-	arguments := []string{script, packageRoot, corpusRoot, themeEntry}
+	arguments := []string{script, packageRoot, corpusList, themeEntry}
 
 	command := exec.Command("node", arguments...)
 	var stdout bytes.Buffer
