@@ -14,7 +14,7 @@ const openReportVariable = "COHERE_OPEN_REPORT"
 
 // launchEditor is injected into report.open by tests. No shell interprets source file names.
 func launchEditor(invocation *cohereInvocation, paths []string) error {
-	editor, lookPathError := exec.LookPath("code")
+	editor, lookPathError := invocation.lookPath("code")
 	if lookPathError != nil {
 		return fmt.Errorf("code is not on PATH")
 	}

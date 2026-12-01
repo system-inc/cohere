@@ -33,7 +33,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "swift_binary: the contract %q is not a number\n", os.Args[3])
 		os.Exit(2)
 	}
-	versionOutput, swiftVersionOutputError := dispatch.SwiftVersionOutput()
+	versionOutput, swiftVersionOutputError := dispatch.SwiftVersionOutput(dispatch.Run{})
 	if swiftVersionOutputError != nil {
 		// Ignored: the exit code below says the run failed even when standard error cannot.
 		fmt.Fprintf(os.Stderr, "swift_binary: %v\n", swiftVersionOutputError)

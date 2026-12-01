@@ -18,6 +18,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/program_path"
 )
 
 // hashLength is how much of the digest ends up in the filename. Eight bytes is 64 bits, which is
@@ -35,7 +37,7 @@ const hashLength = 16
 // The tree's commit and state are read here too, from the git paths runs, because the binary is stamped with them and
 // reports them (developmentTreeState).
 func CollectInputs(paths Paths, packagePath string, buildFlags []string) (Inputs, error) {
-	goVersion, goEnvironmentError := goEnvironment(paths.ModuleDirectory)
+	goVersion, goEnvironmentError := goEnvironment(paths.environment, paths.ModuleDirectory)
 	if goEnvironmentError != nil {
 		return Inputs{}, goEnvironmentError
 	}
@@ -45,7 +47,7 @@ func CollectInputs(paths Paths, packagePath string, buildFlags []string) (Inputs
 		return Inputs{}, typeScriptCommitError
 	}
 
-	sourceFiles, listSourceFilesError := listSourceFiles(paths.ModuleDirectory, packagePath)
+	sourceFiles, listSourceFilesError := listSourceFiles(paths.environment, paths.ModuleDirectory, packagePath)
 	if listSourceFilesError != nil {
 		return Inputs{}, listSourceFilesError
 	}
@@ -68,9 +70,15 @@ func CollectInputs(paths Paths, packagePath string, buildFlags []string) (Inputs
 }
 
 // goEnvironment identifies the toolchain: version, operating system, architecture.
-func goEnvironment(moduleDirectory string) (string, error) {
-	command := exec.Command("go", "env", "GOVERSION", "GOOS", "GOARCH")
+func goEnvironment(runEnvironment []string, moduleDirectory string) (string, error) {
+	toolEnvironment := environmentIn(moduleDirectory, baseEnvironment(runEnvironment))
+	goPath, lookGoError := program_path.InEnvironment(toolEnvironment, "go")
+	if lookGoError != nil {
+		return "", fmt.Errorf("reading the Go toolchain version: %w", lookGoError)
+	}
+	command := exec.Command(goPath, "env", "GOVERSION", "GOOS", "GOARCH")
 	command.Dir = moduleDirectory
+	command.Env = toolEnvironment
 
 	output, outputError := command.Output()
 	if outputError != nil {
@@ -93,14 +101,20 @@ func typeScriptCommit(moduleDirectory string) (string, error) {
 //
 // Standard-library packages are excluded because they are already covered by the toolchain version:
 // including them would hash thousands of files to learn something `GOVERSION` already said.
-func listSourceFiles(moduleDirectory string, packagePath string) ([]string, error) {
+func listSourceFiles(runEnvironment []string, moduleDirectory string, packagePath string) ([]string, error) {
 	const template = `{{if not .Standard}}{{$directory := .Dir}}` +
 		`{{range .GoFiles}}{{$directory}}/{{.}}{{"\n"}}{{end}}` +
 		`{{range .EmbedFiles}}{{$directory}}/{{.}}{{"\n"}}{{end}}` +
 		`{{end}}`
 
-	command := exec.Command("go", "list", "-deps", "-f", template, packagePath)
+	toolEnvironment := environmentIn(moduleDirectory, baseEnvironment(runEnvironment))
+	goPath, lookGoError := program_path.InEnvironment(toolEnvironment, "go")
+	if lookGoError != nil {
+		return nil, fmt.Errorf("listing build inputs for %s: %w", packagePath, lookGoError)
+	}
+	command := exec.Command(goPath, "list", "-deps", "-f", template, packagePath)
 	command.Dir = moduleDirectory
+	command.Env = toolEnvironment
 
 	output, outputError := command.Output()
 	if outputError != nil {

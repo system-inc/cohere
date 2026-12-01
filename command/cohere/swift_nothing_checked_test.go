@@ -64,7 +64,9 @@ func builtSwiftBinary(test *testing.T) string {
 			realSwiftBinary.resolveError = swiftTestCacheDirectoryError
 			return
 		}
-		versionOutput, swiftVersionOutputError := dispatch.SwiftVersionOutput()
+		versionOutput, swiftVersionOutputError := dispatch.SwiftVersionOutput(
+			dispatch.Run{Environment: testInvocation.childEnvironment()},
+		)
 		if swiftVersionOutputError != nil {
 			realSwiftBinary.resolveError = swiftVersionOutputError
 			return

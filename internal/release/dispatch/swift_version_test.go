@@ -73,7 +73,7 @@ func TestAskingSwiftItsVersionLeavesNothingInTheCallersTemporaryDirectory(test *
 			test.Setenv("TMPDIR", caller)
 			test.Setenv(testChildVariable, row.role)
 
-			output, swiftVersionOutputError := SwiftVersionOutput()
+			output, swiftVersionOutputError := SwiftVersionOutput(Run{})
 
 			if row.failed {
 				if swiftVersionOutputError == nil {
@@ -100,5 +100,39 @@ func TestAskingSwiftItsVersionLeavesNothingInTheCallersTemporaryDirectory(test *
 				test.Errorf("`swift --version` left %s in the caller's TMPDIR %s", strings.Join(left, ", "), caller)
 			}
 		})
+	}
+}
+
+// Asking Swift its version asks the swift the run's own environment names, with the run's own environment: the run's
+// `PATH` holds a swift that answers and the process's holds one that fails, each told its role by the variable of the
+// environment it is started with, so a swift looked up or started on the process's fails the test.
+//
+// Not parallel: it sets this process's `PATH` and the child's role, with test.Setenv.
+func TestAskingSwiftItsVersionAsksTheSwiftTheRunsEnvironmentNames(test *testing.T) {
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	runTools, processTools := test.TempDir(), test.TempDir()
+	for _, tools := range []string{runTools, processTools} {
+		if symlinkError := os.Symlink(executable, filepath.Join(tools, "swift"+executableSuffix)); symlinkError != nil {
+			test.Fatal(symlinkError)
+		}
+	}
+	test.Setenv("PATH", processTools)
+	test.Setenv(testChildVariable, "failing-swift")
+	run := Run{Environment: []string{"PATH=" + runTools, testChildVariable + "=swift"}}
+
+	output, swiftVersionOutputError := SwiftVersionOutput(run)
+
+	if swiftVersionOutputError != nil {
+		test.Fatalf("the run's swift was not the one asked: %v", swiftVersionOutputError)
+	}
+	if output != recordedSwiftVersionOutput {
+		test.Errorf(
+			"SwiftVersionOutput returned %q, and the run's swift printed %q",
+			output,
+			recordedSwiftVersionOutput,
+		)
 	}
 }
