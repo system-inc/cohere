@@ -81,7 +81,8 @@ type Disable struct {
 	// Rules are the rule names the comment named. Empty means blanket.
 	Rules []string
 
-	// Reason is the text after the first `--`, trimmed. Empty means the author did not say why.
+	// Reason is the text after the first whitespace, two or more dashes, whitespace, trimmed. Empty
+	// means the author did not say why.
 	Reason string
 }
 
@@ -94,7 +95,7 @@ type Disable struct {
 // Everything after the directive word is optional. No rules means blanket. No reason means the
 // author did not say why, which is recorded rather than rejected.
 func ParseDisable(commentText string) (Disable, bool) {
-	body := text.TrimWhitespace(stripCommentMarkers(commentText))
+	body, reason := splitReason(stripCommentMarkers(commentText))
 
 	rest, found := splitDirective(body)
 	if !found {
@@ -109,11 +110,9 @@ func ParseDisable(commentText string) (Disable, bool) {
 		return Disable{}, false
 	}
 
-	rules, reason := splitReason(rest)
-
 	return Disable{
 		Scope:  scope,
-		Rules:  parseRuleNames(rules),
+		Rules:  parseRuleNames(text.TrimWhitespace(rest)),
 		Reason: reason,
 	}, true
 }
@@ -124,7 +123,7 @@ func ParseEnable(commentText string) (rules []string, found bool) {
 	if isLineComment(commentText) {
 		return nil, false
 	}
-	body := text.TrimWhitespace(stripCommentMarkers(commentText))
+	body, _ := splitReason(stripCommentMarkers(commentText))
 
 	for _, directive := range enableDirectives {
 		if !strings.HasPrefix(body, directive) {
@@ -135,8 +134,7 @@ func ParseEnable(commentText string) (rules []string, found bool) {
 		if !endsWord(rest) {
 			continue
 		}
-		names, _ := splitReason(rest)
-		return parseRuleNames(names), true
+		return parseRuleNames(text.TrimWhitespace(rest)), true
 	}
 	return nil, false
 }
@@ -229,15 +227,65 @@ func endsWord(rest string) bool {
 	return text.IsWhitespace(first)
 }
 
-// splitReason separates the rule list from the ` -- reason` that may follow it.
+// splitReason separates a comment's directive from the ` -- reason` that may follow it, each trimmed.
 //
-// The separator is `--`, which is the convention the existing corpus uses and ESLint's own. A rule
-// name cannot contain `--`, so the first occurrence wins.
-func splitReason(rest string) (rules string, reason string) {
-	if index := strings.Index(rest, "--"); index >= 0 {
-		return text.TrimWhitespace(rest[:index]), text.TrimWhitespace(rest[index+2:])
+// The separator is ESLint's, `/\s-{2,}\s/u` in `ConfigCommentParser`: whitespace, two or more dashes,
+// whitespace, and the first match wins. Dashes touching either neighbor are text, so `a--b` is one
+// rule name and `no-debugger --why` names a rule of that whole spelling, each matching nothing, as in
+// ESLint (#w2ytm3q). Cutting at the first `--` anywhere read both as `no-debugger` with a reason, which
+// silenced what ESLint reports.
+//
+// The search runs on the comment before it is trimmed, as ESLint's does, because the whitespace that
+// closes the separator may be the comment's last character: `/* eslint-disable foo -- */` has a
+// separator and `// eslint-disable-next-line foo --` does not, so there `foo --` is the rule's name.
+func splitReason(value string) (directive string, reason string) {
+	if start, end, found := reasonSeparator(value); found {
+		return text.TrimWhitespace(value[:start]), text.TrimWhitespace(value[end:])
 	}
-	return text.TrimWhitespace(rest), ""
+	return text.TrimWhitespace(value), ""
+}
+
+// ReasonOffset is where a directive comment's reason separator begins, as a byte offset into the
+// comment's full text, delimiters included, or false when it has none.
+//
+// The search is the parser's, run on the text the parser reads, which for a star-continued block is
+// its lines joined into one, and the answer is mapped back to the comment as written. A reader that
+// rewrites a directive, the unused-disable fix, cuts there. A fix that searched the raw comment would
+// miss the reason in `/* eslint-disable a\n *-- why */`, which the parser reads as `a -- why`, and
+// drop it, turning a described suppression into one require-description reports.
+func ReasonOffset(commentText string) (int, bool) {
+	body, offsets := stripCommentMarkersMapped(commentText, true)
+	start, _, found := reasonSeparator(body)
+	if !found {
+		return 0, false
+	}
+	return offsets[start], true
+}
+
+// reasonSeparator finds the separator splitReason cuts at in a comment's untrimmed text between its
+// delimiters: the byte offset of its first whitespace character and the offset just past its last.
+//
+// A hand scan rather than a regular expression, since every comment in every file passes through here,
+// and the greedy dash run is exact: past the run the next character is not a dash, so a shorter run
+// could not be followed by whitespace either.
+func reasonSeparator(value string) (start int, end int, found bool) {
+	for index := 0; index < len(value); {
+		character, width := utf8.DecodeRuneInString(value[index:])
+		dashes := index + width
+		if text.IsWhitespace(character) {
+			for dashes < len(value) && value[dashes] == '-' {
+				dashes++
+			}
+			if dashes-(index+width) >= 2 && dashes < len(value) {
+				after, afterWidth := utf8.DecodeRuneInString(value[dashes:])
+				if text.IsWhitespace(after) {
+					return index, dashes + afterWidth, true
+				}
+			}
+		}
+		index += width
+	}
+	return 0, 0, false
 }
 
 // parseRuleNames splits a comma-separated rule list, dropping empties.
@@ -247,17 +295,33 @@ func splitReason(rest string) (rules string, reason string) {
 // whitespace matters because that is what the corpus and ESLint both do: a whitespace split reads
 // two rules as one unknown name, which matches nothing and silences nothing while looking like it
 // silenced something.
+//
+// Each name is trimmed and then loses one pair of matching quotes, ESLint's `parseListConfig`, so
+// `"no-debugger"` and `'no-debugger'` both name `no-debugger` (#w2ytm3q). The order is ESLint's too:
+// `" no-debugger "` keeps its inner spaces and names nothing, and `""` is empty once unquoted and
+// dropped, which leaves a directive naming no rule, a blanket, as ESLint reads it.
 func parseRuleNames(list string) []string {
 	if list == "" {
 		return nil
 	}
 	names := []string{}
 	for _, part := range strings.Split(list, ",") {
-		if trimmed := text.TrimWhitespace(part); trimmed != "" {
-			names = append(names, trimmed)
+		if name := unquoteRuleName(text.TrimWhitespace(part)); name != "" {
+			names = append(names, name)
 		}
 	}
 	return names
+}
+
+// unquoteRuleName removes one pair of matching quotes, `"` or `'`, from around a trimmed name.
+//
+// ESLint's `/^(?<quote>['"]?)(?<ruleId>.*)\k<quote>$/su`: mismatched quotes, or a quote at one end
+// alone, leave the name as written.
+func unquoteRuleName(name string) string {
+	if len(name) >= 2 && (name[0] == '"' || name[0] == '\'') && name[len(name)-1] == name[0] {
+		return name[1 : len(name)-1]
+	}
+	return name
 }
 
 // isLineComment reports whether a comment is the `//` form.
@@ -283,18 +347,54 @@ func isLineComment(commentText string) bool {
 // wrapped reason parse as a reason rather than as a truncated one. JSX `{/* ... */}` arrives here
 // already unwrapped by the scanner, which returns the comment span rather than the braces.
 func stripCommentMarkers(commentText string) string {
+	body, _ := stripCommentMarkersMapped(commentText, false)
+	return body
+}
+
+// stripCommentMarkersMapped is stripCommentMarkers, and with mapped set also the offset in commentText
+// of each byte it returns. The space that joins two lines stands for no byte of the comment, so it maps
+// to the line break it replaces.
+//
+// One function for both, so the text ReasonOffset searches is the text the parser reads by
+// construction, and the parser, which runs on every comment, pays for no offsets.
+func stripCommentMarkersMapped(commentText string, mapped bool) (string, []int) {
 	if strings.HasPrefix(commentText, "//") {
-		return commentText[2:]
+		return commentText[2:], spanOffsets(mapped, 2, len(commentText))
 	}
 
-	inner := strings.TrimSuffix(strings.TrimPrefix(commentText, "/*"), "*/")
+	innerStart := len(commentText) - len(strings.TrimPrefix(commentText, "/*"))
+	inner := strings.TrimSuffix(commentText[innerStart:], "*/")
 	if !strings.Contains(inner, "\n") {
-		return inner
+		return inner, spanOffsets(mapped, innerStart, innerStart+len(inner))
 	}
 
-	lines := strings.Split(inner, "\n")
-	for index, line := range lines {
-		lines[index] = strings.TrimPrefix(text.TrimWhitespace(line), "*")
+	joined := strings.Builder{}
+	var offsets []int
+	lineStart := innerStart
+	for index, line := range strings.Split(inner, "\n") {
+		if index > 0 {
+			joined.WriteByte(' ')
+			offsets = append(offsets, spanOffsets(mapped, lineStart-1, lineStart)...)
+		}
+		trimmed := text.TrimWhitespace(line)
+		content := strings.TrimPrefix(trimmed, "*")
+		leading := len(line) - len(strings.TrimLeftFunc(line, text.IsWhitespace))
+		contentStart := lineStart + leading + len(trimmed) - len(content)
+		joined.WriteString(content)
+		offsets = append(offsets, spanOffsets(mapped, contentStart, contentStart+len(content))...)
+		lineStart += len(line) + 1
 	}
-	return strings.Join(lines, " ")
+	return joined.String(), offsets
+}
+
+// spanOffsets is the offsets from start up to end, or nil when no map was asked for.
+func spanOffsets(mapped bool, start int, end int) []int {
+	if !mapped {
+		return nil
+	}
+	offsets := make([]int, 0, end-start)
+	for offset := start; offset < end; offset++ {
+		offsets = append(offsets, offset)
+	}
+	return offsets
 }
