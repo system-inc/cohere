@@ -31,8 +31,9 @@ type Request struct {
 	ParentProcess int
 	// Self is the command line that starts this same cohere as a child: each child is Self[0] with Self[1:] before
 	// its own arguments, which is how an embedder whose binary is not cohere (`adamic cohere`) has the run start
-	// itself. Nil means Executable alone. The run cache stays keyed on Executable's bytes, so an embedder names
-	// Self[0] there.
+	// itself. Nil means Executable alone. Self[0] is an absolute path to a regular file (cohere.Run resolves it), and
+	// is also the Executable: the run cache is keyed on that one file, by its path, size and modification time, and
+	// cohere-swift is looked for beside it.
 	Self []string
 	// Input, Output and Errors are the run's standard input, output and error.
 	Input  *os.File

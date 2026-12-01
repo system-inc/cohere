@@ -101,8 +101,8 @@ type cohereInvocation struct {
 	// published Swift resolution the run trusts (trustInheritedSwiftResolution).
 	parentProcess int
 	// self is the command line that starts this same cohere as a child, nil when it is executable alone (Request.Self).
-	// The caches stay keyed on executable, which an embedder makes self[0] (cohere.Run), the one file whose bytes are
-	// the cohere's code.
+	// The caches stay keyed on executable, which an embedder makes self[0] (cohere.Run): the one file that is the
+	// cohere's code, which the in-process work is the running binary's own, as cohere.Invocation.Self requires.
 	self []string
 	// provenance is the build the run is, as its request named it (Request.Provenance): what its version
 	// report says, and what its caches are keyed on.

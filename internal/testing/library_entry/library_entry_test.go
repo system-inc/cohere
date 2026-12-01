@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/system-inc/cohere"
@@ -15,17 +19,23 @@ import (
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
-// binaryPackage is the command that builds into the cohere binary, relative to this package.
-const binaryPackage = "../../../command/cohere"
-
-// builtBinary is the cohere command built once for this package's run, in a directory TestMain removes.
-var builtBinary struct {
+// builtProgram is one command built once for this package's run, in a directory TestMain removes.
+type builtProgram struct {
 	once       sync.Once
 	directory  string
 	path       string
 	output     []byte
 	buildError error
 }
+
+// The two programs the tests run: the cohere binary, and the host that embeds cohere as `host cohere`.
+var (
+	cohereBinary builtProgram
+	hostBinary   builtProgram
+)
+
+// builtPrograms are every program a test may have built, for TestMain to remove.
+var builtPrograms = []*builtProgram{&cohereBinary, &hostBinary}
 
 func TestMain(main *testing.M) {
 	// Every git this test binary starts reads none of the machine's configuration: the run it links starts git.
@@ -35,46 +45,56 @@ func TestMain(main *testing.M) {
 		os.Exit(1)
 	}
 	code := main.Run()
-	if builtBinary.directory != "" {
-		if removeError := os.Remove(builtBinary.path); removeError != nil && !os.IsNotExist(removeError) {
+	for _, built := range builtPrograms {
+		if built.directory == "" {
+			continue
+		}
+		if removeError := os.Remove(built.path); removeError != nil && !os.IsNotExist(removeError) {
 			panic(removeError)
 		}
-		if removeError := os.Remove(builtBinary.directory); removeError != nil && !os.IsNotExist(removeError) {
+		if removeError := os.Remove(built.directory); removeError != nil {
 			panic(removeError)
 		}
 	}
 	os.Exit(code)
 }
 
-// buildCohere is the real binary, built on the first call. A failure to build is fatal, never a skip, since a skipped
-// comparison reads exactly like a passing one.
-func buildCohere(test *testing.T) string {
+// build is the program at packagePath, built on the first call into a directory of its own. A failure to build is
+// fatal, never a skip, since a skipped comparison reads exactly like a passing one.
+func (built *builtProgram) build(test *testing.T, packagePath string, name string) string {
 	test.Helper()
-	// The binary's code is dead in this test binary, so Go keys a cached pass on its sources only through this.
-	build_inputs.Record(test, ".", binaryPackage)
-	builtBinary.once.Do(func() {
-		builtBinary.directory, builtBinary.buildError = os.MkdirTemp("", "cohere-embed-test-")
-		if builtBinary.buildError != nil {
+	// The program's code is dead in this test binary, so Go keys a cached pass on its sources only through this.
+	build_inputs.Record(test, ".", packagePath)
+	built.once.Do(func() {
+		built.directory, built.buildError = os.MkdirTemp("", "cohere-embed-test-")
+		if built.buildError != nil {
 			return
 		}
-		builtBinary.path = filepath.Join(builtBinary.directory, "cohere")
-		build := exec.Command("go", "build", "-o", builtBinary.path, binaryPackage)
-		builtBinary.output, builtBinary.buildError = build.CombinedOutput()
+		built.path = filepath.Join(built.directory, name)
+		build := exec.Command("go", "build", "-o", built.path, packagePath)
+		built.output, built.buildError = build.CombinedOutput()
 	})
-	if builtBinary.buildError != nil {
-		test.Fatalf("cannot build cohere: %v\n%s", builtBinary.buildError, builtBinary.output)
+	if built.buildError != nil {
+		test.Fatalf("cannot build %s: %v\n%s", packagePath, built.buildError, built.output)
 	}
-	return builtBinary.path
+	return built.path
 }
 
-// writeProject lays a TypeScript project at directory with one lint finding, a `debugger` statement.
-func writeProject(test *testing.T, directory string) {
+// buildCohere is the real binary, command/cohere.
+func buildCohere(test *testing.T) string {
 	test.Helper()
-	files := map[string]string{
-		"tsconfig.json":       "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"include\": [\"source\"] }\n",
-		"CohereSettings.json": `{"rules":{"no-debugger":"error"}}`,
-		"source/Thing.ts":     "export function thing(): number {\n  debugger;\n  return 1;\n}\n",
-	}
+	return cohereBinary.build(test, "../../../command/cohere", "cohere")
+}
+
+// buildHost is the program that embeds cohere as `host cohere`.
+func buildHost(test *testing.T) string {
+	test.Helper()
+	return hostBinary.build(test, "./host", "host")
+}
+
+// writeFiles writes each file of files under directory.
+func writeFiles(test *testing.T, directory string, files map[string]string) {
+	test.Helper()
 	for name, contents := range files {
 		path := filepath.Join(directory, name)
 		if createError := os.MkdirAll(filepath.Dir(path), 0o755); createError != nil {
@@ -86,21 +106,42 @@ func writeProject(test *testing.T, directory string) {
 	}
 }
 
+// writeProject lays a TypeScript project at directory with one lint finding, a `debugger` statement.
+func writeProject(test *testing.T, directory string) {
+	test.Helper()
+	writeFiles(test, directory, map[string]string{
+		"tsconfig.json":       "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"include\": [\"source\"] }\n",
+		"CohereSettings.json": `{"rules":{"no-debugger":"error"}}`,
+		"source/Thing.ts":     "export function thing(): number {\n  debugger;\n  return 1;\n}\n",
+	})
+}
+
 // elapsedTime matches a duration as the report prints it, `1.2s`, `35ms` or `1m02s`.
 var elapsedTime = regexp.MustCompile(`\b\d+(\.\d+)?(ms|s|m\d+s)\b`)
 
-// memoryLine is the report's account of the collector, which differs by design: the binary sets the collector's policy
-// at start, and a host that calls Run keeps its own, so each says something else about the same project.
+// memoryLine matches the report's account of the collector, whole lines.
 var memoryLine = regexp.MustCompile(`(?m)^\s*memory: .*\n`)
 
-// normalized is a report with every elapsed time replaced, since two runs of one project never take the same time, and
-// the memory line left out.
-func normalized(report string) string {
-	return elapsedTime.ReplaceAllString(memoryLine.ReplaceAllString(report, ""), "<time>")
+// memorySize matches an amount of memory as that line prints it.
+var memorySize = regexp.MustCompile(`\d+(\.\d+)? [GM]B`)
+
+// memoryLines are the report's accounts of the collector, one per run or child that printed one, with each amount of
+// memory, which is the machine's at that moment, made a placeholder.
+func memoryLines(report string) []string {
+	var lines []string
+	for _, line := range memoryLine.FindAllString(report, -1) {
+		lines = append(lines, memorySize.ReplaceAllString(strings.TrimSpace(line), "<size>"))
+	}
+	return lines
 }
 
-// projectRoot is a temporary directory by its real path, which is where a binary started in it says it stands, since
-// the shell's own spelling of a link is not in the environment the test gave it.
+// normalized is a report with every elapsed time replaced, since two runs of one project never take the same time, and
+// the memory lines replaced by memoryLines' answer, which each test states for itself.
+func normalized(report string) string {
+	return elapsedTime.ReplaceAllString(memoryLine.ReplaceAllString(report, "<memory>\n"), "<time>")
+}
+
+// projectRoot is a temporary directory by its real path, which is where a program started in it says it stands.
 func projectRoot(test *testing.T) string {
 	test.Helper()
 	root, resolveError := filepath.EvalSymlinks(test.TempDir())
@@ -111,34 +152,49 @@ func projectRoot(test *testing.T) string {
 }
 
 // environmentFor is the process's environment with a home and cache of its own, so two runs start cold and neither
-// reads what the other recorded.
-func environmentFor(test *testing.T) []string {
-	test.Helper()
-	return append(os.Environ(), "HOME="+test.TempDir(), "XDG_CACHE_HOME=", "COHERE_VERDICT_FD=")
+// reads what the other recorded, and with each variable of extra over it, each `NAME=value`.
+func environmentFor(home string, extra ...string) []string {
+	given := []string{"HOME", "XDG_CACHE_HOME", "COHERE_VERDICT_FD"}
+	for _, variable := range extra {
+		name, _, _ := strings.Cut(variable, "=")
+		given = append(given, name)
+	}
+	kept := slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		return slices.Contains(given, name)
+	})
+	return append(kept, append([]string{"HOME=" + home, "XDG_CACHE_HOME=", "COHERE_VERDICT_FD="}, extra...)...)
 }
 
-// runBinary runs the built binary and returns its standard output, standard error and exit code.
-func runBinary(test *testing.T, binary string, directory string, arguments []string) (string, string, int) {
+// result is what a run said and how it ended.
+type result struct {
+	output string
+	errors string
+	code   int
+}
+
+// runProgram runs the program at path in directory with the environment given, and returns what it said.
+func runProgram(test *testing.T, path string, directory string, environment []string, arguments ...string) result {
 	test.Helper()
-	command := exec.Command(binary, arguments...)
+	command := exec.Command(path, arguments...)
 	command.Dir = directory
-	command.Env = environmentFor(test)
+	command.Env = environment
 	var output strings.Builder
 	var errorsText strings.Builder
 	command.Stdout, command.Stderr = &output, &errorsText
 	runError := command.Run()
 	if runError == nil {
-		return output.String(), errorsText.String(), 0
+		return result{output.String(), errorsText.String(), 0}
 	}
 	exitError, isExit := runError.(*exec.ExitError)
 	if !isExit {
-		test.Fatalf("running cohere: %v", runError)
+		test.Fatalf("running %s: %v", path, runError)
 	}
-	return output.String(), errorsText.String(), exitError.ExitCode()
+	return result{output.String(), errorsText.String(), exitError.ExitCode()}
 }
 
-// runEmbedded runs cohere.Run in this process, Self naming binary, and returns the same three.
-func runEmbedded(test *testing.T, binary string, directory string, arguments []string) (string, string, int) {
+// runEmbedded runs cohere.Run in this process with invocation, its files made here, and returns what it said.
+func runEmbedded(test *testing.T, invocation cohere.Invocation) result {
 	test.Helper()
 	files := test.TempDir()
 	output, outputError := os.Create(filepath.Join(files, "output"))
@@ -153,16 +209,8 @@ func runEmbedded(test *testing.T, binary string, directory string, arguments []s
 	if inputError != nil {
 		test.Fatal(inputError)
 	}
-	exitCode := cohere.Run(cohere.Invocation{
-		Program:          "cohere",
-		Arguments:        arguments,
-		WorkingDirectory: directory,
-		Environment:      environmentFor(test),
-		Input:            input,
-		Output:           output,
-		Errors:           errorsFile,
-		Self:             []string{binary},
-	})
+	invocation.Input, invocation.Output, invocation.Errors = input, output, errorsFile
+	exitCode := cohere.Run(invocation)
 	for _, file := range []*os.File{input, output, errorsFile} {
 		if closeError := file.Close(); closeError != nil {
 			test.Fatal(closeError)
@@ -175,64 +223,264 @@ func runEmbedded(test *testing.T, binary string, directory string, arguments []s
 		}
 		return string(contents)
 	}
-	return read("output"), read("errors"), exitCode
+	return result{read("output"), read("errors"), exitCode}
 }
 
-// TestRunIsTheBinary holds the public Run to what the binary does: the same exit code, and the same standard output
-// and standard error once elapsed times are normalized, for one project, which the run checks itself, and for a root
-// of two, where each project is a child started through Self.
-func TestRunIsTheBinary(test *testing.T) {
+// requireSame fails the test where got differs from want, in code, output or errors, once times and memory lines are
+// normalized.
+func requireSame(test *testing.T, want result, got result) {
+	test.Helper()
+	if got.code != want.code {
+		test.Errorf("exit %d, want %d\n%s\n%s", got.code, want.code, got.output, got.errors)
+	}
+	if normalized(got.output) != normalized(want.output) {
+		test.Errorf("output differs\ngot:\n%s\nwant:\n%s", normalized(got.output), normalized(want.output))
+	}
+	if normalized(got.errors) != normalized(want.errors) {
+		test.Errorf("errors differ\ngot:\n%s\nwant:\n%s", normalized(got.errors), normalized(want.errors))
+	}
+}
+
+// requireMemoryLines fails the test unless every memory line in report, and at least one, starts with prefix.
+func requireMemoryLines(test *testing.T, report string, prefix string) {
+	test.Helper()
+	lines := memoryLines(report)
+	if len(lines) == 0 {
+		test.Errorf("the report has no memory line, want one starting %q:\n%s", prefix, report)
+	}
+	for _, line := range lines {
+		if !strings.HasPrefix(line, prefix) {
+			test.Errorf("memory line %q, want it to start %q", line, prefix)
+		}
+	}
+}
+
+// verboseArguments is the command line every comparison runs: no fix, no cache, the full report.
+var verboseArguments = []string{"--no-fix", "--no-cache", "--verbose"}
+
+// writeTwoProjects lays a root of two projects, each with a finding, and a directory named name in it, which a
+// program named the same as that directory must never be mistaken for.
+func writeTwoProjects(test *testing.T, name string) string {
+	test.Helper()
+	root := projectRoot(test)
+	writeProject(test, filepath.Join(root, "first"))
+	writeProject(test, filepath.Join(root, "second"))
+	if name != "" {
+		if makeError := os.Mkdir(filepath.Join(root, name), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+	return root
+}
+
+// TestRunInProcessIsTheBinary holds Run, called in this process, to what the binary does: the same exit code, and the
+// same standard output and standard error once elapsed times and the memory line are normalized, for one project,
+// which the run checks itself, and for a root of two, where each project is a child started through Self. The
+// memory line differs by design, and truthfully: this process is a test binary, which keeps Go's default collector.
+func TestRunInProcessIsTheBinary(test *testing.T) {
 	test.Parallel()
 	binary := buildCohere(test)
-	arguments := []string{"--no-fix", "--no-cache", "--verbose"}
+	// The memory line each says: this process's own for the one project the run checks itself, and the built binary's
+	// for each child of a root of two, which applied the policy as the binary does.
+	oneProject := projectRoot(test)
+	writeProject(test, oneProject)
+	cases := []struct {
+		name         string
+		root         string
+		memoryPrefix string
+	}{
+		{"one project", oneProject, "memory: the collector runs at Go's default, since this is a test binary"},
+		{"two projects, each a child", writeTwoProjects(test, ""), "memory: collector off"},
+	}
+	for _, each := range cases {
+		test.Run(each.name, func(test *testing.T) {
+			test.Parallel()
+			want := runProgram(test, binary, each.root, environmentFor(test.TempDir()), verboseArguments...)
+			if want.code == 0 || !strings.Contains(want.output, "no-debugger") {
+				test.Fatalf("the finding did not reach the binary's report, exit %d:\n%s\n%s",
+					want.code, want.output, want.errors)
+			}
+			got := runEmbedded(test, cohere.Invocation{
+				Program:          "cohere",
+				Arguments:        verboseArguments,
+				WorkingDirectory: each.root,
+				Environment:      environmentFor(test.TempDir()),
+				Self:             []string{binary},
+			})
+			requireSame(test, want, got)
+			requireMemoryLines(test, got.output, each.memoryPrefix)
+		})
+	}
+}
 
-	test.Run("one project", func(test *testing.T) {
+// TestAHostThatAppliesTheMemoryPolicyIsTheBinary runs the host as `host cohere`, a real program started as a person
+// starts a toolchain, over a root of two projects whose children are the host again (Self is {host, cohere}), and holds
+// its report to the binary's: equal once normalized, and its memory lines, its children's among them, say the collector
+// is off, since the host applied the policy as the binary does.
+func TestAHostThatAppliesTheMemoryPolicyIsTheBinary(test *testing.T) {
+	test.Parallel()
+	binary, host := buildCohere(test), buildHost(test)
+	root := writeTwoProjects(test, "")
+	want := runProgram(test, binary, root, environmentFor(test.TempDir()), verboseArguments...)
+	got := runProgram(test, host, root,
+		environmentFor(test.TempDir(), "HOST_SELF="+host, "HOST_APPLY_MEMORY_POLICY=1"),
+		append([]string{"cohere"}, verboseArguments...)...)
+	requireSame(test, want, got)
+	requireMemoryLines(test, got.output, "memory: collector off")
+}
+
+// TestAHostThatKeepsItsCollectorSaysSo is the same host that never applied the policy: its report must not say the
+// collector is off, anywhere, since nothing set it.
+func TestAHostThatKeepsItsCollectorSaysSo(test *testing.T) {
+	test.Parallel()
+	host := buildHost(test)
+	root := writeTwoProjects(test, "")
+	got := runProgram(test, host, root, environmentFor(test.TempDir(), "HOST_SELF="+host),
+		append([]string{"cohere"}, verboseArguments...)...)
+	if got.code == 0 {
+		test.Fatalf("the findings did not fail the run:\n%s\n%s", got.output, got.errors)
+	}
+	requireMemoryLines(test, got.output, "memory: the collector is the host's own")
+}
+
+// TestSelfIsFoundOnTheInvocationsPath is Self {adamic, cohere} as a toolchain names itself: the first element a bare
+// name, found on the PATH the Invocation was given and not on the process's own. Where the run stands holds a directory
+// of the same name in the case of the children, which a stat of the name as given would take for the program, and none
+// in the case of the cache, where a stat of the name as given fails.
+//
+// It holds three things at once. Children start by the path found: the process's PATH does not hold the name, so a
+// child started by the bare name would not start. The prefix after Self[0] reaches every child: a child that lost
+// it is the host with no command. And the run's cache is keyed on the file found: a second run of one project
+// replays the first, which it cannot when its key is a stat that failed or found the directory.
+func TestSelfIsFoundOnTheInvocationsPath(test *testing.T) {
+	test.Parallel()
+	binary, host := buildCohere(test), buildHost(test)
+	pathOfHost := filepath.Dir(host)
+	// The bare name is `host`, as the file is; the process's PATH does not have its directory, the Invocation's does.
+	environment := func(home string) []string {
+		return environmentFor(home, "HOST_SELF=host",
+			"HOST_PATH="+pathOfHost+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+
+	test.Run("children are started by the path found, with Self's prefix", func(test *testing.T) {
+		test.Parallel()
+		root := writeTwoProjects(test, "host")
+		want := runProgram(test, binary, root, environmentFor(test.TempDir()), verboseArguments...)
+		got := runProgram(test, host, root, environment(test.TempDir()),
+			append([]string{"cohere"}, verboseArguments...)...)
+		if !strings.Contains(got.output, "2 projects") {
+			test.Fatalf("the root's two projects were not both checked:\n%s\n%s", got.output, got.errors)
+		}
+		requireSame(test, want, got)
+	})
+
+	test.Run("the cache is keyed on the file found", func(test *testing.T) {
 		test.Parallel()
 		root := projectRoot(test)
 		writeProject(test, root)
-		wantOutput, wantErrors, wantCode := runBinary(test, binary, root, arguments)
-		if wantCode == 0 || !strings.Contains(wantOutput, "no-debugger") {
-			test.Fatalf("the project's finding did not reach the binary's report, exit %d:\n%s\n%s",
-				wantCode, wantOutput, wantErrors)
+		home := test.TempDir()
+		arguments := []string{"cohere", "--no-fix", "--verbose"}
+		first := runProgram(test, host, root, environment(home), arguments...)
+		second := runProgram(test, host, root, environment(home), arguments...)
+		if strings.Contains(first.output, "replayed the run") || !strings.Contains(second.output, "replayed the run") {
+			test.Errorf("the second run did not replay the first, so its cache was off or keyed on the wrong file:\n"+
+				"first:\n%s\nsecond:\n%s", first.output, second.output)
 		}
-		gotOutput, gotErrors, gotCode := runEmbedded(test, binary, root, arguments)
-		compare(test, wantOutput, wantErrors, wantCode, gotOutput, gotErrors, gotCode)
-	})
-
-	test.Run("two projects, each a child through Self", func(test *testing.T) {
-		test.Parallel()
-		root := projectRoot(test)
-		writeProject(test, filepath.Join(root, "first"))
-		writeProject(test, filepath.Join(root, "second"))
-		wantOutput, wantErrors, wantCode := runBinary(test, binary, root, arguments)
-		if wantCode == 0 || !strings.Contains(wantOutput, "2 projects") {
-			test.Fatalf("the root did not check two projects, exit %d:\n%s\n%s", wantCode, wantOutput, wantErrors)
-		}
-		gotOutput, gotErrors, gotCode := runEmbedded(test, binary, root, arguments)
-		compare(test, wantOutput, wantErrors, wantCode, gotOutput, gotErrors, gotCode)
 	})
 }
 
-// compare fails the test where the binary's run and Run's differ.
-func compare(
-	test *testing.T,
-	wantOutput string,
-	wantErrors string,
-	wantCode int,
-	gotOutput string,
-	gotErrors string,
-	gotCode int,
-) {
-	test.Helper()
-	if gotCode != wantCode {
-		test.Errorf("Run exited %d, the binary %d\nRun:\n%s\n%s", gotCode, wantCode, gotOutput, gotErrors)
+// TestSelfIsRefusedWhenItNamesNoExecutable holds Run's refusal: exit 2 and one sentence on Errors, for a Self[0] that
+// is empty, names nothing on the PATH, or names a directory or a file that does not run, and no refusal for a relative
+// one, which is taken from the working directory.
+func TestSelfIsRefusedWhenItNamesNoExecutable(test *testing.T) {
+	test.Parallel()
+	host := buildHost(test)
+	root := projectRoot(test)
+	writeProject(test, root)
+	if makeError := os.Mkdir(filepath.Join(root, "adirectory"), 0o755); makeError != nil {
+		test.Fatal(makeError)
 	}
-	if normalized(gotOutput) != normalized(wantOutput) {
-		test.Errorf("Run's output differs from the binary's\nRun:\n%s\nbinary:\n%s", normalized(gotOutput),
-			normalized(wantOutput))
+	writeFiles(test, root, map[string]string{"notexecutable": "#!/bin/sh\n"})
+	if linkError := os.Symlink(host, filepath.Join(root, "link-to-host")); linkError != nil {
+		test.Fatal(linkError)
 	}
-	if normalized(gotErrors) != normalized(wantErrors) {
-		test.Errorf("Run's errors differ from the binary's\nRun:\n%s\nbinary:\n%s", normalized(gotErrors),
-			normalized(wantErrors))
+	refused := []string{"", "no-such-program-on-the-path", "adirectory", "./adirectory", "./notexecutable", "./absent"}
+	for _, name := range refused {
+		test.Run("refuses "+name, func(test *testing.T) {
+			test.Parallel()
+			got := runProgram(test, host, root, environmentFor(test.TempDir(), "HOST_SELF="+name), "cohere", "--no-fix")
+			if got.code != 2 || got.output != "" || strings.Count(strings.TrimSpace(got.errors), "\n") != 0 ||
+				!strings.HasPrefix(got.errors, "host cohere: ") || !strings.Contains(got.errors, "Self") {
+				test.Errorf("Self %q ended %d with output %q and errors %q, want 2, none, and one sentence naming Self",
+					name, got.code, got.output, got.errors)
+			}
+		})
+	}
+	test.Run("a relative path is taken from the working directory, links followed", func(test *testing.T) {
+		test.Parallel()
+		got := runProgram(test, host, root, environmentFor(test.TempDir(), "HOST_SELF=./link-to-host"),
+			"cohere", "--no-fix", "--no-cache")
+		if got.code == 2 {
+			test.Errorf("a relative Self was refused:\n%s", got.errors)
+		}
+	})
+}
+
+// TestARelativeWorkingDirectoryIsRefused: a directory that is not absolute would be read against the one process
+// directory it was not given.
+func TestARelativeWorkingDirectoryIsRefused(test *testing.T) {
+	test.Parallel()
+	got := runEmbedded(test, cohere.Invocation{Arguments: []string{"--no-fix"}, WorkingDirectory: "relative/path"})
+	if got.code != 2 || !strings.Contains(got.errors, "not an absolute path") {
+		test.Errorf("a relative working directory ended %d with errors %q, want 2 and the reason", got.code, got.errors)
+	}
+}
+
+// TestARunLeavesTheHostsSignalIgnoresAlone: a host that ignored hangup keeps the ignore through a run that has
+// children, which taking the signal with Notify and releasing it with Stop would clear.
+//
+// Not parallel: a signal's disposition is the process's, and the tests that run beside it would see it change.
+func TestARunLeavesTheHostsSignalIgnoresAlone(test *testing.T) {
+	binary := buildCohere(test)
+	root := writeTwoProjects(test, "")
+	signal.Ignore(syscall.SIGHUP)
+	test.Cleanup(func() { signal.Reset(syscall.SIGHUP) })
+	got := runEmbedded(test, cohere.Invocation{
+		Arguments:        verboseArguments,
+		WorkingDirectory: root,
+		Environment:      environmentFor(test.TempDir()),
+		Self:             []string{binary},
+	})
+	if !strings.Contains(got.output, "2 projects") {
+		test.Fatalf("the run did not check both projects, so it never took a signal:\n%s\n%s", got.output, got.errors)
+	}
+	if !signal.Ignored(syscall.SIGHUP) {
+		test.Error("the run cleared the host's ignore of hangup")
+	}
+}
+
+// TestARunLeavesTheHostsCollectorAlone: after a Run in this process the collector percent and the memory limit are
+// the host's own, as they were.
+//
+// Not parallel: the collector percent and the memory limit are the process's, and tests beside it would change them.
+func TestARunLeavesTheHostsCollectorAlone(test *testing.T) {
+	root := projectRoot(test)
+	writeProject(test, root)
+	percent := debug.SetGCPercent(123)
+	limit := debug.SetMemoryLimit(1 << 40)
+	test.Cleanup(func() {
+		debug.SetGCPercent(percent)
+		debug.SetMemoryLimit(limit)
+	})
+	runEmbedded(test, cohere.Invocation{
+		Arguments:        verboseArguments,
+		WorkingDirectory: root,
+		Environment:      environmentFor(test.TempDir()),
+	})
+	if got := debug.SetGCPercent(123); got != 123 {
+		test.Errorf("the collector percent is %d after a run, want the host's 123", got)
+	}
+	if got := debug.SetMemoryLimit(1 << 40); got != 1<<40 {
+		test.Errorf("the memory limit is %d after a run, want the host's %d", got, int64(1)<<40)
 	}
 }
