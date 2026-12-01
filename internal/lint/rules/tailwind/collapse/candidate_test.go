@@ -15,12 +15,12 @@ import (
 // theme that declares its own utilities and variants.
 //
 // Measured rather than transcribed, and the thing measurement buys here is order. `parseCandidate`
-// is a generator; 63 of the 258 classes in this fixture yield more than one reading, and the caller
+// is a generator; 63 of the 266 classes in this fixture yield more than one reading, and the caller
 // keeps the first that compiles. A hand-written expectation set would almost certainly have recorded
 // the readings as a set, agreed with a port that had `border-b` and `border`+`b` the wrong way round,
 // and let every `border-b` in the repository resolve to the wrong utility silently.
 //
-// The classes are the 210 written into the generator by hand and the 48 of the planted tree's corpus
+// The classes are the 218 written into the generator by hand and the 48 of the planted tree's corpus
 // whose readings write a named value with `%` or `.` (#1mcvp3r). The fixture once held the tree's whole
 // corpus, 4,750 classes, and a sweep of 3,466 more; of 37 mutants planted in ParseCandidate and the code it
 // calls, the hand-written cases kill every one either half killed but `isValidNamedValue` refusing `%`
@@ -493,7 +493,7 @@ func TestParseCandidateMatchesTailwind(test *testing.T) {
 	// compared everything and agreed, so what makes the green line mean something is asserted here
 	// rather than assumed.
 	//
-	// The fixture holds 258 classes, 210 hand-written and 48 from the planted tree's corpus, and 63 of
+	// The fixture holds 266 classes, 218 hand-written and 48 from the planted tree's corpus, and 63 of
 	// them are ambiguous, 51 of those hand-written. Each floor sits under its count by less than the
 	// smaller source's share, so a fixture that lost either source fails it. The framework alone
 	// registers 1,201 utility roots and 83 variant roots.
