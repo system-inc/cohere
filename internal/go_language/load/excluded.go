@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/build"
 	"go/parser"
-	"go/token"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +12,8 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/packages"
+
+	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
 )
 
 // Excluded is one workspace file the build constraints left out of every package, so no rule saw it.
@@ -141,7 +142,7 @@ func exclusionReason(buildContext *build.Context, file string) (string, error) {
 	}
 	// Ignored: a header that does not parse still yields the imports read before the error, and the load
 	// reports the error itself, so only what was read decides.
-	header, _ := parser.ParseFile(token.NewFileSet(), file, contents, parser.ImportsOnly)
+	header, _ := copiedbuild.ParseHeader(file, contents, parser.ImportsOnly)
 	if header == nil {
 		return "", nil
 	}
