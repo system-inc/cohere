@@ -390,7 +390,7 @@ func isSafeFromNameCollisions(ruleContext rule.Context, ifStatement *ast.Node, a
 	// parse check cannot refuse that because the result parses. The finding still fires either way,
 	// so nothing is missed, only the automatic repair on one shape.
 	for _, symbol := range ruleContext.TypeChecker.GetSymbolsInScope(ifStatement, ^ast.SymbolFlags(0)) {
-		if !names[symbol.Name] {
+		if !names[symbol.Name()] {
 			continue
 		}
 		// A declaration in the standard library is not a collision: shadowing a global is legal and is

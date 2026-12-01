@@ -832,7 +832,7 @@ func refsCallResultIsReference(
 		return false
 	}
 	if alias := shimchecker.AliasOfType(resultType); alias != nil {
-		if aliasSymbol := alias.Symbol(); aliasSymbol != nil && aliasSymbol.Name == "RefCallback" {
+		if aliasSymbol := alias.Symbol(); aliasSymbol != nil && aliasSymbol.Name() == "RefCallback" {
 			return true
 		}
 	}
@@ -851,8 +851,8 @@ func refsCallResultIsReference(
 		// and passes, which is precisely the failure where code and fixtures share one wrong belief.
 		// The eight findings this silenced were all `mergeReferences([inner, ref])`, one in every
 		// form-field component that forwards a ref, and all clean upstream.
-		return symbol.Name == "RefObject" || symbol.Name == "MutableRefObject" ||
-			symbol.Name == "bivarianceHack"
+		return symbol.Name() == "RefObject" || symbol.Name() == "MutableRefObject" ||
+			symbol.Name() == "bivarianceHack"
 	}
 	return false
 }

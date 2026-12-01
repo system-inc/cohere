@@ -349,7 +349,7 @@ var nonSilencingRule = rule.Rule[rule.NoOptions]{
 					return
 				}
 				for _, clauseNode := range caseBlock.Clauses.Nodes {
-					clause := clauseNode.AsCaseOrDefaultClause()
+					clause := clauseNode.CaseOrDefaultClauseData()
 					if clause == nil || clause.Statements == nil {
 						continue
 					}

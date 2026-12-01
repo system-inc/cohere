@@ -314,10 +314,10 @@ func onlyThrowErrorIsRethrown(ruleContext rule.Context, node *ast.Node) bool {
 	// Upstream requires exactly one non-type definition. A merged symbol carries more than one
 	// declaration, and upstream declines those, so the single-declaration test is the equivalent
 	// narrowing rather than a simplification of it.
-	if len(symbol.Declarations) != 1 {
+	if len(symbol.Declarations()) != 1 {
 		return false
 	}
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if declaration == nil || declaration.Parent == nil {
 		return false
 	}

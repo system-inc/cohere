@@ -102,7 +102,7 @@ func IsReadonlyTypeLike(
 	predicate func(subType *checker.Type) bool,
 ) bool {
 	return IsBuiltinTypeAliasLike(program, typeChecker, subjectType, func(subtype *checker.Type) bool {
-		return checker.AliasOfType(subtype).Symbol().Name == "Readonly" && predicate(subtype)
+		return checker.AliasOfType(subtype).Symbol().Name() == "Readonly" && predicate(subtype)
 	})
 }
 
@@ -150,7 +150,7 @@ func IsBuiltinSymbolLike(
 			return builtinPredicateMatchesFalse
 		}
 
-		actualSymbolName := symbol.Name
+		actualSymbolName := symbol.Name()
 
 		if Some(symbolNames, func(name string) bool { return actualSymbolName == name }) &&
 			rule.IsSymbolFromDefaultLibrary(program, symbol) {
@@ -216,7 +216,7 @@ func IsBuiltinSymbolLikeRecurser(
 	}
 
 	symbol := checker.SymbolOfType(subjectType)
-	if symbol != nil && symbol.Flags&(ast.SymbolFlagsClass|ast.SymbolFlagsInterface) != 0 {
+	if symbol != nil && symbol.Flags()&(ast.SymbolFlagsClass|ast.SymbolFlagsInterface) != 0 {
 		declaredType := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, symbol)
 		for _, baseType := range checker.CheckerGetBaseTypes(typeChecker, declaredType) {
 			if IsBuiltinSymbolLikeRecurser(program, typeChecker, baseType, predicate) {

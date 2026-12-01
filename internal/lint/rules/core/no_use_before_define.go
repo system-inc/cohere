@@ -988,7 +988,7 @@ func useBeforeDefineResolveBinding(ruleContext rule.Context, identifier *ast.Nod
 		return nil
 	}
 
-	if symbol.Flags&ast.SymbolFlagsAlias == 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias == 0 {
 		return symbol
 	}
 

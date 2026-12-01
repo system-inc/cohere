@@ -128,7 +128,7 @@ var NoFallthrough = rule.Rule[NoFallthroughOptions]{
 					// clause with several labels, so it is exempt. The exception is an empty clause
 					// separated from the next by a *blank* line, which reads as a body somebody
 					// meant to write. `allowEmptyCase` turns that exception off.
-					if len(clause.AsCaseOrDefaultClause().Statements.Nodes) == 0 {
+					if len(clause.Statements()) == 0 {
 						if parsed.AllowEmptyCase ||
 							!hasBlankLineBetween(sourceText, clause.End(), nextClauseStart) {
 							continue
@@ -220,7 +220,7 @@ func fallthroughCommentMatchers(
 // block window, in the second a non-matching comment follows it in the only window there is.
 func fallthroughCommentBetween(ruleContext rule.Context, clause *ast.Node, nextClauseStart int,
 	matches func(string) bool) (core.TextRange, bool) {
-	statements := clause.AsCaseOrDefaultClause().Statements.Nodes
+	statements := clause.Statements()
 	fileComments := comments.ForFile(ruleContext)
 
 	// The window's start is the clause's end, which is also its last statement's end.
@@ -338,7 +338,7 @@ func hasBlankLineBetween(sourceText string, start int, end int) bool {
 // An empty clause answers false and is handled by the caller rather than here, because whether an
 // empty clause may fall through is an option rather than a fact about control flow.
 func clauseAlwaysLeavesTheSwitch(clause *ast.Node) bool {
-	for _, statement := range clause.AsCaseOrDefaultClause().Statements.Nodes {
+	for _, statement := range clause.Statements() {
 		if statementLeavesTheSwitch(statement) {
 			return true
 		}

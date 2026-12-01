@@ -468,7 +468,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			// carried from the Go port it came from (see the doc above).
 			symbol := checker.SymbolOfType(subjectType)
 			if symbol != nil {
-				symbol = symbol.Members[memberName]
+				symbol = symbol.Members().Get(memberName)
 			}
 			if symbol != nil {
 				return symbol
@@ -632,7 +632,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				}
 				for _, signature := range signatures {
 					for index, parameter := range checker.ParametersOfSignature(signature) {
-						decl := parameter.ValueDeclaration
+						decl := parameter.ValueDeclaration()
 						subjectType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(parameter, node.Expression())
 
 						// If this is a array 'rest' parameter, check all of the argument indices

@@ -922,7 +922,7 @@ func isRefTyped(
 		return false
 	}
 	symbol := checker.SymbolOfType(valueType)
-	return symbol != nil && symbol.Name == referenceTypeSymbolName
+	return symbol != nil && symbol.Name() == referenceTypeSymbolName
 }
 
 // typeAliasNameOf returns the name of the type alias on a value, or the empty string.
@@ -947,7 +947,7 @@ func typeAliasNameOf(
 	if symbol == nil {
 		return ""
 	}
-	return symbol.Name
+	return symbol.Name()
 }
 
 // effectHookKind resolves a callee to the name it was declared as and classifies it.
@@ -987,7 +987,7 @@ func effectHookKind(
 	if symbol == nil {
 		return effectHookNone
 	}
-	switch symbol.Name {
+	switch symbol.Name() {
 	case "useEffect", "useLayoutEffect", "useInsertionEffect":
 		return effectHookEffect
 	case "useEffectEvent":

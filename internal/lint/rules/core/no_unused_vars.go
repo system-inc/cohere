@@ -853,7 +853,7 @@ func isUsedBinding(
 	// anywhere, including the `= Y` in the alias's own declaration, would count as a read of `X`
 	// and keep every such alias permanently alive. A module import has no such hazard because the
 	// symbol it aliases lives in another file that this rule never reads.
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 &&
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 &&
 		candidate.declaration.Kind != ast.KindImportEqualsDeclaration {
 		if aliased := resolvedAlias(ruleContext, symbol); aliased != nil && reads[aliased] {
 			return true

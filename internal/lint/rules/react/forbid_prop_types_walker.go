@@ -305,7 +305,7 @@ func (walker *forbidPropTypesWalker) resolveToObjectLiteral(identifier *ast.Node
 	if symbol == nil {
 		return nil
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration == nil || declaration.Kind != ast.KindVariableDeclaration {
 			continue
 		}

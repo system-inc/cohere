@@ -72,7 +72,7 @@ func isStableValue(ruleContext rule.Context, symbol *ast.Symbol, callback *ast.N
 // the same way either way.
 func stableDeclarationOf(symbol *ast.Symbol) *ast.Node {
 	var earliest *ast.Node
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if earliest == nil || declaration.Pos() < earliest.Pos() {
 			earliest = declaration
 		}
@@ -200,9 +200,9 @@ func functionReadsOnlyStableValues(ruleContext rule.Context, function *ast.Node,
 		}
 		if node.Kind == ast.KindIdentifier && !isNonDependencyIdentifier(node) {
 			symbol := resolveIdentifier(ruleContext, node)
-			if symbol != nil && len(symbol.Declarations) > 0 {
+			if symbol != nil && len(symbol.Declarations()) > 0 {
 				inFunction, inComponent := false, false
-				for _, declaration := range symbol.Declarations {
+				for _, declaration := range symbol.Declarations() {
 					if nodeContains(function, declaration) {
 						inFunction = true
 						break

@@ -547,7 +547,7 @@ func isStateSetter(
 		return false
 	}
 	symbol := alias.Symbol()
-	return symbol != nil && symbol.Name == "Dispatch"
+	return symbol != nil && symbol.Name() == "Dispatch"
 }
 
 // identifierNodeOf returns the syntax a value came from, or nil for a pure temporary.

@@ -145,7 +145,7 @@ func (analysis *concurrencyNoCheckThenWriteLoop) nodeFileSystemFunction(call *as
 	if !matched {
 		return "", false, false
 	}
-	return symbol.Name, concurrencyNoCheckThenWriteNodeModules[module], true
+	return symbol.Name(), concurrencyNoCheckThenWriteNodeModules[module], true
 }
 
 // isPathJoin says whether a call is Node's `path.join`, which is pure: the same arguments give the
@@ -155,7 +155,7 @@ func (analysis *concurrencyNoCheckThenWriteLoop) isPathJoin(call *ast.Node) (*as
 	if _, matched := concurrencyNoCheckThenWriteDeclaredIn(
 		symbol,
 		concurrencyNoCheckThenWritePathModules,
-	); !matched || symbol.Name != "join" {
+	); !matched || symbol.Name() != "join" {
 		return nil, false
 	}
 	return symbol, true
@@ -165,11 +165,11 @@ func (analysis *concurrencyNoCheckThenWriteLoop) isPathJoin(call *ast.Node) (*as
 // file the compiler resolved this file's own import of the package `sharp` to.
 func (analysis *concurrencyNoCheckThenWriteLoop) isSharpToFile(call *ast.Node) bool {
 	symbol := analysis.calleeSymbol(call)
-	if symbol == nil || symbol.Name != "toFile" || len(symbol.Declarations) == 0 {
+	if symbol == nil || symbol.Name() != "toFile" || len(symbol.Declarations()) == 0 {
 		return false
 	}
 	sharpFiles := concurrencyNoCheckThenWriteSharpFiles(analysis.ruleContext)
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindMethodSignature ||
 			!sharpFiles[ast.GetSourceFileOfNode(declaration).FileName().AsString()] {
 			return false
@@ -282,7 +282,7 @@ func (analysis *concurrencyNoCheckThenWriteLoop) followingStatements() []*ast.No
 		case ast.KindBlock:
 			statements = parent.AsBlock().Statements.Nodes
 		case ast.KindCaseClause, ast.KindDefaultClause:
-			statements = parent.AsCaseOrDefaultClause().Statements.Nodes
+			statements = parent.Statements()
 		case ast.KindSourceFile:
 			statements = parent.AsSourceFile().Statements.Nodes
 		}
@@ -354,7 +354,7 @@ func (analysis *concurrencyNoCheckThenWriteLoop) nonExclusiveDestination(call *a
 // readThrough returns the initializer of a `const` the comparison may read through, and, for one
 // declared in the loop body, the position of its statement.
 func (analysis *concurrencyNoCheckThenWriteLoop) readThrough(symbol *ast.Symbol) (*ast.Node, int) {
-	declaration := symbol.ValueDeclaration
+	declaration := symbol.ValueDeclaration()
 	if declaration == nil || declaration.Kind != ast.KindVariableDeclaration || !ast.IsVarConst(declaration) {
 		return nil, -1
 	}
@@ -504,7 +504,7 @@ func (analysis *concurrencyNoCheckThenWriteLoop) holdsStill(
 	bodyDeclarationStart int,
 	write *ast.Node,
 ) bool {
-	declaration := symbol.ValueDeclaration
+	declaration := symbol.ValueDeclaration()
 	if declaration == nil || ast.GetSourceFileOfNode(declaration) != analysis.ruleContext.SourceFile {
 		// Another module's `let` can change while this function waits, and its writes are not in
 		// this file to read.

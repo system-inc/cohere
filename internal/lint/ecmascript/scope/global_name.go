@@ -46,7 +46,8 @@ func IsGlobalName(ruleContext rule.Context, name *ast.Node) bool {
 	// Locals, not ast.GetLocals, which creates a missing table: a write to a node another worker's
 	// checker may be resolving names through.
 	if !ast.IsExternalModule(ruleContext.SourceFile) {
-		if local := ruleContext.SourceFile.AsNode().Locals()[name.Text()]; local != nil && local.Flags&meaning != 0 {
+		local := ruleContext.SourceFile.AsNode().Locals().Get(name.Text())
+		if local != nil && local.Flags()&meaning != 0 {
 			return false
 		}
 	}
@@ -54,7 +55,7 @@ func IsGlobalName(ruleContext rule.Context, name *ast.Node) bool {
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
 		// The declaration's own symbol, which carries its own meaning where a merged one carries all of
 		// its declarations'
-		if own := declaration.Symbol(); own == nil || own.Flags&meaning == 0 {
+		if own := declaration.Symbol(); own == nil || own.Flags()&meaning == 0 {
 			continue
 		}
 		augmentation := enclosingGlobalAugmentation(declaration)

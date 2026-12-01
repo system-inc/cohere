@@ -259,17 +259,17 @@ func consistentTypeExportsSymbolIsTypeBased(ruleContext rule.Context, symbol *as
 	// on source that already fails to compile.
 
 	// A symbol declared by a type-only import or export is type-based whatever its flags say.
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if consistentTypeExportsIsTypeOnlyImportOrExport(declaration) {
 			return true, true
 		}
 	}
 
-	if symbol.Flags&ast.SymbolFlagsValue != 0 {
+	if symbol.Flags()&ast.SymbolFlagsValue != 0 {
 		return false, true
 	}
 
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		target := shimchecker.SkipAlias(symbol, ruleContext.TypeChecker)
 		if target == nil || target == symbol {
 			return true, true
@@ -683,7 +683,7 @@ func reportConsistentTypeExportsStar(
 	// type-only star re-export. A name present in the first and absent from the second is therefore
 	// type-only, and a name present in both is a real exported value.
 	for _, property := range shimchecker.CheckerGetPropertiesOfType(ruleContext.TypeChecker, moduleType) {
-		if shimchecker.CheckerGetPropertyOfType(ruleContext.TypeChecker, moduleType, property.Name) != nil {
+		if shimchecker.CheckerGetPropertyOfType(ruleContext.TypeChecker, moduleType, property.Name()) != nil {
 			return
 		}
 	}

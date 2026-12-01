@@ -195,10 +195,10 @@ func unnecessaryQualifierReport(
 	// The scope lookup is anchored at the qualifier rather than at the name, which is upstream's
 	// choice and is load-bearing: asking at the name would ask what is visible after the dot, which
 	// is the namespace's own member table and would answer yes for every qualifier.
-	scopeSymbols := ruleContext.TypeChecker.GetSymbolsInScope(qualifier, accessedSymbol.Flags)
+	scopeSymbols := ruleContext.TypeChecker.GetSymbolsInScope(qualifier, accessedSymbol.Flags())
 	var fromScope *ast.Symbol
 	for _, scopeSymbol := range scopeSymbols {
-		if scopeSymbol.Name == name.Text() {
+		if scopeSymbol.Name() == name.Text() {
 			fromScope = scopeSymbol
 			break
 		}
@@ -271,7 +271,7 @@ func qualifierSymbolIsNamespaceInScope(
 		}
 	}
 
-	if symbol.Flags&ast.SymbolFlagsAlias == 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias == 0 {
 		return false
 	}
 	aliased := ruleContext.TypeChecker.GetAliasedSymbol(symbol)

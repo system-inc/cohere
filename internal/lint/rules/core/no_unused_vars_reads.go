@@ -397,7 +397,7 @@ func resolveIdentifierSymbols(ruleContext rule.Context, identifier *ast.Node) []
 	}
 
 	if identifier.Parent != nil && identifier.Parent.Kind == ast.KindExportSpecifier &&
-		symbol.Flags&ast.SymbolFlagsAlias != 0 {
+		symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbols := []*ast.Symbol{symbol}
 		if aliased := resolvedAlias(ruleContext, symbol); aliased != nil && aliased != symbol {
 			symbols = append(symbols, aliased)
