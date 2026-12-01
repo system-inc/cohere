@@ -199,6 +199,11 @@ A project's old `.cache` folder is left as it was and can be deleted (#f2dnhaz).
   `<T>x` cast stays a cast, and an arrow's lone type parameter keeps its `<T,>`, since upstream's `.ts` test
   misses both names. The format walk offers them, a root's `Format` project counts them, and a save through
   `--stdin-filepath` formats them, where each read them as a type no printer handles and left them as typed.
+- `.jsonc` files are formatted, as Prettier's jsonc parser formats them (#z7d22mf): every `//` and `/* */` comment
+  kept, a file of comments alone included, and a trailing comma wherever `trailingComma` asks for one, which a
+  `.json` file never gets. The format walk offers them, `--formats json` takes them, a markdown `jsonc`
+  fence is formatted, and a save through `--stdin-filepath` formats them, where each declined them as a type no
+  printer handles.
 - A run that checked nothing because every file of its language was excluded fails, exit 1, where it passed with
   a warning. Its footer says how many files and why, quoting the rule that decided, as
   `no files checked: 1 file excluded, ignored by git (.gitignore:1)`, and `--json` reads `"verdict": "fail"` with
