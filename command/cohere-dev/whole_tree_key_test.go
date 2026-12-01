@@ -176,8 +176,9 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 
 // headerTree is a tree of Go files a reader judges by their go/build headers (#11p0bcc): a plain file, one that
 // imports "embed", which readGoInfo reads whole, one that imports "C" below its cgo preamble, never built, only read,
-// a fixture under testdata, which tests read whole, and the source declaring the span's rule at this cohere-dev's
-// version, which a key of headers reads from the laid tree.
+// a fixture under testdata, which tests read whole, a file in the fixture readers' own directory, consumer, which
+// the key holds whole (#7b9japd), and the source declaring the span's rule at this cohere-dev's version, which a key
+// of headers reads from the laid tree.
 var headerTree = map[string]string{
 	"go.mod":         "module example.com/headers\n\ngo 1.27\n",
 	headerSpanSource: fmt.Sprintf("package build\n\nconst HeaderSpanVersion = %d\n", build.HeaderSpanVersion),
@@ -188,6 +189,7 @@ var headerTree = map[string]string{
 	"native/native.go": "package native\n\n/*\nstatic int answer(void) { return 42; }\n*/\nimport \"C\"\n\n" +
 		"func Answer() int {\n\treturn int(C.answer())\n}\n",
 	"plain/testdata/fixture.go": "package fixture\n\nfunc Fixture() int {\n\treturn 1\n}\n",
+	"consumer/consumer.go":      "package consumer\n\nfunc Consume() int {\n\treturn 1\n}\n",
 }
 
 // A reader that judges Go files by their headers is keyed on each one's header span (#11p0bcc): an edit to a
@@ -197,9 +199,9 @@ var headerTree = map[string]string{
 // reads the files.
 func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 	test.Parallel()
-	judging := wholeTreeReader{directory: "plain", keyed: true, judges: []string{"**/*.go"},
+	judging := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
 		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
-	startsGo := wholeTreeReader{directory: "plain", keyed: true, judges: []string{"go.mod"},
+	startsGo := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"go.mod"},
 		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"},
 		startsGo: "a fixture that lists its packages", reason: "a fixture"}
 	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
@@ -247,6 +249,8 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 				new: "return data + data", reader: reader, moves: true},
 			{name: "a body edited below testdata", file: "plain/testdata/fixture.go", old: "return 1",
 				new: "return 2", reader: reader, moves: true},
+			{name: "a body edited in the reader's own directory", file: "consumer/consumer.go", old: "return 1",
+				new: "return 2", reader: reader, moves: true},
 			{name: "a body edited, judged whole", file: "plain/plain.go", old: "ToUpper", new: "ToLower",
 				reader: whole, moves: true},
 		} {
@@ -279,7 +283,7 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 func TestAGoHeaderKeyWithNothingToReadIsRefused(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, headerTree)
-	reader := wholeTreeReader{directory: "plain", keyed: true, judges: []string{"**/*.go"},
+	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
 		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
 	for name, patterns := range map[string][]string{
 		"a pattern matching no Go file":    {"**/*.go", "nowhere/**/*.go"},
@@ -572,7 +576,7 @@ func TestATreePatternMatchesBySegment(test *testing.T) {
 // none, would otherwise be keyed by spans cut under the rule it replaced.
 func TestAGoHeaderKeyIsRefusedOverATreeAtAnotherRule(test *testing.T) {
 	test.Parallel()
-	reader := wholeTreeReader{directory: "plain", keyed: true, judges: []string{"**/*.go"},
+	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
 		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
 	keyOver := func(test *testing.T, files map[string]string) error {
 		test.Helper()
