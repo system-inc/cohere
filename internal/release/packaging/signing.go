@@ -167,6 +167,11 @@ func Notarize(binaryPath string, signing Signing, progress io.Writer) error {
 	if !signing.CanNotarize() {
 		return fmt.Errorf("no notarytool keychain profile configured")
 	}
+	// Said before anything is made or started, so a release whose progress can't be written stops before the
+	// archive, and before any process runs.
+	if announceError := announce(progress, "notarizing %s\n", binaryPath); announceError != nil {
+		return announceError
+	}
 
 	directory, temporaryDirectoryError := os.MkdirTemp("", "cohere-notarize-")
 	if temporaryDirectoryError != nil {
@@ -189,9 +194,6 @@ func Notarize(binaryPath string, signing Signing, progress io.Writer) error {
 		return fmt.Errorf("archiving %s for the notary service: %w\n%s", binaryPath, outputError, output)
 	}
 
-	if announceError := announce(progress, "notarizing %s\n", binaryPath); announceError != nil {
-		return announceError
-	}
 	arguments := append([]string{"notarytool", "submit", zipPath},
 		notaryCredentials(signing)...)
 	// Without --wait the command returns as soon as the upload finishes, and a release would
