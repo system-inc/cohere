@@ -3,10 +3,13 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // binariesFixtureReleaseJob is the fixture's release job, as release.yml's is shaped: a runner image and an
@@ -42,7 +45,14 @@ var binariesFixtureFiles = map[string]string{
 		"## 0.1.1 (2026-11-03)\n\nBuilt with go1.27.1.\n",
 	".github/workflows/release.yml": "jobs:\n    plan:\n        runs-on: ubuntu-latest\n" + binariesFixtureReleaseJob +
 		"    proof:\n        runs-on: ubuntu-latest\n",
-	"documentation/readme.md": "# readme\n",
+	"schema/CohereSettings.schema.json":           "{}\n",
+	"LICENSE-MIT":                                 "MIT\n",
+	"editors/vscode/package.json":                 "{}\n",
+	"editors/vscode/.vscodeignore":                "# what the .vsix leaves out\n*.test.js\ntest-vscode/**\n",
+	"editors/vscode/format.test.js":               "test\n",
+	"editors/vscode/test-vscode/run.js":           "run\n",
+	".github/scripts/package-vscode-extension.sh": "npx --yes @vscode/vsce@4.0.0 package\n",
+	"documentation/readme.md":                     "# readme\n",
 }
 
 // binariesFixturePin and binariesFixtureMovedPin are TypeScript's gitlink at the release and moved.
@@ -57,6 +67,10 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 	fixture.test.Helper()
 	for name, contents := range binariesFixtureFiles {
 		writeFixtureFile(fixture.test, filepath.Join(fixture.repository, name), contents)
+	}
+	// Every file the release's own lists ship, so one listed there is in the fixture too (TestEachListedFileShips).
+	for _, name := range slices.Concat(shippedSchemas(), release.LegalFileNames) {
+		writeFixtureFile(fixture.test, filepath.Join(fixture.repository, name), name+"\n")
 	}
 	fixture.git(fixture.repository, "add", ".")
 	fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo", "160000,"+binariesFixturePin+",TypeScript")
@@ -73,6 +87,7 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 	test.Parallel()
 	both := []string{"cohere", "cohere-swift"}
+	every := []string{"cohere", "cohere-swift", "schemas", "notices", "vscode-extension"}
 	for _, change := range []struct {
 		name, file, from, to string
 		want                 []string
@@ -87,10 +102,22 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 		{name: "the module files", file: "go.mod", want: both},
 		{name: "cohere-release's packages", file: "internal/packaging/packaging.go", want: both},
 		{name: "the release job's environment", file: ".github/workflows/release.yml", from: "SIGNING: yes",
-			to: "GOEXPERIMENT: x", want: both},
+			to: "GOEXPERIMENT: x", want: every},
 		{name: "the release job's runner", file: ".github/workflows/release.yml", from: "macos-26\n",
-			to: "macos-27\n", want: both},
+			to: "macos-27\n", want: every},
 		{name: "swift_language", file: "swift_language/Package.swift", want: []string{"cohere-swift"}},
+		{name: "a settings schema", file: "schema/CohereSettings.schema.json", want: []string{"schemas"}},
+		{name: "a license", file: "LICENSE-MIT", want: []string{"notices"}},
+		{name: "the VS Code extension", file: "editors/vscode/package.json", want: []string{"vscode-extension"}},
+		{name: "the script packaging the extension", file: ".github/scripts/package-vscode-extension.sh",
+			from: "vsce@4.0.0", to: "vsce@4.0.1", want: []string{"vscode-extension"}},
+		{
+			name: "what the extension leaves out",
+			file: "editors/vscode/.vscodeignore",
+			want: []string{"vscode-extension"},
+		},
+		{name: "an extension test the .vsix leaves out", file: "editors/vscode/format.test.js", want: []string{}},
+		{name: "the extension's test host", file: "editors/vscode/test-vscode/run.js", want: []string{}},
 		{name: "another changelog section", file: "CHANGELOG.md", from: "go1.27.1", to: "go1.27.2", want: []string{}},
 		{name: "another job", file: ".github/workflows/release.yml", from: "ubuntu-latest", to: "ubuntu-24.04",
 			want: []string{}},
@@ -188,7 +215,9 @@ func TestBinariesChangedAnswersForItsCheckout(test *testing.T) {
 	fixture.git(fixture.repository, "add", "swift_language/Package.swift")
 	fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("change swift_language"))
 	code, said, line := runBinariesChanged(fixture.repository, nil)
-	if code != 0 || line != "binaries changed: cohere, cohere-swift" || !strings.Contains(said, "no tag v0.2.N") ||
+	if code != 0 ||
+		line != "binaries changed: cohere, cohere-swift, schemas, notices, vscode-extension" ||
+		!strings.Contains(said, "no tag v0.2.N") ||
 		!strings.Contains(said, "cohere-swift's Xcode is the runner image's default") {
 		test.Errorf("with no release tag the answer is %d, %q, %q", code, said, line)
 	}
@@ -228,5 +257,53 @@ func TestBinariesChangedAnswersForItsCheckout(test *testing.T) {
 	if code, said, line = runBinariesChanged(fixture.repository, nil); code != 1 || line != "" ||
 		!strings.Contains(said, "doesn't name release.yml's release job") {
 		test.Errorf("a HEAD whose release job can't be read answers %d, %q, %q", code, said, line)
+	}
+}
+
+// Every path a released part is compared by is one this repository holds, so a path spelled wrong, which would never
+// change and read as the same forever, fails here instead. The test runs in command/cohere-dev, two directories below
+// the repository's root.
+func TestEveryPathAReleasedPartIsComparedByIsHere(test *testing.T) {
+	test.Parallel()
+	for _, binary := range releasedBinaries {
+		shipped := []string{}
+		if binary.shipped != "" {
+			shipped = []string{binary.shipped, binary.shipped + "/" + binary.shippedIgnore}
+		}
+		for _, entryPath := range slices.Concat(binary.starts, binary.also, shipped) {
+			if _, statError := os.Stat(filepath.Join("..", "..", entryPath)); statError != nil {
+				test.Errorf("%s is compared by %s, which this repository doesn't hold: %v", binary.name, entryPath,
+					statError)
+			}
+		}
+		for _, pin := range binary.pins {
+			if _, statError := os.Stat(filepath.Join("..", "..", pin.file)); statError != nil {
+				test.Errorf("%s is pinned by %s, which this repository doesn't hold: %v", binary.name, pin.file,
+					statError)
+			}
+		}
+	}
+}
+
+// Each file the release's own lists ship, the settings schemas (SettingsSchemaFileNames) and the licenses and notices
+// (LegalFileNames), changed alone, names its part, so a file dropped from the comparison, or one added to a list, can't
+// ship uncompared.
+func TestEachListedFileShipsItsPart(test *testing.T) {
+	test.Parallel()
+	for part, names := range map[string][]string{"schemas": shippedSchemas(), "notices": release.LegalFileNames} {
+		for _, name := range names {
+			test.Run(name, func(test *testing.T) {
+				test.Parallel()
+				fixture := newRepositoryFixture(test)
+				released := commitBinariesFixture(fixture)
+				writeFixtureFile(test, filepath.Join(fixture.repository, name), name+" changed\n")
+				fixture.git(fixture.repository, "add", name)
+				fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("change "+name))
+				if changed, because := binariesChanged(fixture.repository, released, "HEAD"); !slices.Equal(changed,
+					[]string{part}) {
+					test.Errorf("changing %s changes %q (%q), want %s alone", name, changed, because, part)
+				}
+			})
+		}
 	}
 }
