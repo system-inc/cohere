@@ -316,6 +316,12 @@ func TestNoWrapperObjectTypesReadsAScriptsGlobals(test *testing.T) {
 	}{
 		{"no declaration", "let value: Number;\n"},
 		{"a declaration in a block", "{\n    type Number = 0 | 1;\n}\nlet value: Number;\n"},
+		// Cohere's favour, ruled so: a value does not shadow a type. The `var` merges into lib's
+		// global `Number` and declares no type, so the annotation is lib's wrapper. typescript-eslint
+		// 8.71.0 is silent here, replayed with a script's source type, since its `findVariable` counts
+		// a variable of any meaning, and so was this rule's guard before scope.IsGlobalName, which
+		// counted every declaration of this file the merged symbol held.
+		{"a script's top-level var", "var Number = 1;\nlet value: Number;\n"},
 	}
 	for _, testCase := range fires {
 		test.Run(testCase.name, func(test *testing.T) {
