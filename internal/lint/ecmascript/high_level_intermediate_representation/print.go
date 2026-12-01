@@ -117,7 +117,7 @@ func printValue(function *Function, value InstructionValue) string {
 	case *StoreGlobal:
 		return fmt.Sprintf("StoreGlobal %s = %s", typed.Name, place(typed.Value))
 	case *PropertyLoad:
-		return fmt.Sprintf("PropertyLoad %s%s.%s", place(typed.Object), optionalMark(typed.Optional), typed.Property)
+		return fmt.Sprintf("PropertyLoad %s.%s", place(typed.Object), typed.Property)
 	case *PropertyStore:
 		return fmt.Sprintf("PropertyStore %s.%s = %s", place(typed.Object), typed.Property, place(typed.Value))
 	case *PropertyDelete:

@@ -15,11 +15,15 @@ type temporaries map[static_single_assignment.IdentifierId]ReactiveScopeDependen
 // When the object is itself a known temporary the access extends that temporary's path; otherwise it
 // starts a new path rooted at the object. The extension copies the path rather than appending in
 // place, because two accesses off one temporary must not share a backing array.
-func (temporaries temporaries) getProperty(object Place, property string, optional bool) ReactiveScopeDependency {
+//
+// The step it adds is never optional. Upstream's callers pass a literal `false` for it, and here a
+// `PropertyLoad` has no optionality to pass: an optional link's load is an ordinary one inside its
+// chain's blocks, and `CollectOptionalChainSidemap` records the `?.` from the `Optional` terminal.
+func (temporaries temporaries) getProperty(object Place, property string) ReactiveScopeDependency {
 	if resolved, ok := temporaries[object.Identifier]; ok {
 		path := make([]DependencyPathEntry, len(resolved.Path), len(resolved.Path)+1)
 		copy(path, resolved.Path)
-		path = append(path, DependencyPathEntry{Property: property, Optional: optional})
+		path = append(path, DependencyPathEntry{Property: property})
 		return ReactiveScopeDependency{
 			Identifier: resolved.Identifier,
 			Reactive:   resolved.Reactive,
@@ -29,7 +33,7 @@ func (temporaries temporaries) getProperty(object Place, property string, option
 	return ReactiveScopeDependency{
 		Identifier: object.Identifier,
 		Reactive:   object.Reactive,
-		Path:       []DependencyPathEntry{{Property: property, Optional: optional}},
+		Path:       []DependencyPathEntry{{Property: property}},
 	}
 }
 
