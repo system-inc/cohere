@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/system-inc/cohere/internal/git_tree"
 	"golang.org/x/mod/modfile"
@@ -134,22 +135,28 @@ func (listing *treeListing) builtInputs(worktree string, directory string) (stri
 	return strings.Join(entries, "\n"), nil
 }
 
-// holdsBelow reports whether any path of listing lies under entryPath, which makes entryPath a directory.
+// holdsBelow reports whether any path of listing lies under entryPath, which makes entryPath a directory. It is safe
+// for readers at once: the set is made once, under directoriesOnce, and only read after (#d3d3d8v).
 func (listing *treeListing) holdsBelow(entryPath string) bool {
-	if listing.directories == nil {
-		listing.directories = map[string]bool{}
+	listing.directoriesOnce.Do(func() {
+		directories := map[string]bool{}
 		for candidate := range listing.objects {
-			for parent := path.Dir(candidate); parent != "." && parent != "/" && !listing.directories[parent]; parent =
+			for parent := path.Dir(candidate); parent != "." && parent != "/" && !directories[parent]; parent =
 				path.Dir(parent) {
-				listing.directories[parent] = true
+				directories[parent] = true
 			}
 		}
-	}
+		listing.directories = directories
+	})
 	return listing.directories[entryPath]
 }
 
-// readObjects is readObjects of objects, each read from git once for this listing and kept.
+// readObjects is readObjects of objects, each read from git once for this listing and kept. It is safe for readers
+// at once: the kept objects are read and written under readMutex, held across the read from git, so two readers
+// asking for one object read it once (#d3d3d8v).
 func (listing *treeListing) readObjects(worktree string, objects []string) (map[string][]byte, error) {
+	listing.readMutex.Lock()
+	defer listing.readMutex.Unlock()
 	if listing.read == nil {
 		listing.read = map[string][]byte{}
 	}
@@ -179,10 +186,14 @@ type treeListing struct {
 	// modes is every path's mode, a file's, an executable's, a link's, a directory's or a gitlink's, which with the
 	// path says what names a tree holds apart from what its files say (wholeTreeKey).
 	modes map[string]git_tree.Mode
-	// directories is every path that holds another, made once when first asked (holdsBelow), and read every object
-	// this listing has read from git, by name, so a directory's files are read once however often they are asked.
-	directories map[string]bool
-	read        map[string][]byte
+	// directories is every path that holds another, made once when first asked (holdsBelow) under directoriesOnce,
+	// and read every object this listing has read from git, by name, under readMutex, so a directory's files are read
+	// once however often they are asked. A listing is read by tests and the job's readers at once, so neither memo is
+	// written but under its guard (#d3d3d8v).
+	directories     map[string]bool
+	directoriesOnce sync.Once
+	read            map[string][]byte
+	readMutex       sync.Mutex
 }
 
 func readTreeListing(worktree string, revision string) (*treeListing, error) {
