@@ -14,9 +14,9 @@ const perIterationVersion = "go1.22"
 
 // fileGoVersion is the Go version file is read at, and whether it is known, x/tools' analyzerutil.FileGoVersion. It is
 // unknown where the type checker recorded no valid version for the file: one it was never handed, which it records
-// nothing for, or one whose package names no Go version, as a package loaded outside a module names none, which it
-// records as empty. A file of unknown version is not known to share one variable across iterations, so it is not
-// judged.
+// nothing for, or one recorded empty, as a type check given no Config.GoVersion records, which cohere's loader never
+// gives a package of a module or of none (load's languageVersion). A file of unknown version is not known to share one
+// variable across iterations, so it is not judged.
 func fileGoVersion(context *rule.Context, file *ast.File) (string, bool) {
 	fileVersion := context.TypesInfo.FileVersions[file]
 	if !version.IsValid(fileVersion) {
