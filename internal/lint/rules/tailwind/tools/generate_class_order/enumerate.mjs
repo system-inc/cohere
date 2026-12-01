@@ -50,10 +50,9 @@ if(!Array.isArray(systemDefinitions) || systemDefinitions.length < 2) {
  * The registration tables the Go parser needs.
  *
  * `ParseCandidate` takes a `DesignSystem` and asks it four questions, and the answers are per
- * repository. They are captured here, in this fixture, rather than borrowed from
- * `candidate_fixtures.json`: that file belongs to the candidate parser's own suite and its shape is
- * that author's to change. A harness whose population silently depends on another component's
- * fixture breaks when that component is refactored, and the break looks like a differential finding.
+ * repository. They are captured here, in this fixture, and this is their one copy (#1mcvp3r): the
+ * candidate parser's suite answers from the planted system's, and generate_candidate refuses to write
+ * its fixture unless the tables it measured are these.
  */
 function registrationTables(designSystem) {
     /*
