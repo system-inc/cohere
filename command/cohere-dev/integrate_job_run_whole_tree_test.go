@@ -251,3 +251,33 @@ func TestASubmoduleHoldingAnIgnoredFileBlocksASkip(test *testing.T) {
 		}
 	}
 }
+
+// Every keyed reader the job takes out of the module's go test is noted for the why record, whether it runs apart or is
+// skipped (#24pasb6): the record listed only the module's packages, so no reader was ever in the last job's record,
+// and each that ran apart read "its test binary is new since the last job" on every job (J-x4ca4ts, J-hj3jhqf). A
+// package left in the module's go test is never noted, since the record lists it already.
+func TestTheWhyRecordListsTheReadersTakenOutOfTheModulesRun(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	first := fixture.job(test)
+	_, due, _, wholeTreeError := first.wholeTree(fixture.readers, fixture.packages(), fixture.build)
+	if wholeTreeError != nil || len(due) != 1 {
+		test.Fatalf("the first job ran %v apart (%v), want the corpus", due, wholeTreeError)
+	}
+	if !slices.Equal(first.wholeTreeTaken, []string{fixture.corpus}) {
+		test.Errorf("a reader run apart noted %q for the why record, want the corpus alone", first.wholeTreeTaken)
+	}
+	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(),
+		func(string) bool { return false }); proveError != nil {
+		test.Fatal(proveError)
+	}
+	first.keepWholeTreePasses()
+	skipping := fixture.job(test)
+	if _, skippedDue, _, skipError := skipping.wholeTree(fixture.readers, fixture.packages(),
+		fixture.build); skipError != nil || len(skippedDue) != 0 {
+		test.Fatalf("the next job ran %v apart (%v), want the reader skipped", skippedDue, skipError)
+	}
+	if !slices.Equal(skipping.wholeTreeTaken, []string{fixture.corpus}) {
+		test.Errorf("a skipped reader noted %q for the why record, want the corpus alone", skipping.wholeTreeTaken)
+	}
+}
