@@ -55,6 +55,9 @@ public struct Pipeline {
      */
     var overlapsPhases = true
 
+    /* The run's environment, where the front door names what the run yields (`ProjectYield`). A test hands its own. */
+    var environment = ProcessInfo.processInfo.environment
+
     /*
      The types phase begun (`beginTypes` in `run`): the package's phase with its start, nil at a scripts-only or an
      Xcode root, and the scripts' check running beside it, nil when there are none or the run is serial.
@@ -274,7 +277,14 @@ public struct Pipeline {
             scriptsOnly: scriptsOnly,
             toolchain: toolchain,
         )
-        let fileSet = try FileSet.build(package: package)
+        let ignored: Set<String>
+        do {
+            ignored = try ProjectYield.ignored(environment: environment)
+        }
+        catch {
+            throw RunFailure(description: error.description)
+        }
+        let fileSet = try FileSet.build(package: package, ignored: ignored)
         let scope = try FileScope.resolve(options: options, fileSet: fileSet, workingDirectory: workingDirectory)
         /*
          A `.swift-format` left at or above any file of ours is a finding, whatever phases were asked for: Swift has
