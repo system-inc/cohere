@@ -129,10 +129,7 @@ func TestInProcessListingIsGoListsAnswer(test *testing.T) {
 // from project.ReadWorkspace, every package of cohere, its dependencies and the standard library.
 func TestInProcessListingIsGoListsAnswerOnCohere(test *testing.T) {
 	test.Parallel()
-	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
-	if absoluteError != nil {
-		test.Fatal(absoluteError)
-	}
+	root := coheresRoot(test)
 	workspace, workspaceError := project.ReadWorkspace(root)
 	if workspaceError != nil {
 		test.Fatal(workspaceError)

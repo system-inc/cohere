@@ -90,15 +90,39 @@ func TestInProcessListingIsGoListsAnswerOnCoheresOtherBuilds(test *testing.T) {
 // (`go env -w`).
 var noGoEnvironmentFile = []string{"GOENV=off"}
 
-// coheresBuilds is cohere's own workspace and the builds cohere-go checks it under, as a run of every build reads
-// them for cohere's census, the host's first: its go block's targets matched to the toolchain's ports, read with no go
-// env file.
-func coheresBuilds(test *testing.T) (project.Workspace, []project.Build) {
+// coheresRoot is cohere's own root, the one way load's tests reach cohere's tree: the guard holds every function that
+// reaches it to the readers the header differential runs (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
+func coheresRoot(test *testing.T) string {
 	test.Helper()
 	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
 	}
+	return root
+}
+
+// coheresBuilds is cohere's own workspace and the builds cohere-go checks it under, as a run of every build reads
+// them for cohere's census, the host's first: its go block's targets matched to the toolchain's ports, read with no go
+// env file.
+func coheresBuilds(test *testing.T) (project.Workspace, []project.Build) {
+	test.Helper()
+	read := coheresBuildsAt(test, coheresRoot(test))
+	return read.workspace, read.builds
+}
+
+// coheresRead is what coheresBuildsAt reads of a root: its workspace, its census, the builds cohere-go checks it
+// under, and the files no build compiles.
+type coheresRead struct {
+	workspace project.Workspace
+	census    project.Census
+	builds    []project.Build
+	unbuilt   []project.Unbuilt
+}
+
+// coheresBuildsAt is coheresBuilds read at root, cohere's or the header differential's laid copy of it, each census
+// file read whole from the disk as BuildsFor asks it (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders).
+func coheresBuildsAt(test *testing.T, root string) coheresRead {
+	test.Helper()
 	workspace, workspaceError := project.ReadWorkspace(root)
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
@@ -139,15 +163,15 @@ func coheresBuilds(test *testing.T) (project.Workspace, []project.Build) {
 			}
 		}
 	}
-	builds, _, buildsError := project.BuildsFor(census, project.HostBuild(buildContext, goFlags), ports, extraTargets,
-		os.ReadFile)
+	builds, unbuilt, buildsError := project.BuildsFor(census, project.HostBuild(buildContext, goFlags), ports,
+		extraTargets, os.ReadFile)
 	if buildsError != nil {
 		test.Fatal(buildsError)
 	}
 	if len(builds) < 2 {
 		test.Fatalf("cohere's census needs %d builds, so no extra build's listing is compared", len(builds))
 	}
-	return workspace, builds
+	return coheresRead{workspace: workspace, census: census, builds: builds, unbuilt: unbuilt}
 }
 
 // requireDoubted fails unless the in-process lister doubts listing directory's ./... under environment, for a reason

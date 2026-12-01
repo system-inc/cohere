@@ -39,10 +39,7 @@ var packageReadFiles = map[string]string{
 // nothing.
 func TestATakenReadIsGoBuildsOwn(test *testing.T) {
 	test.Parallel()
-	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
-	if absoluteError != nil {
-		test.Fatal(absoluteError)
-	}
+	root := coheresRoot(test)
 	fixture := test.TempDir()
 	writeListingFiles(test, fixture, packageReadFiles)
 	hostEnvironment := goEnvironmentOf(test, root, []string{"CGO_ENABLED=1", "GOFLAGS="})

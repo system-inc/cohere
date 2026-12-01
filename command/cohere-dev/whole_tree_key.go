@@ -14,10 +14,11 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/go_language/load/build"
 )
 
-// wholeTreeKey is a keyed reader's key at listing, the laid tree's `HEAD`, and the inputs it reads as, for the
-// integrate job's replay store (#zwaj870), or why it has none. Each part is one input:
+// wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree laid at root, and the inputs it reads as,
+// for the integrate job's replay store (#zwaj870), or why it has none. Each part is one input:
 //
 //   - reader: its directory, so two readers never share a key.
 //   - binary: the sha256 of the test binary that will run, built by go test -c under the run's own go, flags and
@@ -30,7 +31,10 @@ import (
 //   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
 //     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
 //     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
-//     through go.work, each by construction.
+//     through go.work, each by construction. A Go file the reader judges by its header (judgesGoHeaders), none under
+//     a `testdata` segment, is held by the sha256 of its header span (build.HeaderSpan), read at root, instead of its
+//     object, so an edit past the span leaves it, and the span's rule by its version (build.HeaderSpanVersion) in an
+//     input of its own.
 //   - environment: each variable the reader declares, by the value its test will read, from value.
 //   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
 //     each with what the pool's load moves taken out (wholeTreeGo), from child.
@@ -48,8 +52,10 @@ import (
 //
 // A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
 // reader that judges nothing there either reads what its key can't see or names what it no longer reads, and so is an
-// empty binary, which names no build.
+// empty binary, which names no build. So is a judgesGoHeaders pattern that matches no Go file it holds by its header,
+// and a header it can't read.
 func wholeTreeKey(
+	root string,
 	listing *treeListing,
 	reader wholeTreeReader,
 	value func(name string) string,
@@ -71,7 +77,7 @@ func wholeTreeKey(
 		return "", nil, errors.New("it starts go, and what its go reads in the tree couldn't be read")
 	}
 	names, contents := sha256.New(), sha256.New()
-	judged, matched := 0, map[string]bool{}
+	judged, headers, matched, headersMatched := 0, 0, map[string]bool{}, map[string]bool{}
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
 		// The commit itself, which listing keeps under the empty path, is what every part already says of the tree.
 		if entryPath == "" {
@@ -84,14 +90,39 @@ func wholeTreeKey(
 		}
 		startsGoReads := reader.startsGo != "" && (childReads(entryPath) ||
 			listing.modes[entryPath] == git_tree.ModeGitlink)
-		if isJudged || startsGoReads {
-			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
-			judged++
+		if !isJudged && !startsGoReads {
+			continue
 		}
+		judged++
+		headerPattern, isHeader := reader.goHeaderJudgedBy(entryPath)
+		// A link or a gitlink named like a Go file keeps its object: only a file's own bytes have a header to read.
+		if !isHeader || (listing.modes[entryPath] != git_tree.ModeRegular &&
+			listing.modes[entryPath] != git_tree.ModeExecutable) {
+			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
+			continue
+		}
+		// The job reads a key only over a laid tree that is its `HEAD` alone (integrateJobRun.wholeTree), so the bytes
+		// at root are the object's, and they are what the test and its go child read.
+		source, readError := os.ReadFile(filepath.Join(root, filepath.FromSlash(entryPath)))
+		if readError != nil {
+			return "", nil, fmt.Errorf("reading the header of %s: %w", entryPath, readError)
+		}
+		end, _ := build.HeaderSpan(source)
+		header := sha256.Sum256(source[:end])
+		fmt.Fprintf(contents, "header %s %s\x00", hex.EncodeToString(header[:]), entryPath)
+		headersMatched[headerPattern] = true
+		headers++
 	}
 	for _, pattern := range reader.judges {
 		if !matched[pattern] {
 			return "", nil, fmt.Errorf("its judges pattern %q matches no path of the tree", pattern)
+		}
+	}
+	for _, pattern := range reader.judgesGoHeaders {
+		// A pattern keying no header either names Go files the tree no longer holds or ones the key holds whole.
+		if !headersMatched[pattern] {
+			return "", nil, fmt.Errorf("its judgesGoHeaders pattern %q matches no Go file it keys by its header",
+				pattern)
 		}
 	}
 	runHash := sha256.Sum256([]byte(runner))
@@ -101,6 +132,21 @@ func wholeTreeKey(
 		"run " + hex.EncodeToString(runHash[:]),
 		"names " + hex.EncodeToString(names.Sum(nil)),
 		fmt.Sprintf("contents %s, %d files", hex.EncodeToString(contents.Sum(nil)), judged),
+	}
+	if len(reader.judgesGoHeaders) > 0 {
+		// The integrate job runs main's cohere-dev over a merge's tree, so the span it cuts is main's rule. A merge
+		// that moves the rule would be keyed by the rule it replaces, which only refusing a tree at another version
+		// stops.
+		laid, laidError := laidHeaderSpanVersion(root)
+		if laidError != nil {
+			return "", nil, laidError
+		}
+		if laid != build.HeaderSpanVersion {
+			return "", nil, fmt.Errorf("the laid tree's HeaderSpanVersion is %d and this cohere-dev cuts spans by %d, "+
+				"so its headers would be keyed by a rule the tree no longer holds", laid, build.HeaderSpanVersion)
+		}
+		// A span cut under another rule would read as this one's without the rule's version in the key.
+		inputs = append(inputs, fmt.Sprintf("go headers version %d, %d files", build.HeaderSpanVersion, headers))
 	}
 	for _, name := range reader.environment {
 		inputs = append(inputs, "environment "+name+"="+value(name))

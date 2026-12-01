@@ -4,12 +4,14 @@
 //
 // cohere: readGoInfo is the header read the copy of build.go shares across a
 // run's builds, and readComments the read of a non-Go file's leading
-// comments it still makes in each build. The code is unchanged but for four
+// comments it still makes in each build. The code is unchanged but for five
 // changes: the linkname dropped, which needs package unsafe imported, and
 // nothing links to this copy; a directive's literal keyed, since Directive
 // is go/build's here, which vet holds to keyed fields; an import's literal
-// keyed, since fileImport holds one more field in build.go's copy; and the
-// imports made at the length the parse counted, since the run keeps them.
+// keyed, since fileImport holds one more field in build.go's copy; the
+// imports made at the length the parse counted, since the run keeps them;
+// and HeaderSpan added at the end, the bytes readGoInfo reads of a file,
+// which a key of headers alone holds (#11p0bcc).
 
 // Copyright 2012 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
@@ -448,4 +450,78 @@ func parseGoEmbed(fset *token.FileSet, pos token.Pos, comment string) ([]fileEmb
 		list = append(list, fileEmbed{arg.Arg, fset.Position(arg.Pos)})
 	}
 	return list, nil
+}
+
+// cohere: HeaderSpanVersion and HeaderSpan are ours, added beside readGoInfo, whose read they bound (#11p0bcc).
+
+// HeaderSpanVersion is the version of HeaderSpan's rule, which a key built on the span holds, so a key kept under an
+// older rule is never read as the current rule's. Bump it whenever the rule moves: where the span ends, or when it is
+// the whole file.
+const HeaderSpanVersion = 1
+
+// HeaderSpan is how much of a Go file readGoInfo reads to know all it records of the file: contents[:end], from the
+// file's first byte, a byte order mark among them, or the whole file when whole is set, and then end is len(contents).
+// A key of contents[:end] moves whenever anything go/build reads of the file moves, and holds when only what lies past
+// the span moves, a function's body, so a whole tree reader that reads only headers is keyed on them alone (#11p0bcc).
+//
+// end is the byte after the first byte of the first token past the imports, the byte whose read ends readGoInfo's loop
+// over them. readGoInfo keeps the header short of that byte, but which byte it is decides whether the loop ends, so the
+// span holds it, and every comment and space between the imports and it.
+//
+// whole is set in the four cases where readGoInfo reads past the header, or where a span short of the file could not
+// say what it read:
+//   - the import reader cannot read the header, a syntax error, after which readGoInfo reads the rest of the file
+//     (readRest, below its loop) and parses it all;
+//   - the header holds a NUL byte, which ends the read with an error;
+//   - the file ends inside its header, which is then all of it;
+//   - the header imports "embed", for which readGoInfo scans the rest of the file for //go:embed lines, their
+//     positions among what it keeps. The span is whole for such a header even where readGoInfo skips the scan, a
+//     header whose parse fails or that names an invalid import path: a span too whole only costs a reread.
+//
+// It reads through the import reader readGoInfo reads through, in readGoInfo's own order, and parses the header with
+// readGoInfo's own parse, so the two never read a header two ways, and a test holds them together on a corpus. It
+// moves with readGoInfo: a change there that reads further, or reads the whole file in a case of its own, is a change
+// here, and of HeaderSpanVersion.
+func HeaderSpan(contents []byte) (end int, whole bool) {
+	reader := newImportReader("", bytes.NewReader(contents))
+	// readGoInfo's loop over the package clause and the imports, line for line.
+	reader.readKeyword("package")
+	reader.readIdent()
+	for reader.peekByte(true) == 'i' {
+		reader.readKeyword("import")
+		if reader.peekByte(true) == '(' {
+			reader.nextByte(false)
+			for reader.peekByte(true) != ')' && reader.err == nil {
+				reader.readImport()
+			}
+			reader.nextByte(false)
+		} else {
+			reader.readImport()
+		}
+	}
+	// A byte slice reads with no error of its own, so a syntax error and a NUL are the only errors the reader holds.
+	switch {
+	case reader.err == errSyntax:
+		return len(contents), true
+	case reader.err == errNUL:
+		return len(contents), true
+	case reader.eof:
+		return len(contents), true
+	}
+	// The reader stopped on the byte past the imports, the last it read, and dropped a leading byte order mark, which
+	// the span keeps.
+	end = len(reader.buf)
+	if bytes.HasPrefix(contents, bom) {
+		end += len(bom)
+	}
+	parsed, _ := parser.ParseFile(token.NewFileSet(), "", reader.buf[:len(reader.buf)-1],
+		parser.ImportsOnly|parser.ParseComments|parser.SkipObjectResolution)
+	if parsed != nil {
+		for _, spec := range parsed.Imports {
+			if path, unquoteError := strconv.Unquote(spec.Path.Value); unquoteError == nil && path == "embed" {
+				return len(contents), true
+			}
+		}
+	}
+	return end, false
 }

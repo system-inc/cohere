@@ -129,8 +129,8 @@ func TestAReaderThatReadsTheRepositoryIsKeyedByItsObjectFormatAndExclude(test *t
 	}
 	keyWith := func(reader wholeTreeReader, repository *wholeTreeRepository) string {
 		test.Helper()
-		key, _, keyError := wholeTreeKey(listing, reader, func(string) string { return "v" }, "b", "r", nil, nil, nil,
-			repository, nil)
+		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", nil, nil,
+			nil, repository, nil)
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -164,8 +164,8 @@ func TestAReaderThatReadsTheRepositoryIsKeyedByItsObjectFormatAndExclude(test *t
 	if key(keyedReader) != nothingBase {
 		test.Error("the repository moved the key of a reader that reads none")
 	}
-	if key, _, keyError := wholeTreeKey(listing, repositoryReader(), func(string) string { return "v" }, "b", "r", nil,
-		nil, nil, nil, nil); keyError == nil {
+	if key, _, keyError := wholeTreeKey(root, listing, repositoryReader(), func(string) string { return "v" }, "b",
+		"r", nil, nil, nil, nil, nil); keyError == nil {
 		test.Errorf("a reader that reads the repository with none read keyed %s", key)
 	}
 }
