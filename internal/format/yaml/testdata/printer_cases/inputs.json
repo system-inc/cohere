@@ -1,0 +1,8 @@
+{
+  "about": "The YAML printer's cases a litmus of planted mutants found no fixture reaching (#1mcvp3r, #3jkxxs1), written for TestPrinterCasesMatchTheFork; each is formatted under every proseWrap",
+  "inputs": [
+    {"name":"two leading comments","text":"# note\n# prettier-ignore\nkey:   [a,b]\n","about":"prettier-ignore as the last of two leading comments, the one the printer reads"},
+    {"name":"folded tab at the wrap","text":"a: >\n  fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff x\t y\n","about":"a folded word ending in a tab, which takes the word after it along, where proseWrap always wraps between them"},
+    {"name":"long key ending in a backslash","text":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\\: v\n","about":"a plain key past the print width that ends in a backslash, which under proseWrap always and never is not taken as single-line, so it prints as an explicit key"}
+  ]
+}

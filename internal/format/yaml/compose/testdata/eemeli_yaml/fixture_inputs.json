@@ -1,5 +1,5 @@
 {
- "about": "compose/fixtures_test.go's fixtures at 69a8e49c5, then the controls of compose/oracle_test.go's TestOracleCanFail",
+ "about": "compose/fixtures_test.go's fixtures at 69a8e49c5, then those added for the litmus gaps (#3jkxxs1), then the controls of compose/oracle_test.go's TestOracleCanFail",
  "inputs": [
   {"name":"1","text":""},
   {"name":"2","text":"\n"},
@@ -736,6 +736,8 @@
   {"name":"733","text":"'a\n\n...\n"},
   {"name":"734","text":"\"a\n---\nb\"\n"},
   {"name":"735","text":"a: 'b\n--- c'\n"},
+  {"name":"736","text":"\"a\\\n\tb\"\n","about":"a tab after an escaped line break in double quotes, trimmed with the break (#3jkxxs1)"},
+  {"name":"737","text":"\"a\\\r\n\tb\"\n","about":"the same after an escaped CRLF (#3jkxxs1)"},
   {"name":"control 1","text":"a: 1"}
  ]
 }
