@@ -61,6 +61,32 @@ struct FileSymbolsTests {
         #expect(!Self.isStandardLibrary("s:So6CGRectV12CoreGraphicsE12intersectionyA2BF"))
     }
 
+    /*
+     A member a module declares is its own, and one another module's extension adds to its types is the extender's
+     (#qr09n8r). Foundation's `iso8601` on `FormatStyle` is Foundation's; ours, in extensions of the same protocol,
+     of `Date` and of `Date.ISO8601FormatStyle` (read from a module `Control` compiled with `swiftc -emit-module`), open
+     with Foundation's type and are `Control`'s. Red under the reading that took a symbol's leading module for its own.
+     */
+    @Test func aModulesOwnMembersAreItsAndAnExtensionsAreTheExtenders() {
+        func isDeclared(_ symbol: String, inModule module: String) -> Bool {
+            FileSymbols.Occurrence(line: 1, column: 1, symbol: symbol, name: "", isReference: true)
+                .isDeclared(inModule: module)
+        }
+        let foundations = "s:10Foundation11FormatStylePA2A4DateV07ISO8601bC0VRszrlE7iso8601AGvpZ"
+        #expect(isDeclared(foundations, inModule: "Foundation"))
+        #expect(!isDeclared(foundations, inModule: "Control"))
+        for ours in [
+            "s:10Foundation11FormatStyleP7ControlAA4DateV07ISO8601bC0VRszrlE7iso8601AHvpZ",
+            "s:10Foundation4DateV7ControlE7iso8601AC18ISO8601FormatStyleVvpZ",
+            "s:10Foundation4DateV18ISO8601FormatStyleV7ControlE7iso8601AEvpZ",
+        ] {
+            #expect(!isDeclared(ours, inModule: "Foundation"), "\(ours)")
+            #expect(isDeclared(ours, inModule: "Control"), "\(ours)")
+        }
+        #expect(isDeclared("s:Sy10FoundationE10components11separatedBySaySSGqd___tSyRd__lF", inModule: "Foundation"))
+        #expect(!isDeclared("c:objc(cs)NSISO8601DateFormatter(im)init", inModule: "Foundation"))
+    }
+
     @Test func aDeclarationOfOursKnowsItsModule() {
         let element = FileSymbols.Occurrence(
             line: 1,
