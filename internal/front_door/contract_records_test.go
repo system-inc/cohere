@@ -77,9 +77,51 @@ func renderRecordsStartedAt(
 	processStart time.Time,
 ) (string, int, error) {
 	test.Helper()
+	return renderRecordsThrough(
+		test, testInvocation, language, mode, lines, childExit, yieldedDirectories, processStart,
+	)
+}
+
+// renderListing is renderRecords for a parallel test, through an invocation of its own (listingInvocation), since
+// newContractRun names the language on the summary of the invocation it is handed, and two parallel renders through
+// testInvocation write that one field at once (#q5bqgkx, a race Shackler's -race run read on J-6g34phe).
+func renderListing(test *testing.T, mode contractMode, lines []string, childExit int) (string, int, error) {
+	test.Helper()
+	return renderRecordsThrough(test, listingInvocation(test), swiftLanguage, mode, lines, childExit, nil, time.Now())
+}
+
+// listingInvocation is a run's state as TestMain makes testInvocation, made afresh for one parallel test, so what
+// the run writes on it is that test's alone. Only for a test that reads nothing back from testInvocation.
+func listingInvocation(test *testing.T) *cohereInvocation {
+	test.Helper()
+	testInvocation.environmentLock.Lock()
+	environment := slices.Clone(testInvocation.environment)
+	testInvocation.environmentLock.Unlock()
+	invocation := newCohereInvocation(testInvocation.streams, nil, environment, testInvocation.started)
+	invocation.output = testInvocation.output
+	invocation.arguments = testInvocation.arguments
+	invocation.workingDirectory, invocation.workingDirectoryError =
+		testInvocation.workingDirectory, testInvocation.workingDirectoryError
+	invocation.executable, invocation.executableError = testInvocation.executable, testInvocation.executableError
+	invocation.provenance = testInvocation.provenance
+	return invocation
+}
+
+// renderRecordsThrough is renderRecordsStartedAt through the invocation given.
+func renderRecordsThrough(
+	test *testing.T,
+	invocation *cohereInvocation,
+	language contractLanguage,
+	mode contractMode,
+	lines []string,
+	childExit int,
+	yieldedDirectories []string,
+	processStart time.Time,
+) (string, int, error) {
+	test.Helper()
 	var out bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(testInvocation, stream, mode, language, "", processStart)
+	run := newContractRun(invocation, stream, mode, language, "", processStart)
 	run.yieldedDirectories = yieldedDirectories
 	for index, line := range lines {
 		if acceptError := run.accept([]byte(line)); acceptError != nil {
@@ -896,7 +938,7 @@ func TestSwiftRunListingModes(test *testing.T) {
 
 	test.Run("version", func(test *testing.T) {
 		test.Parallel()
-		output, exitCode, renderRecordsError := renderRecords(test, contractModeVersion, []string{provenance}, 0)
+		output, exitCode, renderRecordsError := renderListing(test, contractModeVersion, []string{provenance}, 0)
 		if renderRecordsError != nil || exitCode != 0 {
 			test.Fatalf("exit %d, err %v", exitCode, renderRecordsError)
 		}
@@ -914,14 +956,14 @@ func TestSwiftRunListingModes(test *testing.T) {
 			`{"kind":"rule","name":"cohere-swift/no-try-bang","severity":"error"}`,
 			`{"kind":"rule","name":"cohere-swift/force-unwrapping","severity":"warning"}`,
 		}
-		output, exitCode, renderRecordsError := renderRecords(test, contractModeRules, lines, 0)
+		output, exitCode, renderRecordsError := renderListing(test, contractModeRules, lines, 0)
 		if renderRecordsError != nil || exitCode != 0 {
 			test.Fatalf("exit %d, err %v", exitCode, renderRecordsError)
 		}
 		if output != "cohere-swift/force-unwrapping\ncohere-swift/no-try-bang\n" {
 			test.Errorf("rules printed as %q", output)
 		}
-		enabled, _, renderRecordsError := renderRecords(test, contractModeRulesEnabled, lines, 0)
+		enabled, _, renderRecordsError := renderListing(test, contractModeRulesEnabled, lines, 0)
 		if renderRecordsError != nil ||
 			enabled != "cohere-swift/force-unwrapping\twarning\ncohere-swift/no-try-bang\terror\n" {
 			test.Errorf("rules-enabled printed as %q (err %v)", enabled, renderRecordsError)
@@ -931,7 +973,7 @@ func TestSwiftRunListingModes(test *testing.T) {
 	test.Run("a finding in a listing is refused", func(test *testing.T) {
 		test.Parallel()
 		findings := contractFixture(test, "Findings.jsonl")
-		_, exitCode, renderRecordsError := renderRecords(test, contractModeRules, []string{provenance, findings[4]}, 0)
+		_, exitCode, renderRecordsError := renderListing(test, contractModeRules, []string{provenance, findings[4]}, 0)
 		if renderRecordsError == nil || exitCode != 1 {
 			test.Fatalf("a finding in a rules listing was accepted")
 		}
@@ -939,7 +981,7 @@ func TestSwiftRunListingModes(test *testing.T) {
 
 	test.Run("a child that could not run", func(test *testing.T) {
 		test.Parallel()
-		_, exitCode, renderRecordsError := renderRecords(test, contractModeCheck, []string{provenance}, 2)
+		_, exitCode, renderRecordsError := renderListing(test, contractModeCheck, []string{provenance}, 2)
 		if renderRecordsError == nil ||
 			exitCode != 1 ||
 			!strings.Contains(renderRecordsError.Error(), "did not run, so nothing was checked") {
@@ -1625,7 +1667,8 @@ func TestContractRunVersionInGoWords(test *testing.T) {
 	render := func(provenanceLine string, sourceCommit string) string {
 		var out bytes.Buffer
 		stream := bufio.NewWriter(&out)
-		run := newContractRun(testInvocation, stream, contractModeVersion, goLanguage("module"), "", time.Now())
+		invocation := listingInvocation(test)
+		run := newContractRun(invocation, stream, contractModeVersion, goLanguage("module"), "", time.Now())
 		run.swiftSourceCommit = sourceCommit
 		if acceptError := run.accept([]byte(provenanceLine)); acceptError != nil {
 			test.Fatal(acceptError)
