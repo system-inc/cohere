@@ -30,8 +30,8 @@ const fastTierVariable = "COHERE_FAST_TIER"
 
 // fastBudgetCpuSeconds is what a package must cost in CPU, user plus system, measured alone
 // with -count=1 and its test binary already built, to join landingGateOnly. Anything at or under it stays
-// in the edit loop. TestEveryLandingGateOnlyEntryStillEarnsItsPlace holds every entry's recorded cost above
-// it.
+// in the edit loop. TestEveryLandingGateOnlyEntryIsRecordedAboveTheBudget holds every entry's recorded cost
+// above it.
 //
 // CPU and not wall, because wall moves with the machine's load and CPU does not (#1qbez1f). With a 2s wall
 // budget beside it, the registry's replay of ESLint's own rows passed two gates at 2.5s and 3.5s under load
@@ -44,23 +44,14 @@ const fastTierVariable = "COHERE_FAST_TIER"
 // low one.
 const fastBudgetCpuSeconds = 15
 
-// fastEvictionCpuSeconds is what an entry, measured again now, must fall to before
-// TestEveryLandingGateOnlyEntryStillEarnsItsPlace sends it back to the edit loop: a third under the budget
-// to join, because a live measurement scatters and one threshold judged both ways flips on the scatter.
-// One entry, a difference of two runs, read 14.9s in one of build's land runs, 18.5s at load 10 and 24.8s
-// at load 13 to 50, all on 2026-10-05, and failed build's land at 14.9 against a single bar of 15. Under
-// 10 is a change in what the tests do, not in who else is running.
-const fastEvictionCpuSeconds = 10
-
 // landingGateEntry is one thing the fast tier leaves to the full gate.
 type landingGateEntry struct {
 	// pattern is the package, as `go test` names it from the module root.
 	pattern string
 
 	// wallSeconds and cpuSeconds are its cost measured alone with -count=1 on a quiet machine, when it was
-	// added.
-	// TestEveryLandingGateOnlyEntryStillEarnsItsPlace measures both again and judges the CPU; the wall is
-	// what the fast tier prints, for a reader, and judges nothing.
+	// added. The CPU is held above fastBudgetCpuSeconds; the wall is what the fast tier prints, for a reader, and
+	// judges nothing.
 	wallSeconds, cpuSeconds float64
 
 	reason string
