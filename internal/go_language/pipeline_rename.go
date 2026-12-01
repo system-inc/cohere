@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
@@ -44,6 +46,7 @@ const renameRounds = 3
 const (
 	refusedUnwritable    = "a reference in a file this run can't write"
 	refusedOutsideRoot   = "a reference in a file reached through a link outside the root"
+	refusedGenerated     = "a reference in a generated file, which only its generator writes"
 	refusedExported      = "an exported name in an importable package, which renameExports allows"
 	refusedPlatform      = "a package it reaches doesn't load or type-check under another platform"
 	refusedUnproven      = "not proven by a load of the rewrite"
@@ -784,7 +787,9 @@ func acceptedAsked(result *global_rename.Result, askedBy []askedProposal) []aske
 
 // refuseRejected refuses each rename asked for that the plan rejected, matched by where its declaration stands, with
 // the plan's reason, under the reason the fix record counts it by. A file the plan may not edit because its real path
-// is outside the root is refused as such, and withheld, so writeFix names it.
+// is outside the root is refused as such, and withheld, so writeFix names it. A file it may not edit because it is
+// generated, ours or a third party's, is refused as such (#fbvjw2m): the plan edits none (workspace.Uneditable), so the
+// finding stands, and the cure of one in our own generator's output is the generator.
 func (pipeline *pipeline) refuseRejected(result *global_rename.Result, askedBy []askedProposal) {
 	for _, rejection := range result.Rejections {
 		for _, asked := range askedBy {
@@ -798,6 +803,8 @@ func (pipeline *pipeline) refuseRejected(result *global_rename.Result, askedBy [
 				if realPath, outside := pipeline.outsideRoot(rejection.File); outside {
 					reason = refusedOutsideRoot
 					pipeline.withhold(rejection.File, realPath)
+				} else if pipeline.generatedFile(rejection.File) {
+					reason = refusedGenerated
 				}
 			case "platform":
 				reason = refusedPlatform
@@ -805,6 +812,18 @@ func (pipeline *pipeline) refuseRejected(result *global_rename.Result, askedBy [
 			pipeline.refuseRename(asked.rename, asked.oldName, reason, rejection.Reason)
 		}
 	}
+}
+
+// generatedFile is whether the bytes the run holds for file are generated, by the rule go/ast.IsGenerated reads, as the
+// plan judged them: false for a file the run holds no bytes for, or whose header does not parse.
+func (pipeline *pipeline) generatedFile(file string) bool {
+	contents, held := pipeline.described.contents[file]
+	if !held {
+		return false
+	}
+	header, headerError := parser.ParseFile(token.NewFileSet(), file, contents,
+		parser.PackageClauseOnly|parser.ParseComments|parser.SkipObjectResolution)
+	return headerError == nil && ast.IsGenerated(header)
 }
 
 // outsideRoot is file's real path, and whether it is outside the root: false for no file, and for one that cannot be
