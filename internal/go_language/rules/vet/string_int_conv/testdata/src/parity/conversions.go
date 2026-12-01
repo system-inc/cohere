@@ -1,6 +1,6 @@
 // Package parity holds every shape of a conversion of an integer to a string the original judges, beside the clean
 // ones next to each, for the differential to hold the port to it finding for finding and fix for fix. This file has
-// no imports, and its first declaration has a doc comment, so the import of fmt the first fix adds goes before it.
+// no imports, and its first declaration has a doc comment, so the import of fmt the fmt fixes add goes before it.
 package parity
 
 // Text is a string type of its own, so a conversion to it keeps its conversion around the formatted number.
@@ -15,9 +15,10 @@ type (
 	Width     = int
 	Label     = string
 	LabelText = Text
-	// Code has a String method, which may change what fmt.Sprint prints, so the first fix is not offered.
+	// Code has a String method, which may change what fmt.Sprintf prints, so neither fmt fix is offered, and it is
+	// wider than a rune, so no fix is.
 	Code int
-	// Pointered has a method only on its pointer, outside its value's method set, so the first fix is offered.
+	// Pointered has a method only on its pointer, outside its value's method set, so the fmt fixes are offered.
 	Pointered int
 	Embedded  struct{ Count int }
 	Holder    struct {
@@ -73,6 +74,7 @@ func clean(octet byte, letter rune, eight uint8, signed int32, text string, floa
 	_ = float64(number)
 	_ = int(floating)
 	_ = Text(text)
+	_ = any(number)
 	// A parenthesized type is not a name the original reads, so the conversion is passed over.
 	_ = (string)(number)
 	_ = (Text)(number)

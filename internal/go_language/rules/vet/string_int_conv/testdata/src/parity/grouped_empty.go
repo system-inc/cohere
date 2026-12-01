@@ -1,6 +1,6 @@
 package parity
 
-// This file's import group is empty, so the first fix adds fmt's spec at the group's end.
+// This file's import group is empty, so the fmt fixes add fmt's spec at the group's end.
 
 import ()
 
