@@ -1,4 +1,3 @@
-//cohere:file-ignore consistency-require-separated-folder-words x/tools' driverutil, the package this one copies
 package driverutil_test
 
 import (
