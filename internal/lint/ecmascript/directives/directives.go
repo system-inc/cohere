@@ -239,24 +239,36 @@ func endsWord(rest string) bool {
 // closes the separator may be the comment's last character: `/* eslint-disable foo -- */` has a
 // separator and `// eslint-disable-next-line foo --` does not, so there `foo --` is the rule's name.
 func splitReason(value string) (directive string, reason string) {
-	if start, end, found := ReasonSeparator(value); found {
+	if start, end, found := reasonSeparator(value); found {
 		return text.TrimWhitespace(value[:start]), text.TrimWhitespace(value[end:])
 	}
 	return text.TrimWhitespace(value), ""
 }
 
-// ReasonSeparator finds the separator splitReason cuts at in a comment's untrimmed text between its
-// delimiters: the byte offset of its first whitespace character and the offset just past its last.
+// ReasonOffset is where a directive comment's reason separator begins, as a byte offset into the
+// comment's full text, delimiters included, or false when it has none.
 //
-// Exported so a reader that rewrites a directive, the unused-disable fix, finds the reason where the
-// parser does. A fix that cut at its own idea of the separator could keep text the parser reads as a
-// rule name, or join a reason to a name it keeps, and the rewritten comment would silence something
-// else than the one it replaced.
+// The search is the parser's, run on the text the parser reads, which for a star-continued block is
+// its lines joined into one, and the answer is mapped back to the comment as written. A reader that
+// rewrites a directive, the unused-disable fix, cuts there. A fix that searched the raw comment would
+// miss the reason in `/* eslint-disable a\n *-- why */`, which the parser reads as `a -- why`, and
+// drop it, turning a described suppression into one require-description reports.
+func ReasonOffset(commentText string) (int, bool) {
+	body, offsets := stripCommentMarkersMapped(commentText, true)
+	start, _, found := reasonSeparator(body)
+	if !found {
+		return 0, false
+	}
+	return offsets[start], true
+}
+
+// reasonSeparator finds the separator splitReason cuts at in a comment's untrimmed text between its
+// delimiters: the byte offset of its first whitespace character and the offset just past its last.
 //
 // A hand scan rather than a regular expression, since every comment in every file passes through here,
 // and the greedy dash run is exact: past the run the next character is not a dash, so a shorter run
 // could not be followed by whitespace either.
-func ReasonSeparator(value string) (start int, end int, found bool) {
+func reasonSeparator(value string) (start int, end int, found bool) {
 	for index := 0; index < len(value); {
 		character, width := utf8.DecodeRuneInString(value[index:])
 		dashes := index + width
@@ -335,18 +347,54 @@ func isLineComment(commentText string) bool {
 // wrapped reason parse as a reason rather than as a truncated one. JSX `{/* ... */}` arrives here
 // already unwrapped by the scanner, which returns the comment span rather than the braces.
 func stripCommentMarkers(commentText string) string {
+	body, _ := stripCommentMarkersMapped(commentText, false)
+	return body
+}
+
+// stripCommentMarkersMapped is stripCommentMarkers, and with mapped set also the offset in commentText
+// of each byte it returns. The space that joins two lines stands for no byte of the comment, so it maps
+// to the line break it replaces.
+//
+// One function for both, so the text ReasonOffset searches is the text the parser reads by
+// construction, and the parser, which runs on every comment, pays for no offsets.
+func stripCommentMarkersMapped(commentText string, mapped bool) (string, []int) {
 	if strings.HasPrefix(commentText, "//") {
-		return commentText[2:]
+		return commentText[2:], spanOffsets(mapped, 2, len(commentText))
 	}
 
-	inner := strings.TrimSuffix(strings.TrimPrefix(commentText, "/*"), "*/")
+	innerStart := len(commentText) - len(strings.TrimPrefix(commentText, "/*"))
+	inner := strings.TrimSuffix(commentText[innerStart:], "*/")
 	if !strings.Contains(inner, "\n") {
-		return inner
+		return inner, spanOffsets(mapped, innerStart, innerStart+len(inner))
 	}
 
-	lines := strings.Split(inner, "\n")
-	for index, line := range lines {
-		lines[index] = strings.TrimPrefix(text.TrimWhitespace(line), "*")
+	joined := strings.Builder{}
+	var offsets []int
+	lineStart := innerStart
+	for index, line := range strings.Split(inner, "\n") {
+		if index > 0 {
+			joined.WriteByte(' ')
+			offsets = append(offsets, spanOffsets(mapped, lineStart-1, lineStart)...)
+		}
+		trimmed := text.TrimWhitespace(line)
+		content := strings.TrimPrefix(trimmed, "*")
+		leading := len(line) - len(strings.TrimLeftFunc(line, text.IsWhitespace))
+		contentStart := lineStart + leading + len(trimmed) - len(content)
+		joined.WriteString(content)
+		offsets = append(offsets, spanOffsets(mapped, contentStart, contentStart+len(content))...)
+		lineStart += len(line) + 1
 	}
-	return strings.Join(lines, " ")
+	return joined.String(), offsets
+}
+
+// spanOffsets is the offsets from start up to end, or nil when no map was asked for.
+func spanOffsets(mapped bool, start int, end int) []int {
+	if !mapped {
+		return nil
+	}
+	offsets := make([]int, 0, end-start)
+	for offset := start; offset < end; offset++ {
+		offsets = append(offsets, offset)
+	}
+	return offsets
 }

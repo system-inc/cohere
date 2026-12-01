@@ -199,8 +199,9 @@ func TestDeadDisableFindingsAndFixes(test *testing.T) {
 // A dash pair touching a name is part of it, so `test-quiet --why` is one name, and a quiet rule is
 // registered under that spelling so the name can be proven dead. Cutting at the first `--` anywhere kept
 // ` --why` as a reason and wrote `test-live --why`, one name that silences nothing, and the `debugger;`
-// that `test-live` was suppressing came back. Each fix is relinted: no finding after it means `test-live`
-// still suppresses.
+// that `test-live` was suppressing came back. A search of the raw comment rather than the joined lines
+// the parser reads dropped a star-continued reason, which require-description then reports. Each fix is
+// relinted: no finding after it means `test-live` still suppresses.
 func TestDeadDisableFixFindsTheReasonWhereTheParserDoes(test *testing.T) {
 	test.Parallel()
 	gluedName := rule.Rule[rule.NoOptions]{
@@ -226,6 +227,17 @@ func TestDeadDisableFixFindsTheReasonWhereTheParserDoes(test *testing.T) {
 			"a glued name kept beside a dead one",
 			"// eslint-disable-next-line test-quiet, test-live, plugin/not-selected--why\ndebugger;\n",
 			"// eslint-disable-next-line test-live, plugin/not-selected--why\ndebugger;\n",
+		},
+		// The parser reads a star-continued block with its lines joined, so `\n *-- why` is ` -- why`.
+		{
+			"a star-continued reason",
+			"/* eslint-disable test-live, test-quiet\n *-- why */\ndebugger;\n",
+			"/* eslint-disable test-live\n *-- why */\ndebugger;\n",
+		},
+		{
+			"a star block whose reason is on its first line",
+			"/* eslint-disable test-live, test-quiet -- why\n * more */\ndebugger;\n",
+			"/* eslint-disable test-live -- why\n * more */\ndebugger;\n",
 		},
 	} {
 		test.Run(fixture.name, func(test *testing.T) {
