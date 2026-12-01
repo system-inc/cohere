@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/system-inc/cohere/internal/git_tree"
 	"golang.org/x/mod/modfile"
@@ -136,6 +137,8 @@ func (listing *treeListing) builtInputs(worktree string, directory string) (stri
 
 // holdsBelow reports whether any path of listing lies under entryPath, which makes entryPath a directory.
 func (listing *treeListing) holdsBelow(entryPath string) bool {
+	listing.lazy.Lock()
+	defer listing.lazy.Unlock()
 	if listing.directories == nil {
 		listing.directories = map[string]bool{}
 		for candidate := range listing.objects {
@@ -150,6 +153,8 @@ func (listing *treeListing) holdsBelow(entryPath string) bool {
 
 // readObjects is readObjects of objects, each read from git once for this listing and kept.
 func (listing *treeListing) readObjects(worktree string, objects []string) (map[string][]byte, error) {
+	listing.lazy.Lock()
+	defer listing.lazy.Unlock()
 	if listing.read == nil {
 		listing.read = map[string][]byte{}
 	}
@@ -183,6 +188,9 @@ type treeListing struct {
 	// this listing has read from git, by name, so a directory's files are read once however often they are asked.
 	directories map[string]bool
 	read        map[string][]byte
+	// lazy guards directories and read, each made on first asking: one listing is read from goroutines at once, as
+	// the whole tree check's parallel subtests read it, and an unguarded first ask raced (J-2tz87fa).
+	lazy sync.Mutex
 }
 
 func readTreeListing(worktree string, revision string) (*treeListing, error) {
