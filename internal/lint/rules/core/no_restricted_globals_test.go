@@ -22,10 +22,7 @@ type noRestrictedGlobalsExpectation struct {
 // noRestrictedGlobalsCase is one upstream case.
 //
 // `optionsJson` is raw config text rather than a built struct, so every case is routed through the
-// rule's own decoder. That is the only thing that puts the two wire shapes under test: the same
-// case appears in the corpus four times over, as a bare string, as `{name}`, as
-// `{globals:[string]}` and as `{globals:[{name}]}`, and a decoder handling only one of them would
-// pass a quarter of the suite.
+// rule's own decoder, as the config layer would hand it.
 //
 // `environmentGlobals` records what upstream put in `languageOptions.globals` for the case. It is
 // recorded rather than acted on; see the harness note on the runner.
@@ -33,10 +30,7 @@ type noRestrictedGlobalsCase struct {
 	source             string
 	optionsJson        string
 	environmentGlobals *string
-	// ecmaVersion is what upstream configured, or 0 for unset. Recorded rather than applied; see
-	// the runner for the one case whose verdict it decides.
-	ecmaVersion int
-	findings    []noRestrictedGlobalsExpectation
+	findings           []noRestrictedGlobalsExpectation
 }
 
 func noRestrictedGlobalsStringPointer(value string) *string { return new(value) }
@@ -59,598 +53,121 @@ func decodeNoRestrictedGlobalsOptionsForTest(
 	return rule.Configured(decoded)
 }
 
-// Block 0, upstream's JavaScript RuleTester.
-var noRestrictedGlobalsCleanCasesBlock0 = []noRestrictedGlobalsCase{
-	{source: "foo", optionsJson: "", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "foo", optionsJson: "[\"bar\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "var foo = 1;", optionsJson: "[\"foo\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "event",
-		optionsJson:        "[\"bar\"]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{source: "import foo from 'bar';", optionsJson: "[\"foo\"]", environmentGlobals: nil, ecmaVersion: 6},
-	{source: "function foo() {}", optionsJson: "[\"foo\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "function fn() { var foo; }", optionsJson: "[\"foo\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "foo.bar", optionsJson: "[\"bar\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"bar\",\"message\":\"Use baz instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{source: "foo", optionsJson: "[{\"globals\":[\"bar\"]}]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "const foo = 1", optionsJson: "[{\"globals\":[\"foo\"]}]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "event",
-		optionsJson:        "[{\"globals\":[\"bar\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "import foo from 'bar';",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        6,
-	},
-	{source: "function foo() {}", optionsJson: "[{\"globals\":[\"foo\"]}]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "function fn() { let foo; }",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{source: "foo.bar", optionsJson: "[{\"globals\":[\"bar\"]}]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"globals\":[{\"name\":\"bar\",\"message\":\"Use baz instead.\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
+// noRestrictedGlobalsCleanCases and noRestrictedGlobalsFiringCases keep the upstream rows the
+// ESLint corpus cannot judge. TestCohereAgreesWithEsLintsCoreCorpus in internal/lint/registry holds
+// every other row of upstream's two blocks for place and message id, with options bound through the
+// registered decoder in all four wire shapes, and its type positions, shadows and `globalThis`
+// rows with them.
+//
+// What it cannot see is an environment. Its extractor stubs the `globals` package, so ESLint's
+// recorded verdict for every row declaring the browser set is no finding, and cohere, running
+// without a declaration of `window` or `self`, agrees for the wrong reason. The firing rows naming
+// `myGlobal` are its known `globals` gaps. Here each runs beside the ambient file its environment
+// declares, which is the only place `window.foo()` and `myGlobal.foo()` under `checkGlobalObject`
+// are proven to report. The first two firing rows are one per message id, for the rendered text,
+// which the corpus does not compare.
+//
+// Upstream's `globalThis.foo()` under ecmaVersion 6 is clean there and is not here: our program is
+// ES2022, where the checker knows `globalThis` unconditionally. The corpus records it at the latest
+// edition, where it reports and cohere agrees.
+var noRestrictedGlobalsCleanCases = []noRestrictedGlobalsCase{
 	{
 		source:             "window.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"]}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "self.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{source: "globalThis.foo()", optionsJson: "[{\"globals\":[\"foo\"]}]", environmentGlobals: nil, ecmaVersion: 2020},
-	{
-		source:             "myGlobal.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"globalObjects\":[\"myGlobal\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "window.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{
-		source:             "self.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{
-		source:             "globalThis.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        6,
 	},
 	{
 		source:             "myGlobal.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
 		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{
-		source:             "otherGlobal.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("otherGlobal"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "foo.window.bar()",
-		optionsJson:        "[{\"globals\":[\"bar\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "foo.self.bar()",
-		optionsJson:        "[{\"globals\":[\"bar\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "foo.globalThis.bar()",
-		optionsJson:        "[{\"globals\":[\"bar\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        2020,
-	},
-	{
-		source:             "foo.myGlobal.bar()",
-		optionsJson:        "[{\"globals\":[\"bar\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "let window; window.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "let self; self.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{
-		source:             "let globalThis; globalThis.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        2020,
-	},
-	{
-		source:             "let myGlobal; myGlobal.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal"),
-		ecmaVersion:        0,
 	},
 }
 
-var noRestrictedGlobalsFiringCasesBlock0 = []noRestrictedGlobalsCase{
+var noRestrictedGlobalsFiringCases = []noRestrictedGlobalsCase{
 	{
 		source:             "foo",
 		optionsJson:        "[\"foo\"]",
 		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[\"foo\",\"event\"]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[\"foo\",{\"name\":\"event\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "foo",
 		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
 		environmentGlobals: nil,
-		ecmaVersion:        0,
 		findings: []noRestrictedGlobalsExpectation{
 			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[\"foo\",{\"name\":\"event\",\"message\":\"Use local event parameter.\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "event", customMessage: "Use local event parameter."},
-		},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "var foo = obj => hasOwnProperty(obj, 'name');",
-		optionsJson:        "[\"hasOwnProperty\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        6,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "defaultMessage", name: "hasOwnProperty", customMessage: ""},
-		},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[{\"globals\":[\"foo\",\"event\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[{\"globals\":[\"foo\"]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\"}]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[{\"globals\":[\"foo\",{\"name\":\"event\"}]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\"}]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "function fn() { foo; }",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[{\"globals\":[\"foo\",{\"name\":\"event\",\"message\":\"Use local event parameter.\"}]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "event", customMessage: "Use local event parameter."},
-		},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[{\"globals\":[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "var foo = obj => hasOwnProperty(obj, 'name');",
-		optionsJson:        "[{\"globals\":[\"hasOwnProperty\"]}]",
-		environmentGlobals: nil,
-		ecmaVersion:        6,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "defaultMessage", name: "hasOwnProperty", customMessage: ""},
 		},
 	},
 	{
 		source:             "window.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "self.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "window.window.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "self.self.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "globalThis.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        2020,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "globalThis.globalThis.foo()",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        2020,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "myGlobal.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "myGlobal.myGlobal.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "window[\"foo\"]",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "self[\"foo\"]",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "globalThis[\"foo\"]",
-		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        2020,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "myGlobal[\"foo\"]",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "window?.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "self?.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
 	},
 	{
 		source:             "window.foo(); myGlobal.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event,myGlobal"),
-		ecmaVersion:        0,
 		findings: []noRestrictedGlobalsExpectation{
 			{id: "defaultMessage", name: "foo", customMessage: ""},
 			{id: "defaultMessage", name: "foo", customMessage: ""},
@@ -660,7 +177,6 @@ var noRestrictedGlobalsFiringCasesBlock0 = []noRestrictedGlobalsCase{
 		source:             "myGlobal.foo(); myOtherGlobal.bar()",
 		optionsJson:        "[{\"globals\":[\"foo\",\"bar\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\",\"myOtherGlobal\"]}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal,myOtherGlobal"),
-		ecmaVersion:        0,
 		findings: []noRestrictedGlobalsExpectation{
 			{id: "defaultMessage", name: "foo", customMessage: ""},
 			{id: "defaultMessage", name: "bar", customMessage: ""},
@@ -670,7 +186,6 @@ var noRestrictedGlobalsFiringCasesBlock0 = []noRestrictedGlobalsCase{
 		source:             "foo(); window.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings: []noRestrictedGlobalsExpectation{
 			{id: "defaultMessage", name: "foo", customMessage: ""},
 			{id: "defaultMessage", name: "foo", customMessage: ""},
@@ -680,7 +195,6 @@ var noRestrictedGlobalsFiringCasesBlock0 = []noRestrictedGlobalsCase{
 		source:             "foo(); self.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings: []noRestrictedGlobalsExpectation{
 			{id: "defaultMessage", name: "foo", customMessage: ""},
 			{id: "defaultMessage", name: "foo", customMessage: ""},
@@ -690,7 +204,6 @@ var noRestrictedGlobalsFiringCasesBlock0 = []noRestrictedGlobalsCase{
 		source:             "foo(); myGlobal.foo()",
 		optionsJson:        "[{\"globals\":[\"foo\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal"),
-		ecmaVersion:        0,
 		findings: []noRestrictedGlobalsExpectation{
 			{id: "defaultMessage", name: "foo", customMessage: ""},
 			{id: "defaultMessage", name: "foo", customMessage: ""},
@@ -700,292 +213,19 @@ var noRestrictedGlobalsFiringCasesBlock0 = []noRestrictedGlobalsCase{
 		source:             "function onClick(event) { console.log(event); console.log(window.event); }",
 		optionsJson:        "[{\"globals\":[\"event\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
 	},
 	{
 		source:             "function onClick(event) { console.log(event); console.log(self.event); }",
 		optionsJson:        "[{\"globals\":[\"event\"],\"checkGlobalObject\":true}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
-	},
-	{
-		source:             "function onClick(event) { console.log(event); console.log(globalThis.event); }",
-		optionsJson:        "[{\"globals\":[\"event\"],\"checkGlobalObject\":true}]",
-		environmentGlobals: nil,
-		ecmaVersion:        2020,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
 	},
 	{
 		source:             "function onClick(event) { console.log(event); console.log(myGlobal.event); }",
 		optionsJson:        "[{\"globals\":[\"event\"],\"checkGlobalObject\":true,\"globalObjects\":[\"myGlobal\"]}]",
 		environmentGlobals: noRestrictedGlobalsStringPointer("myGlobal"),
-		ecmaVersion:        0,
 		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
-	},
-}
-
-// Block 1, upstream's TypeScript RuleTester.
-var noRestrictedGlobalsCleanCasesBlock1 = []noRestrictedGlobalsCase{
-	{source: "foo", optionsJson: "", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "foo", optionsJson: "[\"bar\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "const foo: number = 1;", optionsJson: "[\"foo\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "event",
-		optionsJson:        "[\"bar\"]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-	},
-	{source: "import foo from 'bar';", optionsJson: "[\"foo\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "function foo(): void {}", optionsJson: "[\"foo\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "function fn(): void { let foo; }", optionsJson: "[\"foo\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "foo.bar", optionsJson: "[\"bar\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"bar\",\"message\":\"Use baz instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{
-		source:             "\n\t\t\texport default class Test {\n\t\t\t\tprivate status: string;\n\t\t\t\tgetStatus() {\n\t\t\t\t\treturn this.status;\n\t\t\t\t}\n\t\t\t}",
-		optionsJson:        "[\"status\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{
-		source:             "type Handler = (event: string) => any",
-		optionsJson:        "[\"event\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{source: "let value: bigint", optionsJson: "[\"bigint\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: boolean", optionsJson: "[\"boolean\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: never", optionsJson: "[\"never\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: null", optionsJson: "[\"null\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: number", optionsJson: "[\"number\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: object", optionsJson: "[\"object\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: string", optionsJson: "[\"string\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: symbol", optionsJson: "[\"symbol\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: undefined", optionsJson: "[\"undefined\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: unknown", optionsJson: "[\"unknown\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: void", optionsJson: "[\"void\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: []", optionsJson: "[\"[]\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: {}", optionsJson: "[\"{}\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: Test", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: Test[]", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: [Test]", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let b: { c: Test }", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "function foo(param: Test) {}", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "1 as Test", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "class Derived implements Test {}", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "class Derived implements Test1, Test2 {}",
-		optionsJson:        "[\"Test1\",\"Test2\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{source: "interface Derived extends Test {}", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "type Intersection = Test & {}", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "type Union = Test | {}", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: NS.Test", optionsJson: "[\"NS\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: NS.Test", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: NS.Test", optionsJson: "[\"NS.Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: typeof Test", optionsJson: "[\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{source: "let value: Type<Test>", optionsJson: "[\"Type\",\"Test\"]", environmentGlobals: nil, ecmaVersion: 0},
-	{
-		source:             "type Intersection = Test<any>",
-		optionsJson:        "[\"Test\",\"any\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-	{
-		source:             "type Intersection = Test<A, B>",
-		optionsJson:        "[\"Test\",\"A\",\"B\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-	},
-}
-
-var noRestrictedGlobalsFiringCasesBlock1 = []noRestrictedGlobalsCase{
-	{
-		source:             "foo",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn(): void { foo; }",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn(): void { foo; }",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[\"foo\",\"event\"]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[\"foo\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn(): void { foo; }",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "function fn(): void { foo; }",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[\"foo\",{\"name\":\"event\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "event", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[{\"name\":\"foo\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings:           []noRestrictedGlobalsExpectation{{id: "defaultMessage", name: "foo", customMessage: ""}},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "function fn(): void { foo; }",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "function fn(): void { foo; }",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "event",
-		optionsJson:        "[\"foo\",{\"name\":\"event\",\"message\":\"Use local event parameter.\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("window,self,event"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "event", customMessage: "Use local event parameter."},
-		},
-	},
-	{
-		source:             "foo",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: noRestrictedGlobalsStringPointer("foo"),
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "foo()",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "foo.bar()",
-		optionsJson:        "[{\"name\":\"foo\",\"message\":\"Use bar instead.\"}]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "customMessage", name: "foo", customMessage: "Use bar instead."},
-		},
-	},
-	{
-		source:             "const foo = obj => hasOwnProperty(obj, 'name');",
-		optionsJson:        "[\"hasOwnProperty\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "defaultMessage", name: "hasOwnProperty", customMessage: ""},
-		},
-	},
-	{
-		source:             "const x: Promise<any> = Promise.resolve();",
-		optionsJson:        "[\"Promise\"]",
-		environmentGlobals: nil,
-		ecmaVersion:        0,
-		findings: []noRestrictedGlobalsExpectation{
-			{id: "defaultMessage", name: "Promise", customMessage: ""},
-		},
 	},
 }
 
@@ -1012,20 +252,6 @@ var noRestrictedGlobalsFiringCasesBlock1 = []noRestrictedGlobalsCase{
 // the handful the cases actually touch.
 func runNoRestrictedGlobalsCase(test *testing.T, testCase noRestrictedGlobalsCase) {
 	test.Helper()
-
-	// A case whose verdict is decided above the rule, by the language version rather than by the
-	// rule's own judgment. `globalThis.foo()` appears in upstream's valid and invalid lists with
-	// byte-identical options, separated only by `ecmaVersion`: the name did not exist before
-	// ES2020, so eslint's scope does not know it under ecmaVersion 6 and the input is clean there.
-	//
-	// Our program is built at ES2022 and the checker knows `globalThis` unconditionally, so the
-	// pre-ES2020 half cannot be expressed. Skipped with the reason stated rather than greened by
-	// weakening the rule, which would also have silenced the ES2020 half that upstream reports.
-	if testCase.ecmaVersion != 0 && testCase.ecmaVersion < 2020 &&
-		strings.Contains(testCase.source, "globalThis") {
-		test.Skipf("upstream runs this at ecmaVersion %d, where globalThis is not a known name; "+
-			"our program is ES2022 and the checker knows it unconditionally", testCase.ecmaVersion)
-	}
 
 	files := map[string]string{"Probe.ts": testCase.source}
 	if declarations := noRestrictedGlobalsAmbientDeclarations(testCase.environmentGlobals); declarations != "" {
@@ -1081,40 +307,25 @@ func noRestrictedGlobalsAmbientDeclarations(environmentGlobals *string) string {
 	return builder.String()
 }
 
-// TestNoRestrictedGlobalsFires runs both of upstream's invalid blocks.
+// TestNoRestrictedGlobalsFires runs the firing rows.
 func TestNoRestrictedGlobalsFires(test *testing.T) {
 	test.Parallel()
 
-	for _, testCase := range noRestrictedGlobalsFiringCasesBlock0 {
-		test.Run("javascript/"+testCase.source, func(test *testing.T) {
-			test.Parallel()
-			runNoRestrictedGlobalsCase(test, testCase)
-		})
-	}
-	for _, testCase := range noRestrictedGlobalsFiringCasesBlock1 {
-		test.Run("typescript/"+testCase.source, func(test *testing.T) {
+	for _, testCase := range noRestrictedGlobalsFiringCases {
+		test.Run(testCase.source, func(test *testing.T) {
 			test.Parallel()
 			runNoRestrictedGlobalsCase(test, testCase)
 		})
 	}
 }
 
-// TestNoRestrictedGlobalsStaysSilent runs both of upstream's valid blocks.
-//
-// The TypeScript block is the more valuable of the two here: 32 of its 42 cases are type positions,
-// which is the exclusion a port is most likely to get wrong, and several of them differ only in
-// how deeply the type is nested.
+// TestNoRestrictedGlobalsStaysSilent runs the clean rows: the browser set declared with
+// `checkGlobalObject` off, and `myGlobal` named with nothing declaring it.
 func TestNoRestrictedGlobalsStaysSilent(test *testing.T) {
 	test.Parallel()
 
-	for _, testCase := range noRestrictedGlobalsCleanCasesBlock0 {
-		test.Run("javascript/"+testCase.source, func(test *testing.T) {
-			test.Parallel()
-			runNoRestrictedGlobalsCase(test, testCase)
-		})
-	}
-	for _, testCase := range noRestrictedGlobalsCleanCasesBlock1 {
-		test.Run("typescript/"+testCase.source, func(test *testing.T) {
+	for _, testCase := range noRestrictedGlobalsCleanCases {
+		test.Run(testCase.source, func(test *testing.T) {
 			test.Parallel()
 			runNoRestrictedGlobalsCase(test, testCase)
 		})

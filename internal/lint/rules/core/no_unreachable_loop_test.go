@@ -11,46 +11,33 @@ import (
 // unreachableLoopFile is where the fixtures pretend to live.
 const unreachableLoopFile = "/repository/source/Loops.ts"
 
-// The corpus is ESLint's own, generated the way upstream generates it and then driven through the
-// installed eslint 10.8.1 build to record what it actually reports on each input.
-//
-// Upstream's tester builds its cases from a cross product: 28 loop templates against 28 clean
-// bodies and 29 exiting bodies, plus 21 hand-written cases and 12 carrying an `ignore` option.
-// 1,629 cases in total, and the installed build agreed with the corpus's own stated verdict on
-// every one of them, so nothing here rests on reading the rule source.
-//
-// The tables live in no_unreachable_loop_cases_test.go, emitted from that measurement rather than
-// typed, and verified byte for byte back against the corpus.
+// ESLint's own corpus for this rule, all 1,629 rows of upstream's cross product of 28 loop templates
+// against clean and exiting bodies, is replayed whole by TestCohereAgreesWithEsLintsCoreCorpus in
+// internal/lint/registry, which compares each finding's place and message id against what eslint
+// 10.8.1 reported. The tests here keep a few rows of it as the rule's fixtures, and assert what that
+// replay can't see: finding order, the message text, and roots the corpus never writes.
 
-// TestNoUnreachableLoopFires runs every corpus input upstream reports on.
-//
-// The finding count per input is upstream's rather than assumed: a loop nested in an invalid loop
-// can make both invalid, and eleven cases in the corpus report more than once.
+// TestNoUnreachableLoopFires pins the plainest invalid loop: a body that leaves on every path.
 func TestNoUnreachableLoopFires(test *testing.T) {
 	test.Parallel()
 
-	for _, testCase := range unreachableLoopFiringCases {
-		test.Run(testCase.source, func(test *testing.T) {
-			test.Parallel()
-			wantIds := make([]string, testCase.findings)
-			for index := range wantIds {
-				wantIds[index] = "invalid"
-			}
-			rule_testing.ExpectFindings(test,
-				rule_testing.Run(test, NoUnreachableLoop, unreachableLoopFile, testCase.source), wantIds...)
-		})
-	}
+	rule_testing.ExpectFindings(test,
+		rule_testing.Run(test, NoUnreachableLoop, unreachableLoopFile, "while (a) break;"), "invalid")
 }
 
-// TestNoUnreachableLoopStaysSilent runs every corpus input upstream leaves alone.
+// TestNoUnreachableLoopStaysSilent runs inputs upstream leaves alone.
 //
-// This is the half that matters. A rule reporting "the body exits" from the syntax alone passes
-// most of the firing table and fails here on `while (a) { if (foo) break; }`, on every body holding
-// a `continue`, and on the three shapes upstream deliberately declines to evaluate.
+// A rule reporting "the body exits" from the syntax alone fails here on the conditional exit and on
+// the `continue` body. The loop after a `return` is dead code, and upstream judges only reachable
+// loops, so it stays silent too.
 func TestNoUnreachableLoopStaysSilent(test *testing.T) {
 	test.Parallel()
 
-	for _, source := range unreachableLoopCleanCases {
+	for _, source := range []string{
+		"while (a) { if (foo) break; }",
+		"while (a) { continue; }",
+		"function foo() { return; while (a) break; }",
+	} {
 		test.Run(source, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test,
@@ -59,7 +46,7 @@ func TestNoUnreachableLoopStaysSilent(test *testing.T) {
 	}
 }
 
-// TestNoUnreachableLoopOptions runs the corpus's `ignore` cases through the rule's own decoder.
+// TestNoUnreachableLoopOptions runs an `ignore` row of the corpus through the rule's own decoder.
 //
 // Routed through `rule.DecodeOptionsInto` rather than by building the struct, because the wire
 // shape and the field name are the two lines with no upstream counterpart, and a fixture handing
@@ -67,36 +54,30 @@ func TestNoUnreachableLoopStaysSilent(test *testing.T) {
 //
 // The JSON here is the bare object. Upstream writes `[{...}]` in its corpus and cohere's config
 // layer unwraps the severity tuple before dispatch, so the array wrapper never reaches a decoder.
+// Two of the three loops are ignored, so a rule that read the option but never applied it reports
+// three findings rather than one.
 func TestNoUnreachableLoopOptions(test *testing.T) {
 	test.Parallel()
 
-	decode := rule.DecodeOptionsInto[NoUnreachableLoopOptions]()
-
-	for _, testCase := range unreachableLoopOptionCases {
-		test.Run(testCase.source+" "+testCase.options, func(test *testing.T) {
-			test.Parallel()
-			decoded, decodeError := decode([]byte(testCase.options))
-			if decodeError != nil {
-				test.Fatalf("decoding %s: %v", testCase.options, decodeError)
-			}
-			wantIds := make([]string, testCase.findings)
-			for index := range wantIds {
-				wantIds[index] = "invalid"
-			}
-			rule_testing.ExpectFindings(test,
-				rule_testing.RunWithOptions(test, NoUnreachableLoop, unreachableLoopFile, testCase.source, decoded),
-				wantIds...)
-		})
+	decoded, decodeError := rule.DecodeOptionsInto[NoUnreachableLoopOptions]()(
+		[]byte(`{"ignore":["ForInStatement","ForOfStatement"]}`),
+	)
+	if decodeError != nil {
+		test.Fatalf("decoding: %v", decodeError)
 	}
+	rule_testing.ExpectFindings(test,
+		rule_testing.RunWithOptions(test, NoUnreachableLoop, unreachableLoopFile,
+			"for (a in b) break; for (;;) break; for (c of d) break;", decoded),
+		"invalid")
 }
 
-// TestNoUnreachableLoopHandlesNilOptions pins the bare-severity path, which no corpus case reaches.
+// TestNoUnreachableLoopHandlesNilOptions pins the bare-severity path.
 //
 // A rule configured as `"no-unreachable-loop": "error"` is handed no options, and reading them
 // yields the zero value rather than reporting failure. That is right here, since upstream's default
 // ignores nothing, but it is right by accident unless something asserts it: a rule whose defaults
-// inverted without options would pass every option fixture in the table above, because each of those
-// arrives through the decoder with a real value.
+// inverted without options would pass every option fixture, because each of those arrives through
+// the decoder with a real value.
 func TestNoUnreachableLoopHandlesNilOptions(test *testing.T) {
 	test.Parallel()
 

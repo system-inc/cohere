@@ -10,7 +10,9 @@ import (
 
 // The corpus below is ESLint's own, imported verbatim from
 // tests/lib/rules/prefer-regex-literals.js at eslint 10.8.1: 70 clean cases and 181 reporting ones,
-// carrying 192 findings and 163 suggestions between them.
+// carrying 192 findings and 163 suggestions between them. The reporting half is here whole, because
+// the source each suggestion would produce is asserted nowhere else. Of the clean half one row stays,
+// since the ESLint corpus in internal/lint/registry holds every clean row as no finding.
 //
 // It was extracted mechanically rather than retyped. The extractor loaded the upstream test file as
 // a module, captured the case objects, and then replayed all 251 of them through the installed
@@ -45,76 +47,15 @@ type preferRegexLiteralsRow struct {
 	upstreamLanguageOptions string
 }
 
-// preferRegexLiteralsClean holds every case upstream expects to report nothing.
+// preferRegexLiteralsClean keeps the plainest of upstream's 63 clean cases.
 //
-// These are the false positives upstream already thought about, and they are the half of the corpus
-// that catches a port. Eleven of them are a local binding shadowing the global, which is the whole
-// reason this rule reads the checker; another eleven are string concatenations, which upstream
-// deliberately declines to constant-fold.
+// The rest are the false positives upstream already thought about, and they are the half of the
+// corpus that catches a port: eleven are a local binding shadowing the global, which is the whole
+// reason this rule reads the checker, and another eleven are string concatenations, which upstream
+// deliberately declines to constant-fold. All 63 are ESLint corpus rows, so
+// TestCohereAgreesWithEsLintsCoreCorpus in internal/lint/registry holds every one as no finding.
 var preferRegexLiteralsClean = []preferRegexLiteralsRow{
 	{source: "/abc/"},
-	{source: "/abc/g"},
-	{source: "new RegExp(pattern)"},
-	{source: "new RegExp('\\\\p{Emoji_Presentation}\\\\P{Script_Extensions=Latin}' + '', `ug`)"},
-	{source: "new RegExp('\\\\cA' + '')"},
-	{source: "RegExp(pattern, 'g')"},
-	{source: "new RegExp(f('a'))"},
-	{source: "RegExp(prefix + 'a')"},
-	{source: "new RegExp('a' + suffix)"},
-	{source: "RegExp(`a` + suffix);"},
-	{source: "new RegExp(String.raw`a` + suffix);"},
-	{source: "RegExp('a', flags)"},
-	{source: "const flags = 'gu';RegExp('a', flags)"},
-	{source: "RegExp('a', 'g' + flags)"},
-	{source: "new RegExp(String.raw`a`, flags);"},
-	{source: "RegExp(`${prefix}abc`)"},
-	{source: "new RegExp(`a${b}c`);"},
-	{source: "new RegExp(`a${''}c`);"},
-	{source: "new RegExp(String.raw`a${b}c`);"},
-	{source: "new RegExp(String.raw`a${''}c`);"},
-	{source: "new RegExp('a' + 'b')"},
-	{source: "RegExp(1)"},
-	{source: "new RegExp('(\\\\p{Emoji_Presentation})\\\\1' + '', `ug`)"},
-	{source: "RegExp(String.raw`\\78\\126` + '\\\\5934', '' + `g` + '')"},
-	{source: "func(new RegExp(String.raw`a${''}c\\d`, 'u'),new RegExp(String.raw`a${''}c\\d`, 'u'))"},
-	{source: "new RegExp('\\\\[' + \"b\\\\]\")"},
-	{source: "new RegExp(/a/, flags);", options: "{\"disallowRedundantWrapping\":true}"},
-	{source: "new RegExp(/a/, `u${flags}`);", options: "{\"disallowRedundantWrapping\":true}"},
-	{source: "new RegExp(/a/);", options: "{}"},
-	{source: "new RegExp(/a/);", options: "{\"disallowRedundantWrapping\":false}"},
-	{source: "new RegExp;"},
-	{source: "new RegExp();"},
-	{source: "RegExp();"},
-	{source: "new RegExp('a', 'g', 'b');"},
-	{source: "RegExp('a', 'g', 'b');"},
-	{source: "new RegExp(`a`, `g`, `b`);"},
-	{source: "RegExp(`a`, `g`, `b`);"},
-	{source: "new RegExp(String.raw`a`, String.raw`g`, String.raw`b`);"},
-	{source: "RegExp(String.raw`a`, String.raw`g`, String.raw`b`);"},
-	{source: "new RegExp(/a/, 'u', 'foo');", options: "{\"disallowRedundantWrapping\":true}"},
-	{source: "new RegExp(String`a`);"},
-	{source: "RegExp(raw`a`);"},
-	{source: "new RegExp(f(String.raw)`a`);"},
-	{source: "RegExp(string.raw`a`);"},
-	{source: "new RegExp(String.Raw`a`);"},
-	{source: "new RegExp(String[raw]`a`);"},
-	{source: "RegExp(String.raw.foo`a`);"},
-	{source: "new RegExp(String.foo.raw`a`);"},
-	{source: "RegExp(foo.String.raw`a`);"},
-	{source: "new RegExp(String.raw);"},
-	{source: "let String; new RegExp(String.raw`a`);"},
-	{source: "function foo() { var String; new RegExp(String.raw`a`); }"},
-	{source: "function foo(String) { RegExp(String.raw`a`); }"},
-	{source: "if (foo) { const String = bar; RegExp(String.raw`a`); }"},
-	{source: "new Regexp('abc');"},
-	{source: "Regexp(`a`);"},
-	{source: "new Regexp(String.raw`a`);"},
-	{source: "let RegExp; new RegExp('a');"},
-	{source: "function foo() { var RegExp; RegExp('a', 'g'); }"},
-	{source: "function foo(RegExp) { new RegExp(String.raw`a`); }"},
-	{source: "if (foo) { const RegExp = bar; RegExp('a'); }"},
-	{source: "class C { #RegExp; foo() { globalThis.#RegExp('a'); } }"},
-	{source: "new RegExp('[[A--B]]' + a, 'v')"},
 }
 
 // preferRegexLiteralsReporting holds every case upstream expects to report, with its message ids and
