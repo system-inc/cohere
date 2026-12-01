@@ -88,20 +88,41 @@ func TestSurrogatePairSpendsMoreRawThanCooked(test *testing.T) {
 	}
 }
 
-// TestLineContinuationIsRefused is the live defect this function's history records.
-//
-// A trailing line continuation produces no cooked bytes at all, so the walk stops with cooked
-// exhausted and a raw tail never compared against anything. The original terminal check confirmed
-// only that the cooked text had finished, and returned a complete, well-formed mapping whose every
-// offset past the run was wrong. Found by the second caller probing this against its own corpus
-// before building on it, which is the argument for the function having a home of its own.
-func TestLineContinuationIsRefused(test *testing.T) {
+// TestLineContinuationProducesNothing covers a backslash before a line terminator, whose string
+// value and template value ECMAScript both define as empty. Counted as one cooked character, the
+// way every other escape is, it shifted each offset after it by one, so the callers declined the
+// pattern rather than report at a wrong place. Every line terminator sequence makes one, CRLF
+// whole.
+func TestLineContinuationProducesNothing(test *testing.T) {
 	test.Parallel()
-	// `a  b\<newline>` cooks to `a  b`, leaving a raw tail that produced nothing.
-	expectMapping(test, "a  b\\\n", "a  b", nil)
-	expectMapping(test, "a  b\\\r\n", "a  b", nil)
-	// A trailing lone backslash escapes nothing and is refused for the same reason.
+	// The cooked character after a continuation points past it, at the character itself.
+	expectMapping(test, "a\\\nb", "ab", []int{0, 3, 4})
+	expectMapping(test, "a\\\r\nb", "ab", []int{0, 4, 5})
+	expectMapping(test, "a\\\rb", "ab", []int{0, 3, 4})
+	expectMapping(test, "a\\ b", "ab", []int{0, 5, 6})
+	expectMapping(test, "a\\ b", "ab", []int{0, 5, 6})
+	// An escaped backslash before a line terminator is not a continuation: the backslash is the
+	// escape's, and the terminator after it is a template's own character.
+	expectMapping(test, "\\\\\nb", "\\\nb", []int{0, 2, 3, 4})
+	// Trailing, it ends nothing: the last character ends before it rather than past it.
+	expectMapping(test, "a  b\\\n", "a  b", []int{0, 1, 2, 3, 4})
+	expectMapping(test, "a  b\\\r\n", "a  b", []int{0, 1, 2, 3, 4})
+	// A trailing lone backslash escapes nothing, so no literal cooks to this pair, and it is refused.
 	expectMapping(test, `ab\`, "ab", nil)
+	expectMapping(test, "ab\\\n\\", "ab", nil)
+}
+
+// TestTemplateLineTerminatorsCookToLineFeed covers a template's raw CR and CRLF, which its value
+// turns into one LF each. A string cannot hold a bare CR, so meeting one is enough to know the raw
+// text is a template's. CRLF spends two raw bytes on the one cooked byte, and a template passed to
+// `new RegExp` with a real CRLF before its class is the shape the walk used to lose its place on.
+func TestTemplateLineTerminatorsCookToLineFeed(test *testing.T) {
+	test.Parallel()
+	expectMapping(test, "\r\n[a]", "\n[a]", []int{0, 2, 3, 4, 5})
+	expectMapping(test, "\r[a]", "\n[a]", []int{0, 1, 2, 3, 4})
+	expectMapping(test, "a\r\n\r\nb", "a\n\nb", []int{0, 1, 3, 5, 6})
+	// A bare CR that cooked to anything but LF is not this template's value.
+	expectMapping(test, "\r\na", "\r\na", nil)
 }
 
 // TestDisagreementIsRefused covers the honest-failure path. A cooked value the walk cannot reconcile

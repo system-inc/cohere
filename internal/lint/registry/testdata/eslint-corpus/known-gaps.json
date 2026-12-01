@@ -718,10 +718,6 @@
         "840a44ae6cb6": "extra",
         "e1a3441530b2": "missing"
     },
-    "no-misleading-character-class": {
-        "31d7f0cdb5df": "missing",
-        "c3d429753c03": "missing"
-    },
     "no-obj-calls": {
         "2f079d882ef7": "globals",
         "631d86fa5f17": "globals",
