@@ -43,7 +43,7 @@ var languages = []language{
 		},
 	},
 	{flag: languagesFlagName, name: "swift", kind: projectKindSwiftPackage},
-	{flag: formatsFlagName, name: "json", extensions: []string{".json"}},
+	{flag: formatsFlagName, name: "json", extensions: []string{".json", ".jsonc"}},
 	{flag: formatsFlagName, name: "markdown", extensions: []string{".md"}},
 	{flag: formatsFlagName, name: "yaml", extensions: []string{".yaml", ".yml"}},
 	{flag: formatsFlagName, name: "css", extensions: []string{".css"}},
