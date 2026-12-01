@@ -826,7 +826,7 @@ func TestStrictStopsAtANonStrictDirective(test *testing.T) {
 // `module.exports = ...` resolved to Function, the divergence this test recorded. The parser now sets the
 // indicator itself (parser.go, finishSourceFile), so the CommonJS spelling resolves to Global, as
 // ESLint's does, and the test holds both halves. A mutant forcing the test to false fails the second.
-func TestStrictSafeResolvesByWhetherTheScriptIsCommonJS(test *testing.T) {
+func TestStrictSafeResolvesByWhetherTheScriptIsCommonJs(test *testing.T) {
 	test.Parallel()
 
 	// A script with a top-level function and no directive: Function mode reports, Global would
