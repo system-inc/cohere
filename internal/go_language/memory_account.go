@@ -19,7 +19,7 @@ import (
 const unreadableMemoryBound int64 = 8 << 30
 
 // collectorVariables are the environment variables that set Go's collector, the ones the front door's memory
-// policy reads (command/cohere/memory.go).
+// policy reads (internal/front_door/memory.go).
 var collectorVariables = []string{"GOGC", "GOMEMLIMIT"}
 
 // decideMemory says what memory limit cohere-go runs under and where it came from, for the types record, and sets a

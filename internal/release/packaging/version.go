@@ -67,9 +67,17 @@ var (
 	profileDigest = ""
 )
 
-// Current returns this binary's provenance.
+// Current returns this binary's provenance. Inside a program that embeds cohere, the commit and the modified state are
+// cohere's own, read from its module's version in the host's build, and the module is named (Provenance.Module).
 func Current() Provenance {
+	module := ""
+	if information, available := debug.ReadBuildInfo(); available {
+		if embedded, isEmbedded := embeddedModuleOf(information); isEmbedded {
+			module = embedded.line()
+		}
+	}
 	return Provenance{
+		Module:             module,
 		Version:            version,
 		SelfCommit:         resolveSelfCommit(),
 		CompilerCommit:     resolveCompilerCommit(),
@@ -133,6 +141,13 @@ func resolveCompilerCommit() string {
 	if !available {
 		return "unknown"
 	}
+	// A host's build info names the host's commit, which is no commit of cohere's.
+	if module, isEmbedded := embeddedModuleOf(information); isEmbedded {
+		if module.Commit != "" {
+			return fmt.Sprintf("unknown (built from cohere %s)", module.Commit)
+		}
+		return "unknown"
+	}
 	for _, setting := range information.Settings {
 		if setting.Key == "vcs.revision" && setting.Value != "" {
 			// Named for what it actually is. Reporting this repository's commit under the
@@ -159,6 +174,10 @@ func resolveSelfCommit() string {
 	if !available {
 		return ""
 	}
+	// Inside a host the build's revision is the host's, so cohere's own commit is the one its module version names.
+	if module, isEmbedded := embeddedModuleOf(information); isEmbedded {
+		return module.Commit
+	}
 	for _, setting := range information.Settings {
 		if setting.Key == "vcs.revision" {
 			return setting.Value
@@ -184,6 +203,9 @@ func resolveSourceTreeModified() bool {
 	information, available := debug.ReadBuildInfo()
 	if !available {
 		return false
+	}
+	if module, isEmbedded := embeddedModuleOf(information); isEmbedded {
+		return module.Modified
 	}
 	for _, setting := range information.Settings {
 		if setting.Key == "vcs.modified" {

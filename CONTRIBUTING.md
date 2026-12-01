@@ -101,7 +101,7 @@ On Linux the watchdog alone falls behind a loaded box (116 sleeps under a margin
 bounded run's command runs in a systemd user scope of its own, and the kernel holds the group's tasks,
 threads included, refusing forks and threads past the margin, one more, and the command's own threads
 (#pvey02a). So on Linux the margin is counted in tasks, and its default is 4096, provisional until the peak
-of `cohere-dev test --bounded ./command/cohere` is measured on Home; a `--bounded-margin` given is used as
+of `cohere-dev test --bounded ./internal/front_door` is measured on Home; a `--bounded-margin` given is used as
 given on both platforms. When the run ends it names every task the kernel refused, so a Go process that died
 on "failed to create new OS thread" is explained. A box that can make no user scope, one with no user manager,
 is bounded by the watchdog alone, and the run says so in one line.

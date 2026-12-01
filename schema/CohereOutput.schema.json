@@ -643,6 +643,11 @@
                             "description": "Files whose findings came from the cache: in a run that computed the rest, those it did not; in a whole replay, every file in scope. Zero only when no file's findings came from the cache."
                         },
                         "off": { "type": "boolean", "description": "`--no-cache`: nothing read, nothing written." },
+                        "offReason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Why the run takes `--no-cache` whether or not it was given: the binary doing its work could not be found, and every cache is keyed on it. Absent when the run could name that binary."
+                        },
                         "missReason": {
                             "type": "string",
                             "description": "Why a run the cache could have answered whole was not: no run on record for these arguments, a key and which of its parts moved (the cohere binary, the project root, the arguments, the configuration), or the input that changed. Absent when it was answered whole or reads no cache."
