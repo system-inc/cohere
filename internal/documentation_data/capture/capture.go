@@ -2,7 +2,7 @@
 // test asserted, with the source it ran on and what the rule did there.
 //
 // It is a leaf, importing nothing of cohere's, because both ends need it and they cannot import each
-// other: the harness (internal/lint/testing) is imported by every rule package's tests, and the
+// other: the harness (internal/typescript_language/rule_testing) is imported by every rule package's tests, and the
 // generator (internal/documentation_data) imports every rule package through the registry.
 //
 // Nothing is written unless COHERE_DOCS_CAPTURE names a directory, so an ordinary test run pays one
@@ -23,7 +23,7 @@ const Variable = "COHERE_DOCS_CAPTURE"
 // Root is the tree, from the module's root, whose tests assert rule cases through the harness, and so the tests the
 // generator reruns to recapture the examples: every package under it. Its one home, since the generator runs it and
 // cohere-dev's replay key reads it, and a copy of it in either went stale when the tree moved (#0g9pbgt).
-const Root = "internal/lint"
+const Root = "internal/typescript_language"
 
 // The outcomes a record can carry: the assertion that passed.
 const (
