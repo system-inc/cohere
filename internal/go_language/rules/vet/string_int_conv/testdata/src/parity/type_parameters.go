@@ -57,8 +57,9 @@ func typeParameters[
 	sourceStrings SourceStrings, intersection Intersection, folded Folded, inner Inner, twice Twice,
 	methodical Methodical, comparableValue Comparable,
 ) {
-	// A conversion to AllString, a type parameter whose one term is string, of a value whose type has one term, and
-	// a value of Methodical, whose constraint has a String method, are in differences: the port withholds a fix there.
+	// A value of Methodical, whose constraint has a String method, which fmt does not call for %d, keeps the decimal
+	// fix where its one term is narrow enough to offer one; this one is int, so neither fix is offered. A constraint
+	// with a Format method is in differences: the port withholds the decimal fix there.
 	const untyped = 0
 	_ = AllString(letter)
 	_ = AllString(octet)
@@ -88,6 +89,30 @@ func typeParameters[
 	_ = SourceInt(number)
 	_ = Folded(number)
 	_ = Comparable(number)
+	_ = string(methodical)
+}
+
+// singleTargets converts to type parameters whose one term is a string, where the fmt fixes keep the conversion,
+// `AllString(fmt.Sprintf("%d", number))`, and so its type, a type parameter named String among them, and from one
+// whose one term is narrow enough to convert to a rune exactly, which keeps the decimal fix too.
+func singleTargets[
+	AllString ~string, AliasString Label, NamedText Text, String ~string, Narrow ~int16 | ~uint16, SourceNarrow ~int16,
+](number int, count Count, sixteen int16, narrow Narrow, sourceNarrow SourceNarrow) {
+	const untyped = 0
+	const large = 1 << 40
+	_ = AllString(number)
+	_ = AllString(count)
+	_ = AllString(untyped)
+	_ = AllString(large)
+	_ = AliasString(number)
+	_ = NamedText(number)
+	_ = String(number)
+	_ = AllString(sixteen)
+	_ = string(narrow)
+	_ = AllString(narrow)
+	_ = string(sourceNarrow)
+	_ = AllString(sourceNarrow)
+	_ = Text(sourceNarrow)
 }
 
 // Box holds a type parameter of a generic type, which its methods convert to.
@@ -100,6 +125,7 @@ func (box Box[Element, Index]) convert(number int) Element {
 	_ = string(box.index)
 	_ = Element(box.index)
 	_ = string(box.element)
+	_ = Element(number)
 	return Element(box.index) + Element(rune(number))
 }
 

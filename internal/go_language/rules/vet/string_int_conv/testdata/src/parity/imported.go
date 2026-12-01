@@ -1,6 +1,6 @@
 package parity
 
-// This file imports fmt already, so the first fix names it and adds no import, except where a local name shadows fmt,
+// This file imports fmt already, so the fmt fixes name it and add no import, except where a local name shadows fmt,
 // and the import is added again under the first name nothing holds.
 
 import "fmt"

@@ -16,7 +16,10 @@ import (
 // where something at position already holds that name, the first fresh name after it. An existing import serves when
 // position is within its scope: a named one when nothing nearer shadows its name, a dot one when member resolves in
 // the file's scope. A preferredName of `_` asks for a blank import, any existing import of the package serving.
-// x/tools' refactor.AddImport.
+// x/tools' refactor.AddImport, which takes any number of positions, at the one this pass gives it: there its test that
+// an existing import's name resolves in the file's scope answers as the test here that it resolves to the import, the
+// file's scope holding only imports, and its step back from the file's end never applies, since an argument of a call
+// lies within the file.
 func addImport(
 	information *types.Info, file *ast.File, preferredName string, packagePath string, member string,
 	position token.Pos,
