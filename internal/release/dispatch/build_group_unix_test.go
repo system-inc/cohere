@@ -7,10 +7,22 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 )
+
+// launchWriter is the build tool's standard output, closing launched at its first write.
+type launchWriter struct {
+	once     sync.Once
+	launched chan struct{}
+}
+
+func (writer *launchWriter) Write(written []byte) (int, error) {
+	writer.once.Do(func() { close(writer.launched) })
+	return len(written), nil
+}
 
 // A signal to the process building cohere-swift ends the build tool and every compiler it started,
 // and the build reports that it was stopped. Before, the signal ended this process alone, and `swift build`
@@ -29,6 +41,8 @@ func TestASignalDuringABuildEndsTheToolAndWhatItStarted(test *testing.T) {
 	test.Cleanup(func() { lifeline.Close(); held.Close() })
 	tool := testChild(test, "build-tool")
 	tool.ExtraFiles = []*os.File{held}
+	launch := &launchWriter{launched: make(chan struct{})}
+	tool.Stdout = launch
 
 	started := make(chan bool, 1)
 	ended := make(chan struct{})
@@ -51,6 +65,15 @@ func TestASignalDuringABuildEndsTheToolAndWhatItStarted(test *testing.T) {
 		}
 	case <-time.After(time.Minute):
 		test.Fatal("the tool never started its compiler")
+	}
+	// Start reads held's descriptor to hand it down, and Close writes the same file, so the test closes it only
+	// once the tool's own standard output has said it launched: that line reaches launch through a copy goroutine
+	// Start begins after it has handed the descriptor down, which is the one order the race detector can see (the
+	// compiler's "started" reaches the test through a pipe, an order between processes it cannot).
+	select {
+	case <-launch.launched:
+	case <-time.After(time.Minute):
+		test.Fatal("the tool never said it launched its compiler")
 	}
 	if closeError := held.Close(); closeError != nil {
 		test.Fatal(closeError)

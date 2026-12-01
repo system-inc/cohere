@@ -48,7 +48,7 @@ func playGit(arguments []string) int {
 // runTestChild is a child's whole life, returning the code it exits with.
 //
 //   - "build-tool" starts a "compiler" in its own process group, the way `swift build` starts its compilers, hands it
-//     the descriptor it was handed as its first extra file, and waits for it.
+//     the descriptor it was handed as its first extra file, says "launched" on its standard output, and waits for it.
 //   - "compiler" writes a line to that descriptor, the sign it is running, and holds it open until it ends: a signal
 //     ends it, and otherwise it ends after compilerLifetime.
 //   - "exit" ends at once with the code in its first argument.
@@ -75,6 +75,8 @@ func runTestChild(role string, arguments []string) int {
 		// The compiler holds its own copy, so it alone keeps the line open.
 		// Ignored: a descriptor this child holds no longer is closed by its exit either way.
 		held.Close()
+		// Ignored: a parent that stopped reading has nothing left to be told, and the exit code says the rest.
+		_, _ = os.Stdout.WriteString("launched\n")
 		if waitError := compiler.Wait(); waitError != nil {
 			return 1
 		}
