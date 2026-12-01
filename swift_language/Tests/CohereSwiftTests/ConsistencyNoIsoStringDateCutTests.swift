@@ -34,6 +34,18 @@ struct ConsistencyNoIsoStringDateCutTests {
     /* An `iso8601` and a `prefix` of ours, on `Control`'s own types named `Date` and `String` (read from a build of one). */
     static let ourIso8601 = "s:7Control4DateV7iso8601ACvpZ"
     static let ourPrefix = "s:7Control6StringV6prefixyACSiF"
+    /*
+     `iso8601`s of ours in extensions of Foundation's types, each a style in the current zone. Their symbols put
+     Foundation's type first and our module after it, so they open `s:10Foundation` as Foundation's own does
+     (#qr09n8r). Read from a module `Control` of the three extensions, compiled with Swift 6.4.2 by `swiftc
+     -module-name Control -emit-module`, its symbols listed by `swift-symbolgraph-extract`; the index store of the
+     same compile records `date.formatted(.iso8601.year().month().day())` written there as a reference to the first,
+     ours, never Foundation's.
+     */
+    static let ourFormatStyleIso8601 =
+        "s:10Foundation11FormatStyleP7ControlAA4DateV07ISO8601bC0VRszrlE7iso8601AHvpZ"
+    static let ourDateIso8601 = "s:10Foundation4DateV7ControlE7iso8601AC18ISO8601FormatStyleVvpZ"
+    static let ourStyleIso8601 = "s:10Foundation4DateV18ISO8601FormatStyleV7ControlE7iso8601AEvpZ"
 
     /* What a typical case resolves: Foundation's style and formatter, and the standard library's cuts. */
     static let foundation: [String: [String]] = [
@@ -641,6 +653,34 @@ struct ConsistencyNoIsoStringDateCutTests {
                 resolving: resolving,
             ).isEmpty
         )
+    }
+
+    /*
+     An `iso8601` of ours declared in an extension of a Foundation type is ours, though its symbol opens with
+     Foundation's (#qr09n8r): `extension FormatStyle where Self == Date.ISO8601FormatStyle`, which `.iso8601` written
+     where a style is expected resolves to, `extension Date`, and `extension Date.ISO8601FormatStyle`. The same
+     sources with Foundation's `iso8601` are flagged (`flagsTheShape`). Red under the reading that took any symbol
+     opening `s:10Foundation` for Foundation's.
+     */
+    @Test(arguments: [
+        ("date.formatted(.iso8601.year().month().day())", ourFormatStyleIso8601),
+        ("date.ISO8601Format(.iso8601.year().month().day())", ourFormatStyleIso8601),
+        ("date.formatted(.iso8601).prefix(10)", ourFormatStyleIso8601),
+        ("date.formatted(Date.iso8601.year().month().day())", ourDateIso8601),
+        ("date.formatted(Date.ISO8601FormatStyle.iso8601.year().month().day())", ourStyleIso8601),
+    ])
+    func anIso8601OfOursInAnExtensionOfFoundationsIsLeftAlone(expression: String, symbol: String) {
+        let source = """
+            import Foundation
+
+            func render(_ date: Date) -> Any {
+                \(expression)
+            }
+
+            """
+        var resolving = Self.foundation
+        resolving["iso8601"] = [symbol]
+        #expect(Self.findings(source, resolving: resolving).isEmpty, "\(Self.findings(source, resolving: resolving))")
     }
 
     @Test(arguments: [
