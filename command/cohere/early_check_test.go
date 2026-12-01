@@ -22,7 +22,6 @@ import (
 // to panic on. Cancelling the early check at the rebuild again fails this every time.
 func TestAFixThatRewritesAFileDuringTheEarlyCheckDoesNotCrashTheRun(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -52,10 +51,7 @@ func TestAFixThatRewritesAFileDuringTheEarlyCheckDoesNotCrashTheRun(test *testin
 		)
 	}
 
-	output, exitCode := runCohereWithEnvironment(
-		test,
-		binary,
-		root,
+	output, exitCode := runCohereInProcessWithEnvironment(test, root,
 		[]string{"COHERE_TEST_HOLD_EARLY_CHECK=1"},
 		"--single-threaded",
 	)
@@ -90,7 +86,6 @@ func TestAFixThatRewritesAFileDuringTheEarlyCheckDoesNotCrashTheRun(test *testin
 // would rewrite, and naming `--fix` beside it is refused.
 func TestExplainWritesNothing(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
 	root := test.TempDir()
 	write := func(name string, contents string) {
 		test.Helper()
@@ -112,7 +107,7 @@ func TestExplainWritesNothing(test *testing.T) {
 	const fixable = "export function fixable(): number {\n    let unchanged = 1;\n    return unchanged;\n}\n"
 	write("source/fixable.ts", fixable)
 
-	output, _ := runCohere(test, binary, root, "--explain", "source/fixable.ts")
+	output, _ := runCohereInProcess(test, root, "--explain", "source/fixable.ts")
 	onDisk, readError := os.ReadFile(filepath.Join(root, "source/fixable.ts"))
 	if readError != nil {
 		test.Fatal(readError)
@@ -127,7 +122,7 @@ func TestExplainWritesNothing(test *testing.T) {
 		test.Fatalf("no explanation was printed, so the run never reached what it was asked for:\n%s", output)
 	}
 
-	refused, exitCode := runCohere(test, binary, root, "--explain", "source/fixable.ts", "--fix")
+	refused, exitCode := runCohereInProcess(test, root, "--explain", "source/fixable.ts", "--fix")
 	if exitCode == 0 || !strings.Contains(refused, "--explain and --fix contradict each other") {
 		test.Fatalf("--explain with --fix was not refused (exit %d):\n%s", exitCode, refused)
 	}

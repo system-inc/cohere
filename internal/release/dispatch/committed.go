@@ -10,9 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
@@ -49,7 +51,7 @@ func ResolveCommitted(
 	paths Paths,
 	packagePath string,
 ) (binaryPath string, commit string, built bool, resolveCommittedError error) {
-	build, resolveCommittedError := readCommittedBuild(paths.ModuleDirectory)
+	build, resolveCommittedError := readCommittedBuild(paths.environment, paths.ModuleDirectory)
 	if resolveCommittedError != nil {
 		return "", "", false, resolveCommittedError
 	}
@@ -73,13 +75,13 @@ func ResolveCommitted(
 
 // readCommittedBuild reads `HEAD` and the toolchain, which is everything a binary's name depends on. The
 // compiler commit `HEAD` pins is read only when a build needs it; see ResolveCommitted.
-func readCommittedBuild(moduleDirectory string) (committedBuild, error) {
+func readCommittedBuild(runEnvironment []string, moduleDirectory string) (committedBuild, error) {
 	commit, readHeadError := readHead(moduleDirectory)
 	if readHeadError != nil {
 		return committedBuild{}, fmt.Errorf("reading the commit to build cohere from: %w", readHeadError)
 	}
 
-	goVersion, goEnvironmentError := goEnvironment(moduleDirectory)
+	goVersion, goEnvironmentError := goEnvironment(runEnvironment, moduleDirectory)
 	if goEnvironmentError != nil {
 		return committedBuild{}, goEnvironmentError
 	}
@@ -285,7 +287,8 @@ func goBuildSnapshot(paths Paths, snapshot string, packagePath string, build com
 		arguments = append(arguments, flag)
 	}
 	workspace := "GOWORK=" + filepath.Join(snapshot, "go.work")
-	formatter, formatterIdentityError := FormatterIdentity(snapshot, build.GoVersion, []string{workspace})
+	formatter, formatterIdentityError := FormatterIdentity(
+		paths.environment, snapshot, build.GoVersion, []string{workspace})
 	if formatterIdentityError != nil {
 		return formatterIdentityError
 	}
@@ -301,10 +304,16 @@ func goBuildSnapshot(paths Paths, snapshot string, packagePath string, build com
 	}
 	arguments = append(arguments, "-ldflags="+strings.Join(linkerFlags, " "), "-o", outputPath, packagePath)
 
-	command := exec.Command("go", arguments...)
-	command.Dir = snapshot
 	// The shared Go cache, as build() uses: see ReleaseBuildFlags.
-	command.Env = append(os.Environ(), workspace, "CGO_ENABLED=0")
+	buildEnvironment := environmentIn(
+		snapshot, slices.Concat(baseEnvironment(paths.environment), []string{workspace, "CGO_ENABLED=0"}))
+	goPath, lookGoError := program_path.InEnvironment(buildEnvironment, "go")
+	if lookGoError != nil {
+		return fmt.Errorf("building cohere from commit %s: %w", release.ShortCommit(build.Commit), lookGoError)
+	}
+	command := exec.Command(goPath, arguments...)
+	command.Dir = snapshot
+	command.Env = buildEnvironment
 	command.Stderr = os.Stderr
 
 	if runError := command.Run(); runError != nil {
@@ -484,9 +493,13 @@ func askGit(paths Paths, directory string, arguments ...string) (string, error) 
 // nil for the process's own), its standard output written to standardOutput as it prints, and its standard error
 // carried into the error when it fails.
 func runGit(environment []string, directory string, standardOutput io.Writer, arguments ...string) error {
-	command := exec.Command("git", append([]string{"-C", directory}, arguments...)...)
-	command.Env = environment
 	var standardError bytes.Buffer
+	gitPath, lookGitError := program_path.InEnvironment(environment, "git")
+	if lookGitError != nil {
+		return fmt.Errorf("git %s: %w", strings.Join(arguments, " "), lookGitError)
+	}
+	command := exec.Command(gitPath, append([]string{"-C", directory}, arguments...)...)
+	command.Env = environment
 	command.Stdout = standardOutput
 	command.Stderr = &standardError
 	if runError := command.Run(); runError != nil {

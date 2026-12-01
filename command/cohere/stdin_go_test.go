@@ -3,7 +3,6 @@ package main
 import (
 	goformat "go/format"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,7 +24,7 @@ const goLongLineBuffer = "package probe\n\nfunc report(context string, descripti
 // goSave runs a save of buffer at name in root, with arguments or `--fix --format` when none are given, and returns
 // stdout, stderr and the exit code. Every save is held to writing nothing: each file of goSaveFiles reads the same
 // after it as before.
-func goSave(test *testing.T, binary string, root string, name string, buffer string, arguments ...string) (
+func goSave(test *testing.T, run inProcessRun, root string, name string, buffer string, arguments ...string) (
 	string, string, int,
 ) {
 	test.Helper()
@@ -39,7 +38,7 @@ func goSave(test *testing.T, binary string, root string, name string, buffer str
 	if len(arguments) == 0 {
 		commandLine = append(commandLine, "--fix", "--format")
 	}
-	saved, stderr, code := runCohereWithStdin(test, binary, root, buffer, commandLine...)
+	saved, stderr, code := runCohereWithStdin(test, run, root, buffer, commandLine...)
 	for file, contents := range before {
 		if after := readForTest(test, filepath.Join(root, file)); after != contents {
 			test.Fatalf("the save wrote %s:\n%s", file, after)
@@ -50,10 +49,10 @@ func goSave(test *testing.T, binary string, root string, name string, buffer str
 
 // goGateWrites is what the gate, `cohere --fix --format <name>`, writes for buffer at name in root, which the save
 // must answer byte for byte, or the editor and the gate disagree and every save leaves work for the next run.
-func goGateWrites(test *testing.T, binary string, root string, name string, buffer string) string {
+func goGateWrites(test *testing.T, run inProcessRun, root string, name string, buffer string) string {
 	test.Helper()
 	writeTree(test, root, map[string]string{name: buffer})
-	output, code := runCohere(test, binary, root, "--fix", "--format", name)
+	output, code := runCohereInProcessAs(test, run, root, "--fix", "--format", name)
 	if code != 0 {
 		test.Fatalf("the gate exited %d:\n%s", code, output)
 	}
@@ -65,7 +64,7 @@ func goGateWrites(test *testing.T, binary string, root string, name string, buff
 // answer read from the disk, by any reader of the run, fails here.
 func TestAGoSaveFormatsTheBufferNotTheFile(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, goSaveFiles)
 	buffer := "package probe\nfunc  Value( ) int {\n  return  2 }\n"
@@ -74,11 +73,11 @@ func TestAGoSaveFormatsTheBufferNotTheFile(test *testing.T) {
 		test.Fatal(formatError)
 	}
 
-	saved, stderr, code := goSave(test, binary, root, "value.go", buffer)
+	saved, stderr, code := goSave(test, withChildren, root, "value.go", buffer)
 	if code != 0 || saved != string(want) {
 		test.Fatalf("exit %d, want gofmt's output of the buffer:\n%s\ngot:\n%s\nstderr:\n%s", code, want, saved, stderr)
 	}
-	if written := goGateWrites(test, binary, root, "value.go", buffer); written != saved {
+	if written := goGateWrites(test, withChildren, root, "value.go", buffer); written != saved {
 		test.Fatalf("the save and the gate disagree\n--- gate\n%s--- save\n%s", written, saved)
 	}
 }
@@ -87,16 +86,16 @@ func TestAGoSaveFormatsTheBufferNotTheFile(test *testing.T) {
 // writes the same.
 func TestAGoSaveWrapsALongLine(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, goSaveFiles)
 
-	saved, stderr, code := goSave(test, binary, root, "value.go", goLongLineBuffer)
+	saved, stderr, code := goSave(test, withChildren, root, "value.go", goLongLineBuffer)
 	wrapped := "\treport(\n\t\t\"context\",\n"
 	if code != 0 || !strings.Contains(saved, wrapped) {
 		test.Fatalf("exit %d, want the long call wrapped (%q) in:\n%s\nstderr:\n%s", code, wrapped, saved, stderr)
 	}
-	if written := goGateWrites(test, binary, root, "value.go", goLongLineBuffer); written != saved {
+	if written := goGateWrites(test, withChildren, root, "value.go", goLongLineBuffer); written != saved {
 		test.Fatalf("the save and the gate disagree\n--- gate\n%s--- save\n%s", written, saved)
 	}
 }
@@ -106,13 +105,13 @@ func TestAGoSaveWrapsALongLine(test *testing.T) {
 // the module. The names stand where the disk's file holds other text, so a name spelled from the disk reads wrong.
 func TestAGoSaveNamesARenameAndLeavesIt(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, goSaveFiles)
 	buffer := "package probe\n\nfunc parseURL() int { return 1 }\n\nfunc Value() int {\n\tmsg := parseURL()\n" +
 		"\treturn msg\n}\n"
 
-	saved, stderr, code := goSave(test, binary, root, "value.go", buffer)
+	saved, stderr, code := goSave(test, withChildren, root, "value.go", buffer)
 	if code != 0 || saved != buffer {
 		test.Fatalf("exit %d, want the buffer back with its names as typed:\n%s\nstderr:\n%s", code, saved, stderr)
 	}
@@ -133,7 +132,7 @@ func TestAGoSaveNamesARenameAndLeavesIt(test *testing.T) {
 // file no package of the module holds, here one under testdata; and a buffer that does not parse.
 func TestAGoSaveDeclinesWhatTheRunLeavesAlone(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, goSaveFiles)
 	writeTree(test, root, map[string]string{
@@ -141,11 +140,8 @@ func TestAGoSaveDeclinesWhatTheRunLeavesAlone(test *testing.T) {
 		"ignored.go":          "package probe\n",
 		"testdata/fixture.go": "package fixture\n",
 	})
-	initialize := exec.Command("git", "init", "--quiet")
-	initialize.Dir = root
-	if output, initializeError := initialize.CombinedOutput(); initializeError != nil {
-		test.Fatalf("git init: %v\n%s", initializeError, output)
-	}
+	// A repository, as the binary's fixture made one with git init, whose `.gitignore` decides ignored.go.
+	markRepository(test, root)
 
 	unformatted := "package probe\nfunc  Ignored( ) int { return 1 }\n"
 	for _, testCase := range []struct {
@@ -157,7 +153,7 @@ func TestAGoSaveDeclinesWhatTheRunLeavesAlone(test *testing.T) {
 		{name: "testdata/fixture.go", buffer: "package fixture\nfunc  Fixture( ) {}\n", says: "no package"},
 		{name: "value.go", buffer: "package probe\n\nfunc Value( int {\n", says: "it does not parse"},
 	} {
-		saved, stderr, code := goSave(test, binary, root, testCase.name, testCase.buffer)
+		saved, stderr, code := goSave(test, withChildren, root, testCase.name, testCase.buffer)
 		if code != 0 || saved != testCase.buffer || !strings.Contains(stderr, testCase.says) {
 			test.Errorf("%s: exit %d, want the buffer back unchanged and stderr saying %q:\n%s\nstderr:\n%s",
 				testCase.name, code, testCase.says, saved, stderr)
@@ -172,7 +168,7 @@ func TestAGoSaveDeclinesWhatTheRunLeavesAlone(test *testing.T) {
 // no question: refused on stderr, with nothing on stdout.
 func TestAGoSaveNeedsFix(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, goSaveFiles)
 	for _, arguments := range [][]string{
@@ -181,7 +177,7 @@ func TestAGoSaveNeedsFix(test *testing.T) {
 		{"--fix", "--lint"},
 		{"--fix", "other.go"},
 	} {
-		saved, stderr, code := goSave(test, binary, root, "value.go", "package probe\n", arguments...)
+		saved, stderr, code := goSave(test, withChildren, root, "value.go", "package probe\n", arguments...)
 		if code == 0 || saved != "" || !strings.Contains(stderr, "--stdin-filepath answers what --fix writes") {
 			test.Errorf("%v: exit %d, want the refusal on stderr and nothing on stdout:\n%s\nstderr:\n%s",
 				arguments, code, saved, stderr)
@@ -195,16 +191,17 @@ func TestAGoSaveNeedsFix(test *testing.T) {
 // restored by that check as the file's, a finding on a line the file on disk does not have.
 func TestAGoSaveKeepsNothingUnderTheFileOnDisk(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, goSaveFiles)
 	buffer := "package probe\n\n// Value is the buffer's.\nfunc Value() int {\n\tvalue := 1\n\tvalue = value\n" +
 		"\treturn value\n}\n"
 
-	if saved, stderr, code := goSave(test, binary, root, "value.go", buffer); code != 0 || saved != buffer {
+	if saved, stderr, code := goSave(test, withChildren, root, "value.go", buffer); code != 0 || saved != buffer {
 		test.Fatalf("exit %d, want the buffer back as typed:\n%s\nstderr:\n%s", code, saved, stderr)
 	}
-	if output, code := runCohere(test, binary, root, "--no-fix"); code != 0 || strings.Contains(output, "assign") {
+	if output, code := runCohereInProcessAs(test, withChildren, root, "--no-fix"); code != 0 ||
+		strings.Contains(output, "assign") {
 		test.Fatalf("a check of the file on disk after the save exited %d, want 0 and no self-assignment:\n%s",
 			code, output)
 	}
@@ -216,7 +213,7 @@ func TestAGoSaveKeepsNothingUnderTheFileOnDisk(test *testing.T) {
 // edit, for a save that judges one file.
 func TestAGoSaveLoadsNoPackageThatImportsIt(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, goSaveFiles)
 	writeTree(test, root, map[string]string{
@@ -226,7 +223,7 @@ func TestAGoSaveLoadsNoPackageThatImportsIt(test *testing.T) {
 	})
 	buffer := strings.Replace(goLongLineBuffer, "package probe", "package a", 1)
 
-	saved, stderr, code := goSave(test, binary, root, "a/a.go", buffer)
+	saved, stderr, code := goSave(test, withChildren, root, "a/a.go", buffer)
 	wrapped := "\treport(\n\t\t\"context\",\n"
 	if code != 0 || !strings.Contains(saved, wrapped) {
 		test.Fatalf("exit %d, want the long call wrapped (%q), which only b's type error would hold, in:\n%s\n"+
@@ -239,7 +236,7 @@ func TestAGoSaveLoadsNoPackageThatImportsIt(test *testing.T) {
 // file not written, which only a run that would write it can be short of. The file outside is the same after.
 func TestAGoSaveThroughALinkOutsideTheRootAnswers(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	base, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
 		test.Fatal(resolveError)
@@ -259,7 +256,7 @@ func TestAGoSaveThroughALinkOutsideTheRootAnswers(test *testing.T) {
 		test.Fatal(linkError)
 	}
 
-	saved, stderr, code := runCohereWithStdin(test, binary, root, unformatted, "--stdin-filepath",
+	saved, stderr, code := runCohereWithStdin(test, withChildren, root, unformatted, "--stdin-filepath",
 		"shared/module/unformatted.go", "--fix", "--format")
 	formatted := "package shared\n\n// Total is how many there are.\nvar Total = 2\n"
 	if code != 0 || saved != formatted {
@@ -278,7 +275,7 @@ func TestAGoSaveThroughALinkOutsideTheRootAnswers(test *testing.T) {
 // workspace holds the wrap for the other package's error. The save is ahead of the gate there, never against it.
 func TestAGoSaveWrapsBesideABrokenPackage(test *testing.T) {
 	test.Parallel()
-	binary := buildCohere(test)
+	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, goSaveFiles)
 	writeTree(test, root, map[string]string{
@@ -287,7 +284,7 @@ func TestAGoSaveWrapsBesideABrokenPackage(test *testing.T) {
 	})
 	buffer := strings.Replace(goLongLineBuffer, "package probe", "package a", 1)
 
-	saved, stderr, code := goSave(test, binary, root, "a/a.go", buffer)
+	saved, stderr, code := goSave(test, withChildren, root, "a/a.go", buffer)
 	wrapped := "\treport(\n\t\t\"context\",\n"
 	if code != 0 || !strings.Contains(saved, wrapped) {
 		test.Fatalf("exit %d, want the long call wrapped (%q) beside broken's type error, in:\n%s\nstderr:\n%s",

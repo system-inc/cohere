@@ -60,6 +60,7 @@ func main() {
 		workingDirectoryError: workingDirectoryError,
 		executable:            executable,
 		executableError:       executableError,
+		parentProcess:         os.Getppid(),
 		input:                 os.Stdin,
 		output:                os.Stdout,
 		errors:                os.Stderr,
@@ -807,6 +808,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			ConfigFileName:   location.ConfigFileName,
 			CurrentDirectory: location.Root,
 			SingleThreaded:   *singleThreaded,
+			Checkers:         testCheckerCount(invocation),
 			Inputs:           runCacheInputs,
 			ContentPack:      contentPack,
 			CheckedStats:     invocation.runCacheCheckStats,
@@ -1596,6 +1598,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}
 			result = walked
 			reportForeignCheckers(invocation, graph, walked, len(projectFiles))
+			reportTestCheckers(invocation, graph)
 		}
 		lintDuration := time.Since(lintStart)
 
@@ -1773,6 +1776,7 @@ func rebuildGraph(
 		ConfigFileName:   configurationFileName,
 		CurrentDirectory: directory,
 		SingleThreaded:   singleThreaded,
+		Checkers:         testCheckerCount(invocation),
 		ContentPack:      openContentPack(invocation, directory),
 		Yielded:          yieldedFiles,
 	})
@@ -1903,97 +1907,4 @@ func lintConfigSources(path string) []string {
 // anything at.
 func round(duration time.Duration) time.Duration {
 	return duration.Round(time.Millisecond)
-}
-
-// filterToScope keeps the project files a scope names, in their original order.
-//
-// Order is preserved rather than rebuilt from the scope, because the walk reports findings in the
-// order it receives files and a scoped run should print what an unscoped run printed for those same
-// files, in the same sequence. Sorting here would make the two disagree for no reason a reader
-// could see.
-func filterToScope(projectFiles []*ast.SourceFile, scope formatScope) []*ast.SourceFile {
-	kept := make([]*ast.SourceFile, 0, len(scope.FileNames))
-	for _, sourceFile := range projectFiles {
-		if scope.includes(filepath.Clean(sourceFile.FileName().AsString())) {
-			kept = append(kept, sourceFile)
-		}
-	}
-	return kept
-}
-
-// rescopeAfterRebuild carries a scoped file set onto a rebuilt graph.
-//
-// Matched by name, because a rebuild parses every file again and the old source file pointers
-// belong to a graph nothing reads any more. The set is the one already decided, closure included,
-// rather than a closure recomputed on the new graph: the scope is what the run told the reader it
-// would check, and the graph line has already printed its size.
-//
-// A scoped file the rebuilt program no longer holds is returned by name rather than dropped, so a
-// file that left the scope says so instead of shrinking the count without a word.
-func rescopeAfterRebuild(
-	rebuilt []*ast.SourceFile,
-	scoped []*ast.SourceFile,
-	everything bool,
-) ([]*ast.SourceFile, []string) {
-	if everything {
-		return rebuilt, nil
-	}
-
-	wanted := make(map[string]bool, len(scoped))
-	for _, sourceFile := range scoped {
-		wanted[sourceFile.FileName().AsString()] = false
-	}
-
-	kept := make([]*ast.SourceFile, 0, len(scoped))
-	for _, sourceFile := range rebuilt {
-		if _, inScope := wanted[sourceFile.FileName().AsString()]; inScope {
-			wanted[sourceFile.FileName().AsString()] = true
-			kept = append(kept, sourceFile)
-		}
-	}
-
-	lost := []string{}
-	for fileName, found := range wanted {
-		if !found {
-			lost = append(lost, fileName)
-		}
-	}
-	sort.Strings(lost)
-	return kept, lost
-}
-
-// narrowToClosure turns a scope into the files a run should visit, and says when it declined.
-//
-// Shared by the named-path and changed-file paths rather than written at each, because the judgment
-// is the same and it is the judgment that is easy to get wrong. The files a caller pointed at are
-// not the answer on their own: a change to an exported type breaks its consumers, and those
-// findings vanish rather than appear. Demonstrated by giving one function an `any` return, which
-// produced seven new findings across the tree, four of them in a consumer two directories from the
-// edit, and a run scoped to the edited file alone saw three.
-//
-// Above the closure limit the whole tree is checked and a note says why. A truncated closure would
-// be fast and silently miss findings, which is worse than being slow, and it is the one failure a
-// fast path must not introduce.
-func narrowToClosure(
-	invocation *cohereInvocation,
-	graph *program.Graph,
-	scope formatScope,
-	projectFiles []*ast.SourceFile,
-) (formatScope, []*ast.SourceFile) {
-	if scope.Everything {
-		return scope, projectFiles
-	}
-
-	seeds := filterToScope(projectFiles, scope)
-	closure, within := graph.DependentClosure(seeds)
-	if !within {
-		fmt.Fprintf(accountOutput(invocation, invocation.streams.errors),
-			"note: %s reaches more than %d files through imports, so the whole tree is checked\n",
-			scope.RequestDescription, program.DependentClosureLimit)
-		showWarning(invocation)
-		return formatScope{Everything: true}, projectFiles
-	}
-
-	scope.DependentCount = len(closure) - len(seeds)
-	return scope, closure
 }
