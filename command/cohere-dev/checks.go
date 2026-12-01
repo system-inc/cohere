@@ -49,11 +49,11 @@ const ruleCpuCheck = "./internal/typescript_language/registry/rule_budget_test.g
 // none and passes, so TestCohereHasTheRuleCpuCheckTheGateRuns holds the file to this name.
 const ruleCpuTest = "TestRegisteredRuleCpuBudget"
 
-// docsDataGenerator is the repository's generator of the website's data, relative to its root.
-const docsDataGenerator = "./internal/documentation_data/tools/generate"
+// documentationGenerator is the repository's generator of the website's data, relative to its root.
+const documentationGenerator = "./internal/documentation_data/tools/generate"
 
 // checkRuleCpu runs uncached in every integrate job, among its checks (integrate_job_run.go).
-// Repositories without this cohere-specific check say so, like the docs data check.
+// Repositories without this cohere-specific check say so, like the documentation check.
 //
 // The boolean reports whether the check ran: a repository without it passes, having checked nothing.
 func checkRuleCpu(worktree string, environment func() []string) (int, bool) {
@@ -90,22 +90,22 @@ func checkRuleCpu(worktree string, environment func() []string) (int, bool) {
 	return 0, true
 }
 
-// docsDataRecapture is what a landing whose docs data went stale runs, then commits.
-const docsDataRecapture = "go run " + docsDataGenerator + " -capture"
+// documentationRecapture is what a landing whose documentation went stale runs, then commits.
+const documentationRecapture = "go run " + documentationGenerator + " -capture"
 
-// checkDocsData refuses a landing that leaves the website's data stale, where the change that made it stale
+// checkDocumentation refuses a landing that leaves the website's data stale, where the change that made it stale
 // is (#h31rcf0). The release checked it and the gate did not, so 0b892cc9 changed no_concatenated_classes,
 // landed green without recapturing its examples, and the 1.0 dry run would have failed at its first step.
 // -check recaptures every example from the lint tests rather than reading the committed ones back, so it
-// can find one stale. A repository without the generator has no docs data, and the gate says so. The
+// can find one stale. A repository without the generator has no documentation, and the gate says so. The
 // boolean reports whether the check ran.
-func checkDocsData(worktree string, environment func() []string) (int, bool) {
-	if _, statError := os.Stat(filepath.Join(worktree, docsDataGenerator)); statError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: no %s here, so no docs data to check\n", docsDataGenerator)
+func checkDocumentation(worktree string, environment func() []string) (int, bool) {
+	if _, statError := os.Stat(filepath.Join(worktree, documentationGenerator)); statError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: no %s here, so no documentation to check\n", documentationGenerator)
 		return 0, false
 	}
 	started := time.Now()
-	check := exec.Command("go", "run", docsDataGenerator, "-check")
+	check := exec.Command("go", "run", documentationGenerator, "-check")
 	check.Dir, check.Env = worktree, environment()
 	check.Stdout, check.Stderr = os.Stdout, os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.
@@ -114,13 +114,14 @@ func checkDocsData(worktree string, environment func() []string) (int, bool) {
 	if runError := check.Run(); runError != nil {
 		fmt.Fprintf(
 			streams.Errors,
-			"cohere-dev: the docs data is stale, so nothing landed: recapture it with `%s`, commit "+
+			"cohere-dev: the documentation is stale, so nothing landed: recapture it with `%s`, commit "+
 				"documentation/data, and land again\n",
-			docsDataRecapture,
+			documentationRecapture,
 		)
 		return exitCodeOf(runError), true
 	}
-	fmt.Fprintf(streams.Errors, "cohere-dev: the docs data is current (%s)\n", time.Since(started).Round(time.Second))
+	fmt.Fprintf(streams.Errors, "cohere-dev: the documentation is current (%s)\n",
+		time.Since(started).Round(time.Second))
 	return 0, true
 }
 

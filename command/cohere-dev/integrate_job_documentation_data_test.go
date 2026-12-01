@@ -13,11 +13,11 @@ import (
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
-// The docs data check replays in the next integrate job when nothing it reads changed (#0g9pbgt): a change to a test
-// outside the packages it builds and tests replays the first job's pass, while a change to the change log it renders
-// runs it again. The replay rides Shackler's road, the runner's shared Go cache folder with no kept cache of the job's
-// own, and the change log's run the kept cache's.
-func TestTheDocsDataCheckReplaysWhenNothingItReadsChanged(test *testing.T) {
+// The documentation check replays in the next integrate job when nothing it reads changed (#0g9pbgt): a change to a
+// test outside the packages it builds and tests replays the first job's pass, while a change to the change log it
+// renders runs it again. The replay rides Shackler's road, the runner's shared Go cache folder with no kept cache of
+// the job's own, and the change log's run the kept cache's.
+func TestTheDocumentationCheckReplaysWhenNothingItReadsChanged(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name     string
@@ -45,7 +45,7 @@ func TestTheDocsDataCheckReplaysWhenNothingItReadsChanged(test *testing.T) {
 			writeFixtureFile(test, filepath.Join(worktree, filepath.FromSlash(capture.Root), "rule", "rule_test.go"),
 				"package rule\n\nimport \"testing\"\n\nfunc TestRule(test *testing.T) {}\n")
 			fixture.git(worktree, "add", ".")
-			fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the docs data's generator and change log"))
+			fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the documentation's generator and change log"))
 			if first := fixture.integrateJob(fixture.merged(), kept...); first.exit != 0 {
 				test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
 			}
@@ -57,30 +57,31 @@ func TestTheDocsDataCheckReplaysWhenNothingItReadsChanged(test *testing.T) {
 			if second.exit != 0 {
 				test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
 			}
-			runs := strings.Count(string(readMaybeMissing(test, fixture.goCalls)), "run "+docsDataGenerator+" -check")
+			runs := strings.Count(string(readMaybeMissing(test, fixture.goCalls)),
+				"run "+documentationGenerator+" -check")
 			if want := map[bool]int{true: 1, false: 2}[row.replayed]; runs != want {
-				test.Errorf("the docs data check ran %d times over the two jobs, want %d:\n%s", runs, want,
+				test.Errorf("the documentation check ran %d times over the two jobs, want %d:\n%s", runs, want,
 					second.errors)
 			}
-			if said := strings.Contains(second.errors, "skipped docs-data: replayed"); said != row.replayed {
-				test.Errorf("the second job's account says the docs data replayed %t, want %t:\n%s", said, row.replayed,
-					second.errors)
+			if said := strings.Contains(second.errors, "skipped documentation: replayed"); said != row.replayed {
+				test.Errorf("the second job's account says the documentation replayed %t, want %t:\n%s", said,
+					row.replayed, second.errors)
 			}
-			// A replay ran nothing here, so the report's verify leaves the docs data out, never says it as 0.
+			// A replay ran nothing here, so the report's verify leaves the documentation out, never says it as 0.
 			report, _ := readReportLine(test, second.errors)
-			docsSaid := report.Verify != nil && report.Verify.Documentation != nil
-			if docsSaid == row.replayed {
-				test.Errorf("the second job's verify says the docs data %t, want %t: %+v", docsSaid, !row.replayed,
-					report.Verify)
+			documentationSaid := report.Verify != nil && report.Verify.Documentation != nil
+			if documentationSaid == row.replayed {
+				test.Errorf("the second job's verify says the documentation %t, want %t: %+v", documentationSaid,
+					!row.replayed, report.Verify)
 			}
 		})
 	}
 }
 
-// A tree that holds no Go package under the root the docs data recaptures from gets no key, so the check runs: its
-// examples come from those tests, and a key that tested nothing replayed a pass over every change to them once the
+// A tree that holds no Go package under the root the documentation recaptures from gets no key, so the check runs:
+// its examples come from those tests, and a key that tested nothing replayed a pass over every change to them once the
 // tree moved (the Go Square's must on #0g9pbgt). The same tree with a package there is keyed.
-func TestTheDocsDataKeyRefusesATreeWithNothingToRecapture(test *testing.T) {
+func TestTheDocumentationKeyRefusesATreeWithNothingToRecapture(test *testing.T) {
 	test.Parallel()
 	tree := test.TempDir()
 	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
@@ -104,13 +105,14 @@ func TestTheDocsDataKeyRefusesATreeWithNothingToRecapture(test *testing.T) {
 	writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
 	writeFixtureFile(test, filepath.Join(tree, "moved", "rule", "rule_test.go"), "package rule\n")
 	commit("the rules' tests somewhere else")
-	if key, _, keyError := docsDataKey(tree); keyError == nil || !strings.Contains(keyError.Error(), capture.Root) {
+	if key, _, keyError := documentationKey(tree); keyError == nil ||
+		!strings.Contains(keyError.Error(), capture.Root) {
 		test.Errorf("a tree with nothing under %s keyed %q (%v), want a refusal naming it", capture.Root, key, keyError)
 	}
 	writeFixtureFile(test, filepath.Join(tree, filepath.FromSlash(capture.Root), "rule", "rule_test.go"),
 		"package rule\n")
-	commit("the rules' tests where the docs data recaptures them")
-	if key, _, keyError := docsDataKey(tree); keyError != nil || key == "" {
+	commit("the rules' tests where the documentation recaptures them")
+	if key, _, keyError := documentationKey(tree); keyError != nil || key == "" {
 		test.Errorf("a tree with a package under %s keyed %q (%v), want a key", capture.Root, key, keyError)
 	}
 }

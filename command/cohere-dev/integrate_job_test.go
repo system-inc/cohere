@@ -143,10 +143,10 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	stand := test.TempDir()
 	fixture.goCalls = filepath.Join(stand, "go-calls")
 	// go records each call with the proxy and the checksum database it ran under, lists the module's packages, and runs
-	// the docs data check, failing it when asked.
+	// the documentation check, failing it when asked.
 	goStandIn := "#!/bin/sh\necho \"$* | proxy ${GOPROXY:-} | sum database ${GOSUMDB:-}\" >> '" + fixture.goCalls +
 		"'\n" +
-		"if [ \"$1\" = run ]; then [ -z \"$INTEGRATE_JOB_DOCS_FAILS\" ] || exit 1; exit 0; fi\n" +
+		"if [ \"$1\" = run ]; then [ -z \"$INTEGRATE_JOB_DOCUMENTATION_FAILS\" ] || exit 1; exit 0; fi\n" +
 		// A listing of the test binaries (testBinaries) answers from the replies' `binaries`, as go list -export would.
 		"case \" $* \" in *\" -export \"*) cat \"$INTEGRATE_JOB_REPLIES/binaries\" 2>/dev/null; exit 0 ;; esac\n" +
 		macBoxGoList
@@ -1661,7 +1661,7 @@ func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 	}
 	seconds := regexp.MustCompile(`^step [a-z-]+ [0-9]+\.[0-9]s$`)
 	for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "checks", "vet", "rule-cpu",
-		"isolation", "docs-data", "self-check", "total"} {
+		"isolation", "documentation", "self-check", "total"} {
 		if !seconds.MatchString(said["step "+step]) {
 			test.Errorf("the account's %s step reads %q", step, said["step "+step])
 		}
