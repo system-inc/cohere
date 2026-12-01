@@ -11,19 +11,26 @@ import (
 // The fixture is what the shipped Tailwind 4.3.3 candidate parser read for every class in the
 // corpus, captured by internal/lint/rules/tailwind/tools/generate_candidate and checked in next to this test
 // as the plain parts of testdata/candidate_fixtures/, which oracleFixture joins.
-// It is captured on the planted theme, testdata/planted_repository/styles, and its repository classes
-// are the 4,750 distinct classes the source tree generated beside that theme writes, so the parser is
-// tested on a theme that declares its own utilities and variants.
+// It is captured on the planted theme, testdata/planted_repository/styles, so the parser is tested on a
+// theme that declares its own utilities and variants.
 //
 // Measured rather than transcribed, and the thing measurement buys here is order. `parseCandidate`
-// is a generator; 4,485 of the 8,426 classes in this fixture yield more than one reading, and the
-// caller keeps the first that compiles. A hand-written expectation set would almost certainly have
-// recorded the readings as a set, agreed with a port that had `border-b` and `border`+`b` the wrong
-// way round, and let every `border-b` in the repository resolve to the wrong utility silently.
+// is a generator; 63 of the 258 classes in this fixture yield more than one reading, and the caller
+// keeps the first that compiles. A hand-written expectation set would almost certainly have recorded
+// the readings as a set, agreed with a port that had `border-b` and `border`+`b` the wrong way round,
+// and let every `border-b` in the repository resolve to the wrong utility silently.
 //
-// The fixture also carries the design system's own tables, so this test answers the parser's four
-// questions with the same 1,209 utility roots and 92 variant roots Tailwind had. Without that
-// this would be a test of a stub.
+// The classes are the 210 written into the generator by hand and the 48 of the planted tree's corpus
+// whose readings write a named value with `%` or `.` (#1mcvp3r). The fixture once held the tree's whole
+// corpus, 4,750 classes, and a sweep of 3,466 more; of 37 mutants planted in ParseCandidate and the code it
+// calls, the hand-written cases kill every one either half killed but `isValidNamedValue` refusing `%`
+// or `.`, which only those corpus classes catch. tools/generate_candidate's enumerate.mjs keeps them by
+// that rule.
+//
+// The parser's four questions are answered from the design system's own tables, the same 1,209 utility
+// roots and 92 variant roots Tailwind had, so this is not a test of a stub. They are recorded once, as
+// classorder_fixtures' registration for the theme this capture names, and the generator refuses to write
+// this fixture unless the tables it measured are those.
 
 type candidateCorpus struct {
 	TailwindVersion string `json:"tailwindVersion"`
@@ -37,13 +44,15 @@ type candidateCorpus struct {
 
 	UtilityRootCount         int `json:"utilityRootCount"`
 	VariantRootCount         int `json:"variantRootCount"`
-	ClassNameOccurrences     int `json:"classNameOccurrences"`
+	CorpusClassCount         int `json:"corpusClassCount"`
 	RepositoryClassCount     int `json:"repositoryClassCount"`
 	AmbiguousCount           int `json:"ambiguousCount"`
 	AmbiguousRepositoryCount int `json:"ambiguousRepositoryCount"`
 
-	UtilityRoots map[string][]string       `json:"utilityRoots"`
-	VariantRoots map[string]fixtureVariant `json:"variantRoots"`
+	// UtilityRoots and VariantRoots are classorder_fixtures' registration for ThemeEntry, filled by
+	// loadCandidateCorpus.
+	UtilityRoots map[string][]string       `json:"-"`
+	VariantRoots map[string]fixtureVariant `json:"-"`
 
 	// RepositoryUtilityMarkers and RepositoryVariantMarkers are roots only this repository's own
 	// stylesheets register. They exist because the root counts cannot tell a loaded theme from an
@@ -142,7 +151,40 @@ func loadCandidateCorpus(test *testing.T) candidateCorpus {
 	if !corpus.CandidateResolvedByIdentity {
 		test.Fatalf("%s was captured without confirming parseCandidate by identity", path)
 	}
+	readCandidateRegistration(test, &corpus)
 	return corpus
+}
+
+// readCandidateRegistration fills the corpus's tables from classorder_fixtures' registration for the theme
+// it was captured on, held to the counts the capture recorded.
+//
+// Mutates: corpus its UtilityRoots and VariantRoots are filled, which is the load loadCandidateCorpus completes
+func readCandidateRegistration(test *testing.T, corpus *candidateCorpus) {
+	test.Helper()
+	if corpus.ThemeEntry == nil {
+		test.Fatal("the candidate fixture names no theme, so no registration can be read for it")
+	}
+	for _, system := range classOrderLoadFixture(test).Systems {
+		if system.EntryPoint != *corpus.ThemeEntry {
+			continue
+		}
+		corpus.UtilityRoots = system.Registration.UtilityRoots
+		corpus.VariantRoots = make(map[string]fixtureVariant, len(system.Registration.VariantRoots))
+		for root, variant := range system.Registration.VariantRoots {
+			corpus.VariantRoots[root] = fixtureVariant{
+				Kind:          variant.Kind,
+				Compounds:     variant.Compounds,
+				CompoundsWith: variant.CompoundsWith,
+			}
+		}
+		if len(corpus.UtilityRoots) != corpus.UtilityRootCount || len(corpus.VariantRoots) != corpus.VariantRootCount {
+			test.Fatalf("classorder_fixtures registers %d utility and %d variant roots for %s, and the capture "+
+				"measured %d and %d", len(corpus.UtilityRoots), len(corpus.VariantRoots), *corpus.ThemeEntry,
+				corpus.UtilityRootCount, corpus.VariantRootCount)
+		}
+		return
+	}
+	test.Fatalf("classorder_fixtures records no registration for %s", *corpus.ThemeEntry)
 }
 
 // fixtureDesignSystem answers the parser's four questions from the tables Tailwind reported, so a
@@ -451,14 +493,14 @@ func TestParseCandidateMatchesTailwind(test *testing.T) {
 	// compared everything and agreed, so what makes the green line mean something is asserted here
 	// rather than assumed.
 	//
-	// The fixture holds 8,426 classes, 210 hand-written, 4,750 the planted tree writes and 3,466 from
-	// the sweep, and 4,485 of them are ambiguous, 51 of those hand-written. Each floor sits under its
-	// count by less than the hand-written share, so a fixture that lost any one source fails it. The
-	// framework alone registers 1,201 utility roots and 83 variant roots.
-	if comparedClasses < 8400 {
+	// The fixture holds 258 classes, 210 hand-written and 48 from the planted tree's corpus, and 63 of
+	// them are ambiguous, 51 of those hand-written. Each floor sits under its count by less than the
+	// smaller source's share, so a fixture that lost either source fails it. The framework alone
+	// registers 1,201 utility roots and 83 variant roots.
+	if comparedClasses < 250 {
 		test.Fatalf("only %d classes compared; the corpus is too small to mean anything", comparedClasses)
 	}
-	if comparedAmbiguous < 4450 {
+	if comparedAmbiguous < 60 {
 		test.Fatalf("only %d ambiguous classes compared; the ordering claim rests on too few", comparedAmbiguous)
 	}
 	if corpus.UtilityRootCount < 1201 || corpus.VariantRootCount < 83 {
@@ -490,10 +532,10 @@ func TestParseCandidateMatchesTailwind(test *testing.T) {
 		"compared %d classes against tailwind %s, %d readings in total; "+
 			"%d classes read more than one way and their order was compared positionally; "+
 			"the design system held %d utility roots and %d variant roots; "+
-			"%d of the classes are ones this repository actually writes, %d of those ambiguous",
+			"%d of the classes are of the %d this repository writes, %d of those ambiguous",
 		comparedClasses, corpus.TailwindVersion, comparedCandidates,
 		comparedAmbiguous, corpus.UtilityRootCount, corpus.VariantRootCount,
-		corpus.RepositoryClassCount, corpus.AmbiguousRepositoryCount,
+		corpus.RepositoryClassCount, corpus.CorpusClassCount, corpus.AmbiguousRepositoryCount,
 	)
 	test.Logf(
 		"the design system carried this repository's own roots, confirmed by %d utility and %d variant markers",
@@ -542,13 +584,10 @@ func TestParseCandidateOrderIsCompared(test *testing.T) {
 		}
 
 		checked++
-		if checked >= 200 {
-			break
-		}
 	}
 
-	// The fixture holds 4,485 ambiguous classes, so a full sample of 200 is always available.
-	if checked < 200 {
+	// The fixture holds 63 ambiguous classes and every one is checked.
+	if checked < 60 {
 		test.Fatalf("only %d ambiguous classes were available to check; the fixture is not exercising order", checked)
 	}
 	test.Logf("confirmed on %d ambiguous classes that a reversed reading list renders differently", checked)
@@ -648,13 +687,10 @@ func TestGateCandidatesPreservesOrder(test *testing.T) {
 		}
 
 		checked++
-		if checked >= 500 {
-			break
-		}
 	}
 
-	// The fixture holds 4,485 ambiguous classes, so a full sample of 500 is always available.
-	if checked < 500 {
+	// The fixture holds 63 ambiguous classes and every one is checked.
+	if checked < 60 {
 		test.Fatalf("only %d ambiguous classes were checked; the order claim is not being exercised", checked)
 	}
 	test.Logf("confirmed order is preserved through the gate conversion on %d ambiguous classes", checked)

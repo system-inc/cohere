@@ -181,10 +181,10 @@ func classOrderDivergence(test *testing.T, fixture *classOrderFixture) SystemDiv
 
 // classOrderDesignSystem answers the parser's four questions from the tables Tailwind reported.
 //
-// It carries its own registration tables rather than borrowing `candidate_fixtures.json`, which
-// belongs to the candidate parser's suite and whose shape is that author's to change. A harness
-// whose population silently depends on another component's fixture breaks when that component is
-// refactored, and the break arrives disguised as a differential finding.
+// The fixture's registration tables are the one copy of them (#1mcvp3r): candidate_test.go answers the
+// candidate parser's questions from the planted system's, and generate_candidate refuses to write its
+// fixture unless the tables it measured are these. The two systems are why the copy lives here, since the
+// candidate suite reads one theme and this harness both.
 type classOrderDesignSystem struct {
 	system *classOrderSystem
 }
