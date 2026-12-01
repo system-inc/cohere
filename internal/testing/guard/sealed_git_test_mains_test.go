@@ -26,9 +26,9 @@ const sealedGitPackage = "github.com/system-inc/cohere/internal/testing/sealed_g
 // git configuration, which sign, hook and ignore as the person set them.
 //
 // Which packages link it is go list's answer, every test binary of the module and what it links, so a package that
-// comes to reach the project through load, the pipeline or command/cohere is judged without an edit here. Only those
-// packages' test files are read, as syntax: the seal is a call of Seal, through whatever name the file imports
-// sealed_git as, anywhere in the body of a TestMain declared with no receiver. A listing that judged no
+// comes to reach the project through load, the pipeline or the run in internal/front_door is judged without an edit
+// here. Only those packages' test files are read, as syntax: the seal is a call of Seal, through whatever name the file
+// imports sealed_git as, anywhere in the body of a TestMain declared with no receiver. A listing that judged no
 // internal/go_language, whose TestMain sealed git first, read nothing.
 func TestEveryTestBinaryLinkingTheProjectSealsGit(test *testing.T) {
 	test.Parallel()
