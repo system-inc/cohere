@@ -415,7 +415,13 @@ func (report *pipelineReport) Write(out *bufio.Writer) {
 		if detail == "" {
 			detail = "nothing was read from or written to this project's cache table or its incremental build info"
 		}
-		fmt.Fprintf(out, "  cache: off, by --no-cache: %s\n", detail)
+		if reason := report.invocation.cachesOffReason; reason != "" {
+			fmt.Fprintf(out,
+				"  cache: off, by --no-cache, which the run set since %s and every cache is keyed on it: %s\n",
+				reason, detail)
+		} else {
+			fmt.Fprintf(out, "  cache: off, by --no-cache: %s\n", detail)
+		}
 	}
 	// Said, because keying a shape on content is a choice with a cost: an edit to one of these files re-runs
 	// its importers' shape-keyed rules. The alternative, a declaration emit up front, has no ceiling (#5txm9gg).

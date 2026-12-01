@@ -200,11 +200,13 @@ func runInProcess(
 // none; the binary it is keyed on, a file the run cache and the format record read as the running binary, this test
 // binary when it names none; and the cohere it starts as its children, none when it names none, which it is then keyed
 // on too. A run that starts none fails loudly where it would start a child, cohere-go or a project's run, rather than
-// starting the test binary: a root with Go or several projects names a built cohere (buildCohere).
+// starting the test binary: a root with Go or several projects names a built cohere (buildCohere). Its
+// runningExecutableError is why the binary doing the work could not be named, nil when it could.
 type inProcessRun struct {
-	provenance release.Provenance
-	executable string
-	children   string
+	provenance             release.Provenance
+	executable             string
+	children               string
+	runningExecutableError error
 }
 
 // runInProcessAs is runInProcess as run names, its build and its children.
@@ -326,6 +328,8 @@ func runRequestForTest(
 		Errors:     errorsFile,
 		Started:    time.Now(),
 		Provenance: run.provenance,
+		// Nil unless the test names why the running binary could not be named.
+		RunningExecutableError: run.runningExecutableError,
 	}
 	if run.children != "" {
 		request.Executable, request.ExecutableError = run.children, nil

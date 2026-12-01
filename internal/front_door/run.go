@@ -58,6 +58,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		return runEnd{}, runRenameVerb(invocation, invocation.commandArguments()[1:])
 	}
 
+	// A run that may keep no cache takes `--no-cache` as the first flag given, so every cache of its own is off by
+	// the one switch that turns them off, and every child it starts is handed the switch with the rest of its flags.
+	if invocation.cachesOffReason != "" && len(invocation.arguments) > 0 &&
+		!slices.Contains(invocation.commandArguments(), "--no-cache") {
+		invocation.arguments = slices.Insert(slices.Clone(invocation.arguments), 1, "--no-cache")
+	}
 	commandLine := newRunFlags(invocation)
 	configurationFileName := commandLine.String("tsconfig", projectMarker,
 		"the tsconfig that defines the program, relative to --directory or else to where you typed it; unnamed, the file of this name in --directory, or else the nearest one at or above the working directory")
