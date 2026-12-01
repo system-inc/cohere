@@ -3,6 +3,7 @@ package core
 import (
 	"testing"
 
+	"github.com/system-inc/cohere/internal/lint/rule"
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
@@ -312,6 +313,11 @@ func TestNoUnusedLabelsDeclinesFixesInEveryDirectivePosition(test *testing.T) {
 		{"a string at the top of an arrow body", `const g = () => { A: "use strict"; };`},
 		{"a string at the top of a method body", `class C { m() { A: "use strict"; } }`},
 		{"a template at the top of a function body", "function g() { A: `use strict`; }"},
+		// A parenthesized string is not a directive, and ESLint declines it anyway, since its tree keeps
+		// no parentheses and a later fix removing them would make one (see wouldBecomeADirective). Its
+		// installed Linter reports both of these with no fix (#sxkq7wk).
+		{"a parenthesized string at the top of a file", "outer: ('use strict')"},
+		{"a parenthesized string at the top of a function body", `function setup() { inner: ("use strict"); }`},
 	}
 
 	for _, testCase := range cases {
@@ -337,6 +343,9 @@ func TestNoUnusedLabelsDeclinesFixesInEveryDirectivePosition(test *testing.T) {
 // comparing the source rather than by counting them. Both expectations were taken from ESLint's own
 // Linter rather than derived: it rewrites `A: B: C: "use strict"` to `C: "use strict"`, removing two
 // labels and refusing the third.
+//
+// Through the fix pass to its fixpoint, since the fixes of a chain overlap on purpose and land one per
+// pass (see labelRemovalFix), which a fixture applying them all at once cannot say.
 func TestNoUnusedLabelsFixesOuterLabelsOverADirective(test *testing.T) {
 	test.Parallel()
 
@@ -357,8 +366,52 @@ func TestNoUnusedLabelsFixesOuterLabelsOverADirective(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFixedSource(test,
-				rule_testing.Run(test, NoUnusedLabels, unusedLabelsFile, testCase.sourceText), testCase.wantSource)
+			fixed := fixedThroughTheFixPass(test, testCase.sourceText,
+				rule.Bind(NoUnusedLabels, rule.Given[rule.NoOptions]{}))
+			if fixed != testCase.wantSource {
+				test.Errorf("fixed to %q, want %q", fixed, testCase.wantSource)
+			}
+		})
+	}
+}
+
+// A chain of labels loses one of each adjacent pair per pass, as ESLint's does, and never two that only
+// together rejoin a line.
+//
+// The fix pass admits a fix that starts where the last one ended and ESLint's refuses it, so a chain's
+// removals all landed in one pass here. Mostly that only reached ESLint's fixpoint a pass early, and the
+// chain rows in ESLint's corpus differed in their one pass alone. Once a line before the chain ends
+// without a terminator it changes the program: `run()` followed by two labels over `[1, 2]` lost both
+// and became an index into `run()`'s result, where each label alone was judged safe because its
+// neighbour was the other label (#sxkq7wk). Every expectation here is ESLint's installed Linter's, one
+// pass of its SourceCodeFixer and its verifyAndFix.
+func TestNoUnusedLabelsFixesAChainOneAdjacentLabelAtATime(test *testing.T) {
+	test.Parallel()
+	bound := rule.Bind(NoUnusedLabels, rule.Given[rule.NoOptions]{})
+
+	cases := []struct {
+		name         string
+		sourceText   string
+		wantOnePass  string
+		wantFixpoint string
+	}{
+		{"four labels over a top-level string", "first: second: third: fourth: 'text'\n",
+			"second: fourth: 'text'\n", "fourth: 'text'\n"},
+		{"two labels over a block", "first: second: { run(); }\n",
+			"second: { run(); }\n", "{ run(); }\n"},
+		{"two labels after a line with no terminator", "run()\nfirst: second: [1, 2].forEach(log)\n",
+			"run()\nsecond: [1, 2].forEach(log)\n", "run()\nsecond: [1, 2].forEach(log)\n"},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := fixedInOnePass(test, testCase.sourceText, bound); got != testCase.wantOnePass {
+				test.Errorf("one pass left %q, want %q", got, testCase.wantOnePass)
+			}
+			if got := fixedThroughTheFixPass(test, testCase.sourceText, bound); got != testCase.wantFixpoint {
+				test.Errorf("the fixpoint is %q, want %q", got, testCase.wantFixpoint)
+			}
 		})
 	}
 }
@@ -382,14 +435,10 @@ func TestNoUnusedLabelsFixesAStringOutsideDirectivePosition(test *testing.T) {
 		{"a string inside a block", "{ A: 'use strict'; }", "{ 'use strict'; }"},
 		{"a string inside an if", "if (a) { A: 'use strict'; }", "if (a) { 'use strict'; }"},
 		{"a string inside a loop body", "while (a) { A: 'use strict'; }", "while (a) { 'use strict'; }"},
-		// A parenthesized string is never a directive, so the fix applies even at the top level
-		// where a bare string would be refused. Verified against a real parser rather than reasoned
-		// about: `("use strict")` followed by a function with duplicate parameter names is accepted
-		// by node --check, while the unparenthesized form rejects it. ESLint reaches the same answer
-		// by a different route, requiring the expression to be a Literal, which parentheses fail.
-		//
-		// This case is upstream's `A: ("use strict")`, which oxc lists as a fail input and does fix.
-		{"a parenthesized string at the top level", `A: ("use strict")`, `("use strict")`},
+		// Parentheses do not move the question, which is still position: inside a block the label
+		// goes, as ESLint's installed Linter removes it here.
+		{"a parenthesized string inside an if",
+			"if (ready) { inner: ('use strict'); }", "if (ready) { ('use strict'); }"},
 	}
 
 	for _, testCase := range cases {

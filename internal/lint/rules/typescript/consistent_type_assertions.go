@@ -324,6 +324,19 @@ func isAssertionInParameterPosition(node *ast.Node) bool {
 		return parent.AsParameterDeclaration().Initializer == node
 	case ast.KindBindingElement:
 		return parent.AsBindingElement().Initializer == node
+	case ast.KindBinaryExpression:
+		// Upstream's AssignmentPattern in a destructuring assignment, `[a = {} as Foo] = []` or
+		// `({ b: a = {} as Foo } = {})`, which our parser spells as an `=` inside the target literal.
+		// The tree answers whether that `=` sits in an assignment target, so a plain `a = {} as Foo`
+		// and an argument's `f([a = {} as Foo])` still report, as they do upstream.
+		binary := parent.AsBinaryExpression()
+		return binary.Right == node && binary.OperatorToken.Kind == ast.KindEqualsToken &&
+			ast.IsAssignmentTarget(parent)
+	case ast.KindShorthandPropertyAssignment:
+		// Upstream's AssignmentPattern for `({ a = {} as Foo } = {})`. TSESTree spells every
+		// shorthand initializer that way, so upstream exempts it even outside a pattern, where it is a
+		// type error that still parses, and no target test is asked here for that reason.
+		return parent.AsShorthandPropertyAssignment().ObjectAssignmentInitializer == node
 	case ast.KindTemplateSpan:
 		// Upstream requires the template be a tagged one, because an untagged template coerces its
 		// interpolation and an annotation would still be checkable there.

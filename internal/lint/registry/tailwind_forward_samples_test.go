@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/lint/rule"
@@ -38,54 +39,66 @@ var tailwindAcceptedBefore = map[string][]string{
 	"better-tailwindcss/enforce-consistent-variable-syntax":    {"syntax"},
 }
 
-// TestTailwindForwardSamplesLoadOncePorted runs every better-tailwindcss option list that upstream
-// 4.7.0's schema accepts (#pd2chkx's forward sweep, which found cohere refusing all of them) through
-// cohere's real decoders. A list whose every key is ported (or was accepted before) must load; a list
-// setting any option not yet ported must still be refused. The second half is the point as much as the first: it is
-// what stops an option from being accepted before it does anything.
+// TestTailwindForwardSamplesLoadOncePorted runs every better-tailwindcss option list that upstream's
+// schema accepts (#pd2chkx's forward sweep, which found cohere refusing all of them) through cohere's
+// real decoders. A list whose every key is ported (or was accepted before) must load; a list setting
+// any option not yet ported must still be refused. The second half is the point as much as the first: it
+// is what stops an option from being accepted before it does anything. The lists are option_schema's
+// samples, which hold ajv's accepted lists for every rule at the plugin version its generatedFrom names.
 func TestTailwindForwardSamplesLoadOncePorted(test *testing.T) {
 	test.Parallel()
 
-	data, readError := os.ReadFile(filepath.Join("testdata", "better-tailwindcss-forward-samples.json"))
+	data, readError := os.ReadFile(filepath.Join("..", "option_schema", "testdata", "samples.json"))
 	if readError != nil {
 		test.Fatal(readError)
 	}
+	// A row is `[elements]` for a list ajv accepts and `[elements, keyword, path]` for one it refuses
 	var file struct {
-		Samples []struct {
-			Rule     string            `json:"rule"`
-			Elements []json.RawMessage `json:"elements"`
-		} `json:"samples"`
+		Rules map[string][][]json.RawMessage `json:"rules"`
 	}
 	if decodeError := json.Unmarshal(data, &file); decodeError != nil {
 		test.Fatal(decodeError)
 	}
-	if len(file.Samples) == 0 {
-		test.Fatal("no samples were read, so this test would prove nothing")
-	}
 
 	options := OptionsAt(rule.OptionsBase{ConfigDirectory: test.TempDir(), ProjectRoot: test.TempDir()})
 	loaded, refused := 0, 0
-	for _, sample := range file.Samples {
-		var element map[string]json.RawMessage
-		if len(sample.Elements) != 1 || json.Unmarshal(sample.Elements[0], &element) != nil {
-			test.Fatalf("%s %s: each sample is one object element", sample.Rule, sample.Elements)
+	for ruleName, rows := range file.Rules {
+		if !strings.HasPrefix(ruleName, "better-tailwindcss/") {
+			continue
 		}
-		described := sample.Rule + " " + string(compactJson(test, sample.Elements[0]))
+		for _, row := range rows {
+			if len(row) != 1 {
+				continue
+			}
+			var elements []json.RawMessage
+			if decodeError := json.Unmarshal(row[0], &elements); decodeError != nil {
+				test.Fatalf("%s %s: %v", ruleName, row[0], decodeError)
+			}
+			// The bare severity sets no option, so it says nothing about which are ported
+			if len(elements) == 0 {
+				continue
+			}
+			var element map[string]json.RawMessage
+			if len(elements) != 1 || json.Unmarshal(elements[0], &element) != nil {
+				test.Fatalf("%s %s: each sample is one object element", ruleName, row[0])
+			}
+			described := ruleName + " " + string(compactJson(test, elements[0]))
 
-		ported := true
-		for key := range element {
-			ported = ported && isTailwindPorted(sample.Rule, key)
-		}
-		_, decodeError := options.Decode(sample.Rule, sample.Elements)
-		switch {
-		case ported && decodeError != nil:
-			test.Errorf("%s: ported, and refused: %v", described, decodeError)
-		case !ported && decodeError == nil:
-			test.Errorf("%s: not ported, and loaded; it must stay refused until it does what it says", described)
-		case ported:
-			loaded++
-		default:
-			refused++
+			ported := true
+			for key := range element {
+				ported = ported && isTailwindPorted(ruleName, key)
+			}
+			_, decodeError := options.Decode(ruleName, elements)
+			switch {
+			case ported && decodeError != nil:
+				test.Errorf("%s: ported, and refused: %v", described, decodeError)
+			case !ported && decodeError == nil:
+				test.Errorf("%s: not ported, and loaded; it must stay refused until it does what it says", described)
+			case ported:
+				loaded++
+			default:
+				refused++
+			}
 		}
 	}
 	test.Logf("%d samples load, %d stay refused until their options are ported", loaded, refused)

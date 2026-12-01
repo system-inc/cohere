@@ -120,18 +120,14 @@ func TestPreferConstAgreesWithEsLint(test *testing.T) {
 		result := rule_testing.RunTypedVerbatimGiven(test, PreferConst, "input.ts", testCase.code, options)
 		source := result.SourceFile.Text()
 		got := []string{}
-		type pending struct {
-			start, end int
-			text       string
-		}
-		fixes := []pending{}
+		proposesAFix := false
 		for _, diagnostic := range result.Diagnostics {
 			got = append(
 				got,
 				fmt.Sprintf("%s@%d", source[diagnostic.Range.Pos():diagnostic.Range.End()], diagnostic.Range.Pos()),
 			)
-			for _, fix := range diagnostic.Fixes {
-				fixes = append(fixes, pending{fix.Range.Pos(), fix.Range.End(), fix.Text})
+			if len(diagnostic.Fixes) > 0 {
+				proposesAFix = true
 			}
 		}
 		want := append([]string{}, testCase.want...)
@@ -150,13 +146,12 @@ func TestPreferConstAgreesWithEsLint(test *testing.T) {
 			continue
 		}
 
+		// Through the fix pass to its fixpoint, which is what ESLint's column is. Each fix retains its
+		// declaration, so a declaration nested in another's initializer lands a pass later, and applying
+		// every fix at once wrote one over the other (#sxkq7wk).
 		fixed := ""
-		if len(fixes) > 0 {
-			sort.Slice(fixes, func(first, second int) bool { return fixes[first].start > fixes[second].start })
-			fixed = source
-			for _, fix := range fixes {
-				fixed = fixed[:fix.start] + fix.text + fixed[fix.end:]
-			}
+		if proposesAFix {
+			fixed = fixedThroughTheFixPass(test, testCase.code, rule.Bind(PreferConst, options))
 		}
 		if fixed != testCase.fixed {
 			test.Errorf(

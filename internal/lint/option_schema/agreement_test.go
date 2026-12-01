@@ -11,17 +11,48 @@ import (
 )
 
 // samplesFile is testdata/samples.json, written by internal/lint/tools/option_schemas/extract.mjs: option
-// lists drawn from each upstream schema in both directions, each with ajv's verdict as ESLint 10
-// configures ajv.
+// lists drawn from each upstream schema in both directions, by rule, as ESLint 10 configures ajv.
 type samplesFile struct {
-	GeneratedFrom map[string]string `json:"generatedFrom"`
-	Samples       []struct {
-		Rule     string            `json:"rule"`
-		Elements []json.RawMessage `json:"elements"`
-		Keyword  string            `json:"keyword"`
-		Path     string            `json:"path"`
-		EsLint   string            `json:"eslint"`
-	} `json:"samples"`
+	GeneratedFrom map[string]string      `json:"generatedFrom"`
+	Rules         map[string][]sampleRow `json:"rules"`
+}
+
+// sampleRow is one option list and ajv's verdict on it, which the row's shape carries rather than a field:
+// `[elements]` is a list ajv accepts, and `[elements, keyword, path]` is one it refuses through that one
+// keyword at that path. extract.mjs writes a row only where ajv's verdict matches its shape, so a row of
+// any other shape is a file this test cannot read as an answer.
+type sampleRow struct {
+	Elements []json.RawMessage
+	Keyword  string
+	Path     string
+}
+
+func (row *sampleRow) UnmarshalJSON(data []byte) error {
+	var fields []json.RawMessage
+	if decodeError := json.Unmarshal(data, &fields); decodeError != nil {
+		return decodeError
+	}
+	switch len(fields) {
+	case 1:
+		return json.Unmarshal(fields[0], &row.Elements)
+	case 3:
+		if decodeError := json.Unmarshal(fields[0], &row.Elements); decodeError != nil {
+			return decodeError
+		}
+		if decodeError := json.Unmarshal(fields[1], &row.Keyword); decodeError != nil {
+			return decodeError
+		}
+		if row.Keyword == "" {
+			return fmt.Errorf("the refused row %s names no keyword", data)
+		}
+		return json.Unmarshal(fields[2], &row.Path)
+	}
+	return fmt.Errorf("the row %s is neither [elements] nor [elements, keyword, path]", data)
+}
+
+// refused is the verdict the row's shape gives: ajv refuses a row that names the keyword it fails.
+func (row sampleRow) refused() bool {
+	return row.Keyword != ""
 }
 
 // corpusDirectory is ESLint's own test rows for core, every one of which ESLint ran with its options.
@@ -52,35 +83,34 @@ func TestValidatorAgreesWithAjv(test *testing.T) {
 	var falseRefusals []string
 	var falseAccepts []string
 	accepted, refused := 0, 0
-	for _, sample := range samples.Samples {
-		schema, found, optionSchemaForError := For(sample.Rule)
+	for ruleName, rows := range samples.Rules {
+		schema, found, optionSchemaForError := For(ruleName)
 		if optionSchemaForError != nil {
-			test.Fatalf("%s: %v", sample.Rule, optionSchemaForError)
+			test.Fatalf("%s: %v", ruleName, optionSchemaForError)
 		}
 		if !found {
-			test.Fatalf("%s has a sample and no schema", sample.Rule)
+			test.Fatalf("%s has a sample and no schema", ruleName)
 		}
-		violation := schema.Validate(sample.Elements)
-		encoded, encodeError := json.Marshal(sample.Elements)
-		if encodeError != nil {
-			test.Fatalf("%s: %v", sample.Rule, encodeError)
-		}
-		switch sample.EsLint {
-		case "accepts":
+		for _, row := range rows {
+			violation := schema.Validate(row.Elements)
+			encoded, encodeError := json.Marshal(row.Elements)
+			if encodeError != nil {
+				test.Fatalf("%s: %v", ruleName, encodeError)
+			}
+			if row.refused() {
+				refused++
+				if violation == nil {
+					falseAccepts = append(
+						falseAccepts,
+						fmt.Sprintf("%s %s (%s at %s)", ruleName, encoded, row.Keyword, row.Path),
+					)
+				}
+				continue
+			}
 			accepted++
 			if violation != nil {
-				falseRefusals = append(falseRefusals, fmt.Sprintf("%s %s: %v", sample.Rule, encoded, violation))
+				falseRefusals = append(falseRefusals, fmt.Sprintf("%s %s: %v", ruleName, encoded, violation))
 			}
-		case "refuses":
-			refused++
-			if violation == nil {
-				falseAccepts = append(
-					falseAccepts,
-					fmt.Sprintf("%s %s (%s at %s)", sample.Rule, encoded, sample.Keyword, sample.Path),
-				)
-			}
-		default:
-			test.Fatalf("%s: unknown verdict %q", sample.Rule, sample.EsLint)
 		}
 	}
 

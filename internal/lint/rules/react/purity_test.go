@@ -336,6 +336,41 @@ func TestPurityFiresOnMeasuredInputs(test *testing.T) {
 			source: "function Component() {\n  const a = Math.random();\n  const b = Math.random();\n  return <div>{a}{b}</div>;\n}\n",
 			want:   2,
 		},
+		{
+			// A cast is transparent to upstream, whose type inference gives the cast's result the
+			// type of what it casts (#n6p74sr). An `as any` erases the checker's type and still
+			// reports, which is what shows the value is followed rather than the annotation read.
+			name:   "a builtin called through a cast",
+			source: "function Component() {\n  const r = (Math.random as any)();\n  return <div>{r}</div>;\n}\n",
+			want:   1,
+		},
+		{
+			// `satisfies` lowers to the same cast, held in an alias before the call.
+			name:   "a builtin aliased through satisfies",
+			source: "function Component() {\n  const f = Math.random satisfies () => number;\n  const r = f();\n  return <div>{r}</div>;\n}\n",
+			want:   1,
+		},
+		{
+			// The container travels through a cast as the function does.
+			name:   "a container reached through a cast",
+			source: "function Component() {\n  const m = Math as Math;\n  const r = m.random();\n  return <div>{r}</div>;\n}\n",
+			want:   1,
+		},
+		{
+			// A wrapper cast before it is called still re-raises its inner call.
+			name:   "a nested arrow called through a cast",
+			source: "function Component() {\n  const g = (() => Math.random()) as () => number;\n  const r = g();\n  return <div>{r}</div>;\n}\n",
+			want:   1,
+		},
+		{
+			// A computed key with a constant string is a property load to upstream, whose constant
+			// propagation rewrites `Math['random']` into `Math.random` before this validator runs.
+			// The direct call already reported through the method-call arm; the alias is what
+			// needs the computed load to carry the signature.
+			name:   "a builtin loaded by a constant computed key and aliased",
+			source: "function Component() {\n  const f = Math['random'];\n  const r = f();\n  return <div>{r}</div>;\n}\n",
+			want:   1,
+		},
 	}
 
 	for _, testCase := range cases {
@@ -520,6 +555,22 @@ func TestPurityStaysSilentOnMeasuredInputs(test *testing.T) {
 			name:   "a callback passed to a custom hook",
 			source: "function Component() {\n  useCustom(() => { console.log(Math.random()); });\n  return <div />;\n}\n",
 		},
+		{
+			// The computed load carries the signature only for a constant key, as upstream's constant
+			// propagation does (#n6p74sr).
+			name:   "a builtin loaded by a dynamic computed key and aliased",
+			source: "function Component(props: any) {\n  const f = (Math as any)[props.k];\n  const r = f();\n  return <div>{r}</div>;\n}\n",
+		},
+		{
+			// A cast carries what it casts and nothing more, so a pure builtin stays pure.
+			name:   "a pure builtin through a cast",
+			source: "function Component() {\n  const f = Math.floor as any;\n  const r = f(1.5);\n  return <div>{r}</div>;\n}\n",
+		},
+		{
+			// The twin of "a nested arrow called through a cast": the cast wrapper is never called.
+			name:   "a cast wrapper that is never called",
+			source: "function Component() {\n  const g = (() => Math.random()) as () => number;\n  return <div onClick={g} />;\n}\n",
+		},
 	}
 
 	for _, testCase := range cases {
@@ -645,6 +696,12 @@ func TestPurityPointsAtTheCall(test *testing.T) {
 			name:   "a call through globalThis",
 			source: "function Component() {\n  const x = globalThis.Date.now();\n  return <div>{x}</div>;\n}\n",
 			want:   "globalThis.Date.now()",
+		},
+		{
+			// Through a cast React underlines the whole call, parentheses and cast included.
+			name:   "a call through a cast",
+			source: "function Component() {\n  const r = (Math.random as any)();\n  return <div>{r}</div>;\n}\n",
+			want:   "(Math.random as any)()",
 		},
 	}
 

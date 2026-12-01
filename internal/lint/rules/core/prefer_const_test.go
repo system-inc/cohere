@@ -579,6 +579,53 @@ func TestPreferConstWithholdsTheFix(test *testing.T) {
 	})
 }
 
+// The `let` rewrite retains its whole declaration, so the declaration takes one fix per pass, through
+// the fix pass. A narrow keyword edit overlapped nothing: a declaration nested in another's initializer
+// was rewritten with it in one pass where ESLint's one pass leaves it, and no-undef-init's removal of
+// ` = undefined` beside it left `const total;`, which parses and does not compile (eslint/eslint#13899,
+// #sxkq7wk). Two declarations side by side still go in one pass. Every expectation is ESLint's installed
+// Linter's, one pass of its SourceCodeFixer and its verifyAndFix.
+func TestPreferConstRetainsTheDeclaration(test *testing.T) {
+	test.Parallel()
+	preferConst := rule.Bind(PreferConst, rule.Given[PreferConstOptions]{})
+
+	cases := []struct {
+		name         string
+		source       string
+		rules        []rule.Bound
+		wantOnePass  string
+		wantFixpoint string
+	}{
+		{"a declaration nested in another's initializer",
+			"let make = () => { let left = 1, right = 2; use(left, right) }\n",
+			[]rule.Bound{preferConst},
+			"const make = () => { let left = 1, right = 2; use(left, right) }\n",
+			"const make = () => { const left = 1, right = 2; use(left, right) }\n"},
+		{"beside no-undef-init on the same declaration",
+			"let total = undefined;\nuse(total);\n",
+			[]rule.Bound{preferConst, rule.Bind(NoUndefInit, rule.Given[rule.NoOptions]{})},
+			"const total = undefined;\nuse(total);\n",
+			"const total = undefined;\nuse(total);\n"},
+		{"two declarations side by side",
+			"let left = 1;\nlet right = 2;\nuse(left, right);\n",
+			[]rule.Bound{preferConst},
+			"const left = 1;\nconst right = 2;\nuse(left, right);\n",
+			"const left = 1;\nconst right = 2;\nuse(left, right);\n"},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := fixedInOnePass(test, testCase.source, testCase.rules...); got != testCase.wantOnePass {
+				test.Errorf("one pass left\n  %q\nwant\n  %q", got, testCase.wantOnePass)
+			}
+			if got := fixedThroughTheFixPass(test, testCase.source, testCase.rules...); got != testCase.wantFixpoint {
+				test.Errorf("the fixpoint is\n  %q\nwant\n  %q", got, testCase.wantFixpoint)
+			}
+		})
+	}
+}
+
 // TestPreferConstNeedsTheTypedHarness makes a revert to rule_testing.Run fail loudly.
 //
 // Brief step 9: a rule declaring NeedsTypeChecker gets a nil checker from the plain harness, goes

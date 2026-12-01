@@ -271,8 +271,9 @@ var logicalAssignmentLongForm = map[ast.Kind]string{
 // in the probe, so the corpus's five `with` cases are reproducible rather than unrepresentable.
 //
 // Strictness is what turns the guard off, because `with` is illegal in strict code. Upstream asks
-// its scope analysis; here the question is whether the file is a module or carries a "use strict"
-// prologue, which is what logicalAssignmentIsStrict answers.
+// the global scope, which a module does not make strict, so only a "use strict" prologue does; that
+// is what logicalAssignmentIsStrict answers, and why a `with` in a module declines as ESLint's rows
+// do. See logicalAssignmentIsStrict for why that costs nothing.
 //
 // # Silent inside React Compiler's functions, where ESLint is not
 //
@@ -335,22 +336,20 @@ var LogicalAssignmentOperators = rule.Rule[LogicalAssignmentOperatorsOptions]{
 
 // logicalAssignmentIsStrict answers upstream's global-scope `isStrict`.
 //
-// Two things make code strict at the top level: being a module, and a "use strict" prologue. A
-// module is strict by specification, and our parser records moduleness on the source file rather
-// than making the rule derive it. The prologue is a leading expression statement whose expression
-// is the string literal, which is checked before any other statement because a prologue directive
-// must be first.
+// Upstream reads `sourceCode.getScope(sourceCode.ast).isStrict`, and for a Program that is the
+// global scope, which sits above a module's own scope and is strict only under a "use strict"
+// prologue. So a module counts as sloppy here, as it does there. This port first counted a module
+// as strict, which is what the specification says, and so fixed `with (object) a = a || b` in a
+// module where ESLint's seven `with` rows decline (096676722783 and six beside it in the 10.8.1
+// corpus, #sxkq7wk).
 //
-// Upstream reads the same answer from eslint-scope. The brief warns that a rule whose verdict
-// depends on source type can disagree with an ESLint measurement for that reason alone, since
-// ESLint's flat config defaults every file to `module` while we derive it from the text. That
-// affects only the `with` cases, because nothing else here consults strictness, and `with` is
-// illegal in a module either way.
+// Either answer is safe, which is why upstream's wins: a module is strict by specification and
+// `with` is a syntax error in strict code, so no module holding a `with` ever runs, and declining a
+// fix in code that cannot run costs nothing. Only a script's answer changes what runs, and there
+// the two agree. The prologue is a leading expression statement whose expression is the string
+// literal, checked before any other statement because a prologue directive must be first.
 func logicalAssignmentIsStrict(sourceFile *ast.SourceFile) bool {
 	if sourceFile == nil {
-		return true
-	}
-	if ast.IsExternalModule(sourceFile) {
 		return true
 	}
 	for _, statement := range sourceFile.Statements.Nodes {

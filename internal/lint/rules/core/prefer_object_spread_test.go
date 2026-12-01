@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/lint/rule"
 	"github.com/system-inc/cohere/internal/lint/testing"
 )
 
@@ -819,5 +820,26 @@ func TestPreferObjectSpreadDeclinesOnARecoveredParse(test *testing.T) {
 				"at a parenthesis; the repair would write a brace over the wrong character",
 				index, len(diagnostic.Fixes))
 		}
+	}
+}
+
+// A call nested in another's arguments, through the fix pass. Each rewrite is several edits, and side by
+// side the fix pass interleaved the outer call's with the inner one's and landed both in one pass. Merged,
+// each call is one fix over its own span, the outer one overlaps the inner, and the pass lands the outer
+// first and asks the inner again on the next, as ESLint does. Both expectations are ESLint's installed
+// Linter's, one pass of its SourceCodeFixer and its verifyAndFix. TestPreferObjectSpreadAgreesWithEsLint
+// passed throughout, because its own fixer emulation grouped each finding's edits as ESLint does.
+func TestPreferObjectSpreadNestedCallsFixOutsideIn(test *testing.T) {
+	test.Parallel()
+	source := "Object.assign({ kind: 'outer' }, Object.assign({ kind: 'inner' }, extra))\n"
+	bound := rule.Bind(PreferObjectSpread, rule.Given[rule.NoOptions]{})
+
+	if got, want := fixedInOnePass(test, source, bound),
+		"({kind: 'outer', ...Object.assign({ kind: 'inner' }, extra)})\n"; got != want {
+		test.Errorf("one pass left\n  %q\nwant\n  %q", got, want)
+	}
+	if got, want := fixedThroughTheFixPass(test, source, bound),
+		"({kind: 'outer', ...({kind: 'inner', ...extra})})\n"; got != want {
+		test.Errorf("the fixpoint is\n  %q\nwant\n  %q", got, want)
 	}
 }

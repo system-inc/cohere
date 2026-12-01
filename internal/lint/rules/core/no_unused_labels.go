@@ -151,6 +151,16 @@ func markTargetLabelUsed(jump *ast.Node, label *ast.Node, usedLabels map[int]boo
 // the name and the colon while leaving the body untouched. Token starts rather than Pos(), because
 // Pos() sits before leading trivia: for the inner label of `A: B: 'foo'` the raw Pos() covers the
 // space before `B`, and a fix built from it eats whitespace that belongs to nobody.
+//
+// The fix retains the body's first token, writing it back unchanged, and that is what keeps two labels
+// of one chain from both going in one pass. Each label's refusals judge its neighbours as they stand:
+// in `foo()\nA: B: [1].forEach(x => x)` the label `B` follows a colon and `A` is followed by `B`, so
+// neither alone rejoins the lines, and both together leave `foo()\n[1].forEach(x => x)`, a different
+// program that parses. ESLint never lands that pair, because its fixer refuses a fix that starts where
+// the last one ended (lib/linter/source-code-fixer.js:92 at 10.8.1), while ours admits adjacent fixes.
+// `A`'s fix retains the token `B`, where `B`'s own removal starts, so the two overlap: `A`'s lands and
+// `B` is judged again on the next pass, where it follows `)` and declines. It also makes a chain's one pass ESLint's:
+// `A: B: C: D: 'foo'` leaves `B: D: 'foo'` as ESLint's does, where the adjacent fixes left `D: 'foo'`.
 func labelRemovalFix(ruleContext rule.Context, labeled *ast.Node, statement *ast.LabeledStatement) (rule.Fix, bool) {
 	labelStart := scanner.GetTokenPosOfNode(statement.Label, ruleContext.SourceFile, false)
 	bodyStart := scanner.GetTokenPosOfNode(statement.Statement, ruleContext.SourceFile, false)
@@ -165,7 +175,9 @@ func labelRemovalFix(ruleContext rule.Context, labeled *ast.Node, statement *ast
 		return rule.Fix{}, false
 	}
 
-	return rule.RemoveRange(core.NewTextRange(labelStart, bodyStart)), true
+	bodyFirstToken := scanner.GetRangeOfTokenAtPosition(ruleContext.SourceFile, bodyStart)
+	return ruleContext.RetainRange(core.NewTextRange(labelStart, bodyFirstToken.End()),
+		rule.RemoveRange(core.NewTextRange(labelStart, bodyStart))), true
 }
 
 // commentLiesBetween says whether any comment sits in the span the fix would delete.
@@ -194,9 +206,16 @@ func commentLiesBetween(ruleContext rule.Context, start int, end int) bool {
 // ordinary statement, and removing it can put the string somewhere a parser reads as `"use strict"`.
 //
 // That changes which programs are legal rather than only how they read, which is why it disqualifies
-// a fix rather than merely looking untidy. A parenthesized string is not a directive under any
-// circumstances, so `A: ("use strict")` is refused for the automatic semicolon insertion reason below
-// rather than this one.
+// a fix rather than merely looking untidy.
+//
+// A parenthesized string counts too, and that is upstream's answer rather than the specification's.
+// `("use strict")` is not a directive, so removing the label in `A: ("use strict")` changes nothing by
+// itself. But ESLint's isFixable asks whether the label can go "without turning the body statement into
+// a directive after other fixes are applied" (no-unused-labels.js:57-59 and 91-98 at 10.8.1), and its
+// tree keeps no parentheses, so it reads that body as the string and declines. Another fix removing the
+// parentheses in a later pass is exactly the composition the question is about, and ESLint's corpus
+// records `A: ("use strict")` with no fix. This port fixed it, behind a comment claiming the
+// semicolon insertion check refused it, which it never did at the top of a file (#sxkq7wk).
 func wouldBecomeADirective(labeled *ast.Node, statement *ast.LabeledStatement) bool {
 	// The immediate body, deliberately not the bottom of a label chain.
 	//
@@ -217,8 +236,9 @@ func wouldBecomeADirective(labeled *ast.Node, statement *ast.LabeledStatement) b
 	if expression == nil {
 		return false
 	}
-	// A no-substitution template is the template form of the same hazard, and a parenthesized
-	// expression is deliberately not included: parentheses stop it being a directive at all.
+	// Through parentheses, as upstream's tree reads it; see above. A no-substitution template is the
+	// template form of the same hazard, upstream's isStaticTemplateLiteral.
+	expression = ast.SkipParentheses(expression)
 	if expression.Kind != ast.KindStringLiteral && expression.Kind != ast.KindNoSubstitutionTemplateLiteral {
 		return false
 	}
