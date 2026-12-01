@@ -133,6 +133,9 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 		summary.Total = time.Since(report.processStart)
 	}
 	summary.Cache.Off = report.cacheOff
+	if report.cacheOff {
+		summary.Cache.OffReason = invocation.cachesOffReason
+	}
 	if session := invocation.runCache; session != nil {
 		summary.Cache.MissReason = session.missed
 		summary.Cache.FindingsMissReason = session.findingsMissed
