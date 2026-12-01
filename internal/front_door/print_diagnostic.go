@@ -8,8 +8,8 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/locale"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
-	"github.com/system-inc/cohere/internal/lint/configuration"
 	"github.com/system-inc/cohere/internal/lint/rule"
+	"github.com/system-inc/cohere/internal/settings"
 )
 
 // The printers of one finding: TypeScript's own and a rule's, in the one shape tsc uses.
@@ -67,7 +67,7 @@ func printRuleDiagnostic(
 	invocation *cohereInvocation,
 	out *bufio.Writer,
 	diagnostic rule.Diagnostic,
-	lintConfiguration *configuration.Configuration,
+	lintConfiguration *settings.Configuration,
 ) {
 	sourceFile := diagnostic.SourceFile
 	if sourceFile == nil {
