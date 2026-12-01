@@ -3118,7 +3118,7 @@
             "namespace": "@typescript-eslint",
             "origin": "typescript-eslint",
             "upstreamName": "@typescript-eslint/no-wrapper-object-types",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["bannedWrapperObjectType"],
             "fixKind": "fix",
             "sets": [

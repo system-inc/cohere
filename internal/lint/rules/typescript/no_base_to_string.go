@@ -366,9 +366,3 @@ func isNoBaseToStringLiteral(node *ast.Node) bool {
 func noBaseToStringIsDefaultLibrarySymbol(ruleContext rule.Context, symbol *ast.Symbol) bool {
 	return rule.IsSymbolFromDefaultLibrary(ruleContext.Program, symbol)
 }
-
-// noBaseToStringIsDefaultLibraryFile asks the program whether a file is part of the default library, beside
-// the rule for the same reason as noBaseToStringIsDefaultLibrarySymbol.
-func noBaseToStringIsDefaultLibraryFile(ruleContext rule.Context, sourceFile *ast.SourceFile) bool {
-	return rule.IsSourceFileDefaultLibrary(ruleContext.Program, sourceFile)
-}

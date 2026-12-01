@@ -41,12 +41,6 @@
         "f5c86f93a12a": "missing",
         "faa97bcef5a4": "missing"
     },
-    "no-base-to-string": {
-        "31a295c6f625": "extra",
-        "3879dfa83c53": "extra",
-        "b28b2297fab1": "extra",
-        "b959df131454": "extra"
-    },
     "no-deprecated": {
         "d00e117ef965": "missing",
         "ec1db0c2187c": "missing"
@@ -327,7 +321,6 @@
         "c8a07bfdf56f": "extra"
     },
     "no-wrapper-object-types": {
-        "16c270efcd89": "extra",
         "9b54e6ed8a8c": "fix"
     },
     "prefer-as-const": {
