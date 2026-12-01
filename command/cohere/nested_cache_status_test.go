@@ -90,10 +90,10 @@ func libraryFixture(test *testing.T) (string, string) {
 		test.Fatalf("writing the library's index: %v", writeError)
 	}
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":       incrementalFixtureConfiguration,
-		"Cohere.jsonc": "{ \"rules\": {} }\n",
-		"index.ts":            "export const value = 1;\n",
-		".gitmodules":         "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+		"tsconfig.json": incrementalFixtureConfiguration,
+		"Cohere.jsonc":  "{ \"rules\": {} }\n",
+		"index.ts":      "export const value = 1;\n",
+		".gitmodules":   "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
 	})
 	entries, rootTrackedError := git_index_testing.Tracked(root, "tsconfig.json", "Cohere.jsonc", "index.ts",
 		".gitmodules")

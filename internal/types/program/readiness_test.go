@@ -27,10 +27,10 @@ import (
 func TestReadinessCountsEverySetRuleAndReportsOnlyTheChainsOwn(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json":       minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"test-set-enabled": "error", "test-set-off": "off", "test-set-skips": "error", "test-other": "error"}}`,
-		"a.ts":                "// cohere-disable-next-line test-set-enabled -- suppressed, still counted\nexport const first = 1;\nexport const second = 2;\n",
-		"b.ts":                "export const third = 3;\n",
+		"tsconfig.json": minimalConfiguration,
+		"Cohere.jsonc":  `{"rules": {"test-set-enabled": "error", "test-set-off": "off", "test-set-skips": "error", "test-other": "error"}}`,
+		"a.ts":          "// cohere-disable-next-line test-set-enabled -- suppressed, still counted\nexport const first = 1;\nexport const second = 2;\n",
+		"b.ts":          "export const third = 3;\n",
 	})
 	graph, buildError := program.Build(
 		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
@@ -134,9 +134,9 @@ func TestReadinessCountsEverySetRuleAndReportsOnlyTheChainsOwn(test *testing.T) 
 func TestReadinessOffMeasuresNothing(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json":       minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"test-set-off": "off", "test-other": "error"}}`,
-		"a.ts":                "export const first = 1;\n",
+		"tsconfig.json": minimalConfiguration,
+		"Cohere.jsonc":  `{"rules": {"test-set-off": "off", "test-other": "error"}}`,
+		"a.ts":          "export const first = 1;\n",
 	})
 	graph, buildError := program.Build(
 		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
@@ -179,10 +179,10 @@ func TestReadinessOffMeasuresNothing(test *testing.T) {
 func TestReadinessRunsATierEnabledSetRuleOncePerFile(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json":       minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"test-set-enabled": "error"}}`,
-		"a.ts":                "export const first = 1;\n",
-		"b.ts":                "export const second = 2;\n",
+		"tsconfig.json": minimalConfiguration,
+		"Cohere.jsonc":  `{"rules": {"test-set-enabled": "error"}}`,
+		"a.ts":          "export const first = 1;\n",
+		"b.ts":          "export const second = 2;\n",
 	})
 	graph, buildError := program.Build(
 		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},

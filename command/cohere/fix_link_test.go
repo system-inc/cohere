@@ -41,7 +41,7 @@ func TestAFixRunNeverWritesThroughALinkOutsideTheRoot(test *testing.T) {
 		source := "let value = 1;\nexport { value };\n"
 		writeTree(test, base, map[string]string{
 			"root/tsconfig.json":           `{"compilerOptions":{"strict":true,"noEmit":true},"include":["**/*.ts"]}`,
-			"root/Cohere.jsonc":     `{"rules":{"prefer-const":"error"}}`,
+			"root/Cohere.jsonc":            `{"rules":{"prefer-const":"error"}}`,
 			"root/Plain.ts":                source,
 			"root/real/Inside.ts":          source,
 			"outside/directory/Outside.ts": source,
@@ -226,7 +226,7 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			graph, directory := buildNarrowFixtureGraph(test, map[string]string{
 				"Cohere.jsonc": `{"rules":{"` + testCase.rule + `":"error"}}` + "\n",
-				"Racing.ts":           testCase.read,
+				"Racing.ts":    testCase.read,
 			})
 			location := projectLocation{
 				Root:               directory,

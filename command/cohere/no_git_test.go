@@ -80,16 +80,16 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 	home := test.TempDir()
 	formatted := "export const tidy = 1;\n"
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            fixScopeTsconfig,
+		"tsconfig.json":     fixScopeTsconfig,
 		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
 		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
-		".gitignore":               "ignored/\n",
-		"Producer.ts":              "export function value(): number {\n  debugger;\n  return 1;\n}\n",
-		"Tidy.ts":                  formatted,
-		"Ugly.ts":                  "export const ugly   =   1\n",
-		"ignored/Kept.ts":          "export const kept   =   1\n",
-		".gitmodules":              "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
-		"library/.git":             "gitdir: ../.git/modules/library\n",
+		".gitignore":        "ignored/\n",
+		"Producer.ts":       "export function value(): number {\n  debugger;\n  return 1;\n}\n",
+		"Tidy.ts":           formatted,
+		"Ugly.ts":           "export const ugly   =   1\n",
+		"ignored/Kept.ts":   "export const kept   =   1\n",
+		".gitmodules":       "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+		"library/.git":      "gitdir: ../.git/modules/library\n",
 		// Unformatted, and carrying a fix no-debugger would apply: a whole-tree run formats it and must not
 		// fix it, because it sits in a repository of its own.
 		"library/Inner.ts":         "export function inner(): number {\n    debugger;\n    return 1;\n}\n",

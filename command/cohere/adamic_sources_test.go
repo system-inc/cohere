@@ -30,12 +30,12 @@ func adamicProject(test *testing.T, extra map[string]string) string {
 `,
 		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{}}`,
 		"NexusCohere.jsonc": `{"format":{"ignore":["tsconfig.json","*.json"]}}`,
-		".gitignore":               ".cache/\n",
-		"src/geometry.a":           "export function area(width: number, height: number): number {\n  return width * height;\n}\n",
-		"src/main.a":               "import { area } from \"./geometry.a\";\n\nexport const total: string = area(2, 3);\n",
-		"src/messy.a":              "export const   messy  =  1;\n",
-		"src/generic.a":            "export const identity = <T,>(value: T): T => value;\n",
-		"lib/libfoo.a":             "!<arch>\nnot TypeScript at all {{{\n",
+		".gitignore":        ".cache/\n",
+		"src/geometry.a":    "export function area(width: number, height: number): number {\n  return width * height;\n}\n",
+		"src/main.a":        "import { area } from \"./geometry.a\";\n\nexport const total: string = area(2, 3);\n",
+		"src/messy.a":       "export const   messy  =  1;\n",
+		"src/generic.a":     "export const identity = <T,>(value: T): T => value;\n",
+		"lib/libfoo.a":      "!<arch>\nnot TypeScript at all {{{\n",
 	}
 	maps.Copy(files, extra)
 	writeTree(test, root, files)

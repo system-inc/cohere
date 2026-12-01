@@ -130,9 +130,9 @@ func TestASetIsReadFromTheBinaryAndNamedAsASet(test *testing.T) {
 func TestAListReadsASharedBaseOnceAsTheOutermostLayer(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"base.json":           `{"rules": {"no-var": "error"}}`,
-		"react.json":          `{"extends": "./base.json", "rules": {"react/no-danger": "error"}}`,
-		"next.json":           `{"extends": "./base.json", "rules": {"next/no-img-element": "error"}}`,
+		"base.json":    `{"rules": {"no-var": "error"}}`,
+		"react.json":   `{"extends": "./base.json", "rules": {"react/no-danger": "error"}}`,
+		"next.json":    `{"extends": "./base.json", "rules": {"next/no-img-element": "error"}}`,
 		"Cohere.jsonc": `{"extends": ["./react.json", "./next.json"]}`,
 	})
 	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
@@ -160,9 +160,9 @@ func TestARuleTwoUnrelatedLayersConfigureIsRefused(test *testing.T) {
 	// Baseline first: the same composition, each rule in one set, loads. Without it the refusal
 	// below could be coming from anything about the shape.
 	disjoint := writeConfigs(test, map[string]string{
-		"base.json":           `{"rules": {"no-var": "error"}}`,
-		"react.json":          `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
-		"next.json":           `{"extends": "./base.json", "rules": {"no-eval": "error"}}`,
+		"base.json":    `{"rules": {"no-var": "error"}}`,
+		"react.json":   `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
+		"next.json":    `{"extends": "./base.json", "rules": {"no-eval": "error"}}`,
 		"Cohere.jsonc": `{"extends": ["./react.json", "./next.json"]}`,
 	})
 	loadOrFail(test, filepath.Join(disjoint, "Cohere.jsonc"))
@@ -170,9 +170,9 @@ func TestARuleTwoUnrelatedLayersConfigureIsRefused(test *testing.T) {
 	// Both orders, so the refusal is not an accident of which set the list names first.
 	for _, order := range []string{`["./react.json", "./next.json"]`, `["./next.json", "./react.json"]`} {
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           `{"rules": {"no-var": "error"}}`,
-			"react.json":          `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
-			"next.json":           `{"extends": "./base.json", "rules": {"eqeqeq": "warn"}}`,
+			"base.json":    `{"rules": {"no-var": "error"}}`,
+			"react.json":   `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
+			"next.json":    `{"extends": "./base.json", "rules": {"eqeqeq": "warn"}}`,
 			"Cohere.jsonc": `{"extends": ` + order + `}`,
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `"eqeqeq" is configured by both`)

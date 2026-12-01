@@ -74,7 +74,7 @@ func TestACrlfFilesWouldChangeFindingSaysWhy(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            fixScopeTsconfig,
+		"tsconfig.json":     fixScopeTsconfig,
 		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		// Formatted but for its line endings.

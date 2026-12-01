@@ -138,7 +138,7 @@ func TestSeveralProjectsFailOnADeadIgnore(test *testing.T) {
 	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"Cohere.jsonc":  `{"rules": {}, "ignorePatterns": ["missing/**"]}`,
+		"Cohere.jsonc":         `{"rules": {}, "ignorePatterns": ["missing/**"]}`,
 		"first/tsconfig.json":  incrementalFixtureConfiguration,
 		"first/index.ts":       "export const first = 1;\n",
 		"second/tsconfig.json": incrementalFixtureConfiguration,

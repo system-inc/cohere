@@ -28,11 +28,11 @@ func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 	files := map[string]string{
 		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
-		"Ugly.ts":                  "export const ugly   =   1\n",
-		"Tidy.ts":                  "export const tidy = 1;\n",
-		"notes.md":                 "#  Notes\n\nSome   text.\n",
-		"tidy.md":                  "# Tidy\n\nText.\n",
-		"data.json":                "{\"a\":1}\n",
+		"Ugly.ts":           "export const ugly   =   1\n",
+		"Tidy.ts":           "export const tidy = 1;\n",
+		"notes.md":          "#  Notes\n\nSome   text.\n",
+		"tidy.md":           "# Tidy\n\nText.\n",
+		"data.json":         "{\"a\":1}\n",
 	}
 
 	type outcome struct {

@@ -130,9 +130,9 @@ func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 		{
 			name: "TypeScript",
 			files: map[string]string{
-				"tsconfig.json":       incrementalFixtureConfiguration,
-				"Cohere.jsonc": "{ \"rules\": {} }\n",
-				"index.ts":            "export const value = 1;\n",
+				"tsconfig.json": incrementalFixtureConfiguration,
+				"Cohere.jsonc":  "{ \"rules\": {} }\n",
+				"index.ts":      "export const value = 1;\n",
 			},
 			kept: "findings.gob",
 		},

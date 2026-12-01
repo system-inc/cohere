@@ -29,13 +29,13 @@ func TestTheParallelFormatPassMatchesTheSerialOne(test *testing.T) {
 	files := map[string]string{
 		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
-		"Ugly.ts":                  "export const ugly   =   1\n",
-		"Fixable.ts":               "export function fixable(): number {\n  debugger;\n  return 1;\n}\n",
-		"FixableUgly.ts":           "export function both(): number {\n    debugger;\n    return 2\n}\n",
-		"notes.md":                 "#  Notes\n\nSome   text.\n",
-		"tidy.md":                  "# Tidy\n\nText.\n",
-		"style.css":                ".a{color:red}\n",
-		"data.json":                "{\"a\":1}\n",
+		"Ugly.ts":           "export const ugly   =   1\n",
+		"Fixable.ts":        "export function fixable(): number {\n  debugger;\n  return 1;\n}\n",
+		"FixableUgly.ts":    "export function both(): number {\n    debugger;\n    return 2\n}\n",
+		"notes.md":          "#  Notes\n\nSome   text.\n",
+		"tidy.md":           "# Tidy\n\nText.\n",
+		"style.css":         ".a{color:red}\n",
+		"data.json":         "{\"a\":1}\n",
 	}
 	for index := range 60 {
 		files[fmt.Sprintf("source/Tidy%02d.ts", index)] = fmt.Sprintf("export const tidy%d = %d;\n", index, index)

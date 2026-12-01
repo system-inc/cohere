@@ -77,8 +77,8 @@ func TestADirectiveNamingAnOffRuleIsDead(test *testing.T) {
 		test.Run(shape.name, func(test *testing.T) {
 			test.Parallel()
 			directory := writeProject(test, map[string]string{
-				"tsconfig.json":       minimalConfiguration,
-				"Cohere.jsonc": settings,
+				"tsconfig.json": minimalConfiguration,
+				"Cohere.jsonc":  settings,
 				"main.ts": "// eslint-disable-next-line " +
 					shape.directive +
 					" -- the reason\nconst a = 1;\n",
@@ -147,8 +147,8 @@ func TestADeadDirectiveIsNamedWhereItIs(test *testing.T) {
 		},
 	}
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json":       minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"test-reporting": "error", "test-quiet": "error"}}`,
+		"tsconfig.json": minimalConfiguration,
+		"Cohere.jsonc":  `{"rules": {"test-reporting": "error", "test-quiet": "error"}}`,
 		"main.ts": "// eslint-disable-next-line test-reporting -- live, it withholds the finding below\n" +
 			"const a = 1;\n" +
 			"// eslint-disable-next-line test-quiet -- dead, the rule ran and found nothing\n" +

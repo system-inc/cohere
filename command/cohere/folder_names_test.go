@@ -295,7 +295,7 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 	settings := "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n        \"" +
 		configuration.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n"
 	writeTree(test, root, map[string]string{
-		".gitignore":          ".cache/\n",
+		".gitignore":   ".cache/\n",
 		"Cohere.jsonc": settings,
 		// Formatted, as every file here is, so the only finding is the folder's.
 		"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
@@ -461,7 +461,7 @@ func TestARunGivenTheRootAsItsPathJudgesItsFolders(test *testing.T) {
 	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		".gitignore":          ".cache/\n",
+		".gitignore":   ".cache/\n",
 		"Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\"\n}\n",
 		"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",

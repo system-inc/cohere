@@ -46,7 +46,7 @@ func TestTheOutputSettingIsHonored(test *testing.T) {
 	}
 	inherited, code := run(map[string]string{
 		"Cohere.jsonc": `{"extends":"./Base.json"}`,
-		"Base.json":           `{"output":{"phases":true}}`,
+		"Base.json":    `{"output":{"phases":true}}`,
 	})
 	if code == 0 || !strings.Contains(inherited, `declares "output"`) {
 		test.Errorf("an output block in a file another extends was not refused (exit %d):\n%s", code, inherited)

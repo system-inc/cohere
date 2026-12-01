@@ -185,7 +185,7 @@ func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
 func TestAChainThatNamesASetIsNotZeroConfiguration(test *testing.T) {
 	withHouseSetsForTest(test)
 	directory := writeConfigs(test, map[string]string{
-		"base.json":           `{"extends": "cohere:react"}`,
+		"base.json":    `{"extends": "cohere:react"}`,
 		"Cohere.jsonc": `{"extends": "./base.json"}`,
 	})
 	if zero, isZeroConfigurationError := IsZeroConfiguration(

@@ -142,7 +142,7 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 	test.Run("an undeclared departure is refused", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           base,
+			"base.json":    base,
 			"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-implied-eval": "off"}}`,
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `sets "no-implied-eval" differently`)
@@ -161,7 +161,7 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 	test.Run("a changed option is a departure", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           base,
+			"base.json":    base,
 			"Cohere.jsonc": `{"extends": "./base.json", "rules": {"eqeqeq": ["error", {"null": "always"}]}}`,
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `sets "eqeqeq" differently`)
@@ -170,7 +170,7 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 	test.Run("restating the ruling is not a departure, whatever the whitespace", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           base,
+			"base.json":    base,
 			"Cohere.jsonc": `{"extends": "./base.json", "rules": {"eqeqeq": ["error", { "null" :  "ignore" }]}}`,
 		})
 		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
@@ -193,7 +193,7 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 	test.Run("a departure entry for a rule the file never writes is refused", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           base,
+			"base.json":    base,
 			"Cohere.jsonc": `{"extends": "./base.json", "departures": {"guard-for-in": "stale"}}`,
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `names "guard-for-in" under "departures"`)
@@ -403,8 +403,8 @@ func TestABrokenChainRefusesTheWholeLoad(test *testing.T) {
 	test.Run("a cycle", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"a.json":              `{"extends": "./b.json"}`,
-			"b.json":              `{"extends": "./a.json"}`,
+			"a.json":       `{"extends": "./b.json"}`,
+			"b.json":       `{"extends": "./a.json"}`,
 			"Cohere.jsonc": `{"extends": "./a.json"}`,
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), "extends itself")
@@ -413,7 +413,7 @@ func TestABrokenChainRefusesTheWholeLoad(test *testing.T) {
 	test.Run("a base with a key the loader does not implement", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           `{"rulez": {}}`,
+			"base.json":    `{"rulez": {}}`,
 			"Cohere.jsonc": `{"extends": "./base.json"}`,
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), "does not implement")
@@ -430,7 +430,7 @@ func TestABaseMayCarryOnlyKeysWhoseReadersFollowTheChain(test *testing.T) {
 		test.Run(key, func(test *testing.T) {
 			test.Parallel()
 			inBase := writeConfigs(test, map[string]string{
-				"base.json":           `{"` + key + `": {}, "rules": {}}`,
+				"base.json":    `{"` + key + `": {}, "rules": {}}`,
 				"Cohere.jsonc": `{"extends": "./base.json"}`,
 			})
 			if followed {
@@ -440,7 +440,7 @@ func TestABaseMayCarryOnlyKeysWhoseReadersFollowTheChain(test *testing.T) {
 			}
 
 			inProject := writeConfigs(test, map[string]string{
-				"base.json":           `{"rules": {}}`,
+				"base.json":    `{"rules": {}}`,
 				"Cohere.jsonc": `{"extends": "./base.json", "` + key + `": {}}`,
 			})
 			loadOrFail(test, filepath.Join(inProject, "Cohere.jsonc"))
@@ -462,7 +462,7 @@ func TestAWholeTreeOverrideDepartsLikeATopLevelRule(test *testing.T) {
 	test.Run("without a reason it is refused", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           base,
+			"base.json":    base,
 			"Cohere.jsonc": `{"extends": "./base.json", ` + wholeTree + `}`,
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `overrides "no-const-assign" for every file`)
@@ -575,7 +575,7 @@ func TestATwinRuleKeepsItsOwnKeyWhenAProjectWritesTheOther(test *testing.T) {
 	// same project is refused.
 	withOurTierForTest(test)
 	undeclared := writeConfigs(test, map[string]string{
-		"base.json":           `{"extends": "cohere:system-inc/test", "rules": {"@typescript-eslint/no-invalid-this": "error"}}`,
+		"base.json":    `{"extends": "cohere:system-inc/test", "rules": {"@typescript-eslint/no-invalid-this": "error"}}`,
 		"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-invalid-this": "off"}}`,
 	})
 	if _, loadForError := LoadFor(filepath.Join(undeclared, "Cohere.jsonc"), registered); loadForError == nil {
@@ -588,7 +588,7 @@ func TestATwinRuleKeepsItsOwnKeyWhenAProjectWritesTheOther(test *testing.T) {
 func TestWithoutTheRegistryOnlyTheSameKeyIsTheSameRuling(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"base.json":           `{"rules": {"nexus/consistency-no-enum": "error"}}`,
+		"base.json":    `{"rules": {"nexus/consistency-no-enum": "error"}}`,
 		"Cohere.jsonc": `{"extends": "./base.json", "rules": {"consistency-no-enum": "off"}, "reasons": {"consistency-no-enum": "a second spelling, off"}}`,
 	})
 	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
@@ -632,7 +632,7 @@ func TestAnOverrideKeyTheLoaderDoesNotReadIsRefused(test *testing.T) {
 func TestTheProjectsOwnSettingsAreHandedThrough(test *testing.T) {
 	test.Parallel()
 	written := writeConfigs(test, map[string]string{
-		"base.json":           `{"rules": {}}`,
+		"base.json":    `{"rules": {}}`,
 		"Cohere.jsonc": `{"extends": "./base.json", "settings": {"better-tailwindcss": {"callees": ["cn"]}}}`,
 	})
 	loaded := loadOrFail(test, filepath.Join(written, "Cohere.jsonc"))

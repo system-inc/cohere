@@ -262,13 +262,13 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 	settings := `{"rules":{"no-debugger":"error"}}`
 	debugger := "export function value(): number {\n  debugger;\n  return 1;\n}\n"
 	root := newRepository(test, map[string]string{
-		"tsconfig.json":                  `{` + ownershipOptions + `,"include":["**/*.ts"]}`,
-		"index.ts":                       "export const index = 1;\n",
-		"packages/a/tsconfig.json":       `{` + ownershipOptions + `,"include":["src"]}`,
-		"packages/a/src/inner.ts":        debugger,
-		"packages/a/notes.json":          `{"a":1}`,
-		"settings/Cohere.json":           settings,
-		"packages/a/Cohere.jsonc": `{"rules":{}}`,
+		"tsconfig.json":            `{` + ownershipOptions + `,"include":["**/*.ts"]}`,
+		"index.ts":                 "export const index = 1;\n",
+		"packages/a/tsconfig.json": `{` + ownershipOptions + `,"include":["src"]}`,
+		"packages/a/src/inner.ts":  debugger,
+		"packages/a/notes.json":    `{"a":1}`,
+		"settings/Cohere.json":     settings,
+		"packages/a/Cohere.jsonc":  `{"rules":{}}`,
 	})
 
 	output, code := runInProcessWithSwiftBinary(test, withChildren, "", root, "--no-fix", "--lint-config",
@@ -300,10 +300,10 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 	}
 
 	solution := newRepository(test, map[string]string{
-		"tsconfig.json":       `{"files":[],"references":[{"path":"./tsconfig.app.json"}]}`,
-		"tsconfig.app.json":   `{` + ownershipOptions + `,"include":["src"]}`,
-		"src/main.ts":         debugger,
-		"Cohere.jsonc": settings,
+		"tsconfig.json":     `{"files":[],"references":[{"path":"./tsconfig.app.json"}]}`,
+		"tsconfig.app.json": `{` + ownershipOptions + `,"include":["src"]}`,
+		"src/main.ts":       debugger,
+		"Cohere.jsonc":      settings,
 	})
 	output, code = runInProcessWithSwiftBinary(test, withChildren, "", solution, "--no-fix", "--no-format")
 	if code == 0 ||

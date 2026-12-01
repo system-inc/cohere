@@ -948,8 +948,8 @@ func TestEveryProjectOfAMixedRootReplays(test *testing.T) {
 			`"include":["source"]}`,
 		"web/Cohere.jsonc": `{"rules":{"nexus/consistency-no-ambiguous-identifier":"off",` +
 			`"@typescript-eslint/no-inferrable-types":"off","no-debugger":"error"}}`,
-		"web/package.json":            `{"name":"fixture","private":true,"type":"module"}`,
-		"web/source/a.ts":             "export const a: number = 1;\n",
+		"web/package.json":     `{"name":"fixture","private":true,"type":"module"}`,
+		"web/source/a.ts":      "export const a: number = 1;\n",
 		"service/Cohere.jsonc": `{"go":{"rules":{}}}`,
 	})
 	run := func() string {
@@ -1001,12 +1001,12 @@ func TestAGoModuleAndItsFormatProjectEachReplay(test *testing.T) {
 	test.Parallel()
 	children := buildCohere(test)
 	root := newRepository(test, map[string]string{
-		".gitignore":          ".cache/\n",
-		"go.mod":              "module example.com/formatted\n\ngo 1.27\n",
-		"go.sum":              "",
-		"a.go":                goReplaySource("formatted", "Greet"),
+		".gitignore":   ".cache/\n",
+		"go.mod":       "module example.com/formatted\n\ngo 1.27\n",
+		"go.sum":       "",
+		"a.go":         goReplaySource("formatted", "Greet"),
 		"Cohere.jsonc": "{ \"go\": { \"rules\": {} } }\n",
-		"README.md":           "# formatted\n",
+		"README.md":    "# formatted\n",
 	})
 	run := func() map[string]string {
 		test.Helper()
@@ -1051,12 +1051,12 @@ func TestAGoWorkspaceInAWorktreeReplaysOverItsGitDirectory(test *testing.T) {
 	base := resolvedTemporaryDirectory(test)
 	main, worktree := filepath.Join(base, "main"), filepath.Join(base, "worktree")
 	files := map[string]string{
-		".gitignore":          ".cache/\n",
-		"go.work":             "go 1.27\n\nuse ./module\n",
-		"module/go.mod":       "module example.com/worked\n\ngo 1.27\n",
-		"module/go.sum":       "",
-		"module/a.go":         goReplaySource("worked", "Greet"),
-		"Cohere.jsonc": goReplaySettings,
+		".gitignore":    ".cache/\n",
+		"go.work":       "go 1.27\n\nuse ./module\n",
+		"module/go.mod": "module example.com/worked\n\ngo 1.27\n",
+		"module/go.sum": "",
+		"module/a.go":   goReplaySource("worked", "Greet"),
+		"Cohere.jsonc":  goReplaySettings,
 	}
 	writeTree(test, worktree, files)
 	gitDirectory := filepath.Join(main, ".git", "worktrees", "worktree")

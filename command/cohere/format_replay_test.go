@@ -22,18 +22,18 @@ func TestANoFixFormatRunReplaysUntilWhatItsWalkReadMoves(test *testing.T) {
 	// The program is the root's own TypeScript, so the build lists no subdirectory: quiet/ is a directory only
 	// the format walk lists, as most of a real tree's are.
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":       strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
-		"Cohere.jsonc": "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
+		"Cohere.jsonc":  "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
 		// The shared tsconfig is written in four-space JSON, which the formatter would rewrite.
-		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
-		".gitignore":               ".cache/\nignored/\n",
-		"Tidy.ts":                  "export const tidy = 1;\n",
-		"data.json":                "{ \"a\": 1 }\n",
-		"quiet/readme.txt":         "nothing here is formatted\n",
-		"ignored/loose.json":       "{ \"b\":   2 }\n",
-		".gitmodules":              "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
-		"library/.git":             "gitdir: ../.git/modules/library\n",
-		"library/inner.json":       "{ \"c\": 3 }\n",
+		"NexusCohere.jsonc":  "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
+		".gitignore":         ".cache/\nignored/\n",
+		"Tidy.ts":            "export const tidy = 1;\n",
+		"data.json":          "{ \"a\": 1 }\n",
+		"quiet/readme.txt":   "nothing here is formatted\n",
+		"ignored/loose.json": "{ \"b\":   2 }\n",
+		".gitmodules":        "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+		"library/.git":       "gitdir: ../.git/modules/library\n",
+		"library/inner.json": "{ \"c\": 3 }\n",
 	})
 	run := func() (string, int) {
 		test.Helper()
@@ -94,15 +94,15 @@ func TestAnIgnoreFileTheWalkReadBreaksTheFormatReplay(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
+		"tsconfig.json":     strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
 		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
-		".gitignore":               ".cache/\n",
-		".git/HEAD":                "ref: refs/heads/main\n",
-		"Tidy.ts":                  "export const tidy = 1;\n",
-		"quiet/.gitignore":         "loose.json\n",
-		"quiet/loose.json":         "{ \"b\":   2 }\n",
-		"stray.json":               "{ \"c\":   3 }\n",
+		".gitignore":        ".cache/\n",
+		".git/HEAD":         "ref: refs/heads/main\n",
+		"Tidy.ts":           "export const tidy = 1;\n",
+		"quiet/.gitignore":  "loose.json\n",
+		"quiet/loose.json":  "{ \"b\":   2 }\n",
+		"stray.json":        "{ \"c\":   3 }\n",
 	})
 	run := func() (string, int) {
 		test.Helper()

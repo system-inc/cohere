@@ -47,7 +47,7 @@ func TestASwiftPackageWhoseSettingsHoldOnlyASwiftBlockRuns(test *testing.T) {
 	root := newRepository(test, map[string]string{
 		"Package.swift":         discoveryPackage,
 		"Sources/Toy/Toy.swift": "let toy = 1\n",
-		"Cohere.jsonc":   swiftOnlySettings,
+		"Cohere.jsonc":          swiftOnlySettings,
 	})
 	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
 	if exitCode != 0 || strings.Contains(output, "does not implement") {
@@ -96,10 +96,10 @@ func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 	swiftBinary, log := loggingSwiftBinary(test)
 
 	typeScriptOnly := newRepository(test, map[string]string{
-		"tsconfig.json":       incrementalFixtureConfiguration + "\n",
-		"Cohere.jsonc": "{ \"rules\": {}, \"swift\": { \"rules\": {} } }\n",
-		"index.ts":            "export const value = 1;\n",
-		".gitignore":          "tsconfig.tsbuildinfo\n",
+		"tsconfig.json": incrementalFixtureConfiguration + "\n",
+		"Cohere.jsonc":  "{ \"rules\": {}, \"swift\": { \"rules\": {} } }\n",
+		"index.ts":      "export const value = 1;\n",
+		".gitignore":    "tsconfig.tsbuildinfo\n",
 	})
 	for _, arguments := range [][]string{{"--no-fix"}, {"--no-fix", "--directory", typeScriptOnly}} {
 		output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, typeScriptOnly, arguments...)
@@ -138,7 +138,7 @@ func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 		"Package.swift":         discoveryPackage,
 		"Sources/Toy/Toy.swift": "let toy = 1\n",
 		"Base.json":             swiftOnlySettings,
-		"Cohere.jsonc":   "{ \"extends\": \"./Base.json\" }\n",
+		"Cohere.jsonc":          "{ \"extends\": \"./Base.json\" }\n",
 	})
 	output, exitCode = runWithSwiftBinary(test, binary, swiftBinary, inBase, "--no-fix")
 	if exitCode == 0 || !strings.Contains(output, `Base.json declares "swift", and it is extended by`) {

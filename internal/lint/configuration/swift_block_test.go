@@ -44,7 +44,7 @@ func TestASwiftBlockLoadsAndAnUnknownKeyBesideItIsStillRefused(test *testing.T) 
 func TestASwiftBlockInAnExtendedBaseIsRefusedNamingIt(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"Base.json":           `{"rules": {}, ` + swiftBlock + `}`,
+		"Base.json":    `{"rules": {}, ` + swiftBlock + `}`,
 		"Cohere.jsonc": `{"extends": "./Base.json"}`,
 	})
 	base := filepath.Join(directory, "Base.json")
@@ -140,7 +140,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
 			"Cohere.jsonc": `{"rules": {}}`,
-			"Broken.json":         `{"swift": `,
+			"Broken.json":  `{"swift": `,
 		})
 		for _, name := range []string{"Cohere.jsonc", "Broken.json"} {
 			if checkSwiftBlockHasAReaderError := CheckSwiftBlockHasAReader(

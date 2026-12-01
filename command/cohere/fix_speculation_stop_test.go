@@ -115,7 +115,7 @@ func TestARunWithNoWalkStopsItsSpeculation(test *testing.T) {
 	files := map[string]string{
 		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
-		"Tidy.ts":                  "export const tidy = 1;\n",
+		"Tidy.ts":           "export const tidy = 1;\n",
 	}
 	for index := range 64 {
 		files[fmt.Sprintf("notes/n%02d.md", index)] = "# Title\n"

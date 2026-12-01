@@ -25,7 +25,7 @@ func pathAliasProject(test *testing.T, ruleOptions string) string {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":               fixScopeTsconfig,
-		"Cohere.jsonc":         `{"rules":{"nexus/import-require-path-alias":["error",` + ruleOptions + `]}}`,
+		"Cohere.jsonc":                `{"rules":{"nexus/import-require-path-alias":["error",` + ruleOptions + `]}}`,
 		"foundation/Thing.ts":         "export const thing = 1;\n",
 		"source/features/Importer.ts": pathAliasImporter,
 	})

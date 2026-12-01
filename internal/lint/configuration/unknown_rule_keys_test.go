@@ -72,7 +72,7 @@ func TestARuleKeyThatReachesNoRuleIsRefused(test *testing.T) {
 		},
 		"an unknown key in a file the project extends": {
 			files: map[string]string{
-				"base.json":           `{"rules": {"no-console": "error", "no-such-rule": "error"}}`,
+				"base.json":    `{"rules": {"no-console": "error", "no-such-rule": "error"}}`,
 				"Cohere.jsonc": `{"extends": "./base.json"}`,
 			},
 			refusedIn: "base.json",

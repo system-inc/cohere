@@ -344,11 +344,11 @@ func TestTheRecordFollowsTheFormatterNotTheBinary(test *testing.T) {
 
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            fixScopeTsconfig,
+		"tsconfig.json":     fixScopeTsconfig,
 		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
-		"Tidy.ts":                  "export const tidy = 1;\n",
-		"Ugly.ts":                  "export const ugly   =   1\n",
+		"Tidy.ts":           "export const tidy = 1;\n",
+		"Ugly.ts":           "export const ugly   =   1\n",
 	})
 	run := func(build inProcessRun, arguments ...string) string {
 		test.Helper()
@@ -390,13 +390,13 @@ func TestAPlainRunFormatsOnlyWhatIsNotOnRecord(test *testing.T) {
 		return "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"" + severity + "\" } }\n"
 	}
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            fixScopeTsconfig,
+		"tsconfig.json":     fixScopeTsconfig,
 		"Cohere.jsonc":      settings("off"),
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
-		".gitignore":               ".cache/\n",
-		"Tidy.ts":                  "export const tidy = 1;\n",
-		"Ugly.ts":                  "export const ugly   =   1\n",
-		"Fixed.ts":                 fixed,
+		".gitignore":        ".cache/\n",
+		"Tidy.ts":           "export const tidy = 1;\n",
+		"Ugly.ts":           "export const ugly   =   1\n",
+		"Fixed.ts":          fixed,
 	})
 	run := func() string {
 		test.Helper()

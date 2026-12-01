@@ -18,10 +18,10 @@ func TestOneFixFormatRunSettlesAPrintedArrow(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            fixScopeTsconfig,
+		"tsconfig.json":     fixScopeTsconfig,
 		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"nexus/consistency-no-multiline-arrow-function":"error"}}`,
 		"NexusCohere.jsonc": `{"format":{"tabWidth":4,"singleQuote":true,"printWidth":120,"ignore":[]}}`,
-		"Probe.ts":                 "export function register(listener: () => void): void {\n    listener();\n}\n\nregister(() => { console.log('ready'); });\n",
+		"Probe.ts":          "export function register(listener: () => void): void {\n    listener();\n}\n\nregister(() => { console.log('ready'); });\n",
 	})
 
 	output, code := runCohereInProcess(test, root, "--fix", "--format", "Probe.ts")
@@ -55,10 +55,10 @@ func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            fixScopeTsconfig,
+		"tsconfig.json":     fixScopeTsconfig,
 		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"off"}}`,
 		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
-		"Producer.ts":              "export function value(): number {\n  debugger;\n  return 1;\n}\n",
+		"Producer.ts":       "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 	})
 
 	// No rule asks for a fix, so the formatted file is recorded at its own bytes (the settings files are

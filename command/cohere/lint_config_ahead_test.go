@@ -15,9 +15,9 @@ func TestAConfigReadAheadOfTheGraphRefusesWhatItAlwaysRefused(test *testing.T) {
 		test.Helper()
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
-			"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
-			"source/A.ts":         "export const a = 1;\n",
-			"Cohere.jsonc": settings,
+			"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
+			"source/A.ts":   "export const a = 1;\n",
+			"Cohere.jsonc":  settings,
 		})
 		return root
 	}

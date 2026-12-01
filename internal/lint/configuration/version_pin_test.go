@@ -141,7 +141,7 @@ func TestOnlyTheProjectsOwnFilePinsCohere(test *testing.T) {
 	}
 
 	_, loadError = Load(writeSettingsFiles(test, map[string]string{
-		"Base.json":           `{"cohere": "^1.0.0"}`,
+		"Base.json":    `{"cohere": "^1.0.0"}`,
 		"Cohere.jsonc": `{"extends": "./Base.json"}`,
 	}))
 	if loadError == nil || !strings.Contains(loadError.Error(), "only the project's own file may pin") {

@@ -14,7 +14,7 @@ func optionsProject(test *testing.T, compilerOptions string, source string) stri
 		"tsconfig.json": `{"compilerOptions":{"target":"ES2022","module":"esnext","moduleResolution":"bundler",` +
 			`"strict":true,"noEmit":true` + compilerOptions + `},"include":["**/*.ts"]}`,
 		"Cohere.jsonc": `{"rules":{"no-debugger":"error"}}`,
-		"index.ts":            "export function value(): number {\n  debugger;\n  return 1;\n}\n" + source,
+		"index.ts":     "export function value(): number {\n  debugger;\n  return 1;\n}\n" + source,
 	})
 	return root
 }
@@ -98,9 +98,9 @@ func TestAConfigThatDoesNotParseStillRefusesTheBuild(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			writeTree(test, root, map[string]string{
-				"tsconfig.json":       shape.tsconfig,
-				"Cohere.jsonc": `{"rules":{"no-debugger":"error"}}`,
-				"index.ts":            "export const value = 1;\n",
+				"tsconfig.json": shape.tsconfig,
+				"Cohere.jsonc":  `{"rules":{"no-debugger":"error"}}`,
+				"index.ts":      "export const value = 1;\n",
 			})
 			output, code := runCohereInProcess(test, root, "--no-fix", "--no-format")
 			if code == 0 || !strings.Contains(output, "Building the type graph") {

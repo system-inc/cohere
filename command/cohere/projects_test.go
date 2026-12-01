@@ -24,10 +24,10 @@ import (
 func mixedRepository(test *testing.T, swiftDirectory string) string {
 	test.Helper()
 	root := newRepository(test, map[string]string{
-		"tsconfig.json":       incrementalFixtureConfiguration + "\n",
-		"Cohere.jsonc": "{ \"rules\": {} }\n",
-		"index.ts":            "export const value = 1;\n",
-		".gitignore":          "tsconfig.tsbuildinfo\n",
+		"tsconfig.json": incrementalFixtureConfiguration + "\n",
+		"Cohere.jsonc":  "{ \"rules\": {} }\n",
+		"index.ts":      "export const value = 1;\n",
+		".gitignore":    "tsconfig.tsbuildinfo\n",
 	})
 	writeTree(test, filepath.Join(root, swiftDirectory), map[string]string{
 		"Package.swift":         discoveryPackage,
@@ -121,9 +121,9 @@ func TestBothMarkersInOneDirectoryAndProjectsNestedDeepAreEachChecked(test *test
 
 	deep := newRepository(test, nil)
 	writeTree(test, filepath.Join(deep, "web", "app"), map[string]string{
-		"tsconfig.json":       incrementalFixtureConfiguration + "\n",
-		"Cohere.jsonc": "{ \"rules\": {} }\n",
-		"index.ts":            "export const value = 1;\n",
+		"tsconfig.json": incrementalFixtureConfiguration + "\n",
+		"Cohere.jsonc":  "{ \"rules\": {} }\n",
+		"index.ts":      "export const value = 1;\n",
 	})
 	writeTree(
 		test,
@@ -705,7 +705,7 @@ func xcodeRepository(test *testing.T) string {
 	root := mixedRepository(test, ".")
 	writeTree(test, root, map[string]string{
 		"web/tsconfig.json":                   incrementalFixtureConfiguration + "\n",
-		"web/Cohere.jsonc":             "{ \"rules\": {} }\n",
+		"web/Cohere.jsonc":                    "{ \"rules\": {} }\n",
 		"web/index.ts":                        "export const web = 1;\n",
 		"CapturePhone/project.yml":            "name: CapturePhone\n",
 		"CapturePhone/App/App.swift":          "let app = 1\n",

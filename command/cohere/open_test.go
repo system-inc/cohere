@@ -74,9 +74,9 @@ func TestOpenFlag(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			writeTree(test, root, map[string]string{
-				"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022"},"include":["*.ts"]}`,
-				"Cohere.jsonc": testCase.settings,
-				"A.ts":                testCase.source,
+				"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022"},"include":["*.ts"]}`,
+				"Cohere.jsonc":  testCase.settings,
+				"A.ts":          testCase.source,
 			})
 			if len(testCase.paths) > 0 {
 				writeTree(test, root, map[string]string{"B.ts": testCase.source})
@@ -277,12 +277,12 @@ func TestOpenDiscoveredProjects(test *testing.T) {
 		test.Fatal(resolveSymlinksError)
 	}
 	writeTree(test, root, map[string]string{
-		"types/tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true},"include":["*.ts"]}`,
-		"types/Cohere.jsonc": `{"rules":{}}`,
-		"types/Types.ts":            "export const value: number = 'x';\n",
-		"lint/tsconfig.json":        `{"compilerOptions":{"noEmit":true},"include":["*.ts"]}`,
-		"lint/Cohere.jsonc":  `{"rules":{"no-debugger":"error"}}`,
-		"lint/Lint.ts":              "debugger;\nexport {};\n",
+		"types/tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true},"include":["*.ts"]}`,
+		"types/Cohere.jsonc":  `{"rules":{}}`,
+		"types/Types.ts":      "export const value: number = 'x';\n",
+		"lint/tsconfig.json":  `{"compilerOptions":{"noEmit":true},"include":["*.ts"]}`,
+		"lint/Cohere.jsonc":   `{"rules":{"no-debugger":"error"}}`,
+		"lint/Lint.ts":        "debugger;\nexport {};\n",
 	})
 	editor := test.TempDir()
 	log := filepath.Join(editor, "opened")
@@ -319,8 +319,8 @@ func TestOpenCrash(test *testing.T) {
 	binary := buildPlantedPanicCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":       fixScopeTsconfig,
-		"Cohere.jsonc": `{"rules":{"cohere-test/panics-on-marked-file":"error"}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.jsonc":  `{"rules":{"cohere-test/panics-on-marked-file":"error"}}`,
 	})
 	for _, plant := range []bool{true, false} {
 		source := "export {};\n"

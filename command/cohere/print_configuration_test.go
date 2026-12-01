@@ -79,13 +79,13 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	root := test.TempDir()
 	settings := `{"extends":"./Base.json","settings":{"better-tailwindcss":{"entryPoint":"./theme.css","attributes":["className"],"callees":["cn"]}},"rules":{"no-var":"warn","better-tailwindcss/no-unknown-classes":"error","nexus/require-await":"error","nexus/no-use-before-define":"warn","nexus/logical-assignment-operators":"error","nexus/no-implicit-coercion":"error","nexus/max-classes-per-file":["error",2]},"departures":{"no-var":"migration"},"overrides":[{"files":["Thing.ts"],"rules":{"no-var":"off"},"reason":"generated fixture"},{"files":["Other.ts"],"rules":{"no-var":"error","better-tailwindcss/no-unknown-classes":"off"},"reason":"other files"}]}`
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":       `{"compilerOptions":{"target":"ES2022","module":"ESNext","lib":["ES2022"],"strict":true},"include":["**/*.ts"]}`,
-		"Globals.d.ts":        "declare const projectGlobal: string;\n",
-		"Thing.ts":            "export const thing = projectGlobal;\n",
-		"Other.ts":            "const other = projectGlobal;\n",
-		"theme.css":           "@import 'tailwindcss';\n",
-		"Base.json":           `{"extends":"cohere:adamic","rules":{"no-var":"error"}}`,
-		"Cohere.jsonc": settings,
+		"tsconfig.json": `{"compilerOptions":{"target":"ES2022","module":"ESNext","lib":["ES2022"],"strict":true},"include":["**/*.ts"]}`,
+		"Globals.d.ts":  "declare const projectGlobal: string;\n",
+		"Thing.ts":      "export const thing = projectGlobal;\n",
+		"Other.ts":      "const other = projectGlobal;\n",
+		"theme.css":     "@import 'tailwindcss';\n",
+		"Base.json":     `{"extends":"cohere:adamic","rules":{"no-var":"error"}}`,
+		"Cohere.jsonc":  settings,
 	})
 	run := func(file string) ([]byte, int) {
 		test.Helper()
@@ -286,11 +286,11 @@ func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 	base := `{"extends":"cohere:adamic","rules":{"@typescript-eslint/no-invalid-this":"error"}}`
 	settings := `{"extends":"./Base.json","rules":{"unused-disable":"error"},"overrides":[{"files":["Other.ts"],"rules":{"unused-disable":"off","nexus/no-debugger":"error"},"reason":"fixture exception"}]}`
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":       `{"compilerOptions":{"target":"ES2022","module":"ESNext","lib":["ES2022"]},"include":["*.ts"]}`,
-		"Thing.ts":            "export const thing = 1;\n",
-		"Other.ts":            "export const other = 2;\n",
-		"Base.json":           base,
-		"Cohere.jsonc": settings,
+		"tsconfig.json": `{"compilerOptions":{"target":"ES2022","module":"ESNext","lib":["ES2022"]},"include":["*.ts"]}`,
+		"Thing.ts":      "export const thing = 1;\n",
+		"Other.ts":      "export const other = 2;\n",
+		"Base.json":     base,
+		"Cohere.jsonc":  settings,
 	})
 	read := func(file string) (map[string]string, printedUnusedDisable) {
 		test.Helper()

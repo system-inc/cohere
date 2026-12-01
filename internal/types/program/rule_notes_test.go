@@ -37,11 +37,11 @@ func TestNotesAreCountedPerFilePerRulePerKey(test *testing.T) {
 	constant := notingEachDeclaration("test-constant", func(declaration *ast.Node) string { return "a" })
 
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json":       minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"test-by-name": "error", "test-constant": "error"}}`,
-		"main.ts":             "export const a = 1;\nexport const b = 2;\nexport const a2 = a + b;\n",
-		"other.ts":            "export const a = 3;\n",
-		"quiet.ts":            "export function f(): void {}\n",
+		"tsconfig.json": minimalConfiguration,
+		"Cohere.jsonc":  `{"rules": {"test-by-name": "error", "test-constant": "error"}}`,
+		"main.ts":       "export const a = 1;\nexport const b = 2;\nexport const a2 = a + b;\n",
+		"other.ts":      "export const a = 3;\n",
+		"quiet.ts":      "export function f(): void {}\n",
 	})
 	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
 	if buildError != nil {
@@ -82,8 +82,8 @@ func TestNotesAreCountedPerFilePerRulePerKey(test *testing.T) {
 func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json":       minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
+		"tsconfig.json": minimalConfiguration,
+		"Cohere.jsonc":  `{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
 		"hub.ts": "/** @processState the one hub every helper keeps current */\n" +
 			"export interface HubInterface { count: number; names: string[] }\n" +
 			"export interface PlainInterface { count: number }\n" +
@@ -131,8 +131,8 @@ func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 func TestTheCallerDataRuleNotesEachOutParameterContract(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json":       minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
+		"tsconfig.json": minimalConfiguration,
+		"Cohere.jsonc":  `{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
 		"base.ts": "export interface RecordInterface { status: string; log: string[] }\n" +
 			"export abstract class ScheduledExecutable {\n" +
 			"    /** @mutates entity the scheduler persists the record after run returns */\n" +

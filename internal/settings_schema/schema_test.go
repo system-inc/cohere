@@ -69,12 +69,12 @@ func writeSettings(test *testing.T, files map[string]string) string {
 var keyFixtures = map[string]map[string]string{
 	"$schema": {"Cohere.jsonc": `{"$schema": "./schema/Cohere.schema.json"}`},
 	"extends": {
-		"Base.json":           `{"rules": {}}`,
+		"Base.json":    `{"rules": {}}`,
 		"Cohere.jsonc": `{"extends": ["cohere:typescript", "./Base.json"]}`,
 	},
 	"rules": {"Cohere.jsonc": `{"rules": {"no-debugger": "error", "eqeqeq": ["error", "always"]}}`},
 	"departures": {
-		"Base.json":           `{"rules": {"no-debugger": "warn"}}`,
+		"Base.json":    `{"rules": {"no-debugger": "warn"}}`,
 		"Cohere.jsonc": `{"extends": "./Base.json", "rules": {"no-debugger": "error"}, "departures": {"no-debugger": "A debugger statement never ships here."}}`,
 	},
 	"reasons": {
@@ -92,8 +92,8 @@ var keyFixtures = map[string]map[string]string{
 	"go":             {"Cohere.jsonc": `{"go": ` + examples["go"] + `}`},
 	FormatKey:        {"Cohere.jsonc": `{"format": {"tabWidth": 4}}`},
 	SwiftKey: {
-		"Package.swift":       "// swift-tools-version:6.0\n",
-		"Cohere.jsonc": `{"swift": {"rules": {"cohere-swift/file-length": "error"}}}`,
+		"Package.swift": "// swift-tools-version:6.0\n",
+		"Cohere.jsonc":  `{"swift": {"rules": {"cohere-swift/file-length": "error"}}}`,
 	},
 }
 

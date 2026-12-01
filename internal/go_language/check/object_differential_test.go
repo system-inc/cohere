@@ -897,8 +897,8 @@ func TestTheObjectDifferentialChecksTheTargetsASettingsFileNames(test *testing.T
 		test.Helper()
 		root := test.TempDir()
 		files := map[string]string{
-			"go.mod":              "module scratch\n\ngo 1.24\n",
-			"scratch.go":          "package scratch\n\nconst Answer = 42\n",
+			"go.mod":       "module scratch\n\ngo 1.24\n",
+			"scratch.go":   "package scratch\n\nconst Answer = 42\n",
 			"Cohere.jsonc": `{"go": {"rules": {}, "targets": ` + targets + `}}`,
 		}
 		for name, contents := range files {

@@ -48,7 +48,7 @@ func TestAReasonThatExplainsNothingIsRefused(test *testing.T) {
 			// The off is the base's, so its reason belongs in the base.
 			name: "a reason for an off another file wrote",
 			files: map[string]string{
-				"base.json":           `{"rules": {"no-continue": "off"}}`,
+				"base.json":    `{"rules": {"no-continue": "off"}}`,
 				"Cohere.jsonc": `{"extends": "./base.json", "reasons": {"no-continue": "explained from the wrong file"}}`,
 			},
 			want: `names "no-continue" under "reasons", but it does not turn that rule off`,
@@ -126,7 +126,7 @@ func TestAnOffWithNoReasonIsRefusedAndAReasonedOneLoads(test *testing.T) {
 	test.Run("an unreasoned off in a base is refused, naming the base", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           `{"extends": "cohere:system-inc/test", "rules": {"no-continue": "off"}}`,
+			"base.json":    `{"extends": "cohere:system-inc/test", "rules": {"no-continue": "off"}}`,
 			"Cohere.jsonc": `{"extends": "./base.json"}`,
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"),
@@ -169,15 +169,15 @@ func TestOutsideOurTiersAProjectsOwnOffsAndDeparturesNeedNoReason(test *testing.
 	cases := map[string]map[string]string{
 		"an unreasoned off in the project's own file": {"Cohere.jsonc": `{"rules": {"no-continue": "off"}}`},
 		"an unreasoned off in a base": {
-			"base.json":           `{"rules": {"no-continue": "off"}}`,
+			"base.json":    `{"rules": {"no-continue": "off"}}`,
 			"Cohere.jsonc": `{"extends": "./base.json"}`,
 		},
 		"an undeclared departure": {
-			"base.json":           `{"rules": {"no-implied-eval": "error"}}`,
+			"base.json":    `{"rules": {"no-implied-eval": "error"}}`,
 			"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-implied-eval": "off"}}`,
 		},
 		"an undeclared whole-tree override": {
-			"base.json":           `{"rules": {"no-const-assign": "error"}}`,
+			"base.json":    `{"rules": {"no-const-assign": "error"}}`,
 			"Cohere.jsonc": `{"extends": "./base.json", "overrides": [{"files": ["**/*.ts"], "rules": {"no-const-assign": "off"}}]}`,
 		},
 	}
@@ -224,8 +224,8 @@ func TestASetsOwnUnreasonedOffIsRefusedInAnyChain(test *testing.T) {
 func TestTierMembershipIsTheWholeChainsAndThePredicateFormatAsks(test *testing.T) {
 	withOurTierForTest(test)
 	inTier := writeConfigs(test, map[string]string{
-		"middle.json":         `{"extends": "cohere:system-inc/test"}`,
-		"base.json":           `{"extends": "./middle.json"}`,
+		"middle.json":  `{"extends": "cohere:system-inc/test"}`,
+		"base.json":    `{"extends": "./middle.json"}`,
 		"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-continue": "off"}}`,
 	})
 	path := filepath.Join(inTier, "Cohere.jsonc")
@@ -240,8 +240,8 @@ func TestTierMembershipIsTheWholeChainsAndThePredicateFormatAsks(test *testing.T
 	refusedWith(test, path, `turns off "no-continue" in `+path+` with no reason`)
 
 	outside := writeConfigs(test, map[string]string{
-		"middle.json":         `{}`,
-		"base.json":           `{"extends": "./middle.json"}`,
+		"middle.json":  `{}`,
+		"base.json":    `{"extends": "./middle.json"}`,
 		"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-continue": "off"}}`,
 	})
 	loadOrFail(test, filepath.Join(outside, "Cohere.jsonc"))

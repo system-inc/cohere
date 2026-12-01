@@ -27,7 +27,7 @@ func ignoreFixture(test *testing.T) string {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":        incrementalFixtureConfiguration,
-		"Cohere.jsonc":  ignoreFixtureSettings,
+		"Cohere.jsonc":         ignoreFixtureSettings,
 		"index.ts":             "export const value = 1;\n",
 		"generated/Schema.ts":  "export const schema = 2;\n",
 		".gitignore":           "tsconfig.tsbuildinfo\n",
@@ -127,11 +127,11 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 		test.Parallel()
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
-			"tsconfig.json":       incrementalFixtureConfiguration,
-			"Cohere.jsonc": `{"rules": {}, "ignorePatterns": ["**/graphql/schemas/**"]}`,
-			"index.ts":            "export const value = 1;\n",
-			".gitignore":          "tsconfig.tsbuildinfo\n",
-			"library/.git":        "gitdir: ../.git/modules/library\n",
+			"tsconfig.json": incrementalFixtureConfiguration,
+			"Cohere.jsonc":  `{"rules": {}, "ignorePatterns": ["**/graphql/schemas/**"]}`,
+			"index.ts":      "export const value = 1;\n",
+			".gitignore":    "tsconfig.tsbuildinfo\n",
+			"library/.git":  "gitdir: ../.git/modules/library\n",
 			"library/source/graphql/schemas/Schema.ts": "export const schema = 2;\n",
 		})
 		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
@@ -151,7 +151,7 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
 			"tsconfig.json":                     incrementalFixtureConfiguration,
-			"Cohere.jsonc":               `{"rules": {}, "ignorePatterns": ["source/testdata/refuse/**"]}`,
+			"Cohere.jsonc":                      `{"rules": {}, "ignorePatterns": ["source/testdata/refuse/**"]}`,
 			"index.ts":                          "export const value = 1;\n",
 			".gitignore":                        "tsconfig.tsbuildinfo\n",
 			"source/testdata/refuse/Refused.ts": "export const refused = 2;\n",
@@ -174,7 +174,7 @@ func TestSeveralProjectsCarryTheIgnoresOnce(test *testing.T) {
 	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"Cohere.jsonc":    ignoreFixtureSettings,
+		"Cohere.jsonc":           ignoreFixtureSettings,
 		"first/tsconfig.json":    incrementalFixtureConfiguration,
 		"first/index.ts":         "export const first = 1;\n",
 		"second/tsconfig.json":   incrementalFixtureConfiguration,

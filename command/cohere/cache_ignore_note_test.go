@@ -28,10 +28,10 @@ func TestTheIgnoreNoteReadsTheRepositorysRules(test *testing.T) {
 		{rootRules: "node_modules/\n", existing: false, wantTold: false},
 	} {
 		root := newRepository(test, map[string]string{
-			".gitignore":                   fixture.rootRules,
-			"apps/web/tsconfig.json":       incrementalFixtureConfiguration + "\n",
-			"apps/web/Cohere.jsonc": "{ \"rules\": {} }\n",
-			"apps/web/index.ts":            "export const value = 1;\n",
+			".gitignore":             fixture.rootRules,
+			"apps/web/tsconfig.json": incrementalFixtureConfiguration + "\n",
+			"apps/web/Cohere.jsonc":  "{ \"rules\": {} }\n",
+			"apps/web/index.ts":      "export const value = 1;\n",
 		})
 		project := filepath.Join(root, "apps", "web")
 		if fixture.existing {

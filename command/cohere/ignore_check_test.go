@@ -27,10 +27,10 @@ func checkIgnoreFixture(test *testing.T, files map[string]string) string {
 	test.Helper()
 	root := test.TempDir()
 	tree := map[string]string{
-		"tsconfig.json":       incrementalFixtureConfiguration,
-		"Cohere.jsonc": checkIgnoreSettings,
-		".gitignore":          "tsconfig.tsbuildinfo\n",
-		"index.ts":            "export const value = 1;\n",
+		"tsconfig.json": incrementalFixtureConfiguration,
+		"Cohere.jsonc":  checkIgnoreSettings,
+		".gitignore":    "tsconfig.tsbuildinfo\n",
+		"index.ts":      "export const value = 1;\n",
 	}
 	for name, contents := range files {
 		tree[name] = contents
@@ -174,10 +174,10 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 		test.Parallel()
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
-			"tsconfig.json":       incrementalFixtureConfiguration,
-			"Cohere.jsonc": `{"rules": {}}`,
-			".gitignore":          "tsconfig.tsbuildinfo\n",
-			"index.ts":            "export const value = 1;\n",
+			"tsconfig.json": incrementalFixtureConfiguration,
+			"Cohere.jsonc":  `{"rules": {}}`,
+			".gitignore":    "tsconfig.tsbuildinfo\n",
+			"index.ts":      "export const value = 1;\n",
 		})
 		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 0 {
@@ -218,7 +218,7 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 			root := test.TempDir()
 			writeTree(test, root, map[string]string{
 				"tsconfig.json":                  incrementalFixtureConfiguration,
-				"Cohere.jsonc":            `{"rules": {"no-debugger": "error"}}`,
+				"Cohere.jsonc":                   `{"rules": {"no-debugger": "error"}}`,
 				".gitignore":                     "tsconfig.tsbuildinfo\n",
 				"index.ts":                       "export const value = 1;\n",
 				directory + "/Broken.ts":         "export const broken: number = \"text\";\n",

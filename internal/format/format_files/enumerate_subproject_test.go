@@ -24,14 +24,14 @@ func subprojectRepository(test *testing.T, index string) (repository string, pro
 		test.Fatalf("reading the recorded index %s: %v", index, readError)
 	}
 	repository = settingsTree(test, `[]`, `[]`, map[string]string{
-		".gitignore":              "*.generated.ts\n",
-		"app/.gitignore":          "scratch.ts\n",
-		"app/index.ts":            "export const index = 1;\n",
-		"app/kept.generated.ts":   "export const kept = 1;\n",
-		"app/other.generated.ts":  "export const other = 1;\n",
-		"app/scratch.ts":          "export const scratch = 1;\n",
-		"app/stray/scratch.ts":    "export const stray = 1;\n",
-		"app/Cohere.jsonc": `{"extends": "../nexus/NexusCohere.jsonc", "rules": {}}`,
+		".gitignore":             "*.generated.ts\n",
+		"app/.gitignore":         "scratch.ts\n",
+		"app/index.ts":           "export const index = 1;\n",
+		"app/kept.generated.ts":  "export const kept = 1;\n",
+		"app/other.generated.ts": "export const other = 1;\n",
+		"app/scratch.ts":         "export const scratch = 1;\n",
+		"app/stray/scratch.ts":   "export const stray = 1;\n",
+		"app/Cohere.jsonc":       `{"extends": "../nexus/NexusCohere.jsonc", "rules": {}}`,
 		// The index alone makes the tree a repository to the walk: it finds the repository by its `.git`, and of the
 		// rest reads only the config and info/exclude, either of which may be absent. With no config the object
 		// format is SHA-1's, which these were recorded in.

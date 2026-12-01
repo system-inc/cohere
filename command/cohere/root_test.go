@@ -32,7 +32,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":                 "{}",
-		"Cohere.jsonc":           "{}",
+		"Cohere.jsonc":                  "{}",
 		"modules/tasks/source/A.ts":     "",
 		"projects/nested/tsconfig.json": "{}",
 	})

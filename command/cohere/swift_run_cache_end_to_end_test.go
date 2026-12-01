@@ -458,7 +458,7 @@ func TestEveryProjectOfARootWithGoAndSwiftReplays(test *testing.T) {
 		"go.mod":                      "module example.com/service\n\ngo 1.27\n",
 		"go.sum":                      "",
 		"a.go":                        goReplaySource("service", "Greet"),
-		"Cohere.jsonc":         `{"go":{"rules":{}}}`,
+		"Cohere.jsonc":                `{"go":{"rules":{}}}`,
 		"swift/Package.swift":         "// swift-tools-version:6.2\nimport PackageDescription\n",
 		"swift/Sources/App/App.swift": "let value: Int? = 1\nlet forced = value!\n",
 	})

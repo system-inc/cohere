@@ -111,10 +111,10 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			tree := map[string]string{
-				"tsconfig.json":       incrementalFixtureConfiguration,
-				"Cohere.jsonc": testCase.settings,
-				".gitignore":          "tsconfig.tsbuildinfo\n.cache/\n",
-				"NOTES.md":            "# Notes\n",
+				"tsconfig.json": incrementalFixtureConfiguration,
+				"Cohere.jsonc":  testCase.settings,
+				".gitignore":    "tsconfig.tsbuildinfo\n.cache/\n",
+				"NOTES.md":      "# Notes\n",
 			}
 			for name, contents := range testCase.files {
 				tree[name] = contents

@@ -74,7 +74,7 @@ func TestZeroConfigReadsTailwindSettingsOrRefusesThem(test *testing.T) {
 		test.Parallel()
 		root := zeroConfigTailwindProject(test, map[string]string{
 			"Cohere.jsonc": `{"settings": {"better-tailwindcss": {"callees": ["mergeClassNames"]}}}`,
-			"index.ts":            "export const value = 1;\n",
+			"index.ts":     "export const value = 1;\n",
 		})
 		output, exitCode := runCohereInProcess(test, root, "--no-fix", "--no-cache")
 		if exitCode == 0 || !strings.Contains(
