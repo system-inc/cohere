@@ -672,6 +672,11 @@ func sameBinaryAsMain(output []byte, commit string, mainBinary string, runError 
 			binary = strings.TrimSpace(rest)
 		}
 	}
+	// Output read only in part never says the binary is main's: the skip waits for a whole read, and the measurement
+	// that follows refuses with the read as its cause (readPerformance, #1wvvhvz).
+	if scanner.Err() != nil {
+		return false, "", ""
+	}
 	switch {
 	case !same:
 		return false, "", ""
@@ -1009,6 +1014,12 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 			}
 			measurement.timeline = &record
 		}
+	}
+	// A line past the buffer stops the read, and every check below would then name what the unread part said as
+	// missing; the read itself is the cause (#1wvvhvz).
+	if scanError := scanner.Err(); scanError != nil {
+		return performanceMeasurement{}, fmt.Sprintf("%s's measurement output couldn't be read whole: %v",
+			performanceBox, scanError)
 	}
 	switch {
 	case runError != nil:
