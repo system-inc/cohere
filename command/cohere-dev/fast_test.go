@@ -7,15 +7,15 @@ import (
 	"testing"
 )
 
-// Every entry the fast tier leaves to the landing gate names a package of this module and is recorded above
+// Every entry the fast tier leaves to the integrate job names a package of this module and is recorded above
 // fastBudgetCpuSeconds of CPU, with the wall and the reason it was added for. An entry recorded at or under the budget
 // is refused, so one cannot be added unmeasured or below the bar. It judges the numbers in this file, which no load
 // moves. Measuring an entry again is a measurement, which belongs to a box, never to a test (#pyy1khx). Under the fast
 // tier it skips, since listing the module's packages is the gate's work, not the edit loop's.
-func TestEveryLandingGateOnlyEntryIsRecordedAboveTheBudget(test *testing.T) {
+func TestEveryIntegrateJobOnlyEntryIsRecordedAboveTheBudget(test *testing.T) {
 	test.Parallel()
 	if os.Getenv(fastTierVariable) != "" {
-		test.Skip("listing the module's packages is the landing gate's job, left to it by cohere-dev test --fast")
+		test.Skip("listing the module's packages is the integrate job's, left to it by cohere-dev test --fast")
 	}
 	root, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
 	if absolutePathError != nil {
@@ -24,14 +24,14 @@ func TestEveryLandingGateOnlyEntryIsRecordedAboveTheBudget(test *testing.T) {
 	// The entries' own packages, never the whole module, so this test reruns when they change and not whenever any
 	// file in the tree does (#0zdyk51). A pattern that names no package fails the listing in go's words.
 	patterns := []string{}
-	for _, entry := range landingGateOnly {
+	for _, entry := range integrateJobOnly {
 		patterns = append(patterns, entry.pattern)
 	}
 	packages, modulePackagesInError := modulePackagesIn(root, os.Environ(), patterns)
 	if modulePackagesInError != nil {
 		test.Fatal(modulePackagesInError)
 	}
-	for _, entry := range landingGateOnly {
+	for _, entry := range integrateJobOnly {
 		if !packages[entry.pattern] {
 			test.Errorf("%s is not a package of this module", entry.pattern)
 		}

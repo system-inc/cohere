@@ -16,21 +16,21 @@ import (
 //
 //	go run ./command/cohere-dev test --fast
 //
-// It runs every package of the module except the ones landingGateOnly names, and Go's test cache decides
+// It runs every package of the module except the ones integrateJobOnly names, and Go's test cache decides
 // what actually runs: a package whose inputs an edit did not touch answers from the cache, and one whose
 // tests import the edited code or read the edited file runs. That is the measured dependency set, kept by
 // Go, so nothing here maps edits to packages.
 //
 // It takes no slot: it is the edit loop and has to stay instant. It prints the machine's load when it
-// starts, so a fast run beside a held full gate is visible. It is never the landing gate, and says so last.
+// starts, so a fast run beside a whole-module run is visible. It is never the integrate job, and says so last.
 
-// fastTierVariable tells a package's tests that the fast tier is running them, so a test the landing gate
+// fastTierVariable tells a package's tests that the fast tier is running them, so a test the integrate job
 // alone runs can skip itself.
 const fastTierVariable = "COHERE_FAST_TIER"
 
 // fastBudgetCpuSeconds is what a package must cost in CPU, user plus system, measured alone
-// with -count=1 and its test binary already built, to join landingGateOnly. Anything at or under it stays
-// in the edit loop. TestEveryLandingGateOnlyEntryIsRecordedAboveTheBudget holds every entry's recorded cost
+// with -count=1 and its test binary already built, to join integrateJobOnly. Anything at or under it stays
+// in the edit loop. TestEveryIntegrateJobOnlyEntryIsRecordedAboveTheBudget holds every entry's recorded cost
 // above it.
 //
 // CPU and not wall, because wall moves with the machine's load and CPU does not (#1qbez1f). With a 2s wall
@@ -44,8 +44,8 @@ const fastTierVariable = "COHERE_FAST_TIER"
 // low one.
 const fastBudgetCpuSeconds = 15
 
-// landingGateEntry is one thing the fast tier leaves to the full gate.
-type landingGateEntry struct {
+// integrateJobOnlyEntry is one thing the fast tier leaves to the integrate job.
+type integrateJobOnlyEntry struct {
 	// pattern is the package, as `go test` names it from the module root.
 	pattern string
 
@@ -57,9 +57,9 @@ type landingGateEntry struct {
 	reason string
 }
 
-// landingGateOnly is everything the fast tier leaves to the full gate, each measured on 2026-10-05 as its
+// integrateJobOnly is everything the fast tier leaves to the integrate job, each measured on 2026-10-05 as its
 // entry says.
-var landingGateOnly = []landingGateEntry{
+var integrateJobOnly = []integrateJobOnlyEntry{
 	{
 		// At load about 10.
 		pattern:     "./internal/front_door",
@@ -88,12 +88,12 @@ func fastTest(root string, base []string, arguments []string, limit *bound) int 
 		return 1
 	}
 	leftOut := map[string]bool{}
-	for _, entry := range landingGateOnly {
+	for _, entry := range integrateJobOnly {
 		if !packages[entry.pattern] {
 			fmt.Fprintf(
 				streams.Errors,
-				"cohere-dev: the fast tier's landing-gate list names %s, which is not a package of this "+
-					"module; fix landingGateOnly in command/cohere-dev/fast.go\n",
+				"cohere-dev: the fast tier's integrate-job-only list names %s, which is not a package of this "+
+					"module; fix integrateJobOnly in command/cohere-dev/fast.go\n",
 				entry.pattern,
 			)
 			return 2
@@ -117,13 +117,13 @@ func fastTest(root string, base []string, arguments []string, limit *bound) int 
 		append(append([]string{"test"}, arguments...), selected...),
 	)
 
-	fmt.Fprintln(streams.Errors, "cohere-dev: the fast tier left these to the landing gate:")
-	for _, entry := range landingGateOnly {
+	fmt.Fprintln(streams.Errors, "cohere-dev: the fast tier left these to the integrate job:")
+	for _, entry := range integrateJobOnly {
 		fmt.Fprintf(streams.Errors, "  %s (%.1fs alone): %s\n", entry.pattern, entry.wallSeconds, entry.reason)
 	}
 	fmt.Fprintln(
 		streams.Errors,
-		"fast tier: not the landing gate. Run cohere-dev test ./... through the lock before landing on main.",
+		"fast tier: not the integrate job, which runs every package when the pull request is queued.",
 	)
 	return code
 }
@@ -133,7 +133,7 @@ func fastTest(root string, base []string, arguments []string, limit *bound) int 
 // a test lists only the directories it judges, never every one in the tree, which go test's cache would key it on
 // (#0zdyk51).
 //
-// The root module's only: the fast tier is not the landing gate, so it leaves the other modules go.work
+// The root module's only: the fast tier is not the integrate job, so it leaves the other modules go.work
 // names (the shims, static_single_assignment) to the gate and to `cohere-dev test ./...` (workspace.go).
 //
 // It is listed in the environment the run's tests get. It once listed in the caller's own, so in a worktree with
