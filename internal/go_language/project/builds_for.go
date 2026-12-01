@@ -2,7 +2,6 @@ package project
 
 import (
 	"go/parser"
-	"go/token"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -238,7 +237,7 @@ func forbiddenImport(read source, census Census) (string, bool) {
 		return "", false
 	}
 	// Ignored: a header that does not parse yields the imports read before the error, and the load reports the error.
-	header, _ := parser.ParseFile(token.NewFileSet(), read.file, read.contents, parser.ImportsOnly)
+	header, _ := parseHeader(read.file, read.contents, parser.ImportsOnly)
 	if header == nil {
 		return "", false
 	}
