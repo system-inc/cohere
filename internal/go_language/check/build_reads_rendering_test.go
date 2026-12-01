@@ -1,12 +1,13 @@
 package check
 
 import (
-	"bytes"
+	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"testing"
 
-	"golang.org/x/tools/go/gcexportdata"
+	"github.com/system-inc/cohere/internal/go_language/export_data"
 )
 
 // constantsPath is the path of the package constantsSource declares.
@@ -25,18 +26,30 @@ const constantsSource = "package constants\n\n" +
 	"const Rotation = 1.5 + 2i\n"
 
 // A constant checked from source and the same constant read from export data render alike in a closure digest, though
-// the value is held another way in each: math.Pi from source is a fraction of its decimal digits, and from export data
-// a binary float. Two constants of different values still render apart.
+// the value is held another way in each: math.Pi from source is a fraction of its decimal digits, and from the export
+// data a cache entry holds, which the engine writes and reads through its own copy of x/tools' shallow export data
+// (export_data, at v0.50.0), a 512-bit binary float. x/tools' own writer holds the fraction exactly since v0.53.0, so
+// the round trip goes through export_data, the one the engine's restores read (#0dqtgdd). Two constants of different
+// values still render apart.
 func TestAConstantRendersAlikeFromSourceAndFromExportData(test *testing.T) {
 	test.Parallel()
 
-	source := checkedInMemory(test, constantsPath, constantsSource, nil)
-	var exportData bytes.Buffer
-	if writeError := gcexportdata.Write(&exportData, nil, source); writeError != nil {
+	// Checked here rather than by checkedInMemory, since export_data writes positions from the file set it was checked
+	// with, which the helper keeps to itself.
+	fileSet := token.NewFileSet()
+	file, parseError := parser.ParseFile(fileSet, constantsPath+".go", constantsSource, parser.SkipObjectResolution)
+	if parseError != nil {
+		test.Fatal(parseError)
+	}
+	source, checkError := (&types.Config{}).Check(constantsPath, fileSet, []*ast.File{file}, nil)
+	if checkError != nil {
+		test.Fatal(checkError)
+	}
+	exportData, writeError := export_data.Write(fileSet, source)
+	if writeError != nil {
 		test.Fatal(writeError)
 	}
-	exported, readError := gcexportdata.Read(&exportData, token.NewFileSet(), map[string]*types.Package{},
-		constantsPath)
+	exported, readError := export_data.Read(token.NewFileSet(), map[string]*types.Package{}, exportData, constantsPath)
 	if readError != nil {
 		test.Fatal(readError)
 	}
