@@ -61,10 +61,10 @@ type integrateJobFixture struct {
 // it prints where its modules came from, as an integrate job's gate says it, then a passing run of every package it was
 // handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed `(cached)`, and then, unless one
 // failed, a passing -race run of each race token's package. With `tests.grows` it writes an entry at the path it names,
-// as a run that compiles grows the cache. With `tests.wait`, the tests write `tests.started` and wait for `tests.go`,
-// so a test can stop the job while its tests run. With `tests.work` a directory, it copies it into the script's
-// testWork, as go test -work leaves its work directories there (testReads); its plain run names go-build1 as its work
-// directory either way, as go test -work does first.
+// as a run that compiles grows the cache. With `tests.wait`, the tests write their pid to `tests.started` and wait
+// for `tests.go`, so a test can stop the job while its tests run and wait for them to end. With `tests.work` a
+// directory, it copies it into the script's testWork, as go test -work leaves its work directories there
+// (testReads); its plain run names go-build1 as its work directory either way, as go test -work does first.
 const integrateJobShell = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 staged="$replies/stdin.$$"
@@ -77,7 +77,7 @@ shift 2
 printf '%s\n' "$@" > "$replies/$kind.arguments"
 echo "$kind" >> "$replies/calls"
 if [ "$kind" = tests ] && [ -e "$replies/tests.wait" ]; then
-  : > "$replies/tests.started"
+  echo "$$" > "$replies/tests.started"
   while [ ! -e "$replies/tests.go" ]; do sleep 0.05; done
 fi
 printf '%s' "${` + release.SwiftResolvedVariable + `:-}" > "$replies/$kind.swift"
