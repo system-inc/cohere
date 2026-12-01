@@ -445,12 +445,18 @@ func arrayTypeIsSimple(node *ast.Node) bool {
 		ast.KindSymbolKeyword,
 		ast.KindUnknownKeyword,
 		ast.KindVoidKeyword,
-		ast.KindNullKeyword,
 		ast.KindArrayType,
 		ast.KindUndefinedKeyword,
 		ast.KindThisType,
 		ast.KindQualifiedName:
 		return true
+
+	case ast.KindLiteralType:
+		// Upstream's `TSNullKeyword`. typescript-go wraps a type-position null in a literal type, so
+		// the bare keyword never reached this switch and `Array<null>` under array-simple went
+		// silent (#mhrpe6j). Only null is upstream's: every other literal type is not simple.
+		literal := unparenthesized.AsLiteralTypeNode().Literal
+		return literal != nil && literal.Kind == ast.KindNullKeyword
 
 	case ast.KindTypeReference:
 		reference := unparenthesized.AsTypeReferenceNode()

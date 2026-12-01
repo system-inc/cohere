@@ -39,7 +39,9 @@ func decodeConsistentTypeImportsFixtureOptions(test *testing.T, payload string) 
 	return decoded
 }
 
-// consistentTypeImportsCleanCases are upstream's forty applicable passing inputs, verbatim.
+// consistentTypeImportsCleanCases are the forty applicable passing inputs of oxc's port of the rule,
+// verbatim. Thirty-nine are typescript-eslint's own inputs, which oxc carries and which match its
+// 8.67.0 test file up to whitespace; the last is oxc's and is labelled where it sits.
 //
 // Four further passing cases exist upstream and are deliberately absent: block two of its corpus
 // is four `.vue`, `.astro` and `.svelte` files asserting that the rule declines a template
@@ -202,6 +204,9 @@ var consistentTypeImportsCleanCases = []consistentTypeImportsCase{
 		source:  "\n              import { type T } from 'mod';\n              const x = T;\n            ",
 		options: "",
 	},
+	// Not typescript-eslint's: it is not in its 8.67.0 test file. It is oxc's own, added to its port's
+	// passing list in oxc-project/oxc#8134, which fixed how a reference written after an export
+	// statement was resolved. Replayed through the installed typescript-eslint 8.73.0, it is clean.
 	{
 		source:  "import { Bar } from './bar';\nexport type { Baz } from './baz';\n\nexport class Foo extends Bar {}\n",
 		options: "",
@@ -213,7 +218,8 @@ var consistentTypeImportsCleanCases = []consistentTypeImportsCase{
 //
 // The other sixty measured failing inputs are repair-corpus rows, so they live once, with their ids,
 // in consistentTypeImportsUpstreamFixes. Of the four here, the two `import()` annotations are upstream
-// cases whose finding upstream gives no repair; the last two are not in the 8.67.0 test file.
+// cases whose finding upstream gives no repair; the last two are not in the 8.67.0 test file, being
+// oxc's own, and are labelled where they sit.
 var consistentTypeImportsReportingCases = []consistentTypeImportsCase{
 	{
 		source:  "\n              let foo: import('foo');\n              let bar: import('foo').Bar;\n            ",
@@ -225,11 +231,16 @@ var consistentTypeImportsReportingCases = []consistentTypeImportsCase{
 		options: "{\"prefer\": \"type-imports\"}",
 		ids:     []string{"noImportTypeAnnotations"},
 	},
+	// This row and the next are not typescript-eslint's: neither is in its 8.67.0 test file. They are
+	// oxc's own, added to its port's failing list in oxc-project/oxc#4198, which corrected how its
+	// repair finds the first character that is not whitespace. Replayed through the installed
+	// typescript-eslint 8.73.0, each reports the one someImportsAreOnlyTypes recorded here.
 	{
 		source:  "\n            import type {\n              StorageProvider,\n            } from '../../../fundamentals';\n            import {\n              Config,\n              OnEvent,\n              StorageProviderFactory,\n              URLHelper,\n            } from '../../../fundamentals';\n\n            type A = StorageProvider\n            type B = Config\n            type C = OnEvent\n            type D = URLHelper\n            ",
 		options: "",
 		ids:     []string{"someImportsAreOnlyTypes"},
 	},
+	// oxc's own, from the same change as the row above.
 	{
 		source:  "\n            import type {\n              TransformResult,\n            } from './plugin'\n            import { defineParallelPlugin,DefineParallelPluginResult } from './plugin'\n\n            type A = TransformResult;\n            type B = DefineParallelPluginResult;\n            const c = defineParallelPlugin()\n            ",
 		options: "",
