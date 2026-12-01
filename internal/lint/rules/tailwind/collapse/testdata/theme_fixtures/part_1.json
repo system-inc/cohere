@@ -1,9 +1,9 @@
 {
  "part": 1,
- "parts": 15,
+ "parts": 16,
  "value": {
   "tailwindVersion": "4.3.3",
-  "syntheticCaseCount": 36,
+  "syntheticCaseCount": 38,
   "repositoryCaseCount": 2,
   "cases": [
    {
