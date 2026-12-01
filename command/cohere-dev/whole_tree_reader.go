@@ -28,7 +28,9 @@ type wholeTreeReader struct {
 	// build.HeaderSpanVersion instead of its whole content, and an edit to a function's body leaves the key. For the go
 	// child this stands on go list reading a Go file through cmd/go's own copy of readGoInfo, which load's truncation
 	// differential holds to ours. A Go file under a `testdata` segment is always keyed whole, since tests read their
-	// fixtures whole. Each pattern must match some Go file the key holds by its header.
+	// fixtures whole, and so is one in the reader's own directory or below it, since a comment-only edit there leaves
+	// its test binary byte-identical and a test of its own sources would read it unkeyed (#7b9japd). Each pattern must
+	// match some Go file the key holds by its header.
 	judgesGoHeaders []string
 	// statedByName are the paths, patterns as judges' are, whose stat the names part covers: a test that asks only
 	// whether one exists and of what kind, never its size or time, which the reader's reason says, since a test log
@@ -184,9 +186,15 @@ func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
 
 // goHeaderJudgedBy is the first of reader's judgesGoHeaders that matches entryPath, a slash-separated path from the
 // repository's root, and whether one does: a Go file its test and its go child read only for its go/build header. A
-// path with a `testdata` segment is never one, since tests read their fixtures whole.
+// path with a `testdata` segment is never one, since tests read their fixtures whole, nor is one in the reader's own
+// directory or below it (#7b9japd).
 func (reader wholeTreeReader) goHeaderJudgedBy(entryPath string) (string, bool) {
 	if !strings.HasSuffix(entryPath, ".go") || slices.Contains(strings.Split(entryPath, "/"), "testdata") {
+		return "", false
+	}
+	// The reader's own sources are its test binary's, but cmd/go keys a link by each dependency's content ID, which an
+	// edit to a comment, or within a line, doesn't move: keyed whole, such an edit still reruns a test that reads them.
+	if entryPath == reader.directory || strings.HasPrefix(entryPath, reader.directory+"/") {
 		return "", false
 	}
 	for _, pattern := range reader.judgesGoHeaders {
