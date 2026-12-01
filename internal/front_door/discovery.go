@@ -55,7 +55,9 @@ import (
 // runs it, and names every other file as not checked, by the same nearest-marker rule this walk claims by, so
 // ahra's four scripts under modules/ are checked rather than named. Inside a repository or not: outside one the
 // child walks by the tree's own ignore files, as this walk does (#13nbb1s). Files the walk never enters, or that
-// .gitignore or the root's ignorePatterns match, give no root, since nobody expects those checked.
+// .gitignore or the root's ignorePatterns match, give no root, since nobody expects those checked. The child's walk
+// reads only the tree's ignore files, so the root's run is handed the Swift the patterns match, to leave out too
+// (#75p367n).
 //
 // A file inside a package's directory that none of its targets compiles is not this walk's to judge: the
 // directory claims it, and the child knows which files it checks. A standalone script there, one `swift <file>`
@@ -112,6 +114,13 @@ type discovery struct {
 
 	// Refused are markers the root's ignorePatterns match, relative to Root.
 	Refused []string
+
+	// IgnoredSwift are the .swift files the root's ignorePatterns match among those .gitignore keeps, relative to
+	// Root and sorted. Nobody expects them checked, so a scripts-only root's run is handed them to leave out (see
+	// swiftYield). ScriptsOnlyRoot says the Swift project at Root is that root, holding the Swift no project claims
+	// (see the header).
+	IgnoredSwift    []string
+	ScriptsOnlyRoot bool
 
 	// IgnoreMatched is how many paths each of the root's ignorePatterns matched, by the pattern's index: every
 	// entry of every directory the walk read, asked before .gitignore or any other ignore applies, a directory
@@ -375,6 +384,7 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 		// file .gitignore or the root's ignorePatterns match is no more expected checked than an ignored
 		// directory is.
 		swiftFileCount := 0
+		var ignoredSwift []string
 		formattableCount := 0
 		formattableKinds := map[string]int{}
 		holdsCoveredFile := false
@@ -391,8 +401,13 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 				continue
 			}
 			filePath := path.Join(relative, entry.Name())
-			if directoryScope.Ignored(fromRepository(filePath), false) ||
-				configuration.MatchAny(ignorePatterns, filePath) {
+			if directoryScope.Ignored(fromRepository(filePath), false) {
+				continue
+			}
+			if configuration.MatchAny(ignorePatterns, filePath) {
+				if isSwift {
+					ignoredSwift = append(ignoredSwift, filePath)
+				}
 				continue
 			}
 			if isSwift {
@@ -410,6 +425,7 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 		if swiftFileCount > 0 {
 			swiftFiles[relative] = swiftFileCount
 		}
+		found.IgnoredSwift = append(found.IgnoredSwift, ignoredSwift...)
 		if formattableCount > 0 {
 			found.Formattable[relative] = formattableCount
 		}
@@ -500,9 +516,11 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 	// Swift project there (see the header).
 	if anyUnclaimed {
 		found.Projects = append(found.Projects, discoveredProject{Directory: ".", Kind: projectKindSwiftPackage})
+		found.ScriptsOnlyRoot = true
 	}
 	found.sortProjects()
 	sort.Strings(found.Refused)
+	sort.Strings(found.IgnoredSwift)
 	sort.Strings(found.NestedRepositories)
 	found.claimWorkspaceModules(workspaces)
 	return found, nil
@@ -1086,6 +1104,11 @@ func (found discovery) formatYield(project discoveredProject) projectYield {
 // an Xcode project inside a package's directory are both there, and the run's not-checked notes leave their
 // files out, since those runs account for them. A package another run covers is not, since the covering run
 // checks its files itself, and found.Projects holds only the projects that run.
+//
+// A scripts-only root's run also leaves out the Swift files the root's ignorePatterns match, absolute, which its
+// walk would otherwise find and check, or name, as discovery never counts them (#75p367n). They are decided here,
+// by the matcher discovery counts with, and the child drops each before it reads any. A package's run checks what
+// its targets compile whatever the patterns say, as it always has.
 func (found discovery) swiftYield(project discoveredProject) projectYield {
 	yield := projectYield{}
 	for _, other := range found.everyProject() {
@@ -1097,6 +1120,11 @@ func (found discovery) swiftYield(project discoveredProject) projectYield {
 		}
 	}
 	sort.Strings(yield.Directories)
+	if project.Directory == "." && found.ScriptsOnlyRoot {
+		for _, file := range found.IgnoredSwift {
+			yield.Ignored = append(yield.Ignored, filepath.Join(found.Root, filepath.FromSlash(file)))
+		}
+	}
 	return yield
 }
 
