@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/passes/loopclosure"
 	"golang.org/x/tools/go/analysis/passes/printf"
 	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/txtar"
@@ -129,6 +130,47 @@ func TestTheStandardLibraryIsCheckedAtTheGoCommandsLanguage(test *testing.T) {
 		if !found {
 			test.Errorf("want printf's wrapper fact on %s, got the facts on testing.TB %q", want, wrappers)
 		}
+	}
+}
+
+// A module whose go.mod has no go line, as a go.work may use, is listed with no go version, and checked at go1.16, as
+// cmd/go compiles and vets it, so its file is known to share one variable across a loop's iterations, and loopclosure
+// reports the goroutine that captures it, as go vet does. Checked with no version, the file read as of unknown version
+// under x/tools v0.53, and loopclosure judged nothing.
+func TestAModuleWithNoGoLineIsCheckedAtGo116(test *testing.T) {
+	test.Parallel()
+	directory := extractedFixture(test, "no_go_line.txtar")
+	loaded, loadError := Packages(directory, []string{"example.com/legacy"},
+		[]string{"GOWORK=" + filepath.Join(directory, "go.work")}, nil)
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	if len(loaded.Packages) != 1 {
+		test.Fatalf("want the one package to analyze, got %d", len(loaded.Packages))
+	}
+	legacy := loaded.Packages[0]
+	if legacy.Module == nil || legacy.Module.GoVersion != "" {
+		test.Fatalf("want legacy listed in a module with no go version, got %+v", legacy.Module)
+	}
+	requireFileVersions(test, legacy, "go1.16")
+
+	graph, analyzeError := checker.Analyze([]*analysis.Analyzer{loopclosure.Analyzer}, loaded.Packages, nil)
+	if analyzeError != nil {
+		test.Fatal(analyzeError)
+	}
+	var found []string
+	for _, action := range graph.Roots {
+		if action.Err != nil {
+			test.Fatalf("loopclosure did not finish on %s: %v", action.Package.ID, action.Err)
+		}
+		for _, diagnostic := range action.Diagnostics {
+			found = append(found, action.Package.Fset.Position(diagnostic.Pos).String()+": "+diagnostic.Message)
+		}
+	}
+	// go vet's own words for the fixture: legacy/legacy.go:8:8: loop variable value captured by func literal.
+	want := filepath.Join(directory, "legacy", "legacy.go") + ":8:8: loop variable value captured by func literal"
+	if len(found) != 1 || found[0] != want {
+		test.Fatalf("want loopclosure's one finding\n%s\ngot\n%q", want, found)
 	}
 }
 
