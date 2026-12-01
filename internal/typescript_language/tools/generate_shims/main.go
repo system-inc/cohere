@@ -29,12 +29,6 @@ const tsgoInternalPrefix = "github.com/microsoft/TypeScript/tsc/internal/"
 // re-export, a linked declaration or a mirror's field is never a long line of its own.
 const lineWidth = 120
 
-// deprecatedReexportSuppression goes on the line above a re-export of a deprecated upstream name, where the
-// re-export's own reference to that name is a use SA1019 would report. The re-export carries upstream's Deprecated
-// paragraph as its own doc, so SA1019 still reports every caller of the shim's name.
-const deprecatedReexportSuppression = "//cohere:ignore SA1019 the shim re-exports upstream whole; " +
-	"a caller of this name is judged where it uses it"
-
 type ExtraShim struct {
 	// ExtraFunctions and ExtraMethods name upstream's unexported functions and methods to re-export by
 	// `//go:linkname`, with no mirror, so the risk is the signature rather than a layout. Upstream's exported,
@@ -340,13 +334,13 @@ func main() {
 				continue
 			}
 
-			// Every re-export names upstream in its own code, a type, constant, variable or function alike, and that
-			// reference is a use SA1019 reports, so each deprecated one takes upstream's paragraph and the suppression.
+			// Every re-export names upstream in its own code, a type, constant, variable or function alike, and each
+			// is a package-level declaration, a function's being a variable bound to upstream's. So a deprecated one
+			// takes upstream's paragraph as its own doc: SA1019 reports every caller of the shim's name and leaves
+			// alone the re-export's own use of upstream's, as it leaves any deprecated declaration's.
 			if deprecation, deprecated := deprecations[name]; deprecated {
 				shimBuilder.WriteString("// ")
 				shimBuilder.WriteString(deprecation)
-				shimBuilder.WriteString("\n")
-				shimBuilder.WriteString(deprecatedReexportSuppression)
 				shimBuilder.WriteString("\n")
 			}
 
