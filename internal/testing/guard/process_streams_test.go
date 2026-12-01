@@ -138,11 +138,11 @@ var processReadsLeft = map[string]string{
 
 	"internal/go_language/project/workspace.go: ReadWorkspace: filepath.Abs(root)": beneath,
 
-	"internal/lint/configuration/house.go: LoadHouse: filepath.Abs(filepath.Dir(path))": beneath,
+	"internal/settings/house.go: LoadHouse: filepath.Abs(filepath.Dir(path))": beneath,
 
-	"internal/lint/configuration/load.go: LoadFor: filepath.Abs(filepath.Dir(path))": beneath,
+	"internal/settings/load.go: LoadFor: filepath.Abs(filepath.Dir(path))": beneath,
 
-	"internal/lint/configuration/load.go: readConfigLayers: filepath.Abs(path)": beneath,
+	"internal/settings/load.go: readConfigLayers: filepath.Abs(path)": beneath,
 
 	"internal/lint/rules/tailwind/collapse/stylesheet_collector.go: LoadDesignSystem: " +
 		"filepath.Abs(options.EntryPoint)": beneath,
