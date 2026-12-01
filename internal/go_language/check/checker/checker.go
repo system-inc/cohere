@@ -4,10 +4,10 @@
 // and lets a dependency's syntax go. Then this copy goes away and check
 // imports golang.org/x/tools/go/analysis/checker again.
 //
-// cohere: v0.50.0 is the version cohere links. go.mod pins
-// v0.49.0, but that is not what links: go.work's TypeScript/tsc
-// requires v0.50.0, and minimal version selection takes it. Diff this
-// file against that upstream path to bump it; every change is marked
+// cohere: copied at v0.50.0, whose checker.go v0.53.0, the version
+// go.mod requires and cohere links, holds byte for byte (#0dqtgdd).
+// Diff this file against the upstream path at the version cohere links
+// to bump it; every change is marked
 // "cohere:", and a test in internal/go_language/copied holds every other
 // line to upstream's, byte for byte.
 //
