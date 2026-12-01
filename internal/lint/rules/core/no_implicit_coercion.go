@@ -308,10 +308,10 @@ func noImplicitCoercionResolvesToTheGlobalBoolean(ruleContext rule.Context, at *
 		return false
 	}
 	symbol := ruleContext.TypeChecker.ResolveName("Boolean", at, ast.SymbolFlagsValue, false)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file == nil || !file.IsDeclarationFile {
 			return false

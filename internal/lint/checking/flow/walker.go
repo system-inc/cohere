@@ -538,10 +538,10 @@ func (walker *Walker) narrowableFields(pair Pair, depth int) (Pair, bool) {
 		return Pair{}, false
 	}
 	for _, property := range checker.CheckerGetPropertiesOfType(walker.typeChecker, pair.Target) {
-		if property.Flags&ast.SymbolFlagsMethod != 0 {
+		if property.Flags()&ast.SymbolFlagsMethod != 0 {
 			continue
 		}
-		sourceProperty := checker.CheckerGetPropertyOfType(walker.typeChecker, pair.Source, property.Name)
+		sourceProperty := checker.CheckerGetPropertyOfType(walker.typeChecker, pair.Source, property.Name())
 		if sourceProperty == nil {
 			continue
 		}
@@ -550,7 +550,7 @@ func (walker *Walker) narrowableFields(pair Pair, depth int) (Pair, bool) {
 		if !walker.isSlotContainer(source) || !walker.isSlotContainer(target) || !walker.hasWritableSlot(target, 0) {
 			continue
 		}
-		step := Step{Kind: StepProperty, Name: property.Name, Index: -1}
+		step := Step{Kind: StepProperty, Name: property.Name(), Index: -1}
 		walker.path = append(walker.path[:len(pair.Path)], step)
 		field := Pair{Source: source, Target: target, Path: walker.path, Mutable: true, Narrowable: true}
 		wrong, _ := walker.judge(field)
@@ -607,7 +607,7 @@ func (walker *Walker) hasWritableSlot(subjectType *checker.Type, depth int) bool
 		return false
 	}
 	for _, property := range checker.CheckerGetPropertiesOfType(walker.typeChecker, subjectType) {
-		if property.Flags&ast.SymbolFlagsMethod != 0 {
+		if property.Flags()&ast.SymbolFlagsMethod != 0 {
 			continue
 		}
 		if !checker.CheckerIsReadonlySymbol(walker.typeChecker, property) ||
@@ -747,7 +747,7 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 				Target:          checker.CheckerGetTypeOfSymbol(walker.typeChecker, sourceParameters[index]),
 				MethodParameter: pair.Method,
 				Defaulted:       hasInitializer(sourceParameters[index]),
-			}, Step{Kind: StepParameter, Name: sourceParameters[index].Name, Index: index}, depth); wrong {
+			}, Step{Kind: StepParameter, Name: sourceParameters[index].Name(), Index: index}, depth); wrong {
 				return found, true
 			}
 		}
@@ -762,10 +762,10 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 	) > 0 ||
 		len(checker.CheckerGetSignaturesOfType(walker.typeChecker, target, checker.SignatureKindConstruct)) > 0
 	for _, property := range checker.CheckerGetPropertiesOfType(walker.typeChecker, target) {
-		if len(pair.Path) == 0 && slices.Contains(walker.overridden, property.Name) {
+		if len(pair.Path) == 0 && slices.Contains(walker.overridden, property.Name()) {
 			continue
 		}
-		if property.Flags&ast.SymbolFlagsMethod != 0 {
+		if property.Flags()&ast.SymbolFlagsMethod != 0 {
 			if !walker.methods {
 				continue
 			}
@@ -773,24 +773,24 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 			if sourceProperty := checker.CheckerGetPropertyOfType(
 				walker.typeChecker,
 				source,
-				property.Name,
+				property.Name(),
 			); sourceProperty != nil {
 				sourceMethod := checker.CheckerGetTypeOfSymbol(walker.typeChecker, sourceProperty)
 				targetMethod := checker.CheckerGetTypeOfSymbol(walker.typeChecker, property)
 				if found, wrong := walker.into(pair, Pair{Source: sourceMethod, Target: targetMethod, Method: true},
-					Step{Kind: StepProperty, Name: property.Name, Index: -1}, depth); wrong {
+					Step{Kind: StepProperty, Name: property.Name(), Index: -1}, depth); wrong {
 					return found, true
 				}
 			}
 			continue
 		}
 		readonly := checker.CheckerIsReadonlySymbol(walker.typeChecker, property) ||
-			(isConstructor && property.Name == "prototype")
-		sourceProperty := checker.CheckerGetPropertyOfType(walker.typeChecker, source, property.Name)
+			(isConstructor && property.Name() == "prototype")
+		sourceProperty := checker.CheckerGetPropertyOfType(walker.typeChecker, source, property.Name())
 		if sourceProperty == nil {
 			continue
 		}
-		step := Step{Kind: StepProperty, Name: property.Name, Index: -1}
+		step := Step{Kind: StepProperty, Name: property.Name(), Index: -1}
 		built, literals := walker.partOf(pair.Literals, step)
 		if found, wrong := walker.into(pair, Pair{
 			Source:         checker.CheckerGetTypeOfSymbol(walker.typeChecker, sourceProperty),
@@ -859,11 +859,11 @@ func containerOf(subjectType *checker.Type) (string, bool, bool) {
 	if symbol == nil {
 		return "", false, false
 	}
-	readonly, isContainer := containers[symbol.Name]
+	readonly, isContainer := containers[symbol.Name()]
 	if !isContainer || !declaredInDeclarationFile(symbol) {
 		return "", false, false
 	}
-	return symbol.Name, readonly, true
+	return symbol.Name(), readonly, true
 }
 
 // isNamed is a type reference whose generic target is the library type of that name.
@@ -872,11 +872,11 @@ func isNamed(subjectType *checker.Type, name string) bool {
 		return false
 	}
 	symbol := subjectType.Target().Symbol()
-	return symbol != nil && symbol.Name == name && declaredInDeclarationFile(symbol)
+	return symbol != nil && symbol.Name() == name && declaredInDeclarationFile(symbol)
 }
 
 func declaredInDeclarationFile(symbol *ast.Symbol) bool {
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if sourceFile := ast.GetSourceFileOfNode(declaration); sourceFile != nil && sourceFile.IsDeclarationFile {
 			return true
 		}
@@ -895,11 +895,11 @@ func declaredInDeclarationFile(symbol *ast.Symbol) bool {
  */
 func (walker *Walker) returnsBuilt(function *checker.Type) (bool, []*ast.Node) {
 	symbol := function.Symbol()
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false, nil
 	}
 	var returned []*ast.Node
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		body := declaration.Body()
 		if body == nil {
 			if sourceFile := ast.GetSourceFileOfNode(declaration); sourceFile == nil || !sourceFile.IsDeclarationFile {
@@ -1064,10 +1064,11 @@ func (walker *Walker) traced(expression *ast.Node, depth int) *ast.Node {
 		return nil
 	}
 	symbol := walker.valueSymbol(unwrapped)
-	if symbol == nil || symbol.ValueDeclaration == nil || symbol.ValueDeclaration.Kind != ast.KindVariableDeclaration {
+	if symbol == nil || symbol.ValueDeclaration() == nil ||
+		symbol.ValueDeclaration().Kind != ast.KindVariableDeclaration {
 		return nil
 	}
-	declaration := symbol.ValueDeclaration
+	declaration := symbol.ValueDeclaration()
 	list := declaration.Parent
 	initializer := declaration.AsVariableDeclaration().Initializer
 	if initializer == nil ||
@@ -1116,7 +1117,7 @@ func (walker *Walker) valueSymbol(identifier *ast.Node) *ast.Symbol {
 // hasInitializer is a parameter declared with a default, `value = 1`, which a caller may leave out or pass
 // `undefined` to though its type does not say so: tsc's getTypeOfParameter adds the `undefined` for it.
 func hasInitializer(parameter *ast.Symbol) bool {
-	declaration := parameter.ValueDeclaration
+	declaration := parameter.ValueDeclaration()
 	return declaration != nil && declaration.Kind == ast.KindParameter &&
 		declaration.AsParameterDeclaration().Initializer != nil
 }
@@ -1143,7 +1144,7 @@ func (walker *Walker) IsAssignableToParameter(source *checker.Type, target *chec
 
 // isRestParameter is a parameter declared `...name`.
 func isRestParameter(parameter *ast.Symbol) bool {
-	declaration := parameter.ValueDeclaration
+	declaration := parameter.ValueDeclaration()
 	return declaration != nil && declaration.Kind == ast.KindParameter &&
 		declaration.AsParameterDeclaration().DotDotDotToken != nil
 }

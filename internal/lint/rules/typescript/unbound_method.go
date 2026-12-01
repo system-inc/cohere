@@ -378,7 +378,7 @@ func isDangerousUnboundMethod(
 	property *ast.Symbol,
 	ignoreStatic bool,
 ) (bool, unboundThisParameterState) {
-	valueDeclaration := property.ValueDeclaration
+	valueDeclaration := property.ValueDeclaration()
 	if valueDeclaration == nil {
 		// Upstream works around a compiler issue here and declines rather than guessing.
 		return false, unboundThisParameterUnexamined
@@ -546,7 +546,7 @@ func isNativelyBoundMember(ruleContext rule.Context, object *ast.Node, property 
 // file and is therefore "not imported" in this sense, while a locally declared `const Math = ...`
 // shadows it and is. The name here says what the comparison does rather than what it implies.
 func isSymbolNotFromThisFile(ruleContext rule.Context, symbol *ast.Symbol) bool {
-	valueDeclaration := symbol.ValueDeclaration
+	valueDeclaration := symbol.ValueDeclaration()
 	if valueDeclaration == nil {
 		// Upstream works around the same compiler issue here and answers false.
 		return false

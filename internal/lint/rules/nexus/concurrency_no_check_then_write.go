@@ -278,11 +278,11 @@ func concurrencyNoCheckThenWriteDeclaringModule(declaration *ast.Node) string {
 // concurrencyNoCheckThenWriteDeclaredIn says whether a symbol is a function every declaration of which
 // sits in one of the named ambient modules, and returns that module.
 func concurrencyNoCheckThenWriteDeclaredIn(symbol *ast.Symbol, modules map[string]bool) (string, bool) {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return "", false
 	}
 	module := ""
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindFunctionDeclaration && declaration.Kind != ast.KindMethodSignature {
 			return "", false
 		}
@@ -355,7 +355,7 @@ func concurrencyNoCheckThenWriteOptionsNotExclusive(options *ast.Node, flagKey s
 // import, a function, a class or an enum. Everything else is a `let`, a `var` or a parameter, whose
 // writes are checked.
 func concurrencyNoCheckThenWriteIsConstant(symbol *ast.Symbol) bool {
-	declaration := symbol.ValueDeclaration
+	declaration := symbol.ValueDeclaration()
 	if declaration == nil {
 		return false
 	}

@@ -249,10 +249,10 @@ func consistencyNoIsoStringDateCutIsIsoString(ruleContext rule.Context, expressi
 // when that `const` is the symbol's only declaration, binds a plain identifier, and is in this file.
 func consistencyNoIsoStringDateCutConstInitializer(ruleContext rule.Context, identifier *ast.Node) *ast.Node {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
-	if symbol == nil || len(symbol.Declarations) != 1 {
+	if symbol == nil || len(symbol.Declarations()) != 1 {
 		return nil
 	}
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if ast.GetSourceFileOfNode(declaration) != ruleContext.SourceFile ||
 		declaration.Kind != ast.KindVariableDeclaration ||
 		declaration.Name() == nil ||
@@ -275,7 +275,7 @@ func consistencyNoIsoStringDateCutIsDateMember(ruleContext rule.Context, name *a
 	if symbol == nil || !rule.IsSymbolFromDefaultLibrary(ruleContext.Program, symbol) {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		parent := declaration.Parent
 		if parent != nil &&
 			parent.Kind == ast.KindInterfaceDeclaration &&

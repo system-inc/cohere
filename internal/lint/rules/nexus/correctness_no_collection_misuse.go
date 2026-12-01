@@ -241,7 +241,7 @@ func correctnessNoCollectionMisuseIsLibraryType(
 	if symbol == nil {
 		return false
 	}
-	return names[symbol.Name] && rule.IsSymbolFromDefaultLibrary(ruleContext.Program, symbol)
+	return names[symbol.Name()] && rule.IsSymbolFromDefaultLibrary(ruleContext.Program, symbol)
 }
 
 // correctnessNoCollectionMisuseIsCollection says whether every member of an expression's type is one

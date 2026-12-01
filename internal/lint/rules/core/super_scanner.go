@@ -290,14 +290,14 @@ func (scanner *superScanner) scanSwitch(statement *ast.SwitchStatement) bool {
 		// state straight through and got that case wrong while passing every other switch case.
 		clauseScanner := &superScanner{superCalled: clauseState && entryState}
 
-		// One accessor covers both clause kinds; a default clause simply has a nil Expression.
-		details := clause.AsCaseOrDefaultClause()
+		// The two clause kinds share their statement list; only a case clause has a test.
+		details := clause.CaseOrDefaultClauseData()
 		if details == nil {
 			continue
 		}
 		// The case test runs against the switch's own state rather than the clause's, since it is
 		// evaluated during dispatch and before any clause body.
-		if scanner.scanStatements(details.Expression) {
+		if clause.Kind == ast.KindCaseClause && scanner.scanStatements(clause.AsCaseClause().Expression) {
 			return true
 		}
 

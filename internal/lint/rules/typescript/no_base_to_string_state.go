@@ -242,11 +242,11 @@ func (state *noBaseToStringState) collectToStringCertainty(
 // the ordinary case and also walks base types, so a class extending Error is ignored too.
 func (state *noBaseToStringState) isIgnoredTypeName(subjectType *checker.Type) bool {
 	symbol := noBaseToStringAliasOrSymbol(subjectType)
-	if symbol != nil && len(symbol.Declarations) > 0 {
-		declaration := symbol.Declarations[0]
+	if symbol != nil && len(symbol.Declarations()) > 0 {
+		declaration := symbol.Declarations()[0]
 		if noBaseToStringDeclarationCanHaveTypeParameters(declaration) &&
 			noBaseToStringDeclarationHasTypeParameters(declaration) &&
-			noBaseToStringNameIsIgnored(state.settings.IgnoredTypeNames, symbol.Name) {
+			noBaseToStringNameIsIgnored(state.settings.IgnoredTypeNames, symbol.Name()) {
 			return true
 		}
 	}
@@ -312,8 +312,8 @@ func (state *noBaseToStringState) baseTypesOf(subjectType *checker.Type) []*chec
 func (state *noBaseToStringState) isToStringLikeFromObject(subjectType *checker.Type) (bool, bool) {
 	// An explicit [Symbol.toPrimitive] is by construction user-defined, so nothing else matters.
 	for _, property := range checker.CheckerGetPropertiesOfType(state.ruleContext.TypeChecker, subjectType) {
-		if property.ValueDeclaration != nil &&
-			state.isSymbolToPrimitiveMethod(property.ValueDeclaration) {
+		if property.ValueDeclaration() != nil &&
+			state.isSymbolToPrimitiveMethod(property.ValueDeclaration()) {
 			return false, true
 		}
 	}
@@ -321,13 +321,13 @@ func (state *noBaseToStringState) isToStringLikeFromObject(subjectType *checker.
 	foundFallbackOnObject := false
 	for _, propertyName := range []string{"toLocaleString", "toString", "valueOf"} {
 		candidate := checker.CheckerGetPropertyOfType(state.ruleContext.TypeChecker, subjectType, propertyName)
-		if candidate == nil || len(candidate.Declarations) == 0 {
+		if candidate == nil || len(candidate.Declarations()) == 0 {
 			continue
 		}
 
 		// A declaration from anywhere other than the `Object` interface means somebody wrote their
 		// own coercion, so the type is useful.
-		for _, declaration := range candidate.Declarations {
+		for _, declaration := range candidate.Declarations() {
 			if !noBaseToStringDeclaredOnObjectInterface(declaration) {
 				return false, true
 			}

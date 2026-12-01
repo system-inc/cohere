@@ -24,7 +24,7 @@ func (printer *stableTypePrinter) print(subjectType *checker.Type, depth int) st
 		return "unknown"
 	}
 	if alias := subjectType.Alias(); alias != nil && alias.Symbol() != nil {
-		return printer.named(alias.Symbol().Name, alias.TypeArguments(), depth)
+		return printer.named(alias.Symbol().Name(), alias.TypeArguments(), depth)
 	}
 	switch {
 	case subjectType.Flags()&checker.TypeFlagsUnion != 0:
@@ -39,7 +39,7 @@ func (printer *stableTypePrinter) print(subjectType *checker.Type, depth int) st
 	if slices.Contains(printer.stack, subjectType) || depth > printer.maximumDepth {
 		if symbol := subjectType.Symbol(); symbol != nil &&
 			subjectType.ObjectFlags()&checker.ObjectFlagsAnonymous == 0 {
-			return symbol.Name
+			return symbol.Name()
 		}
 		return "..."
 	}
@@ -54,7 +54,7 @@ func (printer *stableTypePrinter) print(subjectType *checker.Type, depth int) st
 		}
 		if subjectType.Target() != nil &&
 			subjectType.Target().Symbol() != nil &&
-			subjectType.Target().Symbol().Name == "ReadonlyArray" {
+			subjectType.Target().Symbol().Name() == "ReadonlyArray" {
 			return "readonly " + element + "[]"
 		}
 		return element + "[]"
@@ -70,7 +70,7 @@ func (printer *stableTypePrinter) print(subjectType *checker.Type, depth int) st
 			len(target.TypeParameters()) <= len(arguments) {
 			arguments = arguments[:len(target.TypeParameters())]
 		}
-		return printer.named(subjectType.Target().Symbol().Name, arguments, depth)
+		return printer.named(subjectType.Target().Symbol().Name(), arguments, depth)
 	}
 	if subjectType.ObjectFlags()&checker.ObjectFlagsAnonymous == 0 && subjectType.Symbol() != nil {
 		return printer.typeChecker.TypeToString(subjectType)
@@ -238,14 +238,15 @@ func (printer *stableTypePrinter) anonymous(subjectType *checker.Type, depth int
 func (printer *stableTypePrinter) members(subjectType *checker.Type) []*ast.Symbol {
 	properties := slices.Clone(printer.typeChecker.GetPropertiesOfType(subjectType))
 	var container *ast.Node
-	if symbol := subjectType.Symbol(); symbol != nil && len(symbol.Declarations) > 0 {
-		container = symbol.Declarations[0]
+	if symbol := subjectType.Symbol(); symbol != nil && len(symbol.Declarations()) > 0 {
+		container = symbol.Declarations()[0]
 	}
 	own := func(property *ast.Symbol) (int, bool) {
-		if container == nil || len(property.Declarations) == 0 || memberHome(property.Declarations[0]) != container {
+		if container == nil || len(property.Declarations()) == 0 ||
+			memberHome(property.Declarations()[0]) != container {
 			return 0, false
 		}
-		return property.Declarations[0].Pos(), true
+		return property.Declarations()[0].Pos(), true
 	}
 	slices.SortStableFunc(properties, func(left, right *ast.Symbol) int {
 		positionA, ownA := own(left)
@@ -258,7 +259,7 @@ func (printer *stableTypePrinter) members(subjectType *checker.Type) []*ast.Symb
 		case ownB:
 			return 1
 		}
-		return strings.Compare(left.Name, right.Name)
+		return strings.Compare(left.Name(), right.Name())
 	})
 	return properties
 }
@@ -271,12 +272,12 @@ func (printer *stableTypePrinter) members(subjectType *checker.Type) []*ast.Symb
 // prints it. Without the option the marker is undefined itself, `y?: number` and `y?: number | undefined` are one
 // type, and it prints `| undefined`: TypeToString drops it only where it reuses a written annotation.
 func (printer *stableTypePrinter) member(property *ast.Symbol, depth int) string {
-	name := StablePropertyName(property.Name)
-	if property.Flags&ast.SymbolFlagsOptional != 0 {
+	name := StablePropertyName(property.Name())
+	if property.Flags()&ast.SymbolFlagsOptional != 0 {
 		name += "?"
 	}
 	propertyType := checker.CheckerGetNonMissingTypeOfSymbol(printer.typeChecker, property)
-	if property.Flags&ast.SymbolFlagsMethod != 0 {
+	if property.Flags()&ast.SymbolFlagsMethod != 0 {
 		if signatures := printer.typeChecker.GetSignaturesOfType(
 			propertyType,
 			checker.SignatureKindCall,
@@ -312,7 +313,7 @@ func (printer *stableTypePrinter) signature(signature *checker.Signature, arrow 
 			suffix = "?"
 		}
 		printed[index] = prefix +
-			parameter.Name +
+			parameter.Name() +
 			suffix +
 			": " +
 			printer.print(printer.typeChecker.GetTypeOfSymbol(parameter), depth+1)

@@ -175,7 +175,7 @@ func correctnessNoDiscardedOutcomeTypeName(valueType *checker.Type) string {
 		if symbol == nil {
 			continue
 		}
-		for _, declaration := range symbol.Declarations {
+		for _, declaration := range symbol.Declarations() {
 			union := correctnessNoDiscardedOutcomeArmUnion(declaration)
 			if union == nil {
 				continue

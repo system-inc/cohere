@@ -487,10 +487,11 @@ func securityNoInterpolatedSqlStringIsEscaped(ruleContext rule.Context, expressi
 		return false
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(unwrapped)
-	if symbol == nil || symbol.ValueDeclaration == nil || symbol.ValueDeclaration.Kind != ast.KindVariableDeclaration {
+	if symbol == nil || symbol.ValueDeclaration() == nil ||
+		symbol.ValueDeclaration().Kind != ast.KindVariableDeclaration {
 		return false
 	}
-	declaration := symbol.ValueDeclaration
+	declaration := symbol.ValueDeclaration()
 	if declaration.Parent == nil || declaration.Parent.Kind != ast.KindVariableDeclarationList ||
 		declaration.Parent.Flags&ast.NodeFlagsConst == 0 {
 		return false

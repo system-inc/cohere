@@ -609,7 +609,7 @@ func isUseEffectExactly(
 		return false
 	}
 	symbol := checker.SymbolOfType(calleeType)
-	return symbol != nil && symbol.Name == "useEffect"
+	return symbol != nil && symbol.Name() == "useEffect"
 }
 
 // dependencyIsFoldedConstant answers whether a dependency is a value upstream's constant

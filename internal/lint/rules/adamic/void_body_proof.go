@@ -67,11 +67,11 @@ func (proof *voidBodyProof) expressionEmpty(expression *ast.Node, depth int) boo
 		// could already have erased a value, and a mutable binding could be replaced.
 		symbol := proof.checker.GetSymbolAtLocation(unwrapped)
 		if symbol == nil ||
-			symbol.ValueDeclaration == nil ||
-			symbol.ValueDeclaration.Kind != ast.KindVariableDeclaration {
+			symbol.ValueDeclaration() == nil ||
+			symbol.ValueDeclaration().Kind != ast.KindVariableDeclaration {
 			return false
 		}
-		declaration := symbol.ValueDeclaration
+		declaration := symbol.ValueDeclaration()
 		variable := declaration.AsVariableDeclaration()
 		return declaration.Parent != nil && declaration.Parent.Flags&ast.NodeFlagsConst != 0 && variable.Type == nil &&
 			proof.expressionEmpty(variable.Initializer, depth+1)

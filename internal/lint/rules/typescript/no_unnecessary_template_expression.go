@@ -308,8 +308,8 @@ func isEnumMemberType(subject *checker.Type) bool {
 	for unionPart := range type_checking.UnionTypePartsSequence(subject) {
 		for _, part := range type_checking.IntersectionTypeParts(unionPart) {
 			symbol := checker.SymbolOfType(part)
-			if symbol != nil && symbol.ValueDeclaration != nil &&
-				symbol.ValueDeclaration.Kind == ast.KindEnumMember {
+			if symbol != nil && symbol.ValueDeclaration() != nil &&
+				symbol.ValueDeclaration().Kind == ast.KindEnumMember {
 				return true
 			}
 		}
