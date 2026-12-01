@@ -1,5 +1,5 @@
 {
- "about": "cst/fixtures_test.go's fixtures at 69a8e49c5, then the controls of cst/oracle_test.go's TestOracleCanFail",
+ "about": "cst/fixtures_test.go's fixtures at 69a8e49c5, then those added for the litmus gaps (#3jkxxs1), then the controls of cst/oracle_test.go's TestOracleCanFail",
  "inputs": [
   {"name":"1","text":""},
   {"name":"2","text":"\n"},
@@ -585,6 +585,7 @@
   {"name":"584","text":"anchors:\n  base: &base\n    name: base\n    value: 1\n  derived:\n    <<: *base\n    value: 2\nlist: [*base, {<<: *base}]\n"},
   {"name":"585","text":"%YAML 1.2\n%TAG !e! tag:example.com,2000:app/\n---\n!e!foo \"bar\"\n...\n---\n!!map {\n  ? !!str key\n  : !!seq [ !!str a, !!str b ],\n}\n...\n# trailing\n"},
   {"name":"586","text":"jobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    steps:\n      - uses: actions/checkout@v4\n      - run: |\n          npm ci\n          npm test\n        env:\n          CI: true\n"},
+  {"name":"587","text":"a: |\r\n\r\n  b\r\n","about":"a CRLF block scalar that opens on an empty line, so a chunk of 1 ends on its \\r before any indentation (#3jkxxs1)"},
   {"name":"control 1","text":"a: [b]"}
  ]
 }

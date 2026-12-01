@@ -43,8 +43,8 @@ var suiteDirectory = filepath.Join("..", "testdata", "yaml_test_suite")
 // corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages.
 var corpusDirectory = filepath.Join("..", "testdata", "prettier_tests")
 
-// fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then the
-// controls TestOracleCanFail compares against.
+// fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then those
+// written for the gaps a litmus found (#3jkxxs1), then the controls TestOracleCanFail compares against.
 var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
 
 // oracleInput is one parse: the whole text at once when Chunk is 0, else Chunk code units at a time.
@@ -442,10 +442,13 @@ func TestTokensMatchUpstream(test *testing.T) {
 // 8 miss, and 5 (with 8) a flow collection's end marker refused at its own indent, which 1, 2 and 3 miss.
 // These fixtures are a greedy pick of two catches for every mutant the chunked parses caught (one where a
 // single fixture caught it), and 57, on which a lexer that keeps a stale line end through setNext never
-// ends.
+// ends. 587 was written for the one lexer mutant no fixture reached (#3jkxxs1): a block scalar that opens on
+// an empty CRLF line, so a chunk of 1 ends on its \r while the lexer still counts the indentation, where the
+// lexer has to wait for the next chunk to know whether a \n follows.
 var chunkedFixtures = []string{
 	"13", "56", "57", "72", "73", "96", "175", "224", "238", "239",
 	"243", "319", "355", "395", "523", "527", "578", "580", "584", "586",
+	"587",
 }
 
 // TestChunkedTokensMatchUpstream feeds the chunkedFixtures in chunks of 1 and 5 code units, which splits
