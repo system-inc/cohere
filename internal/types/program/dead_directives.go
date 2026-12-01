@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/lint/ecmascript/directives"
 	"github.com/system-inc/cohere/internal/lint/ecmascript/text"
 	"github.com/system-inc/cohere/internal/lint/rule"
 	"github.com/system-inc/cohere/internal/lint/suppression"
@@ -140,8 +141,13 @@ func withoutDeadNames(comment string, kept []string) string {
 	}
 	skipSpace()
 	start := position
-	if reason := strings.Index(comment[start:bodyEnd], "--"); reason >= 0 {
-		bodyEnd = start + reason
+	// The reason starts where the parser's does, searched from the comment marker as the parser
+	// searches. A first `--` anywhere would cut `no-console --why`, one name, into a name and a reason,
+	// and keeping `no-debugger` would then write `no-debugger --why`, a name that silences nothing.
+	// A separator before start would mean the parser read no names, which a fix keeping names never
+	// meets, so max only keeps the slice below in order.
+	if separator, _, found := directives.ReasonSeparator(comment[2:bodyEnd]); found {
+		bodyEnd = max(start, 2+separator)
 	}
 	end := start + len(text.TrimWhitespace(comment[start:bodyEnd]))
 	return comment[:start] + strings.Join(kept, ", ") + commentLineBreaks(comment[start:end]) + comment[end:]

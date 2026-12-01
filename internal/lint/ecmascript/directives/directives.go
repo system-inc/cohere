@@ -238,11 +238,25 @@ func endsWord(rest string) bool {
 // The search runs on the comment before it is trimmed, as ESLint's does, because the whitespace that
 // closes the separator may be the comment's last character: `/* eslint-disable foo -- */` has a
 // separator and `// eslint-disable-next-line foo --` does not, so there `foo --` is the rule's name.
+func splitReason(value string) (directive string, reason string) {
+	if start, end, found := ReasonSeparator(value); found {
+		return text.TrimWhitespace(value[:start]), text.TrimWhitespace(value[end:])
+	}
+	return text.TrimWhitespace(value), ""
+}
+
+// ReasonSeparator finds the separator splitReason cuts at in a comment's untrimmed text between its
+// delimiters: the byte offset of its first whitespace character and the offset just past its last.
+//
+// Exported so a reader that rewrites a directive, the unused-disable fix, finds the reason where the
+// parser does. A fix that cut at its own idea of the separator could keep text the parser reads as a
+// rule name, or join a reason to a name it keeps, and the rewritten comment would silence something
+// else than the one it replaced.
 //
 // A hand scan rather than a regular expression, since every comment in every file passes through here,
 // and the greedy dash run is exact: past the run the next character is not a dash, so a shorter run
 // could not be followed by whitespace either.
-func splitReason(value string) (directive string, reason string) {
+func ReasonSeparator(value string) (start int, end int, found bool) {
 	for index := 0; index < len(value); {
 		character, width := utf8.DecodeRuneInString(value[index:])
 		dashes := index + width
@@ -253,13 +267,13 @@ func splitReason(value string) (directive string, reason string) {
 			if dashes-(index+width) >= 2 && dashes < len(value) {
 				after, afterWidth := utf8.DecodeRuneInString(value[dashes:])
 				if text.IsWhitespace(after) {
-					return text.TrimWhitespace(value[:index]), text.TrimWhitespace(value[dashes+afterWidth:])
+					return index, dashes + afterWidth, true
 				}
 			}
 		}
 		index += width
 	}
-	return text.TrimWhitespace(value), ""
+	return 0, 0, false
 }
 
 // parseRuleNames splits a comma-separated rule list, dropping empties.
