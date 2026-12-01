@@ -121,14 +121,14 @@ a time. Before any gate, in seconds, the job refuses a merge whose first parent 
 candidate main already holds, commits whose subjects break the house's (below), and a merge that records a submodule
 as anything but a gitlink. Then it lays the merge's tree with its TypeScript pin, measures it (below), runs the whole
 module's tests and, once they pass, the packages `race_gated.go` names again under `-race` (#bnabymg), and runs
-`go vet`, the rule CPU budget, the unit isolation of the rules the merge touches, the docs data check, and last cohere
-itself on the tree (#06g3f7x): it builds cohere at that tree and refuses the merge unless a bare `cohere --no-fix`
-there reads 0 findings, 0 type errors and no gap, every language, printing what it found. A test the run skipped is
-named on the job's account as run nowhere. The job commits and pushes nothing: its last lines say what Loom's
-finisher needs to make the landing, the measurement's record, the tested tree's hash, the merge's own and the
+`go vet`, the rule CPU budget, the unit isolation of the rules the merge touches, the documentation check, and last
+cohere itself on the tree (#06g3f7x): it builds cohere at that tree and refuses the merge unless a bare
+`cohere --no-fix` there reads 0 findings, 0 type errors and no gap, every language, printing what it found. A test the
+run skipped is named on the job's account as run nowhere. The job commits and pushes nothing: its last lines say what
+Loom's finisher needs to make the landing, the measurement's record, the tested tree's hash, the merge's own and the
 landing's whole message (`landingLines`). Main's first-parent line gains one commit per landing, and the branch's own
-history, its merges of main included, stays one hop off it (#4v9pmef). With `--fill` the job judges main's tip
-itself, measures nothing and makes no landing, filling the Go cache the runner shares (#fnrchck).
+history, its merges of main included, stays one hop off it (#4v9pmef). With `--fill` the job judges main's tip itself,
+measures nothing and makes no landing, filling the Go cache the runner shares (#fnrchck).
 
 Shackler is a shared box: every org there runs as loom, so the tests' run trusts nothing the box kept
 (`shared_box_gate.go`, #adbkt5t). Its Go toolchain must digest to the one pinned there before any of it runs. Its

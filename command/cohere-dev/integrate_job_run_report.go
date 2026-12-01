@@ -56,9 +56,9 @@ import (
 // projects side by side, so the projects overlap and may sum past wall, and past Verify itself; wall is the share of
 // Verify, and the projects say where inside it the time went. format, the format-only run's seconds, is one of those
 // side by side runs too, inside wall. steps.checks stays the whole, so a schema 3 reader loses nothing. A part the job
-// didn't run here, a check the tree lacks, the isolation of a change that touches no rule, the docs data replayed or a
-// stand-in cohere it built none of, is left out, never said as 0. Schema 4 said the projects flat, as though they were
-// shares of Verify (the Go Square's must on #377); no job says it.
+// didn't run here, a check the tree lacks, the isolation of a change that touches no rule, the documentation replayed
+// or a stand-in cohere it built none of, is left out, never said as 0. Schema 4 said the projects flat, as though they
+// were shares of Verify (the Go Square's must on #377); no job says it.
 //
 // Schema 6 adds testParts, the tests step by its parts, and testRuns, every package run that ran (Kirk's ask on
 // #kv2qe2s, integrate_job_run_test_runs.go), and names verify's docsData part documentation (#27bc2tr). Zach refuses
