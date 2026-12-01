@@ -264,3 +264,65 @@ func TestArbitraryColorsWithAnAlphaResolveOnEveryColorRoot(test *testing.T) {
 		}
 	})
 }
+
+// TestValuelessClassesResolveAsTailwindReads holds every functional root written with no value to
+// Tailwind's own answer: each one the public readings oracle asks about bare, read as no-unknown-classes
+// and class order read it, any reading resolving.
+//
+// The oracle's descriptor population asks every functional root bare, so the population is the registry
+// rather than a list, and a root Tailwind adds joins it. Before #01gxpa3 the port resolved 131 of them
+// that Tailwind compiles to nothing, `translate-x`, `p` and `gap` among them, because their namespace
+// list ends in `--spacing`, which the theme declares, while upstream's spacing utilities refuse a
+// value-less candidate outright.
+func TestValuelessClassesResolveAsTailwindReads(test *testing.T) {
+	test.Parallel()
+	oracle := loadReadingsOracle(test, "public")
+	system := oracleSystem(test, oracle.document.EntryPoint)
+
+	var compiling int
+	var refusing int
+	var disagreements []string
+	for _, className := range oracle.populations.Union {
+		candidates := ParseCandidate(className, system)
+		bare := false
+		for _, candidate := range candidates {
+			if candidate.Kind == ParsedCandidateKindFunctional && candidate.Value == nil &&
+				candidate.Root == className {
+				bare = true
+				break
+			}
+		}
+		if !bare {
+			continue
+		}
+		resolves := false
+		for index := range candidates {
+			if ClassValueResolvesIn(&candidates[index], system) {
+				resolves = true
+				break
+			}
+		}
+		reading, _ := oracle.reading(className)
+		if tailwindCompiles := reading != nil; resolves != tailwindCompiles {
+			disagreements = append(disagreements,
+				className+": Tailwind "+compiledWord(tailwindCompiles)+" it and the port "+compiledWord(resolves))
+			continue
+		}
+		if resolves {
+			compiling++
+		} else {
+			refusing++
+		}
+	}
+
+	test.Logf("value-less classes: %d compile and %d do not, as Tailwind reads them; %d disagree",
+		compiling, refusing, len(disagreements))
+	for _, disagreement := range disagreements {
+		test.Errorf("%s", disagreement)
+	}
+	// 324 bare roots on the public theme, and both answers must be present for the comparison to cut.
+	if compiling+refusing+len(disagreements) < 300 || compiling == 0 || refusing == 0 {
+		test.Fatalf("only %d value-less classes compared, %d compiling and %d not, so this measured too little",
+			compiling+refusing+len(disagreements), compiling, refusing)
+	}
+}
