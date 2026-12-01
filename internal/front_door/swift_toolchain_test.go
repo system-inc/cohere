@@ -204,3 +204,55 @@ func TestARunTrustsTheParentItsRequestNames(test *testing.T) {
 		})
 	}
 }
+
+// A run in process trusts the child and toolchain the parent its request names published, and refuses the same values
+// under another parent's name (#kvxzwaa): Request.ParentProcess reaches the run, so a host that embeds it decides
+// whose resolution it takes, never the process's own parent. Trusted, the run checks through that cohere-swift and
+// asks nothing; refused, it drops them and resolves its own, through a `swift` that does not answer, so the child it
+// was handed never runs.
+func TestARunInProcessTrustsOnlyTheResolutionItsRequestsParentPublished(test *testing.T) {
+	test.Parallel()
+	root := newRepository(test, map[string]string{
+		"Package.swift":         discoveryPackage,
+		"Sources/Toy/Toy.swift": "let toy = 1\n",
+	})
+	for _, trust := range []struct {
+		name    string
+		parent  int
+		trusted bool
+	}{
+		{name: "the parent named", parent: 424242, trusted: true},
+		{name: "another parent", parent: 424243},
+	} {
+		test.Run(trust.name, func(test *testing.T) {
+			test.Parallel()
+			swiftBinary, log := loggingSwiftBinary(test)
+			toolchain, asked := fakeToolchain(test, false)
+			output, exitCode := runInProcessAs(test, inProcessRun{parent: trust.parent}, root, []string{
+				"PATH=" + toolchain + string(os.PathListSeparator) + os.Getenv("PATH"),
+				"COHERE_VERDICT_FD=",
+				"COHERE_SWIFT_BINARY_PATH=" + swiftBinary,
+				"COHERE_SWIFT_VERSION_OUTPUT=" + fakeSwiftVersion,
+				"COHERE_SWIFT_RESOLVED_BY=424242",
+			}, verboseArguments([]string{"--no-fix"})...)
+			ran := readLogFile(test, log) != ""
+			if trust.trusted {
+				if exitCode != 0 || !ran || readLogFile(test, asked) != "" {
+					test.Errorf(
+						"a run whose request names pid 424242 did not take the child and toolchain it published "+
+							"(exit %d, cohere-swift ran %t, asked %q):\n%s",
+						exitCode,
+						ran,
+						readLogFile(test, asked),
+						output,
+					)
+				}
+				return
+			}
+			if exitCode == 0 || ran {
+				test.Errorf("a run whose request names pid %d took the child pid 424242 published "+
+					"(exit %d, cohere-swift ran %t):\n%s", trust.parent, exitCode, ran, output)
+			}
+		})
+	}
+}
