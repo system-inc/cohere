@@ -1258,19 +1258,19 @@ struct XcodeProjectPipelineTests {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.cleanCounter)
         defer { Self.remove(fixture.repository) }
-        let settings = fixture.root.appendingPathComponent("CohereSettings.json").path
+        let settings = fixture.root.appendingPathComponent("Cohere.jsonc").path
 
         let generated = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache", "--lint"])
         #expect(
             generated.configurationNote
-                == "config: no CohereSettings.json beside project.yml, so every house rule ran at error — put one at \(settings) to change that"
+                == "config: no Cohere.jsonc beside project.yml, so every house rule ran at error — put one at \(settings) to change that"
         )
 
         try Self.commitProject(at: fixture.root)
         let committed = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache", "--lint"])
         #expect(
             committed.configurationNote
-                == "config: no CohereSettings.json beside Fixture.xcodeproj, so every house rule ran at error — put one at \(settings) to change that"
+                == "config: no Cohere.jsonc beside Fixture.xcodeproj, so every house rule ran at error — put one at \(settings) to change that"
         )
     }
 

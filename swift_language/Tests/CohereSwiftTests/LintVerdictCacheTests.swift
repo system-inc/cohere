@@ -219,13 +219,13 @@ struct LintVerdictCacheTests {
         ])
         try package.write(
             #"{"swift":{"rules":{"cohere-swift/file-length":["error",{"max":100}]}}}"#,
-            to: "CohereSettings.json",
+            to: "Cohere.jsonc",
         )
         let loose = try await package.run(Self.lintOnly)
         #expect(loose.findings(of: Self.fileLength).isEmpty, "\(loose.findings)")
         try package.write(
             #"{"swift":{"rules":{"cohere-swift/file-length":["error",{"max":2}]}}}"#,
-            to: "CohereSettings.json",
+            to: "Cohere.jsonc",
         )
         let strict = try await package.run(Self.lintOnly)
         #expect(strict.findings(of: Self.fileLength).count == 1, "\(strict.findings)")
@@ -236,13 +236,13 @@ struct LintVerdictCacheTests {
         let package = try Package(files: ["Sources/Control/Control.swift": "func ready() {\n    print(\"ready\")\n}\n"])
         try package.write(
             #"{"swift":{"rules":{"cohere-swift/consistency-no-print":"off"}}}"#,
-            to: "CohereSettings.json",
+            to: "Cohere.jsonc",
         )
         let off = try await package.run(Self.lintOnly)
         #expect(off.findings(of: Self.noPrint).isEmpty)
         try package.write(
             #"{"swift":{"rules":{"cohere-swift/consistency-no-print":"error"}}}"#,
-            to: "CohereSettings.json",
+            to: "Cohere.jsonc",
         )
         let on = try await package.run(Self.lintOnly)
         #expect(on.findings(of: Self.noPrint).count == 1, "\(on.findings)")
