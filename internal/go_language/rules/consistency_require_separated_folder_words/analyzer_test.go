@@ -36,13 +36,15 @@ var flaggedFixtures = []string{
 	"flagged/text_formatoptions",
 	"flagged/clause",
 	"flagged/jsonlines",
+	"flagged/jsonreader",
 }
 
 // The flagged fixtures carry a // want on the first line of each file the rule reports a folder at, since that
 // finding sits at the file's start, and on the clause it reports a package clause at, and nowhere else. formatoptions
-// is reported once for its package, at formatoptions.go, though an in-package test comes before it by name and a
-// second file after it, and once for its external test package, at that package's first file, all its files being
-// tests. jsonlines opens with a generated file and a test, so its finding moves to lines.go, the first file that is
+// is reported once, at formatoptions.go, though an in-package test comes before it by name and a second file after
+// it, and its external test package leaves the folder to it, since the build compiles formatoptions' files (#zmryat5).
+// jsonreader holds an external test package alone, so that package reports the folder, once, at its first file.
+// jsonlines opens with a generated file and a test, so its finding moves to lines.go, the first file that is
 // neither. goengine, regexsyntax and cgotest split on a two-letter word, a software term and the three-letter minimum,
 // imessagebridge on a brand that is a software term too, runoutput by the tie rule, and text_formatoptions in one of
 // its parts. clause is a word whose package clause differs from it and runs words together. The allowed fixtures are
