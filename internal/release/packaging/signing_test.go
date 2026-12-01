@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -176,17 +175,13 @@ func TestVerifySignatureRefusesASignatureThatDoesNotVerify(test *testing.T) {
 }
 
 // An announcement that cannot be written stops the notarization before anything goes to Apple, as a release's
-// other prints stop it. The binary is archived first, so this runs ditto, and the progress is a closed file.
+// other prints stop it, and before any process starts. The progress is a closed file.
 func TestNotarizeStopsWhenItsProgressCannotBeWritten(test *testing.T) {
 	test.Parallel()
-	if runtime.GOOS != "darwin" {
-		test.Skip("ditto, which archives the binary for the notary service, exists only on macOS")
-	}
 
+	// No binary is there: Notarize stops at its announcement, before it archives the binary or starts any process
+	// (#2d4ebm1). An archive made first would fail on the missing file and say so instead.
 	binaryPath := filepath.Join(test.TempDir(), "cohere")
-	if writeError := os.WriteFile(binaryPath, []byte("a binary\n"), 0o755); writeError != nil {
-		test.Fatal(writeError)
-	}
 	progress, createError := os.Create(filepath.Join(test.TempDir(), "progress"))
 	if createError != nil {
 		test.Fatal(createError)
