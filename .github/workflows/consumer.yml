@@ -61,18 +61,36 @@ jobs:
                   chmod 755 "$nogo/go"
                   echo "$nogo" >> "$GITHUB_PATH"
 
-            - name: Wait for the version on the registry
-              # A publish is visible to the registry's metadata a little before every mirror serves it, so
-              # a run straight after release.yml retries rather than failing on propagation.
+            - name: Wait for the version's tarballs on the registry
+              # A publish shows in the registry's metadata seconds before its tarballs are served: 0.2.561 was
+              # published at 13:49:43Z, and an install 14 seconds later read the version from `npm view` and then
+              # had its tarball refused 404 on every runner (#83nngqe). So this fetches each tarball an install
+              # downloads, the dispatcher and every platform package it names, until all of them are served.
+              env:
+                  VERSION: ${{ inputs.version }}
               run: |
-                  for _ in $(seq 1 30); do
-                      if npm view "@system-inc/cohere@${{ inputs.version }}" version > /dev/null 2>&1; then
-                          echo "the registry serves @system-inc/cohere@${{ inputs.version }}"
+                  for _ in $(seq 1 60); do
+                      waiting=""
+                      if packages=$(npm view "@system-inc/cohere@$VERSION" optionalDependencies --json 2> /dev/null) &&
+                          names=$(printf '%s' "$packages" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(Object.keys(JSON.parse(s)).join(" ")))') &&
+                          [ -n "$names" ]; then
+                          for name in @system-inc/cohere $names; do
+                              tarball=$(npm view "$name@$VERSION" dist.tarball 2> /dev/null || true)
+                              if [ -z "$tarball" ] || ! curl --fail --silent --location --output /dev/null "$tarball"; then
+                                  waiting="$waiting $name"
+                              fi
+                          done
+                      else
+                          waiting=" @system-inc/cohere"
+                      fi
+                      if [ -z "$waiting" ]; then
+                          echo "the registry serves every tarball of @system-inc/cohere@$VERSION"
                           exit 0
                       fi
+                      echo "waiting on$waiting"
                       sleep 10
                   done
-                  echo "@system-inc/cohere@${{ inputs.version }} is not on the registry after five minutes"
+                  echo "@system-inc/cohere@$VERSION's tarballs are not all served after ten minutes:$waiting"
                   exit 1
 
             - name: Install cohere the way a consumer does, and gate a project with it

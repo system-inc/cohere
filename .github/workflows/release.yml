@@ -882,6 +882,39 @@ jobs:
         with:
             version: ${{ needs.plan.outputs.version }}
 
+    # A consumer install that fails after the packages are already on npm is said on the release itself, where a
+    # reader looks, never left as a quiet red job after the publish (#83nngqe). The notes gain a warning naming the
+    # run, and this job fails, so the run is red too. A release whose installs pass is left as it was published.
+    consumer-verdict:
+        needs: [plan, publish, consumer]
+        if: ${{ always() && needs.publish.result == 'success' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: write
+        steps:
+            - name: Say on the release when an install from npm failed
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  VERSION: ${{ needs.plan.outputs.version }}
+                  RESULT: ${{ needs.consumer.result }}
+                  RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              run: |
+                  if [ "$RESULT" = "success" ]; then
+                      echo "every install of $VERSION from npm passed"
+                      exit 0
+                  fi
+                  notes=$(mktemp)
+                  {
+                      echo "> [!WARNING]"
+                      echo "> Installing $VERSION from npm and gating a project with it did not pass on every runner ($RESULT): $RUN"
+                      echo
+                      gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body --jq .body
+                  } > "$notes"
+                  gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
+                  echo "the install check of $VERSION from npm ended $RESULT, and the release says so"
+                  exit 1
+
     publish-vscode-extension:
         # After the cohere packages are on npm, so the extension never reaches a registry before the
         # cohere it runs. `publish` already waits on every proof, so this does too. Opt in, by Kirk's
