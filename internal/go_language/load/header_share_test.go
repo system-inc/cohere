@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/testing/verdict_store"
 )
 
 // headerModuleFiles are a module whose directories read every way go/build reads a header: build constraints written
@@ -87,37 +89,176 @@ func TestEveryDirectoryReadsAsGoBuildReadsIt(test *testing.T) {
 	}
 }
 
-// The same holds at cohere's own root, under every build cohere-go checks it with, each listing the whole workspace
-// through the one run's shared reads: the host's first, as its load comes before the builds', and then the extra
-// builds all at once, as they list side by side, each taking the reads it selects every file of alike
-// (PackageReads, #y8cf1wf). How many directories each build took and read again is logged.
+// wideModuleFiles are a module whose listing reaches far into the standard library, so the listers that list it
+// read and prefetch it as a listing of cohere's workspace does: a package importing a wide spread of it, a file for
+// each of three operating systems and one for an architecture, each importing a package of its own, a file only the
+// race tag builds, a package importing the module's own, and a cgo directory whose `#cgo` lines differ by operating
+// system, imported by none, so a build with cgo off lists it as holding no Go file. It holds no command, whose
+// external linking would have some targets doubted.
+var wideModuleFiles = map[string]string{
+	"go.mod": "module example.com/wide\n\ngo 1.27\n",
+	"wide.go": "// Package wide reaches far into the standard library.\npackage wide\n\nimport (\n" +
+		"\t_ \"archive/zip\"\n\t_ \"compress/gzip\"\n\t_ \"crypto/tls\"\n\t_ \"crypto/x509\"\n" +
+		"\t_ \"database/sql\"\n\t_ \"debug/elf\"\n\t_ \"debug/macho\"\n\t_ \"debug/pe\"\n" +
+		"\t_ \"encoding/json\"\n\t_ \"encoding/xml\"\n\t_ \"expvar\"\n\t_ \"go/printer\"\n\t_ \"go/types\"\n" +
+		"\t_ \"html/template\"\n\t_ \"image/png\"\n\t_ \"log/slog\"\n\t_ \"mime/multipart\"\n" +
+		"\t_ \"net/http\"\n\t_ \"net/http/httptest\"\n\t_ \"net/rpc\"\n\t_ \"net/smtp\"\n\t_ \"os/exec\"\n" +
+		"\t_ \"os/signal\"\n\t_ \"os/user\"\n\t_ \"runtime/pprof\"\n\t_ \"testing\"\n" +
+		"\t_ \"text/template\"\n)\n",
+	"wide_windows.go":  "package wide\n\nimport _ \"container/list\"\n",
+	"wide_linux.go":    "package wide\n\nimport _ \"container/ring\"\n",
+	"wide_freebsd.go":  "package wide\n\nimport _ \"container/heap\"\n",
+	"wide_arm64.go":    "package wide\n\nimport _ \"unicode/utf16\"\n",
+	"raced.go":         "//go:build race\n\npackage wide\n\nimport _ \"hash/crc32\"\n",
+	"nested/nested.go": "package nested\n\nimport _ \"example.com/wide\"\n",
+	"cgo/cgo.go": "package cgo\n\n// #cgo linux LDFLAGS: -lm\n// #cgo darwin LDFLAGS: -lz\n" +
+		"// int one(void) { return 1; }\nimport \"C\"\n\n// One is one.\nfunc One() int { return int(C.one()) }\n",
+}
+
+// The same holds at cohere's own root, under every build cohere-go checks it with, through the one run's shared reads:
+// the host's first, as its load comes before the builds', and then the extra builds all at once, as they list side
+// by side, each taking the reads it selects every file of alike (PackageReads, #y8cf1wf). Every package directory of
+// the workspace's modules and of the modules it uses in a submodule is read so, and every directory of the standard
+// library, which a listing of the workspace reads and prefetches, each through the verdict store, which judges again
+// only a directory whose digest moved (coveredDirectories). How many directories each build took and read again is
+// logged.
+//
+// Under -race it reads no file of cohere's tree (#8036dsv), and lists instead: the host's build lists wideModuleFiles
+// and then each of packageReadTargets lists it at once, all ten, so the lister's walk, imports and prefetch run as
+// wide as they do over cohere's builds, and every directory each listing read, the standard library's it reached and
+// prefetched among them, is go/build's own. The toolchain's own modules can't be listed, since each vendors its
+// dependencies, which the lister doubts; TestATakenReadIsGoBuildsOwn reads them directory by directory.
 func TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds(test *testing.T) {
 	test.Parallel()
+	if raceDetector {
+		requireWideModuleListsAsGoBuildReadsIt(test)
+		return
+	}
 	workspace, builds := coheresBuilds(test)
+	hostEnvironment := goEnvironmentOf(test, workspace.Root, slices.Concat(workspace.Environment(),
+		builds[0].Environment()))
+	var directories []string
+	for _, module := range workspace.Modules {
+		directories = append(directories, packageDirectoriesOf(test, workspace.Root, module.Directory)...)
+	}
+	for _, directory := range workspace.InSubmodule {
+		directories = append(directories, packageDirectoriesOf(test, workspace.Root, directory)...)
+	}
+	// The standard library's directories, the commands' left out, as the prefetch reads them.
+	directories = append(directories, packageDirectoriesOf(test, filepath.Join(hostEnvironment.value("GOROOT"), "src"),
+		".")...)
+	slices.Sort(directories)
+	directories = slices.Compact(directories)
+	var settings []string
+	for _, each := range builds {
+		settings = append(settings, "build "+each.String()+" "+
+			strings.Join(slices.Concat(workspace.Environment(), each.Environment()), " "))
+	}
+	context := verdictContext(test, hostEnvironment, workspace, settings)
+	verdict_store.Judge(test, "load/every-directory-reads", context, coveredDirectories(test, directories),
+		func(test *testing.T, fresh []verdict_store.Covered) []string {
+			batch := make([]string, len(fresh))
+			for index, each := range fresh {
+				batch[index] = filepath.FromSlash(each.Path)
+			}
+			passed := requireBuildsReadAsGoBuild(test, workspace, builds, batch)
+			for index, each := range passed {
+				passed[index] = filepath.ToSlash(each)
+			}
+			return passed
+		})
+}
+
+// requireBuildsReadAsGoBuild fails unless every one of directories reads as go/build reads it under each of builds in
+// workspace, through one run's shared reads, the host's build reading every one first and the extra builds reading
+// them all at once after it, and returns the directories every build read so. At least one header is read through
+// the shared reads, or nothing was compared: that holds for any batch the verdict store hands, which is never empty,
+// since every package directory holds a Go file whose header go/build reads to match it.
+func requireBuildsReadAsGoBuild(
+	test *testing.T,
+	workspace project.Workspace,
+	builds []project.Build,
+	directories []string,
+) []string {
+	test.Helper()
 	shared := NewSharedReads()
 	listers := make([]*inProcessLister, len(builds))
-	doubts := make([]string, len(builds))
 	for index, each := range builds {
-		goEnvironment := goEnvironmentOf(test, workspace.Root, append(workspace.Environment(), each.Environment()...))
-		listers[index], doubts[index] = newInProcessLister(goEnvironment, nil, shared, nil)
-		if doubts[index] != "" {
-			test.Fatalf("%s: no lister: %s", each, doubts[index])
+		goEnvironment := goEnvironmentOf(test, workspace.Root, slices.Concat(workspace.Environment(),
+			each.Environment()))
+		var doubt string
+		listers[index], doubt = newInProcessLister(goEnvironment, nil, shared, nil)
+		if doubt != "" {
+			test.Fatalf("%s: no lister: %s", each, doubt)
 		}
 	}
-	_, doubts[0] = listers[0].list(workspace.Patterns())
+	readEvery(listers[0], directories)
 	var group sync.WaitGroup
-	for index := range builds[1:] {
-		group.Go(func() { _, doubts[index+1] = listers[index+1].list(workspace.Patterns()) })
+	for _, lister := range listers[1:] {
+		group.Go(func() { readEvery(lister, directories) })
 	}
 	group.Wait()
+	differs := map[string]bool{}
 	for index, each := range builds {
-		if doubts[index] != "" {
-			test.Fatalf("%s: the lister did not answer: %s", each, doubts[index])
-		}
 		test.Logf("%s: %d directories taken, %d read again", each, listers[index].directoriesTaken.Load(),
 			listers[index].directoriesRead.Load())
-		for _, directory := range slices.Sorted(maps.Keys(listers[index].reads)) {
-			requireGoBuildsRead(test, listers[index], directory, each.String())
+		for _, directory := range directories {
+			if !requireGoBuildsRead(test, listers[index], directory, each.String()) {
+				differs[directory] = true
+			}
+		}
+	}
+	if shared.headers.Parsed() == 0 {
+		test.Error("no header was read through the shared reads, so nothing was compared")
+	}
+	var passed []string
+	for _, directory := range directories {
+		if !differs[directory] {
+			passed = append(passed, directory)
+		}
+	}
+	return passed
+}
+
+// requireWideModuleListsAsGoBuildReadsIt is TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds under -race:
+// wideModuleFiles listed under the host's build and then under every one of packageReadTargets at once, through one
+// run's shared reads, and every directory each listing read held to go/build's own read, each below the toolchain's
+// root or the fixture (requireReadsApartFromCoheresTree).
+func requireWideModuleListsAsGoBuildReadsIt(test *testing.T) {
+	test.Helper()
+	fixture := test.TempDir()
+	writeListingFiles(test, fixture, wideModuleFiles)
+	environment := []string{"GOWORK=off"}
+	targets := slices.Concat([][]string{packageReadHost}, packageReadTargets)
+	shared := NewSharedReads()
+	listers := make([]*inProcessLister, len(targets))
+	doubts := make([]string, len(targets))
+	for index, target := range targets {
+		goEnvironment := goEnvironmentOf(test, fixture, slices.Concat(environment, target))
+		listers[index], doubts[index] = newInProcessLister(goEnvironment, nil, shared, nil)
+		if doubts[index] != "" {
+			test.Fatalf("%v: no lister: %s", target, doubts[index])
+		}
+	}
+	patterns := []string{"./..."}
+	_, doubts[0] = listers[0].list(patterns)
+	var group sync.WaitGroup
+	for index := range targets[1:] {
+		group.Go(func() { _, doubts[index+1] = listers[index+1].list(patterns) })
+	}
+	group.Wait()
+	test.Logf("%d builds listed at once after the host's", len(targets)-1)
+	goRoot := listers[0].context.GOROOT
+	for index, target := range targets {
+		if doubts[index] != "" {
+			test.Fatalf("%v: the lister did not answer: %s", target, doubts[index])
+		}
+		read := slices.Sorted(maps.Keys(listers[index].reads))
+		test.Logf("%v: %d directories read, %d taken, %d read again", target, len(read),
+			listers[index].directoriesTaken.Load(), listers[index].directoriesRead.Load())
+		requireReadsApartFromCoheresTree(test, read, goRoot, fixture)
+		for _, directory := range read {
+			requireGoBuildsRead(test, listers[index], directory, strings.Join(target, " "))
 		}
 	}
 	if shared.headers.Parsed() == 0 {
@@ -125,18 +266,23 @@ func TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds(test *testing.T) {
 	}
 }
 
-// requireGoBuildsRead fails unless lister's read of directory is go/build's own under lister's build context.
-func requireGoBuildsRead(test *testing.T, lister *inProcessLister, directory string, build string) {
+// requireGoBuildsRead fails unless lister's read of directory is go/build's own under lister's build context, and
+// reports whether it is.
+func requireGoBuildsRead(test *testing.T, lister *inProcessLister, directory string, build string) bool {
 	test.Helper()
 	read := lister.readDirectory(directory)
 	built, importError := lister.context.ImportDir(directory, 0)
+	same := true
 	if !reflect.DeepEqual(read.built, built) {
 		test.Errorf("%s: %s reads\n%+v\nwhere go/build reads\n%+v", build, directory, read.built, built)
+		same = false
 	}
 	if fmt.Sprintf("%T %v", read.importError, read.importError) != fmt.Sprintf("%T %v", importError, importError) {
 		test.Errorf("%s: %s reads with %T %v where go/build reads with %T %v", build, directory, read.importError,
 			read.importError, importError, importError)
+		same = false
 	}
+	return same
 }
 
 // A held file the run writes between two listings, as the long-line wrap writes between the host's load and the

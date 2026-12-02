@@ -97,6 +97,13 @@ var treeCallees = map[string]string{
 	"github.com/system-inc/cohere/internal/testing/verdict_store.Judge": "no Go file: it reads and writes only its " +
 		"store, outside the tree, and the test binary itself, and judges through the judge it is handed, which the " +
 		"guard reads as the test files' own",
+	loadPackagePath + ".writeParts": "no Go file: it hashes the parts it is handed",
+	loadPackagePath + ".moduleFileDigest": "no Go file: it reads a go.sum or go.work.sum whole for the verdict " +
+		"store's context, a module file the integrate job keys load's tests by content",
+	"crypto/sha256.New":           "no Go file: it makes a hash",
+	"crypto/sha256.Sum256":        "no Go file: it hashes the bytes it is handed",
+	"(hash.Hash).Sum":             "no Go file: it reads a hash's sum",
+	"encoding/hex.EncodeToString": "no Go file: it encodes the bytes it is handed",
 }
 
 // treePairs are each function of load's test files that reaches cohere's tree and calls a function outside them no
@@ -136,6 +143,14 @@ var treePairs = map[string]string{
 	"requireLaidSealed -> path/filepath.ToSlash":      "it reads an entry of the copy's segments, a name alone",
 	"requireLaidSealed -> " + copiedPackagePath + ".HeaderSkip": "it reads the span of a Go file of the copy, " +
 		"laid truncated or whole",
+	"directoryDigest -> os.ReadDir": "the verdict store's digest of a directory reads its entries by name and type, " +
+		"as go/build matches its files by name",
+	"directoryDigest -> os.ReadFile": "the verdict store's digest of a directory reads each Go file whole only to " +
+		"cut its keyed header, as cohere-dev's key does, and each file of laidContents' other kinds whole, as the " +
+		"key holds them by content; what it reads moves only whether the store judges the directory again, never a " +
+		"verdict",
+	"directoryDigest -> " + copiedPackagePath + ".HeaderKeyed": "the verdict store's digest holds each Go file by " +
+		"the bytes cohere-dev's key holds of it",
 	"coheresBuildsAt -> os.ReadFile": "it reads CohereSettings.json at the root it is given, and hands os.ReadFile " +
 		"to " + buildsReader + " as its reader, which parses each file's header alone; the differential compares " +
 		"what both read over the copy",
