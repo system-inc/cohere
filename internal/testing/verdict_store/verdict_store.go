@@ -5,7 +5,9 @@
 // differential then judged all of the tree's ten thousand Go files again, 2m43s under load, for the one that moved. A
 // reader hands Judge the files it covers, each with the digest of its bytes. Judge replays the pass of every file this
 // same test binary already passed at that digest, for the same reader under the same context, and hands the reader's
-// judge only the rest, in one batch. A failure is never kept, so a file that failed is judged again on every run.
+// judge only the rest, in one batch. A failure is never kept, so a file that failed is judged again on every run. A
+// file the judge passed that no reader read is kept, and its count said apart, so a pass judged by nothing is never
+// silent.
 //
 // The store is the directory `COHERE_VERDICT_STORE` names, which Judge only reads; unset or empty, there is none, and
 // every file is judged. Judge writes to the directory `COHERE_VERDICT_PENDING` names, or to the store when that is
@@ -39,12 +41,21 @@ const StoreVariable = "COHERE_VERDICT_STORE"
 // empty, they are written to StoreVariable's directory.
 const PendingVariable = "COHERE_VERDICT_PENDING"
 
-// Count is what one Judge did: how many covered files it handed the judge, how many it replayed, and how many were
-// covered, Judged and Replayed together.
+// Count is what one Judge did: how many covered files it handed the judge, how many of those the judge passed read by
+// no reader, how many it replayed, and how many were covered, Judged and Replayed together.
 type Count struct {
 	Judged   int
+	Unread   int
 	Replayed int
 	Covered  int
+}
+
+// Verdicts are what a judge returns of the batch it was handed: the paths that passed, and among them the paths no
+// reader read, which passed judged by nothing. Each of Unread is also in Passed. A file read by no reader is kept as
+// passed, as nothing read it differently, and counted apart so a vacuous pass is said, never silent.
+type Verdicts struct {
+	Passed []string
+	Unread []string
 }
 
 // executableDigest is the SHA-256 of the running test binary's bytes, in hex, read once a process.
@@ -67,16 +78,17 @@ var executableDigest = sync.OnceValues(func() (string, error) {
 })
 
 // Judge has judge judge each of covered whose pass reader can't replay from the store under context, and returns what
-// it judged and replayed. judge is handed every such file in one batch and returns the paths that passed; a file it
-// fails it reports itself through test.Errorf and leaves out. A judge that ends the test, through test.Fatal or a
-// panic, keeps nothing of this run. context must hold every setting of the judge's own that could change a verdict,
-// since a verdict replays only under the same context, and one reader and context judge once a process.
+// it judged and replayed. judge is handed every such file in one batch and returns the paths that passed, and among
+// them those no reader read (Verdicts); a file it fails it reports itself through test.Errorf and leaves out. A judge
+// that ends the test, through test.Fatal or a panic, keeps nothing of this run. context must hold every setting of the
+// judge's own that could change a verdict, since a verdict replays only under the same context, and one reader and
+// context judge once a process.
 func Judge(
 	test *testing.T,
 	reader string,
 	context []string,
 	covered []Covered,
-	judge func(test *testing.T, fresh []Covered) []string,
+	judge func(test *testing.T, fresh []Covered) Verdicts,
 ) Count {
 	test.Helper()
 	readDirectory, writeDirectory, binaryDigest := os.Getenv(StoreVariable), os.Getenv(PendingVariable), ""
@@ -111,7 +123,7 @@ func judgeIn(
 	reader string,
 	context []string,
 	covered []Covered,
-	judge func(test *testing.T, fresh []Covered) []string,
+	judge func(test *testing.T, fresh []Covered) Verdicts,
 ) (Count, []string) {
 	test.Helper()
 	doubts := []string{}
@@ -164,23 +176,32 @@ func judgeIn(
 			fresh = append(fresh, file)
 		}
 	}
-	passed := map[string]bool{}
+	passed, unread := map[string]bool{}, map[string]bool{}
 	if len(fresh) > 0 {
 		handed := map[string]bool{}
 		for _, file := range fresh {
 			handed[file.Path] = true
 		}
 		// The judge gets a copy, so a judge that sorts or edits its batch can't move what is written back.
-		for _, path := range judge(test, slices.Clone(fresh)) {
+		verdicts := judge(test, slices.Clone(fresh))
+		for _, path := range verdicts.Passed {
 			if !handed[path] {
 				test.Errorf("verdict store %s: the judge returned %q as passed, a path it wasn't handed", reader, path)
 				continue
 			}
 			passed[path] = true
 		}
+		for _, path := range verdicts.Unread {
+			if !passed[path] {
+				test.Errorf("verdict store %s: the judge returned %q as read by no reader, a path it didn't pass",
+					reader, path)
+				continue
+			}
+			unread[path] = true
+		}
 	}
 
-	count := Count{Judged: len(fresh), Replayed: len(replayed), Covered: len(covered)}
+	count := Count{Judged: len(fresh), Unread: len(unread), Replayed: len(replayed), Covered: len(covered)}
 	line := countLine(reader, count)
 	test.Logf("%s", line)
 	if count.Judged+count.Replayed != count.Covered {
@@ -208,11 +229,16 @@ func judgeIn(
 	return count, doubts
 }
 
-// countLine is the line a judging logs and writes beside its verdicts: `verdict store <reader>: judged N, replayed M,
-// of T covered`.
+// countLine is the line a judging logs and writes beside its verdicts: `verdict store <reader>: judged N (K read by no
+// reader), replayed M, of T covered`, the part in parentheses only when K, the judged files that passed read by no
+// reader, is more than none.
 func countLine(reader string, count Count) string {
-	return fmt.Sprintf("verdict store %s: judged %d, replayed %d, of %d covered", reader, count.Judged, count.Replayed,
-		count.Covered)
+	unread := ""
+	if count.Unread > 0 {
+		unread = fmt.Sprintf(" (%d read by no reader)", count.Unread)
+	}
+	return fmt.Sprintf("verdict store %s: judged %d%s, replayed %d, of %d covered", reader, count.Judged, unread,
+		count.Replayed, count.Covered)
 }
 
 // coveredProblem is why covered can't be kept in a store file, or empty when it can: a path named twice, which would

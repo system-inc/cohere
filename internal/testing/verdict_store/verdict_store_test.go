@@ -50,8 +50,8 @@ func paths(covered []Covered) []string {
 // test that plants it can go on to pass.
 //
 // Mutates: handed collects the paths the judge was handed, across every batch, for the test to read.
-func recordingJudge(handed *[]string, failing ...string) func(*testing.T, []Covered) []string {
-	return func(_ *testing.T, fresh []Covered) []string {
+func recordingJudge(handed *[]string, failing ...string) func(*testing.T, []Covered) Verdicts {
+	return func(_ *testing.T, fresh []Covered) Verdicts {
 		passed := []string{}
 		for _, file := range fresh {
 			*handed = append(*handed, file.Path)
@@ -59,7 +59,7 @@ func recordingJudge(handed *[]string, failing ...string) func(*testing.T, []Cove
 				passed = append(passed, file.Path)
 			}
 		}
-		return passed
+		return Verdicts{Passed: passed}
 	}
 }
 
@@ -127,9 +127,10 @@ func TestAFreshStoreKeepsWhatNoStorePassesAndTheNextRunReplaysIt(test *testing.T
 	test.Parallel()
 	noStoreJudge, noStorePassed := recordingJudge(&[]string{}), []string{}
 	noStoreCount, _ := judgeIn(test, &claims{}, "", "", testBinary, testReader, testContext, threeFiles,
-		func(judging *testing.T, fresh []Covered) []string {
-			noStorePassed = noStoreJudge(judging, fresh)
-			return noStorePassed
+		func(judging *testing.T, fresh []Covered) Verdicts {
+			verdicts := noStoreJudge(judging, fresh)
+			noStorePassed = verdicts.Passed
+			return verdicts
 		})
 	if noStoreCount.Judged != len(threeFiles) {
 		test.Fatalf("with no store the run counted %+v, want every file judged", noStoreCount)
@@ -373,6 +374,32 @@ func TestTheCountFileHoldsTheLoggedCountLine(test *testing.T) {
 	}
 	if string(contents) != want {
 		test.Errorf("the count file holds %q, and the run logged %q", contents, want)
+	}
+}
+
+// A judging whose judge passes a file read by no reader says how many in its count line and its count file, and keeps
+// the file, so the next run replays it. Without one, the line says nothing of it, as
+// TestTheCountFileHoldsTheLoggedCountLine holds. Red with the count line leaving out the files read by no reader.
+func TestTheCountLineSaysTheFilesReadByNoReader(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	count, _ := judgeIn(test, &claims{}, directory, directory, testBinary, testReader, testContext, threeFiles,
+		func(_ *testing.T, fresh []Covered) Verdicts {
+			return Verdicts{Passed: paths(fresh), Unread: []string{"b/b.go"}}
+		})
+	if count.Unread != 1 {
+		test.Errorf("the run counted %+v, want b/b.go alone read by no reader", count)
+	}
+	contents, readError := os.ReadFile(filepath.Join(directory, countFileName(testBinary, testReader, testContext)))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	want := "verdict store header differential: judged 3 (1 read by no reader), replayed 0, of 3 covered\n"
+	if string(contents) != want {
+		test.Errorf("the count file holds %q, want %q", contents, want)
+	}
+	if kept := keptPaths(test, directory, testContext); !slices.Equal(kept, paths(threeFiles)) {
+		test.Errorf("after b/b.go passed read by no reader the store keeps %q, want every file", kept)
 	}
 }
 
