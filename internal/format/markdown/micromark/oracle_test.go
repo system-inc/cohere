@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -31,27 +32,27 @@ import (
 // input in the test's order. The inputs are the fixture lists beside each construct, read from there rather than
 // repeated beside each answer (#1mcvp3r): the fingerprint holds the file to exactly those inputs, so an edited,
 // added, removed or reordered fixture fails its test rather than comparing against a stale answer. An
-// answer keeps upstream's events as their eventsFingerprint: the tests only compare them for equality with the
-// port's, and upstream's can never be recorded again, since the packages that answered are gone from this
-// repository, so a mismatch is a regression of ours, and its failure prints the port's events in full. The
-// recorders were the two files attached to #vs0zx54: record-micromark-inputs_test.go, copied into this package
-// for one run, wrote every recorded test's inputs to a JSON file, and record-micromark-events.mjs, run by Node in
-// a sandbox with no network, read that file and wrote each test's answers with their events whole, which were
-// then written as these files hold them.
+// answer keeps upstream's events whole, one JSON array of event descriptions on its own line, and a mismatch
+// shows upstream's events beside the port's, one a line, through differential.Beside, so the red lands on the
+// event that moved. The answers were kept as fingerprints for a while (#1mcvp3r), and a red could then show only
+// the port's side; each was written back (#fje72wc) from the answers as recorded, only where its fingerprint was
+// the one kept. Upstream's can never be recorded again, since the packages that answered are gone from this
+// repository. The recorders were the two files attached to #vs0zx54: record-micromark-inputs_test.go, copied into
+// this package for one run, wrote every recorded test's inputs to a JSON file, and record-micromark-events.mjs,
+// run by Node in a sandbox with no network, read that file and wrote each test's answers with their events whole.
 
 // micromarkJsDirectory holds upstream's recorded answers, one file per test.
 var micromarkJsDirectory = filepath.Join("testdata", "micromark_js")
 
 // eventAnswers is one test's recorded answers: the day they were recorded, which of the recorder's modes asked
 // for them, the inputsFingerprint of the inputs they answer, and one answer per input in the test's order. In the
-// Events modes each answer is the eventsFingerprint of the event descriptions upstream gave, as portEvents writes
-// them (or one "error: " line when upstream threw); in the table align mode it is each table's `_align`, joined by
-// commas. The aligns are kept whole: each is a few bytes, shorter than a fingerprint, and reads in review.
+// Events modes each answer is the event descriptions upstream gave, as portEvents writes them (or one "error: "
+// line when upstream threw); in the table align mode it is each table's `_align`, joined by commas.
 type eventAnswers struct {
 	Recorded string     `json:"recorded"`
 	Mode     string     `json:"mode"`
 	Inputs   string     `json:"inputs"`
-	Events   []string   `json:"events"`
+	Events   [][]string `json:"events"`
 	Aligns   [][]string `json:"aligns"`
 }
 
@@ -65,33 +66,31 @@ func inputsFingerprint(inputs []string) string {
 	return recorded.Fingerprint(builder.String())
 }
 
-// eventsFingerprint is the recorded.Fingerprint an answer keeps of an event list: its descriptions joined by
-// "\n", which no description holds.
-func eventsFingerprint(events []string) string {
-	return recorded.Fingerprint(strings.Join(events, "\n"))
-}
-
-// eventsDifference compares the port's events for an input with the fingerprint answer recorded of upstream's,
-// and on a mismatch names both fingerprints and prints the port's events in full, one per line: upstream's can
-// never be recorded again, so the port's are what to fix, and the length in each fingerprint says how far apart
-// the two are.
-func eventsDifference(answer string, actual []string) string {
-	fingerprint := eventsFingerprint(actual)
-	if fingerprint == answer {
+// eventsDifference compares the port's events for an input with upstream's recorded ones, each written one
+// description a line, which no description breaks, and on a mismatch gives differential.Beside's account: the
+// first event where they part, the events around it on each side, numbered, and then both lists whole.
+// Upstream's can never be recorded again, so the port's are what to fix.
+func eventsDifference(expected []string, actual []string) string {
+	expectedText, actualText := strings.Join(expected, "\n"), strings.Join(actual, "\n")
+	if expectedText == actualText {
 		return ""
 	}
-	return fmt.Sprintf(
-		"upstream's events are %s, and the port's are %s:\n%s",
-		answer,
-		fingerprint,
-		strings.Join(actual, "\n"),
-	)
+	return "upstream's events and the port's part at " +
+		differential.Beside("upstream's", expectedText, "the port's", actualText)
+}
+
+// unansweredEvents is the failure for an input the recorded answers hold no answer for: the port's events, whole
+// and one a line, so the red still shows what the port gives.
+func unansweredEvents(actual []string) string {
+	return fmt.Sprintf("no recorded answer, and the port's events are, whole:\n%s", strings.Join(actual, "\n"))
 }
 
 // readEventAnswers reads the test's recorded answers and requires them to be for exactly inputs, in order, asked
 // in mode, with one answer per input. A file whose JSON does not read whole, or that declares a field
 // eventAnswers does not, is refused, and so is a compressed copy beside it, since compressed fixtures never land
-// on a public repository.
+// on a public repository. A file holding another count of answers than inputs fails the test without stopping
+// it, so each input is still compared with the answer in its place, and one past the last answer is shown with
+// the port's events whole: a deleted answer's red shows both sides from the row where it went.
 func readEventAnswers(test *testing.T, mode string, inputs []string) eventAnswers {
 	test.Helper()
 	path := filepath.Join(micromarkJsDirectory, test.Name()+".json")
@@ -125,9 +124,40 @@ func readEventAnswers(test *testing.T, mode string, inputs []string) eventAnswer
 		test.Fatalf("%s holds both events and aligns, and a recording holds the one its mode asks for", path)
 	}
 	if answered != len(inputs) {
-		test.Fatalf("%s holds %d answers for its %d inputs", path, answered, len(inputs))
+		test.Errorf(
+			"%s holds %d answers for its %d inputs: one was added or deleted, so from there on each input is "+
+				"compared with the answer in its place",
+			path,
+			answered,
+			len(inputs),
+		)
 	}
 	return answers
+}
+
+// compareEventAnswers reports each input whose events, as port gives them, differ from upstream's recorded
+// ones, each named by name, and each input past the last answer with the port's events whole.
+func compareEventAnswers(
+	test *testing.T,
+	answers eventAnswers,
+	inputs []string,
+	port func(string) []string,
+	name func(int) string,
+) (failures int) {
+	test.Helper()
+	for index, input := range inputs {
+		actual := port(input)
+		if index >= len(answers.Events) {
+			failures++
+			test.Errorf("%s: %s", name(index), unansweredEvents(actual))
+			continue
+		}
+		if difference := eventsDifference(answers.Events[index], actual); difference != "" {
+			failures++
+			test.Errorf("%s: %s", name(index), difference)
+		}
+	}
+	return failures
 }
 
 // compareEvents reports each input whose events, through the full extension set, differ from upstream's
@@ -135,14 +165,9 @@ func readEventAnswers(test *testing.T, mode string, inputs []string) eventAnswer
 func compareEvents(test *testing.T, inputs []string) (failures int) {
 	test.Helper()
 	answers := readEventAnswers(test, "Events", inputs)
-	for index, input := range inputs {
-		actual := portEvents(input)
-		if difference := eventsDifference(answers.Events[index], actual); difference != "" {
-			failures++
-			test.Errorf("input %q: %s", truncateInput(input), difference)
-		}
-	}
-	return failures
+	return compareEventAnswers(test, answers, inputs, portEvents, func(index int) string {
+		return fmt.Sprintf("input %q", truncateInput(inputs[index]))
+	})
 }
 
 // TestEventsMatchUpstream runs every fixture through both sides.
@@ -152,11 +177,14 @@ func TestEventsMatchUpstream(test *testing.T) {
 }
 
 // TestEventOracleCanFail proves the comparison sees a difference: a fixture compared against the events of a
-// different input must fail. Since an answer is a fingerprint, any wrong one would fail too, so the control
-// first holds the answer to the events of its own input.
+// different input must fail. A wrong recorded answer would fail that too, so the control first holds the answer
+// to the events of its own input.
 func TestEventOracleCanFail(test *testing.T) {
 	test.Parallel()
 	answers := readEventAnswers(test, "Events", []string{"*a*"})
+	if len(answers.Events) != 1 {
+		test.Fatalf("input %q: %s", "*a*", unansweredEvents(portEvents("*a*")))
+	}
 	if difference := eventsDifference(answers.Events[0], portEvents("*a*")); difference != "" {
 		test.Fatalf("input %q: %s", "*a*", difference)
 	}
@@ -190,9 +218,7 @@ func TestDocumentEventsMatchUpstream(test *testing.T) {
 		inputs[index] = string(contents)
 	}
 	answers := readEventAnswers(test, "Events", inputs)
-	for index, input := range inputs {
-		if difference := eventsDifference(answers.Events[index], portEvents(input)); difference != "" {
-			test.Errorf("%s: %s", filepath.Base(paths[index]), difference)
-		}
-	}
+	compareEventAnswers(test, answers, inputs, portEvents, func(index int) string {
+		return filepath.Base(paths[index])
+	})
 }

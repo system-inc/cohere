@@ -152,6 +152,10 @@ func TestGfmTableAlignMatchesUpstream(test *testing.T) {
 			}
 		}
 		tables += len(actual)
+		if index >= len(answers.Aligns) {
+			test.Errorf("input %q: no recorded aligns, and the port's are %q", truncateInput(input), actual)
+			continue
+		}
 		expected := answers.Aligns[index]
 		if fmt.Sprint(expected) != fmt.Sprint(actual) {
 			test.Errorf("input %q: want aligns %q, got %q", truncateInput(input), expected, actual)
