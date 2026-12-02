@@ -303,6 +303,11 @@ public struct Pipeline {
         if !fileSet.note.isEmpty {
             FileHandle.standardError.write(Data("note: \(fileSet.note)\n".utf8))
         }
+        /* A package whose description cannot bound what its build reads is walked whole, which costs a replay whenever anything in its folder moves, so the run says which and why, in one line (`BuildInputRoots`). */
+        let wholeWalks = BuildInputRoots(package: package).wholeWalks
+        if !wholeWalks.isEmpty {
+            FileHandle.standardError.write(Data("note: \(wholeWalks.joined(separator: "; "))\n".utf8))
+        }
         try writer.write(
             projectRecord(
                 package: package,

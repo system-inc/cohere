@@ -89,16 +89,6 @@ struct TypesPhase {
             + (resolutionAllowed ? [] : ["--disable-automatic-resolution"])
     }
 
-    /* The package roots and every path dependency, which together hold every file a check of them reads. */
-    static func inputRoots(of package: PackageModel) -> [URL] {
-        let roots = package.allPackages.flatMap { [$0.root] + $0.pathDependencyRoots }
-        var seen = Set<String>()
-        return roots.filter { root in
-            !roots.contains { other in PackageModel.isInside(root, other) }
-                && seen.insert(root.resolvingSymlinksInPath().path).inserted
-        }
-    }
-
     /*
      The phase begun: the snapshot of what a check reads, taken before anything is checked, what changed since the last
      check that succeeded, and, when every edit since then stayed inside function bodies, their in-process check
@@ -125,7 +115,7 @@ struct TypesPhase {
             toolchain.hasPrefix("unknown")
             ? nil
             : BuildInputSnapshot.take(
-                roots: Self.inputRoots(of: package),
+                roots: BuildInputRoots(package: package).roots,
                 resolved: package.root.appendingPathComponent("Package.resolved"),
                 toolchain: toolchain,
                 arguments: checks.flatMap(arguments(for:)),

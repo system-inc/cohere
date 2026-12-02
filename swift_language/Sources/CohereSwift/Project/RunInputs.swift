@@ -8,13 +8,16 @@ import Foundation
 
  What is named, and why each is enough:
 
- - every file and every directory under each root a build reads (the project's root, each local and
-   path package's, and at an Xcode root the packages its project links), walked as `BuildInputSnapshot` walks them
-   to decide a build is unchanged: a directory whose name starts with `.` is not entered, so neither `.git`,
-   `.build` nor cohere's own `.cache` is, and everything else is, git-ignored or not, since a target compiles a
-   file in its directory whatever git says. Each directory's listing is what makes a new file, a deleted one or a
-   renamed one a miss. Hidden files in a walked directory are named too, `.gitignore` and `.swift-format` among
-   them; only `.DS_Store` is left out, which Finder rewrites as it browses and nothing a run does reads;
+ - every file and every directory under each root a build reads (`BuildInputRoots`: each target's folder, resource
+   and header search path, each package's manifests and `Packages/`, or a package's whole folder when its description
+   cannot bound what its build reads, and at an Xcode root its whole folder and the packages its project links),
+   walked as `BuildInputSnapshot` walks them to decide a build is unchanged: a directory whose name starts with `.` is
+   not entered, so neither `.git`, `.build` nor cohere's own `.cache` is, and everything else is, git-ignored or not,
+   since a target compiles a file in its directory whatever git says. A folder no build reads is not named: on
+   ahraos-presence a git-ignored `Local/` the running app rewrites kept every run from replaying (#5ssmnpm). Each
+   directory's listing is what makes a new file, a deleted one or a renamed one a miss. Hidden files in a walked
+   directory are named too, `.gitignore` and `.swift-format` among them; only `.DS_Store` is left out, which Finder
+   rewrites as it browses and nothing a run does reads;
  - every source of every target, vendored packages' too, and the directory holding each, which catches a target
    whose directory is a link the walk does not follow, or that sits outside every root;
  - each package's `Package.swift` and `Package.resolved`, there or absent. A remote dependency's checkout lives in
@@ -51,8 +54,8 @@ struct RunInputs {
     private(set) var absent: Set<String> = []
 
     /*
-     The record for a run over `package`, whose file set is `fileSet`. The package's root, each local package's and each
-     path dependency's are walked whole, and `linkedPackageRoots` too, the packages an Xcode root's project links;
+     The record for a run over `package`, whose file set is `fileSet`. What each package's build reads is walked
+     (`BuildInputRoots`), and `linkedPackageRoots` whole, the packages an Xcode root's project links;
      `pins` are the package pins an Xcode root's build read (`pinsRead(by:)`), named there or absent wherever they live;
      `boundary` is the top of the repository holding the root, or the root outside one; `settingsFile` is the settings
      the run read or looked for; `toolchainExecutable` is the `swift` xcrun names, or nil when it could not be asked.
@@ -75,8 +78,19 @@ struct RunInputs {
          */
         let walkedRoots =
             package.projectKind == .scripts
-            ? [] : [package.root] + TypesPhase.inputRoots(of: package) + linkedPackageRoots
+            ? [] : BuildInputRoots(package: package).roots + linkedPackageRoots
         for root in walkedRoots {
+            /* A manifest is a root named alone; a folder, or nothing there, is walked, which names it absent. */
+            if FileManager.default.fileExists(atPath: Self.path(root)) && !Self.isDirectory(root) {
+                inputs.fileOrAbsent(root)
+                continue
+            }
+            /* A root that is a link, a resource folder kept elsewhere, is walked where it points, and the link named as a file. */
+            if (try? root.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+                inputs.fileOrAbsent(root)
+                inputs.walk(Self.path(root.resolvingSymlinksInPath()))
+                continue
+            }
             inputs.walk(Self.path(root))
         }
         for directory in fileSet.directoriesListed {

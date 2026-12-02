@@ -90,20 +90,28 @@ struct RunInputsTests {
 
         /*
          The package as SwiftPM describes it: one target of two files, and the path dependency beside it, loaded unless
-         `withShared` is false.
+         `withShared` is false. `resources` are the target's resource folders as `describe` writes them, absolute, and
+         `appTarget` is the target's own entry in `dump-package`, to give it settings or a plugin.
          */
         func package(
             projectKind: PackageModel.ProjectKind = .swiftPackage,
             withShared: Bool = true,
+            resources: [URL] = [],
+            appTarget: String = "",
         ) throws -> PackageModel {
             let dump = #"{"toolsVersion":{"_version":"6.2.0"},"swiftLanguageVersions":null,"targets":[]}"#
+            let resourceEntries = resources.map { #"{"path":"\#($0.path)","rule":{"copy":{}}}"# }
+                .joined(separator: ",")
             var model = try PackageModel(
                 root: root,
                 describeJson: Data(
-                    #"{"name":"App","targets":[{"name":"App","type":"library","path":"Sources/App","sources":["App.swift","Second.swift"]}],"dependencies":[{"identity":"shared","type":"fileSystem","path":"\#(shared.path)"}]}"#
+                    #"{"name":"App","targets":[{"name":"App","type":"library","path":"Sources/App","sources":["App.swift","Second.swift"],"resources":[\#(resourceEntries)]}],"dependencies":[{"identity":"shared","type":"fileSystem","path":"\#(shared.path)"}]}"#
                         .utf8
                 ),
-                dumpPackageJson: Data(dump.utf8),
+                dumpPackageJson: Data(
+                    #"{"toolsVersion":{"_version":"6.2.0"},"swiftLanguageVersions":null,"targets":[\#(appTarget)]}"#
+                        .utf8
+                ),
             )
             let sharedModel = try PackageModel(
                 root: shared,
@@ -122,8 +130,15 @@ struct RunInputsTests {
         func record(
             projectKind: PackageModel.ProjectKind = .swiftPackage,
             withShared: Bool = true,
+            resources: [URL] = [],
+            appTarget: String = "",
         ) throws -> InputsRecord {
-            let package = try package(projectKind: projectKind, withShared: withShared)
+            let package = try package(
+                projectKind: projectKind,
+                withShared: withShared,
+                resources: resources,
+                appTarget: appTarget,
+            )
             let fileSet = try FileSet.build(package: package)
             return RunInputs.record(
                 package: package,
@@ -184,9 +199,11 @@ struct RunInputsTests {
     static func moved(
         in project: Project,
         projectKind: PackageModel.ProjectKind = .swiftPackage,
+        resources: [URL] = [],
+        appTarget: String = "",
         after change: () throws -> Void,
     ) throws -> Moved {
-        let record = try project.record(projectKind: projectKind)
+        let record = try project.record(projectKind: projectKind, resources: resources, appTarget: appTarget)
         let before = signatures(of: record)
         /* The file systems' clocks are fine-grained, and a change in the same instant as the reading would still move a change time; the pause only keeps a reader of a failure from wondering. */
         Thread.sleep(forTimeInterval: 0.01)
@@ -383,6 +400,135 @@ struct RunInputsTests {
                 )
             }
             .contains(listing)
+        )
+    }
+
+    /*
+     A busy folder beside the targets that no build reads: data a running app rewrites, ignored by git, and another
+     language's files. The record names what a build reads, from the package's description (#5ssmnpm), so the folder
+     moving replays: ahraos-presence's `Local/`, 431,986 of its 463,720 named paths, rewrote files every few minutes and
+     no run of it ever replayed. A target's own file moving still moves the record.
+     */
+    @Test func aBusyFolderNoTargetReadsMovesNothing() throws {
+        let project = try Project()
+        defer { project.remove() }
+        try Project.write(
+            [
+                ".gitignore": "Local/\n",
+                "Local/Assets/Body.vrm": "model 1\n",
+                "Tools/Presence/Assets.js": "export const assets = 1\n",
+            ],
+            under: project.root,
+        )
+        let busy = try Self.moved(in: project) {
+            try Self.rewrite(project.root.appendingPathComponent("Local/Assets/Body.vrm"), "model 2, longer\n")
+            try Self.rewrite(project.root.appendingPathComponent("Local/Assets/Added.vrm"), "model\n")
+            try Self.rewrite(
+                project.root.appendingPathComponent("Tools/Presence/Assets.js"),
+                "export const assets = 2\n",
+            )
+        }
+        #expect(busy.isEmpty, "a folder no target reads moved the record: \(busy.paths)")
+        let source = project.root.appendingPathComponent("Sources/App/Second.swift")
+        #expect(
+            try Self.moved(in: project) { try Self.rewrite(source, "struct Second { let edited = 1 }\n") }.holds(source)
+        )
+    }
+
+    /* A target's folder is walked whole, so a file there that is no source, ignored by git, a header its build reads, is named. */
+    @Test func anIgnoredFileInATargetsFolderIsNoticed() throws {
+        let project = try Project()
+        defer { project.remove() }
+        try Project.write(
+            [".gitignore": "Sources/App/include/\n", "Sources/App/include/shim.h": "int shim;\n"],
+            under: project.root,
+        )
+        let header = project.root.appendingPathComponent("Sources/App/include/shim.h")
+        #expect(try Self.moved(in: project) { try Self.rewrite(header, "int shim, more;\n") }.holds(header))
+    }
+
+    /*
+     A resource folder that is a link to a folder elsewhere, as a model kept under an ignored `Local/` would be, is walked
+     through its link: an edit there moves the record, since the build copies what the link points at.
+     */
+    @Test func aResourceFolderLinkedElsewhereIsWalkedThroughItsLink() throws {
+        let project = try Project()
+        defer { project.remove() }
+        let elsewhere = project.root.appendingPathComponent("Local/Models", isDirectory: true)
+        try Project.write(["Local/Models/weights.bin": "weights 1\n"], under: project.root)
+        let link = project.root.appendingPathComponent("Sources/App/Models")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: elsewhere)
+        let weights = elsewhere.appendingPathComponent("weights.bin")
+        let moved = try Self.moved(in: project, resources: [link]) {
+            try Self.rewrite(weights, "weights 2, longer\n")
+        }
+        #expect(moved.holds(weights), "an edit behind a resource's link moved nothing: \(moved.paths)")
+    }
+
+    /* A target that applies a build plugin may read any file, so its package keeps the whole walk and says why. */
+    @Test func aTargetApplyingAPluginKeepsTheWholeWalk() throws {
+        let project = try Project()
+        defer { project.remove() }
+        try Project.write(["Local/Data/input.json": "{}\n"], under: project.root)
+        let plugin = #"{"name":"App","pluginUsages":[{"plugin":["Generate",null]}],"settings":[]}"#
+        let input = project.root.appendingPathComponent("Local/Data/input.json")
+        #expect(
+            try Self.moved(in: project, appTarget: plugin) { try Self.rewrite(input, "{\"edited\":true}\n") }
+                .holds(input)
+        )
+        let roots = BuildInputRoots(package: try project.package(appTarget: plugin))
+        #expect(
+            roots.wholeWalks == [
+                "App keeps the whole walk of its folder: target App applies the build plugin Generate, which can read any file"
+            ]
+        )
+    }
+
+    /*
+     A compile flag naming a path reads what the description cannot bound, so its package keeps the whole walk; one that
+     names none, an optimization level, does not.
+     */
+    @Test func anUnsafeFlagNamingAPathKeepsTheWholeWalk() throws {
+        let project = try Project()
+        defer { project.remove() }
+        try Project.write(["Local/Headers/shim.h": "int shim;\n"], under: project.root)
+        let header = project.root.appendingPathComponent("Local/Headers/shim.h")
+        let naming =
+            #"{"name":"App","settings":[{"kind":{"unsafeFlags":{"_0":["-Xcc","-I../../Local/Headers"]}},"tool":"swift"}]}"#
+        #expect(
+            try Self.moved(in: project, appTarget: naming) { try Self.rewrite(header, "int shim, more;\n") }.holds(
+                header
+            )
+        )
+        #expect(
+            BuildInputRoots(package: try project.package(appTarget: naming)).wholeWalks == [
+                "App keeps the whole walk of its folder: target App's unsafe flag -Xcc may read any file"
+            ]
+        )
+        let optimizing =
+            #"{"name":"App","settings":[{"kind":{"unsafeFlags":{"_0":["-O"]}},"tool":"swift"},{"kind":{"unsafeFlags":{"_0":["-Xlinker","-rpath","-Xlinker","@executable_path/../Frameworks"]}},"tool":"linker"}]}"#
+        #expect(
+            try Self.moved(in: project, appTarget: optimizing) { try Self.rewrite(header, "int shim;\n") }.isEmpty
+        )
+        #expect(BuildInputRoots(package: try project.package(appTarget: optimizing)).wholeWalks.isEmpty)
+    }
+
+    /* A path dependency no description here reads, outside the package, keeps its whole walk, as before, and says why. */
+    @Test func aPathDependencyNothingDescribesKeepsItsWholeWalk() throws {
+        let project = try Project()
+        defer { project.remove() }
+        try Project.write(["Notes/data.txt": "one\n"], under: project.shared)
+        let notes = project.shared.appendingPathComponent("Notes/data.txt")
+        let record = try project.record(withShared: false)
+        let before = Self.signatures(of: record)
+        Thread.sleep(forTimeInterval: 0.01)
+        try Self.rewrite(notes, "one and two\n")
+        let after = Self.signatures(of: record)
+        #expect(Moved(paths: before.keys.filter { before[$0] != after[$0] }).holds(notes))
+        #expect(
+            BuildInputRoots(package: try project.package(withShared: false)).wholeWalks == [
+                "\(RunInputs.path(project.shared)) keeps the whole walk of its folder: a path dependency outside the package, which no description here bounds"
+            ]
         )
     }
 

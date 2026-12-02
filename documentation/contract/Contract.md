@@ -825,10 +825,14 @@ door cannot observe them. cohere-go's record names:
 
 cohere-swift's record (`RunInputs.swift` says why each is enough) names:
 
-- `files`: every file below each root a build reads, the project's root, each local and path package's, and at an
-  Xcode root each package its project links, walked as the build-input snapshot walks them: no directory whose name
-  starts with `.` is entered, so neither `.git`, `.build` nor cohere's `.cache` is, and everything else is, ignored by
-  git or not, with the hidden files in each walked directory but `.DS_Store`. Beside them, every target's sources,
+- `files`: every file below each root a build reads, as the package's description names them (#5ssmnpm): each
+  target's folder, resources and header search paths, each package's manifests and `Packages/`. A package whose
+  description cannot bound what its build reads, one with a target applying a plugin or passing a compile flag that
+  may read a file, and a path dependency outside the package, is walked whole, and the run names each and why on
+  stderr in one `note:` line; an Xcode root is walked whole with each package its project links. Each is walked as the
+  build-input snapshot walks it: no directory whose name starts with `.` is entered, so neither `.git`, `.build` nor
+  cohere's `.cache` is, and everything else is, ignored by git or not, with the hidden files in each walked directory
+  but `.DS_Store`. A folder beside the targets that no build reads is not named. Beside them, every target's sources,
   each package's `Package.swift` and `Package.resolved`, the ignore files, the repository's git config and the git
   index the file set consulted, a `.git` file a worktree points through, the settings file, and the toolchain's
   files: the `swift`, `xcrun` and `xcodebuild` PATH finds (and `xcodegen` at a spec's root), the `swift` xcrun names

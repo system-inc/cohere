@@ -24,14 +24,14 @@ struct BuildInputSnapshotTests {
         let root: URL
         let sources: URL
 
-        init() throws {
+        init(manifest: String = PipelineControlTests.manifest) throws {
             root = FileManager.default.temporaryDirectory.appendingPathComponent(
                 "cohere-swift-build-\(UUID().uuidString)",
                 isDirectory: true,
             )
             sources = root.appendingPathComponent("Sources/Control", isDirectory: true)
             try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
-            try PipelineControlTests.manifest.write(
+            try manifest.write(
                 to: root.appendingPathComponent("Package.swift"),
                 atomically: true,
                 encoding: .utf8,
@@ -41,6 +41,16 @@ struct BuildInputSnapshotTests {
 
         func write(_ source: String) throws {
             try source.write(to: sources.appendingPathComponent("Control.swift"), atomically: true, encoding: .utf8)
+        }
+
+        /* Any other file of the package, by its path below the root. */
+        func write(_ text: String, at path: String) throws {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true,
+            )
+            try text.write(to: url, atomically: true, encoding: .utf8)
         }
 
         /* One `--no-fix` run: the types record's `build` words, and the compiler findings. */
@@ -315,6 +325,64 @@ struct BuildInputSnapshotTests {
         )
         #expect(!edited.build.contains(Self.reusedWords))
         #expect(edited.compilerFindings.isEmpty)
+    }
+
+    /*
+     A busy folder beside the target that no build reads: data a running app rewrites, ignored by git, and another
+     language's files. Its moving leaves the last check standing (#5ssmnpm): on ahraos-presence, `Local/` rewrote files
+     every few minutes, so every run checked all 1,379 files again, 24s of a 74s run with no Swift file changed. A
+     target's own file moving still checks.
+     */
+    @Test func aBusyFolderNoTargetReadsLeavesTheLastCheckStanding() async throws {
+        let package = try Package()
+        try package.write("Local/\n", at: ".gitignore")
+        try package.write("model 1\n", at: "Local/Assets/Body.vrm")
+        try package.write("export const assets = 1\n", at: "Tools/Presence/Assets.js")
+        _ = try await package.run()
+        try package.write("model 2, longer\n", at: "Local/Assets/Body.vrm")
+        try package.write("model\n", at: "Local/Assets/Added.vrm")
+        try package.write("export const assets = 2\n", at: "Tools/Presence/Assets.js")
+        let busy = try await package.run()
+        #expect(
+            busy.build.contains(Self.reusedWords),
+            "a folder no target reads made the run check again: \(busy.build)",
+        )
+        try package.write(Self.plantedError)
+        let edited = try await package.run()
+        #expect(!edited.build.contains(Self.reusedWords), "a target's edit was not checked: \(edited.build)")
+        #expect(
+            edited.compilerFindings.contains { $0.hasPrefix("5: cannot convert") },
+            "the planted error was not found: \(edited.compilerFindings)",
+        )
+    }
+
+    /* The control manifest with the target copying a folder of its own as a resource. */
+    static let resourceManifest = PipelineControlTests.manifest.replacingOccurrences(
+        of: "name: \"Control\",\n            swiftSettings:",
+        with: "name: \"Control\",\n            resources: [.copy(\"Models\")],\n            swiftSettings:",
+    )
+
+    /* A target's resource folder is read by its build whatever git says, so an edit there, ignored or not, checks. */
+    @Test func anEditInATargetsIgnoredResourceFolderChecks() async throws {
+        #expect(
+            Self.resourceManifest.contains(".copy(\"Models\")"),
+            "the manifest names no resource, so this test would prove nothing",
+        )
+        let package = try Package(manifest: Self.resourceManifest)
+        try package.write("Sources/Control/Models/\n", at: ".gitignore")
+        try package.write("weights 1\n", at: "Sources/Control/Models/weights.bin")
+        _ = try await package.run()
+        let again = try await package.run()
+        #expect(
+            again.build.contains(Self.reusedWords),
+            "an unchanged run checked again, so this test would prove nothing: \(again.build)",
+        )
+        try package.write("weights 2, longer\n", at: "Sources/Control/Models/weights.bin")
+        let edited = try await package.run()
+        #expect(
+            !edited.build.contains(Self.reusedWords),
+            "an edit in a resource folder was not checked: \(edited.build)",
+        )
     }
 
     /* A file added is a new file list, which only a build knows how to compile. */
