@@ -781,7 +781,6 @@ jobs:
                   path: cohere-dist.tar
                   retention-days: 14
 
-
     # The x64 Mac package's types phase, run natively. Rosetta on the release runner cannot load an
     # arm64-only libclang into an x86_64 cohere-swift, so only an Intel Mac with an x86_64 Xcode shows that
     # phase working. macos-26-intel carries Xcode 26, whose Swift 6.3 reads cohere-swift's tools 6.2.
