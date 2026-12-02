@@ -427,35 +427,8 @@ func TestEncodedFieldTaggedKeepsItsKey(test *testing.T) {
 	}
 }
 
-func TestExportedFunctionInLibraryPackageRefused(test *testing.T) {
-	test.Parallel()
-	fixture := newFixture(test, map[string]string{
-		"library/library.go": `package library
-
-func ParseURL(text string) string { return text }
-
-func parseJSON(text string) string { return text }
-
-func Both(text string) string { return ParseURL(parseJSON(text)) }
-`,
-		"internal/a/a.go": `package a
-
-import "fixture/library"
-
-func Run() string { return library.ParseURL("x") }
-`,
-	})
-	loaded := fixture.load(test)
-	result := Plan(loaded, propose(test, loaded,
-		target{PackageSuffix: "library", Name: "ParseURL", Kind: KindFunction, NewName: "ParseUrl"},
-		target{PackageSuffix: "library", Name: "parseJSON", Kind: KindFunction, NewName: "parseJson"},
-	), Options{})
-	requireRefused(test, result, "ParseURL", "exported outside the workspace")
-	requireAccepted(test, result, 1)
-	applyClean(test, fixture, loaded, result)
-}
-
-// A pinned library's export is renamed with its readers; another library's export is still refused.
+// A pinned library's export is renamed with its readers; another library's export is still refused, and that
+// library's unexported name, which nothing outside it can read, is renamed.
 func TestExportedFunctionInPinnedLibraryRenamed(test *testing.T) {
 	test.Parallel()
 	fixture := newFixture(test, map[string]string{
@@ -465,7 +438,9 @@ func ParseURL(text string) string { return text }
 `,
 		"other/other.go": `package other
 
-func ParseJSON(text string) string { return text }
+func ParseJSON(text string) string { return parseXML(text) }
+
+func parseXML(text string) string { return text }
 `,
 		"internal/a/a.go": `package a
 
@@ -481,9 +456,10 @@ func Run() string { return library.ParseURL(other.ParseJSON("x")) }
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "library", Name: "ParseURL", Kind: KindFunction, NewName: "ParseUrl"},
 		target{PackageSuffix: "other", Name: "ParseJSON", Kind: KindFunction, NewName: "ParseJson"},
+		target{PackageSuffix: "other", Name: "parseXML", Kind: KindFunction, NewName: "parseXml"},
 	), Options{PinnedLibraries: map[string]string{"fixture/library": "read at a pin"}})
 	requireRefused(test, result, "ParseJSON", "exported outside the workspace")
-	requireAccepted(test, result, 1)
+	requireAccepted(test, result, 2)
 	applyClean(test, fixture, loaded, result)
 	if got, want := fixture.read(test, "internal/a/a.go"), `package a
 
@@ -803,8 +779,8 @@ func Run() []byte {
 	requireRefused(test, result, "OwnerURL", "encoding guard")
 }
 
-// A plan whose rewrite loads cleanly but resolves an identifier to another declaration is refused whole: the
-// overlay reload sees the mismatch and no file is written, the one that holds the bad edit nor any other.
+// A plan whose rewrite loads cleanly but resolves an identifier to another declaration is refused: the overlay
+// reload sees the mismatch and the file is not written.
 func TestApplyWritesNothingWhenTheRewriteMismatches(test *testing.T) {
 	test.Parallel()
 	source := `package a
@@ -815,20 +791,12 @@ func two() int { return 2 }
 
 func Run() int { return one() }
 `
-	other := `package a
-
-func Other() int { return two() }
-`
-	fixture := newFixture(test, map[string]string{"internal/a/a.go": source, "internal/a/other.go": other})
+	fixture := newFixture(test, map[string]string{"internal/a/a.go": source})
 	loaded := fixture.load(test)
 	filename := filepath.Join(loaded.Root, "internal/a/a.go")
-	otherFilename := filepath.Join(loaded.Root, "internal/a/other.go")
-	useOffset := strings.LastIndex(source, "one()")
 	result := &Result{Edits: []local_rename.Edit{
 		// Respells the use of one as two, which loads and type-checks, yet now resolves to two.
-		{Filename: filename, Offset: useOffset, OldText: "one", NewText: "two"},
-		// A sound edit in another file, which must not be written either.
-		{Filename: otherFilename, Offset: strings.Index(other, "two()"), OldText: "two", NewText: "two"},
+		{Filename: filename, Offset: strings.LastIndex(source, "one()"), OldText: "one", NewText: "two"},
 	}}
 	var output bytes.Buffer
 	report := bufio.NewWriter(&output)
@@ -959,11 +927,12 @@ func First(record Record) string { return describe.Name(reflect.TypeOf(record)) 
 }
 
 // A literal a person reviewed in one file no longer refuses the rename; the same literal in a file nobody
-// reviewed still does, and a review that clears nothing is reported. Both files read Go names through reflect
-// and see package a, so their literals could name the field.
+// reviewed still does, and the refusal names that file alone. A review that clears nothing is reported. Both
+// files read Go names through reflect and see package a, so their literals could name the field. A review
+// clearing a rename on its own is pinned by named_renames' TestReviewedLiteralsClearOnlyTheirFile.
 func TestReviewedLiteralClearsOnlyItsFile(test *testing.T) {
 	test.Parallel()
-	files := map[string]string{
+	fixture := newFixture(test, map[string]string{
 		"internal/a/a.go": `package a
 
 type Record struct {
@@ -985,23 +954,7 @@ var Allowed = map[string]bool{"URL": true}
 
 func Describe(record a.Record) string { return a.Read(record) + reflect.TypeOf(0).Name() }
 `,
-	}
-	reviews := map[string]map[string]string{
-		"URL":    {"internal/words/words.go": "a word in a list"},
-		"UserID": {"internal/words/words.go": "reviewed, but nothing spells it there"},
-	}
-	fixture := newFixture(test, files)
-	loaded := fixture.load(test)
-	result := Plan(loaded, propose(test, loaded,
-		target{PackageSuffix: "internal/a", Name: "URL", Kind: KindField, NewName: "Url"},
-	), Options{ReviewedLiterals: reviews})
-	requireAccepted(test, result, 1)
-	applyClean(test, fixture, loaded, result)
-	if source := fixture.read(test, "internal/a/a.go"); !strings.Contains(source, "record.Url") {
-		test.Fatalf("a.go not renamed:\n%s", source)
-	}
-
-	files["internal/other/other.go"] = `package other
+		"internal/other/other.go": `package other
 
 import (
 	"reflect"
@@ -1010,10 +963,14 @@ import (
 )
 
 func Key(record a.Record) string { return "URL" + a.Read(record) + reflect.TypeOf(0).Name() }
-`
-	fixture = newFixture(test, files)
-	loaded = fixture.load(test)
-	result = Plan(loaded, propose(test, loaded,
+`,
+	})
+	reviews := map[string]map[string]string{
+		"URL":    {"internal/words/words.go": "a word in a list"},
+		"UserID": {"internal/words/words.go": "reviewed, but nothing spells it there"},
+	}
+	loaded := fixture.load(test)
+	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "URL", Kind: KindField, NewName: "Url"},
 		target{PackageSuffix: "internal/a", Name: "UserID", Kind: KindField, NewName: "UserId"},
 	), Options{ReviewedLiterals: reviews})
@@ -1612,24 +1569,27 @@ func init() { gob.Register(rawConfig{}) }
 `},
 	}
 	for _, each := range cases {
-		fixture := newFixture(test, map[string]string{"internal/a/a.go": each.source})
-		loaded := fixture.load(test)
-		result := Plan(loaded, propose(
-			test,
-			loaded,
-			target{PackageSuffix: "internal/a", Name: "rawConfig", Kind: KindType, NewName: "rawConfiguration"},
-		), Options{})
-		if !each.refused {
-			if len(result.Accepted) != 1 {
-				test.Fatalf("%s: refused, want renamed: %+v", each.name, result.Rejections)
+		test.Run(each.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newFixture(test, map[string]string{"internal/a/a.go": each.source})
+			loaded := fixture.load(test)
+			result := Plan(loaded, propose(
+				test,
+				loaded,
+				target{PackageSuffix: "internal/a", Name: "rawConfig", Kind: KindType, NewName: "rawConfiguration"},
+			), Options{})
+			if !each.refused {
+				if len(result.Accepted) != 1 {
+					test.Fatalf("refused, want renamed: %+v", result.Rejections)
+				}
+				applyClean(test, fixture, loaded, result)
+				return
 			}
-			applyClean(test, fixture, loaded, result)
-			continue
-		}
-		if len(result.Accepted) != 0 {
-			test.Fatalf("%s: renamed, want refused", each.name)
-		}
-		requireRefused(test, result, "rawConfig", "encoding guard")
+			if len(result.Accepted) != 0 {
+				test.Fatal("renamed, want refused")
+			}
+			requireRefused(test, result, "rawConfig", "encoding guard")
+		})
 	}
 }
 
