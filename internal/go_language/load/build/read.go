@@ -10,8 +10,9 @@
 // is go/build's here, which vet holds to keyed fields; an import's literal
 // keyed, since fileImport holds one more field in build.go's copy; the
 // imports made at the length the parse counted, since the run keeps them;
-// and HeaderSpan added at the end, the bytes readGoInfo reads of a file,
-// which a key of headers alone holds (#11p0bcc).
+// and HeaderSpan, HeaderSkip and HeaderKeyed added at the end, the bytes
+// readGoInfo reads of a file and what of them a key of headers alone holds
+// (#11p0bcc, #24pasb6).
 
 // Copyright 2012 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
@@ -452,12 +453,14 @@ func parseGoEmbed(fset *token.FileSet, pos token.Pos, comment string) ([]fileEmb
 	return list, nil
 }
 
-// cohere: HeaderSpanVersion and HeaderSpan are ours, added beside readGoInfo, whose read they bound (#11p0bcc).
+// cohere: HeaderSpanVersion, HeaderSpan, HeaderSkip and HeaderKeyed are ours, added beside readGoInfo, whose read they
+// bound (#11p0bcc, #24pasb6).
 
-// HeaderSpanVersion is the version of HeaderSpan's rule, which a key built on the span holds, so a key kept under an
-// older rule is never read as the current rule's. Bump it whenever the rule moves: where the span ends, or when it is
-// the whole file.
-const HeaderSpanVersion = 1
+// HeaderSpanVersion is the version of the rule HeaderKeyed keys a header by, which a key built on it holds, so a key
+// kept under an older rule is never read as the current rule's. Bump it whenever the rule moves: where the span ends,
+// when it is the whole file, or what of it HeaderKeyed holds. Version 2 leaves out the comments and spaces skipped
+// after the last import (HeaderSkip), keying the error of the header's parse in their place (#24pasb6).
+const HeaderSpanVersion = 2
 
 // HeaderSpan is how much of a Go file readGoInfo reads to know all it records of the file: contents[:end], from the
 // file's first byte, a byte order mark among them, or the whole file when whole is set, and then end is len(contents).
@@ -483,11 +486,94 @@ const HeaderSpanVersion = 1
 // moves with readGoInfo: a change there that reads further, or reads the whole file in a case of its own, is a change
 // here, and of HeaderSpanVersion.
 func HeaderSpan(contents []byte) (end int, whole bool) {
+	read := readHeader(contents)
+	return read.end, read.whole
+}
+
+// HeaderSkip is HeaderSpan's end and whole, read by the same code, and declaredEnd, the byte after the last import's
+// last byte, its closing quote or its block's closing parenthesis, a leading byte order mark counted as HeaderSpan
+// counts it. contents[declaredEnd:end-1] is then only what readGoInfo's loop skipped to find the byte that ends it,
+// contents[end-1]: spaces, semicolons and comments (#24pasb6).
+//
+// readGoInfo records nothing of that run but through its parse (HeaderKeyed): it reads directives only before the
+// package clause, an import's doc above it, the cgo preamble above `import "C"`, and go/build's parseFileHeader stops
+// at the package clause. The one exception is findImportComment, which reads a comment on the package clause's own
+// line, `package p // import "x"`, in the run when the file has no import declaration; so with none read declaredEnd
+// is end-1, and the run is part of what precedes it. A whole file's declaredEnd is end, nothing left out.
+func HeaderSkip(contents []byte) (declaredEnd int, end int, whole bool) {
+	read := readHeader(contents)
+	return read.declaredEnd, read.end, read.whole
+}
+
+// HeaderKeyed is the bytes a key of a Go file's header digests: the whole file, framed as such, when its span is
+// whole, and otherwise what precedes the skipped run (HeaderSkip), contents[:declaredEnd], then the byte that ends the
+// run, contents[end-1], then each error of the header's parse, or a marker for none. Each part is framed by its
+// length or its fixed size, so two files keyed alike hold the same parts.
+//
+// The parse error is the one thing readGoInfo takes from the skipped run (#24pasb6). Its parse of the header scans
+// every comment of the run to reach the end, and go/scanner reports from inside a comment an invalid UTF-8 encoding, a
+// byte order mark, and a malformed `//line` directive, each at its line and column there; readGoInfo keeps that error
+// as the file's, which go/build then reports as the package's. So the run is left out and its parse error kept in its
+// place: an edit there that moves no error leaves the key, and one that adds, removes or moves an error moves it. The
+// parse is readGoInfo's, over the header it keeps, the span less a leading byte order mark and the ending byte, with
+// readGoInfo's mode, under a fixed file name, since the key names the file's path itself.
+func HeaderKeyed(contents []byte) []byte {
+	read := readHeader(contents)
+	if read.whole {
+		return append(fmt.Appendf(nil, "whole %d\x00", len(contents)), contents...)
+	}
+	keyed := fmt.Appendf(nil, "declared %d\x00", read.declaredEnd)
+	keyed = append(keyed, contents[:read.declaredEnd]...)
+	keyed = append(keyed, "\x00ending "...)
+	keyed = append(keyed, contents[read.end-1])
+	keyed = append(keyed, "\x00parse "...)
+	// The parse returns a list of scanner errors, each read by its position and message where go/build reports it.
+	var parseErrors scanner.ErrorList
+	switch {
+	case read.parseError == nil:
+		return append(keyed, "none"...)
+	case errors.As(read.parseError, &parseErrors):
+		keyed = fmt.Appendf(keyed, "%d errors", len(parseErrors))
+		for _, each := range parseErrors {
+			text := each.Error()
+			keyed = fmt.Appendf(keyed, "\x00%d %s", len(text), text)
+		}
+		return keyed
+	default:
+		text := read.parseError.Error()
+		return fmt.Appendf(keyed, "other\x00%d %s", len(text), text)
+	}
+}
+
+// headerKeyedName is the file name HeaderKeyed's parse places its errors in, the same for every file.
+const headerKeyedName = "header.go"
+
+// headerRead is what readHeader reads of a Go file, HeaderSkip's three results and the error of the header's parse.
+type headerRead struct {
+	declaredEnd int
+	end         int
+	whole       bool
+	parseError  error
+}
+
+// readHeader is HeaderSpan, HeaderSkip and HeaderKeyed's one read of contents, so the three never drift.
+func readHeader(contents []byte) headerRead {
 	reader := newImportReader("", bytes.NewReader(contents))
-	// readGoInfo's loop over the package clause and the imports, line for line.
+	// readGoInfo's loop over the package clause and the imports, line for line, with the buffer's length taken before
+	// each peek once an import declaration is read. The reader then holds no peeked byte, every read of an import
+	// ending in nextByte, so the buffer ends on the declaration's last byte; were one held, nothing is left out.
 	reader.readKeyword("package")
 	reader.readIdent()
-	for reader.peekByte(true) == 'i' {
+	var declaredLength int
+	imported := false
+	for {
+		declaredLength = -1
+		if imported && reader.peek == 0 {
+			declaredLength = len(reader.buf)
+		}
+		if reader.peekByte(true) != 'i' {
+			break
+		}
 		reader.readKeyword("import")
 		if reader.peekByte(true) == '(' {
 			reader.nextByte(false)
@@ -498,30 +584,37 @@ func HeaderSpan(contents []byte) (end int, whole bool) {
 		} else {
 			reader.readImport()
 		}
+		imported = true
 	}
 	// A byte slice reads with no error of its own, so a syntax error and a NUL are the only errors the reader holds.
+	whole := headerRead{declaredEnd: len(contents), end: len(contents), whole: true}
 	switch {
 	case reader.err == errSyntax:
-		return len(contents), true
+		return whole
 	case reader.err == errNUL:
-		return len(contents), true
+		return whole
 	case reader.eof:
-		return len(contents), true
+		return whole
 	}
 	// The reader stopped on the byte past the imports, the last it read, and dropped a leading byte order mark, which
 	// the span keeps.
-	end = len(reader.buf)
+	read := headerRead{end: len(reader.buf)}
 	if bytes.HasPrefix(contents, bom) {
-		end += len(bom)
+		read.end += len(bom)
 	}
-	parsed, _ := parser.ParseFile(token.NewFileSet(), "", reader.buf[:len(reader.buf)-1],
+	read.declaredEnd = read.end - 1
+	if declaredLength >= 0 {
+		read.declaredEnd = read.end - len(reader.buf) + declaredLength
+	}
+	var parsed *ast.File
+	parsed, read.parseError = parser.ParseFile(token.NewFileSet(), headerKeyedName, reader.buf[:len(reader.buf)-1],
 		parser.ImportsOnly|parser.ParseComments|parser.SkipObjectResolution)
 	if parsed != nil {
 		for _, spec := range parsed.Imports {
 			if path, unquoteError := strconv.Unquote(spec.Path.Value); unquoteError == nil && path == "embed" {
-				return len(contents), true
+				return whole
 			}
 		}
 	}
-	return end, false
+	return read
 }

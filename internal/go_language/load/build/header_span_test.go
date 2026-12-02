@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"fmt"
 	"go/token"
 	"io/fs"
 	"os"
@@ -49,6 +50,24 @@ var spanCases = []struct {
 			"var data string\n\n//go:embed other.txt\nvar other string\n",
 		whole: true,
 	},
+	{
+		name:   "comments after the imports",
+		source: "package p\n\nimport \"os\"\n\n// A block\n// of comments.\n\n/* and a block */\nvar _ = os.Args\n",
+	},
+	{
+		name:   "build line after the imports",
+		source: "package p\n\nimport \"os\"\n\n//go:build linux\n\nvar _ = os.Args\n",
+	},
+	{name: "import comment and no import", source: "package p // import \"example.com/p\"\n\nvar x = 1\n"},
+	{
+		name:   "import comment and an import",
+		source: "package p // import \"example.com/p\"\n\nimport \"os\"\n\nvar _ = os.Args\n",
+	},
+	{name: "semicolon after the last import", source: "package p; import \"os\"; var _ = os.Args\n"},
+	{name: "no space after the last import", source: "package p\n\nimport \"os\"var _ = os.Args\n"},
+	{name: "empty import block", source: "package p // import \"example.com/p\"\nimport ()\n// c\nvar x = 1\n"},
+	{name: "invalid UTF-8 after the imports", source: "package p\n\nimport \"os\"\n\n// bad \xff\nvar _ = os.Args\n"},
+	{name: "line directive after the imports", source: "package p\n\nimport \"os\"\n//line f.go:0\nvar _ = os.Args\n"},
 	{name: "ends mid-import", source: "package p\n\nimport (\n\t\"os\"\n", whole: true},
 	{name: "ends after the imports", source: "package p\n\nimport \"os\"", whole: true},
 	{name: "empty", source: "", whole: true},
@@ -201,5 +220,164 @@ func TestAHeaderSpanIsWholeWhereReadGoInfoReadsOn(test *testing.T) {
 		if _, whole := HeaderSpan([]byte(each.source)); whole != each.whole {
 			test.Errorf("%s: the span is whole %t, want %t", each.name, whole, each.whole)
 		}
+	}
+}
+
+// skippedRuns are the run HeaderSkip leaves out of each of spanCases that names one, contents[declaredEnd:end-1]: the
+// spaces, semicolons and comments past the last import, and nothing where no import was read, since the run then
+// holds the package clause's own line, which findImportComment reads (#24pasb6).
+var skippedRuns = map[string]string{
+	"plain":                            "\n\n",
+	"no imports":                       "",
+	"byte order mark":                  "\n\n",
+	"block comments":                   " /* after */\n/* above the body\n */\n",
+	"import blocks":                    "\n\n// F is the body's doc.\n",
+	"comments after the imports":       "\n\n// A block\n// of comments.\n\n/* and a block */\n",
+	"build line after the imports":     "\n\n//go:build linux\n\n",
+	"import comment and no import":     "",
+	"import comment and an import":     "\n\n",
+	"semicolon after the last import":  "; ",
+	"no space after the last import":   "",
+	"empty import block":               "\n// c\n",
+	"invalid UTF-8 after the imports":  "\n\n// bad \xff\n",
+	"line directive after the imports": "\n//line f.go:0\n",
+}
+
+// collapsed is contents with the run HeaderSkip leaves out laid as one newline, and then tail in place of the rest
+// past the byte that ends the run: what a reader of the run would read differently. A file with no run left out, one
+// with no import among them, is laid as it is up to that byte, since all of it is keyed.
+func collapsed(contents []byte, declaredEnd int, end int, tail []byte) []byte {
+	if declaredEnd == end-1 {
+		return slices.Concat(contents[:end], tail)
+	}
+	return slices.Concat(contents[:declaredEnd], []byte("\n"), contents[end-1:end], tail)
+}
+
+// headerReadsOf is what go/build reads of a header past readGoInfo, its import comment and its constraint lines, for
+// two headers to compare.
+func headerReadsOf(header string) string {
+	comment, line := findImportComment([]byte(header))
+	trimmed, goBuild, sawBinaryOnly, parseError := parseFileHeader([]byte(header))
+	return fmt.Sprintf("import comment %q at %d, header %q, go:build %q, binary only %t, error %v", comment, line,
+		trimmed, goBuild, sawBinaryOnly, parseError)
+}
+
+// Every file's skipped run holds nothing readGoInfo records but its parse error (#24pasb6): HeaderSkip shares
+// HeaderSpan's end and whole, its run ends on the last import's closing byte, and readGoInfo reads the same of the file
+// with its run laid as one newline, followed by the rest or by any tail, as of the file, the header's own bytes aside,
+// wherever HeaderKeyed keys the two alike, as does go/build's read of the import comment and constraint lines. Where
+// the two read differently, HeaderKeyed keys them apart.
+func TestASkippedRunHoldsNothingReadGoInfoRecordsButItsParseError(test *testing.T) {
+	test.Parallel()
+	collapsedApart := 0
+	for name, contents := range spanCorpus(test) {
+		declaredEnd, end, whole := HeaderSkip(contents)
+		spanEnd, spanWhole := HeaderSpan(contents)
+		if end != spanEnd || whole != spanWhole {
+			test.Errorf("%s: HeaderSkip ends at %d, whole %t, and HeaderSpan at %d, whole %t", name, end, whole,
+				spanEnd, spanWhole)
+			continue
+		}
+		if whole {
+			if declaredEnd != end {
+				test.Errorf("%s: a whole file's declared end is %d of %d", name, declaredEnd, end)
+			}
+			continue
+		}
+		if declaredEnd < 0 || declaredEnd > end-1 {
+			test.Errorf("%s: the declared end is %d, past the span's %d", name, declaredEnd, end)
+			continue
+		}
+		// A run left out begins past an import's last byte, its closing quote or its block's parenthesis.
+		if declaredEnd < end-1 && declaredEnd > 0 && !strings.ContainsRune("\"`)", rune(contents[declaredEnd-1])) {
+			test.Errorf("%s: the run %q begins past %q, no import's last byte", name, contents[declaredEnd:end-1],
+				contents[declaredEnd-1])
+		}
+		read := readOf(contents)
+		for _, tail := range append([][]byte{contents[end:]}, stringsAsBytes(spanTails)...) {
+			laid := collapsed(contents, declaredEnd, end, tail)
+			if !bytes.Equal(HeaderKeyed(laid), HeaderKeyed(contents)) {
+				collapsedApart++
+				continue
+			}
+			laidRead := readOf(laid)
+			if headerReadsOf(laidRead.header) != headerReadsOf(read.header) {
+				test.Errorf("%s: go/build reads the header laid collapsed followed by %q as\n%s\nand the file's as\n%s",
+					name, tail, headerReadsOf(laidRead.header), headerReadsOf(read.header))
+			}
+			// The header's own bytes differ by design, the run laid as one newline.
+			laidRead.header = read.header
+			if !sameRead(laidRead, read) {
+				test.Errorf("%s: readGoInfo reads the file laid collapsed followed by %q\n%+v\nand the file\n%+v", name,
+					tail, laidRead, read)
+			}
+		}
+	}
+	// The two cases whose run the parse reports an error in, each with the rest and every tail.
+	if want := 2 * (1 + len(spanTails)); collapsedApart != want {
+		test.Errorf("%d collapsed files keyed apart from their file, want %d", collapsedApart, want)
+	}
+}
+
+// stringsAsBytes is each of texts as bytes.
+func stringsAsBytes(texts []string) [][]byte {
+	all := make([][]byte, 0, len(texts))
+	for _, text := range texts {
+		all = append(all, []byte(text))
+	}
+	return all
+}
+
+// HeaderSkip leaves out of each case exactly the run skippedRuns names: the spaces, semicolons and comments past the
+// last import, and nothing in a file with no import, whose run holds the package clause's import comment.
+func TestHeaderSkipLeavesOutOnlyTheRunPastTheLastImport(test *testing.T) {
+	test.Parallel()
+	named := 0
+	for _, each := range spanCases {
+		run, isNamed := skippedRuns[each.name]
+		if !isNamed {
+			continue
+		}
+		named++
+		declaredEnd, end, whole := HeaderSkip([]byte(each.source))
+		if whole || each.source[declaredEnd:end-1] != run {
+			test.Errorf("%s: HeaderSkip leaves out %q, whole %t, want %q", each.name, each.source[declaredEnd:end-1],
+				whole, run)
+		}
+	}
+	if named != len(skippedRuns) {
+		test.Errorf("%d of skippedRuns' %d cases are among spanCases", named, len(skippedRuns))
+	}
+}
+
+// HeaderKeyed keys a header's parse error in place of its skipped run (#24pasb6): each error go/scanner reports from
+// inside a comment there, an invalid UTF-8 encoding in a line comment and in a block comment, a byte order mark and a
+// malformed `//line` directive, moves it against a plain comment, and a plain comment reworded leaves it. In a file
+// with no import the run is keyed whole, so its package clause's import comment moves it.
+func TestHeaderKeyedHoldsTheSkippedRunsParseError(test *testing.T) {
+	test.Parallel()
+	const file = "package p\n\nimport \"os\"\n\n// fine\n\nvar _ = os.Args\n"
+	base := HeaderKeyed([]byte(file))
+	for _, each := range []struct {
+		name    string
+		comment string
+		moves   bool
+	}{
+		{name: "a plain comment reworded", comment: "// fine, and reworded"},
+		{name: "a line comment holding invalid UTF-8", comment: "// bad \xff here", moves: true},
+		{name: "a block comment holding invalid UTF-8", comment: "/* bad \xff */", moves: true},
+		{name: "a byte order mark", comment: "// bom \ufeff here", moves: true},
+		{name: "a line directive at line 0", comment: "//line f.go:0", moves: true},
+		{name: "a line directive at column x", comment: "//line f.go:9:x", moves: true},
+	} {
+		keyed := HeaderKeyed([]byte(strings.Replace(file, "// fine", each.comment, 1)))
+		if moved := !bytes.Equal(keyed, base); moved != each.moves {
+			test.Errorf("%s: HeaderKeyed moved %t, want %t:\n%q\n%q", each.name, moved, each.moves, keyed, base)
+		}
+	}
+	const noImport = "package p // import \"example.com/p\"\n\nvar x = 1\n"
+	if bytes.Equal(HeaderKeyed([]byte(noImport)),
+		HeaderKeyed([]byte(strings.Replace(noImport, "example.com/p", "example.com/q", 1)))) {
+		test.Error("the import comment of a file with no import was left out of HeaderKeyed")
 	}
 }
