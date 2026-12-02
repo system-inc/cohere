@@ -48,7 +48,8 @@ import (
 //  5. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
 //     are the gate box's, on the Go cache integrateJobCacheVariable keeps, or an empty one.
 //  6. Checks: go vet, the rule CPU budget, the unit isolation, the documentation and cohere on the tree, through the
-//     gate's own functions, a step whose inputs a passed run keyed replaying it (integrateJobReplay).
+//     gate's own functions, then the Swift package's own tests (integrate_job_run_swift_tests.go), a step whose inputs
+//     a passed run keyed replaying it (integrateJobReplay).
 //  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
 //     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
@@ -1527,8 +1528,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	before := job.readCache()
 	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, arguments,
-		withTestsSwiftToolchain(os.Environ(), swiftToolchainOn(settingOr(swiftPathVariable,
-			integrateJobTestsPath(job.git)))))
+		withTestsSwiftToolchain(os.Environ(), job.testsSwiftToolchain()))
 	if releaseError := releaseTree(); releaseError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: giving the laid tree back its modes after the tests: %v, so nothing "+
 			"integrates\n", releaseError)
@@ -1728,8 +1728,9 @@ const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing
 
 // checks runs the gate's other checks here, each through the gate's own function and in its environment: go vet, the
 // rule CPU budget, the unit isolation of the rules the landing changes, the documentation, replayed when its inputs
-// match a pass the store recorded (integrateJobReplay), and cohere on the tree, on the cohere cache the runner keeps
-// when it declares one (linkCohereCache). share is the pool token's environment for a step.
+// match a pass the store recorded (integrateJobReplay), cohere on the tree, on the cohere cache the runner keeps when
+// it declares one (linkCohereCache), and the Swift package's tests, replayed as the documentation is (swiftTests).
+// share is the pool token's environment for a step.
 func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
@@ -1753,7 +1754,8 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 	for _, check := range []struct {
 		name string
 		// part is where verify keeps the check's seconds, nil for the self-check, whose parts, its build, its run and
-		// its summaries, it times apart (verifySelfCheck), so the cache link before them is in no part.
+		// its summaries, it times apart (verifySelfCheck), so the cache link before them is in no part, and nil for
+		// the Swift tests, since report schema 6's verify keys are fixed.
 		part **float64
 		run  func() (int, string, bool)
 	}{
@@ -1799,6 +1801,19 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 				func() []string { return gateEnvironment(share("cohere on the tree")) })
 			job.verifySelfCheck(cohere)
 			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran], ran
+		}},
+		{"swift-tests", nil, func() (int, string, bool) {
+			say := func(line string) { job.say("%s", line) }
+			// Set only when swift test itself ran: a replay never calls it, and a tree with no Swift package tested
+			// nothing.
+			swiftRan := false
+			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
+				"swift-tests", job.swiftTestsKey, job.tree, func() (int, string) {
+					swiftCode, swiftSaid, swiftChecked := job.swiftTests()
+					swiftRan = swiftChecked
+					return swiftCode, swiftSaid
+				})
+			return code, said, swiftRan
 		}},
 	} {
 		code, said := timed(check.name, check.part, check.run)
