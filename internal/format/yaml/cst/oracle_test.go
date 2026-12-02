@@ -1,6 +1,7 @@
 package cst
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/system-inc/cohere/internal/format/differential"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -25,14 +28,15 @@ import (
 // drives the lexer's incomplete-input paths (setNext and the buffer it keeps).
 //
 // Upstream's strings are recorded (see package recorded), so no node runs here: each answers set under
-// testdata/eemeli_yaml, plain JSON in numbered parts (recorded.Parts) to keep each file under 50 KB, holds,
-// per input and chunk size, the recorded.Fingerprint of the string upstream wrote, beside what it was
-// recorded for: a fixture's name alone, its text read from fixture_inputs.json (fixtureParses); a generated
-// input's text, the one copy of it, since the test generates it again from its seed; a vendored file's
-// Digest. The test only compares that string for equality with the port's, so the fingerprint is all of it
-// the test needs: the fork's bundles that answered are gone, so a mismatch is a regression of ours, and the
-// failure prints the port's string in full. The recorder is record-yaml.mjs, attached to #jddr94a, usage in
-// its header; its answers are then written as the parts hold them.
+// testdata/eemeli_yaml, one plain JSON file, holds, per input and chunk size, the tree upstream wrote as
+// oracle_testing.Tree writes it, on its answer's one line, beside what it was recorded for: a fixture's name
+// alone, its text read from fixture_inputs.json (fixtureParses); a generated input's text, the one copy of it,
+// since the test generates it again from its seed; a vendored file's Digest. Both sides are compared as
+// oracle_testing.TreeText writes them, one value a line, so a red's line lands on the token that moved, beside
+// upstream's. A lone surrogate reads as U+FFFD on both sides there, as encoding/json decodes it. The answers
+// were kept as fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the strings as
+// recorded, or for the litmus's fixture 587, recorded after them, from the port's string, only where its
+// fingerprint was the one kept. The recorder is record-yaml.mjs, attached to #jddr94a, usage in its header.
 
 // eemeliYamlDirectory holds the inputs and upstream's recorded answers for them.
 var eemeliYamlDirectory = filepath.Join("testdata", "eemeli_yaml")
@@ -63,13 +67,13 @@ const digestedTextLength = 200
 // parseKey is a parse's name in an answers file: its input's name and its chunk size.
 func parseKey(name string, chunk int) string { return fmt.Sprintf("%s, chunk %d", name, chunk) }
 
-// tokensAnswer is one recorded answer: the input it was recorded for, the chunk size (absent for a fixture
-// parsed whole), and the recorded.Fingerprint of the string upstream's serializer wrote for it, or of "throw"
-// when parsing threw.
+// tokensAnswer is one recorded answer: the input it was recorded for, the chunk size (absent for a parse of
+// the whole text), and the tree upstream's serializer wrote for it, the line counter's lineStarts and every
+// token. Upstream threw on none of the inputs, so an answer is always a tree.
 type tokensAnswer struct {
 	recorded.RecordedFor
-	Chunk  int    `json:"chunk"`
-	Output string `json:"output"`
+	Chunk int             `json:"chunk,omitempty"`
+	Tree  json.RawMessage `json:"tree"`
 }
 
 // readParses reads an inputs file and parses each of its inputs at each chunk size, each recorded for its
@@ -116,52 +120,36 @@ func fixtureParses(test *testing.T, names []string, chunks ...int) []oracleInput
 	return kept
 }
 
-// answerParts are the numbered answers files of testdata/eemeli_yaml named prefix (recorded.Parts).
-func answerParts(test *testing.T, prefix string) []string {
-	test.Helper()
-	paths, partsError := recorded.Parts(eemeliYamlDirectory, prefix)
-	if partsError != nil {
-		test.Fatal(partsError)
-	}
-	return paths
+// answersPath is the answers file of testdata/eemeli_yaml named set, set_answers.json.
+func answersPath(set string) string {
+	return filepath.Join(eemeliYamlDirectory, set+"_answers.json")
 }
 
-// parts are the numbered inputs files of directory named prefix (recorded.Parts), each with the answers file
-// of the same number among answersPrefix's parts, so an inputs part and its answers part fail unless their
-// counts agree.
-func parts(test *testing.T, directory string, prefix string, answersPrefix string) ([]string, []string) {
+// inputParts parses whole every input of the numbered inputs files of directory named prefix (recorded.Parts),
+// each recorded for its entry or its text's Digest (readParses), so one answers file answers every part.
+func inputParts(test *testing.T, directory string, prefix string) []oracleInput {
 	test.Helper()
 	paths, partsError := recorded.Parts(directory, prefix)
 	if partsError != nil {
 		test.Fatal(partsError)
 	}
-	answersFiles := answerParts(test, answersPrefix)
-	if len(answersFiles) != len(paths) {
-		test.Fatalf("%s holds %d %s parts, and %s holds %d %s parts for them", directory, len(paths), prefix,
-			eemeliYamlDirectory, len(answersFiles), answersPrefix)
+	var parses []oracleInput
+	for _, path := range paths {
+		parses = append(parses, readParses(test, path, 0)...)
 	}
-	return paths, answersFiles
+	return parses
 }
 
-// recordedOutputs reads the answers files, one set's parts, and pairs their answers with the parses,
-// returning the fingerprint of upstream's string for each, in the parses' order, and the files' source and
-// date, which every part must give alike.
-func recordedOutputs(test *testing.T, answersFiles []string, parses []oracleInput) ([]string, string) {
+// recordedOutputs reads the answers file at path and pairs its answers with the parses, returning upstream's
+// tree for each, in the parses' order, and the file's source and date. An answer missing for a parse, or
+// recorded for another text, fails, with the port's tree for every parse no answer is recorded for.
+func recordedOutputs(test *testing.T, path string, parses []oracleInput) ([]json.RawMessage, string) {
 	test.Helper()
-	var answers []tokensAnswer
-	source := ""
-	for index, path := range answersFiles {
-		file, readJsonError := recorded.ReadJson[recorded.Answers[tokensAnswer]](path)
-		if readJsonError != nil {
-			test.Fatal(readJsonError)
-		}
-		fileSource := file.Source + ", recorded " + file.Recorded
-		if index > 0 && fileSource != source {
-			test.Fatalf("%s says its answers are %s, and %s says %s", path, fileSource, answersFiles[0], source)
-		}
-		source = fileSource
-		answers = append(answers, file.Answers...)
+	file, readJsonError := recorded.ReadJson[recorded.Answers[tokensAnswer]](path)
+	if readJsonError != nil {
+		test.Fatal(readJsonError)
 	}
+	answers := file.Answers
 	parseEntries := make([]recorded.Entry, len(parses))
 	for index, parse := range parses {
 		parseEntries[index] = recorded.Entry{Name: parseKey(parse.Name, parse.Chunk), Input: parse.Recorded}
@@ -172,14 +160,32 @@ func recordedOutputs(test *testing.T, answersFiles []string, parses []oracleInpu
 	}
 	indexes, matchError := recorded.Match(parseEntries, answerEntries)
 	if matchError != nil {
-		test.Fatalf("%s: %v: record them again with record-yaml.mjs, attached to #jddr94a",
-			strings.Join(answersFiles, ", "), matchError)
+		test.Fatalf("%s: %v: record them again with record-yaml.mjs, attached to #jddr94a%s", path, matchError,
+			portUnanswered(parses, answers))
 	}
-	outputs := make([]string, len(parses))
+	outputs := make([]json.RawMessage, len(parses))
 	for position, index := range indexes {
-		outputs[position] = answers[index].Output
+		outputs[position] = answers[index].Tree
 	}
-	return outputs, source
+	return outputs, file.Source + ", recorded " + file.Recorded
+}
+
+// portUnanswered is the port's tree for each parse no answer is recorded under the key of, so the red for an
+// answer deleted, or an input added, shows the port's side whole beside the answer that is not there.
+func portUnanswered(parses []oracleInput, answers []tokensAnswer) string {
+	answered := make(map[string]bool, len(answers))
+	for _, answer := range answers {
+		answered[parseKey(answer.Name, answer.Chunk)] = true
+	}
+	var account strings.Builder
+	for _, input := range parses {
+		if answered[parseKey(input.Name, input.Chunk)] {
+			continue
+		}
+		fmt.Fprintf(&account, "\n%s %q (chunk %d) has no recorded answer, and the port's tokens are\n%s", input.Name,
+			truncateInput(input.Text), input.Chunk, oracle_testing.TreeText(json.RawMessage(portOutput(input))))
+	}
+	return account.String()
 }
 
 // sourceUnits is the text as a JavaScript string holds it.
@@ -381,42 +387,30 @@ func writeString(builder *strings.Builder, units []uint16) {
 	builder.WriteByte('"')
 }
 
-// threwFingerprint is what an answer records when upstream's parse threw.
-var threwFingerprint = recorded.Fingerprint("throw")
-
-// compareOutputs reports each parse whose port output's fingerprint differs from upstream's recorded one, up
-// to limit of them, each naming the input and printing the port's output in full beside both fingerprints.
-func compareOutputs(
-	test *testing.T,
-	label string,
-	answersFiles []string,
-	parses []oracleInput,
-	limit int,
-) (failures int) {
+// compareOutputs reports each parse whose port tree differs from upstream's recorded one, up to limit of them,
+// each naming the input and showing differential.Beside's account of the two, one value a line: the first line
+// where they part, the lines around it on each side, and both whole. A port that threw ("throw") is not JSON,
+// and its side says so.
+func compareOutputs(test *testing.T, label string, answersPath string, parses []oracleInput, limit int) (failures int) {
 	test.Helper()
-	expected, source := recordedOutputs(test, answersFiles, parses)
-	threw, errorTokens := 0, 0
+	expected, source := recordedOutputs(test, answersPath, parses)
+	errorTokens := 0
 	for index, input := range parses {
-		actual := portOutput(input)
-		actualFingerprint := recorded.Fingerprint(actual)
-		if actualFingerprint != expected[index] {
+		wantText := oracle_testing.TreeText(expected[index])
+		gotText := oracle_testing.TreeText(json.RawMessage(portOutput(input)))
+		if gotText != wantText {
 			failures++
 			if failures <= limit {
-				test.Errorf("%s %s %q (chunk %d): upstream's tokens are %s, and the port's are %s:\n%s", label,
-					input.Name, truncateInput(input.Text), input.Chunk, expected[index], actualFingerprint, actual)
+				test.Errorf("%s %s %q (chunk %d): upstream's tokens (want) and the port's (got) part at %s", label,
+					input.Name, truncateInput(input.Text), input.Chunk,
+					differential.Beside("upstream's", wantText, "the port's", gotText))
 			}
 		}
-		// Upstream's string is kept only as its fingerprint, so its error tokens are counted in the port's
-		// output once it matched, which makes it the same string.
-		if expected[index] == threwFingerprint {
-			threw++
-		} else if actualFingerprint == expected[index] && strings.Contains(actual, `"type":"error"`) {
+		if strings.Contains(string(expected[index]), `"type":"error"`) {
 			errorTokens++
 		}
 	}
-	// A parse that throws is compared only as having thrown, so say how many did.
-	test.Logf("%s: upstream (%s) threw on %d of %d and yielded error tokens on %d",
-		label, source, threw, len(parses), errorTokens)
+	test.Logf("%s: upstream (%s) yielded error tokens on %d of %d", label, source, errorTokens, len(parses))
 	return failures
 }
 
@@ -431,7 +425,7 @@ func truncateInput(input string) string {
 func TestTokensMatchUpstream(test *testing.T) {
 	test.Parallel()
 	parses := fixtureParses(test, nil, 0)
-	failures := compareOutputs(test, "fixture", answerParts(test, "fixture_answers_"), parses, 60)
+	failures := compareOutputs(test, "fixture", answersPath("fixture"), parses, 60)
 	test.Logf("%d of %d fixtures match upstream", len(parses)-failures, len(parses))
 }
 
@@ -456,7 +450,7 @@ var chunkedFixtures = []string{
 func TestChunkedTokensMatchUpstream(test *testing.T) {
 	test.Parallel()
 	parses := fixtureParses(test, chunkedFixtures, 1, 5)
-	failures := compareOutputs(test, "fixture", answerParts(test, "chunked_answers_"), parses, 60)
+	failures := compareOutputs(test, "fixture", answersPath("chunked"), parses, 60)
 	test.Logf("%d of %d chunked parses match upstream", len(parses)-failures, len(parses))
 }
 
@@ -513,17 +507,17 @@ func TestGeneratedTokensMatchUpstream(test *testing.T) {
 		}
 		parses = append(parses, oracleInput{Name: input.Name, Text: input.Text, Recorded: recordedFor})
 	}
-	failures := compareOutputs(test, "generated", answerParts(test, "generated_answers_"), parses, 40)
+	failures := compareOutputs(test, "generated", answersPath("generated"), parses, 40)
 	test.Logf("%d of %d generated inputs match upstream", len(parses)-failures, len(parses))
 }
 
-// TestOracleCanFail proves the comparison sees a difference: the fingerprint of the tokens of one input
-// compared against upstream's for another must differ.
+// TestOracleCanFail proves the comparison sees a difference: the tokens of one input compared against
+// upstream's for another must differ.
 func TestOracleCanFail(test *testing.T) {
 	test.Parallel()
 	parses := fixtureParses(test, nil, 0)
-	outputs, _ := recordedOutputs(test, answerParts(test, "fixture_answers_"), parses)
-	byText := map[string]string{}
+	outputs, _ := recordedOutputs(test, answersPath("fixture"), parses)
+	byText := map[string]json.RawMessage{}
 	for index, parse := range parses {
 		byText[parse.Text] = outputs[index]
 	}
@@ -532,50 +526,30 @@ func TestOracleCanFail(test *testing.T) {
 		if !answered {
 			test.Fatalf("fixture_inputs.json no longer holds %q", each.theirs)
 		}
-		if recorded.Fingerprint(portOutput(oracleInput{Text: each.mine})) == expected {
+		mine := oracle_testing.TreeText(json.RawMessage(portOutput(oracleInput{Text: each.mine})))
+		if mine == oracle_testing.TreeText(expected) {
 			test.Errorf("the comparison found no difference between the tokens of %s and %s", each.theirs, each.mine)
 		}
 	}
 }
 
-// TestYamlTestSuiteMatchesUpstream compares every case of the yaml-test-suite, whole, part by part. It
-// compared each in chunks of 3 too, until mutants planted in the lexer (#1mcvp3r) found the chunked fixtures
-// catching every one of those parses caught.
+// TestYamlTestSuiteMatchesUpstream compares every case of the yaml-test-suite, whole, every part of the cases
+// against the one answers file. It compared each in chunks of 3 too, until mutants planted in the lexer
+// (#1mcvp3r) found the chunked fixtures catching every one of those parses caught.
 func TestYamlTestSuiteMatchesUpstream(test *testing.T) {
 	test.Parallel()
-	compared, failures := 0, 0
 	// The cases' yaml alone, as the deleted test compared; the dumps are the unist and format tests'.
-	paths, answersFiles := parts(test, suiteDirectory, "cases_", "suite_answers_")
-	for part, path := range paths {
-		parses := readParses(test, path, 0)
-		failures += compareOutputs(
-			test,
-			fmt.Sprintf("suite part %d", part+1),
-			[]string{answersFiles[part]},
-			parses,
-			40,
-		)
-		compared += len(parses)
-	}
-	test.Logf("%d of %d yaml-test-suite cases match upstream", compared-failures, compared)
+	parses := inputParts(test, suiteDirectory, "cases_")
+	failures := compareOutputs(test, "suite", answersPath("suite"), parses, 40)
+	test.Logf("%d of %d yaml-test-suite cases match upstream", len(parses)-failures, len(parses))
 }
 
 // TestCorpusMatchesUpstream compares every YAML file of the corpus, whole: Prettier's own YAML format
-// fixtures but the spec examples the yaml-test-suite holds, half by half.
+// fixtures but the spec examples the yaml-test-suite holds, both halves of the inputs against the one answers
+// file.
 func TestCorpusMatchesUpstream(test *testing.T) {
 	test.Parallel()
-	compared, failures := 0, 0
-	paths, answersFiles := parts(test, corpusDirectory, "yaml_inputs_", "corpus_answers_")
-	for half, path := range paths {
-		parses := readParses(test, path, 0)
-		failures += compareOutputs(
-			test,
-			fmt.Sprintf("corpus half %d", half+1),
-			[]string{answersFiles[half]},
-			parses,
-			40,
-		)
-		compared += len(parses)
-	}
-	test.Logf("%d of %d files match upstream's tokens", compared-failures, compared)
+	parses := inputParts(test, corpusDirectory, "yaml_inputs_")
+	failures := compareOutputs(test, "corpus", answersPath("corpus"), parses, 40)
+	test.Logf("%d of %d files match upstream's tokens", len(parses)-failures, len(parses))
 }

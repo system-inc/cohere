@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/system-inc/cohere/internal/format/differential"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/format/yaml/cst"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -22,19 +25,23 @@ import (
 // scalar type, format, minFractionDigits, source and value, comments, spaceBefore, items, and a pair's
 // key and value; the document's contents, range, comments, directives, and every error and warning with
 // its name, code, message and position. The Go port composes the same text and serializes to the same
-// JSON, field for field in the same order, and the two strings must be identical.
+// JSON, field for field, and the two must be the same tree.
 //
 // A srcToken is compared by identity: both sides number every token and collection item of the CST in
 // the same depth-first order, and a node's srcToken is written as that number with its type and offset.
 // A number is written as its IEEE 754 bits, so -0, the infinities and every last bit compare exactly.
 //
-// Upstream's strings are recorded (see package recorded), so no node runs here: each answers file under
-// testdata/eemeli_yaml holds, per input, the recorded.Fingerprint of the string upstream wrote, beside what
-// it was recorded for: a fixture's name alone, its text read from fixture_inputs.json (readFixtures); a
-// vendored file's Digest. The test only compares that string for equality with the port's, and it can never
-// be recorded again, so its fingerprint is all of it the test needs: a mismatch is a regression of ours, and
-// the failure prints the port's string in full. The recorder is record-yaml.mjs, attached to #jddr94a, usage
-// in its header; its strings were then written as their fingerprints.
+// Upstream's strings are recorded (see package recorded), so no node runs here: each answers set under
+// testdata/eemeli_yaml, one plain JSON file, holds, per input, the tree upstream wrote as oracle_testing.Tree
+// writes it, keys sorted, on its answer's one line, beside what it was recorded for: a fixture's name alone,
+// its text read from fixture_inputs.json (readFixtures); a vendored file's Digest. Both sides are compared as
+// oracle_testing.TreeText writes them, one value a line, so a red's line lands on the node that moved, beside
+// upstream's. Keys sorted, the order the serializers write fields in is not compared, and a lone surrogate
+// (fixtures 320, 321 and 330 hold one) reads as U+FFFD on both sides, as encoding/json decodes it. The answers
+// can never be recorded again, so a mismatch is a regression of ours. They were kept as fingerprints for a
+// while (#mjecaaw), and each was written back (#fje72wc) from the strings as recorded, or for the litmus's
+// fixtures 736 and 737, recorded after them, from the port's string, only where its fingerprint was the one
+// kept. The recorder is record-yaml.mjs, attached to #jddr94a, usage in its header.
 
 // eemeliYamlDirectory holds the inputs and upstream's recorded answers for them.
 var eemeliYamlDirectory = filepath.Join("testdata", "eemeli_yaml")
@@ -45,11 +52,11 @@ var suiteDirectory = filepath.Join("..", "testdata", "yaml_test_suite")
 // corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages.
 var corpusDirectory = filepath.Join("..", "testdata", "prettier_tests")
 
-// composeAnswer is one recorded answer: the input it was recorded for, and the recorded.Fingerprint of the
-// string upstream's serializer wrote for it, or of "throw " and the error when composing threw.
+// composeAnswer is one recorded answer: the input it was recorded for, and the tree upstream's serializer
+// wrote for it, its documents. Upstream threw on none of the inputs, so an answer is always a tree.
 type composeAnswer struct {
 	recorded.RecordedFor
-	Output string `json:"output"`
+	Tree json.RawMessage `json:"tree"`
 }
 
 // digestedTextLength is the length in bytes past which an answer records its input's Digest rather than its
@@ -79,7 +86,7 @@ var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
 // readFixtures reads fixture_inputs.json, with entries that match each fixture's answer by its name alone,
 // since its text is in the file. An edited fixture is then held to the answer upstream gave its old text,
 // which the documents' ranges, sources and values tell apart: fixture 10 with one letter changed fails as
-// a fingerprint mismatch (#1mcvp3r).
+// a mismatch (#1mcvp3r).
 func readFixtures(test *testing.T) ([]recorded.Input, []recorded.Entry) {
 	test.Helper()
 	inputs, entries := readInputs(test, fixtureInputs)
@@ -89,65 +96,69 @@ func readFixtures(test *testing.T) ([]recorded.Input, []recorded.Entry) {
 	return inputs, entries
 }
 
-// answersParts are the numbered answers files of eemeliYamlDirectory named prefix (recorded.Parts).
-func answersParts(test *testing.T, prefix string) []string {
-	test.Helper()
-	paths, partsError := recorded.Parts(eemeliYamlDirectory, prefix)
-	if partsError != nil {
-		test.Fatal(partsError)
-	}
-	return paths
+// answersPath is the answers file of eemeliYamlDirectory named set, set_answers.json.
+func answersPath(set string) string {
+	return filepath.Join(eemeliYamlDirectory, set+"_answers.json")
 }
 
-// recordedOutputs reads answers files, together one answer per input, and pairs them with the inputs'
-// entries, returning the fingerprint of upstream's string for each input, in the inputs' order, and the
-// files' source and date.
-func recordedOutputs(test *testing.T, answersPaths []string, entries []recorded.Entry) ([]string, string) {
+// recordedOutputs reads the answers file at path, one answer per input, and pairs it with the inputs'
+// entries, returning upstream's tree for each input, in the inputs' order, and the file's source and date.
+// An answer missing for an input, or recorded for another text, fails, with the port's tree for every input
+// no answer is recorded for.
+func recordedOutputs(
+	test *testing.T,
+	path string,
+	inputs []recorded.Input,
+	entries []recorded.Entry,
+) ([]json.RawMessage, string) {
 	test.Helper()
-	var answers []composeAnswer
-	source := ""
-	for _, path := range answersPaths {
-		file, readJsonError := recorded.ReadJson[recorded.Answers[composeAnswer]](path)
-		if readJsonError != nil {
-			test.Fatal(readJsonError)
-		}
-		fileSource := file.Source + ", recorded " + file.Recorded
-		if source != "" && fileSource != source {
-			test.Fatalf("%s was recorded by %s, and the parts before it by %s", path, fileSource, source)
-		}
-		source = fileSource
-		answers = append(answers, file.Answers...)
+	file, readJsonError := recorded.ReadJson[recorded.Answers[composeAnswer]](path)
+	if readJsonError != nil {
+		test.Fatal(readJsonError)
 	}
-	answerEntries := make([]recorded.Entry, len(answers))
-	for index, answer := range answers {
+	answerEntries := make([]recorded.Entry, len(file.Answers))
+	for index, answer := range file.Answers {
 		answerEntries[index] = answer.Entry()
 	}
 	indexes, matchError := recorded.Match(entries, answerEntries)
 	if matchError != nil {
-		test.Fatalf("%v: %v: record them again with record-yaml.mjs, attached to #jddr94a", answersPaths, matchError)
+		test.Fatalf("%s: %v: record them again with record-yaml.mjs, attached to #jddr94a%s", path, matchError,
+			portUnanswered(inputs, file.Answers))
 	}
-	outputs := make([]string, len(entries))
+	outputs := make([]json.RawMessage, len(entries))
 	for position, index := range indexes {
-		outputs[position] = answers[index].Output
+		outputs[position] = file.Answers[index].Tree
 	}
-	return outputs, source
+	return outputs, file.Source + ", recorded " + file.Recorded
 }
 
-// parts are the numbered inputs files of directory named prefix (recorded.Parts), each with its answers
-// file, the part of eemeliYamlDirectory's answersPrefix set with the same number. The two sets must count
-// the same parts, so an answers part lost or added fails.
-func parts(test *testing.T, directory string, prefix string, answersPrefix string) ([]string, []string) {
+// portUnanswered is the port's tree for each input no answer is recorded under the name of, so the red for an
+// answer deleted, or an input added, shows the port's side whole beside the answer that is not there.
+func portUnanswered(inputs []recorded.Input, answers []composeAnswer) string {
+	answered := make(map[string]bool, len(answers))
+	for _, answer := range answers {
+		answered[answer.Name] = true
+	}
+	var account strings.Builder
+	for _, input := range inputs {
+		if answered[input.Name] {
+			continue
+		}
+		fmt.Fprintf(&account, "\n%s %q has no recorded answer, and the port's documents are\n%s", input.Name,
+			truncateInput(input.Text), oracle_testing.TreeText(json.RawMessage(portOutput(input.Text))))
+	}
+	return account.String()
+}
+
+// inputParts reads the numbered inputs files of directory named prefix (recorded.Parts) together, so one
+// answers file answers every part.
+func inputParts(test *testing.T, directory string, prefix string) ([]recorded.Input, []recorded.Entry) {
 	test.Helper()
 	paths, partsError := recorded.Parts(directory, prefix)
 	if partsError != nil {
 		test.Fatal(partsError)
 	}
-	answersPaths := answersParts(test, answersPrefix)
-	if len(answersPaths) != len(paths) {
-		test.Fatalf("%s holds %d %s*.json parts, and %s %d %s*.json parts answer them",
-			directory, len(paths), prefix, eemeliYamlDirectory, len(answersPaths), answersPrefix)
-	}
-	return paths, answersPaths
+	return readInputs(test, paths...)
 }
 
 // composeText parses and composes text as yaml-unist-parser does, returning the tokens too.
@@ -470,28 +481,31 @@ func (writer *jsonWriter) document(document *Document) {
 	writer.builder.WriteByte('}')
 }
 
-// compareOutputs reports each input whose port output's fingerprint differs from upstream's recorded one,
-// up to limit of them, with both fingerprints and the port's output in full, since upstream's can never be
-// recorded again and the port's is what to fix. What threw, and what reported errors and warnings, is
-// counted in the port's output: wherever its fingerprint matched, that is upstream's output too.
+// compareOutputs reports each input whose port tree differs from upstream's recorded one, up to limit of them,
+// each naming the input and showing differential.Beside's account of the two, one value a line: the first line
+// where they part, the lines around it on each side, and both whole. A port that threw ("throw " and the
+// error) is not JSON, and its side says so. What threw, and what reported errors and warnings, is counted in
+// the port's output: wherever it matched, that is upstream's too.
 func compareOutputs(
 	test *testing.T,
 	label string,
-	answersPaths []string,
+	answersPath string,
 	inputs []recorded.Input,
 	entries []recorded.Entry,
 	limit int,
 ) (failures int) {
 	test.Helper()
-	expected, source := recordedOutputs(test, answersPaths, entries)
+	expected, source := recordedOutputs(test, answersPath, inputs, entries)
 	threw, withErrors, withWarnings := 0, 0, 0
 	for index, input := range inputs {
 		actual := portOutput(input.Text)
-		if fingerprint := recorded.Fingerprint(actual); fingerprint != expected[index] {
+		wantText, gotText := oracle_testing.TreeText(expected[index]), oracle_testing.TreeText(json.RawMessage(actual))
+		if gotText != wantText {
 			failures++
 			if failures <= limit {
-				test.Errorf("%s %s %q: upstream's output is %s, and the port's is %s, %s", label, input.Name,
-					truncateInput(input.Text), expected[index], fingerprint, actual)
+				test.Errorf("%s %s %q: upstream's documents (want) and the port's (got) part at %s", label,
+					input.Name, truncateInput(input.Text),
+					differential.Beside("upstream's", wantText, "the port's", gotText))
 			}
 		}
 		switch {
@@ -521,17 +535,17 @@ func truncateInput(input string) string {
 func TestDocumentsMatchUpstream(test *testing.T) {
 	test.Parallel()
 	inputs, entries := readFixtures(test)
-	failures := compareOutputs(test, "fixture", answersParts(test, "fixture_answers_"), inputs, entries, 60)
+	failures := compareOutputs(test, "fixture", answersPath("fixture"), inputs, entries, 60)
 	test.Logf("%d of %d fixtures match upstream", len(inputs)-failures, len(inputs))
 }
 
-// TestOracleCanFail proves the comparison sees a difference: the fingerprint of documents composed from one
-// input compared against upstream's for another must differ.
+// TestOracleCanFail proves the comparison sees a difference: the documents composed from one input compared
+// against upstream's for another must differ.
 func TestOracleCanFail(test *testing.T) {
 	test.Parallel()
 	inputs, entries := readFixtures(test)
-	outputs, _ := recordedOutputs(test, answersParts(test, "fixture_answers_"), entries)
-	byText := map[string]string{}
+	outputs, _ := recordedOutputs(test, answersPath("fixture"), inputs, entries)
+	byText := map[string]json.RawMessage{}
 	for index, input := range inputs {
 		byText[input.Text] = outputs[index]
 	}
@@ -544,38 +558,27 @@ func TestOracleCanFail(test *testing.T) {
 		if !answered {
 			test.Fatalf("fixture_inputs.json no longer holds %q", each.theirs)
 		}
-		if recorded.Fingerprint(portOutput(each.mine)) == expected {
+		if oracle_testing.TreeText(json.RawMessage(portOutput(each.mine))) == oracle_testing.TreeText(expected) {
 			test.Errorf("the comparison found no difference between %s", each.what)
 		}
 	}
 }
 
-// TestYamlTestSuiteMatchesUpstream compares every case of the yaml-test-suite, part by part.
+// TestYamlTestSuiteMatchesUpstream compares every case of the yaml-test-suite, every part of the cases against
+// the one answers file.
 func TestYamlTestSuiteMatchesUpstream(test *testing.T) {
 	test.Parallel()
-	compared, failures := 0, 0
 	// The cases' yaml alone, as the deleted test compared; the dumps are the unist and format tests'.
-	paths, answersPaths := parts(test, suiteDirectory, "cases_", "suite_answers_")
-	for part, path := range paths {
-		inputs, entries := readInputs(test, path)
-		label := fmt.Sprintf("suite part %d", part+1)
-		failures += compareOutputs(test, label, answersPaths[part:part+1], inputs, entries, 40)
-		compared += len(inputs)
-	}
-	test.Logf("%d of %d yaml-test-suite cases match upstream", compared-failures, compared)
+	inputs, entries := inputParts(test, suiteDirectory, "cases_")
+	failures := compareOutputs(test, "suite", answersPath("suite"), inputs, entries, 40)
+	test.Logf("%d of %d yaml-test-suite cases match upstream", len(inputs)-failures, len(inputs))
 }
 
 // TestCorpusMatchesUpstream compares every YAML file of the corpus: Prettier's own YAML format fixtures
-// but the spec examples the yaml-test-suite holds, half by half.
+// but the spec examples the yaml-test-suite holds, both halves of the inputs against the one answers file.
 func TestCorpusMatchesUpstream(test *testing.T) {
 	test.Parallel()
-	compared, failures := 0, 0
-	paths, answersPaths := parts(test, corpusDirectory, "yaml_inputs_", "corpus_answers_")
-	for half, path := range paths {
-		inputs, entries := readInputs(test, path)
-		label := fmt.Sprintf("corpus half %d", half+1)
-		failures += compareOutputs(test, label, answersPaths[half:half+1], inputs, entries, 40)
-		compared += len(inputs)
-	}
-	test.Logf("%d of %d files match upstream's documents", compared-failures, compared)
+	inputs, entries := inputParts(test, corpusDirectory, "yaml_inputs_")
+	failures := compareOutputs(test, "corpus", answersPath("corpus"), inputs, entries, 40)
+	test.Logf("%d of %d files match upstream's documents", len(inputs)-failures, len(inputs))
 }
