@@ -42,12 +42,6 @@ func TestUpdateTargetsAndTopLevelAwaitMatchTheFork(test *testing.T) {
 		"function f() {\n  return await(x);\n}", "var await = 1;\nawait(x);", "import { x } from \"y\";\nawait(x);",
 		"export {};\nawait(x);", "await;", "await(1)++;",
 	}
-	// refusedOtherwise are the inputs the fork refuses for a reason other than an update of something that
-	// cannot be assigned, as its errors read before the golden kept only their fingerprints: `++x++` expects a
-	// `;`, and under JSX `<any>` opens an element that never closes. Every other refusal it recorded here is
-	// "Invalid left-hand side expression in unary operation".
-	refusedOtherwise := map[string]bool{"probe.ts ++x++;\n": true, "probe.tsx ++x++;\n": true,
-		"probe.tsx (<any>x)++;\n": true}
 	options := format_options.Default()
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
 	formatter := Formatter{Options: options}
@@ -66,7 +60,7 @@ func TestUpdateTargetsAndTopLevelAwaitMatchTheFork(test *testing.T) {
 				refusedByBoth++
 				// The refusal must read as a file that does not parse, which the format phase skips, and not as a
 				// broken formatter.
-				if !refusedOtherwise[fileName+" "+text] {
+				if strings.Contains(*expected.Error, "Invalid left-hand side expression in unary operation") {
 					refusedAsUpdates++
 					if !printing.IsSyntax(nativeError) {
 						test.Errorf("%s %q: refused, but not as syntax: %v", fileName, text, nativeError)

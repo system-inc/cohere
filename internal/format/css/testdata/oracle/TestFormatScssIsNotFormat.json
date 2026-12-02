@@ -1,11 +1,11 @@
 {
  "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
  "answers": {
-  "0f7a7a4106d7249b": {"output": "a4b9205ac49fb15e:81"},
-  "13d0869f0d7db827": {"output": "24ea184adee78077:37"},
-  "227b2c6725c6a516": {"error": "144e32c106df23e9:139"},
-  "4a2265b555737e8f": {"output": "2711cf2fc477ee82:47"},
-  "a5efbd9bb70924cc": {"output": "3a1c6e3ca4b4a7d8:80"},
-  "d1f3ea011478b48c": {"output": "c7d969365ab59b7f:36"}
+  "0f7a7a4106d7249b": {"output": "@if $a==1 {\n    a {\n        x: y;\n    }\n} @else  {\n    b {\n        x: y;\n    }\n}\n"},
+  "13d0869f0d7db827": {"output": "a {\n    // comment\n    color: red;\n}\n"},
+  "227b2c6725c6a516": {"error": "formatting Probe.css: SyntaxError: CssSyntaxError: Unknown word comment (2:4)\n  1 | a{\n> 2 | // comment\n    |    ^\n  3 | color:red;\n  4 | }"},
+  "4a2265b555737e8f": {"output": "$map: (\n    key1: value1,\n    key2: value2,\n);\n"},
+  "a5efbd9bb70924cc": {"output": "@if $a==1 {\n    a {\n        x: y;\n    }\n} @else {\n    b {\n        x: y;\n    }\n}\n"},
+  "d1f3ea011478b48c": {"output": "$map: (key1: value1, key2: value2);\n"}
  }
 }

@@ -97,9 +97,9 @@ func embedFrontMatter(
 // it has the fingerprint recorded for upstream's). Both are compared with what the
 // embedded Prettier printed, recorded in a golden (see oracle_testing). A front matter value is embedded
 // as markdown's front matter embed does and compared with the front matter block of Prettier's markdown
-// output: the golden keeps the fingerprint of that block alone, the output's first line through the first
-// later line that is the end delimiter ("---", or "..." as pandoc allows), cut from the output before it was
-// fingerprinted, since the port prints only the block. Where Prettier fails, both parsers must refuse the
+// output: the golden keeps that block alone, the output's first line through the first later line that is
+// the end delimiter ("---", or "..." as pandoc allows), cut from the output before it was kept, since the port
+// prints only the block. Where Prettier fails, both parsers must refuse the
 // file too.
 //
 // The deleted test measured the corpora under COHERE_YAML_CORPUS, other repositories, and only logged

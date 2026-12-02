@@ -15,7 +15,9 @@ import (
 // each. The goldens under testdata/oracle are read-only, pinned to the bundles that recorded them, so these are a
 // recorded set of their own (see package recorded). Its answers came from those same bundles, recovered from
 // cohere's history and checked against the pin before an answer was taken, run by node in a sandbox; the
-// recorder is record-yaml.mjs, attached to #3jkxxs1, its format mode.
+// recorder is record-yaml.mjs, attached to #3jkxxs1, its format mode. They were kept as fingerprints at first,
+// and each answer's text was written back (#fje72wc) from our printer's output, which had exactly the recorded
+// fingerprint, the first 16 hex digits of its SHA-256 and its length, for every one.
 var printerCasesDirectory = filepath.Join("testdata", "printer_cases")
 
 // printerCaseOptions are the options the recorder passed the fork, format_options.Default() as it stood, spelled
@@ -36,8 +38,8 @@ var printerCaseOptions = format_options.Options{
 // printerCaseProseWraps are the proseWraps every case is formatted under, each its own answer.
 var printerCaseProseWraps = []string{"preserve", "always", "never"}
 
-// printerCaseAnswer is one recorded answer: the case it was recorded for, the proseWrap, and the Fingerprint of
-// what the fork printed or of the error it gave.
+// printerCaseAnswer is one recorded answer: the case it was recorded for, the proseWrap, and what the fork
+// printed or the error it gave.
 type printerCaseAnswer struct {
 	recorded.RecordedFor
 	ProseWrap string `json:"proseWrap"`
@@ -50,8 +52,8 @@ func printerCaseKey(name string, proseWrap string) string {
 }
 
 // TestPrinterCasesMatchTheFork formats each case under every proseWrap and holds it to the fork's recorded
-// answer: the same text, or a refusal on both sides, ours a syntax error. A mismatch prints ours in full, since
-// the fork's text is kept only as its fingerprint and the bundles that printed it are not part of cohere.
+// answer: the same text, or a refusal on both sides, ours a syntax error. A mismatch shows the lines where the
+// fork's text and ours part, and both in full.
 func TestPrinterCasesMatchTheFork(test *testing.T) {
 	test.Parallel()
 	inputs, inputEntries, readInputsError := recorded.ReadInputs(filepath.Join(printerCasesDirectory, "inputs.json"))
