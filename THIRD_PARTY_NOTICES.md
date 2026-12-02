@@ -143,8 +143,8 @@ THE SOFTWARE.
 
 ### github.com/Microsoft/go-winio
 
-- Source: https://pkg.go.dev/github.com/Microsoft/go-winio@v0.6.2
-- Version: v0.6.2
+- Source: https://pkg.go.dev/github.com/Microsoft/go-winio@v0.6.4
+- Version: v0.6.4
 - License: `MIT`
 - In cohere: A Go module in cohere's build graph. Linked on windows/arm64, windows/amd64 only.
 
