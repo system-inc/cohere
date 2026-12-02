@@ -24,7 +24,8 @@ var lookupAnswersGolden = filepath.Join("testdata", "lookup_answers.txt")
 // tables. These hold the rest: each is a candidate whose answer moves under the change named beside it.
 //
 // Cut from the whole corpus, 40 shapes on each of 328 roots, 13,120 candidates in an 88 KB record, by planting the
-// same mutants against both; this record is 4 KB.
+// same 27 mutants against both: each killed 26, the same 26, and this record is 4 KB. The rest of the package killed 26
+// as well but not the deletion of max-w-screen's descriptor row, which only this test catches (J-3bxg93t, J-f3h3qpq).
 var lookupProbes = map[string][]string{
 	// A negative registration reads as its root's with the sign stripped before the table is asked.
 	"-col": {"-4"},
@@ -45,7 +46,7 @@ var lookupProbes = map[string][]string{
 	"font": {"-4", "-sm", "-(--x)", "-[color:red]"},
 	// inline's descriptor row.
 	"inline": {""},
-	// max-w-screen's descriptor row, and its registration's.
+	// max-w-screen's descriptor row, which no other test holds, and its registration's.
 	"max-w-screen": {"", "-sm"},
 	// A per-declaration `@utility` root declines, leaving it to the evaluator.
 	"pane": {"-4"},
