@@ -251,7 +251,27 @@ jobs:
             - uses: actions/setup-go@v5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
-                  cache: true
+                  cache: false
+
+            # Go's build and module caches kept per build job, not setup-go's one cache for the whole run, which the
+            # first job to finish would save for all of them (#mxz9vcb). Go's cache is keyed by content, so a warm
+            # cache can only skip compiling what is already compiled identically; it never changes what is built.
+            # The key moves with every commit, so each release saves what it built, and the newest one restores.
+            - name: Name Go's caches
+              id: go-cache
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  restore-keys: |
+                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
 
             # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
             # System Loom's integrate check before main's ruleset let it in (#cxm3z2q). Running them again cost about
@@ -321,6 +341,24 @@ jobs:
                   fi
                   arch -x86_64 /usr/bin/true
 
+            # cohere-swift's SwiftPM scratch, kept per architecture (#mxz9vcb). Its dependency checkouts and their
+            # build products are the bulk of a cold build, swift-syntax above all, and restore with the times they
+            # were built at, so SwiftPM rebuilds only what changed. cohere's own Swift sources arrive with a fresh
+            # checkout's times and are always compiled again, and the release stamp is written new each build, so a
+            # restored scratch never stands in for this commit's code. The key names the toolchain and the resolved
+            # dependencies, so neither a new Xcode nor a new pin restores another's products.
+            - name: Name the Swift toolchain
+              id: swift-toolchain
+              run: echo "id=$( (xcode-select -p; swift --version) 2>&1 | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: ~/cohere-swift-scratch
+                  key: cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-${{ github.sha }}
+                  restore-keys: |
+                      cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-
+                      cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-
+
             - name: Stage this Mac's platform package
               # Platform packages alone: the checksums and the dispatcher are written once every platform is
               # staged, by the assemble job, from these bytes (#4arwt2s).
@@ -338,6 +376,7 @@ jobs:
                       --output dist \
                       --only ${{ matrix.target }} \
                       --platforms-only \
+                      --swift-scratch "$HOME/cohere-swift-scratch" \
                       --signing-identity "$MACOS_SIGNING_IDENTITY" \
                       --notary-profile "$notary_profile" \
                       --notary-keychain "$HOME/Library/Keychains/build.keychain-db"
@@ -470,11 +509,24 @@ jobs:
                   path: platform-${{ matrix.platform }}.tar
                   retention-days: 1
 
-    # The Linux and Windows packages, cross-compiled on Ubuntu in parallel with the Macs (#4arwt2s). They carry no
-    # cohere-swift and no signature, and Go cross-compiles each target the same from any host.
+    # The Linux and Windows packages, cross-compiled on Ubuntu in parallel with the Macs (#4arwt2s), one runner a
+    # target, since four profile-guided builds on one runner took 12.5 minutes cold (rehearsal 46933220097). They carry
+    # no cohere-swift and no signature, and Go cross-compiles each target the same from any host.
     build-other:
         needs: plan
         if: needs.plan.outputs.proceed == 'true'
+        strategy:
+            fail-fast: true
+            matrix:
+                include:
+                    - platform: linux-x64
+                      target: linux/amd64
+                    - platform: linux-arm64
+                      target: linux/arm64
+                    - platform: win32-x64
+                      target: windows/amd64
+                    - platform: win32-arm64
+                      target: windows/arm64
         runs-on: ubuntu-latest
         timeout-minutes: 30
         permissions:
@@ -496,26 +548,46 @@ jobs:
             - uses: actions/setup-go@v5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
-                  cache: true
+                  cache: false
 
-            - name: Stage the Linux and Windows packages
+            # Go's build and module caches kept per build job, not setup-go's one cache for the whole run, which the
+            # first job to finish would save for all of them (#mxz9vcb). Go's cache is keyed by content, so a warm
+            # cache can only skip compiling what is already compiled identically; it never changes what is built.
+            # The key moves with every commit, so each release saves what it built, and the newest one restores.
+            - name: Name Go's caches
+              id: go-cache
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  restore-keys: |
+                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
+
+            - name: Stage this target's platform package
               # Platform packages alone: the checksums and the dispatcher are written once every platform is
               # staged, by the assemble job, from these bytes (#4arwt2s).
               run: |
                   go run ./command/cohere-release \
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
-                      --only linux/amd64,linux/arm64,windows/amd64,windows/arm64 \
+                      --only ${{ matrix.target }} \
                       --platforms-only
 
             # A tar keeps the binaries' executable bits, which an artifact directory loses.
             - name: Pack this job's platform packages
-              run: tar -cf platform-other.tar dist
+              run: tar -cf platform-${{ matrix.platform }}.tar dist
 
             - uses: actions/upload-artifact@v4
               with:
-                  name: platform-other
-                  path: platform-other.tar
+                  name: platform-${{ matrix.platform }}
+                  path: platform-${{ matrix.platform }}.tar
                   retention-days: 1
 
     # The release, assembled from every platform package once all six are staged (#4arwt2s): the checksums and the
