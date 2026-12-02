@@ -21,9 +21,14 @@
     {"name":"placeholder as a property","text":"@prettier-placeholder-0-id: 1px;\na { @prettier-placeholder-1-id: 1px; @prettier-placeholder-2-id-x: y }"},
     {"malformed":true,"name":"placeholder after a word in a property","text":"a { border-@prettier-placeholder-1-id: 1px; }"},
     {"name":"placeholder standalone in a block","text":"a { @prettier-placeholder-0-id; color: red; @prettier-placeholder-1-id }"},
+    {"malformed":true,"name":"unclosed interpolation","text":"a { b: #{c"},
     {"malformed":true,"name":"unclosed interpolation in a string","text":"a { b: \"#{c\" }"},
+    {"malformed":true,"name":"unclosed string","text":"a { b: \"c }"},
+    {"malformed":true,"name":"unclosed url","text":"a{b:url(x}"},
+    {"malformed":true,"name":"unclosed block","text":"a {"},
     {"malformed":true,"name":"nested property missing a semicolon","text":"a { b: c d:e { } }"},
     {"malformed":true,"name":"nested property with no word","text":"a { :\"x\" {} }"},
+    {"malformed":true,"name":"unknown word","text":"a { b c }"},
     {"malformed":true,"name":"unexpected close","text":"a{}}"}
   ]
 }
