@@ -2,21 +2,25 @@
 // byte nor a rune, which yields the UTF-8 encoding of the code point x, a string of one rune, where the writer most
 // likely meant x's decimal digits. A conversion to a type parameter, or of a value of one, is judged over the type
 // sets: it is reported when some type in the target's set is a string and some type in the source's set is such an
-// integer. A finding offers to format the number with fmt.Sprint, importing fmt where the file needs it, when each
-// side's set holds one type, the source's type has no methods, and the fix keeps the conversion's type, and to
-// convert the value to a rune first, when every type in the source's set converts to one.
+// integer. A finding offers two fixes, the first keeping what the conversion yields, as `go fix` applies it before Go
+// 1.28 makes the conversion an error: converting the value to a rune first where that is exact, every type in the
+// source's set at most 32 bits wide or the value a constant that fits in 32 bits, and otherwise formatting it with
+// fmt.Sprintf's %c, which yields "\uFFFD" for every value that is no code point, as the conversion does. The second
+// formats the number as a decimal with fmt.Sprintf's %d, a change of behavior. Each fmt fix imports fmt where the
+// file needs it, and is offered only where each side's set holds one type and the source's type has no methods, %c
+// besides only for a value of no type parameter and no untyped constant. Where no first fix applies, the finding
+// offers none.
 //
-// It is translated, not copied, from golang.org/x/tools@v0.50.0 go/analysis/passes/stringintconv/string.go, with the
-// helpers it calls from x/tools' internal packages (typeparams.StructuralTerms, typesinternal.TypeNameFor and
-// refactor.AddImport) translated beside it, and it reports the original's messages word for word, at the same
-// position. Its suggested fixes are the original's, edit for edit, but in two places, where the port withholds the
-// original's "Format the number as a decimal" because applying it would be wrong. One is a conversion to a type
-// parameter whose one term is string, `AllString(x)`, which the fix would replace with `fmt.Sprint(x)`, a string, not
-// an AllString. The other is a value of a type parameter whose constraint gives it a Format, Error or String method,
-// which fmt.Sprint would print through in place of the number; the original reads only the methods of the
-// constraint's one term. The registry runs the port in the original's place, and the original stays the oracle: the
-// parity tests beside this file run both over the same packages and compare findings and fixes, and the differences
-// fixture pins each fix withheld.
+// It is translated, not copied, from golang.org/x/tools@v0.53.0 internal/analysis/intconv/intconv.go, the logic
+// go/analysis/passes/stringintconv/string.go runs, with the helpers it calls from x/tools' internal packages
+// (typeparams.TypeSetOf, typesinternal.TypeNameFor and refactor.AddImport) translated beside it, and it reports the
+// original's messages word for word, at the same position. Its suggested fixes are the original's, edit for edit, but
+// in one place, where the port withholds the original's "Format number as decimal (changes behavior)" because
+// applying it would not format the number: a value of a type parameter whose constraint gives it a fmt.Formatter's
+// Format method, through which fmt.Sprintf prints for every verb, %d among them; the original reads only the methods
+// of the constraint's one term. The registry runs the port in the original's place, and the original stays the
+// oracle: the parity tests beside this file run both over the same packages and compare findings and fixes, and the
+// differences fixture pins each fix withheld.
 //
 // It sits on cohere-go's syntax dispatcher, entering each file and hearing each call within it on the walk the
 // dispatcher makes once for every syntax rule.
@@ -25,7 +29,9 @@ package string_int_conv
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/types"
+	"math"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -44,16 +50,28 @@ const passDoc = "check for string(int) conversions\n\n" +
 	"return the UTF-8 representation of the Unicode code point x, and not a decimal\n" +
 	"string representation of x as one might expect. Furthermore, if x denotes an\n" +
 	"invalid code point, the conversion cannot be statically rejected.\n\n" +
-	"For conversions that intend on using the code point, consider replacing them\n" +
-	"with string(rune(x)). Otherwise, strconv.Itoa and its equivalents return the\n" +
-	"string representation of the value in the desired base."
+	"As of Go 1.28, such conversions are rejected by the compiler in\n" +
+	"files whose Go version is go1.28 or later.\n\n" +
+	"The checker offers two fixes. The first, which is applied by \"go\n" +
+	"fix\", preserves the existing behavior by converting x to a rune\n" +
+	"first: string(rune(x)). If x may be wider than 32 bits, truncation\n" +
+	"to a rune could turn an invalid code point into a valid one, so\n" +
+	"the fix instead uses fmt.Sprintf(\"%c\", x), which, like string(x),\n" +
+	"yields \"\\uFFFD\" for all values outside the range of valid code\n" +
+	"points.\n\n" +
+	"The second fix formats the number as a decimal using\n" +
+	"fmt.Sprintf(\"%d\", x), which is usually what was intended,\n" +
+	"but changes the behavior.\n\n" +
+	"To migrate a module to Go 1.28, run \"go fix\" before updating the\n" +
+	"go directive in its go.mod file, since after that, the package no\n" +
+	"longer compiles and cannot be analyzed."
 
 // passUrl is the original's address.
 const passUrl = "https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/stringintconv"
 
 // Listener is what the port hears of each package from the dispatcher: each file as the walk enters it, and every
-// call within it, in preorder, as the original's Preorder over files and calls visits them, of which it judges the
-// conversions of an integer to a string.
+// call within it, in preorder, as the original's Preorder over calls visits them, each read with the file that
+// encloses it, of which it judges the conversions of an integer to a string.
 var Listener = rule.Listener{
 	FileEnter: enterFile,
 	Nodes:     []ast.Node{(*ast.CallExpr)(nil)},
@@ -74,8 +92,8 @@ func newAnalyzer(dispatcher *dispatch.Syntax) *analysis.Analyzer {
 
 // walkState is what the port keeps over the package's walk, held in its context's state.
 type walkState struct {
-	// file is the file the walk is in, which the fix that imports fmt edits. The walk enters each file before the
-	// calls within it, as the original's Preorder does.
+	// file is the file the walk is in, which a fix that imports fmt edits, the file the original's EnclosingFile
+	// finds for the call. The walk enters each file before the calls within it.
 	file *ast.File
 }
 
@@ -118,11 +136,9 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 	// in the type set of V make the conversion one of an integer to a string. When neither is a type parameter, each
 	// set is the type alone.
 
-	// First, the first type in T's set whose underlying type is a string.
-	targetTypes, targetError := structuralTypes(target.Type())
-	if targetError != nil {
-		return // An invalid type, as the original reads one.
-	}
+	// First, the first type in T's set whose underlying type is a string. A set that lists no types, an unrestricted,
+	// empty or ill-formed one, holds none.
+	targetTypes := typeSetOf(target.Type())
 	var targetString types.Type
 	for _, candidate := range targetTypes {
 		underlying, isBasic := candidate.Underlying().(*types.Basic)
@@ -139,10 +155,7 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 	// and types.Rune are the kinds of uint8 and int32, so those are passed over too.
 	argument := call.Args[0]
 	sourceType := context.TypesInfo.TypeOf(argument)
-	sourceTypes, sourceError := structuralTypes(sourceType)
-	if sourceError != nil {
-		return // An invalid type, as the original reads one.
-	}
+	sourceTypes := typeSetOf(sourceType)
 	var sourceInteger types.Type
 	for _, candidate := range sourceTypes {
 		underlying, isBasic := candidate.Underlying().(*types.Basic)
@@ -172,46 +185,26 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 			sourceDescription, targetDescription,
 		),
 	}
-
-	// Fix 1: format the number with fmt.Sprint, which works for any integer type where strconv.Itoa, FormatInt and
-	// FormatUint each take one, importing fmt as the file needs. A target that is not exactly string keeps its
-	// conversion around the formatted number. The original offers it only where each side's set holds one type, and
-	// the source's type has no methods, since a String, GoString or Format method may change what fmt.Sprint prints.
-	// The port withholds it in two more places, where it would be wrong: where `fmt.Sprint(x)` would replace a
-	// conversion whose type is not string, and where the value's type, a type parameter whose constraint has a
-	// Format, Error or String method, prints itself. A term of the constraint with such a method is passed over
-	// already: it is the one term, sourceInteger, whose methods the original's check reads. Every other suggestion is
-	// the original's.
-	if len(targetTypes) == 1 && len(sourceTypes) == 1 && types.NewMethodSet(sourceInteger).Len() == 0 &&
-		!printsItself(sourceType) {
-		prefix, importEdits := addImport(context.TypesInfo, file, "fmt", "fmt", "Sprint", argument.Pos())
-		switch {
-		case !types.Identical(targetString, types.Typ[types.String]):
-			// `mystring(x)` becomes `mystring(fmt.Sprint(x))`, which keeps the conversion and so its type.
-			diagnostic.SuggestedFixes = append(diagnostic.SuggestedFixes, analysis.SuggestedFix{
-				Message: "Format the number as a decimal",
-				TextEdits: append(importEdits,
-					analysis.TextEdit{Pos: call.Lparen + 1, End: call.Lparen + 1, NewText: []byte(prefix + "Sprint(")},
-					analysis.TextEdit{Pos: call.Rparen, End: call.Rparen, NewText: []byte(")")},
-				),
-			})
-		case types.Identical(context.TypesInfo.TypeOf(call), types.Typ[types.String]):
-			// `string(x)` becomes `fmt.Sprint(x)`, a string as the conversion was. A conversion to a type parameter
-			// whose one term is string, `AllString(x)`, is not one, so the original's fix there would change the
-			// result's type, and the port does not offer it.
-			diagnostic.SuggestedFixes = append(diagnostic.SuggestedFixes, analysis.SuggestedFix{
-				Message: "Format the number as a decimal",
-				TextEdits: append(importEdits, analysis.TextEdit{
-					Pos:     call.Fun.Pos(),
-					End:     call.Fun.End(),
-					NewText: []byte(prefix + "Sprint"),
-				}),
-			})
-		}
+	// A value some type in V's set of which does not convert to a rune, as `~string | ~int`'s, has no fix.
+	if !convertibleToRune(sourceTypes) {
+		context.Report(diagnostic)
+		return
 	}
 
-	// Fix 2: convert the value to a rune first, `string(rune(x))`, where every type in V's set converts to a rune.
-	if convertibleToRune(sourceTypes) {
+	// fmt.Sprintf may format the value only where each side's set holds one type, since a type parameter's many
+	// terms leave too many combinations, and the source's type has no methods, since a Format method may change what
+	// it prints.
+	sprintfAllowed := len(targetTypes) == 1 && len(sourceTypes) == 1 && types.NewMethodSet(sourceInteger).Len() == 0
+
+	// Fix 1 keeps what the conversion yields, since it is the one `go fix` applies, so code moves before Go 1.28 makes
+	// the conversion an error. Converting the value to a rune first, `string(rune(x))`, is exact where runeIsExact
+	// says so. Otherwise fmt.Sprintf's %c yields what the conversion does, "\uFFFD" for every value that is no code
+	// point, but not for a value of a type parameter, since a type with a Format method may instantiate even a
+	// constraint of one term, nor for an untyped constant, whose default type, int, may not hold it. Where neither
+	// applies, the finding offers no fix at all.
+	_, sourceIsParameter := types.Unalias(sourceType).(*types.TypeParam)
+	switch {
+	case runeIsExact(context.TypesInfo, argument, sourceTypes):
 		diagnostic.SuggestedFixes = append(diagnostic.SuggestedFixes, analysis.SuggestedFix{
 			Message: "Convert a single rune to a string",
 			TextEdits: []analysis.TextEdit{
@@ -219,8 +212,81 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 				{Pos: argument.End(), End: argument.End(), NewText: []byte(")")},
 			},
 		})
+	case sprintfAllowed && !sourceIsParameter && !isUntypedConstant(context.TypesInfo, argument):
+		diagnostic.SuggestedFixes = append(diagnostic.SuggestedFixes, analysis.SuggestedFix{
+			Message:   "Convert single rune to string (preserves behavior)",
+			TextEdits: sprintfEdits(context.TypesInfo, file, call, target.Type(), "c"),
+		})
+	default:
+		context.Report(diagnostic)
+		return
+	}
+
+	// Fix 2 formats the number as a decimal, fmt.Sprintf's %d, which works for any integer type where strconv.Itoa,
+	// FormatInt and FormatUint each take one, and changes what the conversion yields. The port withholds it in one
+	// more place, where it would not format the number: a value of a type parameter whose constraint has a
+	// fmt.Formatter's Format method, which fmt calls for %d too. A term of the constraint with such a method is passed
+	// over already: it is the one term, sourceInteger, whose methods sprintfAllowed reads. Every other suggestion is
+	// the original's.
+	if sprintfAllowed && !printsItself(sourceType) {
+		diagnostic.SuggestedFixes = append(diagnostic.SuggestedFixes, analysis.SuggestedFix{
+			Message:   "Format number as decimal (changes behavior)",
+			TextEdits: sprintfEdits(context.TypesInfo, file, call, target.Type(), "d"),
+		})
 	}
 	context.Report(diagnostic)
+}
+
+// sprintfEdits is the edits that write call's argument x as `fmt.Sprintf("%<verb>", x)`, importing fmt as file
+// needs, in place of the conversion where target, the type it converts to, is string itself, under any name:
+// `string(x)` becomes `fmt.Sprintf("%d", x)`. A conversion to any other type keeps its conversion, and so its type,
+// `mystring(fmt.Sprintf("%d", x))`, a type parameter whose one term is string among them. x/tools' intconv sprintf.
+func sprintfEdits(
+	information *types.Info, file *ast.File, call *ast.CallExpr, target types.Type, verb string,
+) []analysis.TextEdit {
+	argument := call.Args[0]
+	start, end := argument.Pos(), argument.End()
+	if types.Identical(target, types.Typ[types.String]) {
+		start, end = call.Pos(), call.End()
+	}
+	prefix, importEdits := addImport(information, file, "fmt", "fmt", "Sprintf", argument.Pos())
+	return append(importEdits,
+		analysis.TextEdit{Pos: start, End: argument.Pos(), NewText: []byte(prefix + `Sprintf("%` + verb + `", `)},
+		analysis.TextEdit{Pos: argument.End(), End: end, NewText: []byte(")")},
+	)
+}
+
+// runeIsExact is whether `string(rune(x))` yields what `string(x)` does for argument, x, the types in whose type set
+// are candidates: where x is a constant that fits in 32 bits, or every one of candidates is at most 32 bits wide.
+// `string(x)` yields "\uFFFD" for every x that is no code point, where a conversion to a rune of a wider type keeps
+// only its low 32 bits, which may make a code point of one that was not. A uint32 of 1<<31 or more becomes a
+// negative rune, which is no code point either. x/tools' intconv runeIsExact.
+func runeIsExact(information *types.Info, argument ast.Expr, candidates []types.Type) bool {
+	if information.Types[argument].Value != nil {
+		value, exact := constant.Int64Val(constant.ToInt(information.Types[argument].Value))
+		return exact && math.MinInt32 <= value && value <= math.MaxInt32
+	}
+	for _, candidate := range candidates {
+		underlying, isBasic := candidate.Underlying().(*types.Basic)
+		if !isBasic {
+			return false
+		}
+		switch underlying.Kind() {
+		case types.Int8, types.Int16, types.Int32, types.Uint8, types.Uint16, types.Uint32:
+		default:
+			return false // int, int64, uint, uint64 and uintptr, each of which may be wider.
+		}
+	}
+	return true
+}
+
+// isUntypedConstant is whether argument is a constant of no type, as `1 << 40` is. x/tools' intconv isUntypedConst.
+func isUntypedConstant(information *types.Info, argument ast.Expr) bool {
+	if information.Types[argument].Value == nil {
+		return false
+	}
+	basic, isBasic := information.Types[argument].Type.(*types.Basic)
+	return isBasic && basic.Info()&types.IsUntyped != 0
 }
 
 // convertibleToRune is whether every one of candidates converts to a rune.
@@ -233,21 +299,30 @@ func convertibleToRune(candidates []types.Type) bool {
 	return true
 }
 
-// structuralTypes is the types in candidate's type set: the type of each term of a type parameter's normalized
-// constraint, none for a constraint every type satisfies, and candidate alone for any other type. It is an error
-// where the constraint's terms cannot be computed or no type satisfies it. x/tools' stringintconv structuralTypes.
-func structuralTypes(candidate types.Type) ([]types.Type, error) {
-	parameter, isParameter := types.Unalias(candidate).(*types.TypeParam)
-	if !isParameter {
-		return []types.Type{candidate}, nil
+// typeSetOf is the types in candidate's type set, the type of each of its normalized terms in the original's order:
+// those of a type parameter's constraint, and of an interface or a union, a declared type whose underlying type is an
+// interface among them, and for any other type, candidate alone, as written, an alias kept. An unrestricted set, as
+// `any`'s, an empty one and an ill-formed one list no types. x/tools' typeparams TypeSetOf and its Terms.
+func typeSetOf(candidate types.Type) []types.Type {
+	unaliased := types.Unalias(candidate)
+	if named, isNamed := unaliased.(*types.Named); isNamed {
+		unaliased = named.Underlying()
 	}
-	terms, termsError := structuralTerms(parameter)
-	if termsError != nil {
-		return nil, termsError
+	switch set := unaliased.(type) {
+	case *types.TypeParam:
+		// Kept for fidelity, and no package that type-checks reaches either: there every type parameter's constraint
+		// has an interface as its underlying type.
+		if set.Constraint() == nil {
+			return nil
+		}
+		constraint, isInterface := set.Constraint().Underlying().(*types.Interface)
+		if !isInterface {
+			return nil
+		}
+		return termSetOf(constraint)
+	case *types.Interface, *types.Union:
+		return termSetOf(set)
+	default:
+		return []types.Type{candidate}
 	}
-	var termTypes []types.Type
-	for _, term := range terms {
-		termTypes = append(termTypes, term.Type())
-	}
-	return termTypes, nil
 }

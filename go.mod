@@ -79,15 +79,15 @@ require (
 
 	// cohere-dev reads go.work and each module's go.mod with the parser go itself uses, to gate every
 	// module the repository builds (command/cohere-dev/workspace.go).
-	golang.org/x/mod v0.41.0
-	golang.org/x/sys v0.48.0
+	golang.org/x/mod v0.43.0
+	golang.org/x/sys v0.50.0
 
 	// cohere-go's analysis framework: every Go rule is a go/analysis analyzer (internal/go_language/rule),
 	// so vet's own suite, analysistest and facts across packages work unchanged, and cohere-go loads with
 	// go/packages and runs the rules with go/analysis/checker. Tests use it too: the registry's
 	// option-decoding guard loads the rules tree with type information, because whether a decode is strict
 	// depends on the type it decodes into, which a regex over the source cannot see.
-	golang.org/x/tools v0.50.0
+	golang.org/x/tools v0.53.0
 
 	// staticcheck as released. The binary links only its helper packages (type utilities, edits, the
 	// generated-file facts); every check it registers is cohere's own port, and the original checks run
@@ -101,6 +101,6 @@ require (
 	// staticcheck's configuration reader parses staticcheck.conf with it, and the ST checks require that
 	// reader for their options (dot import and HTTP status code allow lists).
 	github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c // indirect
-	golang.org/x/sync v0.23.0 // indirect
-	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )

@@ -14,16 +14,18 @@ import (
 )
 
 // Both sides judge alike whether every expression of the byte slice fixtures converts to a string as a slice of
-// bytes, in three settings of language version: a package loaded outside a module, where the type checker records no
-// version even for its file tagged go1.18, a module at go 1.17 with a file tagged newer, and a module at go 1.22
-// with a file tagged older. An
-// expression of no type, such as a package's name, panics on both sides. The test fails unless a slice of a type
-// defined on byte was met both where it converts and where it does not, a slice of bytes, a near miss and an
-// expression of no type, so a fixture that stops holding one cannot pass by asking nothing of it.
+// bytes, in four settings of language version: a package loaded outside a module, at the go command's own version,
+// that package type-checked by the test itself with no version, where a file with no `//go:build` line naming one is of
+// none, as a type checker records where it is told nothing, a module at go 1.17 with a file tagged newer, and a module
+// at go 1.22 with a file tagged older. An expression of no type, such as a package's name, panics on both sides. The
+// test fails unless a slice of a type defined on byte was met both where it converts and where it does not, a slice of
+// bytes, a near miss and an expression of no type, so a fixture that stops holding one cannot pass by asking nothing of
+// it.
 func TestIsOfStringConvertibleByteSliceMatchesStaticcheck(test *testing.T) {
 	test.Parallel()
 	met := compareHelper(test, "compareisofstringconvertiblebyteslice", []fixtureLoad{
-		pathFixture("byte_slices"), moduleFixture("byte_slices_older"), moduleFixture("byte_slices_newer"),
+		pathFixture("byte_slices"), handCheckedFixture("byte_slices"), moduleFixture("byte_slices_older"),
+		moduleFixture("byte_slices_newer"),
 	}, compareIsOfStringConvertibleByteSlice)
 	requireMet(test, met, []string{
 		"a slice of bytes, true", "a slice of a type defined on byte, true", "a slice of a type defined on byte, false",

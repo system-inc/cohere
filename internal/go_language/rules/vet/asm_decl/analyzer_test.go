@@ -19,6 +19,12 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/check/parity"
 )
 
+// wasm32Target is the target that judges wasm32, which Go 1.27 does not build for: wasm, whose files a wasm32 build
+// line keeps out unless the build sets the tag, with the tag set, as x/tools' TestWasm32 loads its fixture, so a file
+// whose build line names wasm32 loads and the pass judges it as wasm32. A target is written `GOOS/GOARCH`, and
+// what follows a space is the flags the go command builds with (see onTarget).
+const wasm32Target = "wasip1/wasm -tags=wasm32"
+
 // upstreamTargets are the targets x/tools' test runs its fixtures on, each a `GOOS/GOARCH`, and three more. x/tools
 // runs linux/mips although no fixture of its loads there. It leaves out linux/loong64, since its test sets only the
 // environment, which go/build's default context has read before the test starts, so asm10.s, which names its
@@ -55,11 +61,12 @@ var architectureTargets = []string{
 	"linux/riscv64",
 	"linux/s390x",
 	"js/wasm",
+	wasm32Target,
 	"linux/loong64",
 }
 
 // fixturePackages are the packages the differential runs over: x/tools' and parity's.
-var fixturePackages = []string{"a", "parity", "parity/nested"}
+var fixturePackages = []string{"a", "wasm32", "parity", "parity/nested"}
 
 // x/tools' own fixtures for asmdecl, copied unchanged into testdata/src and run as x/tools' test runs them, with no
 // flags, on each target its test runs (see upstreamTargets): every `// want` the original expects, the port reports
@@ -75,6 +82,15 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 			parity.RequireUpstreamWants(subtest, Analyzer, analysistest.TestData(), "a")
 		})
 	}
+}
+
+// x/tools' wasm32 fixture, copied unchanged into testdata/src, run as x/tools' TestWasm32 runs it, on wasm with the
+// wasm32 tag set: every `// want` the original expects, the port reports, and nothing more.
+//
+// Not parallel: onTarget sets the target in go/build's default context and the environment, the process's own.
+func TestPortMatchesUpstreamWantsOnWasm32(test *testing.T) {
+	onTarget(test, wasm32Target)
+	parity.RequireUpstreamWants(test, Analyzer, analysistest.TestData(), "wasm32")
 }
 
 // Over x/tools' fixtures and parity's, the second holding every branch of the judgment and an assembly file for each
@@ -273,13 +289,18 @@ func checkedByHand(test *testing.T, filename string, source string) handChecked 
 	return handChecked{fileSet: fileSet, file: file, typesPackage: checked, information: information}
 }
 
-// onTarget makes test run as on a machine building for target, `GOOS/GOARCH`: go/build's default context, which
-// the original and the port read the architecture from, and the environment, which the load runs go list under, so
-// a package holds the files it holds there. Both are put back when test ends. Setenv also refuses a parallel test, and
-// none may run beside this one, since the default context is the process's own.
+// onTarget makes test run as on a machine building for target, `GOOS/GOARCH`, with the go command's flags after a
+// space when it names any: go/build's default context, which the original and the port read the architecture from,
+// and the environment, which the load runs go list under, so a package holds the files it holds there. Both are put
+// back when test ends. Setenv also refuses a parallel test, and none may run beside this one, since the default
+// context is the process's own.
 func onTarget(test *testing.T, target string) {
 	test.Helper()
-	operatingSystem, architectureName, _ := strings.Cut(target, "/")
+	platform, flags, hasFlags := strings.Cut(target, " ")
+	if hasFlags {
+		test.Setenv("GOFLAGS", flags)
+	}
+	operatingSystem, architectureName, _ := strings.Cut(platform, "/")
 	test.Setenv("GOOS", operatingSystem)
 	test.Setenv("GOARCH", architectureName)
 	savedOperatingSystem, savedArchitecture := build.Default.GOOS, build.Default.GOARCH

@@ -32,6 +32,10 @@ type loader struct {
 	fileSet *token.FileSet
 	sizes   types.Sizes
 
+	// toolchainLanguage is the language version of the go command that answered the listing, "go1.27" for go1.27.4,
+	// which a package in no module is checked at (see check), empty when its `GOVERSION` names none.
+	toolchainLanguage string
+
 	// slots holds one slot per core, the run's pool when the caller gives one (Caching.Pool), shared with every other
 	// load and check of the run; a read, a parse, a type check or a read of export data holds one while it runs and
 	// never waits on anything else, so nothing waits on a slot forever. They are granted longest path first, by
@@ -610,9 +614,9 @@ func (loader *loader) parseInto(file string, contents []byte, placeholder *token
 // errors and types are the ones go/packages gave, and sets what go/packages sets. A translated package is exactly
 // that: its syntax is the cgo tool's outputs. One the cgo tool did not translate differs in two things: the type
 // checker fakes package "C" (types.Config.FakeImportC) for the cgo files as written, and a type error of a
-// dependency's that reaches its cgo files is withheld (see withheld_errors.go). The package is checked at its
-// module's go version, and a package in no module, as the standard library's, at the newest. What it declares without
-// a body is recorded then, while its syntax is surely there (see Bodiless).
+// dependency's that reaches its cgo files is withheld (see withheld_errors.go). The package is checked at the language
+// version cmd/go compiles and vets it at (see languageVersion). What it declares without a body is recorded then, while
+// its syntax is surely there (see Bodiless).
 //
 // Mutates: current its package gains its syntax, types and errors
 func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []error) {
@@ -665,9 +669,7 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 		Sizes:       loader.sizes,
 		FakeImportC: true,
 	}
-	if current.listed.Module != nil && current.listed.Module.GoVersion != "" {
-		configuration.GoVersion = "go" + current.listed.Module.GoVersion
-	}
+	configuration.GoVersion = loader.languageVersion(current.listed)
 	var checkError error
 	loader.timing.TypeCheck(loader.timing.Measure(func() {
 		checkError = types.NewChecker(configuration, loader.fileSet, loaded.Types, loaded.TypesInfo).Files(syntax)
@@ -703,6 +705,27 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 	}
 	loader.bodiless.record(loaded)
 	loader.recordReads(current)
+}
+
+// defaultGoModuleVersion is the go version cmd/go gives a go.mod with no go line (gover.DefaultGoModVersion).
+const defaultGoModuleVersion = "1.16"
+
+// languageVersion is the language version listedPackage is type-checked at, as go/packages' loadPackage sets
+// types.Config.GoVersion: its module's go line, and for a package in no module, the standard library's or one in
+// `GOPATH` mode, the go command's own (toolchainLanguage), as cmd/go compiles it at the toolchain's -lang. A module
+// whose go.mod has no go line, which go list lists with no go version, a go.work's module or a dependency, is checked
+// at go1.16, as cmd/go compiles and vets every package of such a module (its gc.go and vet config read
+// gover.DefaultGoModVersion there); go/packages checks one at the go command's own, and go vet's is the one followed.
+// Empty, the type checker records each file's version as empty, which an analyzer reads as unknown, and one gated on
+// a version, as loopclosure's judgment and printf's search for wrappers through interface methods are, skips the file.
+func (loader *loader) languageVersion(listedPackage *listedPackage) string {
+	switch {
+	case listedPackage.Module == nil:
+		return loader.toolchainLanguage
+	case listedPackage.Module.GoVersion == "":
+		return "go" + defaultGoModuleVersion
+	}
+	return "go" + listedPackage.Module.GoVersion
 }
 
 // recordReads marks current, just checked, never restorable when the load knows it can never be (see build_reads). A

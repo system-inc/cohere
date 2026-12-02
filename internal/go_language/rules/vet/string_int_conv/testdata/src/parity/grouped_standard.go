@@ -1,6 +1,6 @@
 package parity
 
-// This file groups standard packages, so the first fix adds fmt's spec before the first of them.
+// This file groups standard packages, so the fmt fixes add fmt's spec before the first of them.
 
 import (
 	"os"

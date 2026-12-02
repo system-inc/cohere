@@ -154,3 +154,59 @@ func TestACommandWithAProfileIsCheckedAgainstOnePackageGraph(test *testing.T) {
 		}
 	}
 }
+
+// A package is checked at the language version cohere's loader checks it at (#0dqtgdd): a module's at its go line, a
+// module with no go line at go1.16, as cmd/go compiles and vets it, and the standard library's, in no module, at the
+// go command's own language, so a test loading through here sees the file versions production sees.
+func TestEachPackageIsCheckedAtTheLanguageGoChecksItAt(test *testing.T) {
+	test.Parallel()
+	environment, environmentError := goEnvironmentValues(test.TempDir(), nil)
+	if environmentError != nil {
+		test.Fatal(environmentError)
+	}
+	toolchain := goLanguage(environment["GOVERSION"])
+	if toolchain == "" {
+		test.Fatalf("the go command's GOVERSION %q names no language", environment["GOVERSION"])
+	}
+	versioned, _ := loadFixture(test)
+	lineless := test.TempDir()
+	for name, contents := range map[string]string{
+		"go.mod":     "module example.com/lineless\n",
+		"fixture.go": "package fixture\n\nvar Count int = 1\n",
+	} {
+		if writeError := os.WriteFile(filepath.Join(lineless, name), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	for _, testCase := range []struct {
+		directory, pattern, want string
+	}{
+		{versioned, ".", "go1.21"},
+		{lineless, ".", "go1.16"},
+		{versioned, "errors", toolchain},
+	} {
+		loaded, loadError := Load(Configuration{Directory: testCase.directory}, testCase.pattern)
+		if loadError != nil {
+			test.Fatal(loadError)
+		}
+		if len(loaded.Roots) != 1 || loaded.Roots[0].TypesInfo == nil {
+			test.Fatalf("%s loaded no one root with its types: %+v", testCase.pattern, loaded.Roots)
+		}
+		for file, fileVersion := range loaded.Roots[0].TypesInfo.FileVersions {
+			if fileVersion != testCase.want {
+				test.Errorf("%s's %s is checked at %q, want %q", testCase.pattern,
+					loaded.Roots[0].FileSet.Position(file.Pos()).Filename, fileVersion, testCase.want)
+			}
+		}
+	}
+	for goVersion, want := range map[string]string{
+		"go1.27.4":                "go1.27",
+		"devel go1.28-abc123 Tue": "go1.28",
+		"go1.27.4 X:greenteagc":   "go1.27",
+		"":                        "",
+	} {
+		if got := goLanguage(goVersion); got != want {
+			test.Errorf("GOVERSION %q names %q, want %q", goVersion, got, want)
+		}
+	}
+}

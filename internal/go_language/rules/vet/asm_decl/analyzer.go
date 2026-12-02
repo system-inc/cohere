@@ -7,7 +7,7 @@
 // reference to the arguments through the stack pointer, or by offset alone; and a `RET` in a function that never
 // wrote its result.
 //
-// It is translated, not copied, from golang.org/x/tools@v0.50.0 go/analysis/passes/asmdecl/asmdecl.go, whose logic
+// It is translated, not copied, from golang.org/x/tools@v0.53.0 go/analysis/passes/asmdecl/asmdecl.go, whose logic
 // it keeps, its table of architectures and its patterns among it, and whose messages it reports word for word, at
 // the same position, the start of the line. Like the original it takes a file's architecture from its name, from a
 // `// +build` line, or else from go/build's default context, the `GOARCH` the process runs under, so it judges the

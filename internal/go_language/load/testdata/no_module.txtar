@@ -1,0 +1,23 @@
+A `GOPATH` tree whose one package is in no module, which cmd/go compiles at the go command's own language version,
+and a module whose package reaches the standard library's testing, which is in no module either.
+
+-- gopath/src/plain/plain.go --
+// Package plain is in no module: it is under GOPATH/src, loaded in GOPATH mode.
+package plain
+
+// Name is the package's name.
+const Name = "plain"
+-- module/go.mod --
+module example.com/reaches
+
+go 1.27
+-- module/reaches.go --
+// Package reaches reaches the standard library's testing.TB, whose methods printf finds as wrappers.
+package reaches
+
+import "testing"
+
+// Report reports value through any test.
+func Report(test testing.TB, value int) {
+	test.Errorf("value %d", value)
+}
