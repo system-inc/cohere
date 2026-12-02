@@ -19,8 +19,8 @@
 //
 // Everything else is unknown: a modifier, any other gap arm, a root both the framework and the
 // repository register (upstream compiles both bodies and this compiles one), and a class two of whose
-// readings compile. TestSignatureAgreesWithTailwind holds every exact answer to upstream's signature on
-// the public theme, by digest per root in testdata/signature_record_public.txt.
+// readings compile. TestSignatureAgreesWithTailwind holds every exact answer it keeps to the text of
+// upstream's signature on the public theme, in testdata/signature_record_public.txt.
 package tailwind
 
 import (

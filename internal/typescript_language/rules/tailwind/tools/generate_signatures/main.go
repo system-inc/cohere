@@ -1,20 +1,28 @@
 // Command generate_signatures writes the record TestSignatureAgreesWithTailwind holds the signature port to
-// (#1mcvp3r): Tailwind's signatures on the public theme, by digest per root, beside the port's own
+// (#1mcvp3r, #fje72wc): Tailwind's signatures on the public theme, as text, beside the port's own
 // classification of each class. collapse/signature_record.go says what the record holds and why.
 //
 // Usage, from the repository root, R being any directory whose node_modules holds tailwindcss 4.3.3:
 //
 //	go run ./internal/typescript_language/rules/tailwind/tools/generate_signatures \
-//	    -resolve-root R [-check | -root <root>]
+//	    -resolve-root R [-check] [-whole]
 //
-// It asks both sides in one run. signatures.mjs beside this file prints Tailwind's hashes and property sets
-// for the listed classes and the targets into a temporary file, and the port measures the same population.
-// The record is written from the two together, since which rows are digested is the port's answer and what
-// they are digested from is Tailwind's.
+// It asks both sides in one run. signatures.mjs beside this file prints Tailwind's signatures for the
+// listed classes and the targets into a temporary file, and the port measures the same population. The
+// record is written from the two together, since which classes are compared is the port's answer and what
+// they are compared to is Tailwind's.
 //
 // `-check` writes nothing and fails, naming each line, unless the committed record is what this run writes.
-// `-root` writes nothing and prints one root's rows, Tailwind's line beside the port's wherever they differ
-// and each bounded row with its set, which is what a red digest is read against.
+// `-whole` keeps every class's signature rather than the cut.
+//
+// # The cut
+//
+// The whole record is about 5.3 MB, nearly all of it signatures that differ from their neighbours only in a
+// number or a colour. So the record keeps, for each root, the first class in name order of each signature
+// shape: its signature with collapse on and with collapse off, each number read as zero, a whole number or
+// a fraction, which keeps `p-0`, `p-0.5` and `p-1` and drops `p-2` beside `p-1`. A class the port leaves
+// unknown is compared by its properties alone, so its shape is the properties Tailwind's signatures
+// declare. The classification still covers every class.
 package main
 
 import (
@@ -24,6 +32,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -40,25 +49,29 @@ const (
 	recordPath           = "internal/typescript_language/rules/tailwind/collapse/testdata/signature_record_public.txt"
 )
 
+// cutRule is how the record says which classes the cut keeps, cutClasses and signatureShape saying it
+// in full.
+const cutRule = "per root, the first of each signature shape, or property set for an unknown class"
+
 func main() {
 	resolveRoot := flag.String("resolve-root", "", "directory holding node_modules/tailwindcss 4.3.3")
 	check := flag.Bool("check", false, "fail unless the committed record is what this run writes")
-	root := flag.String("root", "", "print one root's rows, Tailwind's beside the port's, and write nothing")
+	whole := flag.Bool("whole", false, "keep every class's signature rather than the cut")
 	flag.Parse()
-	if *resolveRoot == "" || flag.NArg() != 0 || (*check && *root != "") {
+	if *resolveRoot == "" || flag.NArg() != 0 {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-		fmt.Fprintln(os.Stderr, "usage: generate_signatures -resolve-root <dir> [-check | -root <root>]")
+		fmt.Fprintln(os.Stderr, "usage: generate_signatures -resolve-root <dir> [-check] [-whole]")
 		os.Exit(2)
 	}
-	if runError := run(*resolveRoot, *check, *root); runError != nil {
+	if runError := run(*resolveRoot, *check, *whole); runError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintf(os.Stderr, "generate_signatures: %v\n", runError)
 		os.Exit(1)
 	}
 }
 
-// run measures both sides and writes, checks or prints.
-func run(resolveRoot string, check bool, root string) error {
+// run measures both sides and writes or checks.
+func run(resolveRoot string, check bool, whole bool) error {
 	targets, targetsDocument, targetsError := canonicalSingles()
 	if targetsError != nil {
 		return targetsError
@@ -104,20 +117,25 @@ func run(resolveRoot string, check bool, root string) error {
 		return fmt.Errorf("the port measures %d listed classes and %d targets, Tailwind answered %d and %d",
 			measurement.ListedCount, measurement.TargetCount, len(answers.listed), len(answers.targets))
 	}
-	if root != "" {
-		return printRoot(root, measurement, answers.signatures)
+	kept, keptRule := cutClasses(measurement, answers.signatures), cutRule
+	if whole {
+		kept, keptRule = map[string]bool{}, "every class"
+		for className := range answers.signatures {
+			kept[className] = true
+		}
 	}
 	record, recordError := tailwind.NewSignatureRecord(measurement, answers.signatures, answers.tailwindVersion,
-		answers.entryPoint, dropped)
+		answers.entryPoint, dropped, kept)
+	record.KeptRule = keptRule
 	if recordError != nil {
 		return recordError
 	}
-	reportDisagreements(measurement, answers.signatures)
+	reportDisagreements(measurement, answers.signatures, kept)
 
 	printed := record.Format()
-	summary := fmt.Sprintf("%d listed, %d targets, %d skipped, %d roots, %d sets, %d dropped",
-		record.ListedCount, record.TargetCount, record.SkippedCount, len(record.Roots), len(record.Sets),
-		len(record.Dropped))
+	summary := fmt.Sprintf("%d listed, %d targets, %d skipped, %d unknown, %d dropped, %d kept, %d bytes",
+		record.ListedCount, record.TargetCount, record.SkippedCount, len(record.Unknown()), len(record.Dropped),
+		len(record.Signatures), len(printed))
 	if check {
 		committed, readError := os.ReadFile(recordPath)
 		if readError != nil && !os.IsNotExist(readError) {
@@ -218,38 +236,46 @@ func askTailwind(resolveRoot string, targetsDocument []byte) (tailwindAnswers, e
 	return parseAnswers(printed)
 }
 
-// parseAnswers reads signatures.mjs's document: a header naming the version and entry point, `# listed`
-// and its lines, then `# targets` and its lines, each line a class, its two hashes and its properties.
+// parseAnswers reads signatures.mjs's document: the version and entry point it measured, then the listed
+// classes and the targets, each with its two signatures, null where the class compiles to nothing, and the
+// properties signatures.mjs read off the collapsed one. Those properties are not recorded, since the test
+// reads them off the text; they are checked here against tailwind.TailwindProperties, the reading the test
+// uses, so the two readings never part.
 func parseAnswers(printed []byte) (tailwindAnswers, error) {
+	type answer struct {
+		ClassName   string `json:"className"`
+		Collapsed   string `json:"collapsed"`
+		Uncollapsed string `json:"uncollapsed"`
+		Properties  string `json:"properties"`
+	}
 	var document struct {
-		Lines []string `json:"lines"`
+		TailwindVersion string   `json:"tailwindVersion"`
+		EntryPoint      string   `json:"entryPoint"`
+		Listed          []answer `json:"listed"`
+		Targets         []answer `json:"targets"`
 	}
 	if decodeError := json.Unmarshal(printed, &document); decodeError != nil {
 		return tailwindAnswers{}, fmt.Errorf("decoding signatures.mjs's answer: %w", decodeError)
 	}
-	answers := tailwindAnswers{signatures: map[string]tailwind.TailwindSignature{}}
-	isTarget := false
-	for _, line := range document.Lines {
-		if header, isHeader := strings.CutPrefix(line, "# "); isHeader {
-			if rest, found := strings.CutPrefix(header, "tailwind "); found {
-				answers.tailwindVersion, answers.entryPoint, _ = strings.Cut(rest, " entry ")
+	answers := tailwindAnswers{
+		tailwindVersion: document.TailwindVersion,
+		entryPoint:      document.EntryPoint,
+		signatures:      map[string]tailwind.TailwindSignature{},
+	}
+	for _, population := range []struct {
+		answers []answer
+		names   *[]string
+	}{{document.Listed, &answers.listed}, {document.Targets, &answers.targets}} {
+		for _, read := range population.answers {
+			if properties := tailwind.TailwindProperties(read.Collapsed); properties != read.Properties {
+				return tailwindAnswers{}, fmt.Errorf("signatures.mjs reads %s as declaring [%s] and the test [%s]",
+					read.ClassName, read.Properties, properties)
 			}
-			isTarget = isTarget || header == "targets"
-			continue
-		}
-		fields := strings.SplitN(line, "\t", 4)
-		if len(fields) != 4 {
-			return tailwindAnswers{}, fmt.Errorf("signatures.mjs printed a malformed line %q", line)
-		}
-		answers.signatures[fields[0]] = tailwind.TailwindSignature{
-			Collapsed:   fields[1],
-			Uncollapsed: fields[2],
-			Properties:  fields[3],
-		}
-		if isTarget {
-			answers.targets = append(answers.targets, fields[0])
-		} else {
-			answers.listed = append(answers.listed, fields[0])
+			answers.signatures[read.ClassName] = tailwind.TailwindSignature{
+				Collapsed:   read.Collapsed,
+				Uncollapsed: read.Uncollapsed,
+			}
+			*population.names = append(*population.names, read.ClassName)
 		}
 	}
 	if answers.entryPoint == "" || len(answers.listed) == 0 {
@@ -278,13 +304,60 @@ func loadSystem() (*tailwind.LoadedDesignSystem, error) {
 	return system, nil
 }
 
-// reportDisagreements says how many digested rows the port answers differently from Tailwind, which the
-// record keeps as Tailwind answers them and the test then fails on, naming their roots.
-func reportDisagreements(measurement tailwind.SignatureMeasurement, signatures map[string]tailwind.TailwindSignature) {
+// cutClasses is the classes the cut keeps: per root, in name order, the first of each shape, which for a
+// class the port compiles is signatureShape of both its signatures and for one it leaves unknown the
+// properties Tailwind's declare.
+func cutClasses(
+	measurement tailwind.SignatureMeasurement,
+	signatures map[string]tailwind.TailwindSignature,
+) map[string]bool {
+	kept := map[string]bool{}
+	for _, rows := range measurement.Rows {
+		seen := map[string]bool{}
+		for _, row := range rows {
+			answer := signatures[row.ClassName]
+			shape := signatureShape(answer.Collapsed) + "\x00" + signatureShape(answer.Uncollapsed)
+			if row.IsUnknown() {
+				shape = "unknown\x00" + tailwind.TailwindProperties(answer.Collapsed) + "\x00" +
+					tailwind.TailwindProperties(answer.Uncollapsed)
+			}
+			if !seen[shape] {
+				seen[shape] = true
+				kept[row.ClassName] = true
+			}
+		}
+	}
+	return kept
+}
+
+// signatureNumber is a number in a signature, with its fraction if it has one.
+var signatureNumber = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
+
+// signatureShape is a signature with each number written as the kind it is, zero, whole or a fraction, so
+// `p-2` shares `p-1`'s shape and `p-0` and `p-0.5` each have their own.
+func signatureShape(signature string) string {
+	return signatureNumber.ReplaceAllStringFunc(signature, func(number string) string {
+		switch {
+		case strings.Trim(number, "0.") == "":
+			return "<zero>"
+		case strings.Contains(number, "."):
+			return "<fraction>"
+		}
+		return "<whole>"
+	})
+}
+
+// reportDisagreements says how many kept classes the port answers differently from Tailwind, which the
+// record keeps as Tailwind answers them and the test then fails on, printing each beside Tailwind's.
+func reportDisagreements(
+	measurement tailwind.SignatureMeasurement,
+	signatures map[string]tailwind.TailwindSignature,
+	kept map[string]bool,
+) {
 	var disagreeing []string
 	for _, rows := range measurement.Rows {
 		for _, row := range rows {
-			if !row.IsUnknown() && row.Line() != row.TailwindLine(signatures[row.ClassName]) {
+			if kept[row.ClassName] && !row.Agrees(signatures[row.ClassName]) {
 				disagreeing = append(disagreeing, row.ClassName)
 			}
 		}
@@ -295,37 +368,8 @@ func reportDisagreements(measurement tailwind.SignatureMeasurement, signatures m
 	slices.Sort(disagreeing)
 	// Ignored: a warning about a record already written, which the test repeats if it does not land here.
 	fmt.Fprintf(os.Stderr,
-		"%d digested rows disagree with Tailwind, starting with %s; the test will name their roots\n",
+		"%d kept classes disagree with Tailwind, starting with %s; the test will print them beside Tailwind's\n",
 		len(disagreeing), strings.Join(disagreeing[:min(len(disagreeing), 10)], " "))
-}
-
-// printRoot prints one root's rows: a bounded row with its property set, and a digested row whose line
-// differs as Tailwind's line, `-`, and the port's, `+`.
-func printRoot(root string, measurement tailwind.SignatureMeasurement,
-	signatures map[string]tailwind.TailwindSignature) error {
-	rows, measured := measurement.Rows[root]
-	if !measured {
-		return fmt.Errorf("the port measures no row under %s", root)
-	}
-	differing := 0
-	var printed strings.Builder
-	for _, row := range rows {
-		answer := signatures[row.ClassName]
-		if row.IsUnknown() {
-			printed.WriteString("u " + row.ClassName + "\t" + answer.Properties + "\n")
-			continue
-		}
-		if row.Line() != row.TailwindLine(answer) {
-			differing++
-			printed.WriteString("- " + row.TailwindLine(answer) + "\n+ " + row.Line() + "\n")
-		}
-	}
-	if _, writeError := os.Stdout.WriteString(printed.String()); writeError != nil {
-		return writeError
-	}
-	// Ignored: the rows are printed, and the count beside them is the only thing this adds.
-	fmt.Fprintf(os.Stderr, "%s: %d rows, %d digested rows differ from Tailwind\n", root, len(rows), differing)
-	return nil
 }
 
 // lineDifference is the lines only one of two records holds, `was` for the committed and `now` for this run's.
