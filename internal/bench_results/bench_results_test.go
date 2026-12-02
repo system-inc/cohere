@@ -106,14 +106,14 @@ func honestRecord() Record {
 		Schema:        SchemaVersion,
 		RecordedAt:    "2026-10-05T10:00:00Z",
 		Cohere:        Cohere{Commit: commit, Version: "cohere dev"},
-		Project:       Project{Name: "ahra", Commit: strings.Repeat("b", 40)},
+		Project:       Project{Name: "example", Commit: strings.Repeat("b", 40)},
 		Machine:       Machine{Model: "Mac16,5", Cores: 16},
 		IdleFloor:     90,
 		SettleSeconds: 60,
 		Rounds:        2,
 		MeasuredModes: measured,
 		Band:          10,
-		Edit:          "modules/tasks/TasksSearchQuery.ts",
+		Edit:          "source/edited.ts",
 		Runs:          runs,
 		Modes:         Summarize(measured, runs),
 	}
@@ -371,7 +371,7 @@ func TestADishonestRecordIsRefused(test *testing.T) {
 		},
 		"an edit file with Edit not measured": func(record *Record) {
 			*record = coldOnlyRecord()
-			record.Edit = "modules/tasks/TasksSearchQuery.ts"
+			record.Edit = "source/edited.ts"
 		},
 		"Edit measured with no edit file": func(record *Record) { record.Edit = "" },
 		"an early stop with too few quiet runs": func(record *Record) {
