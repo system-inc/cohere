@@ -16,6 +16,8 @@
     {"name":"multiline nested map","text":"$map: (\n  key1: value1,\n  key2: (a: b, c: d),\n  'key3': value3,\n);"},
     {"name":"nested property spaced colon","text":"a { b : c { d: e } }"},
     {"name":"nested property at top","text":"b: 1px { c: d }"},
+    {"name":"rule whose pseudo-class starts with a hyphen","text":"a:-b {}"},
+    {"name":"property ending in a hex escape then space","text":"a { \\31 0 : b }"},
     {"name":"trailing comma in an at-rule","text":"a{@include x,}"},
     {"name":"comma at end of file","text":"a: b,"},
     {"name":"placeholder as a property","text":"@prettier-placeholder-0-id: 1px;\na { @prettier-placeholder-1-id: 1px; @prettier-placeholder-2-id-x: y }"},
