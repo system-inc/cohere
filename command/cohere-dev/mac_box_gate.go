@@ -1,5 +1,7 @@
 package main
 
+import "github.com/system-inc/cohere/internal/typescript_submodule"
+
 // macBoxScript is what the integrate job runs on Shackler to test a merge (integrate_job_run.go). It was the script a
 // gate box ran when a landing's tests went to a house Mac through Loom's gap (#rr818c8): the commit went into Loom's
 // feed, Operations' bridge carried it to each house Mac's root-owned /opt/loom-mirrors/cohere.git, and the box fetched
@@ -119,17 +121,45 @@ held() {
 }
 `
 
+// typeScriptPathReads defines typeScriptPath, which the scripts that lay or read a tree's compiler find it with, the
+// gate's (macBoxScript) and the measurement's (performanceScript): it prints where the tree $1 holds the compiler at
+// the commit $2, read from that commit's own .gitmodules as typescript_submodule.PathAt reads it, the path of the one
+// submodule whose url's last element is TypeScript, bare or ending in .git, and typescript_submodule.Path for a commit
+// with no .gitmodules. Main's scripts lay every merge, so one that moves the compiler is laid where it says. It fails
+// for a .gitmodules naming no such submodule, or two, or a path that isn't one inside the tree, as
+// typescript_submodule.In refuses it: the scripts lay, move and remove the compiler's checkout at that path, and the
+// commit naming it may be a pull request's merge.
+const typeScriptPathReads = `typeScriptPath() {
+  local listing named path
+  listing=$(git -C "$1" ls-tree "$2" -- .gitmodules) || return 1
+  if [ -z "$listing" ]; then echo '` + typescript_submodule.Path + `'; return 0; fi
+  named=$(git -C "$1" config --blob "$2:.gitmodules" --get-regexp '^submodule\..*\.url$' |
+    while read -r key url; do
+      url=${url%/}; url=${url%.git}
+      case "/$url" in (*/TypeScript|*:TypeScript) name=${key#submodule.}; echo "${name%.url}" ;; esac
+    done) || return 1
+  case "$named" in (''|*$'\n'*) return 1 ;; esac
+  path=$(git -C "$1" config --blob "$2:.gitmodules" "submodule.$named.path") || return 1
+  path=${path%/}
+  case "$path" in (''|-*|/*|*\\*) return 1 ;; esac
+  case "/$path/" in (*//*|*/./*|*/../*) return 1 ;; esac
+  echo "$path"
+}
+`
+
 // macBoxScript is what a gate box runs, from the cohere-dev that runs it rather than from the tree it tests, so no
 // branch can change what tests it. Its arguments are the commit, its TypeScript pin, racePatterns' tokens
 // comma-separated, each `./<directory>` or `./<directory>@<run>`, and the module's test patterns. It works only under
 // macBoxScratch, in a bare repository and one tree that last across landings, so the tree's path stays one path. It
 // waits for the box's mirror to hold the commit, refusing once it has waited 3 minutes, fetches the commit and the pin,
-// checks them out, and runs sharedBoxGate against the Mac's pinned toolchain and node. It reads the mirrors through
-// macBoxMirrorReads, and removes the configuration file naming them safe before any test runs. On a gate box it keeps
-// no Go cache (macBoxIntegrateCacheLine) and is no integrate job (integrateJobLine); the integrate job runs it on
-// Shackler with its mirrors, its cache when one is kept, its own setting, its forecast's way for the test parts
-// (macBoxBesideLine), and the tree it laid (macBoxLaidTreeLine), which the script tests where it lies once its `HEAD`
-// is the commit and its TypeScript the pin, fetching and checking out nothing. The integrate job's build step runs it
+// checks them out, the pin where the commit's .gitmodules holds it (typeScriptPathReads), a checkout the last landing
+// laid at another path moved there, and runs sharedBoxGate against the Mac's pinned toolchain and node. It reads the
+// mirrors through macBoxMirrorReads, and removes the configuration file naming them safe before any test runs. On a
+// gate box it keeps no Go cache (macBoxIntegrateCacheLine) and is no integrate job (integrateJobLine); the integrate
+// job runs it on Shackler with its mirrors, its cache when one is kept, its own setting, its forecast's way for the
+// test parts (macBoxBesideLine), and the tree it laid (macBoxLaidTreeLine), which the script tests where it lies once
+// its `HEAD` is the commit and its TypeScript, where the commit's .gitmodules holds it, the pin, fetching and checking
+// out nothing. The integrate job's build step runs it
 // too, in its build mode (macBoxBuildOnlyLine), handed what the tests are.
 const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; shift 3
@@ -144,14 +174,16 @@ commit="$1"; pin="$2"; races="$3"; shift 3
 base=` + macBoxScratch + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
-if [ -n "$laidTree" ]; then
+` + typeScriptPathReads + `if [ -n "$laidTree" ]; then
   # The tree the integrate job laid and stamped by content (macBoxLaidTreeLine), tested where it lies, never checked out
   # again: a checkout gives every file it writes the moment it wrote it, and go test's cache keys on those times.
   laidAt=$(git -C "$laidTree" rev-parse HEAD) || refuse "the laid tree $laidTree has no commit checked out"
   [ "$laidAt" = "$commit" ] || refuse "the laid tree $laidTree holds $laidAt, not $commit"
   if [ -n "$pin" ]; then
-    pinnedAt=$(git -C "$laidTree/TypeScript" rev-parse HEAD) ||
-      refuse "the laid tree's TypeScript at $laidTree/TypeScript has no commit checked out"
+    typeScript=$(typeScriptPath "$laidTree" "$commit") ||
+      refuse "$commit's .gitmodules names no one TypeScript submodule"
+    pinnedAt=$(git -C "$laidTree/$typeScript" rev-parse HEAD) ||
+      refuse "the laid tree's TypeScript at $laidTree/$typeScript has no commit checked out"
     [ "$pinnedAt" = "$pin" ] || refuse "the laid tree's TypeScript holds $pinnedAt, not $pin"
   fi
   testTree="$laidTree"
@@ -160,17 +192,34 @@ else
 [ -d cohere.git ] || git init -q --bare cohere.git
 GIT_CONFIG_GLOBAL="$safe" git -C cohere.git fetch -q "$mirrors/cohere.git" "$commit"
 [ -e tree/.git ] || git -C cohere.git worktree add -q --detach "$base/tree" "$commit"
+# Where the last landing laid the compiler, read before the checkout moves the tree off its commit.
+laidAt=$(typeScriptPath tree HEAD 2>/dev/null) || laidAt=""
 git -C tree checkout -q --detach --force "$commit"
-git -C tree clean -q -f -d -x -e TypeScript
 if [ -n "$pin" ]; then
+  typeScript=$(typeScriptPath tree "$commit") || refuse "$commit's .gitmodules names no one TypeScript submodule"
+  # One -f, so the clean passes over every checkout of its own, the compiler's at the path it left among them.
+  git -C tree clean -q -f -d -x -e "/$typeScript"
   held TypeScript.git "$pin" || refuse "this box's TypeScript mirror doesn't hold $pin"
   [ -d TypeScript.git ] || git init -q --bare TypeScript.git
   GIT_CONFIG_GLOBAL="$safe" git -C TypeScript.git fetch -q "$mirrors/TypeScript.git" "$pin"
-  if [ ! -e tree/TypeScript/.git ]; then
-    rmdir tree/TypeScript 2>/dev/null || true
-    git -C TypeScript.git worktree add -q --detach "$base/tree/TypeScript" "$pin"
+  # A compiler the last landing laid at another path moves to this commit's, or goes when this one is laid, so no
+  # walk of the tree reads a compiler where the commit holds none.
+  if [ -n "$laidAt" ] && [ "$laidAt" != "$typeScript" ] && [ -e "tree/$laidAt/.git" ]; then
+    if [ -e "tree/$typeScript/.git" ]; then
+      git -C TypeScript.git worktree remove --force "$base/tree/$laidAt"
+    else
+      rmdir "tree/$typeScript" 2>/dev/null || true
+      mkdir -p "$(dirname "tree/$typeScript")"
+      git -C TypeScript.git worktree move "$base/tree/$laidAt" "$base/tree/$typeScript"
+    fi
   fi
-  git -C tree/TypeScript checkout -q --detach --force "$pin"
+  if [ ! -e "tree/$typeScript/.git" ]; then
+    rmdir "tree/$typeScript" 2>/dev/null || true
+    git -C TypeScript.git worktree add -q --detach "$base/tree/$typeScript" "$pin"
+  fi
+  git -C "tree/$typeScript" checkout -q --detach --force "$pin"
+else
+  git -C tree clean -q -f -d -x
 fi
 rm -f "$safe"; trap - EXIT
 testTree="$base/tree"

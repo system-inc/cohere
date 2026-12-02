@@ -35,15 +35,17 @@ func sideDirectory(output string, side string) string {
 }
 
 // sideLayers are a side's source as layers: cohere at the side's commit, and its compiler at the commit cohere pins,
-// in the directory a submodule sits in, both from the private copies.
+// in the directory the side's `.gitmodules` holds the submodule in, both from the private copies.
 func sideLayers(checked preflight, side string) []corpusLayer {
-	commit, typeScriptCommit := checked.baseCommit, checked.baseTypeScriptCommit
+	commit, typeScriptCommit, typeScriptPath := checked.baseCommit, checked.baseTypeScriptCommit,
+		checked.baseTypeScriptPath
 	if side == sideBranch {
-		commit, typeScriptCommit = checked.branchCommit, checked.branchTypeScriptCommit
+		commit, typeScriptCommit, typeScriptPath = checked.branchCommit, checked.branchTypeScriptCommit,
+			checked.branchTypeScriptPath
 	}
 	return []corpusLayer{
 		{repository: checked.repositories.cohere, commit: commit},
-		{repository: checked.repositories.typeScript, commit: typeScriptCommit, within: "TypeScript"},
+		{repository: checked.repositories.typeScript, commit: typeScriptCommit, within: typeScriptPath},
 	}
 }
 

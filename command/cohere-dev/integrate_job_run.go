@@ -25,6 +25,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/project"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // cohere-dev integrate-job: the one command a Loom integrate job runs on Shackler to judge a merge Loom made for main
@@ -279,6 +280,10 @@ type integrateJobRun struct {
 	mergeTree string
 	// laid is whether the lay ran, so the job's end keeps the working files it laid for the next job (keepTree).
 	laid bool
+	// typeScript is where the merge holds its compiler, slash-separated from the tree's root, read by the lay from the
+	// merge's own `.gitmodules` (typescript_submodule.PathAt), so main's code lays a merge that moves the compiler
+	// where the merge says, never where main holds it.
+	typeScript string
 	// measured is what the measurement says in the landing's body, and ran what the gate ran, as its account says it.
 	measured string
 	ran      []string
@@ -1071,9 +1076,14 @@ func (job *integrateJobRun) sayHistoryCount() {
 // only what differs written and stamped, and proven the merge's (moveKeptTree); with none kept, or any doubt of what
 // was kept, the tree is laid afresh, the account saying why. Either way one account line says each part's seconds.
 func (job *integrateJobRun) lay() (string, int) {
+	typeScript, pathError := typescript_submodule.PathAt(job.repository, job.merge)
+	if pathError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: reading where the merge holds TypeScript: %v\n", pathError)
+		return "", 1
+	}
+	job.typeScript = typeScript
 	job.laid = true
-	// Ignored: a tree with no TypeScript gitlink needs no pin.
-	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":TypeScript")
+	pin := job.typeScriptPin()
 	times := &layTimes{}
 	restored, doubt := job.restoreKeptTree(times)
 	if restored {
@@ -1101,7 +1111,7 @@ func (job *integrateJobRun) lay() (string, int) {
 	}
 	if pin != "" {
 		if layError := times.timed("TypeScript", func() error {
-			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, pin)
+			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.typeScriptPlace(), pin)
 		}); layError != nil {
 			fmt.Fprintf(streams.Errors, "cohere-dev: laying TypeScript at %s: %v\n", shortCommit(pin), layError)
 			return "", 1
@@ -1137,15 +1147,19 @@ func (job *integrateJobRun) lay() (string, int) {
 func (job *integrateJobRun) laidTrees(pin string) []string {
 	trees := []string{job.tree}
 	if pin != "" {
-		trees = append(trees, filepath.Join(job.tree, "TypeScript"))
+		trees = append(trees, job.typeScriptPlace())
 	}
 	return trees
 }
 
-// layTypeScript checks tree's TypeScript out at pin, a worktree of the integrate job's TypeScript mirror kept across
-// jobs.
-func layTypeScript(mirror string, tree string, pin string) error {
-	place := filepath.Join(tree, "TypeScript")
+// typeScriptPlace is where the laid tree holds the merge's TypeScript, at the path the merge's `.gitmodules` names.
+func (job *integrateJobRun) typeScriptPlace() string {
+	return filepath.Join(job.tree, filepath.FromSlash(job.typeScript))
+}
+
+// layTypeScript checks TypeScript out at place, at pin, a worktree of the integrate job's TypeScript mirror kept
+// across jobs.
+func layTypeScript(mirror string, place string, pin string) error {
 	if _, statError := os.Stat(filepath.Join(place, ".git")); statError != nil {
 		// Ignored: the gitlink's empty directory goes so the worktree can take its place, and one that isn't empty
 		// makes the add below fail in git's words.
@@ -1223,11 +1237,16 @@ func layIntegrateJobMirrors(directory string, cohereObjects []string, typeScript
 }
 
 // laidTypeScriptObjects is the objects directory of the TypeScript the runner laid in the job's own tree, directory,
-// at main's pin, or empty when it laid none there. Its `.git` is read as git reads it, a directory or a file naming
-// one (`gitdir: <path>`, relative to the checkout), and the common directory a `commondir` names, without running a
-// git there: the checkout may be another account's, which git would refuse as dubious.
+// at main's pin, where the tree's own `.gitmodules` file names it (typescript_submodule.InDirectory), or empty when it
+// laid none there. Its `.git` is read as git reads it, a directory or a file naming one (`gitdir: <path>`, relative to
+// the checkout), and the common directory a `commondir` names, without running a git there: the checkout may be
+// another account's, which git would refuse as dubious.
 func laidTypeScriptObjects(directory string) (string, error) {
-	checkout := filepath.Join(directory, "TypeScript")
+	typeScript, pathError := typescript_submodule.InDirectory(directory)
+	if pathError != nil {
+		return "", pathError
+	}
+	checkout := filepath.Join(directory, filepath.FromSlash(typeScript))
 	dotGit := filepath.Join(checkout, ".git")
 	information, statError := os.Stat(dotGit)
 	if errors.Is(statError, os.ErrNotExist) {
@@ -1422,10 +1441,15 @@ func (job *integrateJobRun) buildScript() (string, error) {
 	return replacedOnce(script, macBoxBuildOnlyLine, macBoxBuildOnlySetting)
 }
 
-// typeScriptPin is the TypeScript pin the merge records, empty for a tree with no TypeScript gitlink.
+// typeScriptPin is the TypeScript pin the merge records at the path its `.gitmodules` names (job.typeScript, read by
+// the lay), empty for a tree with no TypeScript gitlink.
 func (job *integrateJobRun) typeScriptPin() string {
+	// Before the lay has read the path there is none to read at, and `<merge>:` alone would name the merge's tree.
+	if job.typeScript == "" {
+		return ""
+	}
 	// Ignored: a tree with no TypeScript gitlink needs no pin, and the script skips an empty one.
-	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":TypeScript")
+	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":"+job.typeScript)
 	return pin
 }
 
@@ -1554,10 +1578,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	fmt.Fprintf(streams.Errors, "cohere-dev: testing %s here, %d packages, %s\n", shortCommit(job.merge),
 		len(gated.listing.packages), job.cacheSaid())
 	streams.Show(streams.Errors)
-	trees := []string{job.tree}
-	if pin != "" {
-		trees = append(trees, filepath.Join(job.tree, "TypeScript"))
-	}
+	trees := job.laidTrees(pin)
 	// A tree off its stamp before any test runs is refused after them in any case, since the walk after the tests names
 	// every path off it, so no test runs on it (#1j7qd09): J-wxzwxgr's build wrote module sums its merge lacked into
 	// go.work.sum, and its tests ran 16 minutes to be refused for it.

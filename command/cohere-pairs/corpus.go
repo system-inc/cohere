@@ -18,12 +18,12 @@ type corpus struct {
 const corporaDirectoryName = "corpora"
 
 // planCorpora lays out every corpus in corpusOrder from the private copies, reading each nested pin from the tree
-// that pins it. A pin that does not read refuses the measurement, since a corpus without it is a workspace that does
-// not build.
+// that pins it, and each cohere's compiler where that cohere's own `.gitmodules` holds it (compilerGitlinkOf). A pin
+// that does not read refuses the measurement, since a corpus without it is a workspace that does not build.
 func planCorpora(checked preflight) ([]corpus, error) {
 	repositories := checked.repositories
-	deeafbf4TypeScriptCommit, deeafbf4GitlinkError := gitlinkOf(repositories.cohere, deeafbf4CohereCommit,
-		"TypeScript")
+	deeafbf4TypeScriptPath, deeafbf4TypeScriptCommit, deeafbf4GitlinkError := compilerGitlinkOf(repositories.cohere,
+		deeafbf4CohereCommit)
 	if deeafbf4GitlinkError != nil {
 		return nil, fmt.Errorf("corpus %s: %w", corpusDeeafbf4, deeafbf4GitlinkError)
 	}
@@ -32,8 +32,8 @@ func planCorpora(checked preflight) ([]corpus, error) {
 		return nil, fmt.Errorf("corpus %s: %w", corpusAdamic, adamicGitlinkError)
 	}
 	// The pinned cohere commit is read from the copy of cohere, which holds it if any repository here does.
-	adamicTypeScriptCommit, adamicTypeScriptGitlinkError := gitlinkOf(repositories.cohere, adamicCohereCommit,
-		"TypeScript")
+	adamicTypeScriptPath, adamicTypeScriptCommit, adamicTypeScriptGitlinkError := compilerGitlinkOf(
+		repositories.cohere, adamicCohereCommit)
 	if adamicTypeScriptGitlinkError != nil {
 		return nil, fmt.Errorf("corpus %s's cohere: %w", corpusAdamic, adamicTypeScriptGitlinkError)
 	}
@@ -41,16 +41,18 @@ func planCorpora(checked preflight) ([]corpus, error) {
 	planned := map[string]corpus{
 		corpusRoot: {name: corpusRoot, commit: checked.baseCommit, layers: []corpusLayer{
 			{repository: repositories.cohere, commit: checked.baseCommit},
-			{repository: repositories.typeScript, commit: checked.baseTypeScriptCommit, within: "TypeScript"},
+			{repository: repositories.typeScript, commit: checked.baseTypeScriptCommit,
+				within: checked.baseTypeScriptPath},
 		}},
 		corpusDeeafbf4: {name: corpusDeeafbf4, commit: deeafbf4CohereCommit, layers: []corpusLayer{
 			{repository: repositories.cohere, commit: deeafbf4CohereCommit},
-			{repository: repositories.typeScript, commit: deeafbf4TypeScriptCommit, within: "TypeScript"},
+			{repository: repositories.typeScript, commit: deeafbf4TypeScriptCommit, within: deeafbf4TypeScriptPath},
 		}},
 		corpusAdamic: {name: corpusAdamic, commit: adamicCommit, layers: []corpusLayer{
 			{repository: repositories.adamic, commit: adamicCommit},
 			{repository: repositories.cohere, commit: adamicCohereCommit, within: "cohere"},
-			{repository: repositories.typeScript, commit: adamicTypeScriptCommit, within: "cohere/TypeScript"},
+			{repository: repositories.typeScript, commit: adamicTypeScriptCommit,
+				within: "cohere/" + adamicTypeScriptPath},
 		}},
 		corpusLoom: {name: corpusLoom, commit: loomCommit, layers: []corpusLayer{
 			{repository: repositories.loom, commit: loomCommit},

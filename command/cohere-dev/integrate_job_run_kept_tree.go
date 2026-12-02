@@ -121,13 +121,15 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 	if doubt := job.linksWhereTracked(links, pin); doubt != "" {
 		return "", doubt
 	}
+	// TypeScript's files are where the merge's `.gitmodules` holds it (job.typeScript). Files a job before kept at
+	// another path are cohere's to the move, untracked, and the clean takes them, so TypeScript is laid afresh once.
 	checkouts := []keptCheckout{{label: "", repository: job.repository, aside: aside, place: job.tree,
-		commit: job.merge, passed: []string{"TypeScript"}}}
-	keptTypeScript := filepath.Join(aside, "TypeScript")
+		commit: job.merge, passed: []string{job.typeScript}}}
+	keptTypeScript := filepath.Join(aside, filepath.FromSlash(job.typeScript))
 	_, typeScriptError := os.Lstat(keptTypeScript)
 	if pin != "" && typeScriptError == nil {
 		checkouts = append(checkouts, keptCheckout{label: "TypeScript ", repository: filepath.Join(job.mirrors,
-			"TypeScript.git"), aside: keptTypeScript, place: filepath.Join(job.tree, "TypeScript"), commit: pin})
+			"TypeScript.git"), aside: keptTypeScript, place: job.typeScriptPlace(), commit: pin})
 	}
 	// Placed in turn, since TypeScript's checkout is made inside cohere's, then settled at once: hashing every file
 	// is most of a warm lay, and each tree's refresh hashes on one thread.
@@ -169,7 +171,7 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 		typeScriptSaid = ", its TypeScript's files moved onto its pin " + shortCommit(pin)
 	case pin != "":
 		if layError := times.timed("TypeScript", func() error {
-			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, pin)
+			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.typeScriptPlace(), pin)
 		}); layError != nil {
 			return "", fmt.Sprintf("its TypeScript couldn't be laid at %s: %v", shortCommit(pin), layError)
 		}
@@ -237,8 +239,8 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 }
 
 // keptCheckout is one checkout the kept working files move into: label opening its parts' names, the mirror whose
-// checkout it is, the files aside, the place of the fresh checkout, the commit it is moved onto, and the entries of
-// aside it passes over, another checkout's.
+// checkout it is, the files aside, the place of the fresh checkout, the commit it is moved onto, and the paths of
+// aside it passes over, another checkout's, slash-separated from aside.
 type keptCheckout struct {
 	label      string
 	repository string
@@ -249,8 +251,8 @@ type keptCheckout struct {
 }
 
 // placeWorkingFiles makes checkout's fresh checkout at its place with no files of its own, its `.git` the one a fresh
-// lay makes, from the job's own mirror, and moves into it every entry aside but a `.git` and those it passes over. It
-// returns the doubt the tree is laid afresh for, or nothing.
+// lay makes, from the job's own mirror, and moves into it every entry aside but a `.git` and the paths it passes over
+// (moveEntries). It returns the doubt the tree is laid afresh for, or nothing.
 func (job *integrateJobRun) placeWorkingFiles(times *layTimes, checkout keptCheckout) string {
 	if addError := times.timed(checkout.label+"fresh .git", func() error {
 		if output, addError := gitCombined(checkout.repository, "worktree", "add", "--quiet", "--force", "--detach",
@@ -262,24 +264,46 @@ func (job *integrateJobRun) placeWorkingFiles(times *layTimes, checkout keptChec
 		return fmt.Sprintf("its %sfresh checkout couldn't be made: %v", checkout.label, addError)
 	}
 	if moveError := times.timed(checkout.label+"files", func() error {
-		entries, readError := os.ReadDir(checkout.aside)
-		if readError != nil {
-			return readError
-		}
-		for _, entry := range entries {
-			if entry.Name() == ".git" || slices.Contains(checkout.passed, entry.Name()) {
-				continue
-			}
-			if renameError := os.Rename(filepath.Join(checkout.aside, entry.Name()),
-				filepath.Join(checkout.place, entry.Name())); renameError != nil {
-				return renameError
-			}
-		}
-		return nil
+		return moveEntries(checkout.aside, checkout.place, checkout.passed)
 	}); moveError != nil {
 		return fmt.Sprintf("its %sfiles couldn't be moved into their fresh checkout: %v", checkout.label, moveError)
 	}
 	return ""
+}
+
+// moveEntries renames every entry of from into to but a `.git` and the paths passed, slash-separated from from. An
+// entry holding a passed path is made in to and its own entries moved in turn, so TypeScript's files nested at
+// libraries/typescript stay aside for their own checkout while the rest of libraries moves.
+func moveEntries(from string, to string, passed []string) error {
+	entries, readError := os.ReadDir(from)
+	if readError != nil {
+		return readError
+	}
+	for _, entry := range entries {
+		if entry.Name() == ".git" || slices.Contains(passed, entry.Name()) {
+			continue
+		}
+		within := []string{}
+		for _, path := range passed {
+			if rest, found := strings.CutPrefix(path, entry.Name()+"/"); found {
+				within = append(within, rest)
+			}
+		}
+		source, destination := filepath.Join(from, entry.Name()), filepath.Join(to, entry.Name())
+		if len(within) > 0 && entry.IsDir() {
+			if makeError := os.MkdirAll(destination, 0o755); makeError != nil {
+				return makeError
+			}
+			if moveError := moveEntries(source, destination, within); moveError != nil {
+				return moveError
+			}
+			continue
+		}
+		if renameError := os.Rename(source, destination); renameError != nil {
+			return renameError
+		}
+	}
+	return nil
 }
 
 // settleWorkingFiles moves the files placed in checkout onto its commit: the commit read into a fresh index and every
@@ -438,7 +462,7 @@ func (job *integrateJobRun) linksWhereTracked(links []string, pin string) string
 	kinds := map[string]string{}
 	listings := [][3]string{{job.repository, job.merge, ""}}
 	if pin != "" {
-		listings = append(listings, [3]string{filepath.Join(job.mirrors, "TypeScript.git"), pin, "TypeScript/"})
+		listings = append(listings, [3]string{filepath.Join(job.mirrors, "TypeScript.git"), pin, job.typeScript + "/"})
 	}
 	for _, listing := range listings {
 		entries, listError := gitOutput(listing[0], "ls-tree", "-r", "-t", "-z", "--full-tree", listing[1])
@@ -508,7 +532,7 @@ func (job *integrateJobRun) keepTreeAt(kept string) error {
 	if _, statError := os.Lstat(job.tree); statError != nil {
 		return fmt.Errorf("no tree stands at %s: %w", job.tree, statError)
 	}
-	for _, dotGit := range []string{filepath.Join(job.tree, ".git"), filepath.Join(job.tree, "TypeScript", ".git")} {
+	for _, dotGit := range []string{filepath.Join(job.tree, ".git"), filepath.Join(job.typeScriptPlace(), ".git")} {
 		if removeError := removeTree(dotGit); removeError != nil {
 			return removeError
 		}
