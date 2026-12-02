@@ -316,7 +316,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 
 	// A root holding more than one project, TypeScript and Swift side by side or nested, checks each with
 	// its own child and reports them as one (#f9nftxz). One project is checked here, as it always was.
-	atNamedDirectory := namedDirectoryHoldsSeveral(invocation, given, commandLine.Args(), location, locateError)
+	atNamedDirectory := namedDirectoryHoldsSeveral(invocation, given, commandLine.Args(), location, locateError, choice)
 	discovers := discoveryApplies(given, commandLine.Args()) || atNamedDirectory
 	if chooseError := chooseNamedRunLanguages(invocation, discovers, choice, location, locateError, commandLine.Args(),
 		flagValue("stdin-filepath")); chooseError != nil {
