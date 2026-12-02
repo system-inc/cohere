@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -280,6 +281,15 @@ func TestThePreflightAloneRefusesAMergeThatDeletesAnImportedPackage(test *testin
 	} {
 		if !strings.Contains(ran.errors, want) {
 			test.Errorf("the preflight doesn't say %q:\n%s", want, ran.errors)
+		}
+	}
+	// The real go vet ran on the fixture's home with its telemetry off, so it opened no counters and started no child
+	// that outlives it, writing into the home while the test's cleanup removes it (#dg50n61).
+	for _, configuration := range []string{"Library/Application Support", ".config"} {
+		local := filepath.Join(fixture.home, filepath.FromSlash(configuration), "go", "telemetry", "local")
+		if _, statError := os.Stat(local); !errors.Is(statError, fs.ErrNotExist) {
+			test.Errorf("go's telemetry wrote %s on the fixture's home (%v), so its child may outlive the test", local,
+				statError)
 		}
 	}
 }
