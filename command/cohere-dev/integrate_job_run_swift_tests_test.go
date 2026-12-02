@@ -221,13 +221,17 @@ func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T)
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	entries, readError := os.ReadDir(root)
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	topLevel := map[string]bool{}
-	for _, entry := range entries {
-		topLevel[entry.Name()] = true
+	// Whether a literal's first element is a path of the repository's top level is asked of that path alone, never
+	// by listing the root: a test that opens the root reads the whole tree to Go's test cache, so any edit anywhere
+	// would rerun every test of this package (the integrate job's whole tree readers, J-mb9apkp).
+	// An empty first element, a literal opening with `/`, would name the root itself, and `.` or `..` no path of its
+	// top level.
+	topLevel := func(first string) bool {
+		if first == "" || first == "." || first == ".." {
+			return false
+		}
+		_, statError := os.Stat(filepath.Join(root, first))
+		return statError == nil
 	}
 	covered := func(literal string) bool {
 		return slices.ContainsFunc(swiftTestsFiles, func(input string) bool {
@@ -252,7 +256,7 @@ func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T)
 			for _, literal := range swiftStringLiteral.FindAllStringSubmatch(line, -1) {
 				named := path.Clean(literal[1])
 				first, _, nested := strings.Cut(named, "/")
-				if !nested || !topLevel[first] || first == swiftTestsPackage || covered(named) {
+				if !nested || first == swiftTestsPackage || covered(named) || !topLevel(first) {
 					continue
 				}
 				test.Errorf("%s:%d reads %q, a repository path outside %s that swiftTestsFiles doesn't hold, so a "+
