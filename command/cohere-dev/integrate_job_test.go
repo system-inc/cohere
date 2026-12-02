@@ -152,6 +152,11 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		"if [ \"$1\" = run ]; then [ -z \"$INTEGRATE_JOB_DOCUMENTATION_FAILS\" ] || exit 1; exit 0; fi\n" +
 		// A listing of the test binaries (testBinaries) answers from the replies' `binaries`, as go list -export would.
 		"case \" $* \" in *\" -export \"*) cat \"$INTEGRATE_JOB_REPLIES/binaries\" 2>/dev/null; exit 0 ;; esac\n" +
+		// The tree's sampled isolation says what it compared under the seed it was handed, as the real test logs it,
+		// since the step refuses a pass that does not (treeSamplePassed).
+		"case \" $* \" in *\" -run=^" + unitIsolationTreeTest + "$ \"*) echo \"    unit_isolation_test.go:1: unit " +
+		"isolation tree: seed $COHERE_UNIT_ISOLATION_SEED isolated 8 packages in 1 batches and compared 3 findings " +
+		"in kept units\"; exit 0 ;; esac\n" +
 		macBoxGoList
 	if writeError := executable_testing.WriteFile(filepath.Join(filepath.Dir(fixture.log), "go"), []byte(goStandIn),
 		0o755); writeError != nil {

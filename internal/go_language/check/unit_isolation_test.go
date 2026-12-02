@@ -19,6 +19,7 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/mod/modfile"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/passes/ctrlflow"
 	"golang.org/x/tools/go/packages"
@@ -412,25 +413,44 @@ func unitNamed(units []functionUnit, place unitAt) string {
 }
 
 // isolationCoverage is what one fixture's isolation compared: packages, variants, function units stubbed and kept,
-// and findings compared in kept units.
+// and findings compared in kept units, in total and by package ID.
 type isolationCoverage struct {
 	packages      int
 	variants      int
 	stubbedUnits  int
 	keptUnits     int
 	findingsKept  int
+	keptOf        map[string]int
 	skipped       []string
 	disagreements []string
+}
+
+// add counts other's comparisons into coverage's, its disagreements too.
+func (coverage *isolationCoverage) add(other isolationCoverage) {
+	coverage.packages += other.packages
+	coverage.variants += other.variants
+	coverage.stubbedUnits += other.stubbedUnits
+	coverage.keptUnits += other.keptUnits
+	coverage.findingsKept += other.findingsKept
+	if coverage.keptOf == nil {
+		coverage.keptOf = map[string]int{}
+	}
+	for identifier, count := range other.keptOf {
+		coverage.keptOf[identifier] += count
+	}
+	coverage.skipped = append(coverage.skipped, other.skipped...)
+	coverage.disagreements = append(coverage.disagreements, other.disagreements...)
 }
 
 // isolatePackages runs the isolated rules over whole, and then over one variant per seed of each package fresh holds,
 // the same packages from a load of their own, since a run lets go of its dependencies' syntax and a second run on
 // them could learn no fact there; every variant runs in one run. It is what it compared and every disagreement: a
 // finding in a kept unit that one run has and the other has not, a rule that crashed on a variant alone, and an
-// answer a variant would have computed from a stub.
-func isolatePackages(isolated []rule.Rule, whole []*packages.Package, fresh []*packages.Package, seeds []uint64) (
-	isolationCoverage, error) {
-	var coverage isolationCoverage
+// answer a variant would have computed from a stub. With findingOnly, a package whose whole run finds nothing is left
+// out once that run has said so, as sampling on to a floor of findings compared leaves it out (sampleTree).
+func isolatePackages(isolated []rule.Rule, whole []*packages.Package, fresh []*packages.Package, seeds []uint64,
+	findingOnly bool) (isolationCoverage, error) {
+	coverage := isolationCoverage{keptOf: map[string]int{}}
 	var candidates []*packages.Package
 	for _, candidate := range whole {
 		switch {
@@ -462,6 +482,16 @@ func isolatePackages(isolated []rule.Rule, whole []*packages.Package, fresh []*p
 	wholeRun, wholeError := runIsolated(isolated, candidates, answered)
 	if wholeError != nil {
 		return coverage, fmt.Errorf("running the rules whole: %w", wholeError)
+	}
+	if findingOnly {
+		candidates = slices.DeleteFunc(candidates, func(candidate *packages.Package) bool {
+			if len(wholeRun.findings[candidate]) > 0 {
+				return false
+			}
+			coverage.skipped = append(coverage.skipped, candidate.ID+": its whole run finds nothing, so sampling on "+
+				"to the floor leaves it out")
+			return true
+		})
 	}
 	coverage.packages = len(candidates)
 	held := &answeredFromWhole{whole: answered.answers, variants: map[*types.Package]heldVariant{}}
@@ -510,8 +540,14 @@ func isolatePackages(isolated []rule.Rule, whole []*packages.Package, fresh []*p
 		}
 		wholeKept := keptFindings(wholeRun.findings[made.original], made.stubbed)
 		variantKept := keptFindings(variantRun.findings[variant], made.stubbed)
+		// Every package a variant was made of is listed, one that compared nothing too, so a count by package says
+		// where the comparisons were and where none were.
+		if _, listed := coverage.keptOf[made.original.ID]; !listed {
+			coverage.keptOf[made.original.ID] = 0
+		}
 		for _, count := range wholeKept {
 			coverage.findingsKept += count
+			coverage.keptOf[made.original.ID] += count
 		}
 		for _, line := range slices.Sorted(maps.Keys(wholeKept)) {
 			if variantKept[line] != wholeKept[line] {
@@ -634,7 +670,7 @@ func isolateFixture(test *testing.T, isolated []rule.Rule, fixture isolationFixt
 		return isolationCoverage{}, true
 	}
 	coverage, isolateError := isolatePackages(isolated, fixtureOwn(fixture, loaded.Roots),
-		fixtureOwn(fixture, fresh.Roots), unitIsolationSeeds)
+		fixtureOwn(fixture, fresh.Roots), unitIsolationSeeds, false)
 	if isolateError != nil {
 		test.Errorf("%s: %v", fixture.name, isolateError)
 		return coverage, true
@@ -1030,11 +1066,45 @@ func runPinnedFromStore(test *testing.T, handed bool) pinnedRun {
 // COHERE_UNIT_ISOLATION_SAMPLE does not say.
 const treeSampleSize = 8
 
+// treeSampleFloor is how many findings in kept units the sampled pass compares before it may pass. Most of cohere's
+// own packages give the declaring rules nothing to compare: in a census of fourteen landings' seeds on 2026-12-01,
+// about one package in 36 held a finding, and a first batch of eight compared none in seven of the nine seeds that
+// loaded then. Sampling on, every one of the fourteen reached ten, the least at 12, in one to nineteen batches, a
+// median of about 31 s on two threads. Ten asks for more than one stray finding, so a pass rests on rules shown
+// agreeing across several units, and it sits under the least any seed reached, so the cost stays bounded.
+const treeSampleFloor = 10
+
+// thirdPartyTrees are the directories at cohere's root whose Go is not cohere's own, the TypeScript fork and its
+// generated shims, which cohere's rules do not hold, so the sampled pass leaves them out, saying so.
+var thirdPartyTrees = []string{"TypeScript", "TypeScript-shim"}
+
+// treeEnvironment is the environment the sampled pass loads cohere's tree in: the tree's own workspace, root's go.work,
+// as cohere's gate builds every module, so a shim resolves to the fork it re-exports and a nested module of cohere's
+// own, as modules/jsonc is, loads from root. Without it, the shims' import of the fork reads as no package, every
+// re-exported function as a variable with no type, and a variant of any package calling one as type errors no stub
+// explains (#d047gwa). The proxy is off, so a load never reaches the network.
+var treeEnvironment = []string{"GO111MODULE=on", "GOPROXY=off"}
+
 // treePackageDirectories are the directories under root holding a Go package of cohere's own, as patterns go list
-// takes, leaving out testdata, hidden directories and what a symbolic link reaches, sorted.
-func treePackageDirectories(test *testing.T, root string) []string {
+// takes relative to root, sorted, and the trees left out, each with why: thirdPartyTrees, and a nested module root's
+// go.work does not use, which its workspace load would read as no package. Testdata, hidden directories, node_modules
+// and what a symbolic link reaches are never walked.
+func treePackageDirectories(test *testing.T, root string) ([]string, []string) {
 	test.Helper()
+	workspace, readError := os.ReadFile(filepath.Join(root, "go.work"))
+	if readError != nil {
+		test.Fatalf("the tree's workspace, which its packages load through: %v", readError)
+	}
+	parsed, parseError := modfile.ParseWork(filepath.Join(root, "go.work"), workspace, nil)
+	if parseError != nil {
+		test.Fatal(parseError)
+	}
+	var used []string
+	for _, use := range parsed.Use {
+		used = append(used, filepath.ToSlash(filepath.Clean(use.Path)))
+	}
 	var directories []string
+	var leftOut []string
 	walkError := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkError error) error {
 		if walkError != nil {
 			return walkError
@@ -1042,6 +1112,21 @@ func treePackageDirectories(test *testing.T, root string) []string {
 		if entry.IsDir() {
 			if name := entry.Name(); path != root && (strings.HasPrefix(name, ".") || name == "testdata" ||
 				name == "node_modules") {
+				return filepath.SkipDir
+			}
+			relative, relativeError := filepath.Rel(root, path)
+			if relativeError != nil {
+				return relativeError
+			}
+			if slices.Contains(thirdPartyTrees, filepath.ToSlash(relative)) {
+				leftOut = append(leftOut, "./"+filepath.ToSlash(relative)+": third-party Go, which cohere's rules do "+
+					"not hold")
+				return filepath.SkipDir
+			}
+			if _, statError := os.Stat(filepath.Join(path, "go.mod")); path != root && statError == nil &&
+				!slices.Contains(used, filepath.ToSlash(relative)) {
+				leftOut = append(leftOut, "./"+filepath.ToSlash(relative)+": a module the tree's go.work does not "+
+					"use, which no gate builds")
 				return filepath.SkipDir
 			}
 			return nil
@@ -1063,13 +1148,62 @@ func treePackageDirectories(test *testing.T, root string) []string {
 		test.Fatal(walkError)
 	}
 	slices.Sort(directories)
-	return directories
+	return directories, leftOut
 }
 
-// The sampled pass over cohere's own tree (#h350vqr), run only when asked: with COHERE_UNIT_ISOLATION=tree, a sample
-// of cohere's packages, COHERE_UNIT_ISOLATION_SAMPLE of them or treeSampleSize, chosen by the seed
-// COHERE_UNIT_ISOLATION_SEED names, is isolated as the fixtures are, each package under that one seed, so a run's
-// failure is reproduced by running the test again with the seed it logs. The fixtures' test runs in the module's tests;
+// treeSample is what the sampled pass compared over a tree: the coverage of every batch summed, the packages each
+// batch named, and whether the tree ran out before the floor.
+type treeSample struct {
+	coverage  isolationCoverage
+	batches   [][]string
+	exhausted bool
+}
+
+// sampleTree isolates ordered, package directories of tree in the order a seed shuffled them, in batches of size, each
+// package under seed: the first batch whole, as the sample always was, and then, while fewer than floor findings in
+// kept units have been compared, the next batch, of whose packages only those the declaring rules find something in
+// whole are isolated, since a package they find nothing in has nothing to compare. It stops at the floor, or when
+// ordered runs out, which it says.
+func sampleTree(isolated []rule.Rule, tree isolationFixture, ordered []string, size int, floor int, seed uint64) (
+	treeSample, error) {
+	sample := treeSample{coverage: isolationCoverage{keptOf: map[string]int{}}}
+	for start := 0; start == 0 || sample.coverage.findingsKept < floor; start += size {
+		if start >= len(ordered) {
+			sample.exhausted = true
+			break
+		}
+		batch := slices.Sorted(slices.Values(ordered[start:min(start+size, len(ordered))]))
+		whole, wholeError := load.Packages(tree.directory, batch, tree.environment, nil)
+		fresh, freshError := load.Packages(tree.directory, batch, tree.environment, nil)
+		if wholeError != nil || freshError != nil {
+			return sample, fmt.Errorf("loading %q: %w", batch, errors.Join(wholeError, freshError))
+		}
+		coverage, isolateError := isolatePackages(isolated, whole.Roots, fresh.Roots, []uint64{seed}, start > 0)
+		if isolateError != nil {
+			return sample, fmt.Errorf("isolating %q: %w", batch, isolateError)
+		}
+		sample.coverage.add(coverage)
+		sample.batches = append(sample.batches, batch)
+	}
+	return sample, nil
+}
+
+// treeSampleGap is why sample, taken under seed, may not pass, empty when it compared at least floor findings in kept
+// units: a pass that compared fewer proves too little, so a tree that ran out before the floor is a gap, and red.
+func treeSampleGap(sample treeSample, floor int, seed uint64) string {
+	if sample.coverage.findingsKept >= floor {
+		return ""
+	}
+	return fmt.Sprintf("seed %d: the tree ran out after %d batches with %d findings in kept units compared, under the "+
+		"floor of %d: a gap, never a pass", seed, len(sample.batches), sample.coverage.findingsKept, floor)
+}
+
+// The sampled pass over cohere's own tree (#h350vqr): with COHERE_UNIT_ISOLATION=tree, a sample of cohere's packages,
+// COHERE_UNIT_ISOLATION_SAMPLE of them or treeSampleSize, chosen by the seed COHERE_UNIT_ISOLATION_SEED names, is
+// isolated as the fixtures are, each package under that one seed, so a failure is reproduced by running the test again
+// with the seed it logs. A sample that compares fewer than treeSampleFloor findings in kept units samples on, batch by
+// batch in the seed's order, and a tree that runs out first is a gap, never a pass (#d047gwa). It logs what it
+// compared on one line cohere-dev integrate-job reads for its account. The fixtures' test runs in the module's tests;
 // this one only when asked, since each package loads its dependencies from source twice.
 func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T) {
 	test.Parallel()
@@ -1091,30 +1225,140 @@ func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T
 	if rootError != nil {
 		test.Fatal(rootError)
 	}
-	directories := treePackageDirectories(test, root)
+	directories, leftOut := treePackageDirectories(test, root)
+	test.Logf("seed %d: sampling cohere's %d packages, %d at a time, to a floor of %d findings compared; left out %q",
+		seed, len(directories), sampleSize, treeSampleFloor, leftOut)
 	random := rand.New(rand.NewPCG(seed, 0))
 	random.Shuffle(len(directories), func(left int, right int) {
 		directories[left], directories[right] = directories[right], directories[left]
 	})
-	sample := directories[:min(int(sampleSize), len(directories))]
-	slices.Sort(sample)
-	test.Logf("seed %d: isolating %d of cohere's %d packages: %q", seed, len(sample), len(directories), sample)
-	tree := isolationFixture{name: "cohere", directory: root, patterns: sample, environment: []string{"GOWORK=off"}}
-	whole, wholeError := load.Packages(tree.directory, tree.patterns, tree.environment, nil)
-	fresh, freshError := load.Packages(tree.directory, tree.patterns, tree.environment, nil)
-	if wholeError != nil || freshError != nil {
-		test.Fatalf("loading the sample: %v, %v", wholeError, freshError)
+	tree := isolationFixture{name: "cohere", directory: root, environment: treeEnvironment}
+	sample, sampleError := sampleTree(isolatedRules(test), tree, directories, int(sampleSize), treeSampleFloor, seed)
+	for index, batch := range sample.batches {
+		test.Logf("seed %d: batch %d of cohere's %d packages: %q", seed, index+1, len(directories), batch)
 	}
-	coverage, isolateError := isolatePackages(isolatedRules(test), whole.Roots, fresh.Roots, []uint64{seed})
-	if isolateError != nil {
-		test.Fatalf("seed %d: %v", seed, isolateError)
+	if sampleError != nil {
+		test.Fatalf("seed %d: %v", seed, sampleError)
 	}
-	for _, disagreement := range coverage.disagreements {
+	for _, disagreement := range sample.coverage.disagreements {
 		test.Errorf("seed %d: %s", seed, disagreement)
 	}
-	test.Logf("seed %d: %d packages, %d variants, %d function units stubbed and %d kept, %d findings in kept units "+
-		"compared; left out %q", seed, coverage.packages, coverage.variants, coverage.stubbedUnits, coverage.keptUnits,
-		coverage.findingsKept, coverage.skipped)
+	test.Logf("seed %d: %d packages, %d variants, %d function units stubbed and %d kept, findings in kept units "+
+		"compared by package %v; left out %q", seed, sample.coverage.packages, sample.coverage.variants,
+		sample.coverage.stubbedUnits, sample.coverage.keptUnits, sample.coverage.keptOf, sample.coverage.skipped)
+	test.Logf("unit isolation tree: seed %d isolated %d packages in %d batches and compared %d findings in kept units",
+		seed, sample.coverage.packages, len(sample.batches), sample.coverage.findingsKept)
+	if gap := treeSampleGap(sample, treeSampleFloor, seed); gap != "" {
+		test.Error(gap)
+	}
+}
+
+// treeSampleFixture is the tree-sample fixture as sampleTree reads a tree: a module of three packages no isolated
+// rule finds anything in, quiet_one, quiet_two and quiet_three, and two, found_one and found_two, each of four
+// functions holding one finding of S1008 apiece, so whichever two a seed keeps compare two findings; found_nested, as
+// found_one, in a module of its own its go.work uses; unused, a module it does not; and TypeScript/forked, standing for
+// the third-party fork. It loads as cohere's tree does, through its workspace.
+func treeSampleFixture(test *testing.T) isolationFixture {
+	test.Helper()
+	directory, absoluteError := filepath.Abs(filepath.Join("testdata", "tree_sample"))
+	if absoluteError != nil {
+		test.Fatal(absoluteError)
+	}
+	return isolationFixture{name: "tree_sample", directory: directory, environment: treeEnvironment}
+}
+
+// A sample that compares too little samples on to the floor: a first batch whose packages compare nothing is
+// followed by the next under the same seed, which leaves out quiet_three, since its whole run finds nothing, and
+// compares found_one's two, and then by a third, found_two's two, reaching the floor of four.
+func TestASampleThatComparesTooLittleSamplesOnToTheFloor(test *testing.T) {
+	test.Parallel()
+	sample, sampleError := sampleTree(isolatedRules(test), treeSampleFixture(test),
+		[]string{"./quiet_one", "./quiet_two", "./found_one", "./quiet_three", "./found_two"}, 2, 4, 7)
+	if sampleError != nil {
+		test.Fatal(sampleError)
+	}
+	module := "example.com/tree_sample/"
+	wantKept := map[string]int{module + "quiet_one": 0, module + "quiet_two": 0, module + "found_one": 2,
+		module + "found_two": 2}
+	if len(sample.batches) != 3 || sample.exhausted || sample.coverage.findingsKept != 4 ||
+		sample.coverage.packages != 4 || !maps.Equal(sample.coverage.keptOf, wantKept) {
+		test.Errorf("want 3 batches and 4 packages comparing %v, not run out; got %q, %d packages comparing %v, run "+
+			"out %t", wantKept, sample.batches, sample.coverage.packages, sample.coverage.keptOf, sample.exhausted)
+	}
+	if !slices.ContainsFunc(sample.coverage.skipped, func(skipped string) bool {
+		return strings.HasPrefix(skipped, module+"quiet_three: its whole run finds nothing")
+	}) {
+		test.Errorf("quiet_three was not left out for finding nothing: %q", sample.coverage.skipped)
+	}
+	if gap := treeSampleGap(sample, 4, 7); gap != "" || len(sample.coverage.disagreements) != 0 {
+		test.Errorf("a sample at the floor reads as %q, with disagreements %q", gap, sample.coverage.disagreements)
+	}
+}
+
+// A tree whose packages compare nothing runs out before the floor and reads as a gap, never a pass.
+func TestATreeWithNothingToCompareReadsAsAGap(test *testing.T) {
+	test.Parallel()
+	sample, sampleError := sampleTree(isolatedRules(test), treeSampleFixture(test),
+		[]string{"./quiet_one", "./quiet_two", "./quiet_three"}, 2, 1, 7)
+	if sampleError != nil {
+		test.Fatal(sampleError)
+	}
+	if !sample.exhausted || sample.coverage.findingsKept != 0 || len(sample.batches) != 2 {
+		test.Errorf("want the tree run out in 2 batches with nothing compared; got %q, %d compared, run out %t",
+			sample.batches, sample.coverage.findingsKept, sample.exhausted)
+	}
+	if gap := treeSampleGap(sample, 1, 7); !strings.Contains(gap, "a gap, never a pass") {
+		test.Errorf("a tree that ran out under the floor reads as %q, not a gap", gap)
+	}
+}
+
+// The tree's packages are its own, those of a nested module its go.work uses among them, which the sample loads
+// through the workspace and compares as any other; a nested module the workspace does not use, and the third-party
+// tree, are left out, each saying why.
+func TestATreesNestedModuleIsSampledThroughItsWorkspace(test *testing.T) {
+	test.Parallel()
+	fixture := treeSampleFixture(test)
+	directories, leftOut := treePackageDirectories(test, fixture.directory)
+	wantDirectories := []string{"./found_one", "./found_two", "./nested/found_nested", "./quiet_one", "./quiet_three",
+		"./quiet_two"}
+	wantLeftOut := []string{"./TypeScript: third-party Go, which cohere's rules do not hold",
+		"./unused: a module the tree's go.work does not use, which no gate builds"}
+	if !slices.Equal(directories, wantDirectories) || !slices.Equal(leftOut, wantLeftOut) {
+		test.Errorf("want packages %q, left out %q; got %q, left out %q", wantDirectories, wantLeftOut, directories,
+			leftOut)
+	}
+	sample, sampleError := sampleTree(isolatedRules(test), fixture, []string{"./nested/found_nested"}, 1, 2, 7)
+	if sampleError != nil {
+		test.Fatal(sampleError)
+	}
+	if want := map[string]int{"example.com/tree_sample_nested/found_nested": 2}; !maps.Equal(sample.coverage.keptOf,
+		want) || treeSampleGap(sample, 2, 7) != "" {
+		test.Errorf("want the nested package compared %v; got %v, %q", want, sample.coverage.keptOf,
+			sample.coverage.skipped)
+	}
+}
+
+// The sampled pass loads cohere's tree as its gate builds it, through the workspace: a package calling the fork
+// through a shim's re-exported function, as ecmascript/reference calls ast.SkipParentheses, loads with no type error.
+// Loaded with the workspace off, the shim's import of the fork read as no package and the call as one through a
+// variable with no type, and seeds 435807152998073918, 19223132588391232, 1096381378413941743, 935960161423287132 and
+// 1101305200551059582 went red on a variant no stub explained (#d047gwa).
+func TestTheTreeLoadsAShimCallerWithNoTypeError(test *testing.T) {
+	test.Parallel()
+	root, rootError := filepath.Abs(filepath.Join("..", "..", ".."))
+	if rootError != nil {
+		test.Fatal(rootError)
+	}
+	loaded, loadError := load.Packages(root, []string{"./internal/typescript_language/ecmascript/reference"},
+		treeEnvironment, nil)
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	for _, loadedRoot := range loaded.Roots {
+		if len(loadedRoot.TypeErrors) > 0 || len(loadedRoot.Errors) > 0 {
+			test.Errorf("%s loads with errors: %v %v", loadedRoot.ID, loadedRoot.TypeErrors, loadedRoot.Errors)
+		}
+	}
 }
 
 // The isolation reads its fixtures from COHERE_UNIT_ISOLATION as cohere-dev integrate-job and a run by hand set it:
