@@ -38,8 +38,11 @@ const (
 )
 
 // submitFetchArguments are the fetch of what the preflight merges onto (preflightOnlyOntoRefs), pruned so a group the
-// queue dropped isn't kept as a base. It is the one network read besides the push and gh.
-var submitFetchArguments = []string{"fetch", "--prune", "origin", "main",
+// queue dropped isn't kept as a base. It is the one network read besides the push and gh. It never recurses into a
+// submodule: most of the house's worktrees link TypeScript to another checkout, which git refuses to fetch into
+// ("expected submodule path 'TypeScript' not to be a symbolic link", submit's first run on its own head), and the
+// preflight lays each submodule's pin from this repository's own checkout of it, never from a fetch.
+var submitFetchArguments = []string{"fetch", "--no-recurse-submodules", "--prune", "origin", "main",
 	"refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*"}
 
 // submitBranchPrefix opens the branch a pull request is pushed to when no --branch names one, and submitBranchMost is
@@ -208,11 +211,8 @@ func submit(arguments []string) int {
 	fmt.Fprintf(streams.Errors, "cohere-dev: submit fetches what the preflight merges onto: git %s\n",
 		strings.Join(submitFetchArguments, " "))
 	streams.Show(streams.Errors)
-	fetching := exec.Command("git", submitFetchArguments...)
-	fetching.Dir = worktree
-	if output, fetchError := fetching.CombinedOutput(); fetchError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: the fetch failed, so no check ran: %v: %s\n", fetchError,
-			strings.TrimSpace(string(output)))
+	if fetchError := submitFetch(worktree, os.Environ()); fetchError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: the fetch failed, so no check ran: %v\n", fetchError)
 		return 1
 	}
 	held, heldError := gitOutput(worktree, "ls-remote", "--heads", "origin", "refs/heads/"+branch)
@@ -258,6 +258,16 @@ func submit(arguments []string) int {
 	}
 	fmt.Fprintln(streams.Output, address)
 	return 0
+}
+
+// submitFetch runs submitFetchArguments at worktree in environment, and returns git's words when it fails.
+func submitFetch(worktree string, environment []string) error {
+	fetching := exec.Command("git", submitFetchArguments...)
+	fetching.Dir, fetching.Env = worktree, environment
+	if output, fetchError := fetching.CombinedOutput(); fetchError != nil {
+		return fmt.Errorf("%w: %s", fetchError, strings.TrimSpace(string(output)))
+	}
+	return nil
 }
 
 // submitDirtyPaths are the paths of worktree that hold a change, staged or not, or that the head doesn't track and git
