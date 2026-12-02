@@ -321,7 +321,7 @@ func jsxNoConstructedContextValuesResolvesToCreateContext(ruleContext rule.Conte
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration == nil || declaration.Kind != ast.KindVariableDeclaration {
 			continue
 		}
@@ -584,7 +584,7 @@ func jsxNoConstructedContextValuesFollowIdentifier(
 		return nil
 	}
 
-	declarations := symbol.Declarations
+	declarations := symbol.Declarations()
 	if len(declarations) == 0 {
 		return nil
 	}

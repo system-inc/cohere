@@ -481,8 +481,8 @@ func (walker *Walker) writtenAfter(literal *ast.Node, spread *ast.Node) []string
 				property.Expression(),
 			); later != nil && later.Flags()&checker.TypeFlagsObject != 0 {
 				for _, symbol := range checker.CheckerGetPropertiesOfType(walker.typeChecker, later) {
-					if symbol.Flags&ast.SymbolFlagsOptional == 0 {
-						names = append(names, symbol.Name)
+					if symbol.Flags()&ast.SymbolFlagsOptional == 0 {
+						names = append(names, symbol.Name())
 					}
 				}
 			}

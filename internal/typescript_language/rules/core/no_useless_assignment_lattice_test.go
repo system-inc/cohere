@@ -157,7 +157,7 @@ func TestDeadStoreBitsetSolvesAsTheMapDid(test *testing.T) {
 									"%v block %d: %s live %t in the bitset, %t in the map",
 									root.Node.Kind,
 									block.Index(),
-									symbol.Name,
+									symbol.Name(),
 									bits.has(number),
 									set[symbol],
 								)

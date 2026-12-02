@@ -497,11 +497,10 @@ func blockStatementsOf(node *ast.Node) []*ast.Node {
 		if list := node.AsSourceFile().Statements; list != nil {
 			return list.Nodes
 		}
-	// One accessor covers both kinds: the parser gives a case clause and a default clause the same
-	// CaseOrDefaultClause type, so `AsCaseClause` does not exist. Grepped rather than guessed after
-	// the natural spelling failed to compile.
+	// The two clause kinds are separate types that share one statement list, which the node's own
+	// accessor reads for either kind.
 	case ast.KindCaseClause, ast.KindDefaultClause:
-		if list := node.AsCaseOrDefaultClause().Statements; list != nil {
+		if list := node.StatementList(); list != nil {
 			return list.Nodes
 		}
 	}

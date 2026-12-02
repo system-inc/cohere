@@ -129,7 +129,7 @@ var UseIsNaN = rule.Rule[UseIsNaNOptions]{
 					if clause.Kind != ast.KindCaseClause {
 						continue
 					}
-					if isNaNReference(ruleContext, clause.AsCaseOrDefaultClause().Expression) {
+					if isNaNReference(ruleContext, clause.AsCaseClause().Expression) {
 						ruleContext.ReportNode(clause, messageCaseWithNaN)
 					}
 				}

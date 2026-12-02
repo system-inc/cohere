@@ -537,7 +537,7 @@ func abbreviatedInheritedExternal(
 			if symbol == nil {
 				continue
 			}
-			for _, declaration := range symbol.Declarations {
+			for _, declaration := range symbol.Declarations() {
 				if declaration.Parent != nil &&
 					abbreviatedInheritedExternal(ruleContext, declaration.Parent, name, static, seen) {
 					return true
@@ -576,7 +576,7 @@ func abbreviatedContextDeclaresProperty(
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		key := declaration.Name()
 		if abbreviatedPropertyMember(key) == declaration && declaration.Parent != literal {
 			return true

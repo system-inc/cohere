@@ -300,7 +300,7 @@ func isUnownedPropertyType(ruleContext rule.Context, typeNode *ast.Node) bool {
 	if !rule.IsResolvedSymbol(ruleContext.TypeChecker, symbol) {
 		return true
 	}
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbol = checker.SkipAlias(symbol, ruleContext.TypeChecker)
 	}
 	return rule.IsDeclaredByADependency(symbol)

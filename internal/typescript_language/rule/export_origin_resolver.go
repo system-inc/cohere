@@ -117,7 +117,7 @@ func (resolver *exportOriginResolver) symbol(symbol *ast.Symbol) moduleExport {
 	}
 	resolver.symbols[symbol] = true
 	defer delete(resolver.symbols, symbol)
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		resolver.requireShape(declaration)
 		switch declaration.Kind {
 		case ast.KindImportSpecifier, ast.KindImportClause, ast.KindNamespaceImport, ast.KindExportSpecifier:
@@ -166,7 +166,7 @@ func (resolver *exportOriginResolver) symbol(symbol *ast.Symbol) moduleExport {
 			}
 		}
 	}
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		return resolver.symbol(checker.CheckerGetImmediateAliasedSymbol(resolver.checker, symbol))
 	}
 	return moduleExport{}
@@ -174,10 +174,10 @@ func (resolver *exportOriginResolver) symbol(symbol *ast.Symbol) moduleExport {
 
 func (resolver *exportOriginResolver) moduleSymbol(module *ast.Node) *ast.Symbol {
 	symbol := resolver.checker.GetSymbolAtLocation(module)
-	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbol = checker.CheckerResolveAlias(resolver.checker, symbol)
 	}
-	if symbol == nil || symbol.Flags&ast.SymbolFlagsModule == 0 {
+	if symbol == nil || symbol.Flags()&ast.SymbolFlagsModule == 0 {
 		return nil
 	}
 	return symbol
@@ -186,7 +186,7 @@ func (resolver *exportOriginResolver) moduleSymbol(module *ast.Node) *ast.Symbol
 func (resolver *exportOriginResolver) exportedSymbol(module *ast.Symbol, name string) *ast.Symbol {
 	if module != nil {
 		for _, symbol := range resolver.checker.GetExportsOfModule(module) {
-			if symbol.Name == name {
+			if symbol.Name() == name {
 				return symbol
 			}
 		}
@@ -195,7 +195,7 @@ func (resolver *exportOriginResolver) exportedSymbol(module *ast.Symbol, name st
 }
 
 func (resolver *exportOriginResolver) resolvedSymbol(symbol *ast.Symbol) *ast.Symbol {
-	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		return checker.CheckerResolveAlias(resolver.checker, symbol)
 	}
 	return symbol
@@ -219,7 +219,7 @@ func (resolver *exportOriginResolver) export(module *ast.Node, name string) modu
 	if origin := resolver.symbol(exported); origin.module != nil {
 		return origin
 	}
-	for _, declaration := range moduleSymbol.Declarations {
+	for _, declaration := range moduleSymbol.Declarations() {
 		if declaration.Kind != ast.KindSourceFile {
 			continue
 		}

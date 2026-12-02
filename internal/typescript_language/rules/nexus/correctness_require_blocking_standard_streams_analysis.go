@@ -131,10 +131,10 @@ func (analysis *correctnessRequireBlockingStandardStreamsAnalysis) handsOnMayBlo
 		return analysis.mayBlockWhenRun(unwrapped)
 	case ast.KindIdentifier:
 		symbol := analysis.ruleContext.TypeChecker.GetSymbolAtLocation(unwrapped)
-		if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+		if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 			symbol = analysis.ruleContext.TypeChecker.GetAliasedSymbol(symbol)
 		}
-		if symbol == nil || symbol.Flags&ast.SymbolFlagsFunction == 0 {
+		if symbol == nil || symbol.Flags()&ast.SymbolFlagsFunction == 0 {
 			return false
 		}
 		return analysis.symbolMayBlock(symbol, unwrapped)
@@ -149,13 +149,13 @@ func (analysis *correctnessRequireBlockingStandardStreamsAnalysis) symbolMayBloc
 	name *ast.Node,
 ) bool {
 	resolved := symbol
-	if resolved != nil && resolved.Flags&ast.SymbolFlagsAlias != 0 {
+	if resolved != nil && resolved.Flags()&ast.SymbolFlagsAlias != 0 {
 		resolved = analysis.ruleContext.TypeChecker.GetAliasedSymbol(resolved)
 	}
-	if resolved == nil || len(resolved.Declarations) == 0 {
+	if resolved == nil || len(resolved.Declarations()) == 0 {
 		return true
 	}
-	for _, declaration := range resolved.Declarations {
+	for _, declaration := range resolved.Declarations() {
 		if analysis.declarationMayBlock(declaration, name) {
 			return true
 		}
@@ -250,7 +250,7 @@ func (analysis *correctnessRequireBlockingStandardStreamsAnalysis) localFunction
 	if symbol == nil {
 		return nil
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if ast.GetSourceFileOfNode(declaration) != analysis.ruleContext.SourceFile {
 			continue
 		}

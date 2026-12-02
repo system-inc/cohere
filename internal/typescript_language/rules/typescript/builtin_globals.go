@@ -57,7 +57,7 @@ func builtinGlobalIsValue(typeChecker *checker.Checker, program rule.Program, na
 		return true
 	}
 	symbol := typeChecker.GetGlobalSymbol(name, ast.SymbolFlagsAll, nil)
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		switch declaration.Kind {
 		case ast.KindVariableDeclaration, ast.KindFunctionDeclaration, ast.KindClassDeclaration,
 			ast.KindEnumDeclaration:
@@ -89,7 +89,7 @@ func isLibraryTypeGlobal(typeChecker *checker.Checker, program rule.Program, nam
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		switch declaration.Kind {
 		case ast.KindInterfaceDeclaration, ast.KindTypeAliasDeclaration, ast.KindClassDeclaration,
 			ast.KindEnumDeclaration, ast.KindModuleDeclaration:

@@ -25,8 +25,8 @@ import (
 // while a checker on another resolves names across files through those same tables, so a rule that
 // calls one writes shared state that another goroutine reads, a data race (found with -race by
 // @system_cohere_cache, 2026-10-03: nine races in one cold api run, all from GetLocals in no-shadow
-// and no-redeclare). A rule reads the table without creating it: node.Locals(), symbol.Members,
-// symbol.Exports, and a nil table ranges as empty.
+// and no-redeclare). A rule reads the table without creating it: node.Locals(), symbol.Members(),
+// symbol.Exports(), and a nil table ranges as empty.
 var creatingGetters = map[string]bool{"GetLocals": true, "GetMembers": true, "GetExports": true, "GetSymbolTable": true}
 
 // No rule code calls a compiler getter that creates what it returns.
@@ -35,7 +35,7 @@ func TestRulesCallNoCompilerGetterThatWrites(test *testing.T) {
 
 	for _, call := range creatingGetterCalls(test, guardOverlay(test)) {
 		test.Errorf("%s, which creates the table when it is missing and so writes to a node or symbol other "+
-			"workers read; read it without creating it (node.Locals(), symbol.Members, symbol.Exports)", call)
+			"workers read; read it without creating it (node.Locals(), symbol.Members(), symbol.Exports())", call)
 	}
 }
 

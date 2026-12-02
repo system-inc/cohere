@@ -498,7 +498,7 @@ func refsNodeHasRefType(ruleContext rule.Context, node *ast.Node) bool {
 	// `internal/utilities/typecheck/specifier.go:39` already does this alias-then-symbol fallback for
 	// exactly this reason. Probed on our own checker rather than inferred.
 	if alias := shimchecker.AliasOfType(valueType); alias != nil {
-		if aliasSymbol := alias.Symbol(); aliasSymbol != nil && aliasSymbol.Name == "RefCallback" {
+		if aliasSymbol := alias.Symbol(); aliasSymbol != nil && aliasSymbol.Name() == "RefCallback" {
 			return true
 		}
 	}
@@ -515,7 +515,7 @@ func refsNodeHasRefType(ruleContext rule.Context, node *ast.Node) bool {
 	// Measured: `const set = mergeReferences([inner, ref])` is clean upstream and was 8 findings on
 	// Kirk's tree, one in every form-field component that forwards a ref. The corpus cannot see this
 	// because no fixture merges refs.
-	return symbol.Name == "RefObject" || symbol.Name == "MutableRefObject" || symbol.Name == "RefCallback"
+	return symbol.Name() == "RefObject" || symbol.Name() == "MutableRefObject" || symbol.Name() == "RefCallback"
 }
 
 // ---------------------------------------------------------------------------

@@ -37,6 +37,7 @@ var GetRangeOfTokenAtPosition = scanner.GetRangeOfTokenAtPosition
 var GetScannerForSourceFile = scanner.GetScannerForSourceFile
 var GetShebang = scanner.GetShebang
 var GetSourceTextOfNodeFromSourceFile = scanner.GetSourceTextOfNodeFromSourceFile
+var GetStringLiteralSourceOffset = scanner.GetStringLiteralSourceOffset
 var GetTextOfJSDocComment = scanner.GetTextOfJSDocComment
 var GetTextOfNode = scanner.GetTextOfNode
 var GetTextOfNodeFromSourceText = scanner.GetTextOfNodeFromSourceText

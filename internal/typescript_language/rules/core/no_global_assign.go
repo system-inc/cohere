@@ -177,9 +177,9 @@ func resolvesToAGlobalThroughShorthand(ruleContext rule.Context, identifier *ast
 		return resolvesToAGlobal(ruleContext, identifier)
 	}
 	symbol := ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(identifier.Parent)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	declaringFile := ast.GetSourceFileOfNode(symbol.Declarations[0])
+	declaringFile := ast.GetSourceFileOfNode(symbol.Declarations()[0])
 	return declaringFile != nil && declaringFile.IsDeclarationFile
 }

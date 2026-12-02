@@ -36,7 +36,7 @@ func ReadProjectConfiguration(configurationFileName string) (ProjectConfiguratio
 		tspath.RootedFilePath(normalizedFileName),
 		&core.CompilerOptions{},
 		nil,
-		fileSystem,
+		tsoptions.NewDefaultParseConfigHost(fileSystem),
 		nil,
 	)
 	if len(configurationErrors) > 0 {

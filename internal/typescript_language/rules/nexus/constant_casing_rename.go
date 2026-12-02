@@ -59,7 +59,7 @@ func fileLocalRenameFix(ruleContext rule.Context, name *ast.Node, newName string
 	declared := ruleContext.TypeChecker.GetSymbolAtLocation(name)
 	// One declaration, or something merged into the name (a type alias, a namespace) answers to the
 	// old spelling where the checker's value lookup cannot see it.
-	if declared == nil || len(declared.Declarations) != 1 {
+	if declared == nil || len(declared.Declarations()) != 1 {
 		return rule.Fix{}, false
 	}
 

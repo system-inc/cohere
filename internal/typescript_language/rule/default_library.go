@@ -60,7 +60,7 @@ func IsSymbolFromDefaultLibrary(
 		return false
 	}
 
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		sourceFile := ast.GetSourceFileOfNode(declaration)
 		if IsSourceFileDefaultLibrary(program, sourceFile) {
 			return true
@@ -77,7 +77,7 @@ func IsDeclaredOnlyInDefaultLibraries(program Program, symbol *ast.Symbol) bool 
 	if symbol == nil {
 		return true
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file != nil && !IsSourceFileDefaultLibrary(program, file) {
 			return false

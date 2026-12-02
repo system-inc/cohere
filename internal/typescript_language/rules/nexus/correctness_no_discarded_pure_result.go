@@ -154,10 +154,10 @@ func correctnessNoDiscardedPureResultCheck(ruleContext rule.Context, statement *
 // declaration, to a side-effect-free method of the default library's String, Array or ReadonlyArray.
 func correctnessNoDiscardedPureResultIsPure(ruleContext rule.Context, name *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		owner := declaration.Parent
 		if declaration.Kind != ast.KindMethodSignature || owner == nil || owner.Kind != ast.KindInterfaceDeclaration ||
 			owner.Name() == nil {

@@ -725,7 +725,7 @@ func superFlowOfSwitch(statement *ast.SwitchStatement, entry superState) superFl
 		if clause.Kind == ast.KindDefaultClause {
 			hasDefault = true
 		}
-		statements := clause.AsCaseOrDefaultClause().Statements.Nodes
+		statements := clause.Statements()
 		if len(statements) == 0 {
 			if index == len(clauses)-1 {
 				// Nothing after it to fall through to.

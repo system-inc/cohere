@@ -229,7 +229,7 @@ func FindUnreferenced(
 						index.record(symbol, from)
 						// An import binding is an alias; the thing actually used is what it points
 						// at. Recording only the alias leaves every real declaration looking unused.
-						if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+						if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 							if aliased := checker.GetAliasedSymbol(symbol); aliased != nil {
 								index.record(aliased, from)
 							}
