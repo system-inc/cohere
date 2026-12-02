@@ -8,7 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
-// TestByteOrderMarksAndCarriageReturnsMatchTheForkInEveryLanguage: main/core.js strips a byte order
+// TestByteOrderMarksAndCarriageReturnsMatchTheFork: main/core.js strips a byte order
 // mark and turns carriage returns into newlines before any printer runs, and Formatter does the same
 // once for all of them, so no printer has to. Measured with the normalization removed: markdown and
 // TypeScript print a carriage-return file differently from the fork, while the others happen to
@@ -19,8 +19,9 @@ import (
 // flipped condition, an off-by-one, a dropped case or a wrong name or option behind a switch, every one run
 // against every row. The set keeps, for each mutant it caught, two rows that catch it where the whole set had
 // two, and its first row, its plainest case, and after the cut every mutant fails exactly the tests it failed
-// before. The normalization is one path for every language, so the rows it needs are where a miss shows.
-func TestByteOrderMarksAndCarriageReturnsMatchTheForkInEveryLanguage(test *testing.T) {
+// before. The normalization is one path for every language, Formatter's, so the five languages whose rows catch
+// its mutants (TypeScript, TSX, package.json, markdown and yaml) prove it for the rest.
+func TestByteOrderMarksAndCarriageReturnsMatchTheFork(test *testing.T) {
 	test.Parallel()
 	sources := map[string]string{
 		"probe.ts":     "const a = { b: 1 }\n// comment\nconst c = `line\nline`\n",
