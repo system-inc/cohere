@@ -44,12 +44,22 @@ var nameRenames = []nameRename{
 	{"CohereSettings.md", "Cohere.md"},
 }
 
-// skippedPrefixes are paths, relative to the root, that are never edited: the TypeScript submodule, the Swift
-// engine (another unit's), and this codemod, whose table holds the old names on purpose.
+// skippedPrefixes are paths, relative to the root, that are never edited: the TypeScript submodule, the Swift engine
+// (another unit's), this codemod and the refusal of a retired name, whose tables hold the old names on purpose, the
+// refusal's tests, which write the old files, the README's note of the rename, and the history: the changelog, its
+// generated copy and the release floor's reason, which name the file the releases before 0.2 read.
 var skippedPrefixes = []string{
 	"TypeScript/",
 	"swift_language/",
 	"tools/go_codemods/command/settings_file_name/",
+	"internal/settings/settings_file/",
+	"internal/front_door/retired_settings_test.go",
+	"internal/format/format_options/resolve_test.go",
+	"internal/go_language/settings/settings_test.go",
+	"README.md",
+	"CHANGELOG.md",
+	"documentation/data/changelog.json",
+	"internal/release/packaging/build.go",
 }
 
 // main is the one way out: it exits with the code finishedExitCode returns, once that has run its deferred show.
