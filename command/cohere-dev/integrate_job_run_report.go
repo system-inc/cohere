@@ -38,7 +38,7 @@ import (
 //     left out, since no test failed and the job didn't pass.
 //
 // Zach reads it strictly: exactly those keys, whole numbers, and each text within its bound (reportTextBounds), the
-// whole at most reportBytesMost. A part the job never reached, the tests' counts when it refused before them, is left
+// whole at most reportBytesMost's. A part the job never reached, the tests' counts when it refused before them, is left
 // out, as the reader allows.
 //
 // Schema 2 adds steps, each step's seconds, race, the -race run's packages run and replayed, and measured, how the
@@ -76,9 +76,15 @@ import (
 // integrateJobReportSchema is the schema the report says.
 const integrateJobReportSchema = 6
 
-// reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost), 256
-// KiB on loom's main, so reportTestRunsMost test runs fit beside schema 7's failures.
-const reportBytesMost = 256 * 1024
+// reportBytesMost is the most bytes the report's JSON may hold under schema before Zach refuses it
+// (LandReportLineBytesMost): 256 KiB from schema 7, on loom's main, so reportTestRunsMost test runs fit beside its
+// failures, and 64 KiB before it, which a Zach still reading schema 6 holds a report to.
+func reportBytesMost(schema int) int {
+	if schema >= 7 {
+		return 256 * 1024
+	}
+	return 64 * 1024
+}
 
 // reportTextBounds are the most characters Zach takes of each of a failure's texts, line each of schema 7's lines. A
 // text is cut to that many bytes, at a character's edge, so it holds no more characters than its bound in any
@@ -100,14 +106,15 @@ type reportFailure struct {
 
 // reportRun is what one `go test -json` stream of the tests' script said, for the report: the packages that ended,
 // replayed and failed, each top-level test by package and name and whether it failed, its first failure and that
-// failure's lines naming where it failed (reportFailureLines), each race the race detector reported in it, and why it
-// was read only in part, nil when it was read whole.
+// failure's lines naming where it failed (reportFailureLines) with how many of them held a house path and were left
+// out, each race the race detector reported in it, and why it was read only in part, nil when it was read whole.
 type reportRun struct {
 	ended, replayed, failed int
 	tests                   map[string]bool
 	testOrder               []string
 	first                   *reportFailure
 	firstLines              []string
+	firstLinesHoused        int
 	races                   []raceReport
 	unread                  error
 }
@@ -131,8 +138,8 @@ const raceLinesSaid = 60
 const reportSaidNothing = "it failed, and said nothing of why"
 
 // reportFailureLocation is a line of a test's output naming where it failed, `<file>.go:<line>: `, as `testing`
-// prints it, indented under the test.
-var reportFailureLocation = regexp.MustCompile(`^\s*([A-Za-z0-9_./-]+\.go):([0-9]+): `)
+// prints it, indented under the test, or `<file>.go:<line>:<column>: `, as the compiler and go vet print one.
+var reportFailureLocation = regexp.MustCompile(`^\s*([A-Za-z0-9_./-]+\.go):([0-9]+):(?:[0-9]+:)? `)
 
 // readReportRun reads stream, the tests' script's `go test -json` for one run, for the report, its packages counted
 // part by part (packagesCounted) and its tests, first failure and race reports in the stream's order. A stream that
@@ -181,7 +188,7 @@ func readReportRun(stream []byte) reportRun {
 				if event.Action == "fail" && run.first == nil {
 					run.first = &reportFailure{Package: event.Package,
 						Message: reportMessage(packageOutput[event.Package])}
-					run.firstLines = reportFailureLines(packageOutput[event.Package])
+					run.firstLines, run.firstLinesHoused = reportFailureLines(packageOutput[event.Package])
 					raced := strings.Contains(run.first.Message, raceDetected)
 					run.first.Message = raceLed(run.first.Message, raceOf(run.races, event.Package, "", raced))
 				}
@@ -202,7 +209,7 @@ func readReportRun(stream []byte) reportRun {
 			}
 			if run.first == nil {
 				run.first = testFailure(event.Package, topLevel, testOutput[key])
-				run.firstLines = reportFailureLines(testOutput[key])
+				run.firstLines, run.firstLinesHoused = reportFailureLines(testOutput[key])
 				raced := strings.Contains(run.first.Message, raceDetected)
 				run.first.Message = raceLed(run.first.Message, raceOf(run.races, event.Package, topLevel, raced))
 			}
@@ -287,6 +294,36 @@ func reportMessage(output []string) string {
 		return reportSaidNothing
 	}
 	return strings.Join(lines, "\n")
+}
+
+// withoutHousePaths is text with each line holding a house path left out (holdsHousePath), as each of a run's texts
+// is, and how many were: a failure's message is a public comment's text, and test output names home directories.
+func withoutHousePaths(text string) (string, int) {
+	lines, housed := []string{}, 0
+	for _, line := range strings.Split(text, "\n") {
+		if holdsHousePath(line) {
+			housed++
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n"), housed
+}
+
+// housedNote is the line that leads a failure's message when lines holding a house path were left out of it, housed of
+// its own and linesHoused of its lines, so a reader knows the message is short of them; empty when none was.
+func housedNote(housed int, linesHoused int) string {
+	said := []string{}
+	if housed > 0 {
+		said = append(said, strconv.Itoa(housed)+" of this message's lines")
+	}
+	if linesHoused > 0 {
+		said = append(said, strconv.Itoa(linesHoused)+" of its lines naming where it failed")
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return "(left out for holding a house path: " + strings.Join(said, " and ") + ")"
 }
 
 // cutText is text cut to at most most bytes, at a character's edge.
@@ -625,6 +662,8 @@ func readReportMachine(operatingSystem string, run machineRunner, swift string) 
 // report is the report of a job that exited code, as schema says it, for job's report line.
 func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	report := integrateJobReport{Schema: schema}
+	// linesHoused is how many of the first failure's lines held a house path and were left out of them.
+	linesHoused := 0
 	var runs []reportRun
 	raced := false
 	if job.testOutput != nil {
@@ -661,17 +700,14 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			report.Packages.Replayed += run.replayed
 			report.Packages.Failed += run.failed
 		}
-		// A package a check's go test failed counts once, unless the plain run failed it already; checks is empty
-		// before schema 7.
-		plainFailed := map[string]bool{}
-		for _, failing := range partFailures {
-			plainFailed[failing.importPath] = plainFailed[failing.importPath] || !failing.race
-		}
-		for _, failing := range checks.failing {
-			if !plainFailed[failing.importPath] {
-				plainFailed[failing.importPath] = true
-				report.Packages.Failed++
+		// From 7, failed counts each package that failed anywhere once: in any part of the tests step, its -race run's
+		// among them, or in a check's go test (the Go Square's ruling on #550).
+		if schema >= 7 {
+			failedPackages := map[string]bool{}
+			for _, failing := range slices.Concat(partFailures, checks.failing) {
+				failedPackages[failing.importPath] = true
 			}
+			report.Packages.Failed = len(failedPackages)
 		}
 		// Each test once across both runs and the checks' go tests, failed when any run of it failed.
 		failedAnywhere := map[string]bool{}
@@ -704,6 +740,7 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			for _, run := range runs {
 				if run.first != nil {
 					report.FirstFailure = reportFirstFailure{Said: true, Failure: run.first, Lines: run.firstLines}
+					linesHoused = run.firstLinesHoused
 					break
 				}
 			}
@@ -712,12 +749,28 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			report.Race = &reportRace{Run: runs[1].ended, Replayed: runs[1].replayed}
 		}
 	}
-	// From 7: a red whose tests named no failure, a red check, names the check's first failing test.
+	// From 7: a red whose tests named no failure, a red check, names the check's first failing test; and a red whose
+	// failing step names none at all says that step's own last lines, so a red always says why (#550).
 	if schema >= 7 && code != 0 && !report.FirstFailure.Said && checks.first != nil {
 		report.FirstFailure = reportFirstFailure{Said: true, Failure: checks.first, Lines: checks.firstLines}
+		linesHoused = checks.firstLinesHoused
+	}
+	if schema >= 7 && code != 0 && !report.FirstFailure.Said && job.failedStep != nil {
+		failure, lines, housed := job.stepTail(*job.failedStep)
+		report.FirstFailure = reportFirstFailure{Said: true, Failure: failure, Lines: lines}
+		linesHoused = housed
 	}
 	if schema < 7 {
-		report.FirstFailure.Lines = nil
+		report.FirstFailure.Lines, linesHoused = nil, 0
+	}
+	// A message is a public comment's text, so a line of it holding a house path is left out, at every schema, and
+	// the message says how many were, with the lines left out of its lines.
+	if failure := report.FirstFailure.Failure; failure != nil {
+		message, housed := withoutHousePaths(failure.Message)
+		if note := housedNote(housed, linesHoused); note != "" {
+			message = note + "\n" + message
+		}
+		failure.Message = message
 	}
 	if code == 0 {
 		report.FirstFailure = reportFirstFailure{Said: true}
@@ -750,7 +803,7 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 		testsSeconds, stepRan := job.stepSeconds["tests"]
 		report.TestParts = readTestParts(job.testOutput, testsSeconds, stepRan)
 		report.TestRuns = readTestRuns(job.testOutput, modulePath(job.tree, ""), job.rerunCauses,
-			func(line string) { job.say("%s", line) })
+			reportTestRunsMost(schema), func(line string) { job.say("%s", line) })
 	}
 	return report
 }
@@ -832,7 +885,7 @@ func (job *integrateJobRun) sayRace(races []raceReport) {
 }
 
 // reportLine is report, a job's as a schema says it, its JSON in base64, as its line says it. A failure's texts are
-// cut to their bounds, and while the whole is past reportBytesMost it is made smaller until it fits, so the line is
+// cut to their bounds, and while the whole is past reportBytesMost's it is made smaller until it fits, so the line is
 // never one Zach refuses for its size: first the test runs past the slowest reportTestRunsDetailed lose their why and
 // slowest test, then a failure's message is cut by half, then the runs are left out, fastest first, the slowest
 // reportTestRunsDetailed last, and then schema 7's failures past the first, the last first, each counted in
@@ -855,7 +908,7 @@ func reportLine(report integrateJobReport) (string, error) {
 			return "", marshalError
 		}
 		switch {
-		case len(contents) <= reportBytesMost:
+		case len(contents) <= reportBytesMost(report.Schema):
 			return base64.StdEncoding.EncodeToString(contents), nil
 		case detailed > reportTestRunsDetailed:
 			detailed = reportTestRunsDetailed

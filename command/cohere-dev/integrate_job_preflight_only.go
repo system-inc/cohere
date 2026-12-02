@@ -458,7 +458,7 @@ func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, envir
 	vetStarted := time.Now()
 	bounded, cancel := context.WithTimeout(context.Background(), preflightOnlyVetBound)
 	defer cancel()
-	code := goVet(bounded, tree, patterns, vetEnvironment)
+	code := goVet(bounded, tree, patterns, vetEnvironment, nil)
 	if errors.Is(bounded.Err(), context.DeadlineExceeded) {
 		return "", fmt.Sprintf("the merge's tree wasn't type-checked: go vet ran past its bound of %s on %s and was "+
 			"stopped, so the preflight can't say the integrate job would pass it", preflightOnlyVetBound, vetted), nil

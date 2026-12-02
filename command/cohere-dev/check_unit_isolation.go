@@ -402,12 +402,12 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 	check.Dir = worktree
 	check.Env = append(environment(), "COHERE_UNIT_ISOLATION=rules",
 		"COHERE_UNIT_ISOLATION_RULES="+strings.Join(directories, ","))
-	check.Stdout, check.Stderr = checkStreams(kept)
-	check.WaitDelay = checkOutputDelay(kept)
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := check.Run(); runError != nil {
+	check.Stdout, check.Stderr = checkStreams(kept)
+	check.WaitDelay = checkOutputDelay(kept)
+	if runError := kept.run(check, "isolation"); runError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: a changed rule finds otherwise in a unit a variant keeps, so "+
 			"nothing landed; the failures above name the rule and the unit\n")
 		return exitCodeOf(runError), true, ""

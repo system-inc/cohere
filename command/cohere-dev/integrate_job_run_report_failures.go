@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -13,8 +14,9 @@ import (
 // step that refused and the check when it was the checks step; failures, every package run that failed, the tests
 // step's parts and a check's own go test alike, each with its failing tests; and firstFailure's lines, the first
 // failure's own `<file>.go:<line>: <message>` lines. A check's failing tests and packages count in tests and packages
-// as a test step's do, so a red never reads 0 failed when a test failed anywhere. Loom's reader takes schema 7 as a
-// closed grammar, refusing the whole report for any other word, so each word here is one of its own.
+// as a test step's do, so a red never reads 0 failed when a test failed anywhere, and a red whose failing step names
+// no failure at all says that step's own last lines (stepTail), so a red always says why (#550). Loom's reader takes
+// schema 7 as a closed grammar, refusing the whole report for any other word, so each word here is one of its own.
 
 // reportFailedStep is the step of a red job that refused, by its name in steps, and the check, by its name in verify,
 // when that step is the checks: the step one of reportSteps, and the check one of vet, ruleCpu, isolation,
@@ -117,12 +119,14 @@ func readPartFailures(output []byte) []failingRun {
 
 // checkRead is what the checks' own go tests printed, read for the report: each package run that failed, the
 // check's name its part; each top-level test that failed, by its package and name as the report's counts key a test;
-// and the first failure, nil when none failed, with its lines naming where it failed (reportFailureLines).
+// and the first failure, nil when none failed, with its lines naming where it failed (reportFailureLines) and how
+// many of those held a house path and were left out.
 type checkRead struct {
-	failing     []failingRun
-	failedTests []string
-	first       *reportFailure
-	firstLines  []string
+	failing          []failingRun
+	failedTests      []string
+	first            *reportFailure
+	firstLines       []string
+	firstLinesHoused int
 }
 
 // reportCheckNames are the checks that run a go test, by their names in verify, in the order the checks step runs
@@ -141,7 +145,7 @@ func (job *integrateJobRun) readChecks() checkRead {
 		read.failing = append(read.failing, one.failing...)
 		read.failedTests = append(read.failedTests, one.failedTests...)
 		if read.first == nil {
-			read.first, read.firstLines = one.first, one.firstLines
+			read.first, read.firstLines, read.firstLinesHoused = one.first, one.firstLines, one.firstLinesHoused
 		}
 	}
 	return read
@@ -151,12 +155,14 @@ func (job *integrateJobRun) readChecks() checkRead {
 // it: each `--- FAIL: <test> (<seconds>)`, a subtest's indented under its parent's, is a failing test, each line under
 // a top-level test's result or after a -v `=== ` line naming it is that test's own, and the package's `FAIL\t<package>`
 // line after them names the package they failed in. A failure is read as testFailure reads a test's output from
-// `go test -json`, so its file, line, message and lines are the tests step's own reading. check is the check's name
-// in verify, each failure's part.
+// `go test -json`, so its file, line, message and lines are the tests step's own reading. A package that failed with
+// no test failing, a build that failed or a test binary that timed out, is read from every line it printed, since a
+// timeout's panic is printed under the test it stopped; its lines are the last of them when none names where it
+// failed. check is the check's name in verify, each failure's part.
 func readCheckFailures(output []byte, check string) checkRead {
 	read := checkRead{}
 	// What the package now ending printed: its failing tests and top-level tests, each top-level test's lines, its
-	// first failing top-level test, its own lines outside any test, and the test the lines now read are of.
+	// first failing top-level test, every line it printed, and the test the lines now read are of.
 	failedTests, failedTopLevel := []string{}, []string{}
 	testOutput, packageOutput := map[string][]string{}, []string{}
 	firstTest, current := "", ""
@@ -166,6 +172,7 @@ func readCheckFailures(output []byte, check string) checkRead {
 		firstTest, current = "", ""
 	}
 	for _, line := range strings.Split(string(output), "\n") {
+		packageOutput = append(packageOutput, line)
 		trimmed := strings.TrimLeft(line, " ")
 		switch {
 		case strings.HasPrefix(line, "=== "):
@@ -207,10 +214,13 @@ func readCheckFailures(output []byte, check string) checkRead {
 				// A package that failed with no test failing is a build that failed, or a binary that died outside its
 				// tests, as the tests step reads one.
 				read.first = &reportFailure{Package: importPath, Message: reportMessage(packageOutput)}
-				read.firstLines = reportFailureLines(packageOutput)
+				read.firstLines, read.firstLinesHoused = reportFailureLines(packageOutput)
+				if len(read.firstLines) == 0 {
+					read.firstLines, read.firstLinesHoused = reportTailLines(packageOutput)
+				}
 				if firstTest != "" {
 					read.first = testFailure(importPath, firstTest, testOutput[firstTest])
-					read.firstLines = reportFailureLines(testOutput[firstTest])
+					read.firstLines, read.firstLinesHoused = reportFailureLines(testOutput[firstTest])
 				}
 			}
 			ended()
@@ -219,11 +229,9 @@ func readCheckFailures(output []byte, check string) checkRead {
 			ended()
 			continue
 		}
-		if current == "" {
-			packageOutput = append(packageOutput, line)
-			continue
+		if current != "" {
+			testOutput[current] = append(testOutput[current], line)
 		}
-		testOutput[current] = append(testOutput[current], line)
 	}
 	return read
 }
@@ -239,23 +247,78 @@ func testResultName(trimmed string) string {
 }
 
 // reportFailureLines are the lines of output, a failure's, that name where it failed, `<file>.go:<line>: <message>`
-// (reportFailureLocation), as testing prints them, in order: schema 7's firstFailure.lines. Each is trimmed of its
-// indent and cut to reportTextBounds.line, at most reportFailureLinesMost are kept, and a line holding a house path is
-// left out, as each of a run's texts is (holdsHousePath).
-func reportFailureLines(output []string) []string {
-	lines := []string{}
+// or a compiler's and go vet's `<file>.go:<line>:<column>: <message>` (reportFailureLocation), in order: schema 7's
+// firstFailure.lines. Each is trimmed of its indent and cut to reportTextBounds.line, at most reportFailureLinesMost
+// are kept, and a line holding a house path is left out, as each of a run's texts is (holdsHousePath), and counted.
+func reportFailureLines(output []string) ([]string, int) {
+	lines, housed := []string{}, 0
 	for _, chunk := range output {
 		for _, line := range strings.Split(strings.TrimRight(chunk, "\n"), "\n") {
 			if len(lines) == reportFailureLinesMost {
-				return lines
+				return lines, housed
 			}
-			if !reportFailureLocation.MatchString(line) || holdsHousePath(line) {
+			if !reportFailureLocation.MatchString(line) {
+				continue
+			}
+			if holdsHousePath(line) {
+				housed++
 				continue
 			}
 			lines = append(lines, cutText(strings.TrimSpace(line), reportTextBounds.line))
 		}
 	}
-	return lines
+	return lines, housed
+}
+
+// reportTailLines are the last lines of output, what a step or a check printed and said, at most
+// reportFailureLinesMost, in order: the job's own account lines, which the log holds, a `go test -json` event or a
+// record of cohere's, which the report reads apart, and blank lines left out, each trimmed and cut to
+// reportTextBounds.line, and a line holding a house path left out and counted, as reportFailureLines leaves one out.
+func reportTailLines(output []string) ([]string, int) {
+	kept := []string{}
+	for _, chunk := range output {
+		for _, line := range strings.Split(strings.TrimRight(chunk, "\n"), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, integrateJobMarker) || strings.HasPrefix(trimmed, "{") {
+				continue
+			}
+			kept = append(kept, trimmed)
+		}
+	}
+	// Read from the end, so the lines left out for a house path are those among the last, the ones the tail held.
+	lines, housed := []string{}, 0
+	for index := len(kept) - 1; index >= 0 && len(lines) < reportFailureLinesMost; index-- {
+		if holdsHousePath(kept[index]) {
+			housed++
+			continue
+		}
+		lines = append(lines, cutText(kept[index], reportTextBounds.line))
+	}
+	slices.Reverse(lines)
+	return lines, housed
+}
+
+// stepTail is the first failure of a red whose failing step, failed, named no failure: the step, and its check when it
+// is the checks, named in its message, and its lines the last lines it printed and said (reportTailLines), with how
+// many of those held a house path. A check's are what it kept (checkOutputs); the tests step's are its script's
+// output and then what the step said of itself; any other step's what it said of itself (stepOutputs). A check a
+// process held the output of past its wait says so (checkHeldSentence). Its package is empty, since no package failed.
+func (job *integrateJobRun) stepTail(failed reportFailedStep) (*reportFailure, []string, int) {
+	output := job.stepOutputs[failed.Step]
+	named := "the " + failed.Step + " step"
+	switch {
+	case failed.Check != "":
+		output = job.checkOutputs[failed.Check]
+		named = "the " + failed.Check + " check of the checks step"
+	case failed.Step == "tests":
+		output = slices.Concat(job.testOutput, []byte("\n"), job.stepOutputs["tests"])
+	}
+	message := named + " refused and named no failing test; its last lines say why"
+	if failed.Check != "" && failed.Check == job.heldCheck {
+		message = checkHeldSentence(failed.Check, checkOutputWait)
+	}
+	lines, housed := reportTailLines([]string{string(output)})
+	return &reportFailure{Message: message}, lines, housed
 }
 
 // reportFailures is failing as schema 7's failures says it, in order, and failuresMore, how many failing runs it

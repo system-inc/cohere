@@ -28,15 +28,17 @@ func testedNamed(covered project.Workspace) string {
 
 // goVet runs go vet of patterns in the worktree, in environment, writing to the terminal, and returns its exit code:
 // the first of the integrate job's checks (integrate_job_run.go). It is stopped when bounded ends: the preflight bounds
-// it (preflightOnlyVetBound), and the job's own vet passes a context that never does.
-func goVet(bounded context.Context, worktree string, patterns []string, environment []string) int {
+// it (preflightOnlyVetBound), and the job's own vet passes a context that never does. What it printed is kept in kept
+// as well, when it is not nil, so a red vet's report says go vet's own lines.
+func goVet(bounded context.Context, worktree string, patterns []string, environment []string, kept *checkOutput) int {
 	vet := exec.CommandContext(bounded, "go", append([]string{"vet"}, patterns...)...)
 	vet.Dir, vet.Env = worktree, environment
-	vet.Stdout, vet.Stderr = os.Stdout, os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := vet.Run(); runError != nil {
+	vet.Stdout, vet.Stderr = checkStreams(kept)
+	vet.WaitDelay = checkOutputDelay(kept)
+	if runError := kept.run(vet, "vet"); runError != nil {
 		return exitCodeOf(runError)
 	}
 	return 0
@@ -79,12 +81,12 @@ func checkRuleCpu(worktree string, environment func() []string, kept *checkOutpu
 		"./"+filepath.ToSlash(filepath.Dir(ruleCpuCheck)),
 	)
 	check.Dir, check.Env = worktree, environment()
-	check.Stdout, check.Stderr = checkStreams(kept)
-	check.WaitDelay = checkOutputDelay(kept)
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := check.Run(); runError != nil {
+	check.Stdout, check.Stderr = checkStreams(kept)
+	check.WaitDelay = checkOutputDelay(kept)
+	if runError := kept.run(check, "ruleCpu"); runError != nil {
 		return exitCodeOf(runError), true
 	}
 	fmt.Fprintf(streams.Errors, "cohere-dev: rule CPU budget passed (%s)\n",
@@ -110,12 +112,12 @@ func checkDocumentation(worktree string, environment func() []string, kept *chec
 	started := time.Now()
 	check := exec.Command("go", "run", documentationGenerator, "-check")
 	check.Dir, check.Env = worktree, environment()
-	check.Stdout, check.Stderr = checkStreams(kept)
-	check.WaitDelay = checkOutputDelay(kept)
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := check.Run(); runError != nil {
+	check.Stdout, check.Stderr = checkStreams(kept)
+	check.WaitDelay = checkOutputDelay(kept)
+	if runError := kept.run(check, "documentation"); runError != nil {
 		fmt.Fprintf(
 			streams.Errors,
 			"cohere-dev: the documentation is stale, so nothing landed: recapture it with `%s`, commit "+

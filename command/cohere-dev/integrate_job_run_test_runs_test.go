@@ -155,7 +155,7 @@ const testRunsWant = `[{"package":"b","seconds":9,"race":true,"why":"its test bi
 func TestTheTestRunsAreEveryRunThatRan(test *testing.T) {
 	test.Parallel()
 	leftOut := []string{}
-	runs := readTestRuns([]byte(testRunsOutput), "example.com/m", testRunsCauses,
+	runs := readTestRuns([]byte(testRunsOutput), "example.com/m", testRunsCauses, reportTestRunsMost(7),
 		func(line string) { leftOut = append(leftOut, line) })
 	said, marshalError := json.Marshal(runs)
 	if marshalError != nil {
@@ -209,7 +209,7 @@ func TestTheReportSaysTheTestPartsAndRunsFromSchemaSix(test *testing.T) {
 }
 
 // A run whose package Zach doesn't take, by Loom's own pattern or for a house path in it, is left out and said, a
-// slowest test Zach doesn't take is left out of its row, and past reportTestRunsMost the fastest are left out.
+// slowest test Zach doesn't take is left out of its row, and past reportTestRunsMost's the fastest are left out.
 func TestTheTestRunsLeaveOutWhatZachRefuses(test *testing.T) {
 	test.Parallel()
 	refused := []string{
@@ -229,20 +229,19 @@ func TestTheTestRunsLeaveOutWhatZachRefuses(test *testing.T) {
 	}
 	lines = append(lines, `{"Action":"pass","Package":"example.com/m/q","Test":"-TestRoot","Elapsed":1}`,
 		`{"Action":"pass","Package":"example.com/m/q","Elapsed":0.5}`)
-	for index := range reportTestRunsMost + 2 {
+	most := reportTestRunsMost(7)
+	for index := range most + 2 {
 		lines = append(lines, fmt.Sprintf(`{"Action":"pass","Package":"example.com/m/p%d","Elapsed":%d}`, index,
 			index+1))
 	}
 	leftOut := []string{}
-	runs := readTestRuns([]byte(strings.Join(lines, "\n")+"\n"), "example.com/m", nil,
+	runs := readTestRuns([]byte(strings.Join(lines, "\n")+"\n"), "example.com/m", nil, most,
 		func(line string) { leftOut = append(leftOut, line) })
-	if len(runs) != reportTestRunsMost || runs[0].Package != fmt.Sprintf("p%d", reportTestRunsMost+1) ||
-		runs[len(runs)-1].Package != "p2" {
-		test.Errorf("%d runs kept, from %v to %v, want the slowest %d", len(runs), runs[0], runs[len(runs)-1],
-			reportTestRunsMost)
+	if len(runs) != most || runs[0].Package != fmt.Sprintf("p%d", most+1) || runs[len(runs)-1].Package != "p2" {
+		test.Errorf("%d runs kept, from %v to %v, want the slowest %d", len(runs), runs[0], runs[len(runs)-1], most)
 	}
 	if len(leftOut) != len(refused)+1 || !strings.Contains(leftOut[len(refused)],
-		fmt.Sprintf("the 3 fastest of %d", reportTestRunsMost+3)) {
+		fmt.Sprintf("the 3 fastest of %d", most+3)) {
 		test.Errorf("what was left out is said as %q", leftOut)
 	}
 	for index, importPath := range refused {
@@ -250,7 +249,7 @@ func TestTheTestRunsLeaveOutWhatZachRefuses(test *testing.T) {
 			test.Errorf("left out %d is said as %q, want it to name %s", index, leftOut[index], importPath)
 		}
 	}
-	short := readTestRuns([]byte(lines[len(refused)]+"\n"+lines[len(refused)+1]+"\n"), "example.com/m", nil,
+	short := readTestRuns([]byte(lines[len(refused)]+"\n"+lines[len(refused)+1]+"\n"), "example.com/m", nil, most,
 		func(string) {
 			// What was left out is said in the test above: this one reads the row alone.
 		})
@@ -286,7 +285,7 @@ func TestARunsWhyIsOneZachTakes(test *testing.T) {
 	}
 }
 
-// A red job's report of reportTestRunsMost runs at their widest, each why all quotes, which JSON escapes, beside a
+// A red job's report of reportTestRunsMost's runs at their widest, each why all quotes, which JSON escapes, beside a
 // failure whose message is at its bound and all escapes, still fits what Zach takes: the runs past the slowest ten
 // lose their why and slowest test before the message is cut or a run is left out, and the caller's runs are left as
 // they were.
@@ -295,7 +294,8 @@ func TestTheTestRunsFitWhatZachTakes(test *testing.T) {
 	message := strings.Repeat("\x01", reportTextBounds.message)
 	report := integrateJobReport{Schema: integrateJobReportSchema,
 		FirstFailure: reportFirstFailure{Said: true, Failure: &reportFailure{Package: "a", Message: message}}}
-	for index := range reportTestRunsMost {
+	most := reportTestRunsMost(integrateJobReportSchema)
+	for index := range most {
 		report.TestRuns = append(report.TestRuns, reportTestRun{
 			Package: fmt.Sprintf("%03d", index) + strings.Repeat("p", 97), Seconds: float64(1000 - index),
 			Shard: &reportShard{Index: 2, Of: 3}, Race: true, Why: strings.Repeat(`"`, reportWhyMost),
@@ -307,7 +307,7 @@ func TestTheTestRunsFitWhatZachTakes(test *testing.T) {
 		test.Fatal(lineError)
 	}
 	read, _ := readReportLine(test, integrateJobMarker+"report "+line)
-	if len(read.TestRuns) != reportTestRunsMost || read.FirstFailure == nil ||
+	if len(read.TestRuns) != most || read.FirstFailure == nil ||
 		read.FirstFailure.Message != message {
 		test.Fatalf("%d runs are said and the message reads whole %t, want every run and the whole message",
 			len(read.TestRuns), read.FirstFailure != nil && read.FirstFailure.Message == message)
@@ -317,7 +317,7 @@ func TestTheTestRunsFitWhatZachTakes(test *testing.T) {
 			test.Errorf("run %d says its why and slowest test %t", index, detailed)
 		}
 	}
-	if len(report.TestRuns) != reportTestRunsMost || report.TestRuns[reportTestRunsMost-1].Why == "" {
+	if len(report.TestRuns) != most || report.TestRuns[most-1].Why == "" {
 		test.Errorf("cutting the line cut the caller's runs")
 	}
 }
@@ -329,7 +329,7 @@ func TestTheFastestRunsAreLeftOutLastToFit(test *testing.T) {
 	report := integrateJobReport{Schema: integrateJobReportSchema}
 	for index := range reportTestRunsDetailed {
 		report.TestRuns = append(report.TestRuns, reportTestRun{Package: fmt.Sprintf("p%d", index),
-			Seconds: float64(100 - index), Why: strings.Repeat("w", reportBytesMost/8)})
+			Seconds: float64(100 - index), Why: strings.Repeat("w", reportBytesMost(integrateJobReportSchema)/8)})
 	}
 	line, lineError := reportLine(report)
 	if lineError != nil {
@@ -343,12 +343,15 @@ func TestTheFastestRunsAreLeftOutLastToFit(test *testing.T) {
 	if unmarshalError := json.Unmarshal(contents, &read); unmarshalError != nil {
 		test.Fatal(unmarshalError)
 	}
-	if len(contents) > reportBytesMost || len(read.TestRuns) == 0 || len(read.TestRuns) >= reportTestRunsDetailed ||
-		read.TestRuns[0].Package != "p0" || !slices.IsSortedFunc(read.TestRuns, func(first reportTestRun,
-		second reportTestRun) int {
-		return int(second.Seconds - first.Seconds)
-	}) {
+	if len(contents) > reportBytesMost(integrateJobReportSchema) ||
+		len(read.TestRuns) == 0 ||
+		len(read.TestRuns) >= reportTestRunsDetailed ||
+		read.TestRuns[0].Package != "p0" ||
+		!slices.IsSortedFunc(read.TestRuns, func(first reportTestRun,
+			second reportTestRun) int {
+			return int(second.Seconds - first.Seconds)
+		}) {
 		test.Errorf("%d bytes hold %d runs, want under %d bytes and the slowest few", len(contents),
-			len(read.TestRuns), reportBytesMost)
+			len(read.TestRuns), reportBytesMost(integrateJobReportSchema))
 	}
 }
