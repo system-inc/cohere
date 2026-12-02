@@ -263,7 +263,8 @@ func render(systems []staticsFile, shared []staticEntry, dropped []string) ([]by
 // Regenerate with, running enumerate.mjs once per design system:
 //
 //	node internal/typescript_language/rules/tailwind/tools/generate_statics/enumerate.mjs <theme.css> > <system>.json
-//	go run ./internal/typescript_language/rules/tailwind/tools/generate_statics -input <a.json> -input <b.json> -input <c.json> \
+//	go run ./internal/typescript_language/rules/tailwind/tools/generate_statics \
+//	    -input <a.json> -input <b.json> -input <c.json> \
 //	    -output internal/typescript_language/rules/tailwind/collapse/framework_statics_table.go
 
 package tailwind

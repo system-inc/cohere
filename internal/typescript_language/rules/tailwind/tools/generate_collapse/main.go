@@ -131,7 +131,7 @@ type enumeration struct {
 	// VerifiedAgainst is the design systems CollapseFamilies was re-measured against on this run,
 	// filled in by the Go side rather than read from the enumeration. Rendered into the generated
 	// file so the header states what was checked instead of what someone believed.
-	VerifiedAgainst []string `json:"-"`
+	VerifiedAgainst []verifiedSystem `json:"-"`
 }
 
 // family is one collapse: two roots that merge into a third when everything else about them agrees.
@@ -201,6 +201,14 @@ func familySignature(families []family) string {
 	return strings.Join(lines, "\n")
 }
 
+// verifiedSystem is one design system CollapseFamilies was re-measured against: its entry point, and its registry's
+// size, written on a line of their own under it, since a path from the repository's root and its counts together
+// pass the house's 120 columns.
+type verifiedSystem struct {
+	entryPoint string
+	counts     string
+}
+
 // invarianceProvenance renders what the invariance claim was checked against, or says it was not.
 //
 // Written into the generated header rather than into a commit message, because the header is what a
@@ -208,7 +216,7 @@ func familySignature(families []family) string {
 // this file asserted invariance in prose that no run had produced, and a reader had no way to tell
 // an asserted claim from a measured one. A run that skipped the check now says so in the file it
 // wrote.
-func invarianceProvenance(verifiedAgainst []string) string {
+func invarianceProvenance(verifiedAgainst []verifiedSystem) string {
 	if len(verifiedAgainst) == 0 {
 		return `//
 // This table was generated without the invariance check. Pass -verify-invariance-against with a
@@ -219,7 +227,7 @@ func invarianceProvenance(verifiedAgainst []string) string {
 	var buffer strings.Builder
 	buffer.WriteString("//\n// CollapseFamilies re-measured on this run against:\n")
 	for _, system := range verifiedAgainst {
-		fmt.Fprintf(&buffer, "//\t%s\n", system)
+		fmt.Fprintf(&buffer, "//\t%s\n//\t    %s\n", system.entryPoint, system.counts)
 	}
 	buffer.WriteString(
 		"//\n// Identical families, down to the value each was discovered at and whether it needs logicalToPhysical.\n",
@@ -359,7 +367,7 @@ func main() {
 	// system cannot speak to them. Refusing one system here would make the ordinary regeneration
 	// impossible in service of a check that covers a fraction of the output. So the flag is a gate
 	// an upgrade runs, and the file records whether it was run.
-	verifiedAgainst := make([]string, 0, len(invarianceInputs))
+	verifiedAgainst := make([]verifiedSystem, 0, len(invarianceInputs))
 	for _, raw := range invarianceInputs {
 		other := parseDesignSystemInput(raw)
 		otherResult, enumerateError := enumerate(other.entryPoint, other.resolveRoot)
@@ -428,12 +436,10 @@ func main() {
 			)
 			os.Exit(1)
 		}
-		verifiedAgainst = append(verifiedAgainst, fmt.Sprintf(
-			"%s (%d roots, %d pairs)",
-			otherResult.EntryPoint,
-			otherResult.FunctionalRoots,
-			otherResult.PairsProbed,
-		))
+		verifiedAgainst = append(verifiedAgainst, verifiedSystem{
+			entryPoint: otherResult.EntryPoint,
+			counts:     fmt.Sprintf("%d roots, %d pairs", otherResult.FunctionalRoots, otherResult.PairsProbed),
+		})
 	}
 	result.VerifiedAgainst = verifiedAgainst
 

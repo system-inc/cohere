@@ -21,8 +21,10 @@
 // run's signatures that.
 //
 // CollapseFamilies re-measured on this run against:
-//	internal/typescript_language/rules/tailwind/collapse/testdata/public_theme/theme.css (328 roots, 49455 pairs)
-//	internal/typescript_language/rules/tailwind/collapse/testdata/planted_repository/styles/theme.css (320 roots, 49455 pairs)
+//	internal/typescript_language/rules/tailwind/collapse/testdata/public_theme/theme.css
+//	    328 roots, 49455 pairs
+//	internal/typescript_language/rules/tailwind/collapse/testdata/planted_repository/styles/theme.css
+//	    320 roots, 49455 pairs
 //
 // Identical families, down to the value each was discovered at and whether it needs logicalToPhysical.
 
