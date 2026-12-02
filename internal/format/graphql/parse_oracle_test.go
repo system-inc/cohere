@@ -57,9 +57,10 @@ const digestedTextLength = 200
 // are UTF-16; the Go side converts. A field graphql-js wrote as undefined dumps as "<undefined>" and a field
 // it never wrote is absent, so property presence is compared too. A refusal is Prettier's createError
 // message, graphql-js's message and its first location. parse_answers.json keeps each dump as
-// oracle_testing.Tree writes it, one value a line, and each message as graphql-js gave it, and Go's dumps,
-// written alike, and message must be the same text. They were kept as fingerprints for a while (#mjecaaw), and
-// each was written back (#fje72wc) from the answers as recorded, only where its fingerprint was the one kept.
+// oracle_testing.Tree writes it, on its answer's one line, and each message as graphql-js gave it. Both dumps
+// are compared as oracle_testing.TreeText writes them, one value a line, so a red's line lands on the node that
+// moved, and a message must be the same text. They were kept as fingerprints for a while (#mjecaaw), and each
+// was written back (#fje72wc) from the answers as recorded, only where its fingerprint was the one kept.
 //
 // To add or change an input, edit parse_inputs.json and record the answers again with the recorder, which
 // is attached to #bahm7k3 (record-graphql-js.mjs, its usage in its header): it reads the inputs, runs
@@ -113,8 +114,8 @@ func TestParseAgreesWithGraphqlJs(test *testing.T) {
 		want := answers.Answers[answerIndexes[position]]
 		recordedRefused := want.Error != ""
 		if input.Malformed != recordedRefused {
-			described := "it parses it to the tree\n" + treeText(want.Ast) + "\nand the comments\n" +
-				treeText(want.Comments)
+			described := "it parses it to the tree\n" + oracle_testing.TreeText(want.Ast) + "\nand the comments\n" +
+				oracle_testing.TreeText(want.Comments)
 			if recordedRefused {
 				described = "it refuses it with the message " + want.Error
 			}
@@ -138,19 +139,22 @@ func TestParseAgreesWithGraphqlJs(test *testing.T) {
 		case dumpParseError != nil:
 			fail("%s: graphql-js parses it and Go refused: %v", input.Name, dumpParseError)
 		default:
-			if wantText, gotText := treeText(want.Ast), treeText(gotAst); gotText != wantText {
+			wantAstText, gotAstText := oracle_testing.TreeText(want.Ast), oracle_testing.TreeText(gotAst)
+			if gotAstText != wantAstText {
 				fail(
 					"%s: graphql-js's tree (want) and Go's (got) part at %s",
 					input.Name,
-					differential.Beside("graphql-js's", wantText, "Go's", gotText),
+					differential.Beside("graphql-js's", wantAstText, "Go's", gotAstText),
 				)
 				continue
 			}
-			if wantText, gotText := treeText(want.Comments), treeText(gotComments); gotText != wantText {
+			wantCommentsText := oracle_testing.TreeText(want.Comments)
+			gotCommentsText := oracle_testing.TreeText(gotComments)
+			if gotCommentsText != wantCommentsText {
 				fail(
 					"%s: graphql-js's comments (want) and Go's (got) part at %s",
 					input.Name,
-					differential.Beside("graphql-js's", wantText, "Go's", gotText),
+					differential.Beside("graphql-js's", wantCommentsText, "Go's", gotCommentsText),
 				)
 				continue
 			}
@@ -186,19 +190,9 @@ func oursUnanswered(inputs parseInputs, answers []parseAnswer) string {
 			continue
 		}
 		fmt.Fprintf(&account, "\n%s has no recorded answer, and Go parses it to the tree\n%s\nand the comments\n%s",
-			input.Name, treeText(gotAst), treeText(gotComments))
+			input.Name, oracle_testing.TreeText(gotAst), oracle_testing.TreeText(gotComments))
 	}
 	return account.String()
-}
-
-// treeText is a dump, graphql-js's or Go's, as oracle_testing.Tree writes it, keys sorted and one value a
-// line, so a red's line lands on the node that moved; or why it does not encode, which no recorded dump is.
-func treeText[Tree any](tree Tree) string {
-	text, treeError := oracle_testing.Tree(tree)
-	if treeError != nil {
-		return fmt.Sprintf("a dump that does not encode as JSON: %v", treeError)
-	}
-	return text
 }
 
 // dumpParse parses one text and renders its tree and its comment list the way the oracle script does,
