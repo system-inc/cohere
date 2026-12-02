@@ -604,3 +604,131 @@ func TestANamedGoRootFormatsItsOtherFilesToo(test *testing.T) {
 			exitCode, output)
 	}
 }
+
+// TestANamedFileAtAGoRootReachesItsFormatProject is #39znbsr, through the binary: at a Go module's root a JSON or a
+// Markdown file named on the command line is the format project's, as a run naming no path formats it, where the Go
+// project's run once checked nothing of it and failed, so a person naming the file they had just edited got a
+// refusal. A misformatted one named alone fails a check naming it, with the format project and not the Go one; a
+// writing run folds it, and the check then passes, since formatting is all any run does to such a file. A Go file
+// named still runs the Go project alone, and naming a Go file and a JSON file runs both, each over its own file.
+func TestANamedFileAtAGoRootReachesItsFormatProject(test *testing.T) {
+	test.Parallel()
+	binary := buildCohere(test)
+	// A run's own environment, as TestTheFormatProjectsRecordSaysWhatItCovered gives it.
+	environment := []string{goChildVariable + "=", "COHERE_VERDICT_FD=", "CGO_ENABLED=0"}
+	misformatted := map[string]string{
+		"main.go":           "package main\nfunc main(){}\n",
+		"policy/Words.json": "{\"words\":[\"a\",\"b\"]}\n",
+		"docs/Guide.md":     "# Guide\n\n*   one\n*   two\n",
+	}
+	root := newRepository(test, map[string]string{
+		".gitignore": ".cache/\n",
+		"go.mod":     "module example.com/policy\n\ngo 1.27\n",
+	})
+	writeTree(test, root, misformatted)
+	const goFinding = "cohere-go/consistency-require-formatting"
+	check := func(named ...string) (string, int) {
+		return runCohereWithEnvironment(test, binary, root, environment,
+			append([]string{"--no-fix", "--format-only"}, named...)...)
+	}
+
+	for _, named := range []string{"policy/Words.json", "docs/Guide.md"} {
+		output, exitCode := check(named)
+		if exitCode != 1 || !strings.Contains(output, filepath.FromSlash(named)) ||
+			!strings.Contains(output, "== . (Formats) ==") || strings.Contains(output, "(Go)") {
+			test.Errorf("a check naming a misformatted %s exited %d, want 1, naming the file and the format project "+
+				"alone:\n%s", named, exitCode, output)
+		}
+	}
+	// A run that does not format has no format project, so the JSON stays the Go project's, as it always was, whose
+	// run says it checked nothing of it, and not that no tsconfig here includes it.
+	output, exitCode := runCohereWithEnvironment(test, binary, root, environment, "--lint", "policy/Words.json")
+	if exitCode != 1 || !strings.Contains(output, "outside the named paths") || strings.Contains(output, "tsconfig") {
+		test.Errorf("a lint naming policy/Words.json exited %d, want 1 and the Go project's run checking nothing:\n%s",
+			exitCode, output)
+	}
+	output, exitCode = check("main.go")
+	if exitCode != 1 || !strings.Contains(output, goFinding) || strings.Contains(output, "(Formats)") {
+		test.Errorf("a check naming a misformatted main.go exited %d, want 1 and the Go project's finding alone:\n%s",
+			exitCode, output)
+	}
+	output, exitCode = check("main.go", "policy/Words.json")
+	if exitCode != 1 || !strings.Contains(output, goFinding) ||
+		!strings.Contains(output, filepath.Join("policy", "Words.json")) ||
+		!strings.Contains(output, "== . (Go) ==") || !strings.Contains(output, "== . (Formats) ==") {
+		test.Errorf("a check naming a misformatted main.go and policy/Words.json exited %d, want 1, each project "+
+			"naming its own file:\n%s", exitCode, output)
+	}
+
+	output, exitCode = runCohereWithEnvironment(test, binary, root, environment,
+		"--format-only", "main.go", "policy/Words.json", "docs/Guide.md")
+	if exitCode != 0 {
+		test.Fatalf("a run that writes the three named files exited %d, want 0:\n%s", exitCode, output)
+	}
+	for named, before := range misformatted {
+		folded, readError := os.ReadFile(filepath.Join(root, filepath.FromSlash(named)))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if string(folded) == before {
+			test.Errorf("a run that writes left %s as it was, %q, want the house format", named, folded)
+		}
+	}
+	for _, named := range [][]string{{"policy/Words.json"}, {"docs/Guide.md"}, {"main.go"},
+		{"main.go", "policy/Words.json"}} {
+		if output, exitCode := check(named...); exitCode != 0 {
+			test.Errorf("a check naming %v exited %d over the folded files, want 0:\n%s", named, exitCode, output)
+		}
+	}
+}
+
+// TestAGoRootNamedWithAFormatChoiceFormatsIt is #39znbsr's other road: `--directory` naming a Go module's root with
+// `--formats json` once refused, naming go as the language not chosen and telling the person to run from the root
+// they had named, and with `--languages go --formats json` it ran the Go project alone, which reads no JSON. Each now
+// discovers from that root as a run there naming no directory does, so its format project checks the JSON and leaves
+// the Markdown out, a writing run folds the JSON alone, and both pass after.
+func TestAGoRootNamedWithAFormatChoiceFormatsIt(test *testing.T) {
+	test.Parallel()
+	binary := buildCohere(test)
+	environment := []string{goChildVariable + "=", "COHERE_VERDICT_FD=", "CGO_ENABLED=0"}
+	const misformattedJson = "{\"words\":[\"a\",\"b\"]}\n"
+	const misformattedMarkdown = "# Guide\n\n*   one\n*   two\n"
+	root := newRepository(test, map[string]string{
+		".gitignore":        ".cache/\n",
+		"go.mod":            "module example.com/policy\n\ngo 1.27\n",
+		"main.go":           "package main\n\nfunc main() {}\n",
+		"policy/Words.json": misformattedJson,
+		"docs/Guide.md":     misformattedMarkdown,
+	})
+	gates := [][]string{
+		{"--no-fix", "--format-only", "--format-all", "--formats", "json", "--directory", "."},
+		{"--no-fix", "--format-only", "--format-all", "--languages", "go", "--formats", "json", "--directory", "."},
+	}
+	for _, gate := range gates {
+		output, exitCode := runCohereWithEnvironment(test, binary, root, environment, gate...)
+		if exitCode != 1 || !strings.Contains(output, filepath.Join("policy", "Words.json")) ||
+			strings.Contains(output, filepath.Join("docs", "Guide.md")) {
+			test.Errorf("%v exited %d over a misformatted policy/Words.json, want 1, naming it and not the Markdown "+
+				"left out:\n%s", gate, exitCode, output)
+		}
+	}
+	output, exitCode := runCohereWithEnvironment(test, binary, root, environment,
+		"--format-only", "--format-all", "--formats", "json", "--directory", ".")
+	folded, readError := os.ReadFile(filepath.Join(root, "policy", "Words.json"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	guide, readError := os.ReadFile(filepath.Join(root, "docs", "Guide.md"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if exitCode != 0 || string(folded) == misformattedJson || string(guide) != misformattedMarkdown {
+		test.Fatalf("a run that writes exited %d, left policy/Words.json %q and docs/Guide.md %q, want 0, the JSON "+
+			"folded and the Markdown as it was:\n%s", exitCode, folded, guide, output)
+	}
+	for _, gate := range gates {
+		if output, exitCode := runCohereWithEnvironment(test, binary, root, environment, gate...); exitCode != 0 {
+			test.Errorf("%v exited %d over the folded policy/Words.json, want 0:\n%s", gate, exitCode, output)
+		}
+	}
+}
