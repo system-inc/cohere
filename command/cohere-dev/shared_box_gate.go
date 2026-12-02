@@ -218,6 +218,13 @@ const boxBuiltCached = "not installed but available in build cache"
 const wholeTreeTestLine = `go test $countFlag -timeout ` + sharedBoxTestTimeout +
 	` -json -exec "$wholeTreeExec" $wholeTreeDue`
 
+// wholeTreeRaceTestLine is the go test of one due whole tree reader's -race run (wholeTreeRaceDue), a job of its own
+// per race token, whose binary runs through the integrate job's -race wrapper (wholeTreeRaceWrapper). The token's run,
+// empty for a plain token, selects its tests, and its directory is its package. Every reader's -race key holds the line
+// with the run's pattern as how it runs (wholeTreeRaceRunner).
+const wholeTreeRaceTestLine = `go test $countFlag -timeout ` + sharedBoxTestTimeout +
+	` -json -race -exec "$wholeTreeRaceExec" -run "$run" "${race%%` + raceRunSeparator + `*}"`
+
 // wholeTreeGoFound finds, in a build of the whole tree readers, the one go that builds every reader and that a reader
 // which starts go runs (#a7n5308): the go the script's PATH names first, asked for its own root, whose bin's go must be
 // that very file, compared by sha256, or the build refuses. So the bin a reader's PATH names alone (wholeTreeWrapper)
@@ -282,6 +289,10 @@ const wholeTreeCcBlock = `  wholeTreeCc=$("$wholeTreeGo" env CC) || wholeTreeCc=
 // boxWholeTreeBinaryMarker opens each line of a build of the whole tree readers (macBoxWholeTreeLine): a reader's
 // import path, the sha256 of the test binary built for it, and that binary's path.
 const boxWholeTreeBinaryMarker = "cohere-dev-gate: whole tree binary "
+
+// boxWholeTreeRaceBinaryMarker opens each line of a build of the whole tree readers for the -race binary built beside a
+// reader's plain one, said as boxWholeTreeBinaryMarker says its own: an import path, the sha256 and the path.
+const boxWholeTreeRaceBinaryMarker = "cohere-dev-gate: whole tree race binary "
 
 // boxEnvironmentPaths are the variables boxEnvironmentMarker's lines say the value of: paths, which hold no secret
 // and are what moves when a job is laid somewhere else.
@@ -440,6 +451,16 @@ if [ -n "${wholeTreeBuild:-}" ]; then
     printf '%s\n' "$sum" > "$binary.sum"
     echo "` + boxWholeTreeBinaryMarker + `$package $sum $binary"
   done
+  # The -race binary of each package named, beside its plain one (wholeTreeRaceBuild), for a reader whose -race run is
+  # keyed. Unquoted, so each is its own word: an import path, which holds no space or glob.
+  for package in ${wholeTreeRaceBuild:-}; do
+    directory=$("$wholeTreeGo" list -f '{{.Dir}}' "$package") || refuse "go list found no whole tree reader $package"
+    binary="$wholeTreeBuild/$(printf '%s' "$directory" | sha256sum | cut -c1-16).race.test"
+    "$wholeTreeGo" test -c -race -o "$binary" "$package" || refuse "the whole tree reader $package didn't build under -race"
+    sum=$(sha256sum "$binary" | cut -c1-64)
+    printf '%s\n' "$sum" > "$binary.sum"
+    echo "` + boxWholeTreeRaceBinaryMarker + `$package $sum $binary"
+  done
 ` + wholeTreeGoBlock + `
 ` + wholeTreeGitBlock + `
 ` + wholeTreeCcBlock + `
@@ -511,7 +532,7 @@ besideJob "$!"
 # its own beside the module's run, never after it in that run's job, so a reader whose key missed costs its own seconds
 # beside the others rather than adding them to the stage's (#24pasb6: load's 207 s ran after the module's on
 # J-x4ca4ts). Unquoted, so each is its own argument, an import path holding no space or glob.
-wholeTreeJob=""
+wholeTreeJob=""; wholeTreeRaceJob=""
 if [ -n "${wholeTreeDue:-}" ]; then
   (
     started=$(date +%s); failed=0
@@ -521,6 +542,23 @@ if [ -n "${wholeTreeDue:-}" ]; then
   ) > "$beside/whole-tree" 2>&1 &
   besideJob "$!"
   wholeTreeJob=1
+fi
+# The due readers' -race runs (wholeTreeRaceDue), each race token a go test of its own in one job beside the others,
+# through the -race wrapper, printed after the race marker beside the other -race jobs (#24pasb6). Split on commas
+# alone, as the race tokens are, and each run quoted, so nothing of it globs.
+if [ -n "${wholeTreeRaceDue:-}" ]; then
+  (
+    started=$(date +%s); failed=0
+    IFS=, read -r -a wholeTreeRaceTokens < <(printf '%s\n' "$wholeTreeRaceDue")
+    for race in "${wholeTreeRaceTokens[@]}"; do
+      run=""; case "$race" in *` + raceRunSeparator + `*) run="${race#*` + raceRunSeparator + `}" ;; esac
+      ` + wholeTreeRaceTestLine + ` |
+        grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
+    done
+    ended "$failed" "$started" whole-tree-race
+  ) > "$beside/whole-tree-race" 2>&1 &
+  besideJob "$!"
+  wholeTreeRaceJob=1
 fi
 # shardJobs is each sharded package's job, its number, a colon and its import path, in the table's order. A row's job
 # reads nothing from the table it is started in, so its input is none.
@@ -627,15 +665,18 @@ if [ -n "$wholeTreeJob" ]; then printJob whole-tree; [ "$jobFailed" = 0 ] || tes
 if [ -n "$besideAtOnce" ]; then stepStarted=$besideStarted; step beside; fi
 [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"
 [ "$testsFailed" = 0 ] || exit 1
-if [ -n "$races" ]; then
+if [ -n "$races" ] || [ -n "$wholeTreeRaceJob" ]; then
   echo "` + boxRaceMarker + `"
   raceFailed=0
-  printJob race; [ "$jobFailed" = 0 ] || raceFailed=1
-  for raceShardJob in $raceShardJobs; do
-    printJob "race-sharded-${raceShardJob%%:*}" "race-sharded:${raceShardJob#*:}"
-    [ "$jobFailed" = 0 ] || raceFailed=1
-  done
-  printJob race-runs; [ "$jobFailed" = 0 ] || raceFailed=1
+  if [ -n "$races" ]; then
+    printJob race; [ "$jobFailed" = 0 ] || raceFailed=1
+    for raceShardJob in $raceShardJobs; do
+      printJob "race-sharded-${raceShardJob%%:*}" "race-sharded:${raceShardJob#*:}"
+      [ "$jobFailed" = 0 ] || raceFailed=1
+    done
+    printJob race-runs; [ "$jobFailed" = 0 ] || raceFailed=1
+  fi
+  if [ -n "$wholeTreeRaceJob" ]; then printJob whole-tree-race; [ "$jobFailed" = 0 ] || raceFailed=1; fi
   [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"
   [ "$raceFailed" = 0 ] || exit 1
 fi

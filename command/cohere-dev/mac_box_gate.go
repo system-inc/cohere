@@ -65,9 +65,12 @@ const (
 
 // macBoxWholeTreeLine is macBoxScript's line for the whole tree readers (wholeTreeReaders): empty on a gate box, which
 // runs every package in its one go test. In an integrate job it is replaced twice. Once with wholeTreeBuild, the folder
-// the script builds each keyed reader's test binary into and then ends, testing nothing (wholeTreeBinaries). Then with
-// the due readers' import paths and the wrapper that runs each one's keyed binary (integrateJobRun.wholeTree).
-const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeBuild=""`
+// the script builds each keyed reader's test binary into and then ends, testing nothing (wholeTreeBinaries), and
+// wholeTreeRaceBuild, the import paths whose -race binary it builds beside. Then with the due readers' import paths and
+// the wrapper that runs each one's keyed binary, and the due race tokens and the wrapper that runs each one's keyed
+// -race binary (integrateJobRun.wholeTree).
+const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeRaceDue=""; wholeTreeRaceExec=""; ` +
+	`wholeTreeBuild=""; wholeTreeRaceBuild=""`
 
 // macBoxTemporaryBlock makes gatetemp, the tests' temporary directory: a new one each run on a gate box, under the
 // account's `TMPDIR`, and in an integrate job one path every job, made empty first: inside the kept cache when one is

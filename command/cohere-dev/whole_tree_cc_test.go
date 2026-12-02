@@ -230,10 +230,10 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(),
-		func(importPaths []string) (map[string]string, error) {
+	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil,
+		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			job.wholeTreeGo, job.wholeTreeCc = child, cc
-			return fixture.build(importPaths)
+			return fixture.build(importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
 		test.Fatalf("with its cc, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
@@ -281,10 +281,10 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	}
 
 	noCc := fixture.job(test)
-	kept, due, _, noCcError := noCc.wholeTree(fixture.readers, fixture.packages(),
-		func(importPaths []string) (map[string]string, error) {
+	kept, due, _, noCcError := noCc.wholeTree(fixture.readers, fixture.packages(), nil,
+		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			noCc.wholeTreeGo = child
-			return fixture.build(importPaths)
+			return fixture.build(importPaths, raceImportPaths)
 		})
 	if noCcError != nil || len(due) != 0 || !slices.Contains(kept, fixture.corpus) {
 		test.Errorf("with no cc said, the reader was kept %v, due %v (%v), want it in the module's go test", kept,
@@ -313,10 +313,10 @@ func TestAReaderThatStartsGoGitAndCcIsProvenWithAllThree(test *testing.T) {
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(),
-		func(importPaths []string) (map[string]string, error) {
+	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil,
+		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc = child, git, cc
-			return fixture.build(importPaths)
+			return fixture.build(importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
 		test.Fatalf("with its go, git and cc, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
