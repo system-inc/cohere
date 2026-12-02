@@ -1,6 +1,7 @@
 package postcss
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -9,7 +10,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/estree"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -32,15 +35,19 @@ type parseInputs struct {
 	Inputs []parseInput `json:"inputs"`
 }
 
-// parseAnswer is one recorded answer: the recorded.Fingerprint of the tree the library dumped, or of the
-// error it refused with, each as canonicalJson writes it, with what it was recorded for: the input's name,
-// and a vendored file's Digest (see inputEntries). The tests only compare the two for equality with Go's
-// dump, so the fingerprint is all of them they need: the answers can never be recorded again, so a mismatch
-// is a regression of ours, which the failure shows in full on our side.
+// parseAnswer is one recorded answer: the tree the library dumped, or the error it refused with, each as
+// oracle_testing.Tree writes it, on its answer's one line, with what it was recorded for: the input's name,
+// and a vendored file's Digest (see inputEntries). The answers can never be recorded again, so a mismatch is
+// a regression of ours, and the failure shows the library's side beside Go's, so a person sees what moved.
 type parseAnswer struct {
 	recorded.RecordedFor
-	Root  string `json:"root"`
-	Error string `json:"error"`
+	Root  json.RawMessage `json:"root,omitempty"`
+	Error json.RawMessage `json:"error,omitempty"`
+}
+
+// refused says the library refused the input rather than parsing it.
+func (answer parseAnswer) refused() bool {
+	return answer.Error != nil
 }
 
 // readParseInputs reads an inputs file, failing the test when it does not read or holds no inputs.
@@ -58,8 +65,15 @@ func readParseInputs(test *testing.T, path string) []parseInput {
 
 // readParseAnswers reads an answers file and returns its source and, for each entry in order, its answer.
 // An entry with no answer, or one recorded for another input, fails the test, naming the recorder to run
-// again.
-func readParseAnswers(test *testing.T, path string, recorder string, entries []recorded.Entry) (string, []parseAnswer) {
+// again and showing Go's answer, parsed with parse, for each of inputs no answer is recorded under the name of.
+func readParseAnswers(
+	test *testing.T,
+	path string,
+	recorder string,
+	inputs []parseInput,
+	entries []recorded.Entry,
+	parse func(string) (*estree.Node, error),
+) (string, []parseAnswer) {
 	test.Helper()
 	answers, readError := recorded.ReadJson[recorded.Answers[parseAnswer]](path)
 	if readError != nil {
@@ -71,13 +85,43 @@ func readParseAnswers(test *testing.T, path string, recorder string, entries []r
 	}
 	indexes, matchError := recorded.Match(entries, answerEntries)
 	if matchError != nil {
-		test.Fatalf("%s: %v: record them again with %s", path, matchError, recorder)
+		test.Fatalf(
+			"%s: %v: record them again with %s%s",
+			path,
+			matchError,
+			recorder,
+			oursUnanswered(parse, inputs, answers.Answers),
+		)
 	}
 	aligned := make([]parseAnswer, len(entries))
 	for position, index := range indexes {
 		aligned[position] = answers.Answers[index]
 	}
 	return answers.Source + ", recorded " + answers.Recorded, aligned
+}
+
+// oursUnanswered is Go's answer for each input no answer is recorded under the name of, parsed with parse, so the
+// red for an answer deleted, or an input added, shows our side whole beside the answer that is not there.
+func oursUnanswered(parse func(string) (*estree.Node, error), inputs []parseInput, answers []parseAnswer) string {
+	answered := make(map[string]bool, len(answers))
+	for _, answer := range answers {
+		answered[answer.Name] = true
+	}
+	var account strings.Builder
+	for _, input := range inputs {
+		if answered[input.Name] {
+			continue
+		}
+		got, gotError := dumpParseWith(parse, input.Text)
+		if gotError != nil {
+			fmt.Fprintf(&account, "\n%s has no recorded answer, and Go refuses it with the error\n%s", input.Name,
+				oracle_testing.TreeText(gotError))
+			continue
+		}
+		fmt.Fprintf(&account, "\n%s has no recorded answer, and Go parses it to\n%s", input.Name,
+			oracle_testing.TreeText(got))
+	}
+	return account.String()
 }
 
 // inputEntries is each input of an inputs file as recorded.Match pairs it, by name alone: its answer keeps no
@@ -102,18 +146,17 @@ const (
 
 // describeAnswer is a recorded answer as a failure message shows it.
 func describeAnswer(answer parseAnswer) string {
-	if answer.Error != "" {
-		return "it refuses it with the error " + answer.Error
+	if answer.refused() {
+		return "it refuses it with the error\n" + oracle_testing.TreeText(answer.Error)
 	}
-	return "it parses it to the tree " + answer.Root
+	return "it parses it to the tree\n" + oracle_testing.TreeText(answer.Root)
 }
 
 // compareParse parses text with parse and compares it with the library's recorded answer: Go's tree or
-// refusal, as canonicalJson writes it, must have the fingerprint recorded for the library's, so the same
-// tree, field for field and in creation order, or the same refusal. It returns Go's dump, the tree or the
-// error, so a caller can read what was compared. A difference names both fingerprints and prints Go's dump
-// in full, since the library's can never be recorded again and Go's is what to fix; library names the
-// library in it.
+// refusal, as oracle_testing.TreeText writes it, must be the library's, so the same tree, field for field and
+// in creation order, or the same refusal. It returns Go's dump, the tree or the error, so a caller can read
+// what was compared. A difference shows the library's side beside Go's through differential.Beside, one value a
+// line, so its first line apart is the node that moved; library names the library in it.
 func compareParse(
 	parse func(string) (*estree.Node, error),
 	text string,
@@ -121,54 +164,41 @@ func compareParse(
 	library string,
 ) (parseVerdict, json_value.Value, string) {
 	got, gotError := dumpParseWith(parse, text)
-	gotValue, gotWhat := got, "tree"
-	if gotError != nil {
-		gotValue, gotWhat = gotError, "error"
-	}
-	gotText, canonicalError := recorded.CanonicalJson(gotValue)
-	if canonicalError != nil {
-		return verdictDifferent, gotValue, fmt.Sprintf("Go's %s does not encode as JSON: %v", gotWhat, canonicalError)
-	}
-	gotFingerprint := recorded.Fingerprint(gotText)
 	switch {
-	case want.Error != "" && gotError != nil:
-		if gotFingerprint != want.Error {
-			return verdictDifferent, gotValue, fmt.Sprintf(
-				"both refuse, differently: %s's error is %s, and Go's is %s, %s",
+	case want.refused() && gotError != nil:
+		wantText, gotText := oracle_testing.TreeText(want.Error), oracle_testing.TreeText(gotError)
+		if gotText != wantText {
+			return verdictDifferent, gotError, fmt.Sprintf(
+				"both refuse, differently: %s's error (want) and Go's (got) part at %s",
 				library,
-				want.Error,
-				gotFingerprint,
-				gotText,
+				differential.Beside(library+"'s", wantText, "Go's", gotText),
 			)
 		}
-		return verdictRefusedByBoth, gotValue, ""
-	case want.Error != "":
-		return verdictDifferent, gotValue, fmt.Sprintf(
-			"%s refuses it (its error is %s) and Go parsed it to %s, %s",
+		return verdictRefusedByBoth, gotError, ""
+	case want.refused():
+		return verdictDifferent, got, fmt.Sprintf(
+			"%s refuses it with the error\n%s\nand Go parsed it to\n%s",
 			library,
-			want.Error,
-			gotFingerprint,
-			gotText,
+			oracle_testing.TreeText(want.Error),
+			oracle_testing.TreeText(got),
 		)
 	case gotError != nil:
-		return verdictDifferent, gotValue, fmt.Sprintf(
-			"%s parses it (its tree is %s) and Go refused it with %s, %s",
+		return verdictDifferent, gotError, fmt.Sprintf(
+			"Go refused it with the error\n%s\nand %s parses it to\n%s",
+			oracle_testing.TreeText(gotError),
 			library,
-			want.Root,
-			gotFingerprint,
-			gotText,
+			oracle_testing.TreeText(want.Root),
 		)
 	}
-	if gotFingerprint != want.Root {
-		return verdictDifferent, gotValue, fmt.Sprintf(
-			"%s's tree is %s, and Go's is %s, %s",
+	wantText, gotText := oracle_testing.TreeText(want.Root), oracle_testing.TreeText(got)
+	if gotText != wantText {
+		return verdictDifferent, got, fmt.Sprintf(
+			"%s's tree (want) and Go's (got) part at %s",
 			library,
-			want.Root,
-			gotFingerprint,
-			gotText,
+			differential.Beside(library+"'s", wantText, "Go's", gotText),
 		)
 	}
-	return verdictIdentical, gotValue, ""
+	return verdictIdentical, got, ""
 }
 
 // TestParseAgreesWithPostcss is the parser's acceptance test: for every input in
@@ -180,8 +210,10 @@ func compareParse(
 // it, postcssParse.default(text, { map: false }). Every node dumps its type, every own enumerable field but
 // parent (source without input) with sorted keys, plus "keys", the field order Object.keys gives, so
 // creation order is compared too. Offsets are UTF-16 there; the Go side converts. A refusal dumps the
-// CssSyntaxError's name, reason, positions and input offsets. parse_answers.json keeps each dump's
-// recorded.Fingerprint, taken of it as canonicalJson writes it, by its input's name.
+// CssSyntaxError's name, reason, positions and input offsets. parse_answers.json keeps each dump as
+// oracle_testing.Tree writes it, keys sorted, on its answer's one line, by its input's name. They were kept as
+// fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded, only
+// where its fingerprint was the one kept.
 //
 // To add or change an input, edit parse_inputs.json and record the answers again with record-postcss.mjs,
 // attached to #yah3d69, its usage in its header: it reads the inputs, runs postcss from the fork's
@@ -195,12 +227,14 @@ func TestParseAgreesWithPostcss(test *testing.T) {
 		test,
 		filepath.Join(postcssDirectory, "parse_answers.json"),
 		"record-postcss.mjs, attached to #yah3d69",
+		inputs,
 		inputEntries(inputs),
+		Parse,
 	)
 	counts := map[parseVerdict]int{}
 	for position, input := range inputs {
 		want := answers[position]
-		if input.Malformed != (want.Error != "") {
+		if input.Malformed != want.refused() {
 			counts[verdictDifferent]++
 			test.Errorf("%s: the input says malformed=%v and postcss says %s", input.Name, input.Malformed,
 				describeAnswer(want))

@@ -1,6 +1,7 @@
 package selector
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,7 +15,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/estree"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -45,72 +48,93 @@ type selectorInputs struct {
 }
 
 // selectorAnswer is the library's answer for one input, with what it was recorded for: the input's name,
-// and its text where no inputs file holds it (see inlineEntries). Ast is the recorded.Fingerprint of the
-// tree, as canonicalJson writes it with every sourceIndex in bytes, and Error the fingerprint of the message
-// it refused with. The recorder printed sourceIndex in UTF-16; it was converted once, when the answers were
-// written as fingerprints, to the byte offset Parse promises (the start of the character the index falls in,
-// the middle of a surrogate pair included, which splitWord can produce, and past the end by the same
-// distance), by code written apart from Parse's conversion so that a bug there cannot hide here. The tests
-// only compare the two with Go's, so the fingerprint is all of them they need: the answers can never be
-// recorded again, so a mismatch is a regression of ours, and the failure prints Go's side in full.
+// and its text where no inputs file holds it (see inlineEntries). Ast is the tree, as oracle_testing.Tree writes
+// it with every sourceIndex in bytes, on its answer's one line, and Error the message it refused with. The
+// recorder printed sourceIndex in UTF-16; it was converted to the byte offset Parse promises (the start of the
+// character the index falls in, the middle of a surrogate pair included, which splitWord can produce, and past
+// the end by the same distance), by code written apart from Parse's conversion so that a bug there cannot hide
+// here. The answers can never be recorded again, so a mismatch is a regression of ours, and the failure shows
+// the library's side beside Go's, so a person sees what moved. They were kept as fingerprints for a while
+// (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded, converted again, only where
+// its fingerprint was the one kept.
 type selectorAnswer struct {
 	recorded.RecordedFor
-	Ast   string `json:"ast"`
-	Error string `json:"error"`
+	Ast   json.RawMessage `json:"ast,omitempty"`
+	Error string          `json:"error,omitempty"`
 }
 
-// vendoredFile is one answer of vendored_answers_<n>.json: for a vendored stylesheet, by its path there
-// and its digest, the selectors Prettier's parse hands parseSelector with the library's answer for each, as
-// a selectorAnswer keeps it (a selector an earlier file already gave is left out), or the reason Prettier's
-// parse refuses the file, which no Go code here answers and which is kept whole. A selector's text is the
-// only copy of it, so it stays whole too.
+// vendoredFile is one answer of vendored_answers.json: for a vendored stylesheet, by its path there and its
+// digest, the selectors Prettier's parse hands parseSelector with the library's answer for each, as a
+// selectorAnswer keeps it (a selector an earlier file already gave is left out), or the reason Prettier's
+// parse refuses the file, which no Go code here answers. A selector's text is the only copy of it.
 type vendoredFile struct {
 	recorded.RecordedFor
-	CssError  string `json:"cssError"`
+	CssError  string `json:"cssError,omitempty"`
 	Selectors []struct {
-		Text  string `json:"text"`
-		Ast   string `json:"ast"`
-		Error string `json:"error"`
-	} `json:"selectors"`
+		Text  string          `json:"text"`
+		Ast   json.RawMessage `json:"ast,omitempty"`
+		Error string          `json:"error,omitempty"`
+	} `json:"selectors,omitempty"`
 }
 
-// readSelectorAnswers reads the answers files at paths, in order, as one set, the parts of a split set or a
-// single file, and returns its answers paired with entries, entry by entry, and the answers' source. An
-// entry with no answer, or one recorded for another text or digest, fails the test, and so do parts that
-// disagree on where they came from.
+// readSelectorAnswers reads the answers file at path and returns its answers paired with entries, entry by
+// entry, and the answers' source. An entry with no answer, or one recorded for another text or digest, fails
+// the test, showing Go's answer for each of inputs no answer is recorded under the name of (none for the
+// vendored files, whose selectors only the recorder finds).
 func readSelectorAnswers[Answer interface{ Entry() recorded.Entry }](
 	test *testing.T,
+	path string,
+	inputs []selectorInput,
 	entries []recorded.Entry,
-	paths ...string,
 ) ([]Answer, string) {
 	test.Helper()
-	var answers []Answer
-	source := ""
-	for _, path := range paths {
-		file, readAnswersError := recorded.ReadJson[recorded.Answers[Answer]](path)
-		if readAnswersError != nil {
-			test.Fatal(readAnswersError)
-		}
-		fileSource := file.Source + ", recorded " + file.Recorded
-		if source != "" && fileSource != source {
-			test.Fatalf("%s says its answers are %s, and %s says %s", path, fileSource, paths[0], source)
-		}
-		source = fileSource
-		answers = append(answers, file.Answers...)
+	file, readAnswersError := recorded.ReadJson[recorded.Answers[Answer]](path)
+	if readAnswersError != nil {
+		test.Fatal(readAnswersError)
 	}
-	answerEntries := make([]recorded.Entry, len(answers))
-	for index, answer := range answers {
+	answerEntries := make([]recorded.Entry, len(file.Answers))
+	for index, answer := range file.Answers {
 		answerEntries[index] = answer.Entry()
 	}
 	indexes, matchError := recorded.Match(entries, answerEntries)
 	if matchError != nil {
-		test.Fatalf("%v: %v: record them again with %s", paths, matchError, recorder)
+		test.Fatalf(
+			"%s: %v: record them again with %s%s",
+			path,
+			matchError,
+			recorder,
+			oursUnanswered(inputs, answerEntries),
+		)
 	}
 	paired := make([]Answer, len(indexes))
 	for position, index := range indexes {
-		paired[position] = answers[index]
+		paired[position] = file.Answers[index]
 	}
-	return paired, source
+	return paired, file.Source + ", recorded " + file.Recorded
+}
+
+// oursUnanswered is Go's answer for each of inputs no answer is recorded under the name of, so the red for an
+// answer deleted, or an input added, shows our side whole beside the answer that is not there.
+func oursUnanswered(inputs []selectorInput, answerEntries []recorded.Entry) string {
+	answered := make(map[string]bool, len(answerEntries))
+	for _, entry := range answerEntries {
+		answered[entry.Name] = true
+	}
+	var account strings.Builder
+	for _, input := range inputs {
+		if answered[input.Name] {
+			continue
+		}
+		got, dumpSelectorError := dumpSelector(input.Text)
+		if dumpSelectorError != nil {
+			fmt.Fprintf(&account, "\n%s (%q) has no recorded answer, and Go refuses it: %v", input.Name, input.Text,
+				dumpSelectorError)
+			continue
+		}
+		fmt.Fprintf(&account, "\n%s (%q) has no recorded answer, and Go parses it to\n%s", input.Name, input.Text,
+			oracle_testing.TreeText(got))
+	}
+	return account.String()
 }
 
 // inlineEntries are parse_inputs.json's inputs as recorded.Match pairs them, by name alone: their answers
@@ -133,51 +157,42 @@ func selectorEntries(inputs []selectorInput) []recorded.Entry {
 	return entries
 }
 
-// treeText is Go's tree as canonicalJson writes it, the text its fingerprint is taken of, or why it does not
-// encode, which no recorded fingerprint matches.
-func treeText(tree json_value.Value) string {
-	text, canonicalError := recorded.CanonicalJson(tree)
-	if canonicalError != nil {
-		return fmt.Sprintf("a tree that does not encode as JSON: %v", canonicalError)
-	}
-	return text
-}
-
-// compareSelector parses text and compares it with the library's answer, the fingerprints of its tree,
-// wantAst, or of its refusal, wantError: Go's tree, as canonicalJson writes it, must have the tree's, so the
-// same tree, property for property with sourceIndex in bytes, or Go's message the refusal's, so the same
-// refusal. It says whether the library refused, Go's message when Go refused, and any difference, which
-// prints Go's side in full beside the library's fingerprint, since the library's can never be recorded again
-// and Go's is what to fix.
-func compareSelector(text string, wantAst string, wantError string) (bool, string, string) {
+// compareSelector parses text and compares it with the library's answer, its tree, wantAst, or its refusal,
+// wantError: Go's tree, as oracle_testing.TreeText writes it, must be the library's, so the same tree, property
+// for property with sourceIndex in bytes, or Go's message the library's, so the same refusal. It says whether
+// the library refused, Go's message when Go refused, and any difference, which shows the library's side
+// beside Go's through differential.Beside, a tree one value a line, so its first line apart is the node that
+// moved.
+func compareSelector(text string, wantAst json.RawMessage, wantError string) (bool, string, string) {
 	got, dumpSelectorError := dumpSelector(text)
 	switch {
 	case wantError != "" && dumpSelectorError != nil:
-		if gotFingerprint := recorded.Fingerprint(dumpSelectorError.Error()); gotFingerprint != wantError {
-			return true, dumpSelectorError.Error(), fmt.Sprintf(
-				"both refuse, differently: the library's message is %s, and Go's is %s, %s",
-				wantError,
-				gotFingerprint,
-				dumpSelectorError.Error(),
+		if gotMessage := dumpSelectorError.Error(); gotMessage != wantError {
+			return true, gotMessage, fmt.Sprintf(
+				"both refuse, differently: the library's message (want) and Go's (got) part at %s",
+				differential.Beside("the library's", wantError, "Go's", gotMessage),
 			)
 		}
 		return true, dumpSelectorError.Error(), ""
 	case wantError != "":
 		return true, "", fmt.Sprintf(
-			"the library refuses it (its message is %s) and Go parsed it to %s",
+			"the library refuses it with the message %q and Go parsed it to\n%s",
 			wantError,
-			treeText(got),
+			oracle_testing.TreeText(got),
 		)
 	case dumpSelectorError != nil:
 		return false, dumpSelectorError.Error(), fmt.Sprintf(
-			"the library parses it (its tree is %s) and Go refused: %v",
-			wantAst,
+			"Go refused it, %v, and the library parses it to\n%s",
 			dumpSelectorError,
+			oracle_testing.TreeText(wantAst),
 		)
 	}
-	gotText := treeText(got)
-	if gotFingerprint := recorded.Fingerprint(gotText); gotFingerprint != wantAst {
-		return false, "", fmt.Sprintf("the library's tree is %s, and Go's is %s, %s", wantAst, gotFingerprint, gotText)
+	wantText, gotText := oracle_testing.TreeText(wantAst), oracle_testing.TreeText(got)
+	if gotText != wantText {
+		return false, "", fmt.Sprintf(
+			"the library's tree (want) and Go's (got) part at %s",
+			differential.Beside("the library's", wantText, "Go's", gotText),
+		)
 	}
 	return false, "", ""
 }
@@ -187,7 +202,7 @@ func describeSelectorAnswer(answer selectorAnswer) string {
 	if answer.Error != "" {
 		return "it refuses it with the message " + answer.Error
 	}
-	return "it parses it to the tree " + answer.Ast
+	return "it parses it to the tree\n" + oracle_testing.TreeText(answer.Ast)
 }
 
 // prettierRefusedFixtures are the vendored fixtures Prettier's own parse refuses, front matter stripped as
@@ -210,9 +225,8 @@ var prettierRefusedFixtures = map[string]string{
 // matter replaced by the fork's parseFrontMatter and the stylesheet parsed with postcss 8.5.16: a rule's raw
 // selector, and the params of custom-selector, extend, nest and at-root. Each answer for a vendored file
 // carries its SHA-256, so a changed file fails until it is recorded again. Every own key but parent dumps,
-// sorted, "<undefined>" against absent. The answers keep each tree's and each message's
-// recorded.Fingerprint (see selectorAnswer), parse_answers.json for the inline inputs and
-// vendored_answers_<n>.json, its parts, for the vendored files.
+// sorted, "<undefined>" against absent. The answers keep each tree and each message (see selectorAnswer),
+// parse_answers.json for the inline inputs and vendored_answers.json for the vendored files.
 //
 // A stylesheet Prettier itself refuses gives no selectors to compare. The vendored ones that do are named
 // in prettierRefusedFixtures, and a vendored stylesheet refused but not named there, or named there and
@@ -233,8 +247,9 @@ func TestParseAgreesWithPostcssSelectorParser(test *testing.T) {
 	}
 	answers, source := readSelectorAnswers[selectorAnswer](
 		test,
-		inlineEntries(inputs.Inputs),
 		filepath.Join(libraryDirectory, "parse_answers.json"),
+		inputs.Inputs,
+		inlineEntries(inputs.Inputs),
 	)
 
 	identical, refusedByBoth, different := 0, 0, 0
@@ -244,7 +259,7 @@ func TestParseAgreesWithPostcssSelectorParser(test *testing.T) {
 			test.Errorf(format, arguments...)
 		}
 	}
-	tally := func(name string, text string, wantAst string, wantError string) bool {
+	tally := func(name string, text string, wantAst json.RawMessage, wantError string) bool {
 		refused, _, difference := compareSelector(text, wantAst, wantError)
 		if difference != "" {
 			fail("%s %q: %s", name, text, difference)
@@ -295,11 +310,12 @@ func TestParseAgreesWithPostcssSelectorParser(test *testing.T) {
 	if len(vendoredEntries) == 0 {
 		test.Fatalf("no .css files under %s", vendoredCssDirectory)
 	}
-	vendoredParts, partsError := recorded.Parts(libraryDirectory, "vendored_answers_")
-	if partsError != nil {
-		test.Fatal(partsError)
-	}
-	vendored, _ := readSelectorAnswers[vendoredFile](test, vendoredEntries, vendoredParts...)
+	vendored, _ := readSelectorAnswers[vendoredFile](
+		test,
+		filepath.Join(libraryDirectory, "vendored_answers.json"),
+		nil,
+		vendoredEntries,
+	)
 
 	corpusSelectors, corpusRefused := 0, 0
 	refusedFiles := map[string]string{}
@@ -434,7 +450,7 @@ func randomSelectors() ([]selectorInput, []string) {
 // generate-random-selectors.go too). A selector Go refuses with ErrLoopsForever was left out, since the
 // library never returns on it, and each left out must still be refused so.
 //
-// The answers are recorded in random_answers_1.json, as TestParseAgreesWithPostcssSelectorParser's are,
+// The answers are recorded in random_answers.json, as TestParseAgreesWithPostcssSelectorParser's are,
 // each with its selector's text, so a draw that moves fails as answers recorded for other texts.
 func TestParseAgreesOnRandomSelectors(test *testing.T) {
 	test.Parallel()
@@ -453,11 +469,12 @@ func TestParseAgreesOnRandomSelectors(test *testing.T) {
 			)
 		}
 	}
-	parts, partsError := recorded.Parts(libraryDirectory, "random_answers_")
-	if partsError != nil {
-		test.Fatal(partsError)
-	}
-	answers, source := readSelectorAnswers[selectorAnswer](test, selectorEntries(inputs), parts...)
+	answers, source := readSelectorAnswers[selectorAnswer](
+		test,
+		filepath.Join(libraryDirectory, "random_answers.json"),
+		inputs,
+		selectorEntries(inputs),
+	)
 	parsed, refused, different := 0, 0, 0
 	messages := map[string]int{}
 	for position, input := range inputs {
@@ -475,7 +492,7 @@ func TestParseAgreesOnRandomSelectors(test *testing.T) {
 		}
 		if libraryRefused {
 			refused++
-			// Go's message, which has the library's fingerprint.
+			// Go's message, which is the library's.
 			messages[message]++
 		} else {
 			parsed++
@@ -500,7 +517,7 @@ func TestParseAgreesOnRandomSelectors(test *testing.T) {
 
 // dumpSelector parses one selector and renders it the way the oracle script does, as the JSON value the
 // script prints. sourceIndex stays in bytes; the library's side was converted when its answers were written
-// as fingerprints (see selectorAnswer).
+// (see selectorAnswer).
 func dumpSelector(text string) (json_value.Value, error) {
 	root, parseError := Parse(text)
 	if parseError != nil {
