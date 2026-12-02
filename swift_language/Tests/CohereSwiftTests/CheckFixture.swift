@@ -233,8 +233,7 @@ enum CheckFixture {
     static func build(_ root: URL, scratch: URL) throws -> ProcessRunner.Result {
         try ProcessRunner().run(
             "swift",
-            ["build", "--build-tests", "--scratch-path", scratch.path, "--build-system", "swiftbuild"]
-                + LaidResolvedSet.process.swiftPackageSandboxOptions,
+            ["build", "--build-tests", "--scratch-path", scratch.path, "--build-system", "swiftbuild"],
             in: root,
         )
     }
