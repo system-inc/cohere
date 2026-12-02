@@ -26,6 +26,12 @@ type reportFailedStep struct {
 	Check string `json:"check,omitempty"`
 }
 
+// reportFailedChecks are the checks schema 7's failedStep names by their name in verify, the words Loom's reader takes
+// (LandReportLine.ts's failedChecks). The Swift package's tests have no part in verify and no word there, so a red in
+// them is said as the checks step alone, `{step: "checks"}`, which the reader takes, and never as a check it would
+// refuse the whole report for.
+var reportFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck"}
+
 // reportNoFailedStep is failedStep's step on a red that recorded no step. Loom says its own sentence for it, so the
 // record holds no words of the job's; the job's account says them (sayReport).
 const reportNoFailedStep = "none"

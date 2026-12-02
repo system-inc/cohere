@@ -1,0 +1,145 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/system-inc/cohere/internal/command_line/streams"
+)
+
+// fillIsolatesNothing is why a fill skips the unit isolation, which isolates the rules a merge changes against main,
+// its first parent: a fill judges main's tip itself and changes nothing of its own, and the tip it runs at was
+// isolated when it landed. Loom's runner lays a fill's history shallow at the tip, so the tip has no first parent there
+// to read, and reading one refused every fill's checks (J-kexdjp4, #e94a6r4). A candidate's merge always has its first
+// parent, main, in its history, since the preflight refuses a merge whose first parent isn't the commit the job runs
+// at.
+const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing of its own"
+
+// checks runs the gate's other checks here, each through the gate's own function and in its environment: go vet, the
+// rule CPU budget, the unit isolation of the rules the landing changes, the documentation, replayed when its inputs
+// match a pass the store recorded (integrateJobReplay), cohere on the tree, on the cohere cache the runner keeps when
+// it declares one (linkCohereCache), and the Swift package's tests, replayed as the documentation is (swiftTests).
+// share is the pool token's environment for a step.
+func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
+	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
+	if readGatedWorkspaceError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: reading the modules to vet: %v\n", readGatedWorkspaceError)
+		return "", 1
+	}
+	// timed runs one check, the account saying its seconds, and returns its exit code and what the gate's account
+	// says of it, empty when it checked nothing. A check that says it ran here, passed or refused, keeps its seconds in
+	// part, schema 5's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0. What
+	// the check said of itself is kept in output beside what its commands printed.
+	timed := func(name string, part **float64, output *checkOutput, check func() (int, string, bool)) (int, string) {
+		started := time.Now()
+		code, said, ranHere := 0, "", false
+		keepingErrors(output, func() { code, said, ranHere = check() })
+		elapsed := time.Since(started)
+		job.say("step %s %s", name, integrateJobSeconds(elapsed))
+		if part != nil && ranHere {
+			*part = reportSeconds(elapsed)
+		}
+		return code, said
+	}
+	checked := []string{}
+	// kept is what each check printed and said, by its name in verify, which it writes to the terminal as well, kept on
+	// the job for the report once it ends (checkOutputs).
+	kept := map[string]*checkOutput{"vet": {}, "ruleCpu": {}, "isolation": {}, "documentation": {}, "selfCheck": {},
+		"swiftTests": {}}
+	for _, check := range []struct {
+		name string
+		// verifyName is the check's name in verify, which schema 7's failedStep names a check that refused by, or the
+		// name its output is kept by for one verify has no part for, the Swift tests' swiftTests (reportFailedChecks).
+		verifyName string
+		// part is where verify keeps the check's seconds, nil for the self-check, whose parts, its build, its run and
+		// its summaries, it times apart (verifySelfCheck), so the cache link before them is in no part, and nil for
+		// the Swift tests, since report schema 6's verify keys are fixed.
+		part **float64
+		run  func() (int, string, bool)
+	}{
+		{"vet", "vet", &job.verify.Vet, func() (int, string, bool) {
+			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet")),
+				kept["vet"]), "go vet", true
+		}},
+		{"rule-cpu", "ruleCpu", &job.verify.RuleCpu, func() (int, string, bool) {
+			code, ran := checkRuleCpu(job.tree,
+				func() []string { return gateEnvironment(share("the rule CPU budget check")) }, kept["ruleCpu"])
+			return code, map[bool]string{true: "the rule CPU budget"}[ran], ran
+		}},
+		{"isolation", "isolation", &job.verify.Isolation, func() (int, string, bool) {
+			if job.options.Fill {
+				job.say("isolation skipped: %s", fillIsolatesNothing)
+				return 0, "", false
+			}
+			code, ran, said := checkUnitIsolation(job.tree, job.merge,
+				func() []string { return gateEnvironment(share("the unit isolation")) }, kept["isolation"])
+			return code, map[bool]string{true: said}[ran], ran
+		}},
+		{"documentation", "documentation", &job.verify.Documentation, func() (int, string, bool) {
+			say := func(line string) { job.say("%s", line) }
+			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
+			// nothing.
+			documentationRan := false
+			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
+				"documentation", documentationKey, job.tree, func() (int, string) {
+					documentationCode, documentationChecked := checkDocumentation(job.tree,
+						func() []string { return gateEnvironment(share("the documentation check")) },
+						kept["documentation"])
+					documentationRan = documentationChecked
+					return documentationCode, map[bool]string{true: "the documentation"}[documentationChecked]
+				})
+			return code, said, documentationRan
+		}},
+		{"self-check", "selfCheck", nil, func() (int, string, bool) {
+			// After the tests, so the cache the runner keeps is never what a test reads.
+			if code := job.linkCohereCache(); code != 0 {
+				return code, "", false
+			}
+			code, ran, cohere := checkCohere(job.tree, gateCohereArguments,
+				func() []string { return gateEnvironment(share("building cohere")) },
+				func() []string { return gateEnvironment(share("cohere on the tree")) }, kept["selfCheck"])
+			job.verifySelfCheck(cohere)
+			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran], ran
+		}},
+		{"swift-tests", "swiftTests", nil, func() (int, string, bool) {
+			say := func(line string) { job.say("%s", line) }
+			// Set only when swift test itself ran: a replay never calls it, and a tree with no Swift package tested
+			// nothing.
+			swiftRan := false
+			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
+				"swift-tests", job.swiftTestsKey, job.tree, func() (int, string) {
+					swiftCode, swiftSaid, swiftChecked := job.swiftTests()
+					swiftRan = swiftChecked
+					return swiftCode, swiftSaid
+				})
+			return code, said, swiftRan
+		}},
+	} {
+		output := kept[check.verifyName]
+		code, said := timed(check.name, check.part, output, check.run)
+		if job.checkOutputs == nil {
+			job.checkOutputs = map[string][]byte{}
+		}
+		job.checkOutputs[check.verifyName] = output.Bytes()
+		if output.Held() {
+			job.heldCheck = check.verifyName
+		}
+		if code != 0 {
+			// Named here, where the check refused, so the step that ends the job never has to guess which. A check that
+			// Loom's reader takes no name for is said by its step alone, as schema 7 allows.
+			job.failedStep = &reportFailedStep{Step: "checks"}
+			if slices.Contains(reportFailedChecks, check.verifyName) {
+				job.failedStep.Check = check.verifyName
+			}
+			return "", code
+		}
+		if said != "" {
+			checked = append(checked, said)
+		}
+	}
+	job.ran = append(job.ran, checked...)
+	return strings.Join(checked, ", "), 0
+}
