@@ -165,6 +165,11 @@ func wholeTreeKey(
 		}
 		inputs = append(inputs, "go root "+child.root, "go settings "+child.settings,
 			"go variables "+child.goVariables())
+		if reader.racedApart {
+			// Its go is the witness that holds it out of the tree, whose rule the template is; the tree's and go's paths
+			// it is filled with are this job's and the go part's.
+			inputs = append(inputs, "go held out of the tree "+textDigest(wholeTreeGoOutsideTemplate))
+		}
 	}
 	if reader.startsGit != "" {
 		// A reader that starts git with no git said would run a git nothing names, from a `PATH` nothing set.
@@ -280,8 +285,9 @@ func wholeTreeReadsOutside(
 		kind, value, _ := strings.Cut(line, " ")
 		switch kind {
 		case "getenv":
-			// The store's directory is no input of the key: it moves how much is judged afresh, never the answer.
-			if reader.verdictStore != "" && value == verdictStoreVariable {
+			// Neither folder's path is an input: the store's is named by the key's own inputs (readerVerdictStore) and the
+			// pending one by the binary's place, and what either holds moves how much is judged afresh, never the answer.
+			if reader.verdictStore != "" && (value == verdictStoreVariable || value == verdictPendingVariable) {
 				continue
 			}
 			if !slices.Contains(reader.environment, value) {
