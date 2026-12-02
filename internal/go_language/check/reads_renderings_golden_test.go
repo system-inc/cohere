@@ -60,17 +60,10 @@ func readsRenderingLines(test *testing.T) []string {
 		measured.measureBy(sizes)
 		for _, name := range declaring.Scope().Names() {
 			object := declaring.Scope().Lookup(name)
-			for _, rendering := range []struct {
-				label string
-				memo  *ReadsBuild
-				sizes types.Sizes
-			}{{"measured", measured, sizes}, {"whole", whole, nil}} {
-				digest := rendering.memo.closureDigest(object)
-				lines = append(lines, rendering.label+" "+objectName(object)+" "+hex.EncodeToString(digest[:]))
-				for _, line := range closureRendering(object, rendering.sizes) {
-					lines = append(lines, "\t"+line)
-				}
-			}
+			measuredDigest, wholeDigest := measured.closureDigest(object), whole.closureDigest(object)
+			lines = append(lines, closureBlocks(objectName(object),
+				closureBlock{digest: hex.EncodeToString(measuredDigest[:]), lines: closureRendering(object, sizes)},
+				closureBlock{digest: hex.EncodeToString(wholeDigest[:]), lines: closureRendering(object, nil)})...)
 			// What each kind of use reads of the object (#mjdf7ah): a type name's name, underlying type and method set,
 			// and anything else's own line, which a selection's member is judged by too.
 			kinds := []build_reads.UseKind{build_reads.UseMember}
@@ -103,6 +96,29 @@ func readsRenderingLines(test *testing.T) []string {
 		lines = append(lines, "fact "+factTypeName(reflect.TypeOf(fact))+" "+hex.EncodeToString(digest[:]))
 	}
 	return lines
+}
+
+// closureBlock is one object's closure as one way of reading sizes renders it: its digest, and the closure written out.
+type closureBlock struct {
+	digest string
+	lines  []string
+}
+
+// closureBlocks are an object's measured and whole closures as the golden writes them: one block headed "measured and
+// whole" where the two agree, digest and lines, and each under its own head where they differ, so a fixture where a
+// size moves a closure shows both and the golden is not twice as long where none does (#wtsreqh).
+func closureBlocks(name string, measured closureBlock, whole closureBlock) []string {
+	written := func(label string, block closureBlock) []string {
+		lines := []string{label + " " + name + " " + block.digest}
+		for _, line := range block.lines {
+			lines = append(lines, "\t"+line)
+		}
+		return lines
+	}
+	if measured.digest == whole.digest && slices.Equal(measured.lines, whole.lines) {
+		return written("measured and whole", measured)
+	}
+	return append(written("measured", measured), written("whole", whole)...)
 }
 
 // methodCandidateLines are typeName's own lines as a Method lookup's candidate, for each method a rule could match it
@@ -151,6 +167,26 @@ func TestTheReadsRenderingsStayAsTheGoldenHoldsThem(test *testing.T) {
 	if string(golden) != computed {
 		test.Fatalf("the reads renderings moved: write the golden again with -update if the move is meant. The first "+
 			"line that moved:\n%s", firstMovedLine(string(golden), computed))
+	}
+}
+
+// The golden writes an object's measured and whole closures once where they agree, and both where either the digest or
+// a line differs, so a closure a size moves can't hide in a single block.
+func TestAClosureIsWrittenOnceWhereMeasuredAndWholeAgree(test *testing.T) {
+	test.Parallel()
+	agreeing := closureBlock{digest: "aa", lines: []string{"type name of example.com/p T"}}
+	if got, want := closureBlocks("p.T", agreeing, agreeing), []string{"measured and whole p.T aa",
+		"\ttype name of example.com/p T"}; !slices.Equal(got, want) {
+		test.Errorf("agreeing closures are written %q, want %q", got, want)
+	}
+	for name, whole := range map[string]closureBlock{
+		"a digest": {digest: "bb", lines: agreeing.lines},
+		"a line":   {digest: "aa", lines: []string{"type name of example.com/p T", "size 8"}},
+	} {
+		got := closureBlocks("p.T", agreeing, whole)
+		if len(got) == 0 || got[0] != "measured p.T aa" || !slices.Contains(got, "whole p.T "+whole.digest) {
+			test.Errorf("closures differing in %s are written %q, want a measured block and a whole block", name, got)
+		}
 	}
 }
 
