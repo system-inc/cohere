@@ -676,12 +676,20 @@ const coherePartsSummaries = `{"kind":"summary","schemaVersion":1,"label":".","l
 `
 
 // writeCohereStandIn writes a stand-in for the self-check's cohere and returns its path: it sleeps seconds, then prints
-// records, as cohere prints its own after its projects have run.
+// records, as cohere prints its own after its projects have run. The records are a file of their own, never a here
+// document: the stand-in runs in the laid tree before the tests (#1j7qd09), and Apple's bash 3.2 writes a here
+// document's temporary file in /tmp, /var/tmp or /var/folders, else in the directory it runs in, so under Shackler's
+// sandbox, which denies all three, it wrote and removed one at the tree's root and moved the root off its stamp
+// (J-rfxaa9w). The real cohere, a Go binary, writes nothing there.
 func writeCohereStandIn(test *testing.T, records string, seconds int) string {
 	test.Helper()
-	cohere := filepath.Join(test.TempDir(), "cohere")
-	if writeError := executable_testing.WriteFile(cohere, []byte(fmt.Sprintf("#!/bin/sh\nsleep %d\ncat <<'EOF'\n%s\n"+
-		"EOF\n", seconds, records)), 0o755); writeError != nil {
+	directory := test.TempDir()
+	cohere, printed := filepath.Join(directory, "cohere"), filepath.Join(directory, "records")
+	if writeError := os.WriteFile(printed, []byte(records+"\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if writeError := executable_testing.WriteFile(cohere, []byte(fmt.Sprintf("#!/bin/sh\nsleep %d\ncat %s\n",
+		seconds, shellQuoted(printed))), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	return cohere
