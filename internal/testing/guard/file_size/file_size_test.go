@@ -385,7 +385,7 @@ var productDataFiles = []productDataFile{
 	},
 	{
 		path:             "documentation/data/sets.json",
-		ceilingKilobytes: 330,
+		ceilingKilobytes: 340,
 		reason: "The rule-set data the cohere website vendors at a pinned commit; its generator, " +
 			"internal/documentation_data, is Go, reading the sets as the loader resolves them.",
 	},

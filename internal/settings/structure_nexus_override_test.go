@@ -28,7 +28,9 @@ func TestStructureRulesStayOutOfNexus(test *testing.T) {
 		test.Fatal(loadError)
 	}
 
-	structureFile := loaded.Resolve(filepath.Join(directory, "libraries/structure/source/services/network/NetworkService.ts"))
+	structureFile := loaded.Resolve(
+		filepath.Join(directory, "libraries/structure/source/services/network/NetworkService.ts"),
+	)
 	var structureRules []string
 	for name := range structureFile.Rules {
 		if strings.HasPrefix(name, "structure/") && structureFile.Enabled(name) {
@@ -38,11 +40,13 @@ func TestStructureRulesStayOutOfNexus(test *testing.T) {
 	sort.Strings(structureRules)
 	// The tier runs two dozen structure rules; a read that found almost none would pass vacuously
 	if len(structureRules) < 20 {
-		test.Fatalf("a Structure file runs only %d structure rules, so the tier wasn't read: %v", len(structureRules), structureRules)
+		test.Fatalf("a Structure file runs only %d structure rules, so the tier wasn't read: %v",
+			len(structureRules), structureRules)
 	}
 	for name := range structureHouseStyleInNexus {
 		if !structureFile.Enabled(name) {
-			test.Errorf("%s is named house style for Nexus, but the tier doesn't run it on Structure's own source", name)
+			test.Errorf("%s is named house style for Nexus, but the tier doesn't run it on Structure's own source",
+				name)
 		}
 	}
 
