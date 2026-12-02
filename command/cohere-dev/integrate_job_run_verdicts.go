@@ -154,8 +154,8 @@ func (job *integrateJobRun) keepWholeTreeVerdicts(each dueWholeTreeReader) {
 }
 
 // moveFile puts from at to, by rename where both are on one volume, and otherwise by a copy beside to renamed over it,
-// so a reader of to never sees half a file; from is removed once to holds it. The copy is staged under a name of its own
-// for each call, never one name two jobs sharing the store could both write and tear (#8036dsv), opening with to's
+// so a reader of to never sees half a file; from is removed once to holds it. The copy is staged under a name of its
+// own for each call, never one name two jobs sharing the store could both write and tear (#8036dsv), opening with to's
 // name, and so with its binary's digest, which the sweep removes by age if a job dies before the rename.
 func moveFile(from string, to string) error {
 	if renameError := os.Rename(from, to); renameError == nil {
