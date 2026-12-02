@@ -36,6 +36,11 @@ type wholeTreeOutside struct {
 	// (wholeTreeRepository.read); nil for a reader that reads none, whose every read of it is refused.
 	repository *wholeTreeRepository
 	pins       modulePins
+	// verdicts is the job's verdict store, under which a reader that keeps verdicts may open and stat what it likes:
+	// each verdict it replays from there is one its test judged under the same binary, reader, settings and content,
+	// so what the store holds moves no answer of the test's but how much of it is judged afresh (#8036dsv). Empty for a
+	// job that keeps no store, whose every read there is refused as any other outside the tree.
+	verdicts string
 	// childReads is what the reader's go child reads in the tree (goChildReads), which its key holds by construction,
 	// so its test's own reads of those files are vouched for too; nil for a reader that starts no go.
 	childReads func(entryPath string) bool
@@ -48,6 +53,9 @@ func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
 		return ""
 	}
 	if outside.temporary != "" && withinDirectory(absolute, outside.temporary) {
+		return ""
+	}
+	if outside.verdicts != "" && withinDirectory(absolute, outside.verdicts) {
 		return ""
 	}
 	if stat && outside.temporary != "" && onTheWayTo(absolute, outside.temporary) {
