@@ -103,7 +103,7 @@ func TestASuppressedAdamicFindingKeepsItsFileUnreadyWarm(test *testing.T) {
 	)
 	fixture.write("source/chained.ts", "export let total!: number;\n")
 	fixture.write(
-		"CohereSettings.json",
+		"Cohere.jsonc",
 		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error","adamic/no-definite-assignment":"off"}}`,
 	)
 	fixture.commit()

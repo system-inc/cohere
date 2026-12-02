@@ -344,10 +344,10 @@ public struct Pipeline {
                 linkedPackageRoots: linkedPackageRoots,
                 pins: pins,
                 boundary: repositoryRoot(of: root),
-                settingsFile: options.lintConfiguration
-                    ?? configurationRoot.appendingPathComponent(
-                        "CohereSettings.json"
-                    ),
+                settingsFiles: RuleConfiguration.filesConsulted(
+                    packageRoot: configurationRoot,
+                    explicitPath: options.lintConfiguration,
+                ),
                 toolchainExecutable: (try? SerializedDiagnosticsReader.toolchainLibraryPath(runner: runner))
                     .map(RunInputs.toolchainExecutable(libraryPath:)),
             )

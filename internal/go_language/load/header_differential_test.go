@@ -119,9 +119,8 @@ var treePairs = map[string]string{
 	"requireLaidSealed -> path/filepath.ToSlash":      "it reads an entry of the copy's segments, a name alone",
 	"requireLaidSealed -> " + copiedPackagePath + ".HeaderSkip": "it reads the span of a Go file of the copy, " +
 		"laid truncated or whole",
-	"coheresBuildsAt -> os.ReadFile": "it reads CohereSettings.json at the root it is given, and hands os.ReadFile " +
-		"to " + buildsReader + " as its reader, which parses each file's header alone; the differential compares " +
-		"what both read over the copy",
+	"coheresBuildsAt -> os.ReadFile": "it hands os.ReadFile to " + buildsReader + " as its reader, which " +
+		"parses each file's header alone; the differential compares what both read over the copy",
 }
 
 // treeAbsolutes are the functions of load's test files but coheresRoot that may make a relative path absolute, each
@@ -144,7 +143,7 @@ const headerTail = "\nimport \"C\"\n"
 // file is laid empty, by its name alone, so a reader that came to read one's content reads nothing over the copy and
 // is red, never green. They are the kinds the integrate job keys load's tests by (whole_tree_reader.go's judges), so
 // the lay opens no file of the tree that key leaves out, as a copy of every file would.
-var laidContents = []string{"go.mod", "go.sum", "go.work", "go.work.sum", "CohereSettings.json", ".gitignore", ".c",
+var laidContents = []string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc", ".gitignore", ".c",
 	".h", ".s"}
 
 // laidCopy is cohere's tree laid on disk by layTruncatedCopy: every Go file but a testdata directory's truncated to its

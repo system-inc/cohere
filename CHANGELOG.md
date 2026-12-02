@@ -18,6 +18,12 @@ project below it under `projects/<its path>`, cohere-swift's build scratch inclu
 repository writes a `.cache` of its own. A run started inside a project is that project's root and keeps its own.
 A project's old `.cache` folder is left as it was and can be deleted (#f2dnhaz).
 
+The settings file is `Cohere.jsonc`, and a Nexus tier's is `NexusCohere.jsonc`. Each may say why beside what it
+sets: line and block comments and trailing commas are read as JSON with comments. `CohereSettings.json` and
+`NexusCohereSettings.json` are no longer read, not even as a fallback, and a directory holding the old name
+without the new one is refused by name ("CohereSettings.json is no longer read; rename it Cohere.jsonc"),
+rather than run on the defaults (#w4j7hdr).
+
 ### `cohere:next`
 
 - Setting changed: `ignorePatterns`
@@ -199,6 +205,11 @@ A project's old `.cache` folder is left as it was and can be deleted (#f2dnhaz).
   `<T>x` cast stays a cast, and an arrow's lone type parameter keeps its `<T,>`, since upstream's `.ts` test
   misses both names. The format walk offers them, a root's `Format` project counts them, and a save through
   `--stdin-filepath` formats them, where each read them as a type no printer handles and left them as typed.
+- `.jsonc` files are formatted, as Prettier's jsonc parser formats them (#z7d22mf): every `//` and `/* */` comment
+  kept, a file of comments alone included, and a trailing comma wherever `trailingComma` asks for one, which a
+  `.json` file never gets. The format walk offers them, `--formats json` takes them, a markdown `jsonc`
+  fence is formatted, and a save through `--stdin-filepath` formats them, where each declined them as a type no
+  printer handles.
 - A run that checked nothing because every file of its language was excluded fails, exit 1, where it passed with
   a warning. Its footer says how many files and why, quoting the rule that decided, as
   `no files checked: 1 file excluded, ignored by git (.gitignore:1)`, and `--json` reads `"verdict": "fail"` with
@@ -259,7 +270,7 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   read as one. A name or file name holding one is a new finding in every language. A whole `typ` asks Go for a
   descriptive name ending in `Type`, as `err` does, and a whole `func` asks for a name for its role, since
   `function` is reserved in TypeScript.
-- A rule key in `CohereSettings.json` that names no rule cohere has, at the top level or in an override, in the
+- A rule key in `Cohere.jsonc` that names no rule cohere has, at the top level or in an override, in the
   project's own file or any file it extends, is refused at load: the run exits 1 naming the key and the file, and
   checks nothing. A typo or a rule from a newer cohere loaded, applied to nothing and read green, and only
   `--verbose` said so, as `config: key "..." matches no registered rule`, a line that is gone. `unused-disable`

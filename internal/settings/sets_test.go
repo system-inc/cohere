@@ -35,8 +35,8 @@ func TestEverySetCohereCarriesLoads(test *testing.T) {
 		test.Fatalf("cohere carries %d sets (%v); the embedded tree did not load", len(names), names)
 	}
 	for _, name := range names {
-		directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "` + name + `"}`})
-		loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+		directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "` + name + `"}`})
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 		if len(loaded.Rules) == 0 {
 			test.Errorf("%s loaded with no rules", name)
 		}
@@ -63,8 +63,8 @@ func TestEverySetCohereCarriesLoads(test *testing.T) {
 func TestTheFolderCheckIsOnInEverySetThatReachesStyle(test *testing.T) {
 	test.Parallel()
 	for _, name := range SetNames() {
-		directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "` + name + `"}`})
-		loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+		directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "` + name + `"}`})
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 		setting, configured := loaded.Rules[AbbreviatedFolderName]
 		if name == SetPrefix+"adamic" {
 			if configured {
@@ -86,15 +86,15 @@ func TestTheFolderCheckIsOnInEverySetThatReachesStyle(test *testing.T) {
 func TestCohereStyleAndTheSystemIncTiersResolveToThemselves(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{"cohere:style", "cohere:system-inc/structure", "cohere:system-inc/base"} {
-		directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "` + name + `"}`})
-		loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+		directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "` + name + `"}`})
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 		if loaded.Sources[1] != name {
 			test.Errorf("%s resolved to %s first: its sources are %v", name, loaded.Sources[1], loaded.Sources)
 		}
 	}
 	// cohere:style extends nothing, and each tier reaches it only through cohere:typescript.
-	directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "cohere:style"}`})
-	if sources := loadOrFail(test, filepath.Join(directory, "CohereSettings.json")).Sources; len(sources) != 2 {
+	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "cohere:style"}`})
+	if sources := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc")).Sources; len(sources) != 2 {
 		test.Errorf("cohere:style should load alone, and its sources are %v", sources)
 	}
 	// A name that doesn't exist is refused rather than matched to a set it begins like.
@@ -110,15 +110,15 @@ func TestASetIsReadFromTheBinaryAndNamedAsASet(test *testing.T) {
 		"typescript": `{"rules": {"no-var": "error"}}`,
 		"react":      `{"extends": "cohere:typescript", "rules": {"react/no-danger": "error"}}`,
 	})
-	directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "cohere:react"}`})
-	loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "cohere:react"}`})
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 
 	for _, name := range []string{"no-var", "react/no-danger"} {
 		if loaded.Rules[name].Severity != SeverityError {
 			test.Errorf("%s is %v; the set chain must reach it", name, loaded.Rules[name].Severity)
 		}
 	}
-	want := []string{filepath.Join(directory, "CohereSettings.json"), "cohere:react", "cohere:typescript"}
+	want := []string{filepath.Join(directory, "Cohere.jsonc"), "cohere:react", "cohere:typescript"}
 	if !reflect.DeepEqual(loaded.Sources, want) {
 		test.Errorf("sources are %v, want %v", loaded.Sources, want)
 	}
@@ -130,12 +130,12 @@ func TestASetIsReadFromTheBinaryAndNamedAsASet(test *testing.T) {
 func TestAListReadsASharedBaseOnceAsTheOutermostLayer(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"base.json":           `{"rules": {"no-var": "error"}}`,
-		"react.json":          `{"extends": "./base.json", "rules": {"react/no-danger": "error"}}`,
-		"next.json":           `{"extends": "./base.json", "rules": {"next/no-img-element": "error"}}`,
-		"CohereSettings.json": `{"extends": ["./react.json", "./next.json"]}`,
+		"base.json":    `{"rules": {"no-var": "error"}}`,
+		"react.json":   `{"extends": "./base.json", "rules": {"react/no-danger": "error"}}`,
+		"next.json":    `{"extends": "./base.json", "rules": {"next/no-img-element": "error"}}`,
+		"Cohere.jsonc": `{"extends": ["./react.json", "./next.json"]}`,
 	})
-	loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 
 	for _, name := range []string{"no-var", "react/no-danger", "next/no-img-element"} {
 		if loaded.Rules[name].Severity != SeverityError {
@@ -144,7 +144,7 @@ func TestAListReadsASharedBaseOnceAsTheOutermostLayer(test *testing.T) {
 	}
 	// Outermost last: the project, then the list in reverse of how it applies, then the shared base,
 	// once. A base read twice would apply again after react and silently undo anything react set.
-	want := []string{"CohereSettings.json", "next.json", "react.json", "base.json"}
+	want := []string{"Cohere.jsonc", "next.json", "react.json", "base.json"}
 	if len(loaded.Sources) != len(want) {
 		test.Fatalf("sources are %v, want %v", loaded.Sources, want)
 	}
@@ -160,22 +160,22 @@ func TestARuleTwoUnrelatedLayersConfigureIsRefused(test *testing.T) {
 	// Baseline first: the same composition, each rule in one set, loads. Without it the refusal
 	// below could be coming from anything about the shape.
 	disjoint := writeConfigs(test, map[string]string{
-		"base.json":           `{"rules": {"no-var": "error"}}`,
-		"react.json":          `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
-		"next.json":           `{"extends": "./base.json", "rules": {"no-eval": "error"}}`,
-		"CohereSettings.json": `{"extends": ["./react.json", "./next.json"]}`,
+		"base.json":    `{"rules": {"no-var": "error"}}`,
+		"react.json":   `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
+		"next.json":    `{"extends": "./base.json", "rules": {"no-eval": "error"}}`,
+		"Cohere.jsonc": `{"extends": ["./react.json", "./next.json"]}`,
 	})
-	loadOrFail(test, filepath.Join(disjoint, "CohereSettings.json"))
+	loadOrFail(test, filepath.Join(disjoint, "Cohere.jsonc"))
 
 	// Both orders, so the refusal is not an accident of which set the list names first.
 	for _, order := range []string{`["./react.json", "./next.json"]`, `["./next.json", "./react.json"]`} {
 		directory := writeConfigs(test, map[string]string{
-			"base.json":           `{"rules": {"no-var": "error"}}`,
-			"react.json":          `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
-			"next.json":           `{"extends": "./base.json", "rules": {"eqeqeq": "warn"}}`,
-			"CohereSettings.json": `{"extends": ` + order + `}`,
+			"base.json":    `{"rules": {"no-var": "error"}}`,
+			"react.json":   `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
+			"next.json":    `{"extends": "./base.json", "rules": {"eqeqeq": "warn"}}`,
+			"Cohere.jsonc": `{"extends": ` + order + `}`,
 		})
-		refusedWith(test, filepath.Join(directory, "CohereSettings.json"), `"eqeqeq" is configured by both`)
+		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `"eqeqeq" is configured by both`)
 	}
 
 	// A file that extends both may still set the rule: it extends each of them, so it departs as any
@@ -184,10 +184,10 @@ func TestARuleTwoUnrelatedLayersConfigureIsRefused(test *testing.T) {
 		"base.json":  `{"rules": {"no-var": "error"}}`,
 		"react.json": `{"extends": "./base.json", "rules": {"eqeqeq": "error"}}`,
 		"next.json":  `{"extends": "./base.json", "rules": {"no-eval": "error"}}`,
-		"CohereSettings.json": `{"extends": ["./react.json", "./next.json"], "rules": {"eqeqeq": "off"},
+		"Cohere.jsonc": `{"extends": ["./react.json", "./next.json"], "rules": {"eqeqeq": "off"},
 			"departures": {"eqeqeq": "this project compares loosely on purpose"}}`,
 	})
-	loaded := loadOrFail(test, filepath.Join(departing, "CohereSettings.json"))
+	loaded := loadOrFail(test, filepath.Join(departing, "Cohere.jsonc"))
 	if loaded.Rules["eqeqeq"].Severity != SeverityOff {
 		test.Errorf("eqeqeq is %v; the project extending both sets may set it", loaded.Rules["eqeqeq"].Severity)
 	}
@@ -195,9 +195,9 @@ func TestARuleTwoUnrelatedLayersConfigureIsRefused(test *testing.T) {
 
 func TestAnUnknownSetIsRefusedNamingTheSetsThereAre(test *testing.T) {
 	test.Parallel()
-	directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "cohere:typescirpt"}`})
-	refusedWith(test, filepath.Join(directory, "CohereSettings.json"), "the sets are cohere:")
-	_, loadError := Load(filepath.Join(directory, "CohereSettings.json"))
+	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "cohere:typescirpt"}`})
+	refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), "the sets are cohere:")
+	_, loadError := Load(filepath.Join(directory, "Cohere.jsonc"))
 	if loadError == nil || !strings.Contains(loadError.Error(), "cohere:typescript") {
 		test.Errorf("the refusal must name the set that was meant: %v", loadError)
 	}
@@ -210,8 +210,8 @@ func TestASetMayExtendOnlySets(test *testing.T) {
 		"typescript": `{"rules": {"no-var": "error"}}`,
 		"react":      `{"extends": "./typescript.json", "rules": {"eqeqeq": "error"}}`,
 	})
-	directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": "cohere:react"}`})
-	refusedWith(test, filepath.Join(directory, "CohereSettings.json"), "a set may extend only other sets")
+	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "cohere:react"}`})
+	refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), "a set may extend only other sets")
 }
 
 func TestExtendsTakesOneSourceOrAListOfThem(test *testing.T) {
@@ -219,9 +219,9 @@ func TestExtendsTakesOneSourceOrAListOfThem(test *testing.T) {
 	for _, extends := range []string{`""`, `[]`} {
 		directory := writeConfigs(
 			test,
-			map[string]string{"CohereSettings.json": `{"extends": ` + extends + `, "rules": {"no-var": "error"}}`},
+			map[string]string{"Cohere.jsonc": `{"extends": ` + extends + `, "rules": {"no-var": "error"}}`},
 		)
-		loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 		if len(loaded.Sources) != 1 {
 			test.Errorf("extends %s read %v; it names nothing", extends, loaded.Sources)
 		}
@@ -232,7 +232,7 @@ func TestExtendsTakesOneSourceOrAListOfThem(test *testing.T) {
 		`{"a": 1}`: "names a path or a rule set, or a list of them",
 		`["a", 2]`: "names a path or a rule set, or a list of them",
 	} {
-		directory := writeConfigs(test, map[string]string{"CohereSettings.json": `{"extends": ` + extends + `}`})
-		refusedWith(test, filepath.Join(directory, "CohereSettings.json"), want)
+		directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": ` + extends + `}`})
+		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), want)
 	}
 }

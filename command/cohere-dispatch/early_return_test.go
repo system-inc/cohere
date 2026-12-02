@@ -149,8 +149,8 @@ func writeEarlyReturnProject(test *testing.T, extra map[string]string) string {
 			"  },\n" +
 			"  \"include\": [\"**/*.ts\"]\n" +
 			"}\n",
-		"CohereSettings.json":      "{ \"extends\": \"./NexusCohereSettings.json\", \"rules\": { \"no-debugger\": \"error\" } }\n",
-		"NexusCohereSettings.json": "{ \"format\": {} }\n",
+		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+		"NexusCohere.jsonc": "{ \"format\": {} }\n",
 	}
 	for name, contents := range extra {
 		files[name] = contents

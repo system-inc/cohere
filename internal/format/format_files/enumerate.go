@@ -124,7 +124,7 @@ var NeverEntered = map[string]bool{
 // The layers, in order: git's ignore rules, read as git reads them (every `.gitignore` from the root down,
 // each scoped to its directory, and info/exclude; see internal/gitignore); the house list, the `ignore`
 // key of the format block in the Nexus tier, read with the same syntax; and the `ignorePatterns` of the
-// CohereSettings.json governing root, the one list lint and the format walk share, read as lint reads it. Each is
+// Cohere.jsonc governing root, the one list lint and the format walk share, read as lint reads it. Each is
 // counted separately so a misconfigured layer shows as a suspicious zero rather than as a slightly smaller total. That
 // is the difference between a corpus that measures the tree and one that measures a smaller subject while
 // looking complete.
@@ -159,7 +159,7 @@ func EnumerateListed(root string, handles func(fileName string) bool, listing gi
 	leftover := filepath.Join(root, ".prettierignore")
 	if _, statError := os.Lstat(leftover); statError == nil {
 		return enumeration, fmt.Errorf(
-			"%s: %w; delete it, since the format block's \"ignore\" in the Nexus tier (%s) and the ignorePatterns of CohereSettings.json say what the walk skips",
+			"%s: %w; delete it, since the format block's \"ignore\" in the Nexus tier (%s) and the ignorePatterns of Cohere.jsonc say what the walk skips",
 			leftover,
 			format_options.ErrPrettierConfigRemains,
 			format_options.NexusTierFileName,
