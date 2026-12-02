@@ -24,7 +24,7 @@ declines exactly that case, using the style rule's own predicate (`isSameTypeWit
 because it is unexported), so the two never report the same cast. A test runs both rules on the same
 casts and asserts each reports only its own.
 
-The style rule is **off** in ahra (`NexusCohereSettings.json`). Enabled for this measurement it found
+The style rule is **off** in ahra (`NexusCohere.jsonc`). Enabled for this measurement it found
 **0**: the 55 pure removals its audit doc lists were already cleaned up. Its message tells the author to
 write `!`, which `no-non-null-assertion` bans, so if it is ever turned on its message needs to change.
 

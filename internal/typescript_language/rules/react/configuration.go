@@ -77,7 +77,7 @@ const (
 //
 // `cohere` has no channel to such a value and should not grow one. `rule.Context` carries a source
 // file, a program, a checker, a report function and a file cache; the only user configuration
-// cohere reads is `CohereSettings.json`, which holds severities. So the user-supplied half of this
+// cohere reads is `Cohere.jsonc`, which holds severities. So the user-supplied half of this
 // rule's input is absent from this tree by construction rather than by accident.
 //
 // **Measured, not assumed:** `moduleTypeProvider` appears zero times across `~/Projects/ahra`,

@@ -42,8 +42,8 @@ cat > "$template/tsconfig.json" <<'JSON'
   "exclude": ["node_modules", "**/dist"]
 }
 JSON
-printf '{ "format": {} }\n' > "$template/NexusCohereSettings.json"
-printf '{ "extends": "./NexusCohereSettings.json", "rules": { "no-debugger": "error" } }\n' > "$template/CohereSettings.json"
+printf '{ "format": {} }\n' > "$template/NexusCohere.jsonc"
+printf '{ "extends": "./NexusCohere.jsonc", "rules": { "no-debugger": "error" } }\n' > "$template/Cohere.jsonc"
 printf 'node_modules\n.cache/\ndist\n' > "$template/.gitignore"
 printf 'export const clean = 1;\n' > "$template/Clean.ts"
 printf '{\n  "name": "gate",\n  "private": true\n}\n' > "$template/package.json"

@@ -53,7 +53,7 @@ func loadTextRulesHouse(test *testing.T) textRulesHouse {
 	if encodeError != nil {
 		test.Fatal(encodeError)
 	}
-	settingsPath := filepath.Join(directory, "CohereSettings.json")
+	settingsPath := filepath.Join(directory, "Cohere.jsonc")
 	if writeError := os.WriteFile(settingsPath, settingsJson, 0o600); writeError != nil {
 		test.Fatal(writeError)
 	}

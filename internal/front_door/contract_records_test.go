@@ -185,7 +185,7 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 			"lint: 0 findings \u2014 4 rules over 2 files, 512 nodes visited, walked by the fix phase (nothing was rewritten, so its findings still hold)\n",
 			"coverage: 4 rules = 4 ran and found nothing\n",
 			"  0 files crashed · details: cohere --coverage\n",
-			"  config: no CohereSettings.json beside Package.swift, so every house rule ran at error",
+			"  config: no Cohere.jsonc beside Package.swift, so every house rule ran at error",
 			"  not checked: /project/Sources/Example/Generated.swift (ignored by git)\n",
 			"phases: fix ran in 31ms · types ran in 820ms · lint reused the fix phase's walk (nothing was rewritten) · unused skipped",
 			": package 412ms",
