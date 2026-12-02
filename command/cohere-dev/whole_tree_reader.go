@@ -24,13 +24,14 @@ type wholeTreeReader struct {
 	// matches a submodule's gitlink judges the submodule whole, by the commit its gitlink pins.
 	judges []string
 	// judgesGoHeaders are the Go files, patterns as judges' are, that its test, and its go child, read only for their
-	// go/build header (#11p0bcc), so its key holds each one's header span (build.HeaderSpan) and
-	// build.HeaderSpanVersion instead of its whole content, and an edit to a function's body leaves the key. For the go
-	// child this stands on go list reading a Go file through cmd/go's own copy of readGoInfo, which load's truncation
-	// differential holds to ours. A Go file under a `testdata` segment is always keyed whole, since tests read their
-	// fixtures whole, and so is one in the reader's own directory or below it, since a comment-only edit there leaves
-	// its test binary byte-identical and a test of its own sources would read it unkeyed (#7b9japd). Each pattern must
-	// match some Go file the key holds by its header.
+	// go/build header (#11p0bcc), so its key holds each one's header span, less the comments and spaces skipped after
+	// its last import but for the error the header's parse reports there (build.HeaderKeyed, #24pasb6), and
+	// build.HeaderSpanVersion instead of its whole content, and an edit to a function's body, or to a comment below
+	// the imports, leaves the key. For the go child this stands on go list reading a Go file through cmd/go's own copy
+	// of readGoInfo, which load's truncation differential holds to ours. A Go file under a `testdata` segment is always
+	// keyed whole, since tests read their fixtures whole, and so is one in the reader's own directory or below it,
+	// since a comment-only edit there leaves its test binary byte-identical and a test of its own sources would read
+	// it unkeyed (#7b9japd). Each pattern must match some Go file the key holds by its header.
 	judgesGoHeaders []string
 	// statedByName are the paths, patterns as judges' are, whose stat the names part covers: a test that asks only
 	// whether one exists and of what kind, never its size or time, which the reader's reason says, since a test log
