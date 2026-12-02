@@ -278,6 +278,74 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 	}
 }
 
+// skippedTree is a tree of Go files a reader judges by their headers, one with a comment between its last import and
+// its first declaration, which go/build skips to find the byte that ends its imports, and one with no import, whose
+// package clause holds an import comment.
+var skippedTree = map[string]string{
+	"go.mod":         "module example.com/headers\n\ngo 1.27\n",
+	headerSpanSource: fmt.Sprintf("package build\n\nconst HeaderSpanVersion = %d\n", build.HeaderSpanVersion),
+	"skipped/skipped.go": "package skipped // import \"example.com/headers/skipped\"\n\nimport \"strings\"\n\n" +
+		"// Separator is a comma.\nvar Separator = strings.ToUpper(\",\")\n",
+	"bare/bare.go":         "package bare // import \"example.com/headers/bare\"\n\nvar Bare = 1\n",
+	"consumer/consumer.go": "package consumer\n\nfunc Consume() int {\n\treturn 1\n}\n",
+}
+
+// A key of headers leaves out the comments and spaces skipped between the last import and the first declaration
+// (#24pasb6): a comment there edited or added leaves it, and one there that go/build's parse reports an error in, an
+// invalid UTF-8 encoding, moves it, as does an import edited, the byte that ends the imports changed, and the package
+// clause's import comment edited, in a file with an import and in one with none, whose skipped run is keyed whole.
+func TestAGoHeaderKeyLeavesOutTheRunSkippedAfterTheImports(test *testing.T) {
+	test.Parallel()
+	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
+		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
+	key := func(test *testing.T, files map[string]string) string {
+		test.Helper()
+		root, listing := committedTree(test, files)
+		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", nil,
+			nil, nil, nil, nil)
+		if keyError != nil {
+			test.Fatal(keyError)
+		}
+		return key
+	}
+	base := key(test, skippedTree)
+	for _, change := range []struct {
+		name           string
+		file, old, new string
+		moves          bool
+	}{
+		{name: "the comment below the imports edited", file: "skipped/skipped.go", old: "is a comma",
+			new: "is one comma"},
+		{name: "a comment added below the imports", file: "skipped/skipped.go", old: "// Separator",
+			new: "/* a block */\n\n// Separator"},
+		{name: "invalid UTF-8 in the comment below the imports", file: "skipped/skipped.go", old: "is a comma",
+			new: "is a \xff", moves: true},
+		{name: "an import edited", file: "skipped/skipped.go", old: "import \"strings\"",
+			new: "import \"unicode\"", moves: true},
+		// `c` ends the imports as `v` does, so only the byte itself moves the key; an `i` would read on as an import.
+		{name: "the byte that ends the imports changed", file: "skipped/skipped.go", old: "var Separator",
+			new: "const Separator", moves: true},
+		{name: "the byte that ends the imports made an import's", file: "skipped/skipped.go", old: "var Separator",
+			new: "ivar Separator", moves: true},
+		{name: "the import comment edited, with an import", file: "skipped/skipped.go",
+			old: "example.com/headers/skipped", new: "example.com/headers/moved", moves: true},
+		{name: "the import comment edited, with no import", file: "bare/bare.go", old: "example.com/headers/bare",
+			new: "example.com/headers/moved", moves: true},
+	} {
+		test.Run(change.name, func(test *testing.T) {
+			test.Parallel()
+			if !strings.Contains(skippedTree[change.file], change.old) {
+				test.Fatalf("%s holds no %q", change.file, change.old)
+			}
+			files := maps.Clone(skippedTree)
+			files[change.file] = strings.Replace(files[change.file], change.old, change.new, 1)
+			if moved := key(test, files) != base; moved != change.moves {
+				test.Errorf("the key moved: %t, want %t", moved, change.moves)
+			}
+		})
+	}
+}
+
 // A judgesGoHeaders pattern that keys no header gives no key, one matching no Go file or only fixtures under
 // testdata, and neither does a header the laid tree no longer holds to read.
 func TestAGoHeaderKeyWithNothingToReadIsRefused(test *testing.T) {
