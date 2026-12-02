@@ -26,6 +26,8 @@ var htmlFlowFixtures = []string{
 
 	// Interrupting a paragraph: every kind but 7.
 	"a\n  <div>",
+	// A kind 6 name is matched lowercased, so an upper-case one interrupts too, where kind 7 could not (#gnejse1).
+	"a\n<DIV>",
 
 	// Indentation, the line prefix the resolver folds in.
 	"   <div>",
