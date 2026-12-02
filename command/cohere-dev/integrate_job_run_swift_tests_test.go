@@ -39,6 +39,14 @@ const (
 		"Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
 )
 
+// swiftTestsBuriedIssue is a run whose one issue, carried on over two lines, was recorded long before its last 60
+// lines, as a long suite's are.
+var swiftTestsBuriedIssue = "◇ Test run started.\n◇ Test aBuriedFailure() started.\n" +
+	"✘ Test aBuriedFailure() recorded an issue at BuriedTests.swift:9:5: Expectation failed: " +
+	"(run.outcome → \"failed\") == \"ran\"\n↳ the resolve needed the network\n   and said so on a second line\n" +
+	"✘ Test aBuriedFailure() failed after 0.001 seconds with 1 issue.\n" + strings.Repeat("note: unrelated\n", 70) +
+	"✘ Test run with 1240 tests in 110 suites failed after 147.000 seconds with 1 issue.\n"
+
 // withSwiftTests gives the fixture a swift that is swiftTestsStandIn, first on its path, answering reply, and, with
 // manifest, commits a Swift package on worktree a's head: its Package.swift, a source, and the Package.resolved whose
 // set is laid (withSwiftPackage). It returns the environment every job of the test adds: the tests' Swift toolchain
@@ -116,6 +124,8 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 			"testFails] : XCTAssertEqual failed\nExecuted 1 test, with 1 failure (0 unexpected) in 0.001 (0.001) " +
 			"seconds\n", "1", "its first failing test CohereSwiftTests.PlantedTests testFails"},
 		{"no tests", swiftTestsNone, "0", "swift test exited 0 after "},
+		{"an issue long before the run's end", swiftTestsBuriedIssue, "1",
+			"swift test ended (exit status 1) after"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -127,11 +137,18 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 				test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
 					ran.lastLine, ran.errors)
 			}
-			wants := []string{row.want, ", so nothing integrates. Its last 60 lines, of `swift test --package-path " +
-				"swift_language", strings.TrimSpace(lastLines([]byte(row.reply), 1)),
+			wants := []string{row.want, ", so nothing integrates.", " Its last 60 lines, of `swift test " +
+				"--package-path swift_language", strings.TrimSpace(lastLines([]byte(row.reply), 1)),
 				"integrate-job step checks refused in "}
 			if row.name == "a failing Swift Testing test" {
 				wants = append(wants, `its first failing test "a planted failure"`)
+			}
+			// Every issue is said whole, its lines carried on with it, though the run's last 60 lines hold none
+			// (#gcnmps2: J-gsymqk8's 7 issues were each recorded minutes before its end).
+			if row.name == "an issue long before the run's end" {
+				wants = append(wants, " The issues it recorded:\n✘ Test aBuriedFailure() recorded an issue at "+
+					"BuriedTests.swift:9:5: Expectation failed: (run.outcome → \"failed\") == \"ran\"\n"+
+					"↳ the resolve needed the network\n   and said so on a second line\n Its last 60 lines")
 			}
 			if row.name == "no tests" {
 				wants = append(wants, "said no test ran, which vouches for nothing")

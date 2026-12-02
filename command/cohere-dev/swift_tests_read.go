@@ -66,3 +66,37 @@ func (read swiftTestsRead) said() string {
 	}
 	return said
 }
+
+// swiftTestsIssuesShown is the most lines of issues a refusal prints, so a run whose every test failed still ends.
+const swiftTestsIssuesShown = 400
+
+// swiftTestsIssues is every issue swift test's output records, each whole, in order: Swift Testing's `✘ Test <name>
+// recorded an issue at <file>:<line>:<column>: <what>` with the lines after it that carry it on, which begin with `↳`
+// or with a space, and XCTest's `error: -[<Suite> <test>] :` lines. A refusal prints them before the output's last
+// lines, which a long suite's issues come well before: J-gsymqk8's 7 issues in XcodeProjectPipelineTests were each
+// recorded minutes before the run ended, and its last 60 lines named none of them (#gcnmps2). At most
+// swiftTestsIssuesShown lines, the rest counted.
+func swiftTestsIssues(output string) []string {
+	issues := []string{}
+	carrying := false
+	held := 0
+	for _, line := range strings.Split(output, "\n") {
+		switch {
+		case strings.HasPrefix(line, "✘ Test ") && strings.Contains(line, " recorded an issue"),
+			xcTestFailing.MatchString(line):
+			carrying = true
+		case carrying && (strings.HasPrefix(line, "↳") || strings.HasPrefix(line, " ")):
+		default:
+			carrying = false
+			continue
+		}
+		held++
+		if len(issues) < swiftTestsIssuesShown {
+			issues = append(issues, line)
+		}
+	}
+	if left := held - len(issues); left > 0 {
+		issues = append(issues, fmt.Sprintf("and %d lines more", left))
+	}
+	return issues
+}
