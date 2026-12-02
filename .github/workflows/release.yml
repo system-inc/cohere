@@ -26,10 +26,11 @@
 # with none moved the run ends in seconds, publishing nothing. Releases on merge wait for the repository variable
 # `RELEASE_ON_MERGE` to be `true`, which Kirk sets last; until then a push to main publishes nothing. Otherwise it
 # releases 0.2.N, where N is the highest pull request number on main's first-parent history. N only goes up, so a
-# push whose N is no higher than the last tag's publishes nothing and says so. The suite isn't run again: System
-# Loom's integrate check judged this exact commit before the queue merged it, and the plan refuses a commit that
-# check didn't pass. A pushed tag still releases its version, a tag with a prerelease suffix (`v0.2.0-rc.1`) is a
-# full rehearsal that publishes nothing, and so is the button (workflow_dispatch), which takes the version to stamp.
+# push whose N is no higher than the last tag's publishes nothing and says so. The suite isn't run again: main's
+# ruleset admits a commit only through the merge queue and System Loom's integrate check, with no bypass, so every
+# commit a push to main brings was judged before it got there. A pushed tag still releases its version, a tag with a
+# prerelease suffix (`v0.2.0-rc.1`) is a full rehearsal that publishes nothing, and so is the button
+# (workflow_dispatch), which takes the version to stamp.
 #
 # npm is reached through trusted publishing alone: no stored key, no staging and no approval, since Kirk wants a
 # release automatic. npm trusts this workflow for the seven packages and signs each with provenance from this run.
@@ -46,12 +47,14 @@ on:
                 required: true
                 type: string
 
-# Two releases at once never race. The build and the publish each serialize in a group of their own rather than the
-# whole workflow, because a workflow-wide group would hold every push to main, the many that change no binary too,
-# and GitHub cancels a run waiting in a group when a newer one arrives: a push that changed nothing would cancel the
-# release waiting ahead of it. Within a group, a newer release waiting replaces an older one waiting, which loses
-# nothing, since the gate compares with the last tag and the newer run carries every change the older one did.
-# Neither group cancels a run in progress: cancelling a release mid-publish is worse than making the next one wait.
+# Only the newest main is released (#11a9qdr). The whole workflow is one group, so while a release runs, the push
+# after it waits as the one pending run, and a newer push replaces it there before it has checked anything out:
+# merges B, C and D arriving during A's release build D alone after A. That loses nothing, since the gate compares
+# a commit with the last release tag, not with the push before it, so D carries B's and C's changes. A run in
+# progress is never cancelled: cancelling a release mid-publish is worse than making the next one wait.
+concurrency:
+    group: release
+    cancel-in-progress: false
 
 jobs:
     # Whether this run releases anything. A push to main releases only when releases on merge are on and a shipped
@@ -123,10 +126,8 @@ jobs:
         if: needs.changed.outputs.changed == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 5
-        # checks: read for the integrate check run on this commit.
         permissions:
             contents: read
-            checks: read
         outputs:
             version: ${{ steps.plan.outputs.version }}
             publish: ${{ steps.plan.outputs.publish }}
@@ -187,24 +188,6 @@ jobs:
                   } >> "$GITHUB_OUTPUT"
                   echo "cohere $version, publish: $publish"
 
-            # The suite is not run again (#xf57an5). System Loom's integrate check ran gofmt, vet, every test, the
-            # documentation and cohere itself on this exact commit, the merge the queue then made main's tip, so a
-            # release builds only what that check passed. The check run is read by its name and its app together,
-            # since a workflow could name a check run integrate too, and the newest one decides, so a rerun that
-            # failed after one that passed is a refusal.
-            - name: Refuse a commit System Loom's integrate check did not pass
-              if: steps.plan.outputs.proceed == 'true'
-              env:
-                  GH_TOKEN: ${{ github.token }}
-              run: |
-                  conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=integrate&per_page=100" \
-                      --jq '[.check_runs[] | select(.app.slug == "system-loom")] | sort_by(.started_at) | last | .conclusion // "none"')
-                  if [ "$conclusion" != "success" ]; then
-                      echo "System Loom's integrate check on $GITHUB_SHA concluded $conclusion, not success, so it is not released"
-                      exit 1
-                  fi
-                  echo "System Loom's integrate check passed $GITHUB_SHA"
-
             # A released cohere lists Go packages in process only for a user whose go is the exact patch it
             # was built with (#10jd42n), so the build is never left to whichever patch a runner has cached.
             - id: go
@@ -217,9 +200,6 @@ jobs:
     release:
         needs: plan
         if: needs.plan.outputs.proceed == 'true'
-        concurrency:
-            group: release-build
-            cancel-in-progress: false
         # macos-26 for Xcode 26 and Swift 6.3, the oldest stable toolchain cohere-swift's Package.swift
         # (tools 6.2) builds with. Never the xcode-27 preview image: a release is not built on a beta.
         runs-on: macos-26
@@ -278,7 +258,7 @@ jobs:
                   node-version: 24
 
             # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
-            # System Loom's integrate check, which the plan requires passed (#xf57an5). Running them again cost about
+            # System Loom's integrate check before main's ruleset let it in (#cxm3z2q). Running them again cost about
             # 30 minutes of a runner and proved nothing new about the same tree.
 
             - name: Import the signing certificate
@@ -775,7 +755,8 @@ jobs:
         # After every proof, so a package one of them refused is never on the registry.
         needs: [plan, release, swift-on-intel, windows, clean-machine]
         if: ${{ needs.plan.outputs.publish == 'true' }}
-        # One publish at a time, beside the build's own group (see the top of this file).
+        # One publish at a time, kept though the workflow's own group already serializes it, so a change to that
+        # group can never let two publishes interleave.
         concurrency:
             group: release-publish
             cancel-in-progress: false
