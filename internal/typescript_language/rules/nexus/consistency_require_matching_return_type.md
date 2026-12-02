@@ -117,7 +117,7 @@ value direction it is also withheld when the type does not admit `undefined` (`(
     libraries/structure/source/modules/account/authentication/components/dialogs/AccountMaintenanceDialogBody.tsx:91   undefined, useEffect
     libraries/structure/source/utilities/react/hooks/useMeasuredElement.tsx:210   undefined, useEffect
 
-Measured with a scratch copy of `CohereSettings.json` enabling the rule, `--no-fix --lint`, 0 crashed
+Measured with a scratch copy of `Cohere.jsonc` enabling the rule, `--no-fix --lint`, 0 crashed
 files. The subject-matter split came from a temporary build that reported every bare and
 `return undefined;` return with its verdict: 2,262 bare in void functions, 2 bare in value
 functions, 27 bare unknowable; 240 `return undefined;` in value functions, 7 in void functions, 5
@@ -127,6 +127,6 @@ the difference being text in comments and strings.
 ## Status: registered, NOT enabled
 
 Enabling it is adding `"nexus/consistency-require-matching-return-type": "error"` to
-`CohereSettings.json`. All nine findings sit on canonical text in a type that admits the rewrite, so
+`Cohere.jsonc`. All nine findings sit on canonical text in a type that admits the rewrite, so
 each should carry the fix; that was read from the source, not observed through a fix run, which
 would have written to the tree.

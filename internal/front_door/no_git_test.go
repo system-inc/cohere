@@ -80,16 +80,16 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 	home := test.TempDir()
 	formatted := "export const tidy = 1;\n"
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      `{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"error"}}`,
-		"NexusCohereSettings.json": `{"format":{"ignore":[]}}`,
-		".gitignore":               "ignored/\n",
-		"Producer.ts":              "export function value(): number {\n  debugger;\n  return 1;\n}\n",
-		"Tidy.ts":                  formatted,
-		"Ugly.ts":                  "export const ugly   =   1\n",
-		"ignored/Kept.ts":          "export const kept   =   1\n",
-		".gitmodules":              "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
-		"library/.git":             "gitdir: ../.git/modules/library\n",
+		"tsconfig.json":     fixScopeTsconfig,
+		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
+		".gitignore":        "ignored/\n",
+		"Producer.ts":       "export function value(): number {\n  debugger;\n  return 1;\n}\n",
+		"Tidy.ts":           formatted,
+		"Ugly.ts":           "export const ugly   =   1\n",
+		"ignored/Kept.ts":   "export const kept   =   1\n",
+		".gitmodules":       "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+		"library/.git":      "gitdir: ../.git/modules/library\n",
 		// Unformatted, and carrying a fix no-debugger would apply: a whole-tree run formats it and must not
 		// fix it, because it sits in a repository of its own.
 		"library/Inner.ts":         "export function inner(): number {\n    debugger;\n    return 1;\n}\n",
@@ -175,7 +175,7 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 		test.Fatalf("the first run did not say why it checks every file:\n%s", output)
 	}
 	expectWouldChange("the first format check", output,
-		"CohereSettings.json", "NexusCohereSettings.json", "Producer.ts", "Ugly.ts", "tsconfig.json")
+		"Cohere.jsonc", "NexusCohere.jsonc", "Producer.ts", "Ugly.ts", "tsconfig.json")
 
 	if !strings.Contains(
 		output,

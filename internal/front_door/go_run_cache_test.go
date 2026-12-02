@@ -113,7 +113,7 @@ func TestGoRunCacheFactsMoveWithWhatALoadReads(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	anchor := program.NewPathAnchor(root)
-	settingsFile := filepath.Join(root, "CohereSettings.json")
+	settingsFile := filepath.Join(root, "Cohere.jsonc")
 	toolchains := test.TempDir()
 	goPath := func(name string) string {
 		path := filepath.Join(toolchains, name)
@@ -300,7 +300,7 @@ func TestARenamingGoRunIsNeverRecorded(test *testing.T) {
 func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := test.TempDir()
-	present := filepath.Join(root, "CohereSettings.json")
+	present := filepath.Join(root, "Cohere.jsonc")
 	if writeError := os.WriteFile(present, []byte(`{"go":{"rules":{}}}`), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}

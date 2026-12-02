@@ -48,7 +48,7 @@ var textRulesOwnAnalyzers = map[string]func() *analysis.Analyzer{
 const textRulesModuleName = "example.com/text_rules"
 
 // textRulesSettingsFileName is the file settings.Load reads beside go.mod when no path is named.
-const textRulesSettingsFileName = "CohereSettings.json"
+const textRulesSettingsFileName = "Cohere.jsonc"
 
 // textRulesGoVersion is the go line of the repository's own go.mod, which each case's module declares, so a case
 // is type-checked at the language version cohere-go's own code is.
@@ -156,7 +156,7 @@ func textRulesLoosens(name string, testCase conformance.Case) bool {
 	return false
 }
 
-// textRulesSettings is a CohereSettings.json whose go block runs each of the rules at error, with the case's
+// textRulesSettings is a Cohere.jsonc whose go block runs each of the rules at error, with the case's
 // options when it has any, and a departure for each rule those options loosen, as a project's settings must
 // state one.
 func textRulesSettings(test *testing.T, ruleNames []string, testCase conformance.Case) []byte {
@@ -195,7 +195,7 @@ func textRulesSettings(test *testing.T, ruleNames []string, testCase conformance
 	return contents
 }
 
-// textRulesSettingsFile is the part of CohereSettings.json a case writes: the go block's rules, each a rule's
+// textRulesSettingsFile is the part of Cohere.jsonc a case writes: the go block's rules, each a rule's
 // entry as written, and its departures, left out when the case loosens nothing, since a departure excusing nothing
 // is refused.
 type textRulesSettingsFile struct {

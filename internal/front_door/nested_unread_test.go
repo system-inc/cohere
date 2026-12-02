@@ -18,7 +18,7 @@ func TestANestedRepositoryThatCannotBeReadStopsNothing(test *testing.T) {
 	test.Parallel()
 	root := newRepository(test, map[string]string{
 		"tsconfig.json":              `{"compilerOptions":{"strict":true,"noEmit":true},"include":["source"]}`,
-		"CohereSettings.json":        `{"rules":{"no-debugger":"error"}}`,
+		"Cohere.jsonc":               `{"rules":{"no-debugger":"error"}}`,
 		"source/a.ts":                "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 		".gitmodules":                "[submodule \"vendor/lib\"]\n\tpath = vendor/lib\n\turl = ./vendor/lib\n",
 		"vendor/lib/.git/HEAD":       "ref: refs/heads/main\n",
