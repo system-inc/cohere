@@ -45,7 +45,7 @@ func writeSelectorValidationProject(test *testing.T, directory string, selector 
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true},"include":["*.ts"]}`,
 		"index.ts":      "export const value = 1;\n",
-		"CohereSettings.json": `{"rules":{},"overrides":[{"files":["` + selector +
+		"Cohere.jsonc": `{"rules":{},"overrides":[{"files":["` + selector +
 			`"],"rules":{"no-debugger":"off"}}]}`,
 	}
 	for name, contents := range files {

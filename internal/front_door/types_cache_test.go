@@ -34,7 +34,7 @@ func TestTypeDiagnosticsReplayOnlyWhatAnEditCannotReach(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("CohereSettings.json", `{"rules":{"no-debugger":"error"}}`)
+	write("Cohere.jsonc", `{"rules":{"no-debugger":"error"}}`)
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	const original = "export function value(): number {\n    return 1;\n}\n"
@@ -111,7 +111,7 @@ func TestTypeDiagnosticsReplayOnAScopedRun(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("CohereSettings.json", `{"rules":{"no-debugger":"error"}}`)
+	write("Cohere.jsonc", `{"rules":{"no-debugger":"error"}}`)
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	const original = "export function value(): number {\n    return 1;\n}\n"
@@ -200,7 +200,7 @@ func TestTypeDiagnosticsDoNotReplayAcrossCompilerOptions(test *testing.T) {
 		)
 	}
 	write("tsconfig.json", tsconfig(false))
-	write("CohereSettings.json", `{"rules":{"no-debugger":"error"}}`)
+	write("Cohere.jsonc", `{"rules":{"no-debugger":"error"}}`)
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write("source/a.ts", "export function identity(value) {\n    return value;\n}\n")
@@ -248,7 +248,7 @@ func TestARunWhoseFixRewritesAFileStillReplays(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("CohereSettings.json", `{"rules":{"no-debugger":"error"}}`)
+	write("Cohere.jsonc", `{"rules":{"no-debugger":"error"}}`)
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write("source/a.ts", "export function value(): number {\n    return 1;\n}\n")

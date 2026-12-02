@@ -7,13 +7,13 @@ one of these as its `.git/index`, so it runs no git. The index tracks exactly th
 
 ```
 .gitignore
-CohereSettings.json
+Cohere.jsonc
 app/.gitignore
-app/CohereSettings.json
+app/Cohere.jsonc
 app/index.ts
 app/kept.generated.ts
 app/scratch.ts
-nexus/NexusCohereSettings.json
+nexus/NexusCohere.jsonc
 ```
 
 `app/kept.generated.ts` and `app/scratch.ts` were added by force past the `.gitignore` patterns that match them;
@@ -36,9 +36,9 @@ printf 'export const kept = 1;\n' > app/kept.generated.ts
 printf 'export const other = 1;\n' > app/other.generated.ts
 printf 'export const scratch = 1;\n' > app/scratch.ts
 printf 'export const stray = 1;\n' > app/stray/scratch.ts
-printf '{"extends": "../nexus/NexusCohereSettings.json", "rules": {}}' > app/CohereSettings.json
-printf '{"rules": {}, "format": {"tabWidth": 4, "ignore": []}}' > nexus/NexusCohereSettings.json
-printf '{"extends": "./nexus/NexusCohereSettings.json", "rules": {}, "ignorePatterns": []}' > CohereSettings.json
+printf '{"extends": "../nexus/NexusCohere.jsonc", "rules": {}}' > app/Cohere.jsonc
+printf '{"rules": {}, "format": {"tabWidth": 4, "ignore": []}}' > nexus/NexusCohere.jsonc
+printf '{"extends": "./nexus/NexusCohere.jsonc", "rules": {}, "ignorePatterns": []}' > Cohere.jsonc
 git add -A
 git add -f app/kept.generated.ts app/scratch.ts
 cp .git/index "$out/subproject.index"

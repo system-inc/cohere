@@ -11,7 +11,7 @@ import (
 
 // unusedDisableFixture is a small TypeScript project for a run in process, the run cache scenarios' project
 // (newRunCacheFixture) without its repository, since what a directive silences reads no git. Each test writes
-// its own CohereSettings.json.
+// its own Cohere.jsonc.
 func unusedDisableFixture(test *testing.T) string {
 	test.Helper()
 	root := test.TempDir()
@@ -93,7 +93,7 @@ func TestUnusedDisableSeverity(test *testing.T) {
 			}
 			// Ignored: maps and lists of strings, which always encode.
 			encoded, _ := json.Marshal(settings)
-			writeTree(test, root, map[string]string{"CohereSettings.json": string(encoded)})
+			writeTree(test, root, map[string]string{"Cohere.jsonc": string(encoded)})
 			source := "// cohere-disable-next-line no-debugger -- stale\nexport const a: number = 1;\n"
 			writeTree(test, root, map[string]string{"source/a.ts": source})
 			output, exit := runCohereInProcess(test, root, "--format-only", "--no-cache")
@@ -213,7 +213,7 @@ func TestLintWarningVerdict(test *testing.T) {
 		test.Run(level, func(test *testing.T) {
 			test.Parallel()
 			root := unusedDisableFixture(test)
-			writeTree(test, root, map[string]string{"CohereSettings.json": fmt.Sprintf(
+			writeTree(test, root, map[string]string{"Cohere.jsonc": fmt.Sprintf(
 				`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":%q}}`,
 				level,
 			)})

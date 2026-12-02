@@ -101,7 +101,7 @@ type StagedPackage struct {
 
 // MinimumReleaseCommit is the oldest cohere commit a release may be built from.
 //
-// It is `1bd41fb1`, where formatting options started coming only from CohereSettings.json's format
+// It is `1bd41fb1`, where formatting options started coming only from Cohere.jsonc's format
 // block. A binary from before it does not know that block, and in a repository whose package.json
 // no longer has a prettier key it formats silently with Prettier's defaults rather than failing:
 // one printed 2-space indentation over api's GraphQL. A repository that pins a published version
@@ -116,7 +116,7 @@ type StagedPackage struct {
 // abbreviated against.
 const MinimumReleaseCommit = "1bd41fb1bdb465f4453c472bcb1e17da5d2d6cf1"
 
-const minimumReleaseReason = "older binaries ignore CohereSettings.json's format block and format with Prettier's defaults"
+const minimumReleaseReason = "older binaries ignore Cohere.jsonc's format block and format with Prettier's defaults"
 
 // Build stages every platform package and the dispatcher package.
 //
@@ -506,7 +506,7 @@ const SchemaDirectoryName = "schema"
 // SettingsSchemaFileNames are the JSON schemas the dispatcher package ships, one per settings tier.
 // They are generated from the loader (internal/settings/schema) and committed, and a test there fails when
 // they drift from it, so the release copies the committed files rather than generating its own.
-var SettingsSchemaFileNames = []string{"CohereSettings.schema.json", "NexusCohereSettings.schema.json"}
+var SettingsSchemaFileNames = []string{"Cohere.schema.json", "NexusCohere.schema.json"}
 
 // stageSettingsSchemas copies the settings schemas into the dispatcher package.
 //

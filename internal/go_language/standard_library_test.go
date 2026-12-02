@@ -179,7 +179,7 @@ func TestASystemCacheUnderAnotherFactOptionRestoresNothing(test *testing.T) {
 	settingMode := func(mode string) func(root string) {
 		return func(root string) {
 			settings := `{"go": {"rules": {"cohere-go/correctness-probe-facts": ["error", {"mode": "` + mode + `"}]}}}`
-			if writeError := os.WriteFile(filepath.Join(root, "CohereSettings.json"), []byte(settings),
+			if writeError := os.WriteFile(filepath.Join(root, "Cohere.jsonc"), []byte(settings),
 				0o644); writeError != nil {
 				test.Fatalf("writing the settings: %v", writeError)
 			}
