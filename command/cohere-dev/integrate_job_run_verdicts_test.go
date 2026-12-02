@@ -392,3 +392,30 @@ func TestOnlyAPassedReadersOwnVerdictsAreKept(test *testing.T) {
 		}
 	}
 }
+
+// A move whose rename and staged copy both fail leaves its source and no staged copy behind (#8036dsv): the target is
+// a directory holding a file, which a rename over it refuses, so the move takes its copy road and its staged copy, under
+// a name of its own beside the target, can't be renamed over it either.
+func TestAFailedMoveLeavesItsSourceAndNoStagedCopy(test *testing.T) {
+	test.Parallel()
+	directory := resolvedTemporary(test)
+	from := filepath.Join(directory, "pending", "binary-key.verdicts")
+	to := filepath.Join(directory, "store", "binary-key.verdicts")
+	writeFixtureFile(test, from, "cohere verdict store 1\n")
+	writeFixtureFile(test, filepath.Join(to, "held"), "a file that keeps the target a directory\n")
+	if moveError := moveFile(from, to); moveError == nil {
+		test.Fatal("a move over a directory holding a file succeeded")
+	}
+	if _, statError := os.Stat(from); statError != nil {
+		test.Errorf("the source is gone after a failed move: %v", statError)
+	}
+	entries, readError := os.ReadDir(filepath.Dir(to))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	for _, entry := range entries {
+		if entry.Name() != filepath.Base(to) {
+			test.Errorf("a failed move left %s beside its target", entry.Name())
+		}
+	}
+}
