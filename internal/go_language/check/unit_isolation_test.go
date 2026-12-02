@@ -336,9 +336,8 @@ func variantOf(original *packages.Package, seed uint64, stubbed []functionUnit, 
 		},
 		Sizes:       original.TypesSizes,
 		FakeImportC: true,
-	}
-	if original.Module != nil && original.Module.GoVersion != "" {
-		configuration.GoVersion = "go" + original.Module.GoVersion
+		// The language version its own load checked it at, whatever rule the loader dates a package by.
+		GoVersion: original.Types.GoVersion(),
 	}
 	info := &types.Info{
 		Types:        map[ast.Expr]types.TypeAndValue{},
