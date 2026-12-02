@@ -823,6 +823,8 @@ public struct Pipeline {
         var lintBuildFailure: String?
         /* The names the types phase's in-process check recorded, handed to lint so it never checks those files again. */
         var answeredSymbols: [String: FileSymbols] = [:]
+        /* The files the compiler examined this run, which lint's record never counts as replayed (`TypesPhase.Result.checked`). */
+        var typesChecked = Set<String>()
         /* Lint's typed context and its reads of the index, taken while the in-process check ran and kept only if it answered. */
         var prefetched: (context: TypedLintContext, indexed: SymbolProvider.Indexed?)?
         if !options.runTypes {
@@ -840,6 +842,7 @@ public struct Pipeline {
                     let types = try build(beginTypes())
                     lintBuildFailure = types.findings.first { $0.messageId == "buildFailed" }?.message
                     answeredSymbols = types.symbols
+                    typesChecked = types.checked
                 }
                 catch let failure as TypesPhase.TypesFailure {
                     /* Lint still runs: the rules that need no build judge every file, and each file the typed rules cannot judge says this build is why. */
@@ -871,6 +874,7 @@ public struct Pipeline {
                 prefetched = nil
             }
             answeredSymbols = types.symbols
+            typesChecked = types.checked
             for finding in types.findings {
                 try writer.write(finding)
             }
@@ -1001,7 +1005,13 @@ public struct Pipeline {
             var record = lint.record
             record.elapsedMilliseconds = Self.milliseconds(since: lintStart)
             record.reusedFrom = reusedEverything ? "fix" : ""
-            record.filesReplayed = filesReplayed.count
+            /*
+             Counted replayed only when no phase examined the file this run: a file the compiler checked again is
+             checked, whatever lint replayed for it, since the front door's footer reads this count as the files the
+             cache answered for (#se9msvb).
+             */
+            record.filesReplayed =
+                filesReplayed.filter { !typesChecked.contains($0.url.resolvingSymlinksInPath().path) }.count
             try writer.write(record)
             try writer.write(
                 reusedEverything

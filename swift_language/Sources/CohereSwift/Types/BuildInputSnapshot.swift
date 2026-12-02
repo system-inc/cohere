@@ -16,8 +16,10 @@ import Foundation
  - the root's `Package.resolved` by content, which pins every remote dependency's checkout;
  - any other file a build reads that is rewritten whatever it says, by content, since its time would change on
    every run: an Xcode project xcodegen generates into the scratch afresh each run (`XcodeTypesPhase`);
- - the toolchain and the build's own arguments, so a toolchain change or `--no-fix`'s disabled resolution is
-   a different build.
+ - the toolchain and the build's own arguments, so a toolchain change or another platform is a different build.
+   A package's check leaves `--no-fix`'s disabled resolution out of them, since the pins above already decide what
+   it reads (`TypesPhase.arguments(for:)`); an Xcode build keeps it, since it restores the committed pins before
+   every snapshot, so a build that moved them reads what a held one would not.
 
  The fingerprint is taken before a build starts and stored only after every build succeeded, so an edit made
  while a build ran, or a build that failed or was killed, always means building next time. A cache that

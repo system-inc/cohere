@@ -972,7 +972,10 @@ also keyed by the index record that describes the file as it stands, by store an
 content address of what the file's names resolve to), and by the modules the package owns. Never
 kept: the package rules, a typed verdict sourcekitd answered, a typed verdict for a file no source
 described, a verdict holding a rule's failure, and a file whose text moved during the run. Under
-`--no-cache` nothing is read or kept, and the count is 0.
+`--no-cache` nothing is read or kept, and the count is 0. A file the compiler examined this run, one
+whose record the types phase's check wrote or that its in-process check asked sourcekitd about, is
+left out of the count though its verdict was read, since the front door reads the count as the files
+no phase checked (#se9msvb): so a standalone script, checked on every run, is never counted.
 
 cohere-go writes `filesReplayed` too, always, since #q5bqgkx. Its cache restores packages, not files
 (`cache` below), so for a Go run the count is the files of `filesWalked` that only packages the
