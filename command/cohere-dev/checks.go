@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -100,9 +101,15 @@ const documentationRecapture = "go run " + documentationGenerator + " -capture"
 // can find one stale. A repository without the generator has no documentation, and the gate says so. The
 // boolean reports whether the check ran.
 func checkDocumentation(worktree string, environment func() []string) (int, bool) {
-	if _, statError := os.Stat(filepath.Join(worktree, documentationGenerator)); statError != nil {
+	// Only a generator that isn't there passes unchecked: one that can't be read is a check that couldn't run.
+	if _, statError := os.Stat(filepath.Join(worktree, documentationGenerator)); errors.Is(statError,
+		os.ErrNotExist) {
 		fmt.Fprintf(streams.Errors, "cohere-dev: no %s here, so no documentation to check\n", documentationGenerator)
 		return 0, false
+	} else if statError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: the documentation wasn't checked: reading %s: %v\n",
+			documentationGenerator, statError)
+		return 1, true
 	}
 	started := time.Now()
 	check := exec.Command("go", "run", documentationGenerator, "-check")
