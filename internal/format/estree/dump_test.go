@@ -118,6 +118,11 @@ export = value;
 // offsets in UTF-16, which dumpFile converts to. The golden keeps that dump as oracle_testing.Tree writes it, on
 // one line, so a number is its float64 and `1.0` and `1` agree; a failure shows both indented. The live differential
 // ran over corpora named by COHERE_ESTREE_CORPORA; these fixtures hold what that corpus reached.
+//
+// The golden is past 50 KB and keeps every answer (#zs1tjbq). Of 33 mutants planted across the converter, its
+// comments and its postprocess, this test alone caught 32, and each fixture is the only catch of at least one:
+// the smallest cover is all seven. A fixture can't be shortened instead, since its answer is the fork's tree for
+// exactly its text and can't be recorded again.
 func TestConvertAgreesWithPrettier(test *testing.T) {
 	test.Parallel()
 	golden := oracle_testing.Open(test, test.Name())
