@@ -36,27 +36,41 @@
  * Values are written in Tailwind's order, which sorts numbers by value, and modifiers in the order Tailwind
  * offers them; the test reads both as sets.
  *
+ * # A record beside another
+ *
+ * `--beside <record>` writes a theme's list as another theme's record and the difference: a header line
+ * `# beside <record's file name>`, then only the roots whose classes or modifiers differ from that record's,
+ * each written whole, and `root: (unlisted)` for a root it lists that this theme lists nothing under. The
+ * synthetic theme is written beside the public one, so its record holds what makes the two themes' lists
+ * differ, which is what shows the list is built from the run's theme, and still says every class it lists.
+ * Its shared lists are its own, so `{--color}` in it is this theme's colors.
+ *
  * Usage, from the repository root:
  *
  *   node internal/typescript_language/rules/tailwind/tools/generate_suggestions/class_list.mjs <theme.css> <record> \
- *       [--resolve-root <dir>] [--check]
+ *       [--resolve-root <dir>] [--beside <record>] [--check]
  *
  * The first writes the record. `--check` writes nothing and fails, naming each line that moved, unless the
  * committed record is what Tailwind answers now.
  */
 
 import * as NodeFileSystem from 'node:fs';
+import * as NodePath from 'node:path';
 import { locate } from '../corpus.mjs';
 import { loadDesignSystem } from '../generate_descriptors/loader.mjs';
 
-const usage = 'usage: class_list.mjs <theme.css> <record> [--resolve-root <dir>] [--check]\n';
+const usage = 'usage: class_list.mjs <theme.css> <record> [--resolve-root <dir>] [--beside <record>] [--check]\n';
 const positionalArguments = [];
 let resolveRootArgument;
+let besideArgument;
 let check = false;
 for(let index = 2; index < process.argv.length; index++) {
     const argument = process.argv[index];
     if(argument === '--resolve-root') {
         resolveRootArgument = process.argv[++index];
+    }
+    else if(argument === '--beside') {
+        besideArgument = process.argv[++index];
     }
     else if(argument === '--check') {
         check = true;
@@ -84,11 +98,10 @@ const minimumShared = 4;
 const minimumSaving = 200;
 const lineWidth = 100;
 
-const functionalRoots = new Set(designSystem.utilities.keys('functional'));
-
-// rootOf is the root a class is under: the longest functional root it equals or extends at a dash, with the
-// class's own leading dash, or the class itself when it extends none.
-function rootOf(name) {
+// rootOf is the root a class is under in a design system whose functional roots are functionalRoots: the
+// longest functional root it equals or extends at a dash, with the class's own leading dash, or the class
+// itself when it extends none.
+function rootOf(name, functionalRoots) {
     const negative = name.startsWith('-');
     const bare = negative ? name.slice(1) : name;
     let candidate = bare;
@@ -104,12 +117,27 @@ function compare(left, right) {
     return left < right ? -1 : left > right ? 1 : 0;
 }
 
+// classLinesByRoot is each root's classes in a design system, a `name<TAB>modifiers` line each with the
+// modifiers sorted, the lines sorted: what two themes' lists are compared by, root for root.
+function classLinesByRoot(system) {
+    const functionalRoots = new Set(system.utilities.keys('functional'));
+    const linesByRoot = new Map();
+    for(const [name, meta] of system.getClassList()) {
+        const root = rootOf(name, functionalRoots);
+        if(!linesByRoot.has(root)) linesByRoot.set(root, []);
+        linesByRoot.get(root).push(`${name}\t${[...meta.modifiers].sort(compare).join(' ')}`);
+    }
+    for(const lines of linesByRoot.values()) lines.sort(compare);
+    return linesByRoot;
+}
+
 // A root's classes, a line for each set of modifiers they accept, in Tailwind's order. A line's values and
 // its modifiers are each a sequence the shared lists are drawn from.
+const functionalRoots = new Set(designSystem.utilities.keys('functional'));
 const classList = designSystem.getClassList();
 const linesByRoot = new Map();
 for(const [name, meta] of classList) {
-    const root = rootOf(name);
+    const root = rootOf(name, functionalRoots);
     const value = name === root ? bareToken : name.slice(root.length + 1);
     if(value.includes(' ') || value.startsWith('{') || (value === bareToken && name !== root)) {
         throw new Error(`${name} cannot be written as a value of ${root}`);
@@ -128,9 +156,29 @@ function newSequence(tokens) {
     return { tokens, names: new Map() };
 }
 
+// The roots the record writes: every one, or beside another record only those whose classes differ from
+// its, and the roots it lists that this theme lists nothing under.
+const roots = [...linesByRoot.keys()].sort(compare);
+let writtenRoots = roots;
+let unlistedRoots = [];
+let besideRecord;
+if(besideArgument !== undefined) {
+    besideRecord = locate(besideArgument);
+    const besideText = NodeFileSystem.readFileSync(besideRecord.path, 'utf8');
+    const besideEntryPoint = besideText.split('\n')[0].match(/ entry (.+)$/)?.[1];
+    if(besideEntryPoint === undefined || /^# beside /m.test(besideText)) {
+        throw new Error(`${besideRecord.recorded} is not a whole record naming its entry point on its first line`);
+    }
+    const besideSystem = (await loadDesignSystem(besideEntryPoint, resolveRootArgument)).designSystem;
+    const besideLines = classLinesByRoot(besideSystem);
+    const ownLines = classLinesByRoot(designSystem);
+    writtenRoots = roots.filter((root) => besideLines.get(root)?.join('\n') !== ownLines.get(root).join('\n'));
+    unlistedRoots = [...besideLines.keys()].filter((root) => !linesByRoot.has(root));
+}
+
 const sequences = [];
-for(const lines of linesByRoot.values()) {
-    for(const line of lines.values()) {
+for(const root of writtenRoots) {
+    for(const line of linesByRoot.get(root).values()) {
         sequences.push(line.values);
         if(line.modifiers.tokens.length > 0) sequences.push(line.modifiers);
     }
@@ -272,13 +320,16 @@ function wrapped(lead, tokens) {
     return lines.map((line) => `${line}\n`).join('');
 }
 
-const roots = [...linesByRoot.keys()].sort(compare);
 let body = '';
 for(const name of [...sharedLists.keys()].sort(compare)) {
     body += wrapped(`${name} =`, sharedLists.get(name));
 }
 if(sharedLists.size > 0) body += '\n';
-for(const root of roots) {
+for(const root of [...writtenRoots, ...unlistedRoots].sort(compare)) {
+    if(!linesByRoot.has(root)) {
+        body += `${root}: (unlisted)\n`;
+        continue;
+    }
     for(const line of linesByRoot.get(root).values()) {
         const values = written(line.values);
         const modifiers = written(line.modifiers);
@@ -289,9 +340,15 @@ for(const root of roots) {
         body += wrapped(`${root}:`, modifiers.length === 0 ? values : [...values, '/', ...modifiers]);
     }
 }
+const besideName = besideRecord === undefined ? undefined : NodePath.basename(besideRecord.path);
 const record =
     `# tailwind ${tailwindVersion} entry ${recordedEntryPoint}\n` +
-    `# ${classList.length} classes under ${roots.length} roots, as class_list.mjs's header reads them\n` +
+    (besideName === undefined ? '' : `# beside ${besideName}\n`) +
+    `# ${classList.length} classes under ${roots.length} roots, as class_list.mjs's header reads them` +
+    (besideName === undefined
+        ? '\n'
+        : `: ${besideName}'s, but for the ${writtenRoots.length} roots below, which this theme lists ` +
+          `differently, and the ${unlistedRoots.length} it lists nothing under\n`) +
     '\n' +
     body;
 
