@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -18,6 +17,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -307,6 +307,15 @@ type integrateJobRun struct {
 	// verify is each part of the checks step the job ran here and timed, as schema 5's report says it, its zero value
 	// when it timed none.
 	verify reportVerify
+	// failedStep is the step that refused, and the check when the checks step did, as schema 7's report says it,
+	// recorded where each refuses, nil while none has. checkOutputs is what each check printed and said, by its name
+	// in verify, for schema 7's failures (readCheckFailures) and a red's last lines (stepTail), and stepOutputs what
+	// each step said outside its checks, by its name. heldCheck is the check a process held the output of past its
+	// wait (runHeld), empty when none did.
+	failedStep   *reportFailedStep
+	checkOutputs map[string][]byte
+	stepOutputs  map[string][]byte
+	heldCheck    string
 	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
 	// them (setAsideLeftovers), nil when none were set aside.
 	leftovers chan []string
@@ -654,7 +663,14 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	// Said the moment the step begins, so a job page names the step that is running before it ends (#jaassw5).
 	job.say("start %s", name)
 	started := time.Now()
-	said, code := work()
+	// What the step says of itself is kept, so a red that names no failure says the step's own last lines (stepTail).
+	stepOutput := &checkOutput{}
+	said, code := "", 0
+	keepingErrors(stepOutput, func() { said, code = work() })
+	if job.stepOutputs == nil {
+		job.stepOutputs = map[string][]byte{}
+	}
+	job.stepOutputs[name] = stepOutput.Bytes()
 	elapsed := time.Since(started)
 	spent := integrateJobSeconds(elapsed)
 	if job.stepSeconds == nil {
@@ -663,6 +679,10 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	job.stepSeconds[name] = elapsed.Round(100 * time.Millisecond).Seconds()
 	job.say("step %s %s", name, spent)
 	if code != 0 {
+		// The checks step names its check itself, where the check refused, so a step recorded already is kept.
+		if job.failedStep == nil {
+			job.failedStep = &reportFailedStep{Step: name}
+		}
 		fmt.Fprintf(streams.Errors, "cohere-dev: integrate-job step %s refused in %s\n", name, spent)
 		streams.Show(streams.Errors)
 		if code == quietRefusedExitCode {
@@ -1602,6 +1622,15 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			job.say("step box -race %s", step)
 		}
 	}
+	// Each job the stage stopped at its first red, which ran in part or not at all (#1j7qd09, lever 3).
+	for _, stopped := range verdict.stopped {
+		job.say("stopped %s", stopped)
+	}
+	if verdict.race != nil {
+		for _, stopped := range verdict.race.stopped {
+			job.say("stopped -race %s", stopped)
+		}
+	}
 	if unavailable == "" {
 		unavailable = verdict.shardRefusal()
 	}
@@ -1754,116 +1783,6 @@ func (job *integrateJobRun) landingLines() (string, error) {
 	return lines.String(), nil
 }
 
-// fillIsolatesNothing is why a fill skips the unit isolation, which isolates the rules a merge changes against main,
-// its first parent: a fill judges main's tip itself and changes nothing of its own, and the tip it runs at was
-// isolated when it landed. Loom's runner lays a fill's history shallow at the tip, so the tip has no first parent there
-// to read, and reading one refused every fill's checks (J-kexdjp4, #e94a6r4). A candidate's merge always has its first
-// parent, main, in its history, since the preflight refuses a merge whose first parent isn't the commit the job runs
-// at.
-const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing of its own"
-
-// checks runs the gate's other checks here, each through the gate's own function and in its environment: go vet, the
-// rule CPU budget, the unit isolation of the rules the landing changes, the documentation, replayed when its inputs
-// match a pass the store recorded (integrateJobReplay), cohere on the tree, on the cohere cache the runner keeps when
-// it declares one (linkCohereCache), and the Swift package's tests, replayed as the documentation is (swiftTests).
-// share is the pool token's environment for a step.
-func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
-	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
-	if readGatedWorkspaceError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: reading the modules to vet: %v\n", readGatedWorkspaceError)
-		return "", 1
-	}
-	// timed runs one check, the account saying its seconds, and returns its exit code and what the gate's account
-	// says of it, empty when it checked nothing. A check that says it ran here, passed or refused, keeps its seconds in
-	// part, schema 5's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0.
-	timed := func(name string, part **float64, check func() (int, string, bool)) (int, string) {
-		started := time.Now()
-		code, said, ranHere := check()
-		elapsed := time.Since(started)
-		job.say("step %s %s", name, integrateJobSeconds(elapsed))
-		if part != nil && ranHere {
-			*part = reportSeconds(elapsed)
-		}
-		return code, said
-	}
-	checked := []string{}
-	for _, check := range []struct {
-		name string
-		// part is where verify keeps the check's seconds, nil for the self-check, whose parts, its build, its run and
-		// its summaries, it times apart (verifySelfCheck), so the cache link before them is in no part, and nil for
-		// the Swift tests, since report schema 6's verify keys are fixed.
-		part **float64
-		run  func() (int, string, bool)
-	}{
-		{"vet", &job.verify.Vet, func() (int, string, bool) {
-			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet"))),
-				"go vet", true
-		}},
-		{"rule-cpu", &job.verify.RuleCpu, func() (int, string, bool) {
-			code, ran := checkRuleCpu(job.tree,
-				func() []string { return gateEnvironment(share("the rule CPU budget check")) })
-			return code, map[bool]string{true: "the rule CPU budget"}[ran], ran
-		}},
-		{"isolation", &job.verify.Isolation, func() (int, string, bool) {
-			if job.options.Fill {
-				job.say("isolation skipped: %s", fillIsolatesNothing)
-				return 0, "", false
-			}
-			code, ran, said := checkUnitIsolation(job.tree, job.merge,
-				func() []string { return gateEnvironment(share("the unit isolation")) })
-			return code, map[bool]string{true: said}[ran], ran
-		}},
-		{"documentation", &job.verify.Documentation, func() (int, string, bool) {
-			say := func(line string) { job.say("%s", line) }
-			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
-			// nothing.
-			documentationRan := false
-			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
-				"documentation", documentationKey, job.tree, func() (int, string) {
-					documentationCode, documentationChecked := checkDocumentation(job.tree,
-						func() []string { return gateEnvironment(share("the documentation check")) })
-					documentationRan = documentationChecked
-					return documentationCode, map[bool]string{true: "the documentation"}[documentationChecked]
-				})
-			return code, said, documentationRan
-		}},
-		{"self-check", nil, func() (int, string, bool) {
-			// After the tests, so the cache the runner keeps is never what a test reads.
-			if code := job.linkCohereCache(); code != 0 {
-				return code, "", false
-			}
-			code, ran, cohere := checkCohere(job.tree, gateCohereArguments,
-				func() []string { return gateEnvironment(share("building cohere")) },
-				func() []string { return gateEnvironment(share("cohere on the tree")) })
-			job.verifySelfCheck(cohere)
-			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran], ran
-		}},
-		{"swift-tests", nil, func() (int, string, bool) {
-			say := func(line string) { job.say("%s", line) }
-			// Set only when swift test itself ran: a replay never calls it, and a tree with no Swift package tested
-			// nothing.
-			swiftRan := false
-			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
-				"swift-tests", job.swiftTestsKey, job.tree, func() (int, string) {
-					swiftCode, swiftSaid, swiftChecked := job.swiftTests()
-					swiftRan = swiftChecked
-					return swiftCode, swiftSaid
-				})
-			return code, said, swiftRan
-		}},
-	} {
-		code, said := timed(check.name, check.part, check.run)
-		if code != 0 {
-			return "", code
-		}
-		if said != "" {
-			checked = append(checked, said)
-		}
-	}
-	job.ran = append(job.ran, checked...)
-	return strings.Join(checked, ", "), 0
-}
-
 // withIntegrateJobMirrors is script with its mirror line, macBoxMirrorLine, naming the integrate job's mirrors in place
 // of the house's, read once, without waiting: the integrate job lays them itself just before.
 func withIntegrateJobMirrors(script string, mirrors string) (string, error) {
@@ -1905,6 +1824,11 @@ func shellQuoted(value string) string {
 // directory, in environment, and returns everything it printed and how it ended. environment is the integrate job's
 // own, or the tests' (withTestsSwiftToolchain): as a box's gap would, the script sets its own Go and leaves the
 // account's unread.
+//
+// The script runs in a process group of its own, and what it leaves running in that group when it ends is stopped
+// before this returns (stopLeftInGroup): the tests' stage stops waiting at its first red and exits, leaving the jobs
+// it stopped still running (#1j7qd09, lever 3), and nothing of them may outlive the step, since the tree they read is
+// given back its modes right after.
 func runIntegrateJobScript(directory string, script string, arguments []string, environment []string) ([]byte,
 	error) {
 	shell := "bash"
@@ -1913,7 +1837,48 @@ func runIntegrateJobScript(directory string, script string, arguments []string, 
 	}
 	command := exec.Command(shell, append([]string{"-s", "--"}, arguments...)...)
 	command.Dir, command.Stdin, command.Env = directory, strings.NewReader(script), environment
-	return command.CombinedOutput()
+	command.SysProcAttr = ownGroup()
+	var output bytes.Buffer
+	command.Stdout, command.Stderr = &output, &output
+	if startError := command.Start(); startError != nil {
+		return nil, startError
+	}
+	// A group of its own takes its leader's pid as its id, read from the process Start returned, never from anything
+	// a refused start could leave at 0.
+	group := command.Process.Pid
+	waitError := command.Wait()
+	stopLeftInGroup(group)
+	return output.Bytes(), waitError
+}
+
+// integrateJobLeftGrace is how long what a script left in its group has to end once asked, before it is killed.
+const integrateJobLeftGrace = 10 * time.Second
+
+// stopLeftInGroup stops what a script left running in its process group, group, once the script itself has ended:
+// asked to end, then killed after integrateJobLeftGrace, then waited for until the group is empty or as long again. A
+// signal the helpers refuse, for a group they won't signal, is said, and the group is left as it is.
+func stopLeftInGroup(group int) {
+	if !groupAlive(group) {
+		return
+	}
+	stopped := func(signal syscall.Signal) bool {
+		if signalError := signalGroup(group, signal); signalError != nil {
+			fmt.Fprintf(streams.Errors, "cohere-dev: what the script left in its group wasn't stopped: %v\n",
+				signalError)
+			return true
+		}
+		for deadline := time.Now().Add(integrateJobLeftGrace); time.Now().Before(deadline); {
+			if !groupAlive(group) {
+				return true
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return !groupAlive(group)
+	}
+	if !stopped(syscall.SIGTERM) && !stopped(syscall.SIGKILL) {
+		fmt.Fprintf(streams.Errors, "cohere-dev: what the script left in its group was still running %s after it was "+
+			"killed\n", integrateJobLeftGrace)
+	}
 }
 
 // integrateJobTestsPath is the path the integrate job's tests run with, where swift, xcode-select and xcrun are found

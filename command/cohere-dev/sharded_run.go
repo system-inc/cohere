@@ -110,8 +110,14 @@ if [ -n "$unlisted" ]; then
   echo "` + sharedBoxRefusedMarker + `the shard table pins$unlisted to $sharded, whose listing holds no such test"
   testsFailed=1
 elif [ -z "$listed" ]; then
-  go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json "$sharded" |
-    grep -vE '"Action":"(start|run|pause|cont)"' || testsFailed=1
+  # Inside a job of the stage, its red is the job's (besideFiltered); the block run alone filters as it always has.
+  if [ -n "${shardRed:-}" ]; then
+    go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json "$sharded" |
+      besideFiltered "$shardRed" || testsFailed=1
+  else
+    go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json "$sharded" |
+      grep -vE '"Action":"(start|run|pause|cont)"' || testsFailed=1
+  fi
 else
   shardCount="${shardsAsked:-0}"
   if [ "$shardCount" = 0 ]; then

@@ -147,7 +147,7 @@ func TestTheGateRefusesStaleDocumentation(test *testing.T) {
 	environment := func() []string {
 		return gateEnvironment(append(fixture.environment, "PATH="+os.Getenv("PATH"), "GOWORK=off"))
 	}
-	if code, checked := checkDocumentation(worktreeA, environment); code != 0 || checked {
+	if code, checked := checkDocumentation(worktreeA, environment, nil); code != 0 || checked {
 		test.Errorf("a tree with no generator checked its documentation, exit %d, checked %t", code, checked)
 	}
 	writeFiles(test, worktreeA, map[string]string{
@@ -159,7 +159,7 @@ func TestTheGateRefusesStaleDocumentation(test *testing.T) {
 		"documentation/data/example.txt": "stale\n",
 	})
 	code, checked := 0, false
-	said := capturedTerminal(test, func() { code, checked = checkDocumentation(worktreeA, environment) })
+	said := capturedTerminal(test, func() { code, checked = checkDocumentation(worktreeA, environment, nil) })
 	if code == 0 || !checked {
 		test.Errorf("a stale example was not refused, exit %d, checked %t:\n%s", code, checked, said)
 	}
@@ -171,7 +171,7 @@ func TestTheGateRefusesStaleDocumentation(test *testing.T) {
 		}
 	}
 	writeFiles(test, worktreeA, map[string]string{"documentation/data/example.txt": "fresh\n"})
-	if code, checked := checkDocumentation(worktreeA, environment); code != 0 || !checked {
+	if code, checked := checkDocumentation(worktreeA, environment, nil); code != 0 || !checked {
 		test.Errorf("a fresh example was refused, exit %d, checked %t", code, checked)
 	}
 }
@@ -193,7 +193,7 @@ func TestTheDocumentationCheckFailsWhereItsGeneratorCantBeRead(test *testing.T) 
 	writeFiles(test, tree, map[string]string{"internal/documentation_data/tools": "a file, not a directory\n"})
 	code, checked := 0, false
 	said := capturedTerminal(test, func() {
-		code, checked = checkDocumentation(tree, func() []string { return os.Environ() })
+		code, checked = checkDocumentation(tree, func() []string { return os.Environ() }, nil)
 	})
 	if code == 0 || !checked || !strings.Contains(said, "the documentation wasn't checked: reading ") {
 		test.Errorf("an unreadable generator passed as none to check, exit %d, checked %t:\n%s", code, checked, said)

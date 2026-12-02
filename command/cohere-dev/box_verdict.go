@@ -108,6 +108,9 @@ type boxVerdict struct {
 	shardedPackages []string
 	shardCounts     map[string]int
 	shardGaps       []string
+	// stopped is each job the run stopped at its first red rather than print (boxStoppedMarker), its name and the
+	// package whose red stopped it: their packages ran in part or not at all, so none is counted (#1j7qd09).
+	stopped []string
 }
 
 // timeoutPanic opens what a test binary prints when go test's -timeout ends it (testing's own words).
@@ -151,6 +154,10 @@ func readTestJson(output []byte) boxVerdict {
 		line := scanner.Text()
 		if why, isRefusal := strings.CutPrefix(line, sharedBoxRefusedMarker); isRefusal {
 			verdict.refused = strings.TrimSpace(why)
+			continue
+		}
+		if stopped, isStopped := strings.CutPrefix(line, boxStoppedMarker); isStopped {
+			verdict.stopped = append(verdict.stopped, strings.TrimSpace(stopped))
 			continue
 		}
 		if budget, isBudget := strings.CutPrefix(line, boxBudgetMarker); isBudget {
@@ -468,6 +475,11 @@ func readBoxRun(output []byte, runError error, box string, commit string, races 
 		}
 	}
 	raceFailed := verdict.race != nil && verdict.race.failed()
+	// A run stopped at its first red names the jobs it stopped in either half, and is red whichever half held the red.
+	stopped := slices.Clone(verdict.stopped)
+	if verdict.race != nil {
+		stopped = append(stopped, verdict.race.stopped...)
+	}
 	unread := verdict.unread
 	if verdict.race != nil {
 		unread = errors.Join(unread, verdict.race.unread)
@@ -487,10 +499,15 @@ func readBoxRun(output []byte, runError error, box string, commit string, races 
 			shortCommit(commit))
 	case verdict.operatingSystem == "" || verdict.architecture == "":
 		return boxVerdict{}, box + "'s run never said which platform it tested on"
+	// A stop is only ever for a red, so one with no failure printed is a run that can't be read, never a green.
+	case len(stopped) > 0 && !verdict.failed() && !raceFailed:
+		return boxVerdict{}, fmt.Sprintf("%s's run stopped %s at a red, and printed no failure", box,
+			strings.Join(stopped, "; "))
 	case runError != nil && !verdict.failed() && !raceFailed:
 		return boxVerdict{}, fmt.Sprintf("%s's run ended %s with no test failing (%s)", box,
 			describeEnd(runError), lastWords(output, describeEnd(runError)))
-	case verdict.packagesPassed == 0 && !verdict.failed():
+	// A module half whose every job was stopped at a red in the -race half passed nothing, and is that red's.
+	case verdict.packagesPassed == 0 && !verdict.failed() && !raceFailed:
 		return boxVerdict{}, box + "'s run passed no package"
 	// A module run that passed is followed by the -race run, so one that passed with no -race run after it was cut
 	// short, and says nothing of the races it was asked about.

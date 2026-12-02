@@ -103,12 +103,15 @@ type cohereRan struct {
 // run narrows to, and refuses the landing unless every summary passes with 0 findings, 0 type errors and no gap. The
 // boolean reports whether the check ran, and cohereRan what the report reads of it, its build and its run timed apart,
 // since the run's projects run side by side and their seconds say nothing of the build. build and run are the
-// environments for the build and the run, each asked when it starts, so either widens once the pool goes idle.
+// environments for the build and the run, each asked when it starts, so either widens once the pool goes idle. What the
+// build printed and what the run said on its errors are kept in kept as well, when it is not nil, so a red
+// self-check's report says them.
 func checkCohere(
 	worktree string,
 	arguments []string,
 	build func() []string,
 	run func() []string,
+	kept *checkOutput,
 ) (int, bool, cohereRan) {
 	ran := cohereRan{}
 	binary := os.Getenv(gateCohereVariable)
@@ -129,10 +132,11 @@ func checkCohere(
 		buildStarted := time.Now()
 		building := exec.Command("go", "build", "-o", binary, cohereSource)
 		building.Dir, building.Env = worktree, build()
-		building.Stdout, building.Stderr = os.Stdout, os.Stderr
 		streams.Show(streams.Output)
 		streams.Show(streams.Errors)
-		buildError := building.Run()
+		building.Stdout, building.Stderr = checkStreams(kept)
+		building.WaitDelay = checkOutputDelay(kept)
+		buildError := kept.run(building, "selfCheck")
 		built := time.Since(buildStarted)
 		ran.build = &built
 		if buildError != nil {
@@ -146,11 +150,13 @@ func checkCohere(
 	checking := exec.Command(binary, arguments...)
 	var output bytes.Buffer
 	checking.Dir, checking.Env = worktree, run()
-	checking.Stdout, checking.Stderr = &output, os.Stderr
+	// Its records go to output alone, which the report reads apart (verifySelfCheck), and its errors to kept as well.
+	_, checking.Stderr = checkStreams(kept)
+	checking.Stdout, checking.WaitDelay = &output, checkOutputDelay(kept)
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
 	// Its exit is read from the records, which say why, and a run that wrote none is refused below.
-	runError := checking.Run()
+	runError := kept.run(checking, "selfCheck")
 	wall := time.Since(started)
 	ran.records, ran.wall = output.Bytes(), &wall
 	for _, line := range cohereAccount(output.Bytes()) {
