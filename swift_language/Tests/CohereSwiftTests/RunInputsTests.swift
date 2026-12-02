@@ -465,7 +465,7 @@ struct RunInputsTests {
         #expect(moved.holds(weights), "an edit behind a resource's link moved nothing: \(moved.paths)")
     }
 
-    /* A target that applies a build plugin may read any file, so its package keeps the whole walk and says why. */
+    /* A root target that applies a build tool plugin of its own package may read any file, so its package keeps the whole walk and says why. */
     @Test func aTargetApplyingAPluginKeepsTheWholeWalk() throws {
         let project = try Project()
         defer { project.remove() }
@@ -480,6 +480,37 @@ struct RunInputsTests {
         #expect(
             roots.wholeWalks == [
                 "App keeps the whole walk of its folder: target App applies the build plugin Generate, which can read any file"
+            ]
+        )
+    }
+
+    /*
+     The rule's other side: a remote dependency's plugin, applied to that package's own targets, never forces the whole
+     walk, since its checkout is in the scratch and pinned by `Package.resolved`, where no walk ever reached. The root
+     here depends on a remote package and applies no plugin, so its folder is not walked whole and it says nothing. A
+     root target applying that same remote package's plugin is the first side, and keeps the whole walk.
+     */
+    @Test func aRemoteDependencysPluginDoesNotForceTheWholeWalk() throws {
+        let project = try Project()
+        defer { project.remove() }
+        let package = try PackageModel(
+            root: project.root,
+            describeJson: Data(
+                #"{"name":"App","targets":[{"name":"App","type":"library","path":"Sources/App","sources":["App.swift","Second.swift"]}],"dependencies":[{"identity":"mlx-swift","type":"sourceControl"}]}"#
+                    .utf8
+            ),
+            dumpPackageJson: Data(
+                #"{"toolsVersion":{"_version":"6.2.0"},"swiftLanguageVersions":null,"targets":[{"name":"App","settings":[]}]}"#
+                    .utf8
+            ),
+        )
+        let roots = BuildInputRoots(package: package)
+        #expect(roots.wholeWalks.isEmpty, "\(roots.wholeWalks)")
+        #expect(!roots.roots.contains { RunInputs.path($0) == RunInputs.path(project.root) })
+        let applied = #"{"name":"App","pluginUsages":[{"plugin":["CudaBuild","mlx-swift"]}],"settings":[]}"#
+        #expect(
+            BuildInputRoots(package: try project.package(appTarget: applied)).wholeWalks == [
+                "App keeps the whole walk of its folder: target App applies the build plugin CudaBuild, which can read any file"
             ]
         )
     }
