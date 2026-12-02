@@ -32,6 +32,14 @@ public struct PackageModel: Equatable, Sendable {
         public var upcomingFeatures: Set<String>
         /* Whether its settings turn on strict memory safety (SE-0458). */
         public var strictMemorySafety: Bool
+        /* Its resources, files or folders, absolute as `describe` names them. */
+        public var resources: [URL]
+        /* The plugins it applies, by name: each may read any file when it runs (`BuildInputRoots`). */
+        public var plugins: [String]
+        /* The unsafe flags its compile settings pass, Swift's, C's and C++'s, never the linker's, in order. */
+        public var unsafeCompileFlags: [String]
+        /* The header search paths its settings name, resolved against its folder. */
+        public var headerSearchPaths: [URL]
 
         public init(
             name: String,
@@ -41,6 +49,10 @@ public struct PackageModel: Equatable, Sendable {
             languageMode: String,
             upcomingFeatures: Set<String> = [],
             strictMemorySafety: Bool = false,
+            resources: [URL] = [],
+            plugins: [String] = [],
+            unsafeCompileFlags: [String] = [],
+            headerSearchPaths: [URL] = [],
         ) {
             self.name = name
             self.kind = kind
@@ -49,6 +61,10 @@ public struct PackageModel: Equatable, Sendable {
             self.languageMode = languageMode
             self.upcomingFeatures = upcomingFeatures
             self.strictMemorySafety = strictMemorySafety
+            self.resources = resources
+            self.plugins = plugins
+            self.unsafeCompileFlags = unsafeCompileFlags
+            self.headerSearchPaths = headerSearchPaths
         }
     }
 
@@ -276,8 +292,19 @@ public struct PackageModel: Equatable, Sendable {
         var modesByTarget: [String: String] = [:]
         var featuresByTarget: [String: Set<String>] = [:]
         var strictMemorySafetyTargets: Set<String> = []
+        var pluginsByTarget: [String: [String]] = [:]
+        var unsafeFlagsByTarget: [String: [String]] = [:]
+        var headerSearchPathsByTarget: [String: [String]] = [:]
         for target in manifest.targets {
+            pluginsByTarget[target.name] = (target.pluginUsages ?? []).map(\.name)
             for setting in target.settings ?? [] {
+                /* A check compiles and never links, so the linker's flags read nothing it does. */
+                if let flags = setting.kind.unsafeFlags?.flags, setting.tool != "linker" {
+                    unsafeFlagsByTarget[target.name, default: []].append(contentsOf: flags)
+                }
+                if let path = setting.kind.headerSearchPath?.path {
+                    headerSearchPathsByTarget[target.name, default: []].append(path)
+                }
                 if let mode = setting.kind.swiftLanguageMode?.mode {
                     modesByTarget[target.name] = mode
                 }
@@ -307,6 +334,14 @@ public struct PackageModel: Equatable, Sendable {
                 languageMode: modesByTarget[target.name] ?? packageDefault,
                 upcomingFeatures: featuresByTarget[target.name] ?? [],
                 strictMemorySafety: strictMemorySafetyTargets.contains(target.name),
+                resources: (target.resources ?? []).map {
+                    URL(fileURLWithPath: $0.path, relativeTo: directory).absoluteURL.standardizedFileURL
+                },
+                plugins: pluginsByTarget[target.name] ?? [],
+                unsafeCompileFlags: unsafeFlagsByTarget[target.name] ?? [],
+                headerSearchPaths: (headerSearchPathsByTarget[target.name] ?? []).map {
+                    directory.appendingPathComponent($0).standardizedFileURL
+                },
             )
         }
         .sorted { $0.name < $1.name }
