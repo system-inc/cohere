@@ -1,5 +1,5 @@
 {
-  "about": "The inline inputs of TestParseAgreesWithPostcssSelectorParser (oracle_test.go). postcss-selector-parser 2.2.3's answers for them are recorded in parse_answers.json, and for the selectors of the vendored css fixtures in ../../../testdata/prettier/css in vendored_answers_<n>.json, by record-postcss-selector-parser.mjs, attached to #yah3d69; a changed or added input is recorded again there. malformed says the library refuses the selector.",
+  "about": "The inline inputs of TestParseAgreesWithPostcssSelectorParser (oracle_test.go). postcss-selector-parser 2.2.3's answers for them are recorded in parse_answers.json, and for the selectors of the vendored css fixtures in ../../../testdata/prettier/css in vendored_answers.json, by record-postcss-selector-parser.mjs, attached to #yah3d69; a changed or added input is recorded again there. malformed says the library refuses the selector.",
   "inputs": [
     {"name":"empty","text":""},
     {"name":"only whitespace","text":"   "},
