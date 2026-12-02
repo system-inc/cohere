@@ -148,67 +148,65 @@ func TestCssTemplatesMatchTheFork(test *testing.T) {
 // TestGraphqlTemplatesMatchTheFork is the embed's acceptance fixture: gql and graphql templates and a
 // /* GraphQL */ template, formatted through the native GraphQL printer, against the fork. With the
 // embed not recognizing these templates, they print as written, and this fails.
+//
+// It compared at print widths 120 and 80, and was cut (#zs1tjbq) to 120, its first row and plainest case: none of
+// the 40 mutants planted in native's routing and embedding failed it at either width (see
+// TestPerturbedDocumentsMatchOracle), so 80 caught nothing 120 does not.
 func TestGraphqlTemplatesMatchTheFork(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
-	golden := oracle_testing.Open(test, test.Name())
-	for _, width := range []int{120, 80} {
-		options := format_options.Default()
-		options.PrintWidth = width
-		oracle := golden.Formatter(options)
-		expected := oracle.Format("Probe.ts", graphqlTemplatesSource)
-		if expected.Refused() {
-			test.Fatalf("printWidth %d: the oracle failed: %v", width, expected)
-		}
-		actual, formatError := Formatter{Options: options}.Format("Probe.ts", graphqlTemplatesSource)
-		if formatError != nil {
-			test.Fatal(formatError)
-		}
-		if !expected.Is(actual) {
-			test.Fatalf("printWidth %d: %s", width, expected.Against(actual))
-		}
-		// The fork really formatted the GraphQL, asked of its output, which ours is now: the cramped fragment is
-		// broken out.
-		for _, substring := range []string{
-			"fragment UserFields on User {\n",
-			"mutation ($input: CreatePostInput!) {",
-			"const blank = gql``;",
-		} {
-			if !strings.Contains(actual, substring) {
-				test.Fatalf("printWidth %d: the fork's output lacks %q:\n%s", width, substring, actual)
-			}
+	options := format_options.Default()
+	options.PrintWidth = 120
+	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
+	expected := oracle.Format("Probe.ts", graphqlTemplatesSource)
+	if expected.Refused() {
+		test.Fatalf("the oracle failed: %v", expected)
+	}
+	actual, formatError := Formatter{Options: options}.Format("Probe.ts", graphqlTemplatesSource)
+	if formatError != nil {
+		test.Fatal(formatError)
+	}
+	if !expected.Is(actual) {
+		test.Fatal(expected.Against(actual))
+	}
+	// The fork really formatted the GraphQL, asked of its output, which ours is now: the cramped fragment is
+	// broken out.
+	for _, substring := range []string{
+		"fragment UserFields on User {\n",
+		"mutation ($input: CreatePostInput!) {",
+		"const blank = gql``;",
+	} {
+		if !strings.Contains(actual, substring) {
+			test.Fatalf("the fork's output lacks %q:\n%s", substring, actual)
 		}
 	}
 }
 
-// TestCssYamlFrontMatterMatchesTheFork formats every css fixture of Prettier's own whose yaml front matter has a
-// value, natively and through the fork, and requires the same bytes (#zmt3tv5). css.Format refuses these alone,
-// with no way to reach the yaml printer, and css's own fork test sets them aside for that reason; through native
-// the embed has the yaml printer, as upstream's front matter embed does. Both in the house options and Prettier's
-// defaults, since tab width and print width reach the embedded yaml.
+// frontMatterRowsKept are the css fixtures with yaml front matter TestCssYamlFrontMatterMatchesTheFork compares,
+// by option set: the ones a mutant needs (see the test).
+var frontMatterRowsKept = map[string][]string{
+	"house": {
+		filepath.Join("front-matter", "custom-parser.css"),
+		filepath.Join("front-matter", "embedded-language-formatting", "yaml.css"),
+	},
+	"defaults": {filepath.Join("yaml", "dirty.css")},
+}
+
+// TestCssYamlFrontMatterMatchesTheFork formats css fixtures of Prettier's own whose yaml front matter has a value,
+// natively and through the fork, and requires the same bytes (#zmt3tv5). css.Format refuses these alone, with no
+// way to reach the yaml printer, and css's own fork test sets them aside for that reason; through native the embed
+// has the yaml printer, as upstream's front matter embed does. Both in the house options and Prettier's defaults,
+// since tab width and print width reach the embedded yaml.
+//
+// Every such fixture, 13 of them, under both option sets were 26 rows, and they were cut (#zs1tjbq) to the 3 in
+// frontMatterRowsKept, the rows that catch mutants planted in native's routing and embedding: 40 of them, each a
+// flipped condition, an off-by-one, a dropped case or a wrong name or option behind a switch, every one run
+// against every row. The set keeps, for each mutant it caught, two rows that catch it where the whole set had
+// two, and its first row, its plainest case, and after the cut every mutant fails exactly the tests it failed
+// before.
 func TestCssYamlFrontMatterMatchesTheFork(test *testing.T) {
 	test.Parallel()
 	fixtures := filepath.Join("..", "css", "testdata", "prettier", "css")
-	var files []string
-	walkError := filepath.WalkDir(fixtures, func(path string, entry os.DirEntry, pathError error) error {
-		if pathError != nil || entry.IsDir() || !strings.HasSuffix(path, ".css") {
-			return pathError
-		}
-		contents, readError := os.ReadFile(path)
-		if readError != nil {
-			return readError
-		}
-		if text := string(contents); strings.HasPrefix(text, "---") && strings.Contains(text[3:], "\n---") {
-			files = append(files, path)
-		}
-		return nil
-	})
-	if walkError != nil {
-		test.Fatal(walkError)
-	}
-	if len(files) < 9 {
-		test.Fatalf("found %d css fixtures with front matter, want the 9 or more the fork's tests hold", len(files))
-	}
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	golden := oracle_testing.Open(test, test.Name())
 	for name, options := range map[string]format_options.Options{
@@ -218,8 +216,9 @@ func TestCssYamlFrontMatterMatchesTheFork(test *testing.T) {
 		oracle := golden.Formatter(options)
 		formatter := Formatter{Options: options}
 		printed := 0
-		for _, file := range files {
-			contents, readError := os.ReadFile(file)
+		for _, fixture := range frontMatterRowsKept[name] {
+			path := filepath.Join(fixtures, fixture)
+			contents, readError := os.ReadFile(path)
 			if readError != nil {
 				test.Fatal(readError)
 			}
@@ -228,19 +227,20 @@ func TestCssYamlFrontMatterMatchesTheFork(test *testing.T) {
 			switch {
 			case expected.Refused() && nativeError != nil:
 			case expected.Refused():
-				test.Errorf("%s (%s): the fork refused it (%v) and native printed it", file, name, expected)
+				test.Errorf("%s (%s): the fork refused it (%v) and native printed it", path, name, expected)
 			case nativeError != nil:
-				test.Errorf("%s (%s): native refused what the fork prints: %v", file, name, nativeError)
+				test.Errorf("%s (%s): native refused what the fork prints: %v", path, name, nativeError)
 			case !expected.Is(actual):
-				test.Errorf("%s (%s): %s", file, name, expected.Against(actual))
+				test.Errorf("%s (%s): %s", path, name, expected.Against(actual))
 			default:
 				printed++
 			}
 		}
 		// A comparison where both sides refused everything would pass while proving nothing.
 		if printed == 0 {
-			test.Errorf("%s: no fixture was printed by both, of %d", name, len(files))
+			test.Errorf("%s: no fixture was printed by both, of %d", name, len(frontMatterRowsKept[name]))
 		}
-		test.Logf("%s: %d of %d front-matter fixtures printed byte-identical to the fork", name, printed, len(files))
+		test.Logf("%s: %d of %d front-matter fixtures printed byte-identical to the fork", name, printed,
+			len(frontMatterRowsKept[name]))
 	}
 }
