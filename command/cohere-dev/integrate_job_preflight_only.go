@@ -50,10 +50,14 @@ import (
 //     one of them refused (renamedJudgeVariable).
 //  5. Type-check and documentation: the merge's tree exported once to a scratch directory, inside one pool token, and
 //     removed after, whatever the checks said (preflightOnlyExportChecks). go vet runs there on the packages the merge
-//     changes and their importers, as the job's checks vet it (preflightOnlyTypeCheck), building nothing. Then the
-//     job's documentation check (checkDocumentation) runs there, or replays a pass the preflight recorded of the same
-//     inputs, keyed as the job keys it (documentationKeyAt, preflightOnlyDocumentation). Reorg C's merge spent 40
-//     minutes on Shackler to learn its rules.json was stale.
+//     changes and their importers, as the job's checks vet it (preflightOnlyTypeCheck), building nothing. Before the
+//     vet, the module sums: go list of every package the workspace builds and their tests, which has go verify each
+//     module it extracts and write any sum the tree lacks, refused naming each line it wrote (preflightOnlySums). #491
+//     passed every test and went red after 40 minutes, since the job's build wrote four lines into go.work.sum and its
+//     tree guard refused a tree that moved during the run. Then the job's documentation check (checkDocumentation)
+//     runs there, or replays a pass the preflight recorded of the same inputs, keyed as the job keys it
+//     (documentationKeyAt, preflightOnlyDocumentation). Reorg C's merge spent 40 minutes on Shackler to learn its
+//     rules.json was stale.
 //
 // It reads no network: the head and main must already be here, and go vet and the documentation check run with the
 // proxy and the checksum database off. Each refusal is said as the job says it, `cohere-dev: <refusal>`, and the
@@ -138,11 +142,19 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 	documentationSaid := ""
 	code := withToken("integrate-job --preflight-only type-check and documentation check of "+shortCommit(merged.merge),
 		func(environment []string) int {
-			typeSaid, said, refusal, checkError := preflightOnlyExportChecks(repository, merged, environment)
+			typeSaid, typeUnchecked, said, refusal, checkError := preflightOnlyExportChecks(repository, merged,
+				environment)
 			if refusedCode := preflightOnlyRefused(refusal, checkError); refusedCode != 0 {
 				return refusedCode
 			}
 			fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only type-check: %s\n", typeSaid)
+			if typeUnchecked != "" {
+				fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only type-check: %s unchecked here\n",
+					typeUnchecked)
+				unchecked = strings.Join(slices.DeleteFunc([]string{unchecked, typeUnchecked}, func(said string) bool {
+					return said == ""
+				}), "; ")
+			}
 			fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only documentation: %s\n", said)
 			documentationSaid = said
 			return 0
@@ -645,14 +657,14 @@ func treeVariableReads(repository string, commit string) (map[string]bool, error
 // preflightOnlyExportChecks exports merged's tree to a scratch directory, through an index of its own so no checkout
 // moves (exportTree), runs the type-check (preflightOnlyTypeCheck) and then the documentation check
 // (preflightOnlyDocumentation) there, in environment, the pool token's, and removes the scratch whatever they said. It
-// returns what each said, or the first refusal.
+// returns what each said and what the type-check couldn't check here, or the first refusal.
 func preflightOnlyExportChecks(repository string, merged preflightOnlyMerged, environment []string) (string, string,
-	string, error,
+	string, string, error,
 ) {
 	started := time.Now()
 	scratch, scratchError := os.MkdirTemp("", "cohere-preflight-only-")
 	if scratchError != nil {
-		return "", "", "", fmt.Errorf("making the preflight's scratch: %w", scratchError)
+		return "", "", "", "", fmt.Errorf("making the preflight's scratch: %w", scratchError)
 	}
 	// Ignored: the scratch is the system's temporary directory's, which the system empties in time if this can't. A
 	// submodule laid as a link is removed as the link, never what it links to.
@@ -660,48 +672,226 @@ func preflightOnlyExportChecks(repository string, merged preflightOnlyMerged, en
 	tree := filepath.Join(scratch, "tree")
 	refusal, exportError := exportTree(repository, merged.merge, tree, filepath.Join(scratch, "index"))
 	if exportError != nil || refusal != "" {
-		return "", "", refusal, exportError
+		return "", "", "", refusal, exportError
 	}
 	exported := integrateJobSeconds(time.Since(started))
-	typeSaid, refusal, typeError := preflightOnlyTypeCheck(repository, merged, tree, exported, environment)
+	typeSaid, typeUnchecked, refusal, typeError := preflightOnlyTypeCheck(repository, merged, tree, exported,
+		environment)
 	if typeError != nil || refusal != "" {
-		return "", "", refusal, typeError
+		return "", "", "", refusal, typeError
 	}
 	documentationSaid, refusal, documentationError := preflightOnlyDocumentation(repository, merged, tree,
 		environment)
-	return typeSaid, documentationSaid, refusal, documentationError
+	return typeSaid, typeUnchecked, documentationSaid, refusal, documentationError
 }
 
 // preflightOnlyTypeCheck type-checks tree, merged's exported in exported seconds, as the integrate job's checks vet the
 // laid tree (goVet), in environment, the pool token's, building nothing, and says what it vetted and its seconds, or
 // refuses in go's own words: #150 and #151 merged clean as text onto a main that had changed a call they made, and
 // failed after a 4-minute cycle each. go vet runs on the packages the merge changes and their importers
-// (preflightOnlyVetPatterns).
+// (preflightOnlyVetPatterns), after the module sums are held to what the whole workspace's packages need
+// (preflightOnlySums), both within one bound. It returns, besides, what this machine couldn't check, empty when it
+// checked all.
 func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, tree string, exported string,
 	environment []string,
-) (string, string, error) {
+) (string, string, string, error) {
 	patterns, vetted, patternsError := preflightOnlyVetPatterns(repository, merged, tree)
 	if patternsError != nil {
-		return "", "", patternsError
+		return "", "", "", patternsError
 	}
+	// A merge that changes no Go package, no module file and no submodule's pin changes nothing a module sum answers
+	// for, so its sums are main's, which main's own integration held.
 	if len(patterns) == 0 {
-		return "no Go package changed, so nothing to vet, exported in " + exported, "", nil
+		return "no Go package changed, so nothing to vet, exported in " + exported, "", "", nil
 	}
-	vetStarted := time.Now()
 	bounded, cancel := context.WithTimeout(context.Background(), preflightOnlyVetBound)
 	defer cancel()
-	code := goVet(bounded, tree, patterns, preflightOnlyGoEnvironment(environment))
-	if errors.Is(bounded.Err(), context.DeadlineExceeded) {
-		return "", fmt.Sprintf("the merge's tree wasn't type-checked: go vet ran past its bound of %s on %s and was "+
-			"stopped, so the preflight can't say the integrate job would pass it", preflightOnlyVetBound, vetted), nil
+	goEnvironment := preflightOnlyGoEnvironment(environment)
+	sumsSaid, unchecked, refusal, sumsError := preflightOnlySums(bounded, repository, merged, tree, goEnvironment)
+	if sumsError != nil || refusal != "" {
+		return "", "", refusal, sumsError
 	}
-	if code != 0 {
-		return "", fmt.Sprintf("the merge's tree doesn't type-check: go vet exited %d after %s on %s, in go's words "+
-			"before this, so the integrate job would refuse it", code, integrateJobSeconds(time.Since(vetStarted)),
+	vetStarted := time.Now()
+	code := goVet(bounded, tree, patterns, goEnvironment)
+	if errors.Is(bounded.Err(), context.DeadlineExceeded) {
+		return "", "", fmt.Sprintf("the merge's tree wasn't type-checked: go vet ran past its bound of %s on %s "+
+			"and was stopped, so the preflight can't say the integrate job would pass it", preflightOnlyVetBound,
 			vetted), nil
 	}
-	return fmt.Sprintf("go vet passed in %s on %s, the tree exported in %s",
-		integrateJobSeconds(time.Since(vetStarted)), vetted, exported), "", nil
+	if code != 0 {
+		return "", "", fmt.Sprintf("the merge's tree doesn't type-check: go vet exited %d after %s on %s, in go's "+
+			"words before this, so the integrate job would refuse it", code,
+			integrateJobSeconds(time.Since(vetStarted)), vetted), nil
+	}
+	return fmt.Sprintf("go vet passed in %s on %s, the tree exported in %s, %s",
+		integrateJobSeconds(time.Since(vetStarted)), vetted, exported, sumsSaid), unchecked, "", nil
+}
+
+// preflightOnlySumsListed is the template the sums check's go list prints each package with: nothing for a package
+// that loaded, and the errors of one that didn't, its own after its path and its dependencies' after, one a line, so a
+// module this machine's cache lacks is read from what go said of the packages it couldn't load.
+const preflightOnlySumsListed = `{{with .Error}}{{$.ImportPath}}: {{.Err}}{{"\n"}}{{end}}` +
+	`{{range .DepsErrors}}{{.Err}}{{"\n"}}{{end}}`
+
+// preflightOnlyCacheGap is how go says, offline, that a module isn't in this machine's module cache.
+var preflightOnlyCacheGap = regexp.MustCompile(`module lookup disabled by GOPROXY=off|cannot find module|: not found`)
+
+// preflightOnlyGapModule is where go names the module a cache gap is of: the module it went to download, its
+// `module@version` before the lookup it couldn't make, or the package no module it holds provides.
+var preflightOnlyGapModule = regexp.MustCompile(`(?m)^go: downloading (\S+) (\S+)$|` +
+	`(\S+@v\S+): module lookup disabled|cannot find module providing package (\S+)`)
+
+// preflightOnlySums holds the module sums of tree, merged's exported, to what the integrate job's build will need of
+// them, in environment, the type-check's offline one, within bounded: #491 passed every test and went red after 40
+// minutes, since the build's `go list -export -deps -test` extracted modules whose zip sums go.work.sum didn't hold
+// and go wrote them in, and the job's tree guard refuses a tree that moved during the run. So the sum files the
+// workspace holds are read, go.work.sum beside go.work and go.sum beside each module's go.mod outside a submodule, then
+// every package of every module go.work uses outside a submodule is listed with its dependencies and tests, with -e so
+// a package that doesn't load still lists the rest, which has go verify each module zip it extracts and write any sum
+// the files lack; and then the files are read again. One that changed or appeared is refused, naming each line go
+// wrote. A listing that fails on a module this machine's cache lacks can't say, and returns that as unchecked; one
+// that fails any other way is go vet's to say, which fails it in the same words. It returns what it says on the
+// type-check's line, what it couldn't check, and the refusal.
+func preflightOnlySums(bounded context.Context, repository string, merged preflightOnlyMerged, tree string,
+	environment []string,
+) (string, string, string, error) {
+	started := time.Now()
+	entries, entriesError := readTreeListing(repository, merged.merge)
+	if entriesError != nil {
+		return "", "", "", entriesError
+	}
+	submodules := []string{}
+	for entryPath, mode := range entries.modes {
+		if mode == git_tree.ModeGitlink {
+			submodules = append(submodules, entryPath)
+		}
+	}
+	owned, ownedError := preflightOnlyOwnedWorkspace(tree, submodules)
+	if ownedError != nil {
+		return "", "", "", ownedError
+	}
+	sumFiles := []string{}
+	if owned.FromWorkspace {
+		sumFiles = append(sumFiles, "go.work.sum")
+	}
+	for _, module := range owned.Modules {
+		sumFiles = append(sumFiles, path.Join(module.Directory, "go.sum"))
+	}
+	before, beforeError := preflightOnlyReadSums(tree, sumFiles)
+	if beforeError != nil {
+		return "", "", "", beforeError
+	}
+	loading := exec.CommandContext(bounded, "go", slices.Concat([]string{"list", "-e", "-deps", "-test", "-f",
+		preflightOnlySumsListed}, owned.Patterns())...)
+	loading.Dir, loading.Env = tree, environment
+	var listed bytes.Buffer
+	var loadingErrors bytes.Buffer
+	loading.Stdout, loading.Stderr = &listed, &loadingErrors
+	loadingError := loading.Run()
+	if errors.Is(bounded.Err(), context.DeadlineExceeded) {
+		return "", "", fmt.Sprintf("the merge's module sums weren't checked: go list of every module go.work uses ran "+
+			"past the type-check's bound of %s and was stopped, so the preflight can't say the integrate job would "+
+			"pass it", preflightOnlyVetBound), nil
+	}
+	after, afterError := preflightOnlyReadSums(tree, sumFiles)
+	if afterError != nil {
+		return "", "", "", afterError
+	}
+	written := []string{}
+	for _, sumFile := range sumFiles {
+		held, wasHeld := before[sumFile]
+		now, isHeld := after[sumFile]
+		if now == held && isHeld == wasHeld {
+			continue
+		}
+		heldLines := strings.Split(held, "\n")
+		added := []string{}
+		for line := range strings.SplitSeq(strings.TrimSpace(now), "\n") {
+			if line != "" && !slices.Contains(heldLines, line) {
+				added = append(added, "    "+line)
+			}
+		}
+		named := sumFile
+		if !wasHeld {
+			named += ", which the merge doesn't hold,"
+		}
+		if len(added) == 0 {
+			written = append(written, named+" rewritten by go with no line added")
+			continue
+		}
+		written = append(written, named+" gained:\n"+strings.Join(added, "\n"))
+	}
+	if len(written) > 0 {
+		return "", "", fmt.Sprintf("the merge's module sums are incomplete: go list of every module go.work uses, "+
+			"offline, wrote what the integrate job's build would write mid-run, and its tree guard refuses a tree "+
+			"that moved, after every test passed (#491):\n  %s\nCommit those lines: `go mod download` of the modules "+
+			"named and `go work sync`, or the lines themselves, under the `go.work` area for go.work.sum",
+			strings.Join(written, "\n  ")), nil
+	}
+	said := listed.String() + loadingErrors.String()
+	if preflightOnlyCacheGap.MatchString(said) {
+		lacked := []string{}
+		for _, match := range preflightOnlyGapModule.FindAllStringSubmatch(said, -1) {
+			module := match[1] + "@" + match[2]
+			switch {
+			case match[3] != "":
+				module = match[3]
+			case match[4] != "":
+				module = match[4]
+			}
+			if !slices.Contains(lacked, module) {
+				lacked = append(lacked, module)
+			}
+		}
+		slices.Sort(lacked)
+		if len(lacked) == 0 {
+			lacked = append(lacked, "a module go named no path of")
+		}
+		return "its module sums unchecked", "the module sums (this machine's module cache lacks " +
+			strings.Join(lacked, ", ") + ")", "", nil
+	}
+	if loadingError != nil {
+		return fmt.Sprintf("its module sums held as far as go list loaded in %s, which go vet says the rest of",
+			integrateJobSeconds(time.Since(started))), "", "", nil
+	}
+	return "its module sums held in " + integrateJobSeconds(time.Since(started)), "", "", nil
+}
+
+// preflightOnlyReadSums reads each of sumFiles, relative to tree, into what it returns by its name, leaving out a file
+// tree doesn't hold, so one go writes afresh is told from one it left empty.
+func preflightOnlyReadSums(tree string, sumFiles []string) (map[string]string, error) {
+	sums := map[string]string{}
+	for _, sumFile := range sumFiles {
+		contents, readError := os.ReadFile(filepath.Join(tree, filepath.FromSlash(sumFile)))
+		if errors.Is(readError, os.ErrNotExist) {
+			continue
+		}
+		if readError != nil {
+			return nil, fmt.Errorf("reading the merge's %s: %w", sumFile, readError)
+		}
+		sums[sumFile] = string(contents)
+	}
+	return sums, nil
+}
+
+// preflightOnlyOwnedWorkspace is the workspace the gate reads in tree, an export of a merge, refusing a module go.work
+// doesn't use as the gate does (readGatedWorkspace), with every module inside one of submodules, the merge's gitlinks,
+// left out: an export holds no index for the workspace's reader to find them in, and a module inside one is its
+// upstream's.
+func preflightOnlyOwnedWorkspace(tree string, submodules []string) (project.Workspace, error) {
+	covered, readError := readGatedWorkspace(tree)
+	if readError != nil {
+		return project.Workspace{}, readError
+	}
+	owned := project.Workspace{Root: covered.Root, FromWorkspace: covered.FromWorkspace}
+	for _, module := range covered.Modules {
+		if !slices.ContainsFunc(submodules, func(submodule string) bool {
+			return module.Directory == submodule || strings.HasPrefix(module.Directory, submodule+"/")
+		}) {
+			owned.Modules = append(owned.Modules, module)
+		}
+	}
+	return owned, nil
 }
 
 // preflightOnlyGoEnvironment is environment, a pool token's, as the preflight's go commands run in it, the gate's
@@ -819,15 +1009,9 @@ func preflightOnlyVetPatterns(repository string, merged preflightOnlyMerged, tre
 			!slices.Contains(moduleDirectories, path.Dir(changedPath))) {
 			continue
 		}
-		covered, readError := readGatedWorkspace(tree)
-		if readError != nil {
-			return nil, "", readError
-		}
-		owned := project.Workspace{}
-		for _, module := range covered.Modules {
-			if !inSubmodule(module.Directory) {
-				owned.Modules = append(owned.Modules, module)
-			}
+		owned, ownedError := preflightOnlyOwnedWorkspace(tree, submodules)
+		if ownedError != nil {
+			return nil, "", ownedError
 		}
 		return owned.Patterns(), fmt.Sprintf("every module go.work uses outside a submodule, %d, since %s changed",
 			len(owned.Modules), changedPath), nil
