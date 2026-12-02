@@ -20,7 +20,7 @@ func TestRulesRunCountsOnlyTheRulesOfferedAFile(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"CohereSettings.json": `{"rules": {"test-listens": "error", "test-declines": "error", "test-off": "off",
+		"Cohere.jsonc": `{"rules": {"test-listens": "error", "test-declines": "error", "test-off": "off",
 			"test-only-in-special": "off"},
 			"overrides": [{"files": ["special.ts"], "rules": {"test-only-in-special": "error"}}]}`,
 		"main.ts":    "export const value = 1;\n",
@@ -31,7 +31,7 @@ func TestRulesRunCountsOnlyTheRulesOfferedAFile(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "CohereSettings.json"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}

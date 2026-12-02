@@ -20,7 +20,7 @@ func unusedIgnoreFixture(test *testing.T, entries string) string {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": incrementalFixtureConfiguration,
-		"CohereSettings.json": `{"rules": {}, "ignorePatterns": [{"pattern": "generated/**", ` +
+		"Cohere.jsonc": `{"rules": {}, "ignorePatterns": [{"pattern": "generated/**", ` +
 			`"reason": "Written by the schema tool.", "kind": "generated"}` + entries + `]}`,
 		"index.ts":            "export const value = 1;\n",
 		"generated/Schema.ts": "export const schema = 2;\n",
@@ -40,7 +40,7 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 			test.Fatalf("exit %d with an ignore that matches nothing, want 1:\n%s", code, output)
 		}
 		// The settings are one line, so the entry's line is the first.
-		if !strings.Contains(output, filepath.Join(root, "CohereSettings.json")+":1:") ||
+		if !strings.Contains(output, filepath.Join(root, "Cohere.jsonc")+":1:") ||
 			!strings.Contains(output, `Unused ignore pattern "missing/**" (no path here matched it). [`+
 				unusedIgnoreRule+`/unusedIgnore]`) {
 			test.Errorf("the dead entry was not a finding at its file:\n%s", output)
@@ -68,7 +68,7 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 		if code != 0 || strings.Contains(output, unusedIgnoreRule) {
 			test.Errorf("exit %d, and build output not built yet read as dead:\n%s", code, output)
 		}
-		if !strings.Contains(output, `ignore: "dist/**" in CohereSettings.json, generated, matched 0 paths`) {
+		if !strings.Contains(output, `ignore: "dist/**" in Cohere.jsonc, generated, matched 0 paths`) {
 			test.Errorf("--verbose did not list the generated entry with its zero:\n%s", output)
 		}
 	})
@@ -111,7 +111,7 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 				findings = append(findings, finding)
 			}
 		}
-		settings := filepath.Join(root, "CohereSettings.json")
+		settings := filepath.Join(root, "Cohere.jsonc")
 		if summary.Verdict != "fail" || summary.Findings != 1 {
 			test.Errorf("the summary reads %s with %d findings, want fail with 1", summary.Verdict, summary.Findings)
 		}
@@ -138,7 +138,7 @@ func TestSeveralProjectsFailOnADeadIgnore(test *testing.T) {
 	binary := buildCohere(test)
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"CohereSettings.json":  `{"rules": {}, "ignorePatterns": ["missing/**"]}`,
+		"Cohere.jsonc":         `{"rules": {}, "ignorePatterns": ["missing/**"]}`,
 		"first/tsconfig.json":  incrementalFixtureConfiguration,
 		"first/index.ts":       "export const first = 1;\n",
 		"second/tsconfig.json": incrementalFixtureConfiguration,
@@ -160,7 +160,7 @@ func TestSeveralProjectsFailOnADeadIgnore(test *testing.T) {
 // generated one names output that may not exist yet, so neither is a finding. Any other entry on disk is.
 func TestOnlyAnEntryOnDiskThatIsNotGeneratedIsAFinding(test *testing.T) {
 	test.Parallel()
-	settingsPath := "/repository/CohereSettings.json"
+	settingsPath := "/repository/Cohere.jsonc"
 	for name, check := range map[string]struct {
 		account ignoreAccount
 		unused  bool
@@ -181,7 +181,7 @@ func TestOnlyAnEntryOnDiskThatIsNotGeneratedIsAFinding(test *testing.T) {
 // The finding points at the entry itself, and at each of a pattern written twice.
 func TestADeadEntryIsFoundWhereItIsWritten(test *testing.T) {
 	test.Parallel()
-	settings := filepath.Join(test.TempDir(), "CohereSettings.json")
+	settings := filepath.Join(test.TempDir(), "Cohere.jsonc")
 	contents := "{\n    \"rules\": { \"dist/**\": \"off\" },\n    \"ignorePatterns\": [\n        \"dist/**\",\n" +
 		"        { \"pattern\": \"dist/**\", \"reason\": \"twice\" }\n    ]\n}\n"
 	if writeError := os.WriteFile(settings, []byte(contents), 0o644); writeError != nil {

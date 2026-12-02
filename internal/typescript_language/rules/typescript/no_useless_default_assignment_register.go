@@ -4,7 +4,7 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 
 // init registers @typescript-eslint/no-useless-default-assignment.
 //
-// Registered and deliberately not enabled in the live config. CohereSettings.json line 373 carries
+// Registered and deliberately not enabled in the live config. Cohere.jsonc line 373 carries
 // `"typescript/no-useless-default-assignment": "off"`, a standing decision somebody made under the
 // old short spelling. That key cannot resolve against this registration: `settingFor` matches
 // exactly, then trims the rule name off the config key and requires what remains to end in a slash.

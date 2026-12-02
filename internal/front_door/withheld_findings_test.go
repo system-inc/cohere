@@ -97,8 +97,8 @@ func TestAGoRunSaysWhatItWithheldInGeneratedAndCopiedFiles(test *testing.T) {
 func TestARootOfSeveralGoModulesSumsWhatEachWithheld(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
-		".gitignore":          ".cache/\n",
-		"CohereSettings.json": goReplaySettings,
+		".gitignore":   ".cache/\n",
+		"Cohere.jsonc": goReplaySettings,
 	}
 	for _, module := range []string{"first", "second"} {
 		files[module+"/go.mod"] = "module example.com/" + module + "\n\ngo 1.27\n"

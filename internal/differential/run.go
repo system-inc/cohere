@@ -573,9 +573,9 @@ func cohereCommandWithExtraRules(options RunOptions) (GateCommand, func(), error
 		return options.Cohere, noCleanup, nil
 	}
 
-	// Deliberately `.oxlintrc.json` rather than cohere's own `CohereSettings.json`. This harness
+	// Deliberately `.oxlintrc.json` rather than cohere's own `Cohere.jsonc`. This harness
 	// runs the real oxlint binary to compare against, and oxlint reads its own config and would
-	// reject ours: `CohereSettings.json` enables rules oxlint does not implement, `no-octal` among
+	// reject ours: `Cohere.jsonc` enables rules oxlint does not implement, `no-octal` among
 	// them, and an unknown rule name makes oxlint refuse to start rather than skip the line. The
 	// two files split for that reason and this side must keep pointing at oxlint's.
 	configurationPath := filepath.Join(options.Root, ".oxlintrc.json")
