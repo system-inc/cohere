@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/system-inc/cohere/internal/typescript_submodule"
@@ -138,39 +137,16 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 		checkouts = append(checkouts, keptCheckout{label: "TypeScript ", repository: filepath.Join(job.mirrors,
 			"TypeScript.git"), aside: keptTypeScript, place: job.typeScriptPlace(), commit: pin})
 	}
-	// Placed in turn, since TypeScript's checkout is made inside cohere's, then settled at once: hashing every file
-	// is most of a warm lay, and each tree's refresh hashes on one thread.
+	// Placed in turn, since TypeScript's checkout is made inside cohere's, and settled in turn (settleInTurn).
 	for _, checkout := range checkouts {
 		if doubt := job.placeWorkingFiles(times, checkout); doubt != "" {
 			return "", doubt
 		}
 	}
-	settled := make([]layTimes, len(checkouts))
-	doubts := make([]string, len(checkouts))
-	hashed := make([]string, len(checkouts))
-	var settling sync.WaitGroup
-	for index, checkout := range checkouts {
-		settling.Go(func() {
-			doubts[index], hashed[index] = settleWorkingFiles(
-				gitCombined,
-				keptTreeParallelHash,
-				&settled[index],
-				checkout,
-			)
-		})
-	}
-	settling.Wait()
-	times.join(settled...)
-	// Said here, once both are settled, so the two checkouts' lines never interleave (#qwm3wc2's measurement).
-	for _, line := range hashed {
-		if line != "" {
-			job.say("%s", line)
-		}
-	}
-	for _, doubt := range doubts {
-		if doubt != "" {
-			return "", doubt
-		}
+	if doubt := job.settleInTurn(times, checkouts, func(times *layTimes, checkout keptCheckout) (string, string) {
+		return settleWorkingFiles(gitCombined, keptTreeParallelHash, times, checkout)
+	}); doubt != "" {
+		return "", doubt
 	}
 	typeScriptSaid := ""
 	switch {
@@ -243,6 +219,35 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 	}
 	return shortCommit(job.merge) + " at " + job.tree + ", the last job's files moved onto it" + typeScriptSaid +
 		", every file hashed, only what changed written and stamped by content", ""
+}
+
+// settleInTurn settles each of checkouts with settle, one after another, cohere's first, and proves TypeScript's place
+// again (typescript_submodule.CheckPlace) before each one after it. Cohere's forced checkout lays the merge's tree
+// around TypeScript's place, any link the merge holds among it, so a check made before it proves nothing after it.
+// Settled at once, as they once were, cohere's checkout could swap an ancestor for a link while TypeScript's settle
+// still ran, and TypeScript's checkout and clean would have acted wherever the link points (#603's Must 4). The cost is
+// the overlap of the two hashes. It returns the doubt the tree is laid afresh for, or nothing, saying each parallel
+// hash line settle returns.
+func (job *integrateJobRun) settleInTurn(
+	times *layTimes,
+	checkouts []keptCheckout,
+	settle func(*layTimes, keptCheckout) (string, string),
+) string {
+	for index, checkout := range checkouts {
+		if index > 0 {
+			if checkError := typescript_submodule.CheckPlace(job.tree, job.typeScript); checkError != nil {
+				return fmt.Sprintf("its TypeScript's place after cohere's checkout: %v", checkError)
+			}
+		}
+		doubt, hashed := settle(times, checkout)
+		if hashed != "" {
+			job.say("%s", hashed)
+		}
+		if doubt != "" {
+			return doubt
+		}
+	}
+	return ""
 }
 
 // keptCheckout is one checkout the kept working files move into: label opening its parts' names, the mirror whose
