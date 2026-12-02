@@ -140,6 +140,11 @@ func buildCommitted(paths Paths, packagePath string, build committedBuild, binar
 	if snapshotPathError != nil {
 		return fmt.Errorf("reading where the snapshot holds the compiler: %w", snapshotPathError)
 	}
+	// The snapshot holds whatever links the commit does, so its place is proven reached through real directories
+	// before anything is removed or linked there.
+	if checkError := typescript_submodule.CheckPlace(snapshot, snapshotPath); checkError != nil {
+		return fmt.Errorf("the snapshot's compiler place: %w", checkError)
+	}
 	submodulePath := filepath.Join(snapshot, filepath.FromSlash(snapshotPath))
 	if removeError := os.Remove(submodulePath); removeError != nil && !errors.Is(removeError, os.ErrNotExist) {
 		return fmt.Errorf("clearing the submodule placeholder in the snapshot: %w", removeError)

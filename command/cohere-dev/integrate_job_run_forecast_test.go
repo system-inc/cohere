@@ -84,8 +84,8 @@ func TestAnIntegrateJobHandsWhatItsForecastSaysRerunsFirst(test *testing.T) {
 	said := fixture.rerunAfterChange(kept, map[string]string{
 		directory + "/order_test.go": "package " + filepath.Base(directory) + "\n",
 	})
-	// The commit's line, the pin's and the race tokens', then the packages.
-	after := fixture.arguments("tests")[3:]
+	// The commit's line, the pin's, the race tokens' and where it holds TypeScript, then the packages.
+	after := fixture.arguments("tests")[4:]
 	want := append([]string{last}, before[:len(before)-1]...)
 	if strings.Join(after, " ") != strings.Join(want, " ") {
 		test.Errorf("the second job handed the tests %q, want %q", after, want)

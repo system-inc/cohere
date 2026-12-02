@@ -23,6 +23,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // integrateJobFixture is an integrate job ready to judge a merge in its history: a candidate, worktree a's head,
@@ -108,7 +109,7 @@ cached=$(cat "$replies/tests.cached" 2>/dev/null || true)
 echo "` + boxMarker + `$commit on $INTEGRATE_JOB_PLATFORM"
 printf '%s\n' '{"ImportPath":"","Action":"build-output","Output":"` + workDirectoryPrefix + `/stand-in/go-build1\n"}'
 races="$3"
-shift 3
+shift 4
 failed=0
 for package in "$@"; do
   if [ "$package" = "$fails" ]; then
@@ -416,19 +417,19 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 				"build\ntests\nmeasure\n" {
 				test.Errorf("the scripts ran %q, want the build, the tests, then the measurement, last", calls)
 			}
-			if measured := fixture.arguments("measure"); len(measured) != 6 || measured[0] != merge ||
-				measured[1] != performanceReference {
-				test.Errorf("the measurement was handed %q, want the merge, deeafbf4 and the rounds, and no binary "+
-					"of main's", measured)
+			if measured := fixture.arguments("measure"); len(measured) != 8 || measured[0] != merge ||
+				measured[1] != performanceReference || measured[6] != typescript_submodule.Path ||
+				measured[7] != performanceReferenceTypeScript {
+				test.Errorf("the measurement was handed %q, want the merge, deeafbf4, the rounds and where each holds "+
+					"TypeScript, and no binary of main's", measured)
 			}
 			tested := fixture.arguments("tests")
-			if len(tested) < 4 || tested[0] != merge || tested[1] != "" ||
-				!slices.Contains(tested[3:], "example.com/fixture/alpha") {
-				test.Errorf("the tests' script was handed %q, want the merge, no pin, and the packages the laid tree "+
-					"lists", tested)
+			if len(tested) < 5 || tested[0] != merge || tested[1] != "" || tested[3] != typescript_submodule.Path ||
+				!slices.Contains(tested[4:], "example.com/fixture/alpha") {
+				test.Errorf("the tests' script was handed %q, want the merge, no pin, where it holds TypeScript, and "+
+					"the packages the laid tree lists", tested)
 			}
 			script := string(readMaybeMissing(test, filepath.Join(fixture.replies, "tests.script")))
-			mirrors := filepath.Join(fixture.home, integrateJobScratch, "mirrors")
 			wantCache := macBoxIntegrateCacheLine
 			if kept {
 				wantCache = "integrateCache='" + cache + "'"
@@ -438,10 +439,9 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			if gateError != nil {
 				test.Fatal(gateError)
 			}
-			if !strings.Contains(script, "\nmirrors='"+mirrors+"'; tries=1; pause=0\n"+wantCache+"\n") ||
-				!strings.HasSuffix(script, gate) {
+			if !strings.Contains(script, "\n"+wantCache+"\n") || !strings.HasSuffix(script, gate) {
 				test.Errorf(
-					"the tests' script doesn't read the integrate job's mirrors with %s, or isn't the gate box's:"+
+					"the tests' script doesn't keep %s, or isn't the gate box's:"+
 						"\n%.600s",
 					wantCache,
 					script,
@@ -609,7 +609,7 @@ func TestAnIntegrateJobRecordsTheSameBinaryAsSkipped(test *testing.T) {
 	if ran.exit != 0 || ran.integrated == "" {
 		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
-	if measured := fixture.arguments("measure"); len(measured) != 7 || measured[6] != performanceFixtureBinary {
+	if measured := fixture.arguments("measure"); len(measured) != 9 || measured[8] != performanceFixtureBinary {
 		test.Errorf("the measurement was handed %q, want the baseline's binary last", measured)
 	}
 	said := readLanding(test, ran.output)
@@ -674,7 +674,7 @@ func TestAnIntegrateJobMeasuresABinaryItsBaselineCantVouchFor(test *testing.T) {
 			if ran.exit != 0 || ran.integrated == "" {
 				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}
-			if measured := fixture.arguments("measure"); len(measured) != 6 {
+			if measured := fixture.arguments("measure"); len(measured) != 8 {
 				test.Errorf("the measurement was handed %q, want no binary of the baseline's", measured)
 			}
 			said := readLanding(test, ran.output)
@@ -1486,82 +1486,6 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 	}
 }
 
-// The integrate job's mirrors, read by macBoxScript run for real with bash: a merge held only in the history's
-// cohere.git, and its TypeScript pin held only in the history's TypeScript.git beside it, are fetched through the
-// integrate job's borrowing mirrors and checked out in the scratch tree, nothing copied, before the script reaches
-// sharedBoxGate, which here finds no toolchain.
-func TestTheIntegrateJobsMirrorsHoldTheMergeAndItsPin(test *testing.T) {
-	test.Parallel()
-	needs.Tool(test, "bash", "the gate's script is a bash script")
-	directory := test.TempDir()
-	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
-	git := func(where string, arguments ...string) string {
-		test.Helper()
-		command := exec.Command("git", arguments...)
-		command.Dir, command.Env = where, environment
-		output, gitError := command.CombinedOutput()
-		if gitError != nil {
-			test.Fatalf("git %v in %s: %v\n%s", arguments, where, gitError, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	// The history, as Loom's runner lays it: TypeScript.git, holding the pin, and cohere.git, holding a merge that
-	// records it.
-	history := filepath.Join(directory, "history")
-	source := filepath.Join(directory, "TypeScript")
-	writeFixtureFile(test, filepath.Join(source, "README.md"), "TypeScript\n")
-	git(directory, "init", "-q", "-b", "main", source)
-	git(source, "add", ".")
-	git(source, "commit", "-q", "-m", "TypeScript")
-	pin := git(source, "rev-parse", "HEAD")
-	git(directory, "init", "-q", "--bare", filepath.Join(history, "TypeScript.git"))
-	git(source, "push", "-q", filepath.Join(history, "TypeScript.git"), "HEAD:refs/heads/main")
-	checkout := filepath.Join(directory, "checkout")
-	writeFixtureFile(test, filepath.Join(checkout, "go.mod"), "module example.com/module\n\ngo 1.27\n")
-	git(directory, "init", "-q", "-b", "main", checkout)
-	git(checkout, "add", ".")
-	git(checkout, "update-index", "--add", "--cacheinfo", "160000,"+pin+",TypeScript")
-	git(checkout, "commit", "-q", "-m", "main")
-	merge := git(checkout, "commit-tree", "-p", "HEAD", "-m", "the merge", git(checkout, "rev-parse", "HEAD^{tree}"))
-	git(directory, "init", "-q", "--bare", filepath.Join(history, "cohere.git"))
-	git(checkout, "push", "-q", filepath.Join(history, "cohere.git"), merge+":refs/heads/merge")
-	mirrors := filepath.Join(directory, "home", integrateJobScratch, "mirrors")
-	for range 2 {
-		// Laid again, as the next job lays them, they are kept and borrow anew.
-		if layError := layIntegrateJobMirrors(mirrors, []string{filepath.Join(history, "cohere.git", "objects")},
-			[]string{filepath.Join(history, "TypeScript.git", "objects")}); layError != nil {
-			test.Fatal(layError)
-		}
-	}
-	script, scriptError := withIntegrateJobMirrors(macBoxScript, mirrors)
-	if scriptError != nil {
-		test.Fatal(scriptError)
-	}
-	noGo := filepath.Join(directory, "no-go")
-	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
-	home := filepath.Join(directory, "home")
-	bash := exec.Command("bash", "-s", "--", merge, pin, "", "./...")
-	bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(script)
-	bash.Env = append(environment, "HOME="+home)
-	output, bashError := bash.CombinedOutput()
-	if bashError == nil || !strings.Contains(string(output), sharedBoxRefusedMarker+"there is no go at "+noGo) {
-		test.Fatalf("the script didn't reach the toolchain check (%v):\n%s", bashError, output)
-	}
-	tree := filepath.Join(home, strings.TrimPrefix(macBoxScratch, "~/"), "tree")
-	if at := git(tree, "rev-parse", "HEAD"); at != merge {
-		test.Errorf("the scratch tree is at %s, want the merge %s", at, merge)
-	}
-	if at := git(filepath.Join(tree, "TypeScript"), "rev-parse", "HEAD"); at != pin {
-		test.Errorf("the scratch tree's TypeScript is at %s, want the pin %s", at, pin)
-	}
-	if objects := git(filepath.Join(mirrors, "cohere.git"), "count-objects", "-v"); !strings.Contains(objects,
-		"count: 0\n") || !strings.Contains(objects, "in-pack: 0\n") {
-		test.Errorf("the integrate job's cohere mirror copied objects:\n%s", objects)
-	}
-}
-
 // An integrate job's tests run in the tree the job laid and stamped by content (#ntrewm3), macBoxScript run for real
 // with bash: handed that tree, it checks the tree's commit and its TypeScript's against the commit and the pin it was
 // given and goes on in it to the toolchain check, which here finds no go, and never makes a checkout of its own under
@@ -1609,10 +1533,7 @@ func TestAnIntegrateJobsTestsRunInTheTreeItLaid(test *testing.T) {
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			script, scriptError := withIntegrateJobMirrors(macBoxScript, filepath.Join(directory, "no-mirrors"))
-			if scriptError == nil {
-				script, scriptError = replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(laid))
-			}
+			script, scriptError := replacedOnce(macBoxScript, macBoxLaidTreeLine, "laidTree="+shellQuoted(laid))
 			if scriptError == nil {
 				script, scriptError = replacedOnce(script, integrateJobLine, integrateJobSetting)
 			}
@@ -1621,7 +1542,7 @@ func TestAnIntegrateJobsTestsRunInTheTreeItLaid(test *testing.T) {
 			}
 			script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
 			home := test.TempDir()
-			bash := exec.Command("bash", "-s", "--", row.commit, row.pin, "", "./...")
+			bash := exec.Command("bash", "-s", "--", row.commit, row.pin, "", "TypeScript", "./...")
 			bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(script)
 			// Clipped, so each parallel row appends into an array of its own rather than the spare capacity they share.
 			bash.Env = append(slices.Clip(environment), "HOME="+home)
