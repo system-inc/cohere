@@ -2,9 +2,12 @@ package load
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"go/build"
+	"hash"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -89,7 +92,6 @@ var treeCallees = map[string]string{
 	"path/filepath.ToSlash":      "no Go file: it rewrites a name",
 	"path.Join":                  "no Go file: it joins slash names",
 	"path.Dir":                   "no Go file: it trims a slash name",
-	"path.Base":                  "no Go file: it reads a slash name's last element",
 	"github.com/system-inc/cohere/internal/testing/verdict_store.CoveredFrom": "no Go file: it digests bytes it is " +
 		"handed",
 	"runtime.Version": "no Go file: it reads the toolchain this binary was built with",
@@ -115,9 +117,10 @@ var treeCallees = map[string]string{
 // other may, `caller -> callee`, with why (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
 var treePairs = map[string]string{
 	"layTree -> os.ReadFile": "the header differential's lay: every Go file and every file of laidContents' kinds is " +
-		"read whole, to digest each Go file, covering it in the verdict store or holding it to its cover, to cut a " +
-		"batch file at its span and lay the rest as it is; a reader past the span reads the tail over the copy, " +
-		"which is red where the two read differently (the guard's doc says where they may not)",
+		"read whole, to digest each Go file, covering it in the verdict store or holding it to its cover, to digest " +
+		"each such file into its directory's key (recordLaid), to cut a batch file at its span and lay the rest as " +
+		"it is; a reader past the span reads the tail over the copy, which is red where the two read differently " +
+		"(the guard's doc says where they may not)",
 	"layTree -> " + copiedPackagePath + ".HeaderSkip": "the lay cuts each Go file of the batch at the span go/build " +
 		"reads, the run skipped after its imports laid as one newline",
 	"layTree -> os.Mkdir": "the lay makes a directory of the copy",
@@ -204,10 +207,12 @@ type laidCopy struct {
 	// cut are the Go files of the batch the lay truncates, and covered the digest of each Go file's whole bytes when it
 	// was covered, which every Go file the lay reads is held to, each by the path load's readers name it at cohere's
 	// root. dry walks the trees as the lay would, reading and digesting each Go file and writing nothing, to cover them
-	// (coveredGoFiles).
+	// (coveredGoFiles), and records in entries every entry it would lay, by the directory load's readers name it in
+	// (recordLaid), to key each directory by.
 	cut     map[string]bool
 	covered map[string]string
 	dry     bool
+	entries map[string]hash.Hash
 
 	// truncated and keptWhole are the batch's Go files laid truncated and laid whole for a span that is the whole file,
 	// each by the path load's readers name it at cohere's root.
@@ -244,22 +249,24 @@ type laidTree struct {
 // through a seam and none can read past it.
 //
 // It judges per file through the verdict store (#8036dsv): every Go file the lay covers, testdata's left out, is
-// covered by the digest of its whole bytes and of its directory's Go files (keyedByDirectory), so a body edit judges
-// its directory again, and the store hands the judge only the files it holds no verdict for, the batch (judgeHeaders).
-// The batch alone is truncated, every other Go file laid whole, and the readers read only the batch's directories, so a
-// file passes when every reader read its directory alike under every build. A fresh store's batch is every covered
-// file, today's whole differential, and then counts of what was compared are required, so a differential that compares
-// nothing fails (requireEnoughCompared).
+// covered by the digest of its whole bytes and of every entry the lay lays in its directory (keyedByDirectory), so a
+// body edit judges its directory again, and so does a sibling of any kind added, removed or edited, and the store
+// hands the judge only the files it holds no verdict for, the batch (judgeHeaders). The batch alone is truncated,
+// every other Go file laid whole, and the readers read only the batch's directories, so a file passes when every
+// reader read its directory alike under every build. A fresh store's batch is every covered file, today's whole
+// differential, and then counts of what was compared are required, so a differential that compares nothing fails
+// (requireEnoughCompared).
 func TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders(test *testing.T) {
 	test.Parallel()
 	root := coheresRoot(test)
-	covered := coveredGoFiles(test, root)
+	covered, directories := coveredGoFiles(test, root)
 	// About 10,900 files on cohere's tree: a walk that covered far fewer walked the wrong tree.
 	if len(covered) < 10000 {
 		test.Fatalf("%d Go files covered, too few to be cohere's tree", len(covered))
 	}
 	verdict_store.Judge(test, headerDifferentialReader, headerDifferentialContext(test, root),
-		keyedByDirectory(covered), func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
+		keyedByDirectory(covered, directories),
+		func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
 			judgement := judgeHeaders(test, root, covered, fresh)
 			// The batch of a fresh store, every covered file, is the whole tree's differential, which compares as
 			// much as the differential before the store did.
@@ -289,10 +296,13 @@ func headerDifferentialContext(test *testing.T, root string) []string {
 }
 
 // coveredGoFiles are every Go file of root the lay lays, testdata's left out, each by its slash path below root and
-// the digest of its whole bytes, sorted by path: the lay's own walk, dry (laidCopy.dry), so the two cover alike.
-func coveredGoFiles(test *testing.T, root string) []verdict_store.Covered {
+// the digest of its whole bytes, sorted by path, and the digest of what the lay lays in each directory, by its slash
+// path below root, in lowercase hex (recordLaid): the lay's own walk, dry (laidCopy.dry), so the lay and the key cover
+// and hold alike.
+func coveredGoFiles(test *testing.T, root string) ([]verdict_store.Covered, map[string]string) {
 	test.Helper()
-	laid := &laidCopy{root: root, dry: true, digests: map[string]string{}, laidAt: map[string]string{}}
+	laid := &laidCopy{root: root, dry: true, digests: map[string]string{}, laidAt: map[string]string{},
+		entries: map[string]hash.Hash{}}
 	walkTrees(test, laid, root)
 	covered := make([]verdict_store.Covered, 0, len(laid.digests))
 	for path, digest := range laid.digests {
@@ -301,7 +311,11 @@ func coveredGoFiles(test *testing.T, root string) []verdict_store.Covered {
 	slices.SortFunc(covered, func(left verdict_store.Covered, right verdict_store.Covered) int {
 		return strings.Compare(left.Path, right.Path)
 	})
-	return covered
+	directories := make(map[string]string, len(laid.entries))
+	for directory, digest := range laid.entries {
+		directories[rootRelative(root, directory)] = hex.EncodeToString(digest.Sum(nil))
+	}
+	return covered, directories
 }
 
 // rootRelative is path below root as a slash path, `.` for root itself.
@@ -449,10 +463,11 @@ func walkTrees(test *testing.T, laid *laidCopy, root string) []laidLink {
 // nor is the root's own `.git`, which the repository written from the index stands for; nor is a testdata directory
 // below a submodule (TypeScript/tsc's 61,000 files), which nothing cohere's workspace builds embeds and go never reads
 // as a package, so a reader that came to read one reads nothing over the copy and is red, never green. A dry laid
-// reads and digests each Go file and writes nothing.
+// reads and digests each Go file and each file of laidContents' kinds, records each entry it would lay (recordLaid),
+// and writes nothing.
 //
-// Mutates: laid gains each Go file's digest and where it is laid, each moved file, and each batch file laid truncated
-// or whole
+// Mutates: laid gains each Go file's digest and where it is laid, each moved file, each batch file laid truncated or
+// whole, and, dry, each entry it would lay
 func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, tree laidTree) ([]laidTree,
 	[]laidLink) {
 	test.Helper()
@@ -489,6 +504,7 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 			})
 			switch {
 			case name == ".git":
+				recordLaid(laid, path, entry, "")
 				if laid.dry {
 					return filepath.SkipDir
 				}
@@ -499,12 +515,14 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 			case strings.HasPrefix(name, "."), name == "testdata" && inSubmodule:
 				return filepath.SkipDir
 			}
+			recordLaid(laid, path, entry, "")
 			if laid.dry {
 				return nil
 			}
 			return os.Mkdir(target, 0o755)
 		}
 		if entry.Type()&fs.ModeSymlink != 0 {
+			recordLaid(laid, path, entry, "")
 			link, linked, linkError := layLink(laid, root, path, target)
 			if linked != nil {
 				linkedTrees = append(linkedTrees, *linked)
@@ -520,9 +538,10 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 			if readError != nil {
 				return readError
 			}
+			digest := verdict_store.CoveredFrom(path, contents).Digest
+			recordLaid(laid, path, entry, digest)
 			// A fixture is read whole, never as a package of the tree, so it is neither covered nor cut.
 			if !slices.Contains(strings.Split(filepath.ToSlash(fromRoot), "/"), "testdata") {
-				digest := verdict_store.CoveredFrom(path, contents).Digest
 				laid.digests[path] = digest
 				laid.laidAt[target] = path
 				if laid.covered != nil && laid.covered[path] != digest {
@@ -545,17 +564,20 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 			}
 			return os.WriteFile(target, contents, 0o644)
 		}
-		if laid.dry {
-			return nil
-		}
-		if !slices.ContainsFunc(laidContents, func(kind string) bool {
-			return name == kind || strings.HasPrefix(kind, ".") && strings.HasSuffix(name, kind)
-		}) {
+		if !laidWhole(name) {
+			recordLaid(laid, path, entry, "")
+			if laid.dry {
+				return nil
+			}
 			return os.WriteFile(target, nil, 0o644)
 		}
 		contents, readError := os.ReadFile(path)
 		if readError != nil {
 			return readError
+		}
+		recordLaid(laid, path, entry, verdict_store.CoveredFrom(path, contents).Digest)
+		if laid.dry {
+			return nil
 		}
 		return os.WriteFile(target, contents, 0o644)
 	})
@@ -574,6 +596,26 @@ func laidHeader(contents []byte, declaredEnd int, end int) []byte {
 		return slices.Concat(contents[:end], []byte(headerTail))
 	}
 	return slices.Concat(contents[:declaredEnd], []byte("\n"), contents[end-1:end], []byte(headerTail))
+}
+
+// recordLaid records in laid's entries, when laid is dry, an entry the lay lays at path, in the digest of path's
+// directory: its name and type, since go/build matches files by name, lists a `.syso` or a `.cc` file by it and passes
+// over a directory, and digest, the sha256 of its whole bytes in lowercase hex for a file laid whole, a Go file or one
+// of laidContents' kinds, whose bytes a reader reads, a `//go:build` line of a `.s` or `.c` file among them, or empty
+// for one laid by its name alone. A directory is held by name in its parent, its own entries in its own digest. The
+// walk enters a directory's entries in lexical order, so a directory's digest is the same however often it is walked.
+//
+// Mutates: laid gains the entry in its directory's digest
+func recordLaid(laid *laidCopy, path string, entry fs.DirEntry, digest string) {
+	// The lay itself keys nothing: only the dry walk's record keys a directory (coveredGoFiles).
+	if !laid.dry {
+		return
+	}
+	directory := filepath.Dir(path)
+	if laid.entries[directory] == nil {
+		laid.entries[directory] = sha256.New()
+	}
+	writeParts(laid.entries[directory], []string{entry.Name(), strconv.FormatUint(uint64(entry.Type()), 10), digest})
 }
 
 // skipEntry is what a walk returns to leave entry out: its directory unwalked, or nothing for a file.
