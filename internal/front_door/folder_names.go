@@ -175,7 +175,7 @@ func outermostFolders(findings []folderFinding) []folderFinding {
 func folderCheckSeverity(root string, lintConfigFileName string) (settings.Severity, error) {
 	settingsPath := lintConfigFileName
 	if settingsPath == "" {
-		settingsPath = filepath.Join(root, "CohereSettings.json")
+		settingsPath = filepath.Join(root, "Cohere.jsonc")
 	}
 	var loaded *settings.Configuration
 	var loadError error

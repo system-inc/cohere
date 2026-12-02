@@ -36,10 +36,10 @@ So the only real difference between the two rules is the spelling of two option 
 the core rule's own doc comment already records. Every case where both configurations load agrees.
 
 The remaining work a port would represent is the NAME, and nothing asks for it: the config enables
-`no-empty-function` at `CohereSettings.json:516` and never mentions the namespaced spelling.
+`no-empty-function` at `Cohere.jsonc:516` and never mentions the namespaced spelling.
 
 ## If this is revisited
 
 The kebab spellings are the one thing a consumer might want. If a project needs to write
-`"private-constructors"` in `CohereSettings.json`, that is a change to `DecodeNoEmptyFunctionOptions`
+`"private-constructors"` in `Cohere.jsonc`, that is a change to `DecodeNoEmptyFunctionOptions`
 accepting both spellings, not a new rule.

@@ -14,7 +14,7 @@ import (
 // ones cohere embeds, so a change to a set shows up here rather than at the next full run. The registry's
 // wiring test reads it too (internal/typescript_language/registry).
 func projectConfigurationPath() string {
-	return filepath.Join("testdata", "project", "CohereSettings.json")
+	return filepath.Join("testdata", "project", "Cohere.jsonc")
 }
 
 // TestAgainstAProjectOnTheSets loads a project's file through the sets cohere carries rather than a

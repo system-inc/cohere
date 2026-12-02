@@ -28,11 +28,11 @@ func duplicatesProject(test *testing.T, extra map[string]string) string {
 	}
 	root := test.TempDir()
 	files := map[string]string{
-		"tsconfig.json":       incrementalFixtureConfiguration,
-		"CohereSettings.json": `{"rules":{}}`,
-		".gitignore":          "tsconfig.tsbuildinfo\n",
-		"scoreOne.ts":         score("scoreOne", "values", "weight", "total", "value * weight"),
-		"scoreTwo.ts":         score("scoreTwo", "readings", "factor", "sum", "factor * value"),
+		"tsconfig.json": incrementalFixtureConfiguration,
+		"Cohere.jsonc":  `{"rules":{}}`,
+		".gitignore":    "tsconfig.tsbuildinfo\n",
+		"scoreOne.ts":   score("scoreOne", "values", "weight", "total", "value * weight"),
+		"scoreTwo.ts":   score("scoreTwo", "readings", "factor", "sum", "factor * value"),
 		"scorePort.ts": "// cohere-disable-next-line nexus/consistency-no-duplicate-function -- port of upstream, " +
 			"kept in its shape\n" + score("scorePort", "values", "weight", "total", "value * weight") + "\n" +
 			"// cohere-disable-next-line nexus/consistency-no-duplicate-function -- nothing duplicates this\n" +

@@ -852,7 +852,7 @@ func rootIgnorePatterns(root string) ([]string, error) {
 
 // rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it.
 func rootIgnoreEntries(root string) ([]settings.IgnoreEntry, error) {
-	settingsPath := filepath.Join(root, "CohereSettings.json")
+	settingsPath := filepath.Join(root, "Cohere.jsonc")
 	if !isRegularFile(settingsPath) {
 		return nil, nil
 	}
@@ -950,7 +950,7 @@ func (found discovery) notes() []string {
 // phase alone over the same walk, leaving each TypeScript project's directory below it to that project's run.
 // The format project joins the projects found holds, which the caller runs.
 //
-// Not a marker, such as a CohereSettings.json without a tsconfig: a project nobody declares needs no file
+// Not a marker, such as a Cohere.jsonc without a tsconfig: a project nobody declares needs no file
 // every repository would then have to carry, and covers a repository that never added one.
 func (found *discovery) addRootFormatProject() {
 	typeScriptDirectories := []string{}
