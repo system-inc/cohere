@@ -506,9 +506,10 @@ func TestAMeasurementWaitsForShacklerAndRefusesOnceTheWaitPasses(test *testing.T
 }
 
 // A measurement that fails is refused in the box's words: the script's own refusal, a run at the root that found
-// something the gate never did, a run at deeafbf4 that crashed, a gap that ended badly with no refusal said, a row
-// whose rounds checked different files or findings, a run whose summary counts other findings than it printed, and a
-// run line that doesn't say what it checked.
+// something the gate never did, named finding by finding when the script said them, a finding line that doesn't read,
+// a run at deeafbf4 that crashed, a gap that ended badly with no refusal said, a row whose rounds checked different
+// files or findings, a run whose summary counts other findings than it printed, and a run line that doesn't say what
+// it checked.
 func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 	test.Parallel()
 	passing := shacklerSays([]int64{9900, 9700, 9800})
@@ -529,6 +530,26 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0\n",
 				"run cold root 2 9700 38800 970 1 3 120 3\n", 1),
 			said: "Shackler's cold run at root, round 2, exited 1 with 3 findings",
+		},
+		{
+			// The refusal names each finding the script said, its path from the tree's root, and counts the rest
+			// (#4s7cnhq), so the owner never rebuilds the merge to see them.
+			name: "a finding at the root, named",
+			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0\n",
+				"run cold root 2 9700 38800 970 1 3 120 3\n"+
+					performanceMarker+`finding cold root 2 {"kind":"finding","file":"/scratch/root/command/a.go",`+
+					`"line":12,"rule":"cohere-go/SA4006","message":"this value of x is never used"}`+"\n"+
+					performanceMarker+`finding cold root 2 {"kind":"finding","file":"/scratch/root/internal/b.go",`+
+					`"line":7,"rule":"cohere-go/U1000","message":"func helper is unused"}`+"\n", 1),
+			said: "Shackler's cold run at root, round 2, exited 1 with 3 findings, and a measured run at the root " +
+				"ends 0 with none, as the gate's did: command/a.go:12 cohere-go/SA4006 this value of x is never " +
+				"used; internal/b.go:7 cohere-go/U1000 func helper is unused; and 1 more",
+		},
+		{
+			name: "a finding line that doesn't read",
+			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0\n",
+				"run cold root 2 9700 38800 970 1 1 120 1\n"+performanceMarker+"finding cold root 2 {not json\n", 1),
+			said: `Shackler's finding line "cold root 2 {not json" doesn't read as a run and a finding record`,
 		},
 		{
 			name: "deeafbf4 crashed",
