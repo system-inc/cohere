@@ -36,6 +36,12 @@ import (
 // A rule's declaration can widen too: a line of the inventory's table, ruleInputsFile, every rule's declaration's one
 // home (#qr19hvc), new at the head, or flipped to PerUnit or FileSyntax, claims the rule now judges per unit, so the
 // landing isolates that rule as well (widenedRules). A flip to Composes claims less, and needs nothing.
+//
+// A fixture is small, so the step also isolates a sample of cohere's own packages, eight of them under a seed the
+// merge's commit names (unitIsolationTreeTest), when the landing changes what a declaration of PerUnit or FileSyntax
+// depends on: the isolation itself in unitIsolationPackage, the inventory's table, or a rule directory whose rule
+// declares one of the two (treeSampleReason). Every other landing skips it, saying why. It ran nightly with the speed
+// guard until Kirk retired the guard (#fx2d2ht); about 24 s (#h350vqr).
 
 // rulesDirectory is where cohere-go's rules live, relative to the module's root, each in a directory of its own;
 // the directory itself holds the registry, registryFile, and the table of every rule's inputs, ruleInputsFile.
@@ -52,6 +58,67 @@ const (
 	unitIsolationPackage = "internal/go_language/check"
 	unitIsolationFile    = unitIsolationPackage + "/unit_isolation_test.go"
 )
+
+// unitIsolationTreeTest is the sampled pass over cohere's own packages, in unitIsolationPackage, which the step runs by
+// name with COHERE_UNIT_ISOLATION=tree and the landing's seed in COHERE_UNIT_ISOLATION_SEED.
+const unitIsolationTreeTest = "TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps"
+
+// treeSampleReason is why a change, its changed files given relative to worktree, which holds the tree after it, must
+// run the sampled pass over cohere's packages, empty when it need not: it changes the isolation itself, in
+// unitIsolationPackage; it changes the inventory's table, where every declaration lives; or directories, the rule
+// directories the change reaches (changeRuleDirectories), hold one whose rule declares PerUnit or FileSyntax in
+// inputsAfter, the table after the change. A declaring rule whose directory can't be found can't be shown to lie
+// outside them, so the pass runs, and the reason says which rule.
+func treeSampleReason(worktree string, changed []string, directories []string, inputsAfter string) string {
+	for _, file := range changed {
+		if strings.HasPrefix(file, unitIsolationPackage+"/") {
+			return "the change reaches " + unitIsolationPackage
+		}
+	}
+	if slices.Contains(changed, ruleInputsFile) {
+		return "the change edits " + ruleInputsFile
+	}
+	if len(directories) == 0 {
+		return ""
+	}
+	inputs := ruleInputs(inputsAfter)
+	names := make([]string, 0, len(inputs))
+	for name := range inputs {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	unplaced := ""
+	for _, name := range names {
+		if inputs[name] != "PerUnit" && inputs[name] != "FileSyntax" {
+			continue
+		}
+		directory, directoryError := ruleDirectoryOf(worktree, name)
+		if directoryError != nil {
+			if unplaced == "" {
+				unplaced = name
+			}
+			continue
+		}
+		if slices.Contains(directories, directory) {
+			return fmt.Sprintf("the change reaches %s, whose rule %s declares %s", directory, name, inputs[name])
+		}
+	}
+	if unplaced != "" {
+		return fmt.Sprintf("the change reaches a rule directory, and %s declares %s in a directory that can't be "+
+			"found, so it can't be shown to lie outside the change", unplaced, inputs[unplaced])
+	}
+	return ""
+}
+
+// treeSampleSeed is the seed the sampled pass runs a landing under: commit's first 15 hexadecimal digits as a number,
+// so each landing samples its own packages, and a red is run again by handing the test the seed the account names.
+func treeSampleSeed(commit string) (uint64, error) {
+	seed, parseError := strconv.ParseUint(commit[:min(15, len(commit))], 16, 64)
+	if parseError != nil {
+		return 0, fmt.Errorf("reading a seed from the commit %s: %w", commit, parseError)
+	}
+	return seed, nil
+}
 
 // holdsFixture reports whether the testdata directory at path holds a fixture as the isolation test reads one
 // (isolationFixtures in unitIsolationFile): a `GOPATH` tree under src, or a module, a directory with its own go.mod,
@@ -373,10 +440,12 @@ func directoriesSpelling(worktree string, upstream string) ([]string, error) {
 }
 
 // checkUnitIsolation runs the isolation test over the fixtures of the rule directories commit changes against its
-// first parent, the main it lands on, through COHERE_UNIT_ISOLATION=rules and COHERE_UNIT_ISOLATION_RULES. The
-// test's failures name the rule and the unit. It runs nothing when commit touches no rule directory, or the tree has no
-// isolation test, as a repository other than cohere has none. The boolean reports whether it ran, and the string what
-// the job's account says of it.
+// first parent, the main it lands on, through COHERE_UNIT_ISOLATION=rules and COHERE_UNIT_ISOLATION_RULES, and then,
+// when the change reaches what a per-unit declaration depends on (treeSampleReason), the sampled pass over cohere's
+// packages under the commit's seed (treeSampleSeed). Each test's failures name the rule and the unit, and the tree
+// pass's the seed too. A part it skips, it says why. It runs nothing when the tree has no isolation test, as a
+// repository other than cohere has none. The boolean reports whether anything ran, and the string what the job's
+// account says of it.
 func checkUnitIsolation(worktree string, commit string, environment func() []string) (int, bool, string) {
 	if _, statError := os.Stat(filepath.Join(worktree, filepath.FromSlash(unitIsolationFile))); statError != nil {
 		return 0, false, ""
@@ -386,28 +455,78 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", directoriesError)
 		return 1, false, ""
 	}
-	if len(directories) == 0 {
-		fmt.Fprintf(streams.Errors, "cohere-dev: no rule directory changed, so no rule's fixtures to isolate\n")
+	changed, changedError := changedAgainstMain(worktree, commit)
+	if changedError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", changedError)
+		return 1, false, ""
+	}
+	// Ignored: a tree without the table declares nothing per unit, and the reason then rests on the files changed.
+	inputsAfter, _ := os.ReadFile(filepath.Join(worktree, filepath.FromSlash(ruleInputsFile)))
+	reason := treeSampleReason(worktree, changed, directories, string(inputsAfter))
+	if len(directories) == 0 && reason == "" {
+		fmt.Fprintf(streams.Errors, "cohere-dev: no rule directory changed, so no rule's fixtures to isolate, "+
+			"and the tree's sampled isolation is skipped: nothing a per-unit declaration depends on changed\n")
 		return 0, false, ""
 	}
+	said := []string{}
+	if len(directories) == 0 {
+		fmt.Fprintf(streams.Errors, "cohere-dev: no rule directory changed, so no rule's fixtures to isolate\n")
+	} else {
+		started := time.Now()
+		fmt.Fprintf(streams.Errors, "cohere-dev: isolating the fixtures of %d rule directories: %s\n",
+			len(directories), strings.Join(directories, ", "))
+		// Cached as any test is, which is sound: the test reads both variables through os.Getenv and every fixture
+		// through the os package, which go test's cache keys on, so another set of directories, or a changed fixture,
+		// misses it.
+		code := runIsolationTest(worktree, unitIsolationTest, append(environment(), "COHERE_UNIT_ISOLATION=rules",
+			"COHERE_UNIT_ISOLATION_RULES="+strings.Join(directories, ",")))
+		if code != 0 {
+			fmt.Fprintf(streams.Errors, "cohere-dev: a changed rule finds otherwise in a unit a variant keeps, so "+
+				"nothing landed; the failures above name the rule and the unit\n")
+			return code, true, ""
+		}
+		fmt.Fprintf(streams.Errors, "cohere-dev: unit isolation passed (%s)\n",
+			time.Since(started).Round(time.Second))
+		said = append(said, fmt.Sprintf("unit isolation of %d rule directories", len(directories)))
+	}
+	if reason == "" {
+		fmt.Fprintf(streams.Errors, "cohere-dev: the tree's sampled isolation is skipped: nothing a per-unit "+
+			"declaration depends on changed\n")
+		return 0, true, strings.Join(said, ", ")
+	}
+	seed, seedError := treeSampleSeed(commit)
+	if seedError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", seedError)
+		return 1, true, ""
+	}
 	started := time.Now()
-	fmt.Fprintf(streams.Errors, "cohere-dev: isolating the fixtures of %d rule directories: %s\n", len(directories),
-		strings.Join(directories, ", "))
-	// Cached as any test is, which is sound: the test reads both variables through os.Getenv and every fixture through
-	// the os package, which go test's cache keys on, so another set of directories, or a changed fixture, misses it.
-	check := exec.Command("go", "test", "-run=^"+unitIsolationTest+"$", "./"+unitIsolationPackage)
+	fmt.Fprintf(streams.Errors, "cohere-dev: isolating a sample of cohere's packages under seed %d: %s\n", seed, reason)
+	code := runIsolationTest(worktree, unitIsolationTreeTest, append(environment(), "COHERE_UNIT_ISOLATION=tree",
+		fmt.Sprintf("COHERE_UNIT_ISOLATION_SEED=%d", seed)))
+	if code != 0 {
+		fmt.Fprintf(streams.Errors, "cohere-dev: a rule finds otherwise in a unit a variant keeps in cohere's own "+
+			"packages, so nothing landed; the failures above name the rule and the unit, and "+
+			"COHERE_UNIT_ISOLATION=tree COHERE_UNIT_ISOLATION_SEED=%d runs it again\n", seed)
+		return code, true, ""
+	}
+	fmt.Fprintf(streams.Errors, "cohere-dev: the tree's sampled isolation passed (%s)\n",
+		time.Since(started).Round(time.Second))
+	said = append(said, fmt.Sprintf("the tree's sampled isolation, seed %d", seed))
+	return 0, true, strings.Join(said, ", ")
+}
+
+// runIsolationTest runs the test named name in unitIsolationPackage in environment, its output to the terminal, and
+// returns its exit code.
+func runIsolationTest(worktree string, name string, environment []string) int {
+	check := exec.Command("go", "test", "-run=^"+name+"$", "./"+unitIsolationPackage)
 	check.Dir = worktree
-	check.Env = append(environment(), "COHERE_UNIT_ISOLATION=rules",
-		"COHERE_UNIT_ISOLATION_RULES="+strings.Join(directories, ","))
+	check.Env = environment
 	check.Stdout, check.Stderr = os.Stdout, os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
 	if runError := check.Run(); runError != nil {
-		fmt.Fprintf(streams.Errors, "cohere-dev: a changed rule finds otherwise in a unit a variant keeps, so "+
-			"nothing landed; the failures above name the rule and the unit\n")
-		return exitCodeOf(runError), true, ""
+		return exitCodeOf(runError)
 	}
-	fmt.Fprintf(streams.Errors, "cohere-dev: unit isolation passed (%s)\n", time.Since(started).Round(time.Second))
-	return 0, true, fmt.Sprintf("unit isolation of %d rule directories", len(directories))
+	return 0
 }

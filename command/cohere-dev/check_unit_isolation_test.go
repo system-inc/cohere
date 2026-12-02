@@ -178,9 +178,57 @@ func TestTheGateRunsTheIsolationTestThatExists(test *testing.T) {
 		test.Fatal(readError)
 	}
 	for _, wanted := range []string{"func " + unitIsolationTest + "(test *testing.T)", `"COHERE_UNIT_ISOLATION"`,
-		`"COHERE_UNIT_ISOLATION_RULES"`, `setting != "rules"`} {
+		`"COHERE_UNIT_ISOLATION_RULES"`, `setting != "rules"`, "func " + unitIsolationTreeTest + "(test *testing.T)",
+		`!= "tree"`, `unitIsolationVariable+"_SEED"`} {
 		if !strings.Contains(string(source), wanted) {
 			test.Errorf("%s holds no %s, which the gate's step relies on", unitIsolationFile, wanted)
 		}
+	}
+}
+
+// The sampled pass over cohere's packages runs only when a change reaches what a per-unit declaration depends on
+// (#fx2d2ht): the isolation package itself, the inventory's table, or a rule directory whose rule declares PerUnit or
+// FileSyntax, alpha's here. A change reaching only a Composes rule's directory, gamma's (SA0001), one outside the
+// rules, or the registry alone skips it. Each case hands treeSampleReason what changeRuleDirectories reached over
+// one planted tree.
+func TestTheTreeSampleRunsWhenAPerUnitDeclarationsInputsChange(test *testing.T) {
+	test.Parallel()
+	tree := plantedTree(test)
+	rules := "internal/go_language/rules/"
+	for _, planted := range []struct {
+		name    string
+		changed []string
+		runs    bool
+	}{
+		{"the isolation package", []string{unitIsolationPackage + "/unit_isolation_test.go"}, true},
+		{"the inventory's table", []string{rules + "rule_inputs.txt"}, true},
+		{"a PerUnit rule's file", []string{rules + "alpha/analyzer.go"}, true},
+		{"a helper a PerUnit rule imports", []string{rules + "shared/shared.go"}, true},
+		{"a Composes rule's file", []string{rules + "gamma/analyzer.go"}, false},
+		{"the registry", []string{rules + "registry.go"}, false},
+		{"a file outside the rules", []string{"internal/other/other.go"}, false},
+	} {
+		directories, directoriesError := changeRuleDirectories(tree, planted.changed, plantedInputs, plantedInputs)
+		if directoriesError != nil {
+			test.Fatalf("%s: %v", planted.name, directoriesError)
+		}
+		if reason := treeSampleReason(tree, planted.changed, directories, plantedInputs); (reason != "") !=
+			planted.runs {
+			test.Errorf("%s: want the tree's sample run %t, got reason %q", planted.name, planted.runs, reason)
+		}
+	}
+}
+
+// A landing's seed is its commit read as a number, so two landings sample differently and one is run again from the
+// seed its account names; a commit that is no hexadecimal is refused rather than read as a seed of 0.
+func TestATreeSampleSeedIsTheCommitsOwn(test *testing.T) {
+	test.Parallel()
+	first, firstError := treeSampleSeed("0123456789abcdef0123456789abcdef01234567")
+	second, secondError := treeSampleSeed("fedcba9876543210fedcba9876543210fedcba98")
+	if firstError != nil || secondError != nil || first == second || first != 0x0123456789abcde {
+		test.Errorf("seeds %d and %d (%v, %v)", first, second, firstError, secondError)
+	}
+	if _, refused := treeSampleSeed("not a commit"); refused == nil {
+		test.Error("a commit that is no hexadecimal was read as a seed")
 	}
 }
