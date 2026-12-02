@@ -180,12 +180,14 @@ var treeAbsolutes = map[string]string{
 const headerTail = "\nimport \"C\"\n"
 
 // laidContents are the names of the files besides Go files whose bytes the copy holds, the kinds load's readers read
-// the content of: the module files, the ignore files, cohere's settings, and cgo's sources, by extension. Every other
-// file is laid empty, by its name alone, so a reader that came to read one's content reads nothing over the copy and
-// is red, never green. They are the kinds the integrate job keys load's tests by (whole_tree_reader.go's judges), so
-// the lay opens no file of the tree that key leaves out, as a copy of every file would.
-var laidContents = []string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc", ".gitignore", ".c",
-	".h", ".s"}
+// the content of: the module files, the ignore files, cohere's settings, and by extension every kind go/build reads a
+// `//go:build` line of (copiedbuild.BuildLineExtensions), cgo's sources and assembly among them, so a build line moved
+// in an `.S` file is held as one in an `.s` file is. Every other file is laid empty, by its name alone, so a reader
+// that came to read one's content reads nothing over the copy and is red, never green. They are the kinds the
+// integrate job keys load's tests by (whole_tree_reader.go's judges for the names, judgesBuildLineKinds for the
+// extensions, from the same list), so the lay opens no file of the tree that key leaves out, as a full copy would.
+var laidContents = slices.Concat([]string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc", ".gitignore"},
+	copiedbuild.BuildLineExtensions)
 
 // headerDifferentialReader is the header differential's name in the verdict store.
 const headerDifferentialReader = "load/header-differential"
