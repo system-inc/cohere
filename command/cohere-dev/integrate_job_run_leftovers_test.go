@@ -69,7 +69,8 @@ func TestAnIntegrateJobRemovesTheTestsLeftoversBesideItsChecks(test *testing.T) 
 			test.Errorf("the job doesn't say %q:\n%s", said, ran.errors)
 		}
 	}
-	checks := strings.Index(ran.errors, integrateJobMarker+"step checks ")
+	// The checks run around the tests, and the leftovers are removed beside the run after them.
+	checks := strings.LastIndex(ran.errors, integrateJobMarker+"step checks ")
 	for _, what := range []string{"tests' work directories", "tests' temporary directory"} {
 		at := strings.Index(ran.errors, integrateJobMarker+"disk "+what+" ")
 		line, _, _ := strings.Cut(ran.errors[max(at, 0):], "\n")
