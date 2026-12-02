@@ -212,7 +212,8 @@ var (
 		{
 			path: "internal/format/markdown/testdata",
 			reason: "The fork's markdown answers, cut to the rows 56 mutants need; each of the format test's option " +
-				"sets catches a mutant no other does",
+				"sets catches a mutant no other does, and printer_cases holds the 18 cases the 19 that no golden " +
+				"reached need (#gnejse1)",
 		},
 		{
 			path: "internal/format/markdown/micromark/testdata",
