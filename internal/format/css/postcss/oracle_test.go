@@ -215,6 +215,13 @@ func compareParse(
 // fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded, only
 // where its fingerprint was the one kept.
 //
+// The inputs were 140, 113,164 bytes with their answers. They were cut (#mvc27qm) to the 25 that catch mutants
+// planted in the tokenizers, the parsers and the offsets, 44 of them, each a flipped condition, an off-by-one, a
+// dropped case or a lost position behind a switch, every one run against every row: for each mutant this test
+// or TestParseNeverPanics caught, two inputs that catch it where there were two, the set's first input, and the
+// inputs whose lines end the two files, so the cut deletes whole lines. After the cut every mutant fails exactly
+// the tests it failed before.
+//
 // To add or change an input, edit parse_inputs.json and record the answers again with record-postcss.mjs,
 // attached to #yah3d69, its usage in its header: it reads the inputs, runs postcss from the fork's
 // node_modules under a sandbox with no network, and prints the answers, which are then written as

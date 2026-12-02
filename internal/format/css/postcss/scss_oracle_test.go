@@ -65,6 +65,12 @@ var vendoredKeptFixtures = []string{
 // a mutant would hold far more than the guard's 51,200 bytes, and after the cut every mutant fails exactly
 // the tests it failed before.
 //
+// The inline inputs were 123, 121,032 bytes with their answers. The same 44 mutants cut them (#mvc27qm) to 24:
+// for each mutant this test or TestParseScssNeverPanics caught through them, two inputs that catch it where
+// there were two, the set's first input, the inputs whose lines end the two files, so the cut deletes whole
+// lines, and one input for each feature below that only it held (raws.params.scss, TypeError refusal). After
+// the cut every mutant fails exactly the tests it failed before.
+//
 // To add or change an input, or after a kept fixture changes, record the answers again with
 // record-postcss-scss.mjs, attached to #yah3d69, its usage in its header.
 func TestParseScssAgreesWithPostcssScss(test *testing.T) {
