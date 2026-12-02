@@ -109,14 +109,18 @@ func (job *integrateJobRun) saySwiftEngines(before map[string]time.Time, testsSt
 		}
 	}) {
 		finished := after[name]
-		if was, existed := before[name]; existed && !finished.After(was) {
+		was, existed := before[name]
+		if existed && !finished.After(was) {
 			continue
 		}
 		built++
 		_, inShared := held[name]
 		holds := "the shared folder doesn't hold it"
 		switch {
-		// With no layer the build was left in the shared folder itself, which held no binary of its name before.
+		// With no layer the build was left in the shared folder itself: over an entry of its name there before the
+		// tests, one the build found it couldn't use, or as a name the folder didn't hold.
+		case layer == "" && existed:
+			holds = "written again in the shared folder, over the one there before the tests"
 		case layer == "":
 			holds = "left in the shared folder, which held none of its name before the tests"
 		case heldError != nil:

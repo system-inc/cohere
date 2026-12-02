@@ -55,31 +55,41 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 			}
 		})
 	}
-	test.Run("a shared folder the job's kind owns, with no layer", func(test *testing.T) {
-		test.Parallel()
-		fixture := newIntegrateJobFixture(test)
-		fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-		shared := test.TempDir()
-		writeFixtureFile(test, filepath.Join(shared, "cohere-swift-darwin-arm64-held"), "held\n")
-		old := time.Now().Add(-time.Hour)
-		if timesError := os.Chtimes(filepath.Join(shared, "cohere-swift-darwin-arm64-held"), old,
-			old); timesError != nil {
-			test.Fatal(timesError)
-		}
-		fixture.reply("tests.grows", filepath.Join(shared, "cohere-swift-darwin-arm64-new"))
-		ran := fixture.integrateJob(fixture.merged(), "LOOM_CACHE_SWIFT_SHARED="+shared)
-		if ran.exit != 0 {
-			test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
-		}
-		said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobMarker+"swift engine ")+`.*$`).
-			FindAllString(ran.errors, -1)
-		want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobMarker+"swift engine built "+
-			"cohere-swift-darwin-arm64-new, finished ") + `-?[0-9]+\.[0-9]s into the tests, ` +
-			regexp.QuoteMeta("left in the shared folder, which held none of its name before the tests") + `$`)
-		if len(said) != 1 || !want.MatchString(said[0]) {
-			test.Errorf("the account says %q, want one line matching %s:\n%s", said, want, ran.errors)
-		}
-	})
+	// A shared folder the job's kind owns, with no layer: a build is left in the shared folder, as a new name or over
+	// an entry there before the tests, which the build found it couldn't use.
+	for _, row := range []struct {
+		name, built, want string
+	}{
+		{"a shared folder the job's kind owns, a new key", "cohere-swift-darwin-arm64-new",
+			"left in the shared folder, which held none of its name before the tests"},
+		{"a shared folder the job's kind owns, an entry built over", "cohere-swift-darwin-arm64-held",
+			"written again in the shared folder, over the one there before the tests"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+			shared := test.TempDir()
+			writeFixtureFile(test, filepath.Join(shared, "cohere-swift-darwin-arm64-held"), "held\n")
+			old := time.Now().Add(-time.Hour)
+			if timesError := os.Chtimes(filepath.Join(shared, "cohere-swift-darwin-arm64-held"), old,
+				old); timesError != nil {
+				test.Fatal(timesError)
+			}
+			fixture.reply("tests.grows", filepath.Join(shared, row.built))
+			ran := fixture.integrateJob(fixture.merged(), "LOOM_CACHE_SWIFT_SHARED="+shared)
+			if ran.exit != 0 {
+				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
+			}
+			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobMarker+"swift engine ")+`.*$`).
+				FindAllString(ran.errors, -1)
+			want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobMarker+"swift engine built "+row.built+
+				", finished ") + `-?[0-9]+\.[0-9]s into the tests, ` + regexp.QuoteMeta(row.want) + `$`)
+			if len(said) != 1 || !want.MatchString(said[0]) {
+				test.Errorf("the account says %q, want one line matching %s:\n%s", said, want, ran.errors)
+			}
+		})
+	}
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	ran := fixture.integrateJob(fixture.merged())
