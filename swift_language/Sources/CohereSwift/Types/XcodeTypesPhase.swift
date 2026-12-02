@@ -18,7 +18,9 @@ import Foundation
  names on every run that builds. See `removeFoldersMadeInLocalPackages`.
 
  A check runs no project code on the developer's machine. Signing is off (`CODE_SIGNING_ALLOWED=NO`), and
- `ENABLE_USER_SCRIPT_SANDBOXING=YES` holds every run-script phase to the inputs and outputs it declares.
+ `ENABLE_USER_SCRIPT_SANDBOXING=YES` holds every run-script phase to the inputs and outputs it declares. Inside a
+ job's sandbox, where no sandbox of xcodebuild's own can start, its package manifests and the compiler's macro
+ plugins run without one (`LaidResolvedSet.xcodebuildSandboxOptions`, #k13mq0x).
 
  Packages resolve into the scratch, `--no-fix` too (#s8p20fe), since a scratch that may hold no resolution
  yet would otherwise fail the read-only gate until someone ran a mutating check. xcodebuild keeps a project's
@@ -43,6 +45,8 @@ struct XcodeTypesPhase {
     /* The toolchain `swift --version` named; an unknown one never reuses a build, as for a package. */
     let toolchain: String
     let runner: ProcessRunner
+    /* Whether the run is inside a job's sandbox, where every xcodebuild runs without the sandboxes of its own. */
+    var laidResolvedSet = LaidResolvedSet.process
 
     /* `SDKROOT` to the platform `-destination generic/platform=` names. */
     static let platforms = [
@@ -194,6 +198,7 @@ struct XcodeTypesPhase {
             arguments.append("-disableAutomaticPackageResolution")
         }
         return arguments + ["CODE_SIGNING_ALLOWED=NO", "ENABLE_USER_SCRIPT_SANDBOXING=YES"]
+            + laidResolvedSet.xcodebuildSandboxOptions
     }
 
     /*
