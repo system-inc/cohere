@@ -825,11 +825,12 @@ door cannot observe them. cohere-go's record names:
 
 cohere-swift's record (`RunInputs.swift` says why each is enough) names:
 
-- `files`: every file below each root a build reads, as the package's description names them (#5ssmnpm): each
-  target's folder, resources and header search paths, each package's manifests and `Packages/`. A package whose
-  description cannot bound what its build reads, one with a target applying a plugin or passing a compile flag that
-  may read a file, and a path dependency outside the package, is walked whole, and the run names each and why on
-  stderr in one `note:` line; an Xcode root is walked whole with each package its project links. Each is walked as the
+- `files`: every file below each root a build reads, as each package's description names them (#5ssmnpm), the
+  root's, its local packages' and its path dependencies' outside it: each target's folder, resources and header search
+  paths, what a C-family target's includes and module maps read outside its folder, each package's manifests and
+  `Packages/`. A package whose description cannot bound what its build reads, one with a target applying a plugin,
+  passing a compile flag that may read a file or including what the scan cannot place, and a path dependency SwiftPM
+  could not describe, is walked whole, and the run names each and why on stderr in one `note:` line; an Xcode root is walked whole with each package its project links. Each is walked as the
   build-input snapshot walks it: no directory whose name starts with `.` is entered, so neither `.git`, `.build` nor
   cohere's `.cache` is, and everything else is, ignored by git or not, with the hidden files in each walked directory
   but `.DS_Store`. A folder beside the targets that no build reads is not named. Beside them, every target's sources,

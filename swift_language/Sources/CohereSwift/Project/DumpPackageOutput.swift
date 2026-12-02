@@ -59,6 +59,8 @@ struct DumpPackageOutput: Decodable {
         var unsafeFlags: Flags?
         /* `{"headerSearchPath": {"_0": "include"}}`, relative to the target's folder. */
         var headerSearchPath: Path?
+        /* `{"define": {"_0": "NDEBUG"}}` or `{"define": {"_0": "LEVEL=2"}}`, a C or C++ macro the target defines. */
+        var define: Feature?
     }
 
     /* `{"_0": ["-I", "include"]}` */
