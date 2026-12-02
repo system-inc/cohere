@@ -59,9 +59,10 @@ func TestRunOutputReadsRealRuns(test *testing.T) {
 // but would have timed a pass had the projects printed in another order. And the cohere root's log again
 // with the reasons taken out of its failed projects (`error` and `phasesNotRun`), so a refusal that forgets
 // to say why is still never timed. The other two are written for this test in the shape of real runs on a
-// Next app, over a made-up shop's route tree: a copy without the route types Next's dev server generates,
-// 161 type errors, fixes held, and no rule run; and an older tree on newer dependencies, whose 2 type errors
-// kept lint from running though no gap says so.
+// Next app, over a made-up shop's route tree: a copy without the route types Next's dev server generates, its type
+// errors (the run had 161, cut to three, since the reader reads only the summaries), fixes held, and no rule run; and
+// an older tree on newer dependencies, whose 2 type errors kept lint from running though no gap says so (its 48 held
+// rewrites cut to three alike).
 func TestRunOutputRefusesARunThatCheckedLess(test *testing.T) {
 	test.Parallel()
 	for name, wantReason := range map[string]string{
