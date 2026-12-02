@@ -328,7 +328,8 @@ func (job *integrateJobRun) wholeTree(
 		if layError := job.layWholeTreeChildren(each.reader, each.race); layError != nil {
 			return nil, nil, "", fmt.Errorf("laying %s's children: %w", each.reader.directory, layError)
 		}
-		job.say("whole tree %s%s runs apart: no pass at key %s", each.reader.directory, raceSaid(each.race), each.key)
+		job.say("whole tree %s%s runs apart: no pass at key %s%s", each.reader.directory, raceSaid(each.race), each.key,
+			store.wholeTreeMissed(each))
 	}
 	return kept, due, "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
 		shellQuoted(wrapper) + `; wholeTreeBuild=""; wholeTreeRaceDue=` + shellQuoted(strings.Join(
@@ -740,6 +741,11 @@ func (job *integrateJobRun) keepWholeTreePasses() {
 			job.say("whole tree %s%s passed, and its record couldn't be kept: %v", each.reader.directory,
 				raceSaid(each.race), recordError)
 			continue
+		}
+		// The record is the pass; a last name left unwritten only means the next miss can't say what moved.
+		if lastError := store.keepWholeTreeLast(each); lastError != nil {
+			job.say("whole tree %s%s's last pass couldn't be named: %v", each.reader.directory, raceSaid(each.race),
+				lastError)
 		}
 		job.say("whole tree %s%s passed, kept at key %s", each.reader.directory, raceSaid(each.race), each.key[:12])
 	}
