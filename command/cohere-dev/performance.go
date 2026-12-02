@@ -355,6 +355,14 @@ run() {
   [ -n "$summarized" ] ||
     refuse "the $runMode run at $runTree, round $runRound, printed no summary record: $(unrecordedSaid)"
   say "run $runMode $runTree $runRound $times $runCode $findings $walked $summarized"
+  # A measured run at the root ends as the gate's did, with nothing found, so a finding there refuses the measurement,
+  # and the refusal names what it saw (#4s7cnhq): the run's finding records, at most 20, each whole, the rest counted
+  # from the run's own total. deeafbf4's findings at its exit 1 are that older tree's honest run, and are never said.
+  # awk rather than grep and head, which pipefail would end on head's early close.
+  if [ "$findings" -gt 0 ] && { [ "$runTree" != deeafbf4 ] || [ "$runCode" -ne 1 ]; }; then
+    awk '/"kind":"finding"/ && said < 20 { said++; print }' run.jsonl |
+      while IFS= read -r record; do say "finding $runMode $runTree $runRound $record"; done
+  fi
 }
 # rounds runs the row $1 at the tree $2, $3 untimed fills and then $4 timed rounds, with the flags after.
 rounds() {
@@ -543,7 +551,38 @@ type performanceMeasurement struct {
 	phases     []string
 	buildCache string
 	runs       []performanceRun
-	timeline   *contract.TimelineRecord
+	// findings are the finding records the script said of a run it would refuse, by the run (performanceRunKey), at
+	// most 20 of each.
+	findings map[string][]contract.FindingRecord
+	timeline *contract.TimelineRecord
+}
+
+// performanceRunKey names a run by its row's mode and tree and its round, as the script's run and finding lines say
+// them.
+func performanceRunKey(mode string, tree string, round string) string {
+	return mode + " " + tree + " " + round
+}
+
+// performanceFindingsSaidOf is what a refusal says of run's findings, found, what the script said of them: each as
+// file:line, rule and message, its path from the tree's own root, and how many more the run found than were said, or
+// nothing when none were said.
+func performanceFindingsSaidOf(run performanceRun, found []contract.FindingRecord) string {
+	if len(found) == 0 {
+		return ""
+	}
+	said := make([]string, 0, len(found))
+	for _, finding := range found {
+		file := finding.File
+		if _, within, inTree := strings.Cut(file, "/"+run.tree+"/"); inTree {
+			file = within
+		}
+		said = append(said, fmt.Sprintf("%s:%d %s %s", file, finding.Line, finding.Rule, finding.Message))
+	}
+	text := ": " + strings.Join(said, "; ")
+	if more := run.findingsPrinted - len(found); more > 0 {
+		text += fmt.Sprintf("; and %d more", more)
+	}
+	return text
 }
 
 // performanceRows are the rows the note compares, by the name it says each by.
@@ -1006,6 +1045,18 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 				return performanceMeasurement{}, runProblem
 			}
 			measurement.runs = append(measurement.runs, run)
+		case "finding":
+			fields := strings.SplitN(rest, " ", 4)
+			var finding contract.FindingRecord
+			if len(fields) != 4 || json.Unmarshal([]byte(fields[3]), &finding) != nil {
+				return performanceMeasurement{}, fmt.Sprintf("%s's finding line %q doesn't read as a run and a "+
+					"finding record", performanceBox, rest)
+			}
+			if measurement.findings == nil {
+				measurement.findings = map[string][]contract.FindingRecord{}
+			}
+			key := performanceRunKey(fields[0], fields[1], fields[2])
+			measurement.findings[key] = append(measurement.findings[key], finding)
 		case "timeline":
 			record := contract.TimelineRecord{}
 			if decodeError := json.Unmarshal([]byte(rest), &record); decodeError != nil {
@@ -1057,8 +1108,9 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 		}
 		if !clean {
 			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, exited %d with %d findings, "+
-				"and a measured run at the root ends 0 with none, as the gate's did", performanceBox, run.mode,
-				run.tree, run.round, run.exit, run.findingsPrinted)
+				"and a measured run at the root ends 0 with none, as the gate's did%s", performanceBox, run.mode,
+				run.tree, run.round, run.exit, run.findingsPrinted,
+				performanceFindingsSaidOf(run, measurement.findings[performanceRunKey(run.mode, run.tree, run.round)]))
 		}
 	}
 	for _, row := range []struct {
