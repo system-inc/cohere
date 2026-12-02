@@ -275,7 +275,7 @@ func TestTheTreeSampleSaysWhatItCompared(test *testing.T) {
 			"batch to reach the floor)", seed) {
 		test.Errorf("a pass that says what it compared: got %d and the account %q", code, account)
 	}
-	if account, want := (treeSample{packages: 8, batches: 1, findings: 90}).account(seed), fmt.Sprintf(
+	if account, want := treeSampleAccount(treeSample{packages: 8, batches: 1, findings: 90}, seed), fmt.Sprintf(
 		"the tree's sampled isolation, seed %d: 8 packages, 90 findings compared", seed); account != want {
 		test.Errorf("want the account %q, got %q", want, account)
 	}
