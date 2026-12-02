@@ -223,7 +223,7 @@ is a linter check, so it is configurable without being an entry in `cohere --rul
 | `--formats LIST`        | format only these kinds of file wherever they live: `json`, `markdown`, `yaml`, `css` and `graphql`; naming this or `--languages` checks exactly that                          |
 | `--directory PATH`      | the project root (default: the nearest `tsconfig.json` or `Package.swift` above you)                                                                                           |
 | `--tsconfig PATH`       | the tsconfig that defines the program (default: the nearest `tsconfig.json`)                                                                                                   |
-| `--lint-config PATH`    | the settings file, relative to `--directory` if given, else to where you run it (default: `Cohere.jsonc` at the project root)                                           |
+| `--lint-config PATH`    | the settings file, relative to `--directory` if given, else to where you run it (default: `Cohere.jsonc` at the project root)                                                  |
 | `--no-cache`            | read and write no cache, so every phase computes from source                                                                                                                   |
 | `--stdin-filepath PATH` | with `--fix`, read one file from stdin and print the fixed text, writing nothing                                                                                               |
 | `--explain FILE`        | report what every rule did on one file, and why it ran or did not, writing nothing                                                                                             |
