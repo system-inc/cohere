@@ -3,8 +3,9 @@
 // as a fallback, so a directory still holding one and not its replacement would run on defaults and print green over
 // the settings it meant. Every reader that looks for a settings file in a directory asks Refuse first.
 //
-// A package of its own, importing nothing of ours, so the Go engine's settings and the front door, the lint
-// configuration and the format resolver all reach the one table.
+// It also reads a settings file as JSON with comments (Read), through the reader every .jsonc of ours shares. A package
+// of its own, importing nothing of ours but that module, so the Go engine's settings and the front door, the lint
+// configuration and the format resolver all reach the one table and the one reader.
 package settings_file
 
 import (
