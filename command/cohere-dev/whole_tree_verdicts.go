@@ -28,6 +28,9 @@ const (
 	verdictPendingVariable = "COHERE_VERDICT_PENDING"
 )
 
+// verdictsSuffix ends the file verdict_store keeps a reader's passed verdicts in, the one file the job keeps.
+const verdictsSuffix = ".verdicts"
+
 // verdictCountSuffix ends a file holding the count line of a reader's judging, which verdict_store writes beside its
 // verdicts, named by the test binary's sha256 first, as every file it writes is.
 const verdictCountSuffix = ".count"
@@ -136,8 +139,10 @@ func (job *integrateJobRun) keepWholeTreeVerdicts(each dueWholeTreeReader) {
 		return
 	}
 	for _, entry := range entries {
-		// verdict_store names every file it writes by its binary first, so anything else is no verdict of this run's.
-		if !entry.Type().IsRegular() || !strings.HasPrefix(entry.Name(), each.binary+"-") {
+		// verdict_store names every file it writes by its binary first, so anything else is no verdict of this run's,
+		// and only its verdicts are kept: its count is said from pending, and a temporary a failed write left is none.
+		if !entry.Type().IsRegular() || !strings.HasPrefix(entry.Name(), each.binary+"-") ||
+			!strings.HasSuffix(entry.Name(), verdictsSuffix) {
 			continue
 		}
 		if moveError := moveFile(filepath.Join(pending, entry.Name()), filepath.Join(each.verdicts,
