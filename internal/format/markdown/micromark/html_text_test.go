@@ -202,12 +202,12 @@ func compareEventsWithoutHtmlTextOverride(test *testing.T, inputs []string) {
 	test.Helper()
 	answers := readEventAnswers(test, "EventsWithoutHtmlTextOverride", inputs)
 	extensions := []*Extension{gfmExtension(), mathExtension(), wikiLinkExtension(), liquidExtension()}
-	for index, input := range inputs {
-		actual := htmlTextPortEvents(input, extensions)
-		if difference := eventsDifference(answers.Events[index], actual); difference != "" {
-			test.Errorf("input %q: %s", truncateInput(input), difference)
-		}
+	port := func(input string) []string {
+		return htmlTextPortEvents(input, extensions)
 	}
+	compareEventAnswers(test, answers, inputs, port, func(index int) string {
+		return fmt.Sprintf("input %q", truncateInput(inputs[index]))
+	})
 }
 
 // htmlTextPortEvents is portEvents with the extensions as a parameter.
