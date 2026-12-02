@@ -393,8 +393,8 @@ func TestOnlyAPassedReadersOwnVerdictsAreKept(test *testing.T) {
 	}
 }
 
-// A move whose rename and staged copy both fail leaves its source and no staged copy behind (#8036dsv): the target is
-// a directory holding a file, which a rename over it refuses, so the move takes its copy road and its staged copy, under
+// A move whose rename and staged copy both fail leaves its source and no staged copy behind (#8036dsv): the target is a
+// directory holding a file, which a rename over it refuses, so the move takes its copy road and its staged copy, under
 // a name of its own beside the target, can't be renamed over it either.
 func TestAFailedMoveLeavesItsSourceAndNoStagedCopy(test *testing.T) {
 	test.Parallel()
