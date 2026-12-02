@@ -465,8 +465,9 @@ func writeFileByRename(place string, contents []byte) error {
 }
 
 // testReads reads every test log the go tests left in work, by the work directory each go test kept there (testParts
-// names a part's), each package's by its import path: each b-folder holding testlog.txt, the test that ran there,
-// whose importcfg.link names its main `<import path>.test`. Each log is its lines as the test wrote them, `open
+// names a part's), each package's by its import path: each b-folder holding testlog.txt, go's log of the test that ran
+// there, or wholeTreeTestLogName, the log a whole tree reader's wrapper had its test write instead, and whose
+// importcfg.link names its main `<import path>.test`. Each log is its lines as the test wrote them, `open
 // <path>`, `stat <path>`, `chdir <path>` and `getenv <name>`, after its `# test log` header, so a reader starts each
 // log from the package's directory again. Every work directory there is in it, one whose tests all replayed holding
 // no log, since a package whose test replayed was never linked or run. A work folder that isn't there reads as none.
@@ -481,9 +482,13 @@ func testReads(work string) (map[string]map[string][]string, error) {
 			reads[entry.Name()] = map[string][]string{}
 		}
 	}
-	logs, globError := filepath.Glob(filepath.Join(work, "*", "b*", "testlog.txt"))
-	if globError != nil {
-		return nil, globError
+	logs := []string{}
+	for _, name := range []string{"testlog.txt", wholeTreeTestLogName} {
+		named, globError := filepath.Glob(filepath.Join(work, "*", "b*", name))
+		if globError != nil {
+			return nil, globError
+		}
+		logs = append(logs, named...)
 	}
 	for _, log := range logs {
 		configuration, configurationError := os.ReadFile(filepath.Join(filepath.Dir(log), "importcfg.link"))
