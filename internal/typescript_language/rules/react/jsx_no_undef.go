@@ -127,7 +127,7 @@ type JsxNoUndefOptions struct {
 // rather than assumed: typescript-eslint's scope manager puts it in the file's own scopes, so
 // `declare global { var G: any } export {}; <G />;` is clean under the default at 10.8.1.
 func jsxNoUndefDeclaredInFile(symbol *ast.Symbol, sourceFile *ast.SourceFile) bool {
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if ast.GetSourceFileOfNode(declaration) == sourceFile {
 			return true
 		}

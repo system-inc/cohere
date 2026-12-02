@@ -194,9 +194,9 @@ func (analysis *concurrencyNoLostUpdateRoot) targetIsShared(target concurrencyNo
 		// A store of free functions lives outside this call by construction.
 		return true
 	}
-	declaration := target.root.ValueDeclaration
-	if declaration == nil && len(target.root.Declarations) > 0 {
-		declaration = target.root.Declarations[0]
+	declaration := target.root.ValueDeclaration()
+	if declaration == nil && len(target.root.Declarations()) > 0 {
+		declaration = target.root.Declarations()[0]
 	}
 	if declaration == nil {
 		return false
@@ -568,9 +568,9 @@ func (analysis *concurrencyNoLostUpdateRoot) computeStoreAccess(call *ast.Node) 
 			return nil
 		}
 		symbol = shimchecker.SkipAlias(symbol, analysis.ruleContext.TypeChecker)
-		declaration := symbol.ValueDeclaration
-		if declaration == nil && len(symbol.Declarations) > 0 {
-			declaration = symbol.Declarations[0]
+		declaration := symbol.ValueDeclaration()
+		if declaration == nil && len(symbol.Declarations()) > 0 {
+			declaration = symbol.Declarations()[0]
 		}
 		if declaration == nil {
 			return nil
@@ -668,12 +668,12 @@ func (analysis *concurrencyNoLostUpdateRoot) bindingHoldsStill(symbol *ast.Symbo
 		return holds
 	}
 	holds := false
-	declaration := symbol.ValueDeclaration
-	if declaration == nil && len(symbol.Declarations) > 0 {
-		declaration = symbol.Declarations[0]
+	declaration := symbol.ValueDeclaration()
+	if declaration == nil && len(symbol.Declarations()) > 0 {
+		declaration = symbol.Declarations()[0]
 	}
 	switch {
-	case symbol.Flags&ast.SymbolFlagsAlias != 0:
+	case symbol.Flags()&ast.SymbolFlagsAlias != 0:
 		holds = true
 	case declaration == nil:
 	case declaration.Kind == ast.KindVariableDeclaration && ast.IsVarConst(declaration):

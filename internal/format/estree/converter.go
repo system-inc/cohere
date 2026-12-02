@@ -522,13 +522,14 @@ func (converter *Converter) convertNode(node *ast.Node, parent *ast.Node) *Node 
 		})
 
 	case ast.KindCaseClause, ast.KindDefaultClause:
-		clause := node.AsCaseOrDefaultClause()
+		// The fork splits the two clause kinds, so only a case clause carries a test expression and both
+		// share their statement list through the node's own accessor.
 		var test *Node
 		if node.Kind == ast.KindCaseClause {
-			test = converter.convertChild(clause.Expression, nil)
+			test = converter.convertChild(node.AsCaseClause().Expression, nil)
 		}
 		return converter.createNode(node, "SwitchCase", []Property{
-			{"consequent", converter.convertChildren(clause.Statements.Nodes, nil)},
+			{"consequent", converter.convertChildren(node.Statements(), nil)},
 			{"test", test},
 		})
 

@@ -14,15 +14,69 @@ import "github.com/microsoft/TypeScript/tsc/internal/scanner"
 import "sync"
 import "unsafe"
 
-// arenaPagedLinkStore stands in for checker.symbolArenaLinkStore, whose name is unexported.
+// nodeIdPagedLinkStore and symbolIdPagedLinkStore stand in for checker.nodeLinkStore and
+// checker.symbolLinkStore, whose names are unexported.
 //
-// It must match that type's size and alignment exactly, because the mirror it appears in is read
-// through unsafe.Pointer by field offset. Upstream is a PagedLinkStore of pointers plus an Arena of
-// values (TypeScript/tsc/internal/checker/links.go), and substituting the store half alone left
-// the mirror 24 bytes short, which silently corrupted every field declared after it.
-type arenaPagedLinkStore[V any] struct {
-	store core.PagedLinkStore[*V]
-	arena core.Arena[V]
+// Each must match its type's size and alignment exactly, because the mirror it appears in is read
+// through unsafe.Pointer by field offset. Upstream's is an id generator, a LinkStore for the ids
+// outside the paged range and a PagedLinkStore for the ids inside it
+// (TypeScript/tsc/internal/checker/links.go). Standing in with the PagedLinkStore alone left the
+// mirror 48 bytes short once upstream added the other two, which the generator's layout check refused.
+type nodeIdPagedLinkStore[V any] struct {
+	gen   ast.NodeIdGenerator
+	links core.LinkStore[uint64, V]
+	pages core.PagedLinkStore[V]
+}
+
+type symbolIdPagedLinkStore[V any] struct {
+	gen   ast.SymbolIdGenerator
+	links core.LinkStore[uint64, V]
+	pages core.PagedLinkStore[V]
+}
+
+// signatureExtraStandIn, valueSymbolExtraStandIn and structuredTypeExtraStandIn stand in for the
+// unexported element types of three of the checker's arenas (TypeScript/tsc/internal/checker/types.go),
+// field for field, so each has its upstream type's size and alignment.
+type signatureExtraStandIn struct {
+	typeParameters        []*checker.Type
+	thisParameter         *ast.Symbol
+	resolvedTypePredicate *checker.TypePredicate
+	isolatedSignatureType *checker.Type
+	composite             *checker.CompositeSignature
+}
+
+type valueSymbolExtraStandIn struct {
+	writeType      *checker.Type
+	nameType       *checker.Type
+	containingType *checker.Type
+}
+
+type structuredTypeExtraStandIn struct {
+	signatures                                   []*checker.Signature
+	callSignatureCount                           int
+	indexInfos                                   []*checker.IndexInfo
+	objectTypeWithoutAbstractConstructSignatures *checker.Type
+}
+
+// orderedSetStandIn, clearableMapStandIn and propertyCountStandIn stand in for the unexported
+// utilities the checker's scratch pools hold (TypeScript/tsc/internal/checker/utilities.go and
+// clearablemap.go), field for field. clearableMap's entries are a slice of another unexported type,
+// and a slice is three words whatever it holds, so its stand-in holds a slice of V.
+type orderedSetStandIn[T comparable] struct {
+	valuesByKey map[T]struct{}
+	values      []T
+}
+
+type clearableMapStandIn[V any] struct {
+	entries    []V
+	generation uint32
+	count      int
+	shift      uint8
+}
+
+type propertyCountStandIn struct {
+	name  string
+	count int32
 }
 type AccessFlags = checker.AccessFlags
 
@@ -70,11 +124,14 @@ const CachedTypeKindIndexType = checker.CachedTypeKindIndexType
 const CachedTypeKindIndexedAccessForReading = checker.CachedTypeKindIndexedAccessForReading
 const CachedTypeKindIndexedAccessForWriting = checker.CachedTypeKindIndexedAccessForWriting
 const CachedTypeKindLiteralUnionBaseType = checker.CachedTypeKindLiteralUnionBaseType
+const CachedTypeKindNonDistributedConditionalType = checker.CachedTypeKindNonDistributedConditionalType
 const CachedTypeKindPermissiveInstantiation = checker.CachedTypeKindPermissiveInstantiation
 const CachedTypeKindPromisedTypeOfPromise = checker.CachedTypeKindPromisedTypeOfPromise
 const CachedTypeKindRegularObjectLiteral = checker.CachedTypeKindRegularObjectLiteral
 const CachedTypeKindRestrictiveInstantiation = checker.CachedTypeKindRestrictiveInstantiation
 const CachedTypeKindRestrictiveTypeParameter = checker.CachedTypeKindRestrictiveTypeParameter
+const CachedTypeKindSimplifiedConditionalTypeForReading = checker.CachedTypeKindSimplifiedConditionalTypeForReading
+const CachedTypeKindSimplifiedConditionalTypeForWriting = checker.CachedTypeKindSimplifiedConditionalTypeForWriting
 const CachedTypeKindStringIndexType = checker.CachedTypeKindStringIndexType
 const CachedTypeKindSyntheticType = checker.CachedTypeKindSyntheticType
 const CachedTypeKindWidened = checker.CachedTypeKindWidened
@@ -442,6 +499,7 @@ type mirrorChecker struct {
 	_ uint32                                                   // SignatureCount
 	_ uint32                                                   // TotalInstantiationCount
 	_ uint32                                                   // instantiationCount
+	_ uint32                                                   // memberLayoutCount
 	_ []*checker.Type                                          // instantiationStack
 	_ uint32                                                   // conditionalConstraintDepth
 	_ int                                                      // inlineLevel
@@ -483,7 +541,7 @@ type mirrorChecker struct {
 	_ map[checker.CacheHashKey][]*checker.Type                 // subtypeReductionCache
 	_ map[checker.CachedTypeKey]*checker.Type                  // cachedTypes
 	_ map[checker.CachedSignatureKey]*checker.Signature        // cachedSignatures
-	_ map[string]*ast.Symbol                                   // undefinedProperties
+	_ map[*ast.Symbol]*ast.Symbol                              // undefinedProperties
 	_ map[checker.NarrowedTypeKey]*checker.Type                // narrowedTypes
 	_ map[checker.AssignmentReducedKey]*checker.Type           // assignmentReducedTypes
 	_ map[checker.DiscriminatedContextualTypeKey]*checker.Type // discriminatedContextualTypes
@@ -492,8 +550,10 @@ type mirrorChecker struct {
 	_ map[checker.ReverseMappedTypeKey]*checker.Type           // reverseMappedCache
 	_ map[checker.ReverseMappedTypeKey]*checker.Type           // reverseHomomorphicMappedCache
 	_ map[checker.IterationTypesKey]checker.IterationTypes     // iterationTypesCache
+	_ map[checker.CacheHashKey]*checker.MemberLayout           // memberLayoutCache
 	_ map[*checker.Type][]*ast.Symbol                          // markerTypes
 	_ collections.Set[*ast.Symbol]                             // resolvingExplicitTypeOfSymbol
+	_ collections.Set[*ast.Symbol]                             // constructorOrFunctionChecked
 	_ *ast.Symbol                                              // undefinedSymbol
 	_ *ast.Symbol                                              // argumentsSymbol
 	_ *ast.Symbol                                              // requireSymbol
@@ -528,15 +588,38 @@ type mirrorChecker struct {
 	_             ast.DiagnosticsCollection                                        // diagnostics
 	_             ast.DiagnosticsCollection                                        // suggestionDiagnostics
 	_             core.Arena[ast.Symbol]                                           // symbolArena
+	_             core.Arena[ast.SymbolWithData]                                   // symbolWithDataArena
+	_             ast.SymbolExtraArena                                             // symbolExtraArena
 	_             core.Arena[checker.Signature]                                    // signatureArena
+	_             core.Arena[signatureExtraStandIn]                                // signatureExtraArena
 	_             core.Arena[checker.IndexInfo]                                    // indexInfoArena
-	_             map[*ast.Symbol]*ast.Symbol                                      // mergedSymbols
+	_             core.Arena[checker.LiteralType]                                  // literalTypeArena
+	_             core.Arena[checker.ObjectType]                                   // objectTypeArena
+	_             core.Arena[checker.TypeReference]                                // typeReferenceArena
+	_             core.Arena[checker.InterfaceType]                                // interfaceTypeArena
+	_             core.Arena[checker.MappedType]                                   // mappedTypeArena
+	_             core.Arena[checker.UnionType]                                    // unionTypeArena
+	_             core.Arena[checker.IntersectionType]                             // intersectionTypeArena
+	_             core.Arena[checker.TypeParameter]                                // typeParameterArena
+	_             core.Arena[checker.IndexedAccessType]                            // indexedAccessTypeArena
+	_             core.Arena[checker.ConditionalType]                              // conditionalTypeArena
+	_             core.Arena[*checker.Type]                                        // typeListArena
+	_             core.Arena[[]*checker.Type]                                      // outerTypeParameterListArena
+	_             core.Arena[valueSymbolExtraStandIn]                              // valueSymbolExtraArena
+	_             core.Arena[structuredTypeExtraStandIn]                           // structuredTypeExtraArena
+	_             core.Arena[checker.LazyState]                                    // lazyStateArena
+	_             core.Arena[checker.MemberLayout]                                 // memberLayoutArena
+	_             ast.SymbolTable                                                  // layoutMembers
+	_             []int32                                                          // layoutBaseIndices
+	_             *mirrorTemporaryTypeSet                                          // freeTypeSets
+	_             *mirrorTemporaryPropertyCounts                                   // freePropertyCounts
+	_             symbolIdPagedLinkStore[*ast.Symbol]                              // mergedSymbols
 	_             collections.Set[*ast.Symbol]                                     // mergedExportsChecked
 	_             ast.NodeFactory                                                  // factory
 	_             core.LinkStore[*ast.Node, checker.NodeLinks]                     // nodeLinks
-	_             core.LinkStore[*ast.Node, checker.SignatureLinks]                // signatureLinks
-	_             core.PagedLinkStore[checker.SymbolNodeLinks]                     // symbolNodeLinks
-	_             core.LinkStore[*ast.Node, checker.TypeNodeLinks]                 // typeNodeLinks
+	_             nodeIdPagedLinkStore[checker.SignatureLinks]                     // signatureLinks
+	_             nodeIdPagedLinkStore[checker.SymbolNodeLinks]                    // symbolNodeLinks
+	_             nodeIdPagedLinkStore[checker.TypeNodeLinks]                      // typeNodeLinks
 	_             core.LinkStore[*ast.Node, checker.EnumMemberLinks]               // enumMemberLinks
 	_             core.LinkStore[*ast.Node, checker.AssertionLinks]                // assertionLinks
 	_             core.LinkStore[*ast.Node, checker.ArrayLiteralLinks]             // arrayLiteralLinks
@@ -544,7 +627,7 @@ type mirrorChecker struct {
 	_             core.LinkStore[*ast.Node, checker.JsxElementLinks]               // jsxElementLinks
 	_             core.LinkStore[*ast.Node, checker.ComputedNameNodeLinks]         // computedNameLinks
 	_             core.LinkStore[*ast.Symbol, checker.SymbolReferenceLinks]        // symbolReferenceLinks
-	_             arenaPagedLinkStore[checker.ValueSymbolLinks]                    // valueSymbolLinks
+	_             symbolIdPagedLinkStore[checker.ValueSymbolLinks]                 // valueSymbolLinks
 	_             core.LinkStore[*ast.Symbol, checker.MappedSymbolLinks]           // mappedSymbolLinks
 	_             core.LinkStore[*ast.Symbol, checker.DeferredSymbolLinks]         // deferredSymbolLinks
 	_             core.LinkStore[*ast.Symbol, checker.AliasSymbolLinks]            // aliasSymbolLinks
@@ -559,6 +642,7 @@ type mirrorChecker struct {
 	_             core.LinkStore[*ast.Symbol, checker.ReverseMappedSymbolLinks]    // ReverseMappedSymbolLinks
 	_             core.LinkStore[*ast.Symbol, checker.MarkedAssignmentSymbolLinks] // markedAssignmentSymbolLinks
 	_             core.LinkStore[*ast.Symbol, checker.ContainingSymbolLinks]       // symbolContainerLinks
+	_             *mirrorExternalModuleContainerIndex                              // externalModuleContainers
 	_             core.LinkStore[*ast.SourceFile, checker.SourceFileLinks]         // sourceFileLinks
 	_             *scanner.Scanner                                                 // regExpScanner
 	_             map[*checker.Type]*ast.Node                                      // patternForType
@@ -687,6 +771,7 @@ type mirrorChecker struct {
 	_                []*checker.Type                       // awaitedTypeStack
 	_                []*checker.Type                       // reverseMappedSourceStack
 	_                []*checker.Type                       // reverseMappedTargetStack
+	_                []checker.ResolvingObjectType         // resolvingObjectTypeStack
 	_                checker.ExpandingFlags                // reverseExpandingFlags
 	_                *checker.Relater                      // freeRelater
 	_                *checker.Relation                     // subtypeRelation
@@ -751,20 +836,18 @@ type mirrorChecker struct {
 	_ *checker.IterationTypesResolver                              // syncIterationTypesResolver
 	_ *checker.IterationTypesResolver                              // asyncIterationTypesResolver
 	_ func(*checker.Type) bool                                     // isPrimitiveOrObjectOrEmptyType
-	_ func(*checker.Type) bool                                     // containsMissingType
 	_ func(*checker.Type) bool                                     // couldContainTypeVariables
 	_ func(*checker.Type) bool                                     // isStringIndexSignatureOnlyType
 	_ func(*ast.Node) bool                                         // markNodeAssignments
 	_ checker.TypeComparer                                         // compareTypesAssignable
-	_ *checker.EmitResolver                                        // emitResolver
-	_ sync.Once                                                    // emitResolverOnce
+	_ checker.EmitResolverLinks                                    // emitResolverLinks
 	_ string                                                       // _jsxNamespace
 	_ *ast.Node                                                    // _jsxFactoryEntity
 	_ collections.Set[*ast.Node]                                   // skipDirectInferenceNodes
 	_ context.Context                                              // ctx
 	_ map[string]bool                                              // packagesMap
 	_ []*checker.TypeMapper                                        // activeMappers
-	_ []map[checker.CacheHashKey]*checker.Type                     // activeTypeMappersCaches
+	_ []clearableMapStandIn[*checker.Type]                         // activeTypeMappersCaches
 	_ sync.Once                                                    // ambientModulesOnce
 	_ []*ast.Symbol                                                // ambientModules
 	_ bool                                                         // withinUnreachableCode
@@ -774,6 +857,21 @@ type mirrorChecker struct {
 	_ *checker.NodeBuilder                                         // typeToStringNodebuilder
 	_ sync.Mutex                                                   // mu
 	_ *checker.Tracer                                              // tracer
+}
+type mirrorTemporaryTypeSet struct {
+	_ orderedSetStandIn[*checker.Type] // orderedSet, embedded
+	_ [16]*checker.Type                // inline
+	_ *mirrorTemporaryTypeSet          // next
+}
+type mirrorTemporaryPropertyCounts struct {
+	_ []propertyCountStandIn         // entries
+	_ map[string]int32               // indices
+	_ *mirrorTemporaryPropertyCounts // next
+}
+type mirrorExternalModuleContainerIndex struct {
+	_ bool                          // complete
+	_ map[*ast.Symbol][]*ast.Symbol // containersByTarget
+	_ map[*ast.Symbol]int           // moduleOrder
 }
 
 // Unsafe: reads Checker.numberType through mirrorChecker, mirrored from upstream's struct whose stand-ins
@@ -874,6 +972,7 @@ const ElementFlagsVariable = checker.ElementFlagsVariable
 const ElementFlagsVariadic = checker.ElementFlagsVariadic
 
 type EmitResolver = checker.EmitResolver
+type EmitResolverLinks = checker.EmitResolverLinks
 type EnumLiteralKey = checker.EnumLiteralKey
 type EnumMemberLinks = checker.EnumMemberLinks
 type EnumRelationKey = checker.EnumRelationKey
@@ -939,6 +1038,7 @@ var FormatTypeFlags = checker.FormatTypeFlags
 type FunctionTypeMapper = checker.FunctionTypeMapper
 
 var GetDeclarationModifierFlagsFromSymbol = checker.GetDeclarationModifierFlagsFromSymbol
+var GetEndElementCount = checker.GetEndElementCount
 var GetPropertyNameFromType = checker.GetPropertyNameFromType
 var GetResolvedSignatureForSignatureHelp = checker.GetResolvedSignatureForSignatureHelp
 var GetSetAccessorValueParameter = checker.GetSetAccessorValueParameter
@@ -1103,6 +1203,7 @@ var LanguageFeatureMinimumTarget = checker.LanguageFeatureMinimumTarget
 
 type LanguageFeatureMinimumTargetMap = checker.LanguageFeatureMinimumTargetMap
 type LateBoundLinks = checker.LateBoundLinks
+type LazyState = checker.LazyState
 type LiteralType = checker.LiteralType
 
 const MAX_REVERSE_MAPPED_NESTING_INSPECTION_DEPTH = checker.MAX_REVERSE_MAPPED_NESTING_INSPECTION_DEPTH
@@ -1123,6 +1224,7 @@ const MappedTypeNameTypeKindNone = checker.MappedTypeNameTypeKindNone
 const MappedTypeNameTypeKindRemapping = checker.MappedTypeNameTypeKindRemapping
 
 type MarkedAssignmentSymbolLinks = checker.MarkedAssignmentSymbolLinks
+type MemberLayout = checker.MemberLayout
 type MemberOverrideStatus = checker.MemberOverrideStatus
 
 const MemberOverrideStatusHasInvalidOverride = checker.MemberOverrideStatusHasInvalidOverride
@@ -1148,10 +1250,12 @@ type NarrowedTypeKey = checker.NarrowedTypeKey
 var NewChecker = checker.NewChecker
 var NewDiagnosticChainForNode = checker.NewDiagnosticChainForNode
 var NewDiagnosticForNode = checker.NewDiagnosticForNode
+var NewIndexInfo = checker.NewIndexInfo
 var NewNodeBuilder = checker.NewNodeBuilder
 var NewNodeBuilderEx = checker.NewNodeBuilderEx
 var NewSymbolTrackerImpl = checker.NewSymbolTrackerImpl
 var NewTracer = checker.NewTracer
+var NewTypePredicate = checker.NewTypePredicate
 
 type NodeBuilder = checker.NodeBuilder
 type NodeBuilderContext = checker.NodeBuilderContext
@@ -1270,6 +1374,7 @@ const ReferenceHintUnspecified = checker.ReferenceHintUnspecified
 
 type Relater = checker.Relater
 type Relation = checker.Relation
+type RelationCacheSizes = checker.RelationCacheSizes
 type RelationComparisonResult = checker.RelationComparisonResult
 
 const RelationComparisonResultComplexityOverflow = checker.RelationComparisonResultComplexityOverflow
@@ -1281,6 +1386,7 @@ const RelationComparisonResultReportsUnmeasurable = checker.RelationComparisonRe
 const RelationComparisonResultReportsUnreliable = checker.RelationComparisonResultReportsUnreliable
 const RelationComparisonResultSucceeded = checker.RelationComparisonResultSucceeded
 
+type ResolvingObjectType = checker.ResolvingObjectType
 type ReverseMappedSymbolLinks = checker.ReverseMappedSymbolLinks
 type ReverseMappedType = checker.ReverseMappedType
 type ReverseMappedTypeKey = checker.ReverseMappedTypeKey
@@ -1293,15 +1399,18 @@ type mirrorSignature struct {
 	_           int32                  // minArgumentCount
 	_           int32                  // resolvedMinArgumentCount
 	declaration *ast.Node
-	_           []*checker.Type // typeParameters
 	parameters  []*ast.Symbol
-	_           *ast.Symbol                 // thisParameter
-	_           *checker.Type               // resolvedReturnType
-	_           *checker.TypePredicate      // resolvedTypePredicate
-	_           *checker.Signature          // target
-	_           *checker.TypeMapper         // mapper
-	_           *checker.Type               // isolatedSignatureType
-	_           *checker.CompositeSignature // composite
+	_           *checker.Type         // resolvedReturnType
+	_           *checker.Signature    // target
+	_           *checker.TypeMapper   // mapper
+	_           *mirrorSignatureExtra // extra
+}
+type mirrorSignatureExtra struct {
+	_ []*checker.Type             // typeParameters
+	_ *ast.Symbol                 // thisParameter
+	_ *checker.TypePredicate      // resolvedTypePredicate
+	_ *checker.Type               // isolatedSignatureType
+	_ *checker.CompositeSignature // composite
 }
 
 // Unsafe: reads Signature.parameters through mirrorSignature, mirrored from upstream's struct with no stand-ins.
@@ -1419,32 +1528,33 @@ type mirrorType struct {
 	flags       checker.TypeFlags
 	objectFlags checker.ObjectFlags
 	_           checker.TypeId // id
+	_           uint8          // kind
 	symbol      *ast.Symbol
 	alias       *checker.TypeAlias
 	_           *checker.Checker // checker
-	_           checker.TypeData // data
 }
 
-// Unsafe: reads Type.alias through mirrorType, mirrored from upstream's struct with no stand-ins.
-// internal/typescript_language/program/shim_layout_test.go holds the field.
+// Unsafe: reads Type.alias through mirrorType, mirrored from upstream's struct whose stand-ins verifyTypeSubstitutions
+// checked for size and alignment. internal/typescript_language/program/shim_layout_test.go holds the field.
 func AliasOfType(receiver *checker.Type) *checker.TypeAlias {
 	return ((*mirrorType)(unsafe.Pointer(receiver))).alias
 }
 
-// Unsafe: reads Type.flags through mirrorType, mirrored from upstream's struct with no stand-ins.
-// internal/typescript_language/program/shim_layout_test.go holds the field.
+// Unsafe: reads Type.flags through mirrorType, mirrored from upstream's struct whose stand-ins verifyTypeSubstitutions
+// checked for size and alignment. internal/typescript_language/program/shim_layout_test.go holds the field.
 func FlagsOfType(receiver *checker.Type) checker.TypeFlags {
 	return ((*mirrorType)(unsafe.Pointer(receiver))).flags
 }
 
-// Unsafe: reads Type.symbol through mirrorType, mirrored from upstream's struct with no stand-ins.
-// internal/typescript_language/program/shim_layout_test.go holds the field.
+// Unsafe: reads Type.symbol through mirrorType, mirrored from upstream's struct whose stand-ins verifyTypeSubstitutions
+// checked for size and alignment. internal/typescript_language/program/shim_layout_test.go holds the field.
 func SymbolOfType(receiver *checker.Type) *ast.Symbol {
 	return ((*mirrorType)(unsafe.Pointer(receiver))).symbol
 }
 
-// Unsafe: reads Type.objectFlags through mirrorType, mirrored from upstream's struct with no stand-ins.
-// internal/typescript_language/program/shim_layout_test.go holds the field.
+// Unsafe: reads Type.objectFlags through mirrorType, mirrored from upstream's struct whose stand-ins
+// verifyTypeSubstitutions checked for size and alignment. internal/typescript_language/program/shim_layout_test.go
+// holds the field.
 func ObjectFlagsOfType(receiver *checker.Type) checker.ObjectFlags {
 	return ((*mirrorType)(unsafe.Pointer(receiver))).objectFlags
 }
@@ -1453,7 +1563,6 @@ type TypeAlias = checker.TypeAlias
 type TypeAliasLinks = checker.TypeAliasLinks
 type TypeBase = checker.TypeBase
 type TypeComparer = checker.TypeComparer
-type TypeData = checker.TypeData
 type TypeDiscriminator = checker.TypeDiscriminator
 type TypeFacts = checker.TypeFacts
 
@@ -1642,10 +1751,14 @@ const TypeFormatFlagsWriteTypeArgumentsOfSignature = checker.TypeFormatFlagsWrit
 type TypeId = checker.TypeId
 type TypeMapper = checker.TypeMapper
 type TypeMapperBase = checker.TypeMapperBase
-type TypeMapperData = checker.TypeMapperData
 type TypeMapperKind = checker.TypeMapperKind
 
 const TypeMapperKindArray = checker.TypeMapperKindArray
+const TypeMapperKindArrayToSingle = checker.TypeMapperKindArrayToSingle
+const TypeMapperKindComposite = checker.TypeMapperKindComposite
+const TypeMapperKindDeferred = checker.TypeMapperKindDeferred
+const TypeMapperKindFunction = checker.TypeMapperKindFunction
+const TypeMapperKindInference = checker.TypeMapperKindInference
 const TypeMapperKindMerged = checker.TypeMapperKindMerged
 const TypeMapperKindSimple = checker.TypeMapperKindSimple
 const TypeMapperKindUnknown = checker.TypeMapperKindUnknown

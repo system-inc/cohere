@@ -276,16 +276,16 @@ func classLiteralConversionBreaksAnOverride(ruleContext rule.Context, member *as
 		return false
 	}
 	for _, baseType := range ruleContext.TypeChecker.GetBaseTypes(classType) {
-		base := ruleContext.TypeChecker.GetPropertyOfType(baseType, memberSymbol.Name)
+		base := ruleContext.TypeChecker.GetPropertyOfType(baseType, memberSymbol.Name())
 		if base == nil {
 			continue
 		}
-		baseKind := base.Flags & ast.SymbolFlagsPropertyOrAccessor
+		baseKind := base.Flags() & ast.SymbolFlagsPropertyOrAccessor
 		if baseKind == 0 {
 			continue
 		}
 		baseModifiers := checker.GetDeclarationModifierFlagsFromSymbol(base)
-		if baseModifiers&ast.ModifierFlagsPrivate != 0 || base.CheckFlags&ast.CheckFlagsMapped != 0 {
+		if baseModifiers&ast.ModifierFlagsPrivate != 0 || base.CheckFlags()&ast.CheckFlagsMapped != 0 {
 			continue
 		}
 		if classLiteralBaseIsAbstractOrInterface(base, baseModifiers) {
@@ -315,15 +315,15 @@ func classLiteralBaseIsAbstractOrInterface(base *ast.Symbol, baseModifiers ast.M
 	}
 	// With no declarations the ALL arm answers true, which is the checker's `core.Every` on an empty
 	// list: no declaration to compare means no kind mismatch to report, so the rule keeps reporting.
-	if base.CheckFlags&ast.CheckFlagsSynthetic != 0 {
-		for _, declaration := range base.Declarations {
+	if base.CheckFlags()&ast.CheckFlagsSynthetic != 0 {
+		for _, declaration := range base.Declarations() {
 			if qualifies(declaration) {
 				return true
 			}
 		}
 		return false
 	}
-	for _, declaration := range base.Declarations {
+	for _, declaration := range base.Declarations() {
 		if !qualifies(declaration) {
 			return false
 		}

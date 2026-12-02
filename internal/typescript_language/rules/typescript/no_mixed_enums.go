@@ -264,7 +264,7 @@ func noMixedEnumsDesiredType(ruleContext rule.Context, node *ast.Node, members [
 	// for. `LocalSymbol` is nil on a non-exported declaration, so it is a fallback and not a
 	// replacement, and the longer list is the merged one.
 	if local := node.LocalSymbol(); local != nil {
-		if symbol == nil || len(local.Declarations) > len(symbol.Declarations) {
+		if symbol == nil || len(local.Declarations()) > len(symbol.Declarations()) {
 			symbol = local
 		}
 	}
@@ -273,7 +273,7 @@ func noMixedEnumsDesiredType(ruleContext rule.Context, node *ast.Node, members [
 		var fromOtherFile *ast.Node
 		var earlierSibling *ast.Node
 
-		for _, candidate := range symbol.Declarations {
+		for _, candidate := range symbol.Declarations() {
 			if candidate == nil || candidate == node || !ast.IsEnumDeclaration(candidate) {
 				continue
 			}

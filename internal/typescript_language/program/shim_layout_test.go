@@ -141,9 +141,9 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	if boxSymbol == nil {
 		test.Fatalf("SymbolOfType on the Box<string> instance returned nil.%s", layoutDriftAdvice)
 	}
-	if boxSymbol.Name != "Box" {
+	if boxSymbol.Name() != "Box" {
 		test.Fatalf("SymbolOfType on the Box<string> instance named %q rather than \"Box\".%s",
-			boxSymbol.Name, layoutDriftAdvice)
+			boxSymbol.Name(), layoutDriftAdvice)
 	}
 
 	// `alias` is asserted in both directions. A type written through an alias carries one and
@@ -158,7 +158,7 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 		test.Fatalf("AliasOfType on a value declared as the alias `Pair` returned nil.%s",
 			layoutDriftAdvice)
 	}
-	if symbol := tupleAlias.Symbol(); symbol == nil || symbol.Name != "Pair" {
+	if symbol := tupleAlias.Symbol(); symbol == nil || symbol.Name() != "Pair" {
 		test.Fatalf("AliasOfType on a value declared as `Pair` named %v rather than \"Pair\".%s",
 			aliasSymbolName(tupleAlias), layoutDriftAdvice)
 	}
@@ -246,7 +246,7 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	}
 	parameterNames := []string{}
 	for _, parameter := range checker.ParametersOfSignature(signatures[0]) {
-		parameterNames = append(parameterNames, parameter.Name)
+		parameterNames = append(parameterNames, parameter.Name())
 	}
 	wantParameterNames := []string{"first", "second", "third"}
 	if len(parameterNames) != len(wantParameterNames) {
@@ -281,7 +281,7 @@ func aliasSymbolName(alias *checker.TypeAlias) string {
 		return "<nil>"
 	}
 	if symbol := alias.Symbol(); symbol != nil {
-		return symbol.Name
+		return symbol.Name()
 	}
 	return "<alias with no symbol>"
 }

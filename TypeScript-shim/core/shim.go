@@ -57,6 +57,11 @@ const LanguageVariantJSX = core.LanguageVariantJSX
 const LanguageVariantStandard = core.LanguageVariantStandard
 
 type LimitedSemaphore = core.LimitedSemaphore
+
+const LinkPageMask = core.LinkPageMask
+const LinkPageShift = core.LinkPageShift
+const LinkPageSize = core.LinkPageSize
+
 type LinkStore[K comparable, V any] = core.LinkStore[K, V]
 type ModuleDetectionKind = core.ModuleDetectionKind
 
@@ -165,9 +170,6 @@ const ScriptTargetLatestStandard = core.ScriptTargetLatestStandard
 const ScriptTargetNone = core.ScriptTargetNone
 
 type Semaphore = core.Semaphore
-
-var ShouldRewriteModuleSpecifier = core.ShouldRewriteModuleSpecifier
-
 type Stack[T any] = core.Stack[T]
 
 var StringifyJson = core.StringifyJson
@@ -201,3 +203,5 @@ var WithCheckerLifetime = core.WithCheckerLifetime
 var WithRequestID = core.WithRequestID
 
 type WorkGroup = core.WorkGroup
+
+var WorkGroupConcurrency = core.WorkGroupConcurrency

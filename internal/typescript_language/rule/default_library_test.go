@@ -26,7 +26,7 @@ func TestDefaultLibraryReadersPreserveAnyAndVacuousAll(test *testing.T) {
 	test.Parallel()
 	shared, first, _, global := declarationsProbe(test)
 	source := rule.DeclarationsIn(first, shared)[0]
-	library := global.Declarations[0]
+	library := global.Declarations()[0]
 	program := metadataLibraryProgram{library: ast.GetSourceFileOfNode(library).PathKey()}
 	for _, tc := range []struct {
 		name     string
@@ -34,12 +34,12 @@ func TestDefaultLibraryReadersPreserveAnyAndVacuousAll(test *testing.T) {
 		any, all bool
 	}{
 		{"nil", nil, false, true},
-		{"empty", &ast.Symbol{}, false, true},
-		{"missing file", &ast.Symbol{Declarations: []*ast.Node{nil}}, false, true},
+		{"empty", symbolDeclaring(), false, true},
+		{"missing file", symbolDeclaring(nil), false, true},
 		{"source", shared, false, false},
 		{"library", global, true, true},
-		{"library then source", &ast.Symbol{Declarations: []*ast.Node{library, source}}, true, false},
-		{"source then library", &ast.Symbol{Declarations: []*ast.Node{source, library}}, true, false},
+		{"library then source", symbolDeclaring(library, source), true, false},
+		{"source then library", symbolDeclaring(source, library), true, false},
 	} {
 		// The any reader historically requires a file for every declaration it reaches; do not widen
 		// its input contract while testing the all reader's deliberate missing-file exemption.

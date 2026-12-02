@@ -144,10 +144,10 @@ func correctnessNoUnclearedRaceTimeoutIsLibraryMember(
 	symbol *ast.Symbol,
 	interfaceName string,
 ) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		owner := declaration.Parent
 		if owner == nil ||
 			owner.Kind != ast.KindInterfaceDeclaration ||
@@ -170,10 +170,10 @@ func correctnessNoUnclearedRaceTimeoutPromise(ruleContext rule.Context, element 
 	promise := element
 	if element.Kind == ast.KindIdentifier {
 		symbol := ruleContext.TypeChecker.GetSymbolAtLocation(element)
-		if symbol == nil || len(symbol.Declarations) != 1 {
+		if symbol == nil || len(symbol.Declarations()) != 1 {
 			return nil
 		}
-		declaration := symbol.Declarations[0]
+		declaration := symbol.Declarations()[0]
 		if declaration.Kind != ast.KindVariableDeclaration ||
 			ast.GetSourceFileOfNode(declaration) != ruleContext.SourceFile {
 			return nil
@@ -259,10 +259,10 @@ func correctnessNoUnclearedRaceTimeoutIsGlobalSetTimeout(ruleContext rule.Contex
 		return false
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if !correctnessNoUnclearedRaceTimeoutIsGlobalTimer(ruleContext, declaration) {
 			return false
 		}
@@ -349,10 +349,10 @@ func correctnessNoUnclearedRaceTimeoutHandleIsLost(ruleContext rule.Context, exe
 // every reference is its own declaration name or the target of a plain `=` assignment. A binding
 // declared outside this file, or with more than one declaration, is assumed read.
 func correctnessNoUnclearedRaceTimeoutNeverRead(ruleContext rule.Context, symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) != 1 {
+	if symbol == nil || len(symbol.Declarations()) != 1 {
 		return false
 	}
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if declaration.Kind != ast.KindVariableDeclaration ||
 		ast.GetSourceFileOfNode(declaration) != ruleContext.SourceFile {
 		return false

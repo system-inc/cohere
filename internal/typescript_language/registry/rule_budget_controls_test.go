@@ -129,7 +129,8 @@ func TestRuleBudgetBoundsANonReturningListener(test *testing.T) {
 // and message: the overlay adds those too, without removing any existing rule.
 // When the fixed rule is present only its implementation moves. The preserved source
 // is compiled against today's shim, so its calls into the shim take the shim's names
-// (#fbvjw2m renamed CheckerGetTypeOfSymbol and the rest); nothing else in it is edited.
+// (#fbvjw2m renamed CheckerGetTypeOfSymbol and the rest; the fork sync made ast.Symbol's
+// fields accessors and split AsCaseOrDefaultClause by kind); nothing else in it is edited.
 func TestRuleBudgetRefuses6911526cThroughGoOverlay(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs("../../..")

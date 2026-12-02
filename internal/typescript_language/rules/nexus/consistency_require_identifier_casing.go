@@ -398,10 +398,10 @@ func isFirstDeclaration(ruleContext rule.Context, name *ast.Node, declaration *a
 		return true
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return true
 	}
-	return symbol.Declarations[0] == declaration
+	return symbol.Declarations()[0] == declaration
 }
 
 // heritageDeclaresMember reports whether a class or interface inherits a member of this name from

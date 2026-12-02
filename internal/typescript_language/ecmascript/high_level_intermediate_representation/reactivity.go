@@ -678,11 +678,11 @@ func (state *reactivity) stableTypeName(id static_single_assignment.IdentifierId
 	}
 	if alias := shimchecker.AliasOfType(valueType); alias != nil {
 		if symbol := alias.Symbol(); symbol != nil {
-			return symbol.Name
+			return symbol.Name()
 		}
 	}
 	if symbol := shimchecker.SymbolOfType(valueType); symbol != nil {
-		return symbol.Name
+		return symbol.Name()
 	}
 	return ""
 }

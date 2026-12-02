@@ -101,7 +101,7 @@ var DotNotation = rule.Rule[DotNotationOptions]{
 						ruleContext.TypeChecker.GetTypeAtLocation(object),
 					)
 					for _, candidate := range ruleContext.TypeChecker.GetPropertiesOfType(objectType) {
-						if candidate.Name == key.Text() {
+						if candidate.Name() == key.Text() {
 							property = candidate
 							break
 						}
@@ -140,10 +140,10 @@ var DotNotation = rule.Rule[DotNotationOptions]{
 // upstream's `getModifiers(symbol?.getDeclarations()?.[0])?.[0].kind`, and KindUnknown when there is
 // none. Decorators sit in the same list here and are not modifiers there, so they are passed over.
 func dotNotationFirstModifier(property *ast.Symbol) ast.Kind {
-	if property == nil || len(property.Declarations) == 0 {
+	if property == nil || len(property.Declarations()) == 0 {
 		return ast.KindUnknown
 	}
-	modifiers := property.Declarations[0].Modifiers()
+	modifiers := property.Declarations()[0].Modifiers()
 	if modifiers == nil {
 		return ast.KindUnknown
 	}

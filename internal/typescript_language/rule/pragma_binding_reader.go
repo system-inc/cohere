@@ -56,7 +56,7 @@ func IsReactPragmaBinding(
 	if answer, found := answers[symbol]; found {
 		return answer
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if reader.declaration(declaration) {
 			answers[symbol] = true
 			return true

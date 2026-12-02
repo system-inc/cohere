@@ -222,7 +222,7 @@ func collectListInteriors(node *ast.Node, collectAt func(int)) {
 	case ast.KindCaseBlock:
 		offer(node.AsCaseBlock().Clauses)
 	case ast.KindCaseClause, ast.KindDefaultClause:
-		offer(node.AsCaseOrDefaultClause().Statements)
+		offer(node.StatementList())
 	case ast.KindModuleBlock:
 		offer(node.AsModuleBlock().Statements)
 	case ast.KindInterfaceDeclaration:

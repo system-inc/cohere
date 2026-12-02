@@ -74,7 +74,7 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 			if symbol == nil {
 				return
 			}
-			for _, declaration := range symbol.Declarations {
+			for _, declaration := range symbol.Declarations() {
 				source := ast.GetSourceFileOfNode(declaration)
 				if source == nil || !source.IsDeclarationFile {
 					continue
@@ -128,7 +128,7 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 					ruleContext.ReportNode(
 						node.Name(),
 						rule.Message{Id: "ambientField", Description: ambientFieldText.Render(map[string]string{
-							"declaration": node.Symbol().Name,
+							"declaration": node.Symbol().Name(),
 							"type": ruleContext.TypeChecker.TypeToString(
 								ruleContext.TypeChecker.GetTypeAtLocation(node),
 							),
@@ -165,7 +165,7 @@ func ambientFieldReason(ruleContext rule.Context, field *ast.Node) string {
 		if ast.IsStatic(field) && baseType.Symbol() != nil {
 			lookup = ruleContext.TypeChecker.GetTypeOfSymbol(baseType.Symbol())
 		}
-		base := ruleContext.TypeChecker.GetPropertyOfType(lookup, field.Symbol().Name)
+		base := ruleContext.TypeChecker.GetPropertyOfType(lookup, field.Symbol().Name())
 		if base == nil {
 			continue
 		}
@@ -193,7 +193,7 @@ func ambientClassAssignsField(class, field *ast.Node) bool {
 			left := ast.SkipParentheses(node.AsBinaryExpression().Left)
 			if left.Kind == ast.KindPropertyAccessExpression {
 				access := left.AsPropertyAccessExpression()
-				if access.Expression.Kind == ast.KindThisKeyword && access.Name().Text() == field.Symbol().Name {
+				if access.Expression.Kind == ast.KindThisKeyword && access.Name().Text() == field.Symbol().Name() {
 					return true
 				}
 			}
@@ -201,7 +201,7 @@ func ambientClassAssignsField(class, field *ast.Node) bool {
 				access := left.AsElementAccessExpression()
 				if access.Expression.Kind == ast.KindThisKeyword &&
 					access.ArgumentExpression.Kind == ast.KindStringLiteral &&
-					access.ArgumentExpression.Text() == field.Symbol().Name {
+					access.ArgumentExpression.Text() == field.Symbol().Name() {
 					return true
 				}
 			}
@@ -228,11 +228,11 @@ func ambientCanonicalSymbol(ruleContext rule.Context, symbol *ast.Symbol) *ast.S
 		return nil
 	}
 	resolved := symbol
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		resolved = ruleContext.TypeChecker.GetAliasedSymbol(symbol)
 	}
-	if resolved != nil && resolved.ExportSymbol != nil {
-		return resolved.ExportSymbol
+	if resolved != nil && resolved.ExportSymbol() != nil {
+		return resolved.ExportSymbol()
 	}
 	return resolved
 }

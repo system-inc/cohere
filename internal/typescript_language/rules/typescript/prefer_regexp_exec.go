@@ -394,10 +394,10 @@ func preferRegexpExecIsComputableString(node *ast.Node) bool {
 // rules were each found hand-rolling it differently.
 func preferRegexpExecInitializerOf(ruleContext rule.Context, reference *ast.Node) *ast.Node {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(reference)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return nil
 	}
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if declaration == nil || declaration.Kind != ast.KindVariableDeclaration {
 		return nil
 	}

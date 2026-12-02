@@ -250,7 +250,7 @@ var SwitchExhaustivenessCheck = rule.Rule[SwitchExhaustivenessCheckOptions]{
 			})
 			var defaultCase *ast.CaseOrDefaultClause
 			if defaultCaseIndex > -1 {
-				defaultCase = cases[defaultCaseIndex].AsCaseOrDefaultClause()
+				defaultCase = cases[defaultCaseIndex]
 			}
 
 			discriminantType := type_checking.GetConstrainedTypeAtLocation(ruleContext.TypeChecker, node.Expression)
@@ -263,7 +263,7 @@ var SwitchExhaustivenessCheck = rule.Rule[SwitchExhaustivenessCheckOptions]{
 
 				caseTypes = append(caseTypes, type_checking.GetConstrainedTypeAtLocation(
 					ruleContext.TypeChecker,
-					node.AsCaseOrDefaultClause().Expression,
+					node.AsCaseClause().Expression,
 				))
 			}
 
@@ -325,7 +325,7 @@ var SwitchExhaustivenessCheck = rule.Rule[SwitchExhaustivenessCheckOptions]{
 				metadata.hasDefaultCase() &&
 				!metadata.ContainsNonLiteralType {
 				if metadata.DefaultCase != nil {
-					ruleContext.ReportNode(&metadata.DefaultCase.Node, buildDangerousDefaultCaseMessage())
+					ruleContext.ReportNode(metadata.DefaultCase, buildDangerousDefaultCaseMessage())
 				} else if !metadata.DefaultCaseCommentOverran {
 					// A comment taken as the default only because its match overran is no answer, and no
 					// answer is not a report here.
@@ -493,7 +493,7 @@ func renderMissingBranches(typeChecker *checker.Checker, missingTypes []*checker
 	for _, missingType := range missingTypes {
 		if symbol := missingType.Symbol(); symbol != nil &&
 			checker.FlagsOfType(missingType)&checker.TypeFlagsESSymbolLike != 0 {
-			rendered = append(rendered, "typeof "+symbol.Name)
+			rendered = append(rendered, "typeof "+symbol.Name())
 			continue
 		}
 		rendered = append(rendered, typeChecker.TypeToString(missingType))

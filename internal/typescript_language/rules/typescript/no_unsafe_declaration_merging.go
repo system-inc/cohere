@@ -156,9 +156,9 @@ var NoUnsafeDeclarationMerging = rule.Rule[rule.NoOptions]{
 			// strict superset, never a smaller one, so taking it unconditionally reads identical
 			// declarations. The test says "only widen", which is the property the fallback depends
 			// on and which nothing else in the file would reveal if it stopped holding.
-			declarations := symbol.Declarations
-			if local := node.LocalSymbol(); local != nil && len(local.Declarations) > len(declarations) {
-				declarations = local.Declarations
+			declarations := symbol.Declarations()
+			if local := node.LocalSymbol(); local != nil && len(local.Declarations()) > len(declarations) {
+				declarations = local.Declarations()
 			}
 
 			// Upstream consults exactly one declaration, the earliest, and reports only when that

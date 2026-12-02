@@ -234,7 +234,7 @@ func distinguishable(typeChecker *checker.Checker, left *checker.Type, right *ch
 		return true
 	}
 	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, left) {
-		other := checker.CheckerGetPropertyOfType(typeChecker, right, property.Name)
+		other := checker.CheckerGetPropertyOfType(typeChecker, right, property.Name())
 		if other == nil {
 			continue
 		}
