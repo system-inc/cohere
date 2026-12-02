@@ -38,6 +38,8 @@ import (
 //     edit past the span, or to a comment below the imports, leaves it, and the rule by its version
 //     (build.HeaderSpanVersion) is in an input of its own.
 //   - environment: each variable the reader declares, by the value its test will read, from value.
+//   - verdict store: for a reader that keeps verdicts (wholeTreeReader.verdictStore), that it does, and never the
+//     store's directory or what it holds, which move how much its test judges afresh and never its answer (#8036dsv).
 //   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
 //     each with what the pool's load moves taken out (wholeTreeGo), from child.
 //   - git: for a reader that starts git, that git's real path, its `git --version`, the sha256 of its bytes and of
@@ -151,6 +153,10 @@ func wholeTreeKey(
 	}
 	for _, name := range reader.environment {
 		inputs = append(inputs, "environment "+name+"="+value(name))
+	}
+	if reader.verdictStore != "" {
+		// That it keeps verdicts, never where or what the store holds, which moves no answer of its test's.
+		inputs = append(inputs, "verdict store kept")
 	}
 	if reader.startsGo != "" {
 		// A reader that starts go with no go said for it would key a child nothing names.
@@ -274,6 +280,10 @@ func wholeTreeReadsOutside(
 		kind, value, _ := strings.Cut(line, " ")
 		switch kind {
 		case "getenv":
+			// The store's directory is no input of the key: it moves how much is judged afresh, never the answer.
+			if reader.verdictStore != "" && value == verdictStoreVariable {
+				continue
+			}
 			if !slices.Contains(reader.environment, value) {
 				refused = append(refused, line+": a variable it doesn't declare")
 			}
