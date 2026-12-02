@@ -6,6 +6,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
+	"github.com/system-inc/cohere/internal/go_language/load/load_testing"
 )
 
 // readsOf is the reads loaded holds of the package whose import path is path, failing the test when it holds none.
@@ -66,7 +67,7 @@ func TestAPackageWithCgoIsNeverRestored(test *testing.T) {
 		"go.mod":       "module example.com/cgoreads\n\ngo 1.21\n",
 		"user/user.go": "package user\n\nimport _ \"runtime/cgo\"\n",
 	})
-	loaded, loadError := PackagesCached(directory, []string{"./user"}, cgoEnvironment, nil,
+	loaded, loadError := PackagesCached(directory, []string{"./user"}, load_testing.CgoEnvironment, nil,
 		Caching{RecordReads: EveryPackage})
 	if loadError != nil {
 		test.Fatal(loadError)

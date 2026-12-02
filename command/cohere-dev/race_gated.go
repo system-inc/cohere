@@ -270,10 +270,6 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (walk_slots_test.go)",
 				},
 				{
-					test:   "TestAnAnalysisBesideTheLoadMeetsADependencysCgoDeclarationsWithheld",
-					reason: "its name or file says it runs code at once and it starts goroutines itself (overlap_test.go)",
-				},
-				{
 					test:   "TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds",
 					reason: "it starts goroutines itself (header_share_test.go)",
 				},
@@ -356,6 +352,14 @@ var raceGated = []raceEntry{
 					}},
 			},
 		},
+	},
+	{
+		directory: "internal/go_language/load_analyzed",
+		run:       "^TestAnAnalysisBesideTheLoadMeetsADependencysCgoDeclarationsWithheld$",
+		reason: "TestAnAnalysisBesideTheLoadMeetsADependencysCgoDeclarationsWithheld analyzes a dependency beside " +
+			"the load, gated by its readiness, while the load still checks the project (overlap_test.go, #w6qcnfz). " +
+			"It runs that test alone, the one load's own -race run kept before it moved here: the others analyze a " +
+			"load after it returns, and run nothing at once of their own",
 	},
 	{
 		directory: "internal/go_language/rules/marker",

@@ -1,9 +1,7 @@
 package load
 
 import (
-	"fmt"
 	"go/ast"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,48 +9,18 @@ import (
 	"sync"
 	"testing"
 
-	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/analysis/passes/printf"
 	"golang.org/x/tools/go/packages"
 
-	"github.com/system-inc/cohere/internal/go_language/check/checker"
+	"github.com/system-inc/cohere/internal/go_language/load/load_testing"
 	"github.com/system-inc/cohere/internal/testing/go_root"
 )
 
-// wrapperFiles are a cgo package that wraps its C names in `_C_` functions, as the standard library's net and
-// os/user do: the cgo file defines the wrappers, and the plain file calls one and converts what it returns, which,
-// with package "C" faked, is of an invalid type, so the type checker reports the conversion in the plain file.
-func wrapperFiles(packageName string) map[string]string {
-	return map[string]string{
-		packageName + "_cgo.go": "package " + packageName + "\n\n// struct thing { unsigned int count; };\n" +
-			"import \"C\"\n\ntype _C_struct_thing = C.struct_thing\n\ntype _C_uint = C.uint\n\n" +
-			"func _C_count(thing *_C_struct_thing) _C_uint { return thing.count }\n",
-		packageName + ".go": "package " + packageName + "\n\n// Count is how many things there are.\n" +
-			"func Count() uint64 {\n\tvar thing _C_struct_thing\n\treturn uint64(_C_count(&thing))\n}\n",
-	}
-}
-
-// otherFiles are a second package of the dependency with a cgo file, whose plain file reaches nothing of it: one
-// function, and a type error of its own; and a third, cgofree, with no cgo file, whose function's type error leaves
-// an expression without a type. It is a package of its own because the type checker stays silent on an
-// invalid type once a package has reported any error, which would hide the dependency's `_C_` call.
-var otherFiles = map[string]string{
-	"dependency/other/other_cgo.go": "package other\n\n// static int one(void) { return 1; }\nimport \"C\"\n\n" +
-		"func _C_one() int { return int(C.one()) }\n",
-	"dependency/other/other.go": "package other\n\n// Plain is one.\nfunc Plain() int { return 1 }\n\n" +
-		"// Broken is of the wrong type.\nvar Broken int = \"text\"\n",
-	"dependency/cgofree/cgofree.go": "package cgofree\n\n// Broken adds one to what is not declared.\n" +
-		"func Broken() int { return missing + 1 }\n",
-}
-
-// cgoFixtures are the cgo loads, written and loaded once per test binary. project is a module whose own package
-// own wraps C names, and whose package user imports dependency, a module beside it, outside the workspace, that
-// wraps them the same way, and its package other. A project with cgo of its own has its cgo translated, so project
-// is loaded with package "C" faked by the tests alone, to judge that load on the project's own cgo package too. linux
-// is a package importing net and os/user, loaded for linux with cgo on, as the probe that settled the boundary
-// loaded it. The tests share these loads and only read them, in parallel: a test that hands one to
-// checker.Analyze loads its own, since the checker lets a dependency's syntax and type information go once its last
-// action has finished (its releaseSyntax), under every test still reading them.
+// cgoFixtures are the cgo loads of load_testing.CgoFixtureFiles, written and loaded once per test binary. A project
+// with cgo of its own has its cgo translated, so project is loaded with package "C" faked by the tests alone, to judge
+// that load on the project's own cgo package too. linux is loaded for linux with cgo on, as the probe that settled the
+// boundary loaded it. The tests share these loads and only read them, in parallel; none hands one to an analyzer,
+// which lets a dependency's syntax and type information go once its last action has finished, and the tests that do
+// live in load_analyzed with loads of their own.
 var cgoFixtures struct {
 	once    sync.Once
 	root    string
@@ -60,10 +28,6 @@ var cgoFixtures struct {
 	linux   *Loaded
 	failure error
 }
-
-// cgoEnvironment is what the cgo fixtures load under: linux/amd64 with cgo on, which go list reads without a C
-// compiler, so the fixtures load the same on every host.
-var cgoEnvironment = []string{"GOWORK=off", "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}
 
 // loadedCgoFixtures writes and loads the cgo fixtures on first use and returns the root they were written under.
 func loadedCgoFixtures(test *testing.T) string {
@@ -74,25 +38,7 @@ func loadedCgoFixtures(test *testing.T) string {
 		if cgoFixtures.failure != nil {
 			return
 		}
-		files := map[string]string{
-			"project/go.mod": "module example.com/project\n\ngo 1.21\n\nrequire example.com/dependency v0.0.0\n\n" +
-				"replace example.com/dependency => ../dependency\n",
-			"project/user/user.go": "package user\n\nimport (\n\t\"example.com/dependency\"\n" +
-				"\t\"example.com/dependency/cgofree\"\n\t\"example.com/dependency/other\"\n)\n\n" +
-				"// Total is the dependency's count.\n" +
-				"func Total() uint64 { return dependency.Count() + uint64(other.Plain()+cgofree.Broken()) }\n",
-			"dependency/go.mod": "module example.com/dependency\n\ngo 1.21\n",
-			"linux/go.mod":      "module example.com/linux\n\ngo 1.21\n",
-			"linux/linux.go":    "package linux\n\nimport (\n\t_ \"net\"\n\t_ \"os/user\"\n)\n",
-		}
-		for name, contents := range wrapperFiles("own") {
-			files["project/own/"+name] = contents
-		}
-		for name, contents := range wrapperFiles("dependency") {
-			files["dependency/"+name] = contents
-		}
-		maps.Copy(files, otherFiles)
-		for name, contents := range files {
+		for name, contents := range load_testing.CgoFixtureFiles() {
 			path := filepath.Join(cgoFixtures.root, filepath.FromSlash(name))
 			if cgoFixtures.failure = os.MkdirAll(filepath.Dir(path), 0o755); cgoFixtures.failure != nil {
 				return
@@ -102,12 +48,12 @@ func loadedCgoFixtures(test *testing.T) string {
 			}
 		}
 		cgoFixtures.project, cgoFixtures.failure = loadWorkspace(filepath.Join(cgoFixtures.root, "project"),
-			[]string{"./..."}, cgoEnvironment, nil, false, Caching{}, nil)
+			[]string{"./..."}, load_testing.CgoEnvironment, nil, false, Caching{}, nil)
 		if cgoFixtures.failure != nil {
 			return
 		}
 		cgoFixtures.linux, cgoFixtures.failure = Packages(filepath.Join(cgoFixtures.root, "linux"),
-			[]string{"./..."}, cgoEnvironment, nil)
+			[]string{"./..."}, load_testing.CgoEnvironment, nil)
 	})
 	if cgoFixtures.failure != nil {
 		test.Fatalf("loading the cgo fixtures: %v", cgoFixtures.failure)
@@ -212,7 +158,7 @@ func TestNetAndOsUserForLinuxWithholdExactlyTheirWrapperCallers(test *testing.T)
 	test.Parallel()
 
 	loadedCgoFixtures(test)
-	// cgoEnvironment sets the target and cgo, none of which moves the root go env names.
+	// load_testing.CgoEnvironment sets the target and cgo, none of which moves the root go env names.
 	source := filepath.Join(go_root.GoRoot(test), "src")
 	want := []Withheld{
 		{Package: "net", File: filepath.Join(source, "net", "cgo_unix.go"), Errors: 1},
@@ -284,44 +230,6 @@ func TestADependencysFunctionsThatReachCgoComeWithoutTheirBodies(test *testing.T
 		} else if bodied := expected.function.Body != nil; bodied != expected.bodied {
 			test.Errorf("%s has a body %t, want %t", expected.name, bodied, expected.bodied)
 		}
-	}
-}
-
-// Every declaration of net and os/user that reaches C comes without it, functions without their bodies and
-// package-level variables without their initial values, so an analyzer that walks every expression of the
-// dependencies for its facts, as printf does, finishes on each, where the faked package "C" would stop it.
-func TestPrintfFinishesOverNetAndOsUserForLinux(test *testing.T) {
-	test.Parallel()
-
-	root := loadedCgoFixtures(test)
-	// A load of its own, since the analysis lets go of the dependencies' syntax the other tests read.
-	linux, loadError := Packages(filepath.Join(root, "linux"), []string{"./..."}, cgoEnvironment, nil)
-	if loadError != nil {
-		test.Fatalf("loading the linux fixture: %v", loadError)
-	}
-	// A copy whose panic is its error, so a body the load left in fails this test and not the whole binary.
-	recovering := *printf.Analyzer
-	recovering.Run = func(pass *analysis.Pass) (result any, runError error) {
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				runError = fmt.Errorf("it panicked with %v", recovered)
-			}
-		}()
-		return printf.Analyzer.Run(pass)
-	}
-	graph, analyzeError := checker.Analyze([]*analysis.Analyzer{&recovering}, linux.Packages, nil)
-	if analyzeError != nil {
-		test.Fatal(analyzeError)
-	}
-	ran := 0
-	for action := range graph.All() {
-		ran++
-		if action.Err != nil {
-			test.Errorf("%s did not finish on %s: %v", action.Analyzer.Name, action.Package.ID, action.Err)
-		}
-	}
-	if ran < 2 {
-		test.Fatalf("printf ran on %d packages, want it on the dependencies too", ran)
 	}
 }
 

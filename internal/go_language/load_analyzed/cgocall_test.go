@@ -1,4 +1,4 @@
-package load
+package load_analyzed
 
 import (
 	"os"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/cgo_testing"
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
+	"github.com/system-inc/cohere/internal/go_language/load"
 )
 
 // cgocallFiles are a project's cgo package that passes C a pointer to a Go slice, which the cgo pointer rules
@@ -35,7 +36,7 @@ func TestCgocallFindsItsViolationInAProjectsCgoPackage(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	loaded, loadError := Packages(directory, []string{"./..."}, []string{"GOWORK=off", "CGO_ENABLED=1"}, nil)
+	loaded, loadError := load.Packages(directory, []string{"./..."}, []string{"GOWORK=off", "CGO_ENABLED=1"}, nil)
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
