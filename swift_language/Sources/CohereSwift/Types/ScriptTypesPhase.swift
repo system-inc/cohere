@@ -35,6 +35,8 @@ struct ScriptTypesPhase {
         var elapsedMilliseconds: Int
         /* What the check did with the SDK index seed, nil when its store was not empty or it had none to use. */
         var sdkIndexSeed: SDKIndexSeed.Use? = nil
+        /* The scripts whose record this check wrote, by resolved path: every one it checked, since nothing is reused. */
+        var checked: Set<String> = []
     }
 
     /* The scripts' scratch under a run's: a check layout of its own, `.check(scratchPath:)`, beside the package's. */
@@ -96,6 +98,7 @@ struct ScriptTypesPhase {
         var withoutRecord = unchecked.map(\.file)
         var failure = ""
         var seedUsed: SDKIndexSeed.Use?
+        var recorded = Set<String>()
         if !modules.isEmpty {
             let storePath = IndexStore.storePath(layout: .check(scratchPath: scratch))
             let seed = sdkIndexSeedRoot.map {
@@ -158,6 +161,7 @@ struct ScriptTypesPhase {
                     }
                 }
                 withoutRecord += reading.filesWithoutRecord
+                recorded = reading.recordedSince(start)
             }
             else {
                 withoutRecord += checked.map(\.url.path)
@@ -182,6 +186,7 @@ struct ScriptTypesPhase {
             words: words,
             elapsedMilliseconds: Pipeline.milliseconds(since: start),
             sdkIndexSeed: seedUsed,
+            checked: recorded,
         )
     }
 
@@ -236,7 +241,7 @@ struct ScriptTypesPhase {
         hasErrors: false,
     )
 
-    /* The types phase's result with the scripts' added: their findings in order among the targets', their files counted, their words after. */
+    /* The types phase's result with the scripts' added: their findings in order among the targets', their files counted and checked, their words after. */
     static func adding(_ scripts: Result, count: Int, to targets: TypesPhase.Result) -> TypesPhase.Result {
         var result = targets
         result.findings += scripts.findings
@@ -250,6 +255,7 @@ struct ScriptTypesPhase {
             TypesRecord.SDKIndexSeed(key: $0.key.name, hit: $0.hit)
         }
         result.hasErrors = result.findings.contains { $0.severity == .error }
+        result.checked.formUnion(scripts.checked)
         return result
     }
 }

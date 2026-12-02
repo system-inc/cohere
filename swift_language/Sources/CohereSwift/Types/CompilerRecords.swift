@@ -11,6 +11,16 @@ struct CompilerRecords {
     struct Reading {
         var findings: [FindingRecord]
         var filesWithoutRecord: [String]
+        /* Each owned file its own fresh record covers, by resolved path, to when that record was written. */
+        var recorded: [String: Date] = [:]
+
+        /*
+         The files whose record was written at or after `start`, by resolved path: the ones the compiler examined this
+         run, where every other covered file was vouched for by a record an earlier check left.
+         */
+        func recordedSince(_ start: Date) -> Set<String> {
+            Set(recorded.filter { $0.value >= start }.keys)
+        }
     }
 
     let files: [FileSet.OwnedFile]
@@ -119,6 +129,7 @@ struct CompilerRecords {
 
         /* Coverage: each file's own record, by stem, newer than the source as it stands, or a check in this process. */
         var withoutRecord: [String] = []
+        var covered: [String: Date] = [:]
         for file in files where !answering.contains(file.url.resolvingSymlinksInPath().path) {
             let key = "\(file.targetName)/\(file.url.deletingPathExtension().lastPathComponent)"
             let sourceModified =
@@ -129,8 +140,9 @@ struct CompilerRecords {
                 withoutRecord.append(file.url.path)
                 continue
             }
+            covered[file.url.resolvingSymlinksInPath().path] = recorded
         }
-        return Reading(findings: findings, filesWithoutRecord: withoutRecord)
+        return Reading(findings: findings, filesWithoutRecord: withoutRecord, recorded: covered)
     }
 
     /* Every `.dia` in a target's build directory, one folder per architecture under `Objects-normal`, the layout SwiftPM and xcodebuild share. */
