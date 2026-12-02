@@ -1,0 +1,1659 @@
+// Lookup's answers over the corpus of TestLookupAnswersStayAsRecorded, on the public theme. Written with -update.
+// A root, then each answer its candidates give and the shapes that give it, the root's class being the root and the
+// shape. A reading on the root itself is written as Lookup's answer alone, any other as its kind, root and answer.
+// A candidate not written reads "declined": one reading, on the root itself, which Lookup declines.
+-backdrop-hue-rotate
+	[344,349]#3	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-bg-conic
+	[199,200]#2	(bare) /50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -[3px] -(--x) -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+-bg-linear
+	[199,200]#3	-4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -[3px] -(--x) -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+-bottom
+	[13]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -bottom-px [13]#1; declined	-px
+	static -bottom-full [13]#1; declined	-full
+-col
+	[18]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-col-end
+	declined; functional -col declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[20]#1; functional -col declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[20]#1	-[3px] -(--x) -[color:red]
+-col-start
+	declined; functional -col declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[19]#1; functional -col declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[19]#1	-[3px] -(--x) -[color:red]
+-end
+	[8]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -end-px [8]#1; declined	-px
+	static -end-full [8]#1; declined	-full
+-hue-rotate
+	[335,339]#2	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-indent
+	[282]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -indent-px [282]#1; declined	-px
+-inset
+	[4]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -inset-px [4]#1; declined	-px
+	static -inset-full [4]#1; declined	-full
+-inset-be
+	declined; functional -inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[10]#1; functional -inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -inset-be-px [10]#1; declined; functional -inset declined	-px
+	static -inset-be-full [10]#1; declined; functional -inset declined	-full
+	[10]#1	-[3px] -(--x) -[color:red]
+-inset-bs
+	declined; functional -inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[9]#1; functional -inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -inset-bs-px [9]#1; declined; functional -inset declined	-px
+	static -inset-bs-full [9]#1; declined; functional -inset declined	-full
+	[9]#1	-[3px] -(--x) -[color:red]
+-inset-e
+	declined; functional -inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[8]#1; functional -inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -inset-e-px [8]#1; declined; functional -inset declined	-px
+	static -inset-e-full [8]#1; declined; functional -inset declined	-full
+	[8]#1	-[3px] -(--x) -[color:red]
+-inset-s
+	declined; functional -inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[7]#1; functional -inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -inset-s-px [7]#1; declined; functional -inset declined	-px
+	static -inset-s-full [7]#1; declined; functional -inset declined	-full
+	[7]#1	-[3px] -(--x) -[color:red]
+-inset-x
+	declined; functional -inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[5]#1; functional -inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -inset-x-px [5]#1; declined; functional -inset declined	-px
+	static -inset-x-full [5]#1; declined; functional -inset declined	-full
+	[5]#1	-[3px] -(--x) -[color:red]
+-inset-y
+	declined; functional -inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[6]#1; functional -inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -inset-y-px [6]#1; declined; functional -inset declined	-px
+	static -inset-y-full [6]#1; declined; functional -inset declined	-full
+	[6]#1	-[3px] -(--x) -[color:red]
+-left
+	[14]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -left-px [14]#1; declined	-px
+	static -left-full [14]#1; declined	-full
+-m
+	[27]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -m-px [27]#1; declined	-px
+-mask-conic
+	[209,244,245,257]#4	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-mask-linear
+	[209,230,231,257]#4	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-mb
+	[36]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -mb-px [36]#1; declined	-px
+-mbe
+	[33]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -mbe-px [33]#1; declined	-px
+-mbs
+	[32]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -mbs-px [32]#1; declined	-px
+-me
+	[31]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -me-px [31]#1; declined	-px
+-ml
+	[37]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -ml-px [37]#1; declined	-px
+-mr
+	[35]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -mr-px [35]#1; declined	-px
+-ms
+	[30]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -ms-px [30]#1; declined	-px
+-mt
+	[34]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -mt-px [34]#1; declined	-px
+-mx
+	[28]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -mx-px [28]#1; declined	-px
+-my
+	[29]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -my-px [29]#1; declined	-px
+-order
+	[17]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-outline-offset
+	[328]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-right
+	[12]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -right-px [12]#1; declined	-px
+	static -right-full [12]#1; declined	-full
+-rotate
+	[65]#1	-4 -px -full -[3px] -(--x) -auto -sm -[color:red]
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-rotate-x
+	declined; functional -rotate [65]#1	(bare) -px -full -auto -sm
+	declined; functional -rotate []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[66,71]#2; functional -rotate [65]#1	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[66,71]#2	-[3px] -(--x) -[color:red]
+-rotate-y
+	declined; functional -rotate [65]#1	(bare) -px -full -auto -sm
+	declined; functional -rotate []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[67,71]#2; functional -rotate [65]#1	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[67,71]#2	-[3px] -(--x) -[color:red]
+-rotate-z
+	declined; functional -rotate [65]#1	(bare) -px -full -auto -sm
+	declined; functional -rotate []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[68,71]#2; functional -rotate [65]#1	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[68,71]#2	-[3px] -(--x) -[color:red]
+-row
+	[21]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-row-end
+	declined; functional -row declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[23]#1; functional -row declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[23]#1	-[3px] -(--x) -[color:red]
+-row-start
+	declined; functional -row declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[22]#1; functional -row declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[22]#1	-[3px] -(--x) -[color:red]
+-scale
+	[61,62,63,64]#4	-4 -px -full -auto -sm
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[61]#1	-[3px] -(--x) -[color:red]
+-scale-x
+	declined; functional -scale [61,62,63,64]#4	(bare) -px -full -auto -sm
+	declined; functional -scale []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[61,62]#2; functional -scale [61,62,63,64]#4	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[61,62]#2	-[3px] -(--x) -[color:red]
+-scale-y
+	declined; functional -scale [61,62,63,64]#4	(bare) -px -full -auto -sm
+	declined; functional -scale []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[61,63]#2; functional -scale [61,62,63,64]#4	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[61,63]#2	-[3px] -(--x) -[color:red]
+-scale-z
+	declined; functional -scale [61,62,63,64]#4	(bare) -px -full -auto -sm
+	declined; functional -scale []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[61,64]#2; functional -scale [61,62,63,64]#4	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[61,64]#2	-[3px] -(--x) -[color:red]
+-scroll-m
+	[84]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-m-px [84]#1; declined	-px
+-scroll-mb
+	[93]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-mb-px [93]#1; declined	-px
+-scroll-mbe
+	[90]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-mbe-px [90]#1; declined	-px
+-scroll-mbs
+	[89]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-mbs-px [89]#1; declined	-px
+-scroll-me
+	[88]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-me-px [88]#1; declined	-px
+-scroll-ml
+	[94]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-ml-px [94]#1; declined	-px
+-scroll-mr
+	[92]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-mr-px [92]#1; declined	-px
+-scroll-ms
+	[87]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-ms-px [87]#1; declined	-px
+-scroll-mt
+	[91]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-mt-px [91]#1; declined	-px
+-scroll-mx
+	[85]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-mx-px [85]#1; declined	-px
+-scroll-my
+	[86]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -scroll-my-px [86]#1; declined	-px
+-skew
+	[69,70,71]#3	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-skew-x
+	declined; functional -skew declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[69,71]#2; functional -skew declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[69,71]#2	-[3px] -(--x) -[color:red]
+-skew-y
+	declined; functional -skew declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[70,71]#2; functional -skew declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[70,71]#2	-[3px] -(--x) -[color:red]
+-space-x
+	[132]#4	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -space-x-px [132]#4; declined	-px
+-space-y
+	[131]#4	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -space-y-px [131]#4; declined	-px
+-start
+	[7]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -start-px [7]#1; declined	-px
+	static -start-full [7]#1; declined	-full
+-swell
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-top
+	[11]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -top-px [11]#1; declined	-px
+	static -top-full [11]#1; declined	-full
+-tracking
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[289]#2	-[3px] -(--x) -[color:red]
+-translate
+	[57,58,59]#3	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -translate-px [57,58,59]#3; declined	-px
+	static -translate-full [57,58,59]#3; declined	-full
+-translate-x
+	declined; functional -translate declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[57,58]#2; functional -translate declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -translate-x-px [57,58]#2; declined; functional -translate declined	-px
+	static -translate-x-full [57,58]#2; declined; functional -translate declined	-full
+	[57,58]#2	-[3px] -(--x) -[color:red]
+-translate-y
+	declined; functional -translate declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[57,59]#2; functional -translate declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -translate-y-px [57,59]#2; declined; functional -translate declined	-px
+	static -translate-y-full [57,59]#2; declined; functional -translate declined	-full
+	[57,59]#2	-[3px] -(--x) -[color:red]
+-translate-z
+	declined; functional -translate declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[57,60]#2; functional -translate declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static -translate-z-px [57,60]#2; declined; functional -translate declined	-px
+	[57,60]#2	-[3px] -(--x) -[color:red]
+-underline-offset
+	[306]#1	-4 -[3px] -(--x) -auto -auto/50 -auto/[2] -auto/none -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+-z
+	[16]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+@container
+	[0]#1	(bare) -4 -px -full -[3px] -(--x) -auto -sm -[color:red]
+	[0]#2	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+accent
+	[310]#1	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static accent-auto [310]#1; [310]#1	-auto
+align
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[283]#1	-[3px] -(--x) -[color:red]
+animate
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[73]#1	-[3px] -(--x) -[color:red]
+appear
+	static appear []#1; declined	(bare)
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+aspect
+	[41]#1	-4/50 -1/2 -[3px] -(--x) -auto -auto/50 -auto/[2] -auto/none -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+auto-cols
+	[117]#1	-4 -[3px] -(--x) -auto -auto/50 -auto/[2] -auto/none -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+auto-rows
+	[119]#1	-4 -[3px] -(--x) -auto -auto/50 -auto/[2] -auto/none -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-blur
+	[340,349]#3	(bare) -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-brightness
+	[341,349]#3	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-contrast
+	[342,349]#3	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-filter
+	[349]#2	(bare) -4 -px -full -[3px] -(--x) -auto -sm -[color:red]
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-grayscale
+	[343,349]#3	(bare) -4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-hue-rotate
+	[344,349]#3	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-invert
+	[345,349]#3	(bare) -4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-opacity
+	[346,349]#3	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-saturate
+	[347,349]#3	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+backdrop-sepia
+	[348,349]#3	(bare) -4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+basis
+	[51]#1	-4 -4/50 -1/2 -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static basis-px [51]#1; declined	-px
+	static basis-full [51]#1; declined	-full
+	static basis-auto [51]#1; declined	-auto
+bg
+	[198]#1	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[254]#1	-[3px]
+	static bg-auto [251]#1; [251]#1	-auto
+bg-conic
+	[199,200]#2; functional bg [198]#1	(bare) /50 /[2] -4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2]
+	[199,200]#2; functional bg []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[199,200]#2	-[3px] -(--x) -[color:red]
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+bg-linear
+	declined; functional bg [198]#1	(bare) /50 /[2]
+	declined; functional bg []#0	/none
+	[199,200]#3; functional bg [198]#1	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2]
+	[199,200]#3; functional bg []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[199,200]#2	-[3px] -(--x) -[color:red]
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+bg-position
+	declined; functional bg [198]#1	(bare) /50 /[2] -4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2]
+	declined; functional bg []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[254]#1	-[3px] -(--x) -[color:red]
+bg-radial
+	[199,200]#2; functional bg [198]#1	(bare) /50 /[2] -4 -px -full -auto -sm
+	[199,200]#2; functional bg []#0	/none
+	[]#0; functional bg [198]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional bg []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[199,200]#2	-[3px] -(--x) -[color:red]
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+bg-size
+	declined; functional bg [198]#1	(bare) /50 /[2] -4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2]
+	declined; functional bg []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[251]#1	-[3px] -(--x) -[color:red]
+block
+	static block [39]#1; [39]#1	(bare)
+	[]#1	-4 -4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -[3px] -(--x) -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red]
+	[]#0	-4/none -px/none -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/none -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static block-px []#1; []#1	-px
+	static block-full []#1; []#1	-full
+	static block-auto []#1; []#1	-auto
+blur
+	[330,339]#2	(bare) -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+border
+	[165,176]#2	(bare) -4 -px -full -[3px] -auto -sm
+	[187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto/50 -auto/[2] -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+border-b
+	[174,185]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[196]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[174,185]#2	-[3px]
+	[196]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-be
+	[171,182]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[193]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[171,182]#2	-[3px]
+	[193]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-bs
+	[170,181]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[192]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[170,181]#2	-[3px]
+	[192]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-e
+	[169,180]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[191]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[169,180]#2	-[3px]
+	[191]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-l
+	[175,186]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[197]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[175,186]#2	-[3px]
+	[197]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-r
+	[173,184]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[195]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[173,184]#2	-[3px]
+	[195]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-s
+	[168,179]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[190]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[168,179]#2	-[3px]
+	[190]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-spacing
+	declined; functional border [165,176]#2	(bare) -full -auto -sm
+	declined; functional border [187]#1	/50 /[2] -4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	declined; functional border []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	[55]#3; functional border [165,176]#2	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static border-spacing-px [55]#3; declined; functional border [165,176]#2	-px
+	[55]#3	-[3px] -(--x) -[color:red]
+border-spacing-x
+	declined; functional border-spacing declined; functional border [165,176]#2	(bare) -full -auto -sm
+	declined; functional border-spacing declined; functional border [187]#1	/50 /[2] -4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	declined; functional border-spacing declined; functional border []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	[55]#2; functional border-spacing declined; functional border [165,176]#2	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static border-spacing-x-px [55]#2; declined; functional border-spacing declined; functional border [165,176]#2	-px
+	[55]#2	-[3px] -(--x) -[color:red]
+border-spacing-y
+	declined; functional border-spacing declined; functional border [165,176]#2	(bare) -full -auto -sm
+	declined; functional border-spacing declined; functional border [187]#1	/50 /[2] -4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	declined; functional border-spacing declined; functional border []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	[55]#2; functional border-spacing declined; functional border [165,176]#2	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static border-spacing-y-px [55]#2; declined; functional border-spacing declined; functional border [165,176]#2	-px
+	[55]#2	-[3px] -(--x) -[color:red]
+border-t
+	[172,183]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[194]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[172,183]#2	-[3px]
+	[194]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-x
+	[166,177]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[188]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[166,177]#2	-[3px]
+	[188]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+border-y
+	[167,178]#2; functional border [165,176]#2	(bare) -4 -px -full -auto -sm
+	declined; functional border [187]#1	/50 /[2]
+	declined; functional border []#0	/none
+	[189]#1; functional border [187]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional border []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[167,178]#2	-[3px]
+	[189]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+bottom
+	[13]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static bottom-px [13]#1; declined	-px
+	static bottom-full [13]#1; declined	-full
+	static bottom-auto [13]#1; declined	-auto
+brightness
+	[331,339]#2	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+caret
+	[309]#1	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+col
+	[18]#1	-4 -[3px] -(--x) -auto -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+col-end
+	declined; functional col declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[20]#1; functional col declined	-4 -auto
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[20]#1	-[3px] -(--x) -[color:red]
+col-span
+	declined; functional col declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[18]#1; functional col declined	-4 -full -full/50 -full/[2] -full/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[18]#1	-[3px] -(--x) -[color:red]
+col-start
+	declined; functional col declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[19]#1; functional col declined	-4 -auto
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[19]#1	-[3px] -(--x) -[color:red]
+columns
+	[113]#1	-4 -[3px] -(--x) -auto -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+contain
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[356]#1	-[3px] -(--x) -[color:red]
+content
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[357]#2	-[3px] -(--x) -[color:red]
+contrast
+	[332,339]#2	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+cursor
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[74]#1	-[3px] -(--x) -[color:red]
+	static cursor-auto [74]#1; declined	-auto
+decoration
+	[305]#1	-4 -px -full -[3px] -sm
+	[303]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto/50 -auto/[2] -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static decoration-auto [305]#1; [305]#1	-auto
+delay
+	[352]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+divide
+	[139]#2	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+divide-x
+	[135]#5; functional divide [139]#2	(bare) -4
+	declined; functional divide [139]#2	/50 /[2] -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2]
+	declined; functional divide []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[135]#5	-[3px] -(--x) -[color:red]
+divide-y
+	[136]#6; functional divide [139]#2	(bare) -4
+	declined; functional divide [139]#2	/50 /[2] -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2]
+	declined; functional divide []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[136]#6	-[3px] -(--x) -[color:red]
+drift-inline
+	static drift-inline []#2; declined	(bare)
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+drift-up
+	static drift-up []#1; declined	(bare)
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+drop-shadow
+	[333,339]#3	(bare) /none -4 -px -full -[3px] -(--x) -auto -sm
+	[333,339]#4	/50 /[2] -4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x)/50 -(--x)/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[333]#2	-[color:red] -[color:red]/50 -[color:red]/[2]
+duration
+	[353]#2	-4 -px -full -[3px] -(--x) -auto -sm -[color:red]
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+ease
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[354]#2	-[3px] -(--x) -[color:red]
+edge-
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+end
+	[8]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static end-px [8]#1; declined	-px
+	static end-full [8]#1; declined	-full
+	static end-auto [8]#1; declined	-auto
+fill
+	[265]#1	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+filter
+	[339]#1	(bare) -4 -px -full -[3px] -(--x) -auto -sm -[color:red]
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+flex
+	static flex [39]#1; [39]#1	(bare)
+	[48]#1	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px] -(--x) -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red]
+	[]#0	-4/none -px/none -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/none -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static flex-auto [48]#1; [48]#1	-auto
+flex-grow
+	[50]#1; functional flex [48]#1	(bare) -4
+	declined; functional flex [48]#1	/50 /[2] -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2]
+	declined; functional flex []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[50]#1	-[3px] -(--x) -[color:red]
+flex-shrink
+	[49]#1; functional flex [48]#1	(bare) -4
+	declined; functional flex [48]#1	/50 /[2] -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2]
+	declined; functional flex []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[49]#1	-[3px] -(--x) -[color:red]
+font
+	[288]#2	-4 -[3px] -(--x) -[color:red]
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[284]#1	-px -full -auto -sm
+font-features
+	declined; functional font [284]#1	(bare) -4 -px -full -auto -sm
+	declined; functional font []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[285]#1	-[3px] -(--x) -[color:red]
+font-stretch
+	declined; functional font [284]#1	(bare) -4 -px -full -auto -sm
+	declined; functional font []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[300]#1	-[3px] -(--x) -[color:red]
+from
+	[203]#3	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[204]#1	-[3px]
+gap
+	[130]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static gap-px [130]#1; declined	-px
+gap-x
+	declined; functional gap declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[131]#1; functional gap declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static gap-x-px [131]#1; declined; functional gap declined	-px
+	[131]#1	-[3px] -(--x) -[color:red]
+gap-y
+	declined; functional gap declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[132]#1; functional gap declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static gap-y-px [132]#1; declined; functional gap declined	-px
+	[132]#1	-[3px] -(--x) -[color:red]
+grayscale
+	[334,339]#2	(bare) -4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+grid-cols
+	[120]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+grid-rows
+	[121]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+grow
+	[50]#1	(bare) -4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+h
+	[42]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static h-px [42]#1; declined	-px
+	static h-full [42]#1; declined	-full
+	static h-auto [42]#1; declined	-auto
+hue-rotate
+	[335,339]#2	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+indent
+	[282]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static indent-px [282]#1; declined	-px
+ink-
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+inline
+	static inline [39]#1; [39]#1	(bare)
+	[]#1	-4 -4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -[3px] -(--x) -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red]
+	[]#0	-4/none -px/none -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/none -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static inline-px []#1; []#1	-px
+	static inline-full []#1; []#1	-full
+	static inline-auto []#1; []#1	-auto
+inset
+	[4]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static inset-px [4]#1; declined	-px
+	static inset-full [4]#1; declined	-full
+	static inset-auto [4]#1; declined	-auto
+inset-be
+	declined; functional inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[10]#1; functional inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static inset-be-px [10]#1; declined; functional inset declined	-px
+	static inset-be-full [10]#1; declined; functional inset declined	-full
+	[10]#1	-[3px] -(--x) -[color:red]
+	static inset-be-auto [10]#1; declined; functional inset declined	-auto
+inset-bs
+	declined; functional inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[9]#1; functional inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static inset-bs-px [9]#1; declined; functional inset declined	-px
+	static inset-bs-full [9]#1; declined; functional inset declined	-full
+	[9]#1	-[3px] -(--x) -[color:red]
+	static inset-bs-auto [9]#1; declined; functional inset declined	-auto
+inset-e
+	declined; functional inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[8]#1; functional inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static inset-e-px [8]#1; declined; functional inset declined	-px
+	static inset-e-full [8]#1; declined; functional inset declined	-full
+	[8]#1	-[3px] -(--x) -[color:red]
+	static inset-e-auto [8]#1; declined; functional inset declined	-auto
+inset-ring
+	[315,322]#2; functional inset declined	(bare) -4 -px -full -auto -sm
+	declined; functional inset declined	/50 /[2] /none
+	[323]#1; functional inset declined	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional inset declined	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[315,322]#2	-[3px]
+	[323]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+inset-s
+	declined; functional inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[7]#1; functional inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static inset-s-px [7]#1; declined; functional inset declined	-px
+	static inset-s-full [7]#1; declined; functional inset declined	-full
+	[7]#1	-[3px] -(--x) -[color:red]
+	static inset-s-auto [7]#1; declined; functional inset declined	-auto
+inset-shadow
+	declined; functional inset declined	(bare) /50 /[2] /none
+	[315,320]#2; functional inset declined	-4 -4/none -px -px/none -full -full/none -auto -auto/none -sm -sm/none
+	[315,320]#3; functional inset declined	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[315,320]#2	-[3px] -[3px]/none -(--x) -(--x)/none -[color:red]/none
+	[315,320]#3	-[3px]/50 -[3px]/[2] -(--x)/50 -(--x)/[2]
+	[321]#1	-[color:red] -[color:red]/50 -[color:red]/[2]
+inset-x
+	declined; functional inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[5]#1; functional inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static inset-x-px [5]#1; declined; functional inset declined	-px
+	static inset-x-full [5]#1; declined; functional inset declined	-full
+	[5]#1	-[3px] -(--x) -[color:red]
+	static inset-x-auto [5]#1; declined; functional inset declined	-auto
+inset-y
+	declined; functional inset declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[6]#1; functional inset declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static inset-y-px [6]#1; declined; functional inset declined	-px
+	static inset-y-full [6]#1; declined; functional inset declined	-full
+	[6]#1	-[3px] -(--x) -[color:red]
+	static inset-y-auto [6]#1; declined; functional inset declined	-auto
+invert
+	[336,339]#2	(bare) -4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+leading
+	[287]#2	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static leading-px [287]#2; declined	-px
+left
+	[14]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static left-px [14]#1; declined	-px
+	static left-full [14]#1; declined	-full
+	static left-auto [14]#1; declined	-auto
+lift-
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+line-clamp
+	[39,143]#4	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+list
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[110]#1	-[3px] -(--x) -[color:red]
+list-image
+	declined; functional list declined	(bare) /50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[111]#1	-[3px] -(--x) -[color:red]
+m
+	[27]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static m-px [27]#1; declined	-px
+	static m-auto [27]#1; declined	-auto
+mask
+	[209]#1	-4 -px -full -(--x) -sm -[color:red]
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[262]#1	-[3px]
+	static mask-auto [260]#1; [260]#1	-auto
+mask-b-from
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,220,222,230,257]#5; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,220,222,230,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,220,221,230,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-b-to
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,220,224,230,257]#5; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,220,224,230,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,220,223,230,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-conic
+	declined; functional mask [209]#1	(bare) -px -full -auto -sm
+	declined; functional mask []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[209,244,245,257]#4; functional mask [209]#1	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,244,245,257]#4	-[3px] -(--x) -[color:red]
+mask-conic-from
+	declined; functional mask-conic declined; functional mask [209]#1	(bare)
+	declined; functional mask-conic declined; functional mask []#0	/50 /[2] /none
+	[209,244,247,257]#5; functional mask-conic declined; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask-conic declined; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,244,247,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,244,246,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-conic-to
+	declined; functional mask-conic declined; functional mask [209]#1	(bare)
+	declined; functional mask-conic declined; functional mask []#0	/50 /[2] /none
+	[209,244,249,257]#5; functional mask-conic declined; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask-conic declined; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,244,249,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,244,248,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-l-from
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,225,227,230,257]#5; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,225,227,230,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,225,226,230,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-l-to
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,225,229,230,257]#5; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,225,229,230,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,225,228,230,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-linear
+	declined; functional mask [209]#1	(bare) -px -full -auto -sm
+	declined; functional mask []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[209,230,231,257]#4; functional mask [209]#1	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,230,231,257]#4	-[3px] -(--x) -[color:red]
+mask-linear-from
+	declined; functional mask-linear declined; functional mask [209]#1	(bare)
+	declined; functional mask-linear declined; functional mask []#0	/50 /[2] /none
+	[209,230,233,257]#5; functional mask-linear declined; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask-linear declined; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,230,233,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,230,232,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-linear-to
+	declined; functional mask-linear declined; functional mask [209]#1	(bare)
+	declined; functional mask-linear declined; functional mask []#0	/50 /[2] /none
+	[209,230,235,257]#5; functional mask-linear declined; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask-linear declined; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,230,235,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,230,234,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-position
+	declined; functional mask [209]#1	(bare) -4 -px -full -auto -sm
+	declined; functional mask []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[262]#1	-[3px] -(--x) -[color:red]
+mask-r-from
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,215,217,230,257]#5; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,215,217,230,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,215,216,230,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-r-to
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,215,219,230,257]#5; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,215,219,230,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,215,218,230,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-radial
+	declined; functional mask [209]#1	(bare) -4 -px -full -auto -sm
+	declined; functional mask []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,236,238,257]#4	-[3px] -(--x) -[color:red]
+mask-radial-at
+	declined; functional mask-radial declined; functional mask [209]#1	(bare) -4 -px -full -auto -sm
+	declined; functional mask-radial declined; functional mask []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[239]#1	-[3px] -(--x) -[color:red]
+mask-radial-from
+	declined; functional mask-radial declined; functional mask [209]#1	(bare)
+	declined; functional mask-radial declined; functional mask []#0	/50 /[2] /none
+	[209,236,241,257]#5; functional mask-radial declined; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask-radial declined; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,236,241,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,236,240,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-radial-to
+	declined; functional mask-radial declined; functional mask [209]#1	(bare)
+	declined; functional mask-radial declined; functional mask []#0	/50 /[2] /none
+	[209,236,243,257]#5; functional mask-radial declined; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask-radial declined; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,236,243,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,236,242,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-size
+	declined; functional mask [209]#1	(bare) -4 -px -full -auto -sm
+	declined; functional mask []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[260]#1	-[3px] -(--x) -[color:red]
+mask-t-from
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,210,212,230,257]#5; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,210,212,230,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,210,211,230,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-t-to
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,210,214,230,257]#5; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,210,214,230,257]#5	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,210,213,230,257]#5	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-x-from
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,215,217,225,227,230,257]#7; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,215,217,225,227,230,257]#7	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,215,216,225,226,230,257]#7	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-x-to
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,215,219,225,229,230,257]#7; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,215,219,225,229,230,257]#7	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,215,218,225,228,230,257]#7	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-y-from
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,210,212,220,222,230,257]#7; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,210,212,220,222,230,257]#7	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,210,211,220,221,230,257]#7	-[color:red] -[color:red]/50 -[color:red]/[2]
+mask-y-to
+	declined; functional mask [209]#1	(bare)
+	declined; functional mask []#0	/50 /[2] /none
+	[209,210,214,220,224,230,257]#7; functional mask [209]#1	-4 -px -full -auto -sm
+	[]#0; functional mask []#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[209,210,214,220,224,230,257]#7	-[3px] -(--x)
+	[]#0	-[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -[color:red]/none
+	[209,210,213,220,223,230,257]#7	-[color:red] -[color:red]/50 -[color:red]/[2]
+max-block
+	[]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static max-block-px []#1; declined	-px
+	static max-block-full []#1; declined	-full
+max-h
+	[43]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static max-h-px [43]#1; declined	-px
+	static max-h-full [43]#1; declined	-full
+max-inline
+	[]#1	-4 -4/50 -1/2 -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static max-inline-px []#1; declined	-px
+	static max-inline-full []#1; declined	-full
+max-w
+	[46]#1	-4 -4/50 -1/2 -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static max-w-px [46]#1; declined	-px
+	static max-w-full [46]#1; declined	-full
+max-w-screen
+	static max-w-screen [46]#1; [46]#1; functional max-w declined	(bare)
+	declined; functional max-w declined	/50 /[2] /none
+	[]#0; functional max-w declined	-4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[]#0	-[3px] -[3px]/50 -[3px]/[2] -[3px]/none -(--x) -(--x)/50 -(--x)/[2] -(--x)/none -[color:red] -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	[46]#1; functional max-w declined	-sm -sm/50 -sm/[2] -sm/none
+mb
+	[36]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static mb-px [36]#1; declined	-px
+	static mb-auto [36]#1; declined	-auto
+mbe
+	[33]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static mbe-px [33]#1; declined	-px
+	static mbe-auto [33]#1; declined	-auto
+mbs
+	[32]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static mbs-px [32]#1; declined	-px
+	static mbs-auto [32]#1; declined	-auto
+me
+	[31]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static me-px [31]#1; declined	-px
+	static me-auto [31]#1; declined	-auto
+min-block
+	[]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static min-block-px []#1; declined	-px
+	static min-block-full []#1; declined	-full
+	static min-block-auto []#1; declined	-auto
+min-h
+	[44]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static min-h-px [44]#1; declined	-px
+	static min-h-full [44]#1; declined	-full
+	static min-h-auto [44]#1; declined	-auto
+min-inline
+	[]#1	-4 -4/50 -1/2 -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static min-inline-px []#1; declined	-px
+	static min-inline-full []#1; declined	-full
+	static min-inline-auto []#1; declined	-auto
+min-w
+	[47]#1	-4 -4/50 -1/2 -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static min-w-px [47]#1; declined	-px
+	static min-w-full [47]#1; declined	-full
+	static min-w-auto [47]#1; declined	-auto
+ml
+	[37]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static ml-px [37]#1; declined	-px
+	static ml-auto [37]#1; declined	-auto
+mr
+	[35]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static mr-px [35]#1; declined	-px
+	static mr-auto [35]#1; declined	-auto
+ms
+	[30]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static ms-px [30]#1; declined	-px
+	static ms-auto [30]#1; declined	-auto
+mt
+	[34]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static mt-px [34]#1; declined	-px
+	static mt-auto [34]#1; declined	-auto
+mx
+	[28]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static mx-px [28]#1; declined	-px
+	static mx-auto [28]#1; declined	-auto
+my
+	[29]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static my-px [29]#1; declined	-px
+	static my-auto [29]#1; declined	-auto
+object
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[269]#1	-[3px] -(--x) -[color:red]
+opacity
+	[312]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+order
+	[17]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+origin
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[56]#1	-[3px] -(--x) -[color:red]
+outline
+	[327]#2	(bare) -4 -px -full -[3px] -auto -sm
+	[329]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto/50 -auto/[2] -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+outline-offset
+	declined; functional outline [327]#2	(bare) -px -full -auto -sm
+	declined; functional outline [329]#1	/50 /[2] -4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	declined; functional outline []#0	/none -4/none -px/none -full/none -auto/none -sm/none
+	[328]#1; functional outline [327]#2	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[328]#1	-[3px] -(--x) -[color:red]
+p
+	[270]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static p-px [270]#1; declined	-px
+pane
+	static pane [39]#1; declined	(bare)
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+pb
+	[279]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static pb-px [279]#1; declined	-px
+pbe
+	[276]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static pbe-px [276]#1; declined	-px
+pbs
+	[275]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static pbs-px [275]#1; declined	-px
+pe
+	[274]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static pe-px [274]#1; declined	-px
+perspective
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[]#1	-[3px] -(--x) -[color:red]
+perspective-origin
+	declined; functional perspective declined	(bare) /50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[]#1	-[3px] -(--x) -[color:red]
+pl
+	[280]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static pl-px [280]#1; declined	-px
+placeholder
+	[308]#2	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+pr
+	[278]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static pr-px [278]#1; declined	-px
+ps
+	[273]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static ps-px [273]#1; declined	-px
+pt
+	[277]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static pt-px [277]#1; declined	-px
+px
+	[271]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static px-px [271]#1; declined	-px
+py
+	[272]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static py-px [272]#1; declined	-px
+rail
+	static rail [176]#1; declined	(bare)
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+right
+	[12]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static right-px [12]#1; declined	-px
+	static right-full [12]#1; declined	-full
+	static right-auto [12]#1; declined	-auto
+ring
+	[315,318]#2	(bare) -4 -px -full -[3px] -auto -sm
+	[319]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto/50 -auto/[2] -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+ring-offset
+	declined; functional ring [315,318]#2	(bare)
+	declined; functional ring [319]#1	/50 /[2]
+	declined; functional ring []#0	/none
+	[324]#2; functional ring [315,318]#2	-4 -px -full -auto -sm
+	[325]#1; functional ring [319]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	[]#0; functional ring []#0	-4/none -px/none -full/none -auto/none -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[324]#2	-[3px]
+	[325]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+rotate
+	[65]#1	-4 -px -full -[3px] -(--x) -auto -sm -[color:red]
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+rotate-x
+	declined; functional rotate [65]#1	(bare) -px -full -auto -sm
+	declined; functional rotate []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[66,71]#2; functional rotate [65]#1	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[66,71]#2	-[3px] -(--x) -[color:red]
+rotate-y
+	declined; functional rotate [65]#1	(bare) -px -full -auto -sm
+	declined; functional rotate []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[67,71]#2; functional rotate [65]#1	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[67,71]#2	-[3px] -(--x) -[color:red]
+rotate-z
+	declined; functional rotate [65]#1	(bare) -px -full -auto -sm
+	declined; functional rotate []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[68,71]#2; functional rotate [65]#1	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[68,71]#2	-[3px] -(--x) -[color:red]
+rounded
+	[150]#1	(bare) -full -full/50 -full/[2] -full/none -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+rounded-b
+	[163,164]#2; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[163,164]#2	-[3px] -(--x) -[color:red]
+rounded-bl
+	[164]#1; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[164]#1	-[3px] -(--x) -[color:red]
+rounded-br
+	[163]#1; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[163]#1	-[3px] -(--x) -[color:red]
+rounded-e
+	[158,159]#2; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[158,159]#2	-[3px] -(--x) -[color:red]
+rounded-ee
+	[159]#1; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[159]#1	-[3px] -(--x) -[color:red]
+rounded-es
+	[160]#1; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[160]#1	-[3px] -(--x) -[color:red]
+rounded-l
+	[161,164]#2; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[161,164]#2	-[3px] -(--x) -[color:red]
+rounded-r
+	[162,163]#2; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[162,163]#2	-[3px] -(--x) -[color:red]
+rounded-s
+	[157,160]#2; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[157,160]#2	-[3px] -(--x) -[color:red]
+rounded-se
+	[158]#1; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[158]#1	-[3px] -(--x) -[color:red]
+rounded-ss
+	[157]#1; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[157]#1	-[3px] -(--x) -[color:red]
+rounded-t
+	[161,162]#2; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[161,162]#2	-[3px] -(--x) -[color:red]
+rounded-tl
+	[161]#1; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[161]#1	-[3px] -(--x) -[color:red]
+rounded-tr
+	[162]#1; functional rounded declined	(bare) -full -full/50 -full/[2] -full/none -sm -sm/[2]
+	declined; functional rounded declined	/50 /[2] /none -4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm/50 -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[162]#1	-[3px] -(--x) -[color:red]
+row
+	[21]#1	-4 -[3px] -(--x) -auto -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+row-end
+	declined; functional row declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[23]#1; functional row declined	-4 -auto
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[23]#1	-[3px] -(--x) -[color:red]
+row-span
+	declined; functional row declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[21]#1; functional row declined	-4 -full -full/50 -full/[2] -full/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[21]#1	-[3px] -(--x) -[color:red]
+row-start
+	declined; functional row declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[22]#1; functional row declined	-4 -auto
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[22]#1	-[3px] -(--x) -[color:red]
+saturate
+	[337,339]#2	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+scale
+	[61,62,63,64]#4	-4 -px -full -auto -sm
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[61]#1	-[3px] -(--x) -[color:red]
+scale-x
+	declined; functional scale [61,62,63,64]#4	(bare) -px -full -auto -sm
+	declined; functional scale []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[61,62]#2; functional scale [61,62,63,64]#4	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[61,62]#2	-[3px] -(--x) -[color:red]
+scale-y
+	declined; functional scale [61,62,63,64]#4	(bare) -px -full -auto -sm
+	declined; functional scale []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[61,63]#2; functional scale [61,62,63,64]#4	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[61,63]#2	-[3px] -(--x) -[color:red]
+scale-z
+	declined; functional scale [61,62,63,64]#4	(bare) -px -full -auto -sm
+	declined; functional scale []#0	/50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none
+	[61,64]#2; functional scale [61,62,63,64]#4	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[61,64]#2	-[3px] -(--x) -[color:red]
+scroll-m
+	[84]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-m-px [84]#1; declined	-px
+scroll-mb
+	[93]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-mb-px [93]#1; declined	-px
+scroll-mbe
+	[90]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-mbe-px [90]#1; declined	-px
+scroll-mbs
+	[89]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-mbs-px [89]#1; declined	-px
+scroll-me
+	[88]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-me-px [88]#1; declined	-px
+scroll-ml
+	[94]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-ml-px [94]#1; declined	-px
+scroll-mr
+	[92]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-mr-px [92]#1; declined	-px
+scroll-ms
+	[87]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-ms-px [87]#1; declined	-px
+scroll-mt
+	[91]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-mt-px [91]#1; declined	-px
+scroll-mx
+	[85]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-mx-px [85]#1; declined	-px
+scroll-my
+	[86]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-my-px [86]#1; declined	-px
+scroll-p
+	[95]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-p-px [95]#1; declined	-px
+scroll-pb
+	[104]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-pb-px [104]#1; declined	-px
+scroll-pbe
+	[101]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-pbe-px [101]#1; declined	-px
+scroll-pbs
+	[100]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-pbs-px [100]#1; declined	-px
+scroll-pe
+	[99]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-pe-px [99]#1; declined	-px
+scroll-pl
+	[105]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-pl-px [105]#1; declined	-px
+scroll-pr
+	[103]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-pr-px [103]#1; declined	-px
+scroll-ps
+	[98]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-ps-px [98]#1; declined	-px
+scroll-pt
+	[102]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-pt-px [102]#1; declined	-px
+scroll-px
+	[96]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-px-px [96]#1; declined	-px
+scroll-py
+	[97]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static scroll-py-px [97]#1; declined	-px
+scrollbar-thumb
+	[107]#2	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+scrollbar-track
+	[107]#2	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+sepia
+	[338,339]#2	(bare) -4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+shadow
+	[315,316]#2	(bare) /none -4 -4/none -px -px/none -full -full/none -[3px] -[3px]/none -(--x) -(--x)/none -auto -auto/none -sm -sm/none -[color:red]/none
+	[315,316]#3	/50 /[2] -4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x)/50 -(--x)/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[317]#1	-[color:red] -[color:red]/50 -[color:red]/[2]
+shadow-
+	declined; functional shadow [315,316]#2	-4 -4/none -px -px/none -full -full/none -auto -auto/none -sm -sm/none
+	declined; functional shadow [315,316]#3	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2] -sm/50 -sm/[2]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+shrink
+	[49]#1	(bare) -4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+size
+	[42,45]#3	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static size-px [42,45]#3; declined	-px
+	static size-full [42,45]#3; declined	-full
+	static size-auto [42,45]#3; declined	-auto
+skew
+	[69,70,71]#3	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+skew-x
+	declined; functional skew declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[69,71]#2; functional skew declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[69,71]#2	-[3px] -(--x) -[color:red]
+skew-y
+	declined; functional skew declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[70,71]#2; functional skew declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[70,71]#2	-[3px] -(--x) -[color:red]
+space-x
+	[132]#4	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static space-x-px [132]#4; declined	-px
+space-y
+	[131]#4	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static space-y-px [131]#4; declined	-px
+start
+	[7]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static start-px [7]#1; declined	-px
+	static start-full [7]#1; declined	-full
+	static start-auto [7]#1; declined	-auto
+stroke
+	[267]#1	-4 -4/50 -4/[2] -4/none -1/2 -px -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -[3px] -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[266]#1	-[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-[3px]/none -(--x)/none -[color:red]/none
+surface-
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+swell
+	static swell []#1; declined	(bare)
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+tab
+	[296]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+text
+	[297]#1	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -(--x)/none -auto/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[286]#1	-[3px]
+	[286,287]#2	-[3px]/50 -[3px]/[2] -[3px]/none -sm -sm/50 -sm/[2] -sm/none
+text-shadow
+	declined; functional text []#1	(bare) /none
+	declined; functional text []#2	/50 /[2]
+	[]#1; functional text [297]#1	-4 -px -full -auto
+	[]#2; functional text [297]#1	-4/50 -4/[2] -1/2 -px/50 -px/[2] -full/50 -full/[2] -auto/50 -auto/[2]
+	[]#1; functional text []#0	-4/none -px/none -full/none -auto/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[]#1	-[3px] -[3px]/none -(--x) -(--x)/none -[color:red] -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	[]#2	-[3px]/50 -[3px]/[2] -(--x)/50 -(--x)/[2]
+	[]#1; functional text []#1	-sm -sm/none
+	[]#2; functional text []#2	-sm/50 -sm/[2]
+to
+	[207]#3	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[208]#1	-[3px]
+tone-
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+top
+	[11]#1	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static top-px [11]#1; declined	-px
+	static top-full [11]#1; declined	-full
+	static top-auto [11]#1; declined	-auto
+tracking
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[289]#2	-[3px] -(--x) -[color:red]
+transform
+	[71]#1	(bare) -4 -px -full -[3px] -(--x) -auto -sm -[color:red]
+	[]#0	-4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -[3px]/50 -[3px]/[2] -[3px]/none -(--x)/50 -(--x)/[2] -(--x)/none -auto/50 -auto/[2] -auto/none -sm/50 -sm/[2] -sm/none -[color:red]/50 -[color:red]/[2] -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+transition
+	[350,353,354]#3	(bare) -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+translate
+	[57,58,59]#3	-4 -4/50 -1/2 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static translate-px [57,58,59]#3; declined	-px
+	static translate-full [57,58,59]#3; declined	-full
+translate-x
+	declined; functional translate declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[57,58]#2; functional translate declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static translate-x-px [57,58]#2; declined; functional translate declined	-px
+	static translate-x-full [57,58]#2; declined; functional translate declined	-full
+	[57,58]#2	-[3px] -(--x) -[color:red]
+translate-y
+	declined; functional translate declined	(bare) /50 /[2] /none -4/[2] -4/none -px/50 -px/[2] -px/none -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[57,59]#2; functional translate declined	-4 -4/50 -1/2
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static translate-y-px [57,59]#2; declined; functional translate declined	-px
+	static translate-y-full [57,59]#2; declined; functional translate declined	-full
+	[57,59]#2	-[3px] -(--x) -[color:red]
+translate-z
+	declined; functional translate declined	(bare) /50 /[2] /none -4/50 -4/[2] -4/none -1/2 -px/50 -px/[2] -px/none -full -full/50 -full/[2] -full/none -auto -auto/50 -auto/[2] -auto/none -sm -sm/50 -sm/[2] -sm/none
+	[57,60]#2; functional translate declined	-4
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static translate-z-px [57,60]#2; declined; functional translate declined	-px
+	[57,60]#2	-[3px] -(--x) -[color:red]
+underline-offset
+	[306]#1	-4 -[3px] -(--x) -auto -auto/50 -auto/[2] -auto/none -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+via
+	[205]#4	-4 -4/50 -4/[2] -1/2 -px -px/50 -px/[2] -full -full/50 -full/[2] -[3px]/50 -[3px]/[2] -(--x) -(--x)/50 -(--x)/[2] -auto -auto/50 -auto/[2] -sm -sm/50 -sm/[2] -[color:red] -[color:red]/50 -[color:red]/[2]
+	[]#0	-4/none -px/none -full/none -[3px]/none -(--x)/none -auto/none -sm/none -[color:red]/none
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[206]#1	-[3px]
+w
+	[45]#1	-4 -4/50 -1/2 -[3px] -(--x) -sm -sm/[2] -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	static w-px [45]#1; declined	-px
+	static w-full [45]#1; declined	-full
+	static w-auto [45]#1; declined	-auto
+will-change
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+	[355]#1	-[3px] -(--x) -[color:red]
+	static will-change-auto [355]#1; declined	-auto
+z
+	[16]#1	-4 -[3px] -(--x) -auto -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
+zoom
+	[72]#1	-4 -[3px] -(--x) -[color:red]
+	unparsed	-1/2/50 -1/2/[2] -1/2/none
