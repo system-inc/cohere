@@ -35,6 +35,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // SignatureRecord is one theme's record.
@@ -143,7 +145,7 @@ func signatureLines(signature string) ([]string, bool) {
 	}
 	lines := strings.Split(strings.TrimSuffix(inner, "\n"), "\n")
 	for _, line := range lines {
-		if !strings.HasPrefix(line, "  ") || strings.TrimSpace(line) == "" {
+		if !strings.HasPrefix(line, "  ") || text.TrimWhitespace(line) == "" {
 			return nil, false
 		}
 	}
@@ -238,7 +240,7 @@ func writeRecordedSignature(printed *strings.Builder, heading string, signature 
 }
 
 // ParseSignatureRecord reads what Format printed.
-func ParseSignatureRecord(text string) (SignatureRecord, error) {
+func ParseSignatureRecord(recordText string) (SignatureRecord, error) {
 	record := SignatureRecord{
 		UnknownByRoot: map[string][]string{},
 		Signatures:    map[string]TailwindSignature{},
@@ -271,7 +273,7 @@ func ParseSignatureRecord(text string) (SignatureRecord, error) {
 		record.Signatures[heading.className] = answer
 		heading.className, heading.lines = "", nil
 	}
-	for line := range strings.SplitSeq(text, "\n") {
+	for line := range strings.SplitSeq(recordText, "\n") {
 		if line == "" {
 			continue
 		}
@@ -292,7 +294,7 @@ func ParseSignatureRecord(text string) (SignatureRecord, error) {
 		}
 		className, rest, _ := strings.Cut(line, " ")
 		rest, heading.nothing = strings.CutSuffix(rest, "-")
-		rest = strings.TrimSpace(rest)
+		rest = text.TrimWhitespace(rest)
 		_, seen := record.Signatures[className]
 		switch {
 		case rest == "" && !seen:
