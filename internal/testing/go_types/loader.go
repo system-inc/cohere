@@ -28,9 +28,11 @@ type loader struct {
 	roots       map[string]bool
 	fromExports map[string]bool
 
-	// exportImporter reads export data, and is not safe for concurrent use, so exportLock guards it.
+	// exportImporter reads export data, and is not safe for concurrent use, so exportLock guards it, and exported
+	// the types its packages' walks have expanded (expandFrom), under the same lock.
 	exportImporter types.Importer
 	exportLock     sync.Mutex
+	exported       map[types.Type]bool
 
 	checkedLock sync.Mutex
 	checked     map[string]*Package
@@ -115,7 +117,16 @@ func (loader *loader) load() (*Loaded, error) {
 func (loader *loader) importExported(path string) (*types.Package, error) {
 	loader.exportLock.Lock()
 	defer loader.exportLock.Unlock()
-	return loader.exportImporter.Import(path)
+	imported, importError := loader.exportImporter.Import(path)
+	if importError != nil {
+		return nil, importError
+	}
+	// Expanded before a checker is handed it, since importers checked beside each other share its instances.
+	if loader.exported == nil {
+		loader.exported = map[types.Type]bool{}
+	}
+	expandFrom(imported, loader.exported, false)
+	return imported, nil
 }
 
 // check parses and type-checks the named files of one source package as packagePath, whose source imports
@@ -152,6 +163,10 @@ func (loader *loader) check(
 	configuration.GoVersion = loader.languageVersion(listedPackage)
 	// Ignored: the error handler has every error, so Check's own return adds nothing.
 	checked.Types, _ = configuration.Check(packagePath, loader.fileSet, checked.Syntax, info)
+	// Expanded before an importer is handed it, since importers are checked beside each other (#v42qbm3).
+	if checked.Types != nil {
+		expandReachable(checked.Types)
+	}
 	parsed := checked.Syntax
 	if !loader.roots[listedPackage.ImportPath] || variant {
 		// A dependency's or a test variant's syntax and type information is read by no test, so it is not held.
