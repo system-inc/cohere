@@ -16,6 +16,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -851,8 +852,13 @@ func rootIgnorePatterns(root string) ([]string, error) {
 	return settings.IgnorePatternsFrom(entries), nil
 }
 
-// rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it.
+// rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it. A root holding
+// a retired settings file and not its replacement is refused by name here, where discovery first looks for settings:
+// a root that is no project's own is never located, so nothing else would refuse it (#jxjbf8z).
 func rootIgnoreEntries(root string) ([]settings.IgnoreEntry, error) {
+	if refusal := settings_file.Refuse(root); refusal != nil {
+		return nil, refusal
+	}
 	settingsPath := filepath.Join(root, "Cohere.jsonc")
 	if !isRegularFile(settingsPath) {
 		return nil, nil
