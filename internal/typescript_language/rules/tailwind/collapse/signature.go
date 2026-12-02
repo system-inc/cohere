@@ -12,7 +12,7 @@
 // produces the string. canonicalizeSignatureAst is canonicalizeAst, expandSignatureDeclaration is
 // expand-declaration.ts, resolveVariablesInValue is the function of the same name, and
 // printSignatureCss is ast.ts's toCss for the node kinds a signature can hold.
-// TestSignatureAgreesWithTailwind holds the whole of it to upstream's own signatures, by hash.
+// TestSignatureAgreesWithTailwind holds the whole of it to the text of upstream's own signatures.
 //
 // # Where it cannot be sure, it says so
 //

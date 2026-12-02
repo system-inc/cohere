@@ -18,7 +18,8 @@
 // repositorySuggestionGroups.
 //
 // TestClassListAgreesWithTailwind holds the result to `getClassList()` on the public theme and a synthetic
-// one, entry for entry, modifiers included, through a digest per root.
+// one, entry for entry, modifiers included, against readable records of Tailwind's list, and prints the
+// classes that differ under each root.
 package tailwind
 
 import (
