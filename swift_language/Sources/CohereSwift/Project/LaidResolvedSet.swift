@@ -19,6 +19,10 @@ import Foundation
  A set named but not there, or holding no Package.resolved, fails every call that asks, naming the path: a run told to
  work offline that quietly went online would fail later and further from the cause, or pass where the job cannot.
 
+ A set named means the run is inside the job's sandbox, so the compiler's own sandbox is off there too
+ (`compilerSandboxOptions`), and a test that starts SwiftPM on a fixture of its own asks this for its option
+ (`swiftPackageSandboxOptions`), never the variable again (#gcnmps2).
+
  The variable is read once for the process (`process`); a test hands its own environment to `init(environment:)`, and
  its own `cloning` when it needs a clone refused.
  */
@@ -89,9 +93,37 @@ struct LaidResolvedSet: Sendable {
         let rootResolved = FileManager.default.contents(
             atPath: packageRoot.appendingPathComponent("Package.resolved").path
         )
-        guard rootResolved == laid.packageResolved else { return ["--disable-sandbox"] }
+        guard rootResolved == laid.packageResolved else { return swiftPackageSandboxOptions }
         try seed(scratchPath, from: laid.directory.appendingPathComponent("scratch", isDirectory: true))
-        return ["--disable-sandbox", "--skip-update"]
+        return swiftPackageSandboxOptions + ["--skip-update"]
+    }
+
+    /* Whether the variable names a set at all, read or not: a run it names runs inside the job's sandbox. */
+    private var isNamed: Bool {
+        if case .success(.none) = reading {
+            return false
+        }
+        return true
+    }
+
+    /*
+     SwiftPM's option for any call it makes, on the laid set's package or any other: `--disable-sandbox` when a set is
+     named, none when not. A package that pins nothing of the set's, as a test's fixture does, takes this alone.
+     */
+    var swiftPackageSandboxOptions: [String] {
+        isNamed ? ["--disable-sandbox"] : []
+    }
+
+    /*
+     The compiler's, `-disable-sandbox` when a set is named, none when not, which the driver hands every frontend job
+     it plans. A frontend expands a macro through `swift-plugin-server`, which it starts in a sandbox of its own, and
+     inside the job's that sandbox cannot start. Measured 2026-12-01 on Xcode's MacOSX27.2 SDK, under `sandbox-exec`
+     with a profile allowing everything: `swiftc -typecheck` of an `@Observable` class failed with "external macro
+     implementation type 'ObservationMacros.ObservableMacro' could not be found ... swift-plugin-server produced
+     malformed response", and passed with `-disable-sandbox`.
+     */
+    var compilerSandboxOptions: [String] {
+        isNamed ? ["-disable-sandbox"] : []
     }
 
     /*
