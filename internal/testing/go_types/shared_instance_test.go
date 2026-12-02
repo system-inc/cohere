@@ -7,13 +7,17 @@ import (
 // sharedInstanceFiles are a module whose dep declares G[int] as F's result and H[T] as G's Clone result, so
 // H[int] is born only when an importer first asks G[int] for its methods, and two importers ask for it: a
 // reads Clone's result as a call's, which go/types reads unlocked to see whether it is complete, and b
-// ranges over it, which expands it under its own lock (#v42qbm3).
+// ranges over it, which expands it under its own lock (#v42qbm3). They do the same of mid's W, a G[string] mid's
+// own checker makes, which no walk of dep sees, so another package's instance must never stop mid's walk.
 var sharedInstanceFiles = map[string]string{
 	"go.mod": "module example.com/shared\n\ngo 1.21\n",
 	"dep/dep.go": "package dep\n\ntype G[T any] []T\n\ntype H[T any] []T\n\n" +
 		"func F() (g G[int]) { return }\n\nfunc (G[T]) Clone() (c H[T]) { return }\n",
-	"a/a.go": "package a\n\nimport \"example.com/shared/dep\"\n\nfunc Use() { x := dep.F().Clone(); _ = x }\n",
-	"b/b.go": "package b\n\nimport \"example.com/shared/dep\"\n\nfunc Use() { for range dep.F().Clone() {} }\n",
+	"mid/mid.go": "package mid\n\nimport \"example.com/shared/dep\"\n\nvar W dep.G[string]\n",
+	"a/a.go": "package a\n\nimport (\n\t\"example.com/shared/dep\"\n\t\"example.com/shared/mid\"\n)\n\n" +
+		"func Use() {\n\tx := dep.F().Clone()\n\ty := mid.W.Clone()\n\t_, _ = x, y\n}\n",
+	"b/b.go": "package b\n\nimport (\n\t\"example.com/shared/dep\"\n\t\"example.com/shared/mid\"\n)\n\n" +
+		"func Use() {\n\tfor range dep.F().Clone() {\n\t}\n\tfor range mid.W.Clone() {\n\t}\n}\n",
 }
 
 // Two packages checked beside each other share no type go/types expands lazily: a checked package's every
