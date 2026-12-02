@@ -23,7 +23,13 @@ const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing
 // match a pass the store recorded (integrateJobReplay), cohere on the tree, on the cohere cache the runner keeps when
 // it declares one (linkCohereCache), and the Swift package's tests, replayed as the documentation is (swiftTests).
 // share is the pool token's environment for a step.
-func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
+//
+// With beforeTests, it runs those that read nothing the tests leave, which the job runs before them (#1j7qd09): go vet,
+// the rule CPU budget, the unit isolation and cohere on the tree. Without, it runs the rest, after the tests: the
+// documentation, whose check recaptures its examples from the lint tests' output, which Go replays from the cache the
+// tests just filled (capture.ToOutput), and costs minutes run before them, and the Swift package's tests, a suite of
+// minutes of its own whenever its key moves, which waits behind the Go tests as their tests do.
+func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool) (string, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: reading the modules to vet: %v\n", readGatedWorkspaceError)
@@ -58,18 +64,20 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		// its summaries, it times apart (verifySelfCheck), so the cache link before them is in no part, and nil for
 		// the Swift tests, since report schema 6's verify keys are fixed.
 		part **float64
-		run  func() (int, string, bool)
+		// beforeTests is whether the check runs before the tests, reading nothing they leave.
+		beforeTests bool
+		run         func() (int, string, bool)
 	}{
-		{"vet", "vet", &job.verify.Vet, func() (int, string, bool) {
+		{"vet", "vet", &job.verify.Vet, true, func() (int, string, bool) {
 			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet")),
 				kept["vet"]), "go vet", true
 		}},
-		{"rule-cpu", "ruleCpu", &job.verify.RuleCpu, func() (int, string, bool) {
+		{"rule-cpu", "ruleCpu", &job.verify.RuleCpu, true, func() (int, string, bool) {
 			code, ran := checkRuleCpu(job.tree,
 				func() []string { return gateEnvironment(share("the rule CPU budget check")) }, kept["ruleCpu"])
 			return code, map[bool]string{true: "the rule CPU budget"}[ran], ran
 		}},
-		{"isolation", "isolation", &job.verify.Isolation, func() (int, string, bool) {
+		{"isolation", "isolation", &job.verify.Isolation, true, func() (int, string, bool) {
 			if job.options.Fill {
 				job.say("isolation skipped: %s", fillIsolatesNothing)
 				return 0, "", false
@@ -78,7 +86,7 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 				func() []string { return gateEnvironment(share("the unit isolation")) }, kept["isolation"])
 			return code, map[bool]string{true: said}[ran], ran
 		}},
-		{"documentation", "documentation", &job.verify.Documentation, func() (int, string, bool) {
+		{"documentation", "documentation", &job.verify.Documentation, false, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
 			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
 			// nothing.
@@ -93,18 +101,24 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 				})
 			return code, said, documentationRan
 		}},
-		{"self-check", "selfCheck", nil, func() (int, string, bool) {
-			// After the tests, so the cache the runner keeps is never what a test reads.
-			if code := job.linkCohereCache(); code != 0 {
-				return code, "", false
+		{"self-check", "selfCheck", nil, true, func() (int, string, bool) {
+			// Before the tests, its caches withdrawn from the tree once it ends (withdrawCohereCaches), so the cache
+			// the runner keeps is never what a test reads, and the tree the tests run on is the one the lay stamped.
+			absent := job.absentCohereCacheFolders()
+			code := job.linkCohereCache()
+			ran, cohere := false, cohereRan{}
+			if code == 0 {
+				code, ran, cohere = checkCohere(job.tree, gateCohereArguments,
+					func() []string { return gateEnvironment(share("building cohere")) },
+					func() []string { return gateEnvironment(share("cohere on the tree")) }, kept["selfCheck"])
+				job.verifySelfCheck(cohere)
 			}
-			code, ran, cohere := checkCohere(job.tree, gateCohereArguments,
-				func() []string { return gateEnvironment(share("building cohere")) },
-				func() []string { return gateEnvironment(share("cohere on the tree")) }, kept["selfCheck"])
-			job.verifySelfCheck(cohere)
-			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran], ran
+			if withdrawCode := job.withdrawCohereCaches(absent); code == 0 {
+				code = withdrawCode
+			}
+			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran && code == 0], ran
 		}},
-		{"swift-tests", "swiftTests", nil, func() (int, string, bool) {
+		{"swift-tests", "swiftTests", nil, false, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
 			// Set only when swift test itself ran: a replay never calls it, and a tree with no Swift package tested
 			// nothing.
@@ -118,6 +132,9 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 			return code, said, swiftRan
 		}},
 	} {
+		if check.beforeTests != beforeTests {
+			continue
+		}
 		output := kept[check.verifyName]
 		code, said := timed(check.name, check.part, output, check.run)
 		if job.checkOutputs == nil {

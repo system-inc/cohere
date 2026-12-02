@@ -179,12 +179,14 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	fixture.cohereArguments = filepath.Join(stand, "cohere-arguments")
 	fixture.cohereSwiftResolved = filepath.Join(stand, "cohere-swift-resolved")
 	// With INTEGRATE_JOB_COHERE_KEEPS set, cohere also adds its value as a line of `.cache/cohere/kept` at the tree's
-	// root, as a real run leaves its cache there, so a test can read what a self-check kept for the next.
+	// root, as a real run leaves its cache there, so a test can read what a self-check kept for the next; with
+	// INTEGRATE_JOB_COHERE_FINDING set, it prints that line, a finding's record, before its clean summary.
 	if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+
 		shellQuoted(fixture.cohereArguments)+"\nprintf '%s' \"${"+release.SwiftResolvedVariable+":-}\" > "+
 		shellQuoted(fixture.cohereSwiftResolved)+"\n"+
 		"[ -z \"${INTEGRATE_JOB_COHERE_KEEPS:-}\" ] || { mkdir -p .cache/cohere && "+
 		"echo \"$INTEGRATE_JOB_COHERE_KEEPS\" >> .cache/cohere/kept; }\n"+
+		"[ -z \"${INTEGRATE_JOB_COHERE_FINDING:-}\" ] || echo \"$INTEGRATE_JOB_COHERE_FINDING\"\n"+
 		"echo '"+performanceCleanSummary+"'\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -503,12 +505,12 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			for _, want := range []string{
 				"Land #" + fixtureTask + ": a module measured and gated\n\n",
 				"Gated by cohere-dev integrate-job on Shackler in ",
-				": go test of the module on Shackler (" + runtime.GOOS + "/" + runtime.GOARCH + ", 3 packages, " +
-					"shared uid, ",
-				", go vet, cohere on the tree, 0 findings and no gaps.",
+				// The checks that read no test run before the tests (#1j7qd09), and the landing says them in that
+				// order.
+				": go vet, cohere on the tree, 0 findings and no gaps, go test of the module on Shackler (" +
+					runtime.GOOS + "/" + runtime.GOARCH + ", 3 packages, shared uid, ",
 				"Measured on Shackler: " + noBaselineNote + ".",
 				"Steps: preflight ",
-				"0 findings and no gaps.\n",
 			} {
 				if !strings.Contains(said.message, want) {
 					test.Errorf("the landing's message lacks %q:\n%s", want, said.message)
