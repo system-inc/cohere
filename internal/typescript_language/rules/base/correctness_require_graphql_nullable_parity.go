@@ -259,7 +259,7 @@ func unwrapPromiseOnce(ruleContext rule.Context, subject *checker.Type) *checker
 		return nil
 	}
 	symbol := checker.SymbolOfType(subject)
-	if symbol == nil || symbol.Name != "Promise" {
+	if symbol == nil || symbol.Name() != "Promise" {
 		return subject
 	}
 	typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, subject)

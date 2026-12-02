@@ -350,13 +350,13 @@ func correctnessNoProcessExitAfterOutputMemberName(expression *ast.Node) *ast.No
 // else: the interface `@types/node` gives the global `process`.
 func correctnessNoProcessExitAfterOutputIsProcessMember(ruleContext rule.Context, name *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbol = ruleContext.TypeChecker.GetAliasedSymbol(symbol)
 	}
-	if symbol == nil || len(symbol.Declarations) == 0 || !rule.IsDeclaredOnlyInDeclarationFiles(symbol) {
+	if symbol == nil || len(symbol.Declarations()) == 0 || !rule.IsDeclaredOnlyInDeclarationFiles(symbol) {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindMethodSignature && declaration.Kind != ast.KindPropertySignature {
 			return false
 		}
@@ -387,10 +387,10 @@ func correctnessNoProcessExitAfterOutputIsProcessMember(ruleContext rule.Context
 // `declare global`. That is lib.dom's `console` and `@types/node`'s, and never a binding a source
 // file declares or imports.
 func correctnessNoProcessExitAfterOutputIsGlobalVariable(symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 || !rule.IsDeclaredOnlyInDeclarationFiles(symbol) {
+	if symbol == nil || len(symbol.Declarations()) == 0 || !rule.IsDeclaredOnlyInDeclarationFiles(symbol) {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindVariableDeclaration {
 			return false
 		}

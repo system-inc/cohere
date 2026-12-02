@@ -266,11 +266,11 @@ func preferIncludesNumericLiteralIs(node *ast.Node, want int) bool {
 // success.
 func preferIncludesTypeHasMatchingIncludes(ruleContext rule.Context, propertyName *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(propertyName)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
 
-	for _, indexOfDeclaration := range symbol.Declarations {
+	for _, indexOfDeclaration := range symbol.Declarations() {
 		parent := indexOfDeclaration.Parent
 		if parent == nil {
 			return false
@@ -280,12 +280,12 @@ func preferIncludesTypeHasMatchingIncludes(ruleContext rule.Context, propertyNam
 			return false
 		}
 		includes := shimchecker.CheckerGetPropertyOfType(ruleContext.TypeChecker, declaringType, "includes")
-		if includes == nil || len(includes.Declarations) == 0 {
+		if includes == nil || len(includes.Declarations()) == 0 {
 			return false
 		}
 
 		matched := false
-		for _, includesDeclaration := range includes.Declarations {
+		for _, includesDeclaration := range includes.Declarations() {
 			if preferIncludesHasSameParameters(ruleContext, includesDeclaration, indexOfDeclaration) {
 				matched = true
 				break
@@ -473,7 +473,7 @@ func preferIncludesArgumentHasIncludes(ruleContext rule.Context, argument *ast.N
 		argumentType = constrained
 	}
 	includes := shimchecker.CheckerGetPropertyOfType(ruleContext.TypeChecker, argumentType, "includes")
-	return includes != nil && len(includes.Declarations) > 0
+	return includes != nil && len(includes.Declarations()) > 0
 }
 
 // preferIncludesPatternTextOf answers the fixed string a regex receiver matches, if it matches one.

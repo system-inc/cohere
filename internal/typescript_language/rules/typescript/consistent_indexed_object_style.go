@@ -241,7 +241,7 @@ var ConsistentIndexedObjectStyle = rule.Rule[ConsistentIndexedObjectStyleOptions
 				}
 				// Not the anchor, so follow what this name is declared as. That is the hop upstream
 				// makes through `refVar.defs`, and it is what makes a two-interface cycle circular.
-				for _, declaration := range symbol.Declarations {
+				for _, declaration := range symbol.Declarations() {
 					if recurse(declaration) {
 						return true
 					}

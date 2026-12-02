@@ -379,12 +379,12 @@ func idDenylistIsReferenceToGlobalVariable(ruleContext rule.Context, node *ast.N
 		// Upstream's `globalScope.set.get(name)` found nothing, so this is not a global reference.
 		return false
 	}
-	if len(symbol.Declarations) == 0 {
+	if len(symbol.Declarations()) == 0 {
 		// A symbol the checker knows without a declaration node anywhere, which is what `undefined`
 		// is. Upstream's `variable.defs.length === 0` says the same thing.
 		return true
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if file := ast.GetSourceFileOfNode(declaration); file != nil && !file.IsDeclarationFile {
 			// Declared in real source, so the name is one we chose. Upstream's non-empty `defs`.
 			return false

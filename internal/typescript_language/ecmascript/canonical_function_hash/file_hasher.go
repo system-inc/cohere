@@ -205,26 +205,26 @@ func (hasher *fileHasher) globalIdentity(
 		return "global:" + name, true, nil
 	}
 	resolved := symbol
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		resolved = checker.SkipAlias(symbol, hasher.typeChecker)
 	}
-	if resolved == nil || len(resolved.Declarations) == 0 ||
+	if resolved == nil || len(resolved.Declarations()) == 0 ||
 		kind == high_level_intermediate_representation.GlobalBindingKindGlobal {
 		return "global:" + name, true, nil
 	}
-	declaration := resolved.Declarations[0]
-	if resolved.ValueDeclaration != nil {
-		declaration = resolved.ValueDeclaration
+	declaration := resolved.Declarations()[0]
+	if resolved.ValueDeclaration() != nil {
+		declaration = resolved.ValueDeclaration()
 	}
 	declarationFile := ast.GetSourceFileOfNode(declaration)
 	fileName := "?"
 	if declarationFile != nil {
 		fileName = hasher.relative(declarationFile.FileName().AsString())
 	}
-	identity = "symbol:" + fileName + "#" + resolved.Name
+	identity = "symbol:" + fileName + "#" + resolved.Name()
 	unchanging := ast.SymbolFlagsFunction | ast.SymbolFlagsClass | ast.SymbolFlagsEnum | ast.SymbolFlagsValueModule
 	mutable = kind == high_level_intermediate_representation.GlobalBindingKindModuleLocal &&
-		resolved.Flags&unchanging == 0
+		resolved.Flags()&unchanging == 0
 	if declaration.Kind == ast.KindVariableDeclaration && ast.IsVarConst(declaration) {
 		mutable = false
 	}

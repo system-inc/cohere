@@ -81,10 +81,10 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 				return false, true
 			}
 			for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, pair.Target) {
-				if property.Flags&ast.SymbolFlagsOptional == 0 {
+				if property.Flags()&ast.SymbolFlagsOptional == 0 {
 					continue
 				}
-				if checker.CheckerGetPropertyOfType(typeChecker, apparent, property.Name) == nil {
+				if checker.CheckerGetPropertyOfType(typeChecker, apparent, property.Name()) == nil {
 					missing = property
 					return true, false
 				}
@@ -110,7 +110,7 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 					"slot":     slotText(ruleContext.SourceFile, site.Node, found.Path),
 					"source":   type_checking.StableTypeText(typeChecker, found.Source),
 					"target":   type_checking.StableTypeText(typeChecker, found.Target),
-					"property": type_checking.StablePropertyName(missing.Name),
+					"property": type_checking.StablePropertyName(missing.Name()),
 					"propertyType": type_checking.StableTypeText(
 						typeChecker,
 						checker.CheckerGetTypeOfSymbol(typeChecker, missing),
@@ -129,10 +129,10 @@ func isConstLiteralAlias(typeChecker *checker.Checker, node *ast.Node) bool {
 		return false
 	}
 	symbol := typeChecker.GetSymbolAtLocation(unwrapped)
-	if symbol == nil || len(symbol.Declarations) != 1 {
+	if symbol == nil || len(symbol.Declarations()) != 1 {
 		return false
 	}
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if declaration.Kind != ast.KindVariableDeclaration || declaration.Parent == nil ||
 		declaration.Parent.Flags&ast.NodeFlagsConst == 0 {
 		return false

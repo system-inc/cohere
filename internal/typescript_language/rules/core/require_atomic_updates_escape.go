@@ -291,7 +291,7 @@ func escapesEnclosingFunction(
 		// so the predicate is total and reads the same as upstream's.
 		return false
 	}
-	if len(symbol.Declarations) == 0 {
+	if len(symbol.Declarations()) == 0 {
 		return false
 	}
 
@@ -317,7 +317,7 @@ func escapesEnclosingFunction(
 // carry more than one declaration and the index-zero shortcut would answer about whichever the
 // checker happened to order first.
 func symbolIsParameter(symbol *ast.Symbol) bool {
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration != nil && declaration.Kind == ast.KindParameter {
 			return true
 		}
@@ -330,7 +330,7 @@ func computeEscape(ruleContext rule.Context, symbol *ast.Symbol, root *ast.Node)
 	// The declaration side. A binding declared outside this root is shared with whatever else lives
 	// in that scope, so it escapes.
 	declaredInside := false
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration == nil {
 			continue
 		}
@@ -364,7 +364,7 @@ func computeEscape(ruleContext rule.Context, symbol *ast.Symbol, root *ast.Node)
 // changes the verdict, which is what proves this is testing capture rather than the presence of a
 // nested function.
 func symbolIsReadFromNestedRoot(ruleContext rule.Context, symbol *ast.Symbol, root *ast.Node) bool {
-	name := symbol.Name
+	name := symbol.Name()
 	if name == "" {
 		return false
 	}

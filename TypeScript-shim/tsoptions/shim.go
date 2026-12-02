@@ -69,6 +69,7 @@ var Libs = tsoptions.Libs
 
 type NameMap = tsoptions.NameMap
 
+var NewDefaultParseConfigHost = tsoptions.NewDefaultParseConfigHost
 var NewParsedCommandLine = tsoptions.NewParsedCommandLine
 var NewTsconfigSourceFileFromFilePath = tsoptions.NewTsconfigSourceFileFromFilePath
 var OptionsDeclarations = tsoptions.OptionsDeclarations
@@ -81,6 +82,9 @@ type ParseCommandLineWorkerDiagnostics = tsoptions.ParseCommandLineWorkerDiagnos
 
 var ParseCompilerOptions = tsoptions.ParseCompilerOptions
 var ParseConfigFileTextToJson = tsoptions.ParseConfigFileTextToJson
+
+type ParseConfigHost = tsoptions.ParseConfigHost
+
 var ParseExtendedConfig = tsoptions.ParseExtendedConfig
 var ParseListTypeOption = tsoptions.ParseListTypeOption
 var ParseString = tsoptions.ParseString
@@ -104,3 +108,4 @@ var TargetToLibMap = tsoptions.TargetToLibMap
 type TsConfigSourceFile = tsoptions.TsConfigSourceFile
 
 var TscBuildOption = tsoptions.TscBuildOption
+var UnmarshalRawCompilerOptions = tsoptions.UnmarshalRawCompilerOptions

@@ -394,7 +394,7 @@ func switchStatementExits(statement *ast.SwitchStatement) bool {
 	}
 
 	for index, clause := range clauses {
-		statements := clause.AsCaseOrDefaultClause().Statements.Nodes
+		statements := clause.Statements()
 		if len(statements) == 0 {
 			// Falls through to the next clause, unless there is no next clause.
 			if index == len(clauses)-1 {

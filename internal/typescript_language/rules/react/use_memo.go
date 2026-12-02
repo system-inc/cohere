@@ -503,7 +503,7 @@ func importSpecifierDeclaration(symbol *ast.Symbol) *ast.Node {
 	if symbol == nil {
 		return nil
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration != nil && declaration.Kind == ast.KindImportSpecifier {
 			return declaration
 		}
@@ -520,7 +520,7 @@ func reactNamespaceImportDeclaration(symbol *ast.Symbol) *ast.Node {
 	if symbol == nil {
 		return nil
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration == nil {
 			continue
 		}
@@ -829,10 +829,10 @@ func reportIfOuterBinding(ruleContext rule.Context, callback *ast.Node, target *
 		return
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(target)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration == nil {
 			continue
 		}

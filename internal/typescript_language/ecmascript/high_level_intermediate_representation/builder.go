@@ -256,8 +256,8 @@ func (builder *builder) captureOf(symbol *ast.Symbol) (Place, bool) {
 	// capture with the outer binding does so through `FunctionExpression.Captures`, which pairs the
 	// two places explicitly.
 	name := ""
-	if symbol.Name != "" {
-		name = symbol.Name
+	if symbol.Name() != "" {
+		name = symbol.Name()
 	}
 	identifier := builder.function.NewIdentifier(name, nil, 0)
 	builder.captured[symbol] = identifier.Id
@@ -762,7 +762,7 @@ func (builder *builder) lowerSwitchStatement(node *ast.Node, label string) {
 		}
 		// A case test is an expression evaluated at dispatch. It is lowered into the block holding
 		// the switch terminal, which is where it evaluates.
-		caseTest := builder.lowerExpressionToPlace(clause.AsCaseOrDefaultClause().Expression)
+		caseTest := builder.lowerExpressionToPlace(clause.AsCaseClause().Expression)
 		cases = append(cases, SwitchCase{Test: &caseTest, Block: blocks[index].Id})
 	}
 
@@ -775,7 +775,7 @@ func (builder *builder) lowerSwitchStatement(node *ast.Node, label string) {
 	builder.pushJump(label, fallthroughBlock.Id, InvalidBlock)
 	for index, clause := range clauses {
 		builder.enter(blocks[index])
-		builder.lowerStatements(clause.AsCaseOrDefaultClause().Statements)
+		builder.lowerStatements(clause.StatementList())
 
 		// Running off the end of a case falls into the next one, or past the switch.
 		next := fallthroughBlock.Id

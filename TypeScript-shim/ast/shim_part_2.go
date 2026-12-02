@@ -4,9 +4,6 @@ package ast
 
 import "github.com/microsoft/TypeScript/tsc/internal/ast"
 
-type KeywordTypeSyntaxKind = ast.KeywordTypeSyntaxKind
-type Kind = ast.Kind
-
 const KindAbstractKeyword = ast.KindAbstractKeyword
 const KindAccessorKeyword = ast.KindAccessorKeyword
 const KindAmpersandAmpersandEqualsToken = ast.KindAmpersandAmpersandEqualsToken
@@ -150,7 +147,6 @@ const KindHeritageClause = ast.KindHeritageClause
 const KindIdentifier = ast.KindIdentifier
 const KindIfKeyword = ast.KindIfKeyword
 const KindIfStatement = ast.KindIfStatement
-const KindImmediateKeyword = ast.KindImmediateKeyword
 const KindImplementsKeyword = ast.KindImplementsKeyword
 const KindImportAttribute = ast.KindImportAttribute
 const KindImportAttributes = ast.KindImportAttributes
@@ -537,6 +533,9 @@ var NewFlowSwitchClauseData = ast.NewFlowSwitchClauseData
 var NewHasFileName = ast.NewHasFileName
 var NewNodeFactory = ast.NewNodeFactory
 var NewNodeVisitor = ast.NewNodeVisitor
+var NewSymbol = ast.NewSymbol
+var NewSymbolTable = ast.NewSymbolTable
+var NewSymbolTableWithCapacity = ast.NewSymbolTableWithCapacity
 
 type NoSubstitutionTemplateLiteral = ast.NoSubstitutionTemplateLiteral
 type NoSubstitutionTemplateLiteralNode = ast.NoSubstitutionTemplateLiteralNode
@@ -598,6 +597,7 @@ var NodeHasKind = ast.NodeHasKind
 var NodeHasName = ast.NodeHasName
 
 type NodeId = ast.NodeId
+type NodeIdGenerator = ast.NodeIdGenerator
 
 var NodeIsDecorated = ast.NodeIsDecorated
 var NodeIsMissing = ast.NodeIsMissing
@@ -889,6 +889,7 @@ type SuperExpression = ast.SuperExpression
 type SwitchStatement = ast.SwitchStatement
 type SwitchStatementNode = ast.SwitchStatementNode
 type Symbol = ast.Symbol
+type SymbolExtraArena = ast.SymbolExtraArena
 type SymbolFlags = ast.SymbolFlags
 
 const SymbolFlagsAccessor = ast.SymbolFlagsAccessor
@@ -930,6 +931,7 @@ const SymbolFlagsMethodExcludes = ast.SymbolFlagsMethodExcludes
 const SymbolFlagsModule = ast.SymbolFlagsModule
 const SymbolFlagsModuleExports = ast.SymbolFlagsModuleExports
 const SymbolFlagsModuleMember = ast.SymbolFlagsModuleMember
+const SymbolFlagsNameProxy = ast.SymbolFlagsNameProxy
 const SymbolFlagsNamespace = ast.SymbolFlagsNamespace
 const SymbolFlagsNamespaceModule = ast.SymbolFlagsNamespaceModule
 const SymbolFlagsNamespaceModuleExcludes = ast.SymbolFlagsNamespaceModuleExcludes
@@ -960,10 +962,16 @@ const SymbolFlagsValueModuleExcludes = ast.SymbolFlagsValueModuleExcludes
 const SymbolFlagsVariable = ast.SymbolFlagsVariable
 
 type SymbolId = ast.SymbolId
+type SymbolIdGenerator = ast.SymbolIdGenerator
+type SymbolMap = ast.SymbolMap
 
 var SymbolName = ast.SymbolName
 
 type SymbolTable = ast.SymbolTable
+
+var SymbolTableOf = ast.SymbolTableOf
+
+type SymbolWithData = ast.SymbolWithData
 type SyntaxList = ast.SyntaxList
 type SyntaxListNode = ast.SyntaxListNode
 type SyntheticExpression = ast.SyntheticExpression

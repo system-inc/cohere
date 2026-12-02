@@ -550,7 +550,7 @@ func correctnessNoCallerDataMutationRemovalBindingOrigin(
 		if !valid {
 			return true
 		}
-		if node.Kind == ast.KindIdentifier && node.Text() == symbol.Name && reference.WritesToBinding(node) {
+		if node.Kind == ast.KindIdentifier && node.Text() == symbol.Name() && reference.WritesToBinding(node) {
 			resolved := ruleContext.TypeChecker.GetSymbolAtLocation(node)
 			if parent := node.Parent; parent != nil && parent.Kind == ast.KindShorthandPropertyAssignment {
 				if valueSymbol := ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(
@@ -706,10 +706,10 @@ func correctnessNoCallerDataMutationLiteralIndex(expression *ast.Node) (int, boo
 // method with the same name can return anything, even when its receiver has a caller origin.
 func correctnessNoCallerDataMutationArrayMethod(ruleContext rule.Context, name *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		owner := declaration.Parent
 		if owner == nil || owner.Kind != ast.KindInterfaceDeclaration || owner.Name() == nil ||
 			(owner.Name().Text() != "Array" && owner.Name().Text() != "ReadonlyArray") ||
@@ -795,7 +795,7 @@ func correctnessNoCallerDataMutationIsReassigned(
 	function *ast.Node,
 	symbol *ast.Symbol,
 ) bool {
-	name := symbol.Name
+	name := symbol.Name()
 	reassigned := false
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
@@ -863,8 +863,8 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 	// Only a name or a literal key names a property. `buffer[offset]` asked about `offset` answers with
 	// the variable, which a source file declares, and would make every element write look like data.
 	if written.Kind == ast.KindPropertyAccessExpression || ast.IsStringOrNumericLiteralLike(key) {
-		if symbol := ruleContext.TypeChecker.GetSymbolAtLocation(key); symbol != nil && len(symbol.Declarations) > 0 {
-			return symbol.Flags&ast.SymbolFlagsSetAccessor == 0 && rule.IsDeclaredInASourceFile(symbol)
+		if symbol := ruleContext.TypeChecker.GetSymbolAtLocation(key); symbol != nil && len(symbol.Declarations()) > 0 {
+			return symbol.Flags()&ast.SymbolFlagsSetAccessor == 0 && rule.IsDeclaredInASourceFile(symbol)
 		}
 	}
 	// No declared property, so the receiver's type decides, and only for a receiver that is itself the
@@ -894,7 +894,7 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 		return true
 	}
 	if alias := checker.AliasOfType(receiverType); alias != nil && alias.Symbol() != nil &&
-		correctnessNoCallerDataMutationDataShapes[alias.Symbol().Name] &&
+		correctnessNoCallerDataMutationDataShapes[alias.Symbol().Name()] &&
 		rule.IsSymbolFromDefaultLibrary(ruleContext.Program, alias.Symbol()) {
 		return true
 	}
@@ -905,10 +905,10 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 // a default-library collection, with every declaration there.
 func correctnessNoCallerDataMutationIsWriter(ruleContext rule.Context, name *ast.Node) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		owner := declaration.Parent
 		if owner == nil || owner.Kind != ast.KindInterfaceDeclaration || owner.Name() == nil {
 			return false
@@ -944,7 +944,7 @@ func correctnessNoCallerDataMutationProcessStateOf(ruleContext rule.Context, par
 		if candidate == nil {
 			continue
 		}
-		for _, declaration := range candidate.Declarations {
+		for _, declaration := range candidate.Declarations() {
 			switch declaration.Kind {
 			case ast.KindInterfaceDeclaration, ast.KindTypeAliasDeclaration, ast.KindClassDeclaration:
 			default:
@@ -953,7 +953,7 @@ func correctnessNoCallerDataMutationProcessStateOf(ruleContext rule.Context, par
 			file := ast.GetSourceFileOfNode(declaration)
 			for _, tag := range correctnessNoCallerDataMutationProcessStateTags(file, declaration) {
 				if correctnessNoCallerDataMutationTagReason(file, tag) != "" {
-					return candidate.Name + " in " + file.FileName().AsString(), true
+					return candidate.Name() + " in " + file.FileName().AsString(), true
 				}
 			}
 		}
@@ -1110,7 +1110,7 @@ func correctnessNoCallerDataMutationOverriddenMethods(ruleContext rule.Context, 
 			if member == nil {
 				continue
 			}
-			for _, declaration := range member.Declarations {
+			for _, declaration := range member.Declarations() {
 				if declaration.Kind != ast.KindMethodDeclaration && declaration.Kind != ast.KindMethodSignature {
 					continue
 				}

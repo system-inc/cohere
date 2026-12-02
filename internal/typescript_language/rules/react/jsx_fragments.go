@@ -297,7 +297,7 @@ func jsxFragmentsIdentifierBindsToFragment(ruleContext rule.Context, identifier 
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if jsxFragmentsDeclarationIsFragment(declaration) {
 			return true
 		}

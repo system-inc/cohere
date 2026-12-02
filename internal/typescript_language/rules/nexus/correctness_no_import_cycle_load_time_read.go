@@ -463,7 +463,7 @@ func correctnessNoImportCycleLoadTimeReadIsValueAlias(typeChecker *checker.Check
 	if target == nil || typeChecker.IsUnknownSymbol(target) {
 		return false
 	}
-	return target.Flags&ast.SymbolFlagsValue != 0 && target.Flags&ast.SymbolFlagsConstEnum == 0
+	return target.Flags()&ast.SymbolFlagsValue != 0 && target.Flags()&ast.SymbolFlagsConstEnum == 0
 }
 
 // correctnessNoImportCycleLoadTimeReadBindingName is one local name an import binds.
@@ -678,7 +678,7 @@ func correctnessNoImportCycleLoadTimeReadScanFile(
 			ruleContext.ReportNode(read, rule.Message{
 				Id: correctnessNoImportCycleLoadTimeReadId,
 				Description: correctnessNoImportCycleLoadTimeReadText.Render(map[string]string{
-					"name":  target.Name,
+					"name":  target.Name(),
 					"file":  path.Base(declaringFile.FileName().AsString()),
 					"cycle": graph.cycleThrough(readerPath, declaringFile.PathKey()),
 				}),
@@ -695,10 +695,10 @@ func correctnessNoImportCycleLoadTimeReadUninitializedDeclaration(
 	typeChecker *checker.Checker,
 	target *ast.Symbol,
 ) *ast.Node {
-	if target == nil || typeChecker.IsUnknownSymbol(target) || target.ValueDeclaration == nil {
+	if target == nil || typeChecker.IsUnknownSymbol(target) || target.ValueDeclaration() == nil {
 		return nil
 	}
-	declaration := target.ValueDeclaration
+	declaration := target.ValueDeclaration()
 	if declaration.Flags&ast.NodeFlagsAmbient != 0 {
 		return nil
 	}

@@ -606,7 +606,7 @@ func resolvedTypeDeclarationBody(ruleContext rule.Context, reference *ast.Node) 
 	// Every declaration is offered rather than the first, because a symbol can carry more than one
 	// through declaration merging and the question is "which declarations contribute members",
 	// not "what single thing is this name".
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		switch declaration.Kind {
 		case ast.KindInterfaceDeclaration:
 			return declaration

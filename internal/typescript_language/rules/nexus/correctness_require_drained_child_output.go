@@ -627,10 +627,10 @@ func correctnessRequireDrainedChildOutputIsExecutor(ruleContext rule.Context, fu
 		return false
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(callee)
-	if symbol == nil || symbol.Name != "Promise" || len(symbol.Declarations) == 0 {
+	if symbol == nil || symbol.Name() != "Promise" || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file == nil || !file.IsDeclarationFile || ast.IsExternalModule(file) {
 			// The default library declares Promise in global script files; a module's own Promise

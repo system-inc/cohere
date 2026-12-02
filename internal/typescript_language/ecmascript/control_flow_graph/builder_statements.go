@@ -347,7 +347,7 @@ func (builder *Builder[E]) switchStatement(node *ast.Node) {
 			firstCaseIndex = index
 		}
 		builder.current = testCur
-		builder.expression(clause.AsCaseOrDefaultClause().Expression)
+		builder.expression(clause.AsCaseClause().Expression)
 		dispatchFrom[index] = builder.current
 		dispatchEdge[index] = builder.linkWithCycleBarrier(builder.current, bodies[index], false)
 		nextTest := builder.newBlock()
@@ -374,7 +374,7 @@ func (builder *Builder[E]) switchStatement(node *ast.Node) {
 		}
 		builder.linkWithCycleBarrier(fallthroughFrom, bodies[index], barrier)
 		builder.enter(bodies[index])
-		builder.statements(clause.AsCaseOrDefaultClause().Statements)
+		builder.statements(clause.StatementList())
 		fallthroughFrom = builder.current
 		if index >= firstCaseIndex && firstCaseIndex != -1 {
 			hadSwitchBreak = builder.jumps[switchJump].broken
