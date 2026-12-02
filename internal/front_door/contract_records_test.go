@@ -38,19 +38,6 @@ func renderRecords(test *testing.T, mode contractMode, lines []string, childExit
 	return renderRecordsIn(test, swiftLanguage, mode, lines, childExit, nil)
 }
 
-// renderRecordsYielding is renderRecords for a run that yields directories, resolved, to the Swift projects
-// below it, as runSwiftProject hands them over.
-func renderRecordsYielding(
-	test *testing.T,
-	mode contractMode,
-	lines []string,
-	childExit int,
-	yieldedDirectories []string,
-) (string, int, error) {
-	test.Helper()
-	return renderRecordsIn(test, swiftLanguage, mode, lines, childExit, yieldedDirectories)
-}
-
 // renderRecordsIn is renderRecords in the words of any child, yielding the directories given, so one
 // helper renders every language's stream the way runContractBinaryUntil would.
 func renderRecordsIn(
@@ -88,6 +75,21 @@ func renderRecordsStartedAt(
 func renderListing(test *testing.T, mode contractMode, lines []string, childExit int) (string, int, error) {
 	test.Helper()
 	return renderRecordsThrough(test, listingInvocation(test), swiftLanguage, mode, lines, childExit, nil, time.Now())
+}
+
+// renderRecordsOwn is renderRecordsIn for a parallel test that reads back what the run left, through the invocation
+// given (listingInvocation), made by the test, so the summary it reads is its own.
+func renderRecordsOwn(
+	test *testing.T,
+	invocation *cohereInvocation,
+	language contractLanguage,
+	mode contractMode,
+	lines []string,
+	childExit int,
+	yieldedDirectories []string,
+) (string, int, error) {
+	test.Helper()
+	return renderRecordsThrough(test, invocation, language, mode, lines, childExit, yieldedDirectories, time.Now())
 }
 
 // listingInvocation is a run's state as TestMain makes testInvocation, made afresh for one parallel test, so what
@@ -161,14 +163,11 @@ func forbidLines(test *testing.T, output string, unwanted ...string) {
 	}
 }
 
-// Not parallel: its subtests render check runs through contractRun, whose record acceptors set testInvocation's
-// summary
 func TestSwiftRunRendersEachContractFixture(test *testing.T) {
-	restorePackageStateAfter(test)
-	// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-	// summary
+	test.Parallel()
 	test.Run("Clean", func(test *testing.T) {
-		output, exitCode, renderRecordsError := renderRecords(
+		test.Parallel()
+		output, exitCode, renderRecordsError := renderListing(
 			test,
 			contractModeCheck,
 			contractFixture(test, "Clean.jsonl"),
@@ -193,10 +192,9 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 		forbidLines(test, output, "did not check everything", "modified tree", "in scope (")
 	})
 
-	// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-	// summary
 	test.Run("Findings", func(test *testing.T) {
-		output, exitCode, renderRecordsError := renderRecords(
+		test.Parallel()
+		output, exitCode, renderRecordsError := renderListing(
 			test,
 			contractModeCheck,
 			contractFixture(test, "Findings.jsonl"),
@@ -219,12 +217,11 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 
 	// --coverage names each rule the record names exactly once, under its category, and counts the
 	// ones the record only counts.
-	// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-	// summary
 	test.Run("FindingsWithCoverage", func(test *testing.T) {
+		test.Parallel()
 		var out bytes.Buffer
 		stream := bufio.NewWriter(&out)
-		run := newContractRun(testInvocation, stream, contractModeCheck, swiftLanguage, "", time.Now())
+		run := newContractRun(listingInvocation(test), stream, contractModeCheck, swiftLanguage, "", time.Now())
 		run.details = true
 		for _, line := range contractFixture(test, "Findings.jsonl") {
 			if acceptError := run.accept([]byte(line)); acceptError != nil {
@@ -245,10 +242,9 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 		forbidLines(test, output, "details: cohere --coverage")
 	})
 
-	// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-	// summary
 	test.Run("TypesBail", func(test *testing.T) {
-		output, exitCode, renderRecordsError := renderRecords(
+		test.Parallel()
+		output, exitCode, renderRecordsError := renderListing(
 			test,
 			contractModeCheck,
 			contractFixture(test, "TypesBail.jsonl"),
@@ -269,10 +265,9 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 
 	// Contract 2: the file the child could not read is named with the excluded files, and the run is
 	// incomplete with exit 1 though every phase ran and nothing was found.
-	// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-	// summary
 	test.Run("Unreadable", func(test *testing.T) {
-		output, exitCode, renderRecordsError := renderRecords(
+		test.Parallel()
+		output, exitCode, renderRecordsError := renderListing(
 			test,
 			contractModeCheck,
 			contractFixture(test, "Unreadable.jsonl"),
@@ -290,10 +285,9 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 
 	// The --unused report renders after lint and is not a gate: two items, and the summary still counts no
 	// findings and exits 0. Were the renderer to count them, the summary check would refuse the stream.
-	// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-	// summary
 	test.Run("Unused", func(test *testing.T) {
-		output, exitCode, renderRecordsError := renderRecords(
+		test.Parallel()
+		output, exitCode, renderRecordsError := renderListing(
 			test,
 			contractModeCheck,
 			contractFixture(test, "Unused.jsonl"),
@@ -344,9 +338,8 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 
 	// A rule the front door has no words for prints under its own id and counts items, never under
 	// another rule's heading.
-	// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-	// summary
 	test.Run("UnusedUnknownRule", func(test *testing.T) {
+		test.Parallel()
 		lines := []string{}
 		for _, line := range contractFixture(test, "Unused.jsonl") {
 			lines = append(
@@ -354,7 +347,7 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 				strings.ReplaceAll(line, "cohere-swift/correctness-no-unused-import", "cohere-swift/unused-parameter"),
 			)
 		}
-		output, exitCode, renderRecordsError := renderRecords(test, contractModeCheck, lines, 0)
+		output, exitCode, renderRecordsError := renderListing(test, contractModeCheck, lines, 0)
 		if renderRecordsError != nil || exitCode != 0 {
 			test.Fatalf("exit %d, err %v\n%s", exitCode, renderRecordsError, output)
 		}
@@ -372,10 +365,9 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 	// The contract's crash: the stream stops after the fix phase. Exit 0 or 1 without a summary is a
 	// crash whatever the code says, so both are asserted.
 	for _, childExit := range []int{0, 1} {
-		// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-		// summary
 		test.Run("CrashWithoutSummary", func(test *testing.T) {
-			output, exitCode, renderRecordsError := renderRecords(
+			test.Parallel()
+			output, exitCode, renderRecordsError := renderListing(
 				test,
 				contractModeCheck,
 				contractFixture(test, "CrashWithoutSummary.jsonl"),
@@ -397,10 +389,8 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 
 // TestSwiftRunRefusesBrokenStreams holds every refusal the contract asks for, each as a mutation of a
 // real fixture. Every one must exit 1 with an error, and none may print a clean bill of health.
-// Not parallel: its subtests render check runs through contractRun, whose record acceptors set testInvocation's
-// summary
 func TestSwiftRunRefusesBrokenStreams(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	findings := contractFixture(test, "Findings.jsonl")
 	clean := contractFixture(test, "Clean.jsonl")
 	bail := contractFixture(test, "TypesBail.jsonl")
@@ -581,10 +571,9 @@ func TestSwiftRunRefusesBrokenStreams(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-		// summary
 		test.Run(testCase.name, func(test *testing.T) {
-			output, exitCode, renderRecordsError := renderRecords(
+			test.Parallel()
+			output, exitCode, renderRecordsError := renderListing(
 				test,
 				contractModeCheck,
 				testCase.lines,
@@ -602,9 +591,8 @@ func TestSwiftRunRefusesBrokenStreams(test *testing.T) {
 
 // TestSwiftRunGroupsExcludedFiles holds both sides of the limit: a reason with many files is one
 // counted line, and a reason with few still names each file.
-// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary
 func TestSwiftRunGroupsExcludedFiles(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	clean := contractFixture(test, "Clean.jsonl")
 	vendored := []string{}
 	for index := range excludedNamedLimit + 1 {
@@ -615,7 +603,7 @@ func TestSwiftRunGroupsExcludedFiles(test *testing.T) {
 	}
 	clean[1] = strings.Replace(clean[1], `"excluded":[`, `"excluded":[`+strings.Join(vendored, ",")+",", 1)
 
-	output, exitCode, renderRecordsError := renderRecords(test, contractModeCheck, clean, 0)
+	output, exitCode, renderRecordsError := renderListing(test, contractModeCheck, clean, 0)
 	if renderRecordsError != nil || exitCode != 0 {
 		test.Fatalf("exit %d, err %v\n%s", exitCode, renderRecordsError, output)
 	}
@@ -678,10 +666,8 @@ func projectRecordAt(test *testing.T, record string, root string, excluded []exc
 // reason is one the child gives for files nobody expects checked; a reason it has never given before counts,
 // so a reworded sentence makes the gap louder. A file the child could not read is this run's own and is never
 // left out. None of it moves the exit code (#ybspptb).
-// Not parallel: it renders check runs through contractRun, whose record acceptors set testInvocation's
-// summary, which it reads back
 func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	resolvedRoot, resolveSymlinksError := filepath.EvalSymlinks(test.TempDir())
 	if resolveSymlinksError != nil {
 		test.Fatal(resolveSymlinksError)
@@ -714,13 +700,22 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 			{childRoot + "/Scratch.swift", "ignored by git"},
 		}
 
-		// Not parallel: it renders a check run through contractRun and reads back testInvocation's summary
 		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			invocation := listingInvocation(test)
 			clean := contractFixture(test, "Clean.jsonl")
 			clean[1] = projectRecordAt(test, clean[1], childRoot, excluded)
 
-			testInvocation.summary = runSummary{}
-			output, exitCode, renderRecordsError := renderRecordsYielding(test, contractModeCheck, clean, 0, yielded)
+			invocation.summary = runSummary{}
+			output, exitCode, renderRecordsError := renderRecordsOwn(
+				test,
+				invocation,
+				swiftLanguage,
+				contractModeCheck,
+				clean,
+				0,
+				yielded,
+			)
 			if renderRecordsError != nil || exitCode != 0 {
 				test.Fatalf(
 					"a clean run with a gap exited %d, err %v, want the 0 it exits without one:\n%s",
@@ -741,23 +736,31 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 				{File: childRoot + "/Stray/Leftover.swift", Reason: declarationsOnlyReason, Language: "Swift"},
 				{File: childRoot + "/Stray/odd.swift", Reason: "a reason no child has given yet", Language: "Swift"},
 			}
-			if !reflect.DeepEqual(testInvocation.summary.Gaps.Unchecked, wantGap) {
+			if !reflect.DeepEqual(invocation.summary.Gaps.Unchecked, wantGap) {
 				test.Errorf(
 					"the gap is %v, want %v: Leftover.swift and odd.swift, and none of the three expected reasons",
-					testInvocation.summary.Gaps.Unchecked,
+					invocation.summary.Gaps.Unchecked,
 					wantGap,
 				)
 			}
 			if markers := uncheckedMarkers(
-				testInvocation.summary,
+				invocation.summary,
 			); !slices.Contains(markers, "⚠ 2 Swift files not checked") {
 				test.Errorf("the footer's markers are %q, want the gap among them", markers)
 			}
 
 			// The control: the same stream yielding nothing names every file, so what was left out above was
 			// the yield at work.
-			testInvocation.summary = runSummary{}
-			output, _, renderRecordsError = renderRecordsYielding(test, contractModeCheck, clean, 0, nil)
+			invocation.summary = runSummary{}
+			output, _, renderRecordsError = renderRecordsOwn(
+				test,
+				invocation,
+				swiftLanguage,
+				contractModeCheck,
+				clean,
+				0,
+				nil,
+			)
 			if renderRecordsError != nil {
 				test.Fatal(renderRecordsError)
 			}
@@ -765,10 +768,10 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 				"  not checked: "+childRoot+"/CapturePhone/App/App.swift (no target of this package compiles it)\n",
 				"  not checked: "+childRoot+"/Tools/Sim/Package.swift (a package manifest)\n",
 			)
-			if len(testInvocation.summary.Gaps.Unchecked) != 3 {
+			if len(invocation.summary.Gaps.Unchecked) != 3 {
 				test.Errorf(
 					"yielding nothing listed %v as not checked, want 3 files",
-					testInvocation.summary.Gaps.Unchecked,
+					invocation.summary.Gaps.Unchecked,
 				)
 			}
 
@@ -782,9 +785,11 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 				childRoot+"/Tools/Sim/Broken.swift",
 				1,
 			)
-			testInvocation.summary = runSummary{}
-			output, exitCode, renderRecordsError = renderRecordsYielding(
+			invocation.summary = runSummary{}
+			output, exitCode, renderRecordsError = renderRecordsOwn(
 				test,
+				invocation,
+				swiftLanguage,
 				contractModeCheck,
 				unreadable,
 				1,
@@ -804,23 +809,25 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 // @generated`, which the child stopped giving at d3bd032b, and every stand-in run on it showed one Swift file
 // not checked (#zskc1pa). A reason the child has never given is still a gap: see
 // TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap.
-// Not parallel: it renders a check run through contractRun and reads back testInvocation's summary
 func TestSwiftRunFindsNoGapInTheCleanFixture(test *testing.T) {
-	restorePackageStateAfter(test)
-	testInvocation.summary = runSummary{}
-	output, exitCode, renderRecordsError := renderRecords(
+	test.Parallel()
+	invocation := listingInvocation(test)
+	output, exitCode, renderRecordsError := renderRecordsOwn(
 		test,
+		invocation,
+		swiftLanguage,
 		contractModeCheck,
 		contractFixture(test, "Clean.jsonl"),
 		0,
+		nil,
 	)
 	if renderRecordsError != nil || exitCode != 0 {
 		test.Fatalf("exit %d, err %v\n%s", exitCode, renderRecordsError, output)
 	}
-	if len(testInvocation.summary.Gaps.Unchecked) != 0 {
-		test.Errorf("the clean fixture's gap is %v, want none", testInvocation.summary.Gaps.Unchecked)
+	if len(invocation.summary.Gaps.Unchecked) != 0 {
+		test.Errorf("the clean fixture's gap is %v, want none", invocation.summary.Gaps.Unchecked)
 	}
-	for _, marker := range uncheckedMarkers(testInvocation.summary) {
+	for _, marker := range uncheckedMarkers(invocation.summary) {
 		if strings.Contains(marker, "Swift file") {
 			test.Errorf("the footer marks %q for the clean fixture, which leaves out only what git ignores", marker)
 		}
@@ -830,10 +837,9 @@ func TestSwiftRunFindsNoGapInTheCleanFixture(test *testing.T) {
 // A gap is named file by file, however many files share its reason, in the account `--verbose` prints and in
 // the list `--json` writes, while a reason nobody expects checked still collapses to a count past the limit. A
 // file of the gap's reason under a yielded directory is in neither, since the run there accounts for it.
-// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-// summary, which it reads back
 func TestSwiftRunNamesEveryFileOfTheGap(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
+	invocation := listingInvocation(test)
 	excluded := []excludedFile{{"/project/App/Main.swift", "no target of this package compiles it"}}
 	wantGap := []uncheckedContractFile{}
 	for index := range excludedNamedLimit + 1 {
@@ -854,9 +860,10 @@ func TestSwiftRunNamesEveryFileOfTheGap(test *testing.T) {
 	clean := contractFixture(test, "Clean.jsonl")
 	clean[1] = projectRecordAt(test, clean[1], "/project", excluded)
 
-	testInvocation.summary = runSummary{}
-	output, exitCode, renderRecordsError := renderRecordsYielding(
+	output, exitCode, renderRecordsError := renderRecordsOwn(
 		test,
+		invocation,
+		swiftLanguage,
 		contractModeCheck,
 		clean,
 		0,
@@ -876,15 +883,15 @@ func TestSwiftRunNamesEveryFileOfTheGap(test *testing.T) {
 		"/project/Vendor/Va.swift",
 		"/project/App/Main.swift",
 	)
-	if !reflect.DeepEqual(testInvocation.summary.Gaps.Unchecked, wantGap) {
-		test.Errorf("the gap is %v, want %v", testInvocation.summary.Gaps.Unchecked, wantGap)
+	if !reflect.DeepEqual(invocation.summary.Gaps.Unchecked, wantGap) {
+		test.Errorf("the gap is %v, want %v", invocation.summary.Gaps.Unchecked, wantGap)
 	}
-	if markers := uncheckedMarkers(testInvocation.summary); !slices.Contains(markers, "⚠ 6 Swift files not checked") {
+	if markers := uncheckedMarkers(invocation.summary); !slices.Contains(markers, "⚠ 6 Swift files not checked") {
 		test.Errorf("the footer's markers are %q, want the six files of the gap counted", markers)
 	}
 
 	// The list as `--json` writes it: each file with its reason and its language, under the key the schema names.
-	encoded, encodeError := json.Marshal(summaryAsJson(testInvocation.summary))
+	encoded, encodeError := json.Marshal(summaryAsJson(invocation.summary))
 	if encodeError != nil {
 		test.Fatal(encodeError)
 	}
@@ -908,9 +915,8 @@ func TestSwiftRunNamesEveryFileOfTheGap(test *testing.T) {
 // TestSwiftRunBelievesABinaryThatFellShort holds the allowed direction of the completeness check: a
 // child that says it did not check everything is believed even when its records show no gap, because
 // it can see gaps no record carries, such as a file it could not read.
-// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary
 func TestSwiftRunBelievesABinaryThatFellShort(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	clean := contractFixture(test, "Clean.jsonl")
 	last := len(clean) - 1
 	clean[last] = strings.Replace(
@@ -920,7 +926,7 @@ func TestSwiftRunBelievesABinaryThatFellShort(test *testing.T) {
 		1,
 	)
 
-	output, exitCode, renderRecordsError := renderRecords(test, contractModeCheck, clean, 1)
+	output, exitCode, renderRecordsError := renderListing(test, contractModeCheck, clean, 1)
 	if renderRecordsError != nil || exitCode != 1 {
 		test.Fatalf("exit %d, err %v\n%s", exitCode, renderRecordsError, output)
 	}
@@ -1112,16 +1118,17 @@ func TestSwiftContractArgumentsRefuseWhatNothingHonors(test *testing.T) {
 // TestSwiftRunListsTheFilesItRewrote: a fix record with its list fills the run summary the footer counts as
 // cohered, each path relative to the package, with the fixes by rule. A record from a child before the list
 // has none, and the summary is left unlisted, never set to no files, so the footer prints no cohered count.
-// Not parallel: it assigns testInvocation's summary and reads back what the Swift record acceptors set
-// there
 func TestSwiftRunListsTheFilesItRewrote(test *testing.T) {
-	restorePackageStateAfter(test)
-	testInvocation.summary = runSummary{}
-	if _, _, renderRecordsError := renderRecords(
+	test.Parallel()
+	invocation := listingInvocation(test)
+	if _, _, renderRecordsError := renderRecordsOwn(
 		test,
+		invocation,
+		swiftLanguage,
 		contractModeCheck,
 		contractFixture(test, "Findings.jsonl"),
 		1,
+		nil,
 	); renderRecordsError != nil {
 		test.Fatal(renderRecordsError)
 	}
@@ -1131,22 +1138,30 @@ func TestSwiftRunListsTheFilesItRewrote(test *testing.T) {
 		Formatted: true,
 		FixedBy:   map[string]int{"cohere-swift/legacy-constructors": 1},
 	}}
-	if !reflect.DeepEqual(testInvocation.summary.Changed, want) {
-		test.Errorf("the summary lists %+v, expected %+v", testInvocation.summary.Changed, want)
+	if !reflect.DeepEqual(invocation.summary.Changed, want) {
+		test.Errorf("the summary lists %+v, expected %+v", invocation.summary.Changed, want)
 	}
-	if testInvocation.summary.cohered() != 1 {
-		test.Errorf("cohered %d, expected the one file listed", testInvocation.summary.cohered())
+	if invocation.summary.cohered() != 1 {
+		test.Errorf("cohered %d, expected the one file listed", invocation.summary.cohered())
 	}
 
-	testInvocation.summary = runSummary{}
-	output, _, renderRecordsError := renderRecords(test, contractModeCheck, contractFixture(test, "Clean.jsonl"), 0)
+	invocation.summary = runSummary{}
+	output, _, renderRecordsError := renderRecordsOwn(
+		test,
+		invocation,
+		swiftLanguage,
+		contractModeCheck,
+		contractFixture(test, "Clean.jsonl"),
+		0,
+		nil,
+	)
 	if renderRecordsError != nil {
 		test.Fatal(renderRecordsError)
 	}
-	if testInvocation.summary.Changed != nil {
+	if invocation.summary.Changed != nil {
 		test.Errorf(
 			"a stream with no list set the summary to %+v; it is not listed, not empty",
-			testInvocation.summary.Changed,
+			invocation.summary.Changed,
 		)
 	}
 	forbidLines(test, output, "cohered")
@@ -1156,14 +1171,22 @@ func TestSwiftRunListsTheFilesItRewrote(test *testing.T) {
 // names it with its real path in the account `--verbose` prints, counts it in the footer every view ends with, lists it
 // in `--json`'s gaps, and exits 1, incomplete. The same stream calling itself complete is refused: its own fix record
 // shows a gap.
-// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestSwiftRunNamesTheFilesItDidNotWrite(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
+	invocation := listingInvocation(test)
 	lines := contractFixture(test, "NotWritten.jsonl")
 	render := func(mode outputMode) string {
 		test.Helper()
-		testInvocation.output, testInvocation.summary = outputSettings{Mode: mode}, runSummary{}
-		output, exitCode, renderRecordsError := renderRecords(test, contractModeCheck, lines, 1)
+		invocation.output, invocation.summary = outputSettings{Mode: mode}, runSummary{}
+		output, exitCode, renderRecordsError := renderRecordsOwn(
+			test,
+			invocation,
+			swiftLanguage,
+			contractModeCheck,
+			lines,
+			1,
+			nil,
+		)
 		if renderRecordsError != nil || exitCode != 1 {
 			test.Fatalf("exit %d, err %v\n%s", exitCode, renderRecordsError, output)
 		}
@@ -1178,8 +1201,8 @@ func TestSwiftRunNamesTheFilesItDidNotWrite(test *testing.T) {
 	want := []notWrittenFile{
 		{File: "/project/Sources/Example/Linked/Outside.swift", RealPath: "/elsewhere/Outside.swift"},
 	}
-	if !reflect.DeepEqual(testInvocation.summary.Gaps.NotWritten, want) {
-		test.Errorf("the summary's gap is %+v, want %+v", testInvocation.summary.Gaps.NotWritten, want)
+	if !reflect.DeepEqual(invocation.summary.Gaps.NotWritten, want) {
+		test.Errorf("the summary's gap is %+v, want %+v", invocation.summary.Gaps.NotWritten, want)
 	}
 	requireLines(test, render(outputHuman), "⚠ not written: 1 file reached through a link outside the root")
 
@@ -1198,8 +1221,16 @@ func TestSwiftRunNamesTheFilesItDidNotWrite(test *testing.T) {
 
 	claimed := slices.Clone(lines)
 	claimed[len(claimed)-1] = `{"kind":"summary","findings":2,"complete":true,"exitCode":1}`
-	testInvocation.output, testInvocation.summary = outputSettings{Mode: outputHuman}, runSummary{}
-	if _, _, renderRecordsError := renderRecords(test, contractModeCheck, claimed, 1); renderRecordsError == nil ||
+	invocation.output, invocation.summary = outputSettings{Mode: outputHuman}, runSummary{}
+	if _, _, renderRecordsError := renderRecordsOwn(
+		test,
+		invocation,
+		swiftLanguage,
+		contractModeCheck,
+		claimed,
+		1,
+		nil,
+	); renderRecordsError == nil ||
 		!strings.Contains(renderRecordsError.Error(), "calls the run complete") {
 		test.Errorf("a stream calling itself complete over a file not written was not refused: %v", renderRecordsError)
 	}
@@ -1208,13 +1239,18 @@ func TestSwiftRunNamesTheFilesItDidNotWrite(test *testing.T) {
 // TestContractRunRendersAGoStreamInGoWords renders a clean cohere-go's stream through the renderer Swift
 // uses, and holds that every sentence names cohere-go's world: a Swift word in a Go run's output would
 // tell a reader the wrong language checked their code.
-// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-// summary
 func TestContractRunRendersAGoStreamInGoWords(test *testing.T) {
-	restorePackageStateAfter(test)
-	testInvocation.summary = runSummary{}
-	output, exitCode, renderRecordsInError := renderRecordsIn(test, goLanguage("module"), contractModeCheck,
-		contractFixture(test, "GoClean.jsonl"), 0, nil)
+	test.Parallel()
+	invocation := listingInvocation(test)
+	output, exitCode, renderRecordsInError := renderRecordsOwn(
+		test,
+		invocation,
+		goLanguage("module"),
+		contractModeCheck,
+		contractFixture(test, "GoClean.jsonl"),
+		0,
+		nil,
+	)
 	if renderRecordsInError != nil || exitCode != 0 {
 		test.Fatalf("exit %d, err %v\n%s", exitCode, renderRecordsInError, output)
 	}
@@ -1229,8 +1265,8 @@ func TestContractRunRendersAGoStreamInGoWords(test *testing.T) {
 	// The fixture leaves out only a file git ignores, which nobody expects checked, so a clean run keeps no gap.
 	// It carried `marked // Code generated`, which the child stopped giving when a generated file stayed ours,
 	// and every other reason is a gap (TestAGoRunNamesAFileOnlyAnotherPlatformBuilds).
-	if len(testInvocation.summary.Gaps.Unchecked) != 0 {
-		test.Errorf("a clean Go run kept the gap %v", testInvocation.summary.Gaps.Unchecked)
+	if len(invocation.summary.Gaps.Unchecked) != 0 {
+		test.Errorf("a clean Go run kept the gap %v", invocation.summary.Gaps.Unchecked)
 	}
 }
 
@@ -1242,10 +1278,9 @@ func TestContractRunRendersAGoStreamInGoWords(test *testing.T) {
 // never a failure. A file git ignores is one nobody expects checked and stays out of the gap, and so is one a run of
 // every build says another build checked, whose reason names the build and whose account line says that build
 // checked it (#72n9mq0).
-// Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's
-// summary, which it reads back
 func TestAGoRunNamesAFileOnlyAnotherPlatformBuilds(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
+	invocation := listingInvocation(test)
 	// The child's words on a Mac (internal/go_language/load/excluded.go).
 	const constraintsReason = "excluded by build constraints on darwin/arm64"
 	const cgoReason = `imports "C", and cgo is off for darwin/arm64`
@@ -1258,9 +1293,15 @@ func TestAGoRunNamesAFileOnlyAnotherPlatformBuilds(test *testing.T) {
 		{"/project/scratch.go", "ignored by git"},
 	})
 
-	testInvocation.summary = runSummary{}
-	output, exitCode, renderRecordsInError := renderRecordsIn(test, goLanguage("module"), contractModeCheck, stream, 0,
-		nil)
+	output, exitCode, renderRecordsInError := renderRecordsOwn(
+		test,
+		invocation,
+		goLanguage("module"),
+		contractModeCheck,
+		stream,
+		0,
+		nil,
+	)
 	if renderRecordsInError != nil || exitCode != 0 {
 		test.Fatalf("a clean Go run with a gap exited %d, err %v, want the 0 it exits without one:\n%s",
 			exitCode, renderRecordsInError, output)
@@ -1270,10 +1311,10 @@ func TestAGoRunNamesAFileOnlyAnotherPlatformBuilds(test *testing.T) {
 		{File: "/project/internal/open/open_linux.go", Reason: constraintsReason, Language: "Go"},
 		{File: "/project/internal/open/open_windows.go", Reason: constraintsReason, Language: "Go"},
 	}
-	if !reflect.DeepEqual(testInvocation.summary.Gaps.Unchecked, wantGap) {
+	if !reflect.DeepEqual(invocation.summary.Gaps.Unchecked, wantGap) {
 		test.Errorf("the gap is %v, want %v: every file only another platform builds, and not what git ignores "+
 			"or another build checked",
-			testInvocation.summary.Gaps.Unchecked, wantGap)
+			invocation.summary.Gaps.Unchecked, wantGap)
 	}
 	for _, file := range wantGap {
 		requireLines(test, output, "  not checked: "+file.File+" ("+file.Reason+")\n")
@@ -1283,10 +1324,10 @@ func TestAGoRunNamesAFileOnlyAnotherPlatformBuilds(test *testing.T) {
 		"  checked by the windows/arm64 build: /project/internal/separator/separator_windows.go\n")
 	forbidLines(test, output, "not checked: /project/internal/separator/separator_windows.go")
 
-	if testInvocation.summary.failed() {
-		test.Errorf("the gap failed the run: %+v", testInvocation.summary.Gaps)
+	if invocation.summary.failed() {
+		test.Errorf("the gap failed the run: %+v", invocation.summary.Gaps)
 	}
-	line := footer(testInvocation.summary, plain, footerOptions{})
+	line := footer(invocation.summary, plain, footerOptions{})
 	if !strings.HasPrefix(line, "✓ 💎") || !strings.Contains(line, " • ⚠ 3 Go files not checked") {
 		test.Errorf("the footer is %q, want a green verdict with the three files counted in Go's words", line)
 	}
@@ -1295,7 +1336,7 @@ func TestAGoRunNamesAFileOnlyAnotherPlatformBuilds(test *testing.T) {
 	}
 
 	// The list as `--json` writes it: each file with its reason and its language, under the key the schema names.
-	encoded, encodeError := json.Marshal(summaryAsJson(testInvocation.summary))
+	encoded, encodeError := json.Marshal(summaryAsJson(invocation.summary))
 	if encodeError != nil {
 		test.Fatal(encodeError)
 	}
@@ -1366,6 +1407,28 @@ func renderGoStreamStartedAt(
 	return output, testInvocation.summary
 }
 
+// renderGoStreamOwn is renderGoStreamAs for a parallel test, through an invocation made afresh for the render
+// (listingInvocation), so the summary it gives is that render's alone.
+func renderGoStreamOwn(test *testing.T, mode outputMode, lines []string) (string, runSummary) {
+	test.Helper()
+	invocation := listingInvocation(test)
+	invocation.output = outputSettings{Mode: mode}
+	output, exitCode, renderRecordsError := renderRecordsThrough(
+		test,
+		invocation,
+		goLanguage("module"),
+		contractModeCheck,
+		lines,
+		0,
+		nil,
+		time.Now(),
+	)
+	if renderRecordsError != nil || exitCode != 0 {
+		test.Fatalf("exit %d, err %v\n%s", exitCode, renderRecordsError, output)
+	}
+	return output, invocation.summary
+}
+
 // summaryJsonOf is the summary line a `--json` run printed, or a failure naming the output when there is none.
 func summaryJsonOf(test *testing.T, output string) string {
 	test.Helper()
@@ -1382,14 +1445,13 @@ func summaryJsonOf(test *testing.T, output string) string {
 // says so: one count line under the types line and each file by name in the account `--verbose` prints, one
 // marker in the footer every view ends with, both fields in `--json`'s gaps, and neither fails the run, since
 // what was withheld is not the project's to fix.
-// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestContractRunSaysWhatAGoRunWithheldForCgo(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	withheld := goStreamWithheld(test,
 		`"withheldInDependencyCgo":[{"package":"net","file":"/goroot/src/net/cgo_unix.go","errors":1}],`+
 			`"withheldDependencyCgoDeclarations":14`)
 
-	verbose, summary := renderGoStreamAs(test, outputVerbose, withheld)
+	verbose, summary := renderGoStreamOwn(test, outputVerbose, withheld)
 	requireLines(test, verbose,
 		"types: 0 diagnostics over 3 files in 240ms\n"+
 			"  types: withheld 1 type error in 1 file of dependencies with cgo, and 14 of their declarations were "+
@@ -1409,11 +1471,11 @@ func TestContractRunSaysWhatAGoRunWithheldForCgo(test *testing.T) {
 
 	const marker = " • ⚠ cgo withheld: 1 type error in 1 dependency file, 14 declarations"
 	requireLines(test, verbose, marker)
-	human, _ := renderGoStreamAs(test, outputHuman, withheld)
+	human, _ := renderGoStreamOwn(test, outputHuman, withheld)
 	requireLines(test, human, marker)
 	forbidLines(test, human, "types: withheld", "cgo_unix.go")
 
-	jsonOutput, _ := renderGoStreamAs(test, outputJson, withheld)
+	jsonOutput, _ := renderGoStreamOwn(test, outputJson, withheld)
 	var decoded struct {
 		Verdict string `json:"verdict"`
 		Gaps    struct {
@@ -1433,18 +1495,17 @@ func TestContractRunSaysWhatAGoRunWithheldForCgo(test *testing.T) {
 
 // A Go run that withheld nothing, as on macOS, says nothing of it: no line in the account, no marker in the
 // footer, and neither field in `--json`'s gaps.
-// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestContractRunSaysNothingWhenAGoRunWithheldNothing(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	nothing := goStreamWithheld(test, `"withheldInDependencyCgo":[],"withheldDependencyCgoDeclarations":0`)
 
-	verbose, _ := renderGoStreamAs(test, outputVerbose, nothing)
+	verbose, _ := renderGoStreamOwn(test, outputVerbose, nothing)
 	requireLines(test, verbose, "types: 0 diagnostics over 3 files in 240ms\n")
 	forbidLines(test, verbose, "withheld", "cgo")
-	human, _ := renderGoStreamAs(test, outputHuman, nothing)
+	human, _ := renderGoStreamOwn(test, outputHuman, nothing)
 	forbidLines(test, human, "withheld", "cgo")
 
-	jsonOutput, _ := renderGoStreamAs(test, outputJson, nothing)
+	jsonOutput, _ := renderGoStreamOwn(test, outputJson, nothing)
 	forbidLines(test, summaryJsonOf(test, jsonOutput), "withheldInDependencyCgo", "withheldDependencyCgoDeclarations")
 }
 
@@ -1452,9 +1513,8 @@ func TestContractRunSaysNothingWhenAGoRunWithheldNothing(test *testing.T) {
 // file by name in the account `--verbose` prints, one marker in the footer every view ends with, and the file in
 // `--json`'s gaps. It fails nothing, since every file was checked (#34r3v1y), and a run whose summary names none says
 // nothing.
-// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestContractRunNamesEachGoWorkSumGoListMayHaveRewritten(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	unguarded := contractFixture(test, "GoClean.jsonl")
 	summaryIndex := slices.IndexFunc(unguarded, func(line string) bool {
 		return strings.HasPrefix(line, `{"kind":"summary"`)
@@ -1465,7 +1525,7 @@ func TestContractRunNamesEachGoWorkSumGoListMayHaveRewritten(test *testing.T) {
 	unguarded[summaryIndex] = strings.TrimSuffix(unguarded[summaryIndex], "}") +
 		`,"unguardedWorkspaceSums":["/work/go.work.sum"]}`
 
-	verbose, summary := renderGoStreamAs(test, outputVerbose, unguarded)
+	verbose, summary := renderGoStreamOwn(test, outputVerbose, unguarded)
 	requireLines(test, verbose, "  go list may have rewritten /work/go.work.sum\n")
 	if !slices.Equal(summary.Gaps.UnguardedWorkspaceSums, []string{"/work/go.work.sum"}) {
 		test.Errorf("the gap names %q, want /work/go.work.sum", summary.Gaps.UnguardedWorkspaceSums)
@@ -1475,14 +1535,14 @@ func TestContractRunNamesEachGoWorkSumGoListMayHaveRewritten(test *testing.T) {
 	}
 	const marker = " • ⚠ go list may have rewritten go.work.sum"
 	requireLines(test, verbose, marker)
-	human, _ := renderGoStreamAs(test, outputHuman, unguarded)
+	human, _ := renderGoStreamOwn(test, outputHuman, unguarded)
 	requireLines(test, human, marker)
-	jsonOutput, _ := renderGoStreamAs(test, outputJson, unguarded)
+	jsonOutput, _ := renderGoStreamOwn(test, outputJson, unguarded)
 	requireLines(test, summaryJsonOf(test, jsonOutput), `"unguardedWorkspaceSums":["/work/go.work.sum"]`)
 
-	clean, _ := renderGoStreamAs(test, outputVerbose, contractFixture(test, "GoClean.jsonl"))
+	clean, _ := renderGoStreamOwn(test, outputVerbose, contractFixture(test, "GoClean.jsonl"))
 	forbidLines(test, clean, "go.work.sum")
-	cleanJson, _ := renderGoStreamAs(test, outputJson, contractFixture(test, "GoClean.jsonl"))
+	cleanJson, _ := renderGoStreamOwn(test, outputJson, contractFixture(test, "GoClean.jsonl"))
 	forbidLines(test, summaryJsonOf(test, cleanJson), "unguardedWorkspaceSums")
 }
 
@@ -1490,9 +1550,8 @@ func TestContractRunNamesEachGoWorkSumGoListMayHaveRewritten(test *testing.T) {
 // and the way out: in the account `--verbose` prints, as one note in the footer every view ends with, and in
 // `--json`'s summary. It is no gap and fails nothing, the exit 0 and the pass unmoved, since go list's listing is exact
 // (#10jd42n), and a run whose summary says nothing of the versions says nothing.
-// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestContractRunSaysTheGoVersionsWhenTheyDiffer(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	differing := contractFixture(test, "GoClean.jsonl")
 	summaryIndex := slices.IndexFunc(differing, func(line string) bool {
 		return strings.HasPrefix(line, `{"kind":"summary"`)
@@ -1504,27 +1563,27 @@ func TestContractRunSaysTheGoVersionsWhenTheyDiffer(test *testing.T) {
 		`,"goVersionsDiffer":{"goCommand":"go1.27.4","builtWith":"go1.27.1"}}`
 
 	// renderGoStreamAs holds every rendering to exit 0, so the note moving the exit fails there.
-	verbose, summary := renderGoStreamAs(test, outputVerbose, differing)
+	verbose, summary := renderGoStreamOwn(test, outputVerbose, differing)
 	requireLines(test, verbose, "  listing: the go command is go1.27.4 and cohere was built with go1.27.1, so go "+
 		"list listed the packages, which is slower; install Go go1.27.1, or build cohere from source, to list in "+
 		"process\n")
-	clean, cleanRun := renderGoStreamAs(test, outputVerbose, contractFixture(test, "GoClean.jsonl"))
+	clean, cleanRun := renderGoStreamOwn(test, outputVerbose, contractFixture(test, "GoClean.jsonl"))
 	if summary.failed() || !reflect.DeepEqual(summary.Gaps, cleanRun.Gaps) {
 		test.Errorf("the versions differing failed the run or read as a gap: %+v", summary.Gaps)
 	}
 	const note = " • ⚠ the go command is go1.27.4 and cohere was built with go1.27.1, so go list listed the " +
 		"packages, which is slower; install Go go1.27.1, or build cohere from source, to list in process"
 	requireLines(test, verbose, note)
-	human, _ := renderGoStreamAs(test, outputHuman, differing)
+	human, _ := renderGoStreamOwn(test, outputHuman, differing)
 	requireLines(test, human, note)
 	forbidLines(test, human, "✗")
-	jsonOutput, _ := renderGoStreamAs(test, outputJson, differing)
+	jsonOutput, _ := renderGoStreamOwn(test, outputJson, differing)
 	summaryLine := summaryJsonOf(test, jsonOutput)
 	requireLines(test, summaryLine, `"goVersionsDiffer":{"goCommand":"go1.27.4","builtWith":"go1.27.1"}`,
 		`"verdict":"pass"`)
 
 	forbidLines(test, clean, "listing:", "cohere was built with")
-	cleanJson, _ := renderGoStreamAs(test, outputJson, contractFixture(test, "GoClean.jsonl"))
+	cleanJson, _ := renderGoStreamOwn(test, outputJson, contractFixture(test, "GoClean.jsonl"))
 	forbidLines(test, summaryJsonOf(test, cleanJson), "goVersionsDiffer")
 }
 
@@ -1542,24 +1601,32 @@ func swiftStreamSeeded(test *testing.T, seedFields string) []string {
 	return nil
 }
 
-// renderSwiftStreamAs renders a Swift stream under one output mode from a fresh summary, and gives the output with
-// the summary the run left.
+// renderSwiftStreamAs renders a Swift stream under one output mode through an invocation made afresh for the render
+// (listingInvocation), and gives the output with the summary the run left.
 func renderSwiftStreamAs(test *testing.T, mode outputMode, lines []string) (string, runSummary) {
 	test.Helper()
-	testInvocation.output, testInvocation.summary = outputSettings{Mode: mode}, runSummary{}
-	output, exitCode, renderRecordsInError := renderRecordsIn(test, swiftLanguage, contractModeCheck, lines, 0, nil)
+	invocation := listingInvocation(test)
+	invocation.output = outputSettings{Mode: mode}
+	output, exitCode, renderRecordsInError := renderRecordsOwn(
+		test,
+		invocation,
+		swiftLanguage,
+		contractModeCheck,
+		lines,
+		0,
+		nil,
+	)
 	if renderRecordsInError != nil || exitCode != 0 {
 		test.Fatalf("exit %d, err %v\n%s", exitCode, renderRecordsInError, output)
 	}
-	return output, testInvocation.summary
+	return output, invocation.summary
 }
 
 // A Swift run whose scripts' check took the toolchain's SDK index units from a seed says so where #f6pqraj ruled:
 // one line in the account `--verbose` prints, `swift.sdkIndexSeed` in `--json`'s summary, nothing in the default
 // view. A miss is said as plainly, and a run with no seed field says nothing of one.
-// Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestContractRunNamesTheSdkIndexSeed(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
 	hit := swiftStreamSeeded(test, `"sdkIndexSeed":{"key":"81593ad4","hit":true}`)
 
 	verbose, summary := renderSwiftStreamAs(test, outputVerbose, hit)
@@ -1637,15 +1704,14 @@ func TestWithheldCgoSentenceCountsEachPartItHas(test *testing.T) {
 
 // TestContractRunLabelsAGoCompilerFindingGo holds that a compiler finding with no group of its own carries
 // the Go compiler's label where a rule goes, as a Swift one carries swiftc's.
-// Not parallel: it swaps testInvocation's output and summary, and acceptFinding counts into
-// its summary
 func TestContractRunLabelsAGoCompilerFindingGo(test *testing.T) {
-	restorePackageStateAfter(test)
-	testInvocation.output, testInvocation.summary = outputSettings{Mode: outputHuman}, runSummary{}
+	test.Parallel()
+	invocation := listingInvocation(test)
+	invocation.output, invocation.summary = outputSettings{Mode: outputHuman}, runSummary{}
 
 	var out bytes.Buffer
 	stream := bufio.NewWriter(&out)
-	run := newContractRun(testInvocation, stream, contractModeCheck, goLanguage("module"), "", time.Now())
+	run := newContractRun(invocation, stream, contractModeCheck, goLanguage("module"), "", time.Now())
 	record := &contractFindingRecord{Source: "compiler", File: "internal/thing/thing.go", Line: 3, Column: 7,
 		Severity: "error", Message: "undefined: missing"}
 	if acceptFindingError := run.acceptFinding(record); acceptFindingError != nil {
@@ -1698,13 +1764,21 @@ func TestContractRunVersionInGoWords(test *testing.T) {
 // TestASwiftRunUnderNoCacheSaysItsCacheWasOff: a Swift run under `--no-cache` says so in its summary's
 // `cache.off` and in the verbose account, as a TypeScript run does, and a run with its cache on says neither.
 // Every Swift summary once said the cache was on under `--no-cache`, because only the TypeScript pipeline set it.
-// Not parallel: it sets testInvocation's cacheOff and output, which every run reads.
 func TestASwiftRunUnderNoCacheSaysItsCacheWasOff(test *testing.T) {
-	restorePackageStateAfter(test)
+	test.Parallel()
+	invocation := listingInvocation(test)
 	for _, off := range []bool{true, false} {
-		testInvocation.cacheOff = off
-		testInvocation.output = outputSettings{Mode: outputJson}
-		output, _, renderRecordsError := renderRecords(test, contractModeCheck, contractFixture(test, "Clean.jsonl"), 0)
+		invocation.cacheOff = off
+		invocation.output = outputSettings{Mode: outputJson}
+		output, _, renderRecordsError := renderRecordsOwn(
+			test,
+			invocation,
+			swiftLanguage,
+			contractModeCheck,
+			contractFixture(test, "Clean.jsonl"),
+			0,
+			nil,
+		)
 		if renderRecordsError != nil {
 			test.Fatalf("rendering under cacheOff %t: %v", off, renderRecordsError)
 		}
@@ -1726,8 +1800,16 @@ func TestASwiftRunUnderNoCacheSaysItsCacheWasOff(test *testing.T) {
 			test.Errorf("the summary's cache.off is %t under cacheOff %t", summary.Cache.Off, off)
 		}
 
-		testInvocation.output = outputSettings{Mode: outputVerbose}
-		output, _, renderRecordsError = renderRecords(test, contractModeCheck, contractFixture(test, "Clean.jsonl"), 0)
+		invocation.output = outputSettings{Mode: outputVerbose}
+		output, _, renderRecordsError = renderRecordsOwn(
+			test,
+			invocation,
+			swiftLanguage,
+			contractModeCheck,
+			contractFixture(test, "Clean.jsonl"),
+			0,
+			nil,
+		)
 		if renderRecordsError != nil {
 			test.Fatalf("rendering verbose under cacheOff %t: %v", off, renderRecordsError)
 		}
