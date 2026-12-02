@@ -167,3 +167,30 @@ func (store integrateJobReplay) wholeTreeMissed(each dueWholeTreeReader) string 
 	return fmt.Sprintf("; moved since its last pass (key %s, %s): %s", key[:min(12, len(key))], by,
 		strings.Join(moved, ", "))
 }
+
+// passKeptOfBinary is the key of each's run's last kept pass (keepWholeTreeLast) when that pass's key held each's
+// binary, and whether it did. A pass of the binary older than the last isn't looked for, so a replay it alone would
+// prove is refused, the side a miss errs on.
+func (store integrateJobReplay) passKeptOfBinary(each dueWholeTreeReader) (string, bool) {
+	if store.directory == "" {
+		return "", false
+	}
+	last, readError := os.ReadFile(store.recordPath(wholeTreeLastStep, wholeTreeLastName(each)))
+	if readError != nil {
+		return "", false
+	}
+	key := strings.TrimSpace(string(last))
+	if !replayKeyPattern.MatchString(key) {
+		return "", false
+	}
+	contents, recordError := os.ReadFile(store.recordPath(wholeTreeStep, key))
+	if recordError != nil {
+		return "", false
+	}
+	// A record is what was said, who recorded it, then the inputs its key read, one a line (record).
+	lines := strings.Split(strings.TrimSuffix(string(contents), "\n"), "\n")
+	if len(lines) < 3 || !slices.Contains(lines[2:], "binary "+each.binary) {
+		return "", false
+	}
+	return key, true
+}

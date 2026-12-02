@@ -329,6 +329,12 @@ type integrateJobRun struct {
 	// wholeTreePasses is each due whole tree reader whose test passed with its log proven, kept in the replay store
 	// only once the job has passed (keepWholeTreePasses).
 	wholeTreePasses []dueWholeTreeReader
+	// wholeTreeReplays is each due whole tree reader whose go test said `(cached)`, read from the tests' output before
+	// their logs are proven (wholeTreeGoReplays).
+	wholeTreeReplays wholeTreeReplays
+	// wholeTreeUnproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass
+	// proves (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).
+	wholeTreeUnproven []string
 	// wholeTreeTaken is each keyed whole tree reader wholeTree took out of the module's go test, by import path, the
 	// ones it skipped and the ones it ran apart, which the why record lists beside the module's packages (#24pasb6):
 	// without them a reader that ran apart was never in the last job's record, and read as new on every job.
@@ -1653,6 +1659,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return "", 1
 		}
 	}
+	// A due reader's go test that replayed from go's cache started no wrapper, so left no log (#kew2qrw).
+	job.wholeTreeReplays = wholeTreeGoReplays(output)
 	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	if proveError != nil {
@@ -1672,6 +1680,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		readGateSkips(job.rerunRecordDirectory()))
 	if code != 0 {
 		return "", code
+	}
+	// Asked once the verdict is green, so a red test, or a job stopped at one, which leaves a reader no log, is said as
+	// itself rather than as the log it left none of.
+	if unprovenError := job.wholeTreeUnprovenError(); unprovenError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", unprovenError)
+		return "", 1
 	}
 	// Kept for the next job only once the whole job passes (keepPassedSkips): a job whose checks then refuse never
 	// lands, so its skips are no count a later job may read a jump against.
