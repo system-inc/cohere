@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/system-inc/cohere/internal/go_language/load/load_testing"
 )
 
 // rootSyntaxFiles are a module whose package root imports dependency, a package of the same module the pattern does
@@ -143,8 +145,8 @@ func TestARootSyntaxLoadWithholdsWhatTheWholeLoadDoes(test *testing.T) {
 	test.Parallel()
 
 	root := loadedCgoFixtures(test)
-	lean, loadError := loadWorkspace(filepath.Join(root, "project"), []string{"./..."}, cgoEnvironment, nil, false,
-		Caching{rootSyntaxOnly: true}, nil)
+	lean, loadError := loadWorkspace(filepath.Join(root, "project"), []string{"./..."}, load_testing.CgoEnvironment,
+		nil, false, Caching{rootSyntaxOnly: true}, nil)
 	if loadError != nil {
 		test.Fatal(loadError)
 	}

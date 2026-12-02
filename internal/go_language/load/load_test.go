@@ -2,8 +2,6 @@ package load
 
 import (
 	"fmt"
-	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,65 +9,16 @@ import (
 	"sync"
 	"testing"
 
-	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/packages"
 
-	"github.com/system-inc/cohere/internal/go_language/check/checker"
+	"github.com/system-inc/cohere/internal/go_language/load/load_testing"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
-// fixtureFiles are the modules the tests load. clean has a package with in-package and external tests, whose
-// external tests reach it again through q (so go list builds "q [p.test]"), packages with no tests, and a file
-// behind `//go:build ignore`; it requires outside, a module beside it that a pattern names, with an ignored file
-// of its own. clean also has directories go list matches as no package: a windows-only package, a directory of
-// `//go:build ignore` scripts, and _tools, which ./... skips by its name though go would build its file. Its
-// tagged package builds only under the `-tags=special` the load's `GOFLAGS` sets. Two files import "C", which
-// cgo being off leaves out though no build line does: one beside plain.go, which go list reports as ignored,
-// and one alone in native, which go list matches as no package. broken has one package for each way a load
-// fails.
-var fixtureFiles = map[string]string{
-	"clean/go.mod": "module example.com/clean\n\ngo 1.21\n\nrequire example.com/outside v0.0.0\n\n" +
-		"replace example.com/outside => ../outside\n",
-	"clean/p/p.go":      "package p\n\nfunc Double(value int) int { return value * 2 }\n",
-	"clean/p/p_test.go": "package p\n\nimport \"testing\"\n\nfunc TestDouble(test *testing.T) { _ = Double(2) }\n",
-	"clean/p/external_test.go": "package p_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/clean/p\"\n" +
-		"\t\"example.com/clean/q\"\n)\n\nfunc TestQuadruple(test *testing.T) { _ = q.Quadruple(p.Double(1)) }\n",
-	"clean/p/ignored.go": "//go:build ignore\n\npackage p\n",
-	"clean/q/q.go": "package q\n\nimport \"example.com/clean/p\"\n\n" +
-		"func Quadruple(value int) int { return p.Double(p.Double(value)) }\n",
-	"clean/plain/plain.go":              "package plain\n\nconst Name = \"plain\"\n",
-	"clean/windowsonly/only_windows.go": "package windowsonly\n",
-	"clean/plain/native.go":             "package plain\n\nimport \"C\"\n",
-	"clean/native/native.go":            "package native\n\nimport \"C\"\n",
-	"clean/scripts/first.go":            "//go:build ignore\n\npackage main\n\nfunc main() {}\n",
-	"clean/scripts/second.go":           "//go:build ignore\n\npackage main\n\nfunc main() {}\n",
-	"clean/_tools/tool.go":              "package tools\n",
-	"clean/tagged/tagged.go":            "//go:build special\n\npackage tagged\n",
-
-	"outside/go.mod":     "module example.com/outside\n\ngo 1.21\n",
-	"outside/outside.go": "package outside\n\nconst Name = \"outside\"\n",
-	"outside/ignored.go": "//go:build ignore\n\npackage outside\n",
-
-	"broken/go.mod":         "module example.com/broken\n\ngo 1.21\n",
-	"broken/parse/parse.go": "package parse\n\nfunc Broken( {\n}\n",
-	"broken/types/types.go": "package types\n\nvar Count int = \"text\"\n",
-	"broken/types/types_test.go": "package types\n\nimport \"testing\"\n\n" +
-		"func TestCount(test *testing.T) { _ = Count }\n",
-	"broken/list/list.go": "package list\n\nimport \"example.com/broken/missing\"\n\n" +
-		"var Value = missing.Value\n",
-	"broken/signature/signature.go": "package signature\n",
-	"broken/signature/signature_test.go": "package signature\n\nimport \"testing\"\n\n" +
-		"func TestWrong(count int) {}\n\nfunc BenchmarkWrong(test *testing.T) {}\n",
-}
-
-// cleanEnvironment is what clean is loaded under: linux/amd64, so a target that is not the host's shows the
-// load's environment reaches every go command it runs, cgo off, and a tag only `GOFLAGS` sets.
-var cleanEnvironment = []string{"GOWORK=off", "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0", "GOFLAGS=-tags=special"}
-
-// fixtures is the modules written and loaded once per test binary: each load type-checks the standard
-// library from source, seconds of work every test only reads. census is clean's .go files, as the project's
-// census would list them.
+// fixtures is the modules load_testing.FixtureFiles holds, written and loaded once per test binary: each load
+// type-checks the standard library from source, seconds of work every test only reads. census is clean's .go files,
+// as the project's census would list them.
 var fixtures struct {
 	once    sync.Once
 	root    string
@@ -106,7 +55,7 @@ func loadedFixtures(test *testing.T) string {
 		if fixtures.failure != nil {
 			return
 		}
-		for name, contents := range fixtureFiles {
+		for name, contents := range load_testing.FixtureFiles {
 			path := filepath.Join(fixtures.root, filepath.FromSlash(name))
 			if fixtures.failure = os.MkdirAll(filepath.Dir(path), 0o755); fixtures.failure != nil {
 				return
@@ -115,12 +64,12 @@ func loadedFixtures(test *testing.T) string {
 				return
 			}
 		}
-		fixtures.census, fixtures.failure = goFilesUnder(filepath.Join(fixtures.root, "clean"))
+		fixtures.census, fixtures.failure = load_testing.GoFilesUnder(filepath.Join(fixtures.root, "clean"))
 		if fixtures.failure != nil {
 			return
 		}
 		fixtures.clean, fixtures.failure = Packages(filepath.Join(fixtures.root, "clean"),
-			[]string{"./...", "example.com/outside"}, cleanEnvironment, fixtures.census)
+			[]string{"./...", "example.com/outside"}, load_testing.CleanEnvironment, fixtures.census)
 		if fixtures.failure != nil {
 			return
 		}
@@ -131,21 +80,6 @@ func loadedFixtures(test *testing.T) string {
 		test.Fatalf("loading the fixtures: %v", fixtures.failure)
 	}
 	return fixtures.root
-}
-
-// goFilesUnder is every .go file below directory, absolute.
-func goFilesUnder(directory string) ([]string, error) {
-	var files []string
-	walkError := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, entryError error) error {
-		if entryError != nil {
-			return entryError
-		}
-		if !entry.IsDir() && filepath.Ext(path) == ".go" {
-			files = append(files, path)
-		}
-		return nil
-	})
-	return files, walkError
 }
 
 // identifiers is the ID of each package loaded analyzes, in order.
@@ -198,7 +132,7 @@ func TestAPackageAnalyzesTurnsDownIsLoadedAndNotAnalyzed(test *testing.T) {
 			analyzed.PkgPath != "example.com/clean/p_test"
 	}
 	clean, cleanError := PackagesCached(filepath.Join(root, "clean"), []string{"./...", "example.com/outside"},
-		cleanEnvironment, fixtures.census, Caching{Analyzes: notSignatureOrP})
+		load_testing.CleanEnvironment, fixtures.census, Caching{Analyzes: notSignatureOrP})
 	if cleanError != nil {
 		test.Fatal(cleanError)
 	}
@@ -312,9 +246,9 @@ func TestEveryWronglySignedTestFunctionIsOneTypeDiagnostic(test *testing.T) {
 	}
 }
 
-// excludedInClean is every file of clean the build constraints leave out under cleanEnvironment, as both the
-// load and ExcludedByConstraints must name it, with the same reason: p's ignored file, which go list reports,
-// the windows-only package and the ignore scripts, which go list matches as no package at all, and the two
+// excludedInClean is every file of clean the build constraints leave out under load_testing.CleanEnvironment, as
+// both the load and ExcludedByConstraints must name it, with the same reason: p's ignored file, which go list
+// reports, the windows-only package and the ignore scripts, which go list matches as no package at all, and the two
 // files that import "C", one of each kind, left out because cgo is off.
 func excludedInClean(root string) []Excluded {
 	constraints := "excluded by build constraints on linux/amd64"
@@ -354,7 +288,8 @@ func TestExcludedByConstraintsNamesWhatTheLoadExcludes(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	goEnvironment, environmentError := ReadGoEnvironment(filepath.Join(root, "clean"), cleanEnvironment, nil, nil)
+	goEnvironment, environmentError := ReadGoEnvironment(filepath.Join(root, "clean"), load_testing.CleanEnvironment,
+		nil, nil)
 	excluded, excludedError := ExcludedByConstraints(fixtures.census, goEnvironment, environmentError)
 	if excludedError != nil {
 		test.Fatal(excludedError)
@@ -389,43 +324,6 @@ func TestTheCountsDescribeTheLoad(test *testing.T) {
 	}
 	if fixtures.clean.Elapsed <= 0 {
 		test.Errorf("want the elapsed time, got %s", fixtures.clean.Elapsed)
-	}
-}
-
-// Each analyzed package carries its module, as go/packages' NeedModule gave it, so a rule that reads pass.Module, as
-// the utils-folder rule does, reads the module the package is in, the one beside it a pattern names included.
-func TestAnAnalyzerReadsEachPackagesModule(test *testing.T) {
-	test.Parallel()
-
-	loadedFixtures(test)
-	var lock sync.Mutex
-	modules := map[string]string{}
-	reader := &analysis.Analyzer{
-		Name: "modulereader",
-		Doc:  "modulereader records each package's module path.",
-		Run: func(pass *analysis.Pass) (any, error) {
-			lock.Lock()
-			defer lock.Unlock()
-			if pass.Module != nil {
-				modules[pass.Pkg.Path()] = pass.Module.Path
-			}
-			return nil, nil
-		},
-	}
-	_, analyzeError := checker.Analyze([]*analysis.Analyzer{reader}, fixtures.clean.Packages, nil)
-	if analyzeError != nil {
-		test.Fatal(analyzeError)
-	}
-	want := map[string]string{
-		"example.com/clean/p":      "example.com/clean",
-		"example.com/clean/p_test": "example.com/clean",
-		"example.com/clean/plain":  "example.com/clean",
-		"example.com/clean/q":      "example.com/clean",
-		"example.com/clean/tagged": "example.com/clean",
-		"example.com/outside":      "example.com/outside",
-	}
-	if !maps.Equal(modules, want) {
-		test.Fatalf("want the modules\n%v\ngot\n%v", want, modules)
 	}
 }
 
