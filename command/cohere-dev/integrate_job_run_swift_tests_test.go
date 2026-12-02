@@ -3,9 +3,7 @@
 package main
 
 import (
-	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -291,75 +289,5 @@ func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T)
 	// A tree whose Swift tests find nothing by #filePath checked nothing, and the guard would pass by reading none.
 	if read == 0 {
 		test.Fatalf("no Swift test under %s uses #filePath, so nothing was checked", tests)
-	}
-}
-
-// swiftTestsGapRun is a failed Swift run of 1255 tests in 110 suites whose failed suites are suites, each with its
-// issues, and whose whole run counts runIssues: each issue recorded in full before the summaries.
-func swiftTestsGapRun(suites map[string]int, runIssues int) string {
-	run := "◇ Test run started.\n"
-	for _, suite := range slices.Sorted(maps.Keys(suites)) {
-		for issue := range suites[suite] {
-			run += fmt.Sprintf("✘ Test a%sCase%d() recorded an issue at %s.swift:%d:5: Expectation failed: "+
-				"sandbox_apply: Operation not permitted\n↳ in %s\n", suite, issue, suite, issue+1, suite)
-		}
-		run += fmt.Sprintf("✘ Suite %s failed after 181.629 seconds with %d issues.\n", suite, suites[suite])
-	}
-	return run + fmt.Sprintf("✘ Test run with 1255 tests in 110 suites failed after 203.681 seconds with %d issues.\n",
-		runIssues)
-}
-
-// XcodeProjectPipelineTests failing alone is a named gap until #k13mq0x (system_cohere's ruling on #gcnmps2): the job
-// integrates, printing every issue whole, saying the gap on its log, and carrying it on its landing. Any other suite
-// failing, beside it or alone, or a run counting an issue outside its suites, refuses as before.
-func TestTheSwiftTestsNameOneSuitesFailuresAGapAndRefuseEveryOther(test *testing.T) {
-	test.Parallel()
-	for _, row := range []struct {
-		name      string
-		reply     string
-		integrate bool
-	}{
-		{"only the named suite", swiftTestsGapRun(map[string]int{swiftTestsKnownGapSuite: 2}, 2), true},
-		{"another suite beside it", swiftTestsGapRun(map[string]int{swiftTestsKnownGapSuite: 2, "LintTests": 1}, 3),
-			false},
-		{"another suite alone", swiftTestsGapRun(map[string]int{"LintTests": 1}, 1), false},
-		{"an issue outside its suites", swiftTestsGapRun(map[string]int{swiftTestsKnownGapSuite: 2}, 3), false},
-	} {
-		test.Run(row.name, func(test *testing.T) {
-			test.Parallel()
-			fixture := newIntegrateJobFixture(test)
-			environment := fixture.withSwiftTests(true, row.reply)
-			fixture.reply("swift.exit", "1")
-			ran := fixture.integrateJob(fixture.merged(), environment...)
-			if !row.integrate {
-				if ran.exit != 1 || ran.integrated != "" || !strings.Contains(ran.errors, ", so nothing integrates.") {
-					test.Fatalf("the integrate job exited %d, its last line %q, want 1, refused:\n%s", ran.exit,
-						ran.lastLine, ran.errors)
-				}
-				return
-			}
-			if ran.exit != 0 || ran.integrated == "" {
-				test.Fatalf("the integrate job exited %d, its last line %q, want it integrated with a gap:\n%s",
-					ran.exit, ran.lastLine, ran.errors)
-			}
-			gap := swiftTestsKnownGapSuite + " failed on " + integrateJobBox + " and is a named gap until " +
-				swiftTestsKnownGapTask + ", 2 issues printed above"
-			for _, want := range []string{
-				"✘ Test a" + swiftTestsKnownGapSuite + "Case0() recorded an issue at " + swiftTestsKnownGapSuite +
-					".swift:1:5: Expectation failed: sandbox_apply: Operation not permitted\n↳ in " +
-					swiftTestsKnownGapSuite + "\n",
-				"✘ Test a" + swiftTestsKnownGapSuite + "Case1() recorded an issue at ",
-				integrateJobMarker + "swift-tests: " + gap + "\n",
-				integrateJobMarker + "swift-tests ran 1255 tests in 110 suites in ",
-			} {
-				if !strings.Contains(ran.errors, want) {
-					test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
-				}
-			}
-			if said := readLanding(test, ran.output); !strings.Contains(said.message,
-				"swift test of swift_language, 1255 tests in 110 suites, "+gap) {
-				test.Errorf("the landing doesn't carry the gap:\n%s", said.message)
-			}
-		})
 	}
 }

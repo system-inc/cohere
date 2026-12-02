@@ -389,17 +389,19 @@ struct LaidResolvedSetTests {
      A set named, read or not, means the run is inside a job's sandbox, so SwiftPM's sandbox and the compiler's are
      off (#gcnmps2): `--disable-sandbox` for a test's own `swift build`, and `-disable-sandbox` on the driver's plan of a
      check's jobs and of an interface's emit, which hands it to every frontend, so a macro's plugin can start, and
-     xcodebuild's manifest and plugin sandboxes for an Xcode root (#k13mq0x). Unset or empty, none, and the plans are
-     as they were.
+     xcodebuild's manifest and plugin sandboxes for an Xcode root, whose home is then the folder it is handed
+     (#k13mq0x). Unset or empty, none, and the plans are as they were.
      */
     @Test func aNamedSetTurnsOffEverySandboxAndNoneOtherwise() throws {
         let missing = try Self.folder("parent").appendingPathComponent("not-laid", isDirectory: true)
+        let home = URL(fileURLWithPath: "/scratch/xcode-home", isDirectory: true)
         let unset = [["PATH": "/usr/bin"], [LaidResolvedSet.variable: ""]].map { LaidResolvedSet(environment: $0) }
         let named = [try Self.laidSet(), missing].map { LaidResolvedSet(environment: Self.environment(naming: $0)) }
         for laidResolvedSet in unset {
             #expect(laidResolvedSet.swiftPackageSandboxOptions.isEmpty)
             #expect(laidResolvedSet.compilerSandboxOptions.isEmpty)
             #expect(laidResolvedSet.xcodebuildSandboxOptions.isEmpty)
+            #expect(laidResolvedSet.xcodebuildEnvironment(home: home).isEmpty)
         }
         for laidResolvedSet in named {
             #expect(laidResolvedSet.swiftPackageSandboxOptions == ["--disable-sandbox"])
@@ -409,6 +411,7 @@ struct LaidResolvedSetTests {
                     "-IDEPackageSupportDisableManifestSandbox=1", "OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox",
                 ]
             )
+            #expect(laidResolvedSet.xcodebuildEnvironment(home: home) == ["CFFIXED_USER_HOME": "/scratch/xcode-home"])
         }
 
         let root = try Self.folder("module")
