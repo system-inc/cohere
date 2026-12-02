@@ -4,9 +4,10 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"os"
 	"sort"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // The house rule sets, carried in the binary so a repository that installs cohere gets them with no
@@ -56,8 +57,10 @@ func InOurTiers(sources []string) bool {
 // Everything that keys on a configuration's bytes reads them through this, so a chain ending in a set
 // hashes the set's text exactly as it would a base file's.
 func SourceContents(source string) ([]byte, error) {
+	// A file is read as JSON with comments, its comments and trailing commas made spaces at their offsets (#jxjbf8z):
+	// what keys on it keys on what it says, and a set, which is ours and holds none, reads as it is.
 	if !IsSet(source) {
-		return os.ReadFile(source)
+		return settings_file.Read(source)
 	}
 	contents, readFileError := setFiles.ReadFile(setFilePath(strings.TrimPrefix(source, SetPrefix)))
 	if readFileError != nil {

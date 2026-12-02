@@ -155,3 +155,17 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 		}
 	})
 }
+
+// A settings file that says why in comments is checked like one that doesn't (#jxjbf8z): read raw, its comments failed
+// the decode and the check passed it unread, so a swift block nothing reads went unsaid. Here it is refused.
+func TestACommentedSwiftBlockWithNoReaderIsRefused(test *testing.T) {
+	test.Parallel()
+	directory := writeConfigs(test, map[string]string{
+		"Cohere.jsonc": "{\n\t// a swift block beside no Swift project\n\t\"swift\": {\"rules\": {},},\n}\n",
+	})
+	path := filepath.Join(directory, "Cohere.jsonc")
+	refusal := CheckSwiftBlockHasAReader(path)
+	if refusal == nil || !strings.Contains(refusal.Error(), `declares "swift"`) {
+		test.Errorf("a commented swift block nothing reads was passed: %v", refusal)
+	}
+}
