@@ -277,6 +277,35 @@
                 "@typescript-eslint/triple-slash-reference": "off",
                 "structure/consistency-require-organized-imports": "off"
             }
+        },
+        {
+            "files": ["**/libraries/nexus/**"],
+            "reason": "Nexus sits below Structure and cannot import it, so Structure's rules that ask for its own NetworkService, storage, pages, components and theme could only ever be excused there, in every project that vendors Structure. Organized imports, house style Nexus follows too, stays on. structure_nexus_override_test.go holds every structure rule this tier runs to one side or the other (#qxpk88c).",
+            "rules": {
+                "structure/boundary-no-project-theme-value": "off",
+                "structure/network-no-direct-fetch": "off",
+                "structure/network-no-forbidden-import": "off",
+                "structure/network-no-invalidate-cache-in-on-success": "off",
+                "structure/network-no-invalidate-cache-literal-key": "off",
+                "structure/network-no-string-literal-query": "off",
+                "structure/network-require-hook-options-parameter": "off",
+                "structure/network-require-hook-request-suffix": "off",
+                "structure/network-require-hook-variables-type": "off",
+                "structure/next-no-near-miss-route-export": "off",
+                "structure/next-no-page-state": "off",
+                "structure/next-require-api-parameter-name": "off",
+                "structure/next-require-page-default-export": "off",
+                "structure/react-component-no-const-assignment": "off",
+                "structure/react-component-no-destructuring": "off",
+                "structure/react-component-no-forward-ref": "off",
+                "structure/react-component-require-properties-type-suffix": "off",
+                "structure/react-hook-require-result-naming": "off",
+                "structure/import-require-react-namespace": "off",
+                "structure/react-element-no-anchor": "off",
+                "structure/react-element-no-horizontal-rule": "off",
+                "structure/storage-no-direct-local-storage": "off",
+                "structure/tailwind-no-physical-direction": "off"
+            }
         }
     ]
 }
