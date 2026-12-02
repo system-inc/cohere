@@ -184,3 +184,18 @@ func TestCohereHasTheDocumentationGeneratorTheGateRuns(test *testing.T) {
 		test.Fatalf("the landing gate runs %s, and it is not in this module: %v", documentationGenerator, statError)
 	}
 }
+
+// A generator that can't be read is a documentation check that couldn't run, never a tree with none to check: here a
+// file stands where the generator's directory goes, so reading it fails for a reason other than its absence.
+// Not parallel: the check writes the package-wide streams, and the test swaps os.Stdout and os.Stderr to read them.
+func TestTheDocumentationCheckFailsWhereItsGeneratorCantBeRead(test *testing.T) {
+	tree := test.TempDir()
+	writeFiles(test, tree, map[string]string{"internal/documentation_data/tools": "a file, not a directory\n"})
+	code, checked := 0, false
+	said := capturedTerminal(test, func() {
+		code, checked = checkDocumentation(tree, func() []string { return os.Environ() })
+	})
+	if code == 0 || !checked || !strings.Contains(said, "the documentation wasn't checked: reading ") {
+		test.Errorf("an unreadable generator passed as none to check, exit %d, checked %t:\n%s", code, checked, said)
+	}
+}
