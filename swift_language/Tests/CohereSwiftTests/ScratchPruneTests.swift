@@ -96,7 +96,11 @@ struct ScratchPruneTests {
     static let secondSource =
         "public struct Gauge { public init() {} }\npublic func reading() -> Int { 1 }\npublic func spare() -> Int { 2 }\n"
 
-    /* A package built, edited so its file declares something new, and built again. */
+    /*
+     A package built, edited so its file declares something new, and built again, with SwiftPM's sandbox off inside a
+     job's (`LaidResolvedSet.swiftPackageSandboxOptions`). It has no dependencies, so nothing of a laid set applies to
+     it but that.
+     */
     static func editedBuild() throws -> (scratch: URL, store: IndexStore, storePath: URL) {
         let root = try makeDirectory("records")
         let manifest =
@@ -113,7 +117,8 @@ struct ScratchPruneTests {
             try text.write(to: source, atomically: true, encoding: .utf8)
             let built = try runner.run(
                 "swift",
-                ["build", "--build-system", "swiftbuild", "--scratch-path", scratch.path],
+                ["build", "--build-system", "swiftbuild", "--scratch-path", scratch.path]
+                    + LaidResolvedSet.process.swiftPackageSandboxOptions,
                 in: root,
             )
             try #require(built.succeeded, "the fixture package must build: \(built.standardError)")
