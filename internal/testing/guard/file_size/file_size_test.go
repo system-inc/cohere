@@ -193,13 +193,6 @@ var (
 	}
 	listedFixturePackages = []listedTestFile{
 		{
-			path: "internal/go_language/check/testdata",
-			reason: "Check's own fixtures, 42 files, over half of it reads_renderings.golden (27 KB): the readable " +
-				"rendering of every read a findings key digests, by kind (21 measured, 21 whole, 45 uses, 7 " +
-				"candidates, 2 facts) for one fixture holding every kind of declaration, so a change that moves a " +
-				"key shows the line that moved, never a digest.",
-		},
-		{
 			path: "internal/go_language/testdata",
 			reason: "136 fixtures, each named by a go_language test, one per end-to-end or engine case, the largest " +
 				"31 KB; half the bytes are expected streams and rewritten trees, kept readable, never digested",
