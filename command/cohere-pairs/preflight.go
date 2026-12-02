@@ -26,10 +26,14 @@ type preflight struct {
 	// repositories are the private bare copies every build and corpus reads (copySources), never the sources.
 	repositories sourceRepositories
 
+	// Each side's commit, the commit it pins its compiler to, and the path it holds the compiler at, read from the
+	// side's own `.gitmodules`.
 	branchCommit           string
 	branchTypeScriptCommit string
+	branchTypeScriptPath   string
 	baseCommit             string
 	baseTypeScriptCommit   string
+	baseTypeScriptPath     string
 
 	corpora []corpus
 	output  string
@@ -126,17 +130,19 @@ func runPreflight(asked commandLine, say progress) (preflight, error) {
 	return checked, nil
 }
 
-// checkSides resolves both sides in the private copy of cohere, reads each one's compiler pin from its tree, and
-// checks the copy of the compiler holds it, returning checked with all four commits filled in.
+// checkSides resolves both sides in the private copy of cohere, reads each one's compiler pin from its tree, where its
+// own `.gitmodules` holds it, and checks the copy of the compiler holds it, returning checked with all four commits
+// and both paths filled in.
 func checkSides(checked preflight, base string, branch string, say progress) (preflight, error) {
 	for _, side := range []struct {
 		name             string
 		asked            string
 		commit           *string
 		typeScriptCommit *string
+		typeScriptPath   *string
 	}{
-		{sideBase, base, &checked.baseCommit, &checked.baseTypeScriptCommit},
-		{sideBranch, branch, &checked.branchCommit, &checked.branchTypeScriptCommit},
+		{sideBase, base, &checked.baseCommit, &checked.baseTypeScriptCommit, &checked.baseTypeScriptPath},
+		{sideBranch, branch, &checked.branchCommit, &checked.branchTypeScriptCommit, &checked.branchTypeScriptPath},
 	} {
 		commit, resolveError := gitOutput(checked.repositories.cohere, "rev-parse", "--verify", "--end-of-options",
 			side.asked+"^{commit}")
@@ -144,7 +150,7 @@ func checkSides(checked preflight, base string, branch string, say progress) (pr
 			return preflight{}, fmt.Errorf("--%s %s does not resolve to a commit: %w", side.name, side.asked,
 				resolveError)
 		}
-		typeScriptCommit, gitlinkError := gitlinkOf(checked.repositories.cohere, commit, "TypeScript")
+		typeScriptPath, typeScriptCommit, gitlinkError := compilerGitlinkOf(checked.repositories.cohere, commit)
 		if gitlinkError != nil {
 			return preflight{}, gitlinkError
 		}
@@ -154,8 +160,8 @@ func checkSides(checked preflight, base string, branch string, say progress) (pr
 		); typeScriptExistsError != nil {
 			return preflight{}, fmt.Errorf("%s's compiler: %w", side.name, typeScriptExistsError)
 		}
-		*side.commit, *side.typeScriptCommit = commit, typeScriptCommit
-		say.say("%s: %s, its TypeScript at %s\n", side.name, commit, typeScriptCommit)
+		*side.commit, *side.typeScriptCommit, *side.typeScriptPath = commit, typeScriptCommit, typeScriptPath
+		say.say("%s: %s, its TypeScript at %s in %s\n", side.name, commit, typeScriptCommit, typeScriptPath)
 	}
 	return checked, nil
 }

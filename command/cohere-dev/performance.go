@@ -171,7 +171,8 @@ const performanceCpuSampleLine = `cpuSample() {
 //
 //   - It waits for her mirror to hold the commit, as the gate's script does (macBoxMirrorReads).
 //   - It lays the root at the commit and deeafbf4 once, each with its TypeScript at its pin, as #h38e6y7's kit lays
-//     them: clones sharing the mirrors' objects, kept across landings.
+//     them: clones sharing the mirrors' objects, kept across landings. Each tree's TypeScript is where its commit's
+//     .gitmodules holds it (typeScriptPathReads), and a clone the last landing laid at another path is moved there.
 //   - It checks the Go toolchain against its digest (sharedBoxToolchainCheck) and the module cache against go.sum, and
 //     builds the binary with them on a Go cache it keeps under the scratch across landings, so a build compiles only
 //     what changed. The module cache is, in an integrate job (integrateJobLine), the set the box laid for it when
@@ -200,12 +201,14 @@ say() { echo "` + performanceMarker + `$*"; }
 now() { /usr/bin/perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 phaseStarted=$(now)
 phase() { phaseEnded=$(now); say "phase $1 $((phaseEnded - phaseStarted))"; phaseStarted=$phaseEnded; }
-` + macBoxMirrorReads + `export GIT_CONFIG_GLOBAL="$safe"
+` + macBoxMirrorReads + typeScriptPathReads + `export GIT_CONFIG_GLOBAL="$safe"
 held cohere.git "$commit" || refuse "` + macBoxMirrorLacks + `$commit"
 phase mirror
-# lay checks the tree $1 out at the commit $2, with its TypeScript at the pin it records, each a clone sharing its
-# mirror's objects. A clone is kept across landings, so a lay moves only what changed, and is cleaned of what the last
-# landing's runs left in it.
+# lay checks the tree $1 out at the commit $2, with its TypeScript at the pin it records, where the commit's .gitmodules
+# holds it, each a clone sharing its mirror's objects. A clone is kept across landings, so a lay moves only what
+# changed, and is cleaned of what the last landing's runs left in it. A TypeScript clone the last lay left at another
+# path is moved to this commit's, or taken out when this one is laid, so no run walks a compiler the commit holds none
+# of.
 lay() {
   where="$base/$1"
   if [ ! -e "$where/.git" ]; then
@@ -213,17 +216,27 @@ lay() {
     git clone -q --shared --no-checkout "$mirrors/cohere.git" "$where" || return 1
   fi
   git -C "$where" cat-file -e "$2^{commit}" 2>/dev/null || git -C "$where" fetch -q origin "$2" || return 1
+  # Where the last lay held the compiler, read before the checkout moves the tree off its commit.
+  laidAt=$(typeScriptPath "$where" HEAD 2>/dev/null) || laidAt=""
   git -C "$where" checkout -q --detach --force "$2" || return 1
-  git -C "$where" clean -q -f -d -x -e TypeScript || return 1
-  pin=$(git -C "$where" rev-parse "$2:TypeScript") || return 1
-  held TypeScript.git "$pin" || refuse "this box's TypeScript mirror doesn't hold $pin"
-  if [ ! -e "$where/TypeScript/.git" ]; then
-    rm -rf "$where/TypeScript"
-    git clone -q --shared --no-checkout "$mirrors/TypeScript.git" "$where/TypeScript" || return 1
+  typeScript=$(typeScriptPath "$where" "$2") || refuse "$2's .gitmodules names no one TypeScript submodule"
+  compiler="$where/$typeScript"
+  if [ -n "$laidAt" ] && [ "$laidAt" != "$typeScript" ] && [ -e "$where/$laidAt/.git" ]; then
+    if [ -e "$compiler/.git" ]; then
+      rm -rf "${where:?}/$laidAt"
+    else
+      rm -rf "$compiler"; mkdir -p "$(dirname "$compiler")"; mv "$where/$laidAt" "$compiler"
+    fi
   fi
-  git -C "$where/TypeScript" cat-file -e "$pin^{commit}" 2>/dev/null ||
-    git -C "$where/TypeScript" fetch -q origin "$pin" || return 1
-  git -C "$where/TypeScript" checkout -q --detach --force "$pin"
+  git -C "$where" clean -q -f -d -x -e "/$typeScript" || return 1
+  pin=$(git -C "$where" rev-parse "$2:$typeScript") || return 1
+  held TypeScript.git "$pin" || refuse "this box's TypeScript mirror doesn't hold $pin"
+  if [ ! -e "$compiler/.git" ]; then
+    rm -rf "$compiler"
+    git clone -q --shared --no-checkout "$mirrors/TypeScript.git" "$compiler" || return 1
+  fi
+  git -C "$compiler" cat-file -e "$pin^{commit}" 2>/dev/null || git -C "$compiler" fetch -q origin "$pin" || return 1
+  git -C "$compiler" checkout -q --detach --force "$pin"
 }
 lay root "$commit" || refuse "the root didn't lay at $commit"
 # deeafbf4 is laid once and kept: its mark names the commit it was laid at, and is written only once the lay is whole.

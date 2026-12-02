@@ -170,7 +170,7 @@ var processReadsLeft = map[string]string{
 
 	"internal/release/packaging/build.go: GoBuildCommand: os.Environ()": beneath,
 
-	"internal/release/packaging/build.go: PinnedCompilerCommit: exec.Command(\"git\")'s PATH lookup": bareNames,
+	"internal/release/packaging/build.go: pinnedCompilerCommitAt: exec.Command(\"git\")'s PATH lookup": bareNames,
 
 	"internal/release/packaging/build.go: checkedOutCompilerCommit: exec.Command(\"git\")'s PATH lookup": bareNames,
 
@@ -197,6 +197,8 @@ var processReadsLeft = map[string]string{
 	"internal/release/packaging/signing.go: Notarize: exec.Command(\"ditto\")'s PATH lookup": bareNames,
 
 	"internal/release/packaging/signing.go: Notarize: exec.Command(\"xcrun\")'s PATH lookup": bareNames,
+
+	"internal/typescript_submodule/typescript_submodule.go: gitOutput: exec.Command(\"git\")'s PATH lookup": bareNames,
 
 	"internal/release/packaging/signing.go: Notarize: exec.Command(\"xcrun\")'s PATH lookup #2": bareNames,
 

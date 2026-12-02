@@ -16,6 +16,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // The launcher builds the cohere every project's gate runs from the checkout's committed tree, never
@@ -133,8 +134,13 @@ func buildCommitted(paths Paths, packagePath string, build committedBuild, binar
 
 	// `git archive` writes the submodule as an empty directory. The compiler goes in its place
 	// as a link, which Go follows for a workspace module, and which keeps the snapshot to this
-	// repository's own few thousand files.
-	submodulePath := filepath.Join(snapshot, "TypeScript")
+	// repository's own few thousand files. Its place is the one the snapshot's own `.gitmodules` names,
+	// the commit's layout rather than this code's.
+	snapshotPath, snapshotPathError := typescript_submodule.InDirectory(snapshot)
+	if snapshotPathError != nil {
+		return fmt.Errorf("reading where the snapshot holds the compiler: %w", snapshotPathError)
+	}
+	submodulePath := filepath.Join(snapshot, filepath.FromSlash(snapshotPath))
 	if removeError := os.Remove(submodulePath); removeError != nil && !errors.Is(removeError, os.ErrNotExist) {
 		return fmt.Errorf("clearing the submodule placeholder in the snapshot: %w", removeError)
 	}
@@ -236,7 +242,12 @@ func ensureCompiler(paths Paths, compilerCommit string) (string, error) {
 	// Ignored: a partial extraction left behind on a failure path is removed by the prune once it is an hour old.
 	defer os.RemoveAll(partial)
 
-	submodule := filepath.Join(paths.ModuleDirectory, "TypeScript")
+	// The submodule's repository is where the checkout's own `.gitmodules` file holds it.
+	checkoutPath, checkoutPathError := typescript_submodule.InDirectory(paths.ModuleDirectory)
+	if checkoutPathError != nil {
+		return "", fmt.Errorf("reading where the checkout holds the compiler: %w", checkoutPathError)
+	}
+	submodule := filepath.Join(paths.ModuleDirectory, filepath.FromSlash(checkoutPath))
 	if extractGitArchiveError := extractGitArchive(
 		paths,
 		submodule,

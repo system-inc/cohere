@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/program_path"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // hashLength is how much of the digest ends up in the filename. Eight bytes is 64 bits, which is
@@ -88,9 +89,14 @@ func goEnvironment(runEnvironment []string, moduleDirectory string) (string, err
 	return strings.Join(strings.Fields(string(output)), " "), nil
 }
 
-// typeScriptCommit reads the commit the vendored compiler's checkout is at, from its own files.
+// typeScriptCommit reads the commit the vendored compiler's checkout is at, from its own files, where the checkout's
+// own `.gitmodules` file holds it, read without git (typescript_submodule.InDirectory), since this runs on every run.
 func typeScriptCommit(moduleDirectory string) (string, error) {
-	commit, readHeadError := readHead(filepath.Join(moduleDirectory, "TypeScript"))
+	path, pathError := typescript_submodule.InDirectory(moduleDirectory)
+	if pathError != nil {
+		return "", fmt.Errorf("reading where the checkout holds the compiler: %w", pathError)
+	}
+	commit, readHeadError := readHead(filepath.Join(moduleDirectory, filepath.FromSlash(path)))
 	if readHeadError != nil {
 		return "", fmt.Errorf("reading the pinned TypeScript commit: %w", readHeadError)
 	}
