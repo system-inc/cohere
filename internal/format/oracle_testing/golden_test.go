@@ -21,6 +21,11 @@ func refused(message string) Answer {
 	return Answer{Error: &refusal}
 }
 
+// tree is the answer a golden keeps for a tree the fork answered, written as text.
+func tree(text string) Answer {
+	return Answer{Tree: json.RawMessage(text)}
+}
+
 // writeGolden writes contents as plain JSON to path, making its directory, and returns path.
 func writeGolden[Contents any](test *testing.T, path string, contents Contents) string {
 	test.Helper()
@@ -246,9 +251,56 @@ func TestAFailureShowsBothSides(test *testing.T) {
 	}
 }
 
-// TestAGoldenHoldingAFingerprintIsRefused: an answer is the fork's text, exactly one of an output and an error, so
-// a golden still holding a fingerprint in either place, an error with no text, or an answer with both or neither,
-// is refused rather than compared against something no output could ever be.
+// TestATreeIsComparedOnOneLineAndShownIndented: a recorded tree agrees with the tree Tree writes for the same
+// values, whatever spacing the golden holds it in, and with no other; a failure indents both, so its first
+// differing line is the value that moved, numbered on each side.
+func TestATreeIsComparedOnOneLineAndShownIndented(test *testing.T) {
+	test.Parallel()
+	if written, treeError := Tree(map[string]any{"b": []int{2, 3}, "a": "<x> & y", "c": 1.0}); treeError != nil ||
+		written != `{"a":"<x> & y","b":[2,3],"c":1}` {
+		test.Errorf("Tree wrote %q, %v, and a golden keeps keys sorted on one line, <, > and & as they are", written,
+			treeError)
+	}
+	recording := &recordingTest{TB: test}
+	golden := &Golden{
+		test:    recording,
+		path:    "golden.json",
+		answers: map[string]Answer{Key("tree"): tree(`{"b": [2, 3], "a": 1}`), Key("printed"): printed(`{"a":1}`)},
+		asked:   map[string]bool{},
+	}
+	answer := golden.Answer(Key("tree"))
+	if !answer.IsTree(`{"a":1,"b":[2,3]}`) || answer.IsTree(`{"a":1,"b":[2,4]}`) || answer.Is(`{"a":1,"b":[2,3]}`) {
+		test.Errorf("a recorded tree answered %v", answer)
+	}
+	if printedAnswer := golden.Answer(Key("printed")); printedAnswer.IsTree(`{"a":1}`) {
+		test.Errorf("a recorded output agreed with a tree: %v", printedAnswer)
+	}
+	account := answer.AgainstTree(`{"a":1,"b":[2,4]}`)
+	for _, want := range []string{
+		Key("tree"),
+		`line 5: want "  3", got "  4"`,
+		"the fork's, around line 5:\n       3 |  \"b\": [\n       4 |   2,\n  >    5 |   3\n       6 |  ]\n       7 | }",
+		"ours, around line 5:\n       3 |  \"b\": [\n       4 |   2,\n  >    5 |   4\n       6 |  ]\n       7 | }",
+	} {
+		if !strings.Contains(account, want) {
+			test.Errorf("a tree failure's account lacks %q:\n%s", want, account)
+		}
+	}
+	if account := golden.Answer(Key("printed")).AgainstTree(`{"a":1}`); !strings.Contains(account,
+		"is an output, not a tree, and ours is the tree:\n{\n \"a\": 1\n}") {
+		test.Errorf("an output held to a tree gave the account:\n%s", account)
+	}
+	if text := TreeText(make(chan int)); !strings.HasPrefix(text, "a tree that does not encode as JSON") {
+		test.Errorf("a value that does not encode gave the tree text %q", text)
+	}
+	if len(recording.errors) != 0 {
+		test.Fatalf("recorded answers failed the test: %v", recording.errors)
+	}
+}
+
+// TestAGoldenHoldingAFingerprintIsRefused: an answer is the fork's text, exactly one of an output, a tree and an
+// error, so a golden still holding a fingerprint where an output or an error belongs, an error with no text, or an
+// answer with more than one or none, is refused rather than compared against something no output could ever be.
 func TestAGoldenHoldingAFingerprintIsRefused(test *testing.T) {
 	test.Parallel()
 	for name, testCase := range map[string]struct {
@@ -258,8 +310,12 @@ func TestAGoldenHoldingAFingerprintIsRefused(test *testing.T) {
 		"an output's fingerprint": {printed("3f2a9c0b1d4e5f67:1204"), "a fingerprint, 3f2a9c0b1d4e5f67:1204, where"},
 		"an error's fingerprint":  {refused("3f2a9c0b1d4e5f67:12"), "where the fork's error belongs"},
 		"an error with no text":   {refused(""), "an error with no text"},
-		"both":                    {Answer{Output: printed("x").Output, Error: refused("y").Error}, "both"},
-		"neither":                 {Answer{}, "neither"},
+		"an output and an error": {
+			Answer{Output: printed("x").Output, Error: refused("y").Error},
+			"more than one",
+		},
+		"a tree and an output": {Answer{Tree: tree(`{}`).Tree, Output: printed("x").Output}, "more than one"},
+		"neither":              {Answer{}, "neither"},
 	} {
 		base := filepath.Join(test.TempDir(), "golden")
 		writeGolden(test, base+".json", record{Digest: "embedded", Answers: map[string]Answer{"k": testCase.answer}})
@@ -269,7 +325,12 @@ func TestAGoldenHoldingAFingerprintIsRefused(test *testing.T) {
 		}
 	}
 	// The controls: text that only looks near a fingerprint, and an empty output, are answers.
-	for _, answer := range []Answer{printed("3f2a9c0b:12"), printed("3f2a9c0b1d4e5f67:1204\n"), printed("")} {
+	for _, answer := range []Answer{
+		printed("3f2a9c0b:12"),
+		printed("3f2a9c0b1d4e5f67:1204\n"),
+		printed(""),
+		tree(`{"a":1}`),
+	} {
 		base := filepath.Join(test.TempDir(), "golden")
 		writeGolden(test, base+".json", record{Digest: "embedded", Answers: map[string]Answer{"k": answer}})
 		if _, _, readError := read(base, "embedded"); readError != nil {

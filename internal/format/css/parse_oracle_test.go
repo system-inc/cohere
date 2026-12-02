@@ -174,7 +174,8 @@ var glueParseFixtures = []glueParseFixture{
 // every object, sorted, parent and source.input left out, undefined as null so a key written with undefined
 // still counts as present), or the first line of its refusal. Offsets are UTF-16 there; the Go side converts
 // its byte offsets to match. The golden keeps that tree as oracle_testing.Tree writes it, so a number is its
-// float64 and 1 and 1.0 are one number, as they are in JavaScript, one value a line. The live
+// float64 and 1 and 1.0 are one number, as they are in JavaScript, on one line; a failure shows both trees
+// indented, one value a line. The live
 // differential also walked the corpora COHERE_CSS_CORPORA named; the fixtures hold the constructs it reached.
 //
 // On a text with a non-ASCII character, sourceIndex is left out on both sides, the fork's before it was
@@ -217,8 +218,8 @@ func TestParseAgreesWithPrettierCssParser(test *testing.T) {
 			if treeError != nil {
 				test.Fatalf("%s: the Go tree is not JSON: %v", fixture.name, treeError)
 			}
-			if !answer.Is(tree) {
-				fail("%s: %s", fixture.name, answer.Against(tree))
+			if !answer.IsTree(tree) {
+				fail("%s: %s", fixture.name, answer.AgainstTree(tree))
 				continue
 			}
 			// The Go tree is the fork's now, so its null ends are the fork's.

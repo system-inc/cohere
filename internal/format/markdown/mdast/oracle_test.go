@@ -16,9 +16,9 @@ import (
 //
 // The trees were recorded (see oracle_testing) as the JSON text upstream's parser gave:
 // prettierPlugins.markdown.parsers.markdown.parse on the text, serialized by JSON.stringify with every `data`
-// key (hast hints for HTML output) dropped. The golden keeps that tree as oracle_testing.Tree writes it, with
-// a front matter node's own start and end dropped first, parser bookkeeping its position restates; the Go tree
-// is described in the same shape and written alike.
+// key (hast hints for HTML output) dropped. The golden keeps that tree as oracle_testing.Tree writes it, on one
+// line, with a front matter node's own start and end dropped first, parser bookkeeping its position restates;
+// the Go tree is described in the same shape and written alike, and a failure shows both indented.
 
 type treeOracle struct {
 	golden *oracle_testing.Golden
@@ -223,8 +223,8 @@ func compareTree(oracle *treeOracle, text string) string {
 	if serializeError != nil {
 		return "the port failed: " + serializeError.Error()
 	}
-	if !answer.Is(serialized) {
-		return answer.Against(serialized)
+	if !answer.IsTree(serialized) {
+		return answer.AgainstTree(serialized)
 	}
 	return ""
 }
@@ -264,7 +264,7 @@ func TestTreeOracleCanFail(test *testing.T) {
 	if strongError != nil {
 		test.Fatal(strongError)
 	}
-	if expected.Is(strong) {
+	if expected.IsTree(strong) {
 		test.Fatal("no difference found between the trees of *a* and **a**")
 	}
 	if difference := compareTree(oracle, "*a*"); difference != "" {
