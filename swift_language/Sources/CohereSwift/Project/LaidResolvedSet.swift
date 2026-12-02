@@ -20,8 +20,9 @@ import Foundation
  work offline that quietly went online would fail later and further from the cause, or pass where the job cannot.
 
  A set named means the run is inside the job's sandbox, so the compiler's own sandbox is off there too
- (`compilerSandboxOptions`), and a test that starts SwiftPM on a fixture of its own asks this for its option
- (`swiftPackageSandboxOptions`), never the variable again (#gcnmps2).
+ (`compilerSandboxOptions`), and so are xcodebuild's (`xcodebuildSandboxOptions`, #k13mq0x), and a test that starts
+ SwiftPM on a fixture of its own asks this for its option (`swiftPackageSandboxOptions`), never the variable again
+ (#gcnmps2).
 
  The variable is read once for the process (`process`); a test hands its own environment to `init(environment:)`, and
  its own `cloning` when it needs a clone refused.
@@ -124,6 +125,23 @@ struct LaidResolvedSet: Sendable {
      */
     var compilerSandboxOptions: [String] {
         isNamed ? ["-disable-sandbox"] : []
+    }
+
+    /*
+     xcodebuild's, when a set is named, none when not, which every xcodebuild an Xcode root's check runs carries
+     (`XcodeTypesPhase.invocation`), its build and the settings it asks. Measured 2026-12-02 on Xcode 27.2, under
+     `sandbox-exec` with the job's profile, everything allowed but the network and cloning, on fresh derived data:
+     - xcodebuild resolving a project's packages stopped with "Could not resolve package dependencies: sandbox-exec:
+       sandbox_apply: Operation not permitted", since it starts a sandbox of its own for each manifest, and resolved
+       with `-IDEPackageSupportDisableManifestSandbox=1`. `-IDEPackageSupportDisablePackageSandbox=1` and
+       `-IDEPackageSupportUseBuiltinSCM=YES` did not help;
+     - an app with an `@Observable` class and SwiftUI `@State` then failed on each macro, "swift-plugin-server produced
+       malformed response", as `compilerSandboxOptions` says, and built with the compiler's `-disable-sandbox` in
+       `OTHER_SWIFT_FLAGS`. Set on the command line, `$(inherited)` there still reads the flags the target sets itself.
+     */
+    var xcodebuildSandboxOptions: [String] {
+        isNamed
+            ? ["-IDEPackageSupportDisableManifestSandbox=1", "OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox"] : []
     }
 
     /*
