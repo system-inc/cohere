@@ -8,8 +8,8 @@ import (
 
 // attachment is one comment's placement in TestCoreAgreesWithUpstream's summary: where the comment starts, whether
 // it leads, trails or dangles, and the type and start of the node it is on. It travels as upstream's
-// `[comment.start, kind, node.type, node.start]` tuple, so Go's summary, as JSON text, is what upstream's
-// recorded fingerprint was taken of.
+// `[comment.start, kind, node.type, node.start]` tuple, so Go's summary, as JSON, is the tree upstream's
+// recorded answer holds.
 type attachment struct {
 	CommentStart int
 	Kind         string
