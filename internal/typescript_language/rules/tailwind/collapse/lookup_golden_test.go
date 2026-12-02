@@ -68,7 +68,8 @@ const lookupBareShape = "(bare)"
 const lookupRecordHeader = `// Lookup's answers to the probes of TestLookupAnswersStayAsRecorded, on the public theme. Written with -update.
 // Every root the tables and registrations know, and under a probed root each answer its probes give and the shapes
 // that give it, the class being the root and the shape. A reading on the root itself is written as Lookup's answer
-// alone, any other as its kind, root and answer.
+// alone, any other as its kind, root and answer. An answer is the properties the class sorts on, in Tailwind's
+// property order, and after the # how many declarations it emits.
 `
 
 // lookupRoots is every root the tables and registrations know, sorted: frameworkFunctionalRoots, which is
@@ -99,11 +100,47 @@ func lookupShapeLabel(shape string) string {
 	return shape
 }
 
+// lookupPropertyNames is each position of the property order the table's readings index, named: the inverse of
+// table.PropertyOrder, so a reading is written with the names the class order sorts on rather than their positions.
+// It fails unless every position has exactly one name, which keeps a reading's written form one to one with its
+// positions, so the record compares exactly as the positions would.
+func lookupPropertyNames(test *testing.T, table *Table) []string {
+	test.Helper()
+	names := make([]string, len(table.PropertyOrder))
+	for property, position := range table.PropertyOrder {
+		if position < 0 || position >= len(names) || names[position] != "" {
+			test.Fatalf("the property order is not one name per position: %s at %d", property, position)
+		}
+		names[position] = property
+	}
+	return names
+}
+
+// formatLookupReading writes a reading as its property names in order and its declaration count, `[a,b]#2`. A
+// position outside the order is written as its number, which no property name is, so the form stays one to one.
+func formatLookupReading(reading Reading, propertyNames []string) string {
+	properties := make([]string, len(reading.Order))
+	for index, position := range reading.Order {
+		if position >= 0 && position < len(propertyNames) {
+			properties[index] = propertyNames[position]
+		} else {
+			properties[index] = fmt.Sprint(position)
+		}
+	}
+	return "[" + strings.Join(properties, ",") + "]#" + fmt.Sprint(reading.Count)
+}
+
 // lookupAnswer is one candidate's answer: each reading the parser returns in its order with Lookup's answer for it,
 // or that the class does not parse. Every reading is answered rather than the first, because which readings the
 // parser offers is the routing a deleted registration moves. A functional reading on root itself is Lookup's answer
-// alone; any other names its kind and root first.
-func lookupAnswer(table *Table, system *LoadedDesignSystem, root string, className string) string {
+// alone; any other names its kind and root first. A reading is written with its property names.
+func lookupAnswer(
+	table *Table,
+	system *LoadedDesignSystem,
+	propertyNames []string,
+	root string,
+	className string,
+) string {
 	parsed := ParseCandidate(className, system)
 	if len(parsed) == 0 {
 		return "unparsed"
@@ -112,7 +149,7 @@ func lookupAnswer(table *Table, system *LoadedDesignSystem, root string, classNa
 	for index := range parsed {
 		answer := "declined"
 		if reading, answered := table.Lookup(&parsed[index]); answered {
-			answer = reading.Format()
+			answer = formatLookupReading(reading, propertyNames)
 		}
 		if parsed[index].Kind != ParsedCandidateKindFunctional || parsed[index].Root != root {
 			answer = string(parsed[index].Kind) + " " + parsed[index].Root + " " + answer
@@ -126,12 +163,17 @@ func lookupAnswer(table *Table, system *LoadedDesignSystem, root string, classNa
 type lookupRootAnswers map[string]map[string]string
 
 // computeLookupAnswers is the answer of every probe of the corpus's roots today.
-func computeLookupAnswers(table *Table, system *LoadedDesignSystem, roots []string) lookupRootAnswers {
+func computeLookupAnswers(
+	table *Table,
+	system *LoadedDesignSystem,
+	propertyNames []string,
+	roots []string,
+) lookupRootAnswers {
 	answers := make(lookupRootAnswers, len(roots))
 	for _, root := range roots {
 		answers[root] = map[string]string{}
 		for _, shape := range lookupProbes[root] {
-			answers[root][shape] = lookupAnswer(table, system, root, root+shape)
+			answers[root][shape] = lookupAnswer(table, system, propertyNames, root, root+shape)
 		}
 	}
 	return answers
@@ -243,7 +285,7 @@ func TestLookupAnswersStayAsRecorded(test *testing.T) {
 	table := NewTable(system)
 
 	roots := lookupRoots(table)
-	answers := computeLookupAnswers(table, system, roots)
+	answers := computeLookupAnswers(table, system, lookupPropertyNames(test, table), roots)
 	record := renderLookupAnswers(roots, answers)
 	probes := 0
 	for _, root := range roots {
