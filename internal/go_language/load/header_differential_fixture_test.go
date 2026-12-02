@@ -74,7 +74,7 @@ func writeHeaderVerdictFixture(test *testing.T, files map[string]string) string 
 func TestHeaderVerdictsComposeOnAFixture(test *testing.T) {
 	test.Parallel()
 	root := writeHeaderVerdictFixture(test, headerVerdictFixtureFiles)
-	covered := coveredGoFiles(test, root)
+	covered, _ := coveredGoFiles(test, root)
 	var paths []string
 	for _, each := range covered {
 		paths = append(paths, each.Path)
