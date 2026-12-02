@@ -164,6 +164,14 @@ var wholeTreeReaders = []wholeTreeReader{
 			"gitlink keys (#a7n5308)",
 	},
 	{
+		directory: "internal/testing/guard/file_size",
+		reason: "the size guard (#ch4b1dj) reads the size of every file the repository holds, since any data file " +
+			"past 50 KB must be listed with its ceiling, and reads the contents of every test file past 2,000 lines " +
+			"and of every file past 50 KB to tell a hand-written one. That is the whole tree's sizes, which a key " +
+			"by what it judges would hold only by holding every file, so it stays in Tests under go's own key, " +
+			"which holds every file it stats, and a walk of the tree takes it seconds",
+	},
+	{
 		directory:   "internal/testing/guard/environment_variables",
 		keyed:       true,
 		judges:      []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},

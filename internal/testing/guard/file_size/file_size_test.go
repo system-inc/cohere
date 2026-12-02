@@ -1,4 +1,10 @@
-package guard
+// Package file_size holds the guard that every test file past its line, every fixture and test package past 50 KB, and
+// every data file past 50 KB is listed with its reason (#ch4b1dj). It reads the size of every file the repository
+// holds, so it lives beside guard rather than in it: guard's key in the integrate job judges only the Go and module
+// files its guards read, and a size read beside them is one that key can't vouch for, which refused #559's
+// integration (J-z5ez94a). Here it runs under go's own test key, which holds every file it stats, so an edit anywhere
+// reruns this package alone (wholeTreeReaders names it, unkeyed).
+package file_size
 
 import (
 	"bytes"
@@ -489,7 +495,7 @@ var productDataFiles = []productDataFile{
 // "DO NOT EDIT" in their opening lines) are left out: a large hand-written file is a review question, not this
 // guard's. Generated code is data, and is listed.
 //
-// The walk is gofmt_test.go's, and skips only what cohere does not own:
+// The walk is guard's gofmt_test.go's, and skips only what cohere does not own:
 //   - the TypeScript submodule, which is upstream's;
 //   - libraries/, where it exists, which holds third-party code;
 //   - directories whose name begins with a dot: `.git`, and `.cache`, which holds snapshots and worktrees of other
@@ -498,8 +504,8 @@ var productDataFiles = []productDataFile{
 func TestEveryTestFileAndFixturePastItsLineIsListedWithItsReason(test *testing.T) {
 	test.Parallel()
 
-	// This package sits two directories below the module root.
-	module, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
+	// This package sits three directories below the module root.
+	module, absolutePathError := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
