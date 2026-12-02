@@ -43,10 +43,10 @@ struct BuildInputSnapshotTests {
             try source.write(to: sources.appendingPathComponent("Control.swift"), atomically: true, encoding: .utf8)
         }
 
-        /* One `--no-fix` run: the types record's `build` words, and the compiler findings. */
-        func run() async throws -> (build: String, compilerFindings: [String]) {
+        /* One run, `--no-fix` unless other arguments are given: the types record's `build` words, and the compiler findings. */
+        func run(_ arguments: [String] = ["--no-fix"]) async throws -> (build: String, compilerFindings: [String]) {
             let options = try CommandOptions.parse(
-                ["--contract", "\(ProgramVersion.contract)", "--root", root.path, "--no-fix"],
+                ["--contract", "\(ProgramVersion.contract)", "--root", root.path] + arguments,
                 workingDirectory: root,
             )
             var lines = Data()
@@ -74,6 +74,64 @@ struct BuildInputSnapshotTests {
         let second = try await package.run()
         #expect(second.build.contains(Self.reusedWords), "the second run built again: \(second.build)")
         #expect(second.compilerFindings == first.compilerFindings)
+    }
+
+    /*
+     A bare run after a `--no-fix` one reads its records, and a `--no-fix` run after a bare one reads those: whether a
+     check may resolve is not what it reads (`TypesPhase.arguments(for:)`). Measured Dec 2 on ahraos-macos: a bare run
+     after a gate's `--no-fix --json` checked all 616 files again with nothing changed, 12.4s (#se9msvb). Red under:
+     the snapshot keyed on `--disable-automatic-resolution`.
+     */
+    @Test func aRunThatMayResolveReadsARunThatMayNot() async throws {
+        let package = try Package()
+        let held = try await package.run()
+        #expect(!held.build.contains(Self.reusedWords), "a first run has nothing to reuse")
+        let bare = try await package.run([])
+        #expect(bare.build.contains(Self.reusedWords), "the bare run checked again: \(bare.build)")
+        #expect(bare.compilerFindings == held.compilerFindings)
+        let heldAgain = try await package.run()
+        #expect(heldAgain.build.contains(Self.reusedWords), "the `--no-fix` run checked again: \(heldAgain.build)")
+    }
+
+    /*
+     The other side of leaving resolution out of the key (#se9msvb): what a check resolves from is still in it. A
+     dependency added after a bare run is never answered from that run's records: the `--no-fix` run checks, and what
+     the dependency means is that check's to say. Red under: the snapshot's walk without Package.swift.
+     */
+    @Test func aDependencyAddedAfterABareRunIsCheckedUnderNoFix() async throws {
+        let package = try Package()
+        let bare = try await package.run([])
+        #expect(bare.compilerFindings.isEmpty, "the control: the bare run is clean: \(bare.compilerFindings)")
+        try PipelineControlTests.unresolvableManifest.write(
+            to: package.root.appendingPathComponent("Package.swift"),
+            atomically: true,
+            encoding: .utf8,
+        )
+        let held = try await package.run()
+        #expect(
+            !held.build.contains(Self.reusedWords),
+            "the bare run's records answered a new dependency: \(held.build)",
+        )
+    }
+
+    /*
+     The pins are keyed by their bytes, not their size and time: a Package.resolved rewritten after a bare run to other
+     bytes of the same size, its time put back, is never answered from that run's records under `--no-fix`. Red under:
+     the snapshot without the pins' content.
+     */
+    @Test func pinsRewrittenAfterABareRunAreCheckedUnderNoFix() async throws {
+        let package = try Package()
+        let resolved = package.root.appendingPathComponent("Package.resolved")
+        /* A whole second, which a stat gives back exactly, so only the bytes tell the two files apart. */
+        let modified = Date(timeIntervalSinceReferenceDate: Date().timeIntervalSinceReferenceDate.rounded(.down) - 60)
+        try Data(#"{"pins":[], "version":2}"#.utf8).write(to: resolved)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: resolved.path)
+        let bare = try await package.run([])
+        #expect(bare.compilerFindings.isEmpty, "the control: the bare run is clean: \(bare.compilerFindings)")
+        try Data(#"{"pins": [],"version":2}"#.utf8).write(to: resolved)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: resolved.path)
+        let held = try await package.run()
+        #expect(!held.build.contains(Self.reusedWords), "the bare run's records answered other pins: \(held.build)")
     }
 
     /* The test that matters: after a warm run, a planted type error must be found. */

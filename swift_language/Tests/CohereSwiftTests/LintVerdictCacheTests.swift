@@ -75,6 +75,9 @@ struct LintVerdictCacheTests {
 
         var filesReplayed: Int? { lint?["filesReplayed"] as? Int }
 
+        /* The types record's words for what the check did. */
+        var typesBuild: String { records.first { $0["kind"] as? String == "types" }?["build"] as? String ?? "" }
+
         /* The lint record with the fields a replay may change taken out, as sorted JSON. */
         var lintAccounting: String {
             var record = lint ?? [:]
@@ -445,7 +448,8 @@ struct LintVerdictCacheTests {
             "the control: the script is checked and its typed rule judges it: \(checked.findings)",
         )
         let warm = try await package.run(Self.checked)
-        #expect(warm.filesReplayed == 2, "the script and the target's file are both replayed")
+        /* A script is checked again on every run (`ScriptTypesPhase`), so only the target's file counts as replayed (#se9msvb). */
+        #expect(warm.filesReplayed == 1, "the target's file is replayed, and the script, checked again, is not")
         let probe = try #require(try Self.entries(package).first { $0.key.hasSuffix("/Tools/Probe.swift") }?.value)
         #expect(probe.typed != nil, "the script's typed verdict was not kept: it was not read from an index record")
         #expect(warm.findings == checked.findings)
@@ -458,7 +462,12 @@ struct LintVerdictCacheTests {
         let fresh = try await package.run(Self.checked + ["--no-cache"])
         #expect(edited.findings(of: Self.emptyCount).count == 2, "\(edited.findings)")
         #expect(edited.findings(of: Self.forceUnwrap).count == 1, "the edit's file-rule finding: \(edited.findings)")
-        #expect(edited.filesReplayed == 1, "only the target's file is replayed after the script's edit")
+        /* The package's check walks every file under its root, the script among them, so the edit checks the target's file again too. */
+        #expect(!edited.typesBuild.contains(TypesPhase.reusedWords), "the control: \(edited.typesBuild)")
+        #expect(
+            edited.filesReplayed == 0,
+            "a file the compiler checked again after the script's edit was counted replayed",
+        )
         #expect(edited.findings == fresh.findings)
     }
 
@@ -731,6 +740,33 @@ struct LintVerdictCacheTests {
         )
         #expect(replayed.lintAccounting == walked.lintAccounting)
         #expect(replayed.findings == walked.findings)
+    }
+
+    /*
+     25. A file the compiler checked again is counted checked, never replayed, though lint replayed its verdict: the
+     front door's footer reads the count as the files the cache answered for. The build-input snapshots are forgotten,
+     as a run whose key moved finds none of its own, so the check runs whole while the verdict store stands. Measured
+     Dec 2 on ahraos-macos: 12.4s of checking every file read "616 cached" (#se9msvb). Red under: lint's record
+     counting every file the store answered for.
+     */
+    @Test func aFileTheCompilerCheckedAgainIsNotCountedReplayed() async throws {
+        let package = try Package(files: [
+            "Sources/Control/Control.swift": "func first(_ values: [Int]) -> Int {\n    values.first!\n}\n"
+        ])
+        _ = try await package.run(Self.checked)
+        let scratch = Pipeline.scratchPath(for: package.root)
+        BuildInputSnapshot.forget(scratchPath: scratch)
+        BuildInputSnapshot.forget(scratchPath: scratch, kind: .lastRecorded)
+        let rechecked = try await package.run(Self.checked)
+        #expect(!rechecked.typesBuild.contains(TypesPhase.reusedWords), "the control: the check ran again")
+        #expect(rechecked.filesReplayed == 0, "a file the compiler checked this run was counted replayed")
+        let warm = try await package.run(Self.checked)
+        #expect(
+            warm.typesBuild.contains(TypesPhase.reusedWords),
+            "the control: nothing was checked: \(warm.typesBuild)",
+        )
+        #expect(warm.filesReplayed == 1, "the control: the store answers for the file")
+        #expect(warm.findings == rechecked.findings)
     }
 
     /*
