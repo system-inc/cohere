@@ -365,6 +365,14 @@ func TestGitlinkReadsOnlyAGitlinkThroughRealDirectories(test *testing.T) {
 			"is no directory in the tree"},
 		{"a file where the gitlink should be", tree(test, repository, "100644 blob "+blob+"\tTypeScript"),
 			"TypeScript", "", "no gitlink"},
+		// APFS folds a ligature and a sharp s as Go's simple folding doesn't: `ﬁx` (U+FB01) is found as fix, and
+		// straße as strasse, so a link of either name lays where the gitlink's ancestor is.
+		{"a link named with a ligature beside the gitlink's ancestor",
+			tree(test, repository, "040000 tree "+compiler+"\tfix", "120000 blob "+blob+"\t\ufb01x"), "fix/X", "",
+			"isn't plain ASCII"},
+		{"a link named with a sharp s beside the gitlink's ancestor",
+			tree(test, repository, "040000 tree "+compiler+"\tstrasse", "120000 blob "+blob+"\tstra\u00dfe"),
+			"strasse/X", "", "isn't plain ASCII"},
 	} {
 		got, gitlinkError := Gitlink(repository, testCase.root, testCase.path)
 		switch {
@@ -374,6 +382,26 @@ func TestGitlinkReadsOnlyAGitlinkThroughRealDirectories(test *testing.T) {
 			testCase.refusal)):
 			test.Errorf("%s: read %q, %v; want a refusal saying %q", testCase.name, got, gitlinkError, testCase.refusal)
 		}
+	}
+}
+
+// InDirectory refuses a `.gitmodules` that is a link, which git would follow to a file outside the checkout, though the
+// file it points to names the compiler plainly.
+func TestInDirectoryRefusesALinkedGitmodules(test *testing.T) {
+	test.Parallel()
+
+	directory, elsewhere := test.TempDir(), test.TempDir()
+	target := filepath.Join(elsewhere, "gitmodules")
+	if writeError := os.WriteFile(target, []byte(gitmodules("TypeScript",
+		"https://github.com/system-inc/TypeScript.git")), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if linkError := os.Symlink(target, filepath.Join(directory, ".gitmodules")); linkError != nil {
+		test.Fatal(linkError)
+	}
+	if got, readError := InDirectory(directory); readError == nil || !strings.Contains(readError.Error(),
+		"no regular file") {
+		test.Errorf("a linked .gitmodules read %q, %v; want a refusal saying it is no regular file", got, readError)
 	}
 }
 

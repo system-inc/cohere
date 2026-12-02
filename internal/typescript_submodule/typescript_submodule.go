@@ -55,11 +55,20 @@ func In(gitmodules string) (Submodule, error) {
 
 // InDirectory is the path the checkout or snapshot at directory holds the compiler at, read from its own `.gitmodules`
 // file by git (`git config --file`), which reads that file and no other configuration. A directory with no
-// `.gitmodules` holds it at Path, as Path says.
+// `.gitmodules` holds it at Path, as Path says. One that is no regular file is refused: git follows a link there, so a
+// snapshot of a commit could have the path read from a file outside it.
 func InDirectory(directory string) (string, error) {
 	file := filepath.Join(directory, ".gitmodules")
-	if _, statError := os.Lstat(file); errors.Is(statError, fs.ErrNotExist) {
+	information, statError := os.Lstat(file)
+	if errors.Is(statError, fs.ErrNotExist) {
 		return Path, nil
+	}
+	if statError != nil {
+		return "", fmt.Errorf("reading %s: %w", file, statError)
+	}
+	if !information.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is no regular file (%s), so the path it names isn't read", file,
+			information.Mode().Type())
 	}
 	listing, listError := gitOutput(nil, "config", "--file", file, "-z", "--list")
 	if listError != nil {
@@ -222,7 +231,10 @@ func plainPath(path string) bool {
 // real directories: each ancestor from root down that stands must be a directory and no symbolic link, and the place
 // itself, when it stands, no symbolic link. A commit records a link at a path, and on a case-insensitive volume a link
 // `evil` stands where a gitlink at `EVIL/X` would, so a path that is plain as text can still resolve outside the tree;
-// this reads the disk, where the lay acts. What doesn't stand yet ends the walk, since nothing beneath it can.
+// this reads the disk, where the lay acts. What doesn't stand yet ends the walk, since nothing beneath it can. That
+// holds only while nothing makes the missing element between this check and the act it guards: a check passed before
+// a checkout of the tree around the place is no proof after it, so a caller checks again once every checkout that
+// could lay a link on the way has ended.
 func CheckPlace(root string, path string) error {
 	elements := strings.Split(path, "/")
 	place := root
@@ -248,10 +260,12 @@ func CheckPlace(root string, path string) error {
 
 // Gitlink is the commit's tree's entry at the compiler's path: the pin, empty when the tree holds nothing there.
 // It refuses an entry there that is no gitlink, an ancestor of the path that is no directory, and an entry beside
-// any element of the path whose name differs from it only in case: on a case-insensitive volume the two are one
-// place, so a link `evil` beside `EVIL/X` would put the compiler wherever the link points. Names are compared by
-// strings.EqualFold, Unicode's simple case folding, which takes in the one canonical singleton that composes to a
-// letter the path may hold (the Kelvin sign, to K), so normalization adds nothing for a path of plainPath's letters.
+// any element of the path that a volume could take for that element: on a case-insensitive volume the two are one
+// place, so a link `evil` beside `EVIL/X` would put the compiler wherever the link points. An ASCII name is compared
+// by strings.EqualFold, which is ASCII's whole case folding. A name that isn't plain (pathElement) is refused
+// outright, whatever it spells: APFS folds more than Go's simple folding does, a ligature `ﬁx` (U+FB01) found as
+// `fix` and `straße` as `strasse`, so no comparison short of the volume's own is safe, and the tree's other entries
+// at those levels are plain names anyway.
 func Gitlink(repository string, commit string, path string) (string, error) {
 	elements := strings.Split(path, "/")
 	directory := commit + "^{tree}"
@@ -270,6 +284,11 @@ func Gitlink(repository string, commit string, path string) (string, error) {
 			if name == element {
 				mode, object = fields[0], fields[2]
 				continue
+			}
+			if !pathElement.MatchString(name) {
+				return "", fmt.Errorf("the tree at %s holds %q beside %q, the compiler's path %s, a name that isn't "+
+					"plain ASCII, which a volume's folding could make one place with it", strings.Join(elements[:index],
+					"/")+"/", name, element, path)
 			}
 			if strings.EqualFold(name, element) {
 				return "", fmt.Errorf("the tree at %s holds %q beside %q, the compiler's path %s, and the two are one "+

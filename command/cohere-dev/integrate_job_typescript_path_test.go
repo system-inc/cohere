@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -393,5 +395,90 @@ func TestTheMeasurementsLayActsOnlyInsideItsTree(test *testing.T) {
 	checkSentinels(test, outside)
 	if _, statError := os.Stat(filepath.Join(outside, "ts", ".git", "sentinel")); statError != nil {
 		test.Errorf("the outside ts/.git/sentinel is gone: %v", statError)
+	}
+}
+
+// foldsLigatures reports whether the volume holding directory finds `fix` where `ﬁx` (U+FB01) was made, as APFS does.
+func foldsLigatures(test *testing.T, directory string) bool {
+	test.Helper()
+	if makeError := os.Mkdir(filepath.Join(directory, "ﬁx"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	_, statError := os.Stat(filepath.Join(directory, "fix"))
+	return statError == nil
+}
+
+// A kept tree laid with its compiler at fix/X, and a next merge that adds a link `ﬁx` (U+FB01) to a directory outside,
+// which APFS takes for fix: the merge is refused in the lay, before anything is laid, since the link's name isn't
+// plain ASCII, and the TypeScript worktree outside, at the pin with an untracked file the job's clean would take,
+// stays as it was.
+func TestAnIntegrateJobRefusesALigatureBesideTheKeptCompilersPath(test *testing.T) {
+	test.Parallel()
+	if !foldsLigatures(test, test.TempDir()) {
+		test.Skip("TestAnIntegrateJobRefusesALigatureBesideTheKeptCompilersPath needs a volume that folds a " +
+			"ligature onto its letters, as APFS does")
+	}
+	fixture := newKeptTreeFixture(test)
+	source := filepath.Join(test.TempDir(), "TypeScript")
+	writeFixtureFile(test, filepath.Join(source, "README.md"), "main's TypeScript\n")
+	fixture.git(filepath.Dir(source), "init", "-q", "-b", "main", source)
+	fixture.git(source, "add", ".")
+	fixture.git(source, "commit", "-q", "-m", "main's TypeScript")
+	pin := fixture.git(source, "rev-parse", "HEAD")
+	writeFixtureFile(test, filepath.Join(fixture.job, ".gitmodules"), typeScriptGitmodules("fix/X"))
+	fixture.git(source, "worktree", "add", "-q", "--detach", filepath.Join(fixture.job, "fix", "X"), pin)
+	writeFixtureFile(test, filepath.Join(fixture.repository, ".gitmodules"), typeScriptGitmodules("fix/X"))
+	fixture.git(fixture.repository, "add", ".gitmodules")
+	fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo", "160000,"+pin+",fix/X")
+	fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("TypeScript at fix/X"))
+	fixture.git(fixture.worktree("a"), "rebase", "-q", "main")
+	fixture.keptJob(fixture.merged(), nil)
+	// Outside the tree, a TypeScript worktree at the pin holding an untracked file: what a settle that followed the
+	// link would check out and clean.
+	outside := filepath.Join(test.TempDir(), "outside")
+	fixture.git(source, "worktree", "add", "-q", "--detach", filepath.Join(outside, "X"), pin)
+	sentinel := filepath.Join(outside, "X", "sentinel")
+	writeFixtureFile(test, sentinel, "outside every tree\n")
+
+	next := fixture.mergeWith(fixture.blobEntry("120000", "ﬁx", outside))
+	ran := fixture.integrateJob(next, fixture.keptSetting)
+	if ran.exit == 0 || !strings.Contains(ran.errors, "integrate-job step lay refused") ||
+		!strings.Contains(ran.errors, "isn't plain ASCII") {
+		test.Errorf("the job didn't refuse the merge in its lay for the ligature beside fix (exit %d):\n%s", ran.exit,
+			ran.errors)
+	}
+	if contents, readError := os.ReadFile(sentinel); readError != nil || string(contents) != "outside every tree\n" {
+		test.Errorf("the untracked file in the TypeScript worktree outside is gone or changed (%q, %v)", contents,
+			readError)
+	}
+}
+
+// The kept tree's settles run in turn, cohere's first, and TypeScript's place is proven again between them: here
+// cohere's settle, as its checkout of a merge holding a link would, swaps the compiler's ancestor for a link to a
+// directory outside, and TypeScript's settle is never run, the doubt naming the link.
+func TestAKeptTreesTypeScriptSettlesOnlyOnceCoheresCheckoutIsProven(test *testing.T) {
+	test.Parallel()
+	tree, outside := filepath.Join(test.TempDir(), "tree"), test.TempDir()
+	writeFixtureFile(test, filepath.Join(tree, "fix", "X", "index.ts"), "export {}\n")
+	writeFixtureFile(test, filepath.Join(outside, "X", "sentinel"), "outside every tree\n")
+	job := &integrateJobRun{tree: tree, typeScript: "fix/X", account: bufio.NewWriter(io.Discard)}
+	checkouts := []keptCheckout{{label: "", place: tree}, {label: "TypeScript ", place: job.typeScriptPlace()}}
+	settled := []string{}
+	doubt := job.settleInTurn(&layTimes{}, checkouts, func(_ *layTimes, checkout keptCheckout) (string, string) {
+		settled = append(settled, checkout.label)
+		if checkout.label == "" {
+			if swapError := errors.Join(os.RemoveAll(filepath.Join(tree, "fix")),
+				os.Symlink(outside, filepath.Join(tree, "fix"))); swapError != nil {
+				test.Fatal(swapError)
+			}
+		}
+		return "", ""
+	})
+	if !slices.Equal(settled, []string{""}) || !strings.Contains(doubt, "is a symbolic link") {
+		test.Errorf("the settles ran %q with the doubt %q, want cohere's alone and a doubt naming the link", settled,
+			doubt)
+	}
+	if _, statError := os.Stat(filepath.Join(outside, "X", "sentinel")); statError != nil {
+		test.Errorf("the sentinel outside is gone: %v", statError)
 	}
 }
