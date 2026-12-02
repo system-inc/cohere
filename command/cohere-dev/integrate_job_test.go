@@ -129,10 +129,13 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	fixture := &integrateJobFixture{
 		repositoryFixture: newRepositoryFixture(test),
 		replies:           test.TempDir(),
-		home:              test.TempDir(),
-		history:           filepath.Join(test.TempDir(), "history"),
-		house:             test.TempDir(),
-		job:               test.TempDir(),
+		// A home whose Go telemetry is off (scratchHome): a go the job runs on a fresh home otherwise starts
+		// telemetry's child, which outlives it and writes into the home as the test's cleanup removes it, so the
+		// cleanup failed, directory not empty, on Shackler (J-64mrhcf, #dg50n61).
+		home:    scratchHome(test),
+		history: filepath.Join(test.TempDir(), "history"),
+		house:   test.TempDir(),
+		job:     test.TempDir(),
 	}
 	// The runner's cache bindings the test itself runs under, on Shackler inside an integrate job, are never the
 	// fixture's: each test names its own. Read, Shackler's `LOOM_CACHE_GO_BYTES_BEFORE` gave a test the real cache's
