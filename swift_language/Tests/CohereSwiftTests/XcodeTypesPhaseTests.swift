@@ -40,13 +40,16 @@ struct XcodeTypesPhaseTests {
 
     /*
      A phase over these targets, each owning one file, with its scratch under `folder`. A generated project's bundle
-     is in the scratch, as `XcodeGeneration` makes it; a committed one stands in `folder`.
+     is in the scratch, as `XcodeGeneration` makes it; a committed one stands in `folder`. Outside a job's sandbox
+     unless `laidResolvedSet` says otherwise, whatever this process's environment names, so its arguments are the
+     same in a job and out of one.
      */
     static func phase(
         _ targets: [XcodeProjectFile.Target],
         in folder: URL,
         resolutionAllowed: Bool = true,
         kind: PackageModel.ProjectKind = .xcodeGen,
+        laidResolvedSet: LaidResolvedSet = LaidResolvedSet(environment: [:]),
     ) -> XcodeTypesPhase {
         let bundle = (kind == .xcodeGen ? folder.appendingPathComponent("scratch/xcode") : folder)
             .appendingPathComponent("Fixture.xcodeproj", isDirectory: true)
@@ -73,6 +76,7 @@ struct XcodeTypesPhaseTests {
             resolutionAllowed: resolutionAllowed,
             toolchain: "swiftlang-test",
             runner: ProcessRunner(),
+            laidResolvedSet: laidResolvedSet,
         )
     }
 
@@ -123,6 +127,33 @@ struct XcodeTypesPhaseTests {
                     "ENABLE_USER_SCRIPT_SANDBOXING=YES", "build",
                 ]
             )
+        }
+    }
+
+    /*
+     Inside a job's sandbox, a set named, every xcodebuild resolves packages and expands macros without a sandbox of
+     its own, which cannot start there (#k13mq0x): the build and the settings asked of it alike, since both are this
+     invocation. A set named but not laid still means the job's sandbox. Unset, the arguments are as they were.
+     */
+    @Test func everyXcodebuildInAJobRunsWithoutItsOwnSandboxes() throws {
+        try Self.withFolder { folder in
+            let app = [Self.target("App", "application", sdkRoot: "iphoneos")]
+            let named = LaidResolvedSet(environment: [LaidResolvedSet.variable: folder.path + "/not-laid"])
+            let inJob = Self.phase(app, in: folder, laidResolvedSet: named)
+            let outside = Self.phase(app, in: folder)
+            let build = try #require(inJob.buildPlan.builds.first)
+            let options = [
+                "-IDEPackageSupportDisableManifestSandbox=1", "OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox",
+            ]
+            #expect(named.xcodebuildSandboxOptions == options)
+            #expect(LaidResolvedSet(environment: [:]).xcodebuildSandboxOptions.isEmpty)
+            let built = outside.invocation(of: build, configuration: "Debug") + options + ["build"]
+            #expect(inJob.arguments(for: build) == built)
+            #expect(inJob.invocation(of: build, configuration: "Release").suffix(2) == options[...])
+            for option in options {
+                #expect(!outside.arguments(for: build).contains(option))
+                #expect(!outside.invocation(of: build, configuration: "Release").contains(option))
+            }
         }
     }
 
