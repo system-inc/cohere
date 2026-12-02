@@ -91,7 +91,9 @@ func reportBytesMost(schema int) int {
 // counting.
 var reportTextBounds = struct{ packageName, test, file, message, line int }{300, 300, 400, 4000, 400}
 
-// reportSteps are the steps schema 2's report gives seconds for, in the order the job runs them.
+// reportSteps are the steps schema 2's report gives seconds for, in the order Zach's table draws them. The job runs
+// its checks twice, those that read nothing the tests leave before the tests and the rest after them (#1j7qd09), and
+// the report's checks is the seconds of both.
 var reportSteps = []string{"preflight", "lay", "build", "tests", "checks", "measure"}
 
 // reportFailure is a failure as the report says it: its package, and its test, file and line where it has them.
