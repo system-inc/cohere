@@ -276,6 +276,24 @@ struct SDKIndexSeedTests {
         #expect(!FileManager.default.fileExists(atPath: held.path), "a stale folder no one holds stayed")
     }
 
+    /*
+     A refused clone, as a Loom job's sandbox refuses every one (#gcnmps2), is still a hit: the seed is copied in whole,
+     every unit vouched for. Red under the mutant that calls a refused clone a miss, as every check in a job was.
+     */
+    @Test func aRefusedCloneCopiesTheSeedIn() throws {
+        let root = try Self.folder("root")
+        let seeds = try Self.folder("seeds")
+        let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
+        let key = try #require(try Self.check(scripts, root: root, seeds: seeds).result.sdkIndexSeed).key
+        var seed = SDKIndexSeed(root: seeds, swiftVersion: key.swiftVersion)
+        seed.cloning = { _, _ in EPERM }
+        let store = try Self.folder("store").appendingPathComponent("index-store")
+        let use = seed.seed(store: store, key: key)
+        #expect(use.hit && use.unitsSetAside == 0)
+        #expect(try Self.sdkUnits(store) == (try Self.sdkUnits(Self.current(key, seeds: seeds))))
+        #expect(try Self.sdkRecords(store) == (try Self.sdkRecords(Self.current(key, seeds: seeds))))
+    }
+
     /* A seed whose manifest cannot be read is a miss: the check indexes everything, and finds what it found before. */
     @Test func aCorruptSeedIsAMiss() throws {
         let root = try Self.folder("root")
