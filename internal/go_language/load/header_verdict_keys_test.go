@@ -21,6 +21,9 @@ import (
 // workUsingNested is the fixture's go.work once it comes to use the nested module, which no reader read before.
 const workUsingNested = "go 1.27\n\nuse (\n\t.\n\t./nested\n)\n"
 
+// assemblyFile is an assembly file of package b, whose leading comment go/build reads for a `//go:build` line.
+const assemblyFile = "// Assembly that package b holds.\n\nTEXT nothing(SB), 0, $0-0\n\tRET\n"
+
 // A go.work line moved, and nothing else, moves both contexts, the header differential's and the lister tests', so
 // no verdict judged under the old membership replays: here the line that comes to use the nested module, whose file no
 // reader read when it passed. Red with the membership lines left out of either context.
@@ -126,11 +129,11 @@ func TestTheHeaderDifferentialsContextHoldsWhatItsVerdictTurnsOn(test *testing.T
 func TestDeletingACgoFileJudgesItsDirectoryAgain(test *testing.T) {
 	test.Parallel()
 	root := writeHeaderVerdictFixture(test, headerVerdictFixtureFiles)
-	before := keyedByDirectory(coveredGoFiles(test, root))
+	before := fixtureKeys(test, root)
 	if removeError := os.Remove(filepath.Join(root, "a", "cgo.go")); removeError != nil {
 		test.Fatal(removeError)
 	}
-	requireDirectoryRekeyed(test, "a/cgo.go deleted", before, keyedByDirectory(coveredGoFiles(test, root)), "a")
+	requireDirectoryRekeyed(test, "a/cgo.go deleted", before, fixtureKeys(test, root), "a")
 }
 
 // Editing only one file's body moves the key of every file of its directory, so a reader that read a sibling's body
@@ -141,14 +144,54 @@ func TestDeletingACgoFileJudgesItsDirectoryAgain(test *testing.T) {
 func TestASiblingsBodyEditJudgesItsDirectoryAgain(test *testing.T) {
 	test.Parallel()
 	root := writeHeaderVerdictFixture(test, headerVerdictFixtureFiles)
-	before := keyedByDirectory(coveredGoFiles(test, root))
+	before := fixtureKeys(test, root)
 	edited := headerVerdictFixtureFiles["b/whisper.go"] + "\n// Quiet is b quieter.\n" +
 		"func Quiet() string { return strings.ToLower(\"Q\") }\n"
 	if writeError := os.WriteFile(filepath.Join(root, "b", "whisper.go"), []byte(edited), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	requireDirectoryRekeyed(test, "b/whisper.go's body edited", before, keyedByDirectory(coveredGoFiles(test, root)),
-		"b")
+	requireDirectoryRekeyed(test, "b/whisper.go's body edited", before, fixtureKeys(test, root), "b")
+}
+
+// A `//go:build ignore` line added to an assembly file, which go/build reads and the lay lays whole, moves the key of
+// every Go file of its directory, and no file's of another directory, so the store judges them again under the
+// directory go/build now reads without it. Red with every entry but a Go file left out of a directory's digest.
+// The store judges any file whose digest or context moved (TestOnlyAChangedFileIsJudgedAgain,
+// TestAChangedContextReplaysNothing), and this test pins that the key moves.
+func TestASiblingAssemblyFilesBuildLineJudgesItsDirectoryAgain(test *testing.T) {
+	test.Parallel()
+	files := maps.Clone(headerVerdictFixtureFiles)
+	files["b/b_amd64.s"] = assemblyFile
+	root := writeHeaderVerdictFixture(test, files)
+	before := fixtureKeys(test, root)
+	ignored := []byte("//go:build ignore\n\n" + assemblyFile)
+	if writeError := os.WriteFile(filepath.Join(root, "b", "b_amd64.s"), ignored, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	requireDirectoryRekeyed(test, "b/b_amd64.s came to build under ignore", before, fixtureKeys(test, root), "b")
+}
+
+// A `.syso` file added to a directory, which go/build lists by its name and the lay lays empty, moves the key of every
+// Go file of its directory, and no file's of another directory, so the store judges them again under the listing that
+// holds it. Red with every entry but a Go file left out of a directory's digest.
+// The store judges any file whose digest or context moved (TestOnlyAChangedFileIsJudgedAgain,
+// TestAChangedContextReplaysNothing), and this test pins that the key moves.
+func TestASiblingSysoFileAddedJudgesItsDirectoryAgain(test *testing.T) {
+	test.Parallel()
+	root := writeHeaderVerdictFixture(test, headerVerdictFixtureFiles)
+	before := fixtureKeys(test, root)
+	if writeError := os.WriteFile(filepath.Join(root, "b", "b.syso"), []byte("object\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	requireDirectoryRekeyed(test, "b/b.syso added", before, fixtureKeys(test, root), "b")
+}
+
+// fixtureKeys are root's Go files as the header differential keys them in the verdict store, each by its slash path
+// and the digest of it and of its directory (keyedByDirectory).
+func fixtureKeys(test *testing.T, root string) []verdict_store.Covered {
+	test.Helper()
+	covered, directories := coveredGoFiles(test, root)
+	return keyedByDirectory(covered, directories)
 }
 
 // requireDirectoryRekeyed fails unless, after change, every file of after in directory, a slash path, is keyed unlike
