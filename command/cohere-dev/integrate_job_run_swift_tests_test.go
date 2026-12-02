@@ -3,7 +3,9 @@
 package main
 
 import (
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -38,6 +40,14 @@ const (
 	swiftTestsNone = "✔ Test run with 0 tests passed after 0.001 seconds.\n" +
 		"Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
 )
+
+// swiftTestsBuriedIssue is a run whose one issue, carried on over two lines, was recorded long before its last 60
+// lines, as a long suite's are.
+var swiftTestsBuriedIssue = "◇ Test run started.\n◇ Test aBuriedFailure() started.\n" +
+	"✘ Test aBuriedFailure() recorded an issue at BuriedTests.swift:9:5: Expectation failed: " +
+	"(run.outcome → \"failed\") == \"ran\"\n↳ the resolve needed the network\n   and said so on a second line\n" +
+	"✘ Test aBuriedFailure() failed after 0.001 seconds with 1 issue.\n" + strings.Repeat("note: unrelated\n", 70) +
+	"✘ Test run with 1240 tests in 110 suites failed after 147.000 seconds with 1 issue.\n"
 
 // withSwiftTests gives the fixture a swift that is swiftTestsStandIn, first on its path, answering reply, and, with
 // manifest, commits a Swift package on worktree a's head: its Package.swift, a source, and the Package.resolved whose
@@ -116,6 +126,8 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 			"testFails] : XCTAssertEqual failed\nExecuted 1 test, with 1 failure (0 unexpected) in 0.001 (0.001) " +
 			"seconds\n", "1", "its first failing test CohereSwiftTests.PlantedTests testFails"},
 		{"no tests", swiftTestsNone, "0", "swift test exited 0 after "},
+		{"an issue long before the run's end", swiftTestsBuriedIssue, "1",
+			"swift test ended (exit status 1) after"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -127,11 +139,18 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 				test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
 					ran.lastLine, ran.errors)
 			}
-			wants := []string{row.want, ", so nothing integrates. Its last 60 lines, of `swift test --package-path " +
-				"swift_language", strings.TrimSpace(lastLines([]byte(row.reply), 1)),
+			wants := []string{row.want, ", so nothing integrates.", " Its last 60 lines, of `swift test " +
+				"--package-path swift_language", strings.TrimSpace(lastLines([]byte(row.reply), 1)),
 				"integrate-job step checks refused in "}
 			if row.name == "a failing Swift Testing test" {
 				wants = append(wants, `its first failing test "a planted failure"`)
+			}
+			// Every issue is said whole, its lines carried on with it, though the run's last 60 lines hold none
+			// (#gcnmps2: J-gsymqk8's 7 issues were each recorded minutes before its end).
+			if row.name == "an issue long before the run's end" {
+				wants = append(wants, " The issues it recorded:\n✘ Test aBuriedFailure() recorded an issue at "+
+					"BuriedTests.swift:9:5: Expectation failed: (run.outcome → \"failed\") == \"ran\"\n"+
+					"↳ the resolve needed the network\n   and said so on a second line\n Its last 60 lines")
 			}
 			if row.name == "no tests" {
 				wants = append(wants, "said no test ran, which vouches for nothing")
@@ -272,5 +291,75 @@ func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T)
 	// A tree whose Swift tests find nothing by #filePath checked nothing, and the guard would pass by reading none.
 	if read == 0 {
 		test.Fatalf("no Swift test under %s uses #filePath, so nothing was checked", tests)
+	}
+}
+
+// swiftTestsGapRun is a failed Swift run of 1255 tests in 110 suites whose failed suites are suites, each with its
+// issues, and whose whole run counts runIssues: each issue recorded in full before the summaries.
+func swiftTestsGapRun(suites map[string]int, runIssues int) string {
+	run := "◇ Test run started.\n"
+	for _, suite := range slices.Sorted(maps.Keys(suites)) {
+		for issue := range suites[suite] {
+			run += fmt.Sprintf("✘ Test a%sCase%d() recorded an issue at %s.swift:%d:5: Expectation failed: "+
+				"sandbox_apply: Operation not permitted\n↳ in %s\n", suite, issue, suite, issue+1, suite)
+		}
+		run += fmt.Sprintf("✘ Suite %s failed after 181.629 seconds with %d issues.\n", suite, suites[suite])
+	}
+	return run + fmt.Sprintf("✘ Test run with 1255 tests in 110 suites failed after 203.681 seconds with %d issues.\n",
+		runIssues)
+}
+
+// XcodeProjectPipelineTests failing alone is a named gap until #k13mq0x (system_cohere's ruling on #gcnmps2): the job
+// integrates, printing every issue whole, saying the gap on its log, and carrying it on its landing. Any other suite
+// failing, beside it or alone, or a run counting an issue outside its suites, refuses as before.
+func TestTheSwiftTestsNameOneSuitesFailuresAGapAndRefuseEveryOther(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name      string
+		reply     string
+		integrate bool
+	}{
+		{"only the named suite", swiftTestsGapRun(map[string]int{swiftTestsKnownGapSuite: 2}, 2), true},
+		{"another suite beside it", swiftTestsGapRun(map[string]int{swiftTestsKnownGapSuite: 2, "LintTests": 1}, 3),
+			false},
+		{"another suite alone", swiftTestsGapRun(map[string]int{"LintTests": 1}, 1), false},
+		{"an issue outside its suites", swiftTestsGapRun(map[string]int{swiftTestsKnownGapSuite: 2}, 3), false},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			environment := fixture.withSwiftTests(true, row.reply)
+			fixture.reply("swift.exit", "1")
+			ran := fixture.integrateJob(fixture.merged(), environment...)
+			if !row.integrate {
+				if ran.exit != 1 || ran.integrated != "" || !strings.Contains(ran.errors, ", so nothing integrates.") {
+					test.Fatalf("the integrate job exited %d, its last line %q, want 1, refused:\n%s", ran.exit,
+						ran.lastLine, ran.errors)
+				}
+				return
+			}
+			if ran.exit != 0 || ran.integrated == "" {
+				test.Fatalf("the integrate job exited %d, its last line %q, want it integrated with a gap:\n%s",
+					ran.exit, ran.lastLine, ran.errors)
+			}
+			gap := swiftTestsKnownGapSuite + " failed on " + integrateJobBox + " and is a named gap until " +
+				swiftTestsKnownGapTask + ", 2 issues printed above"
+			for _, want := range []string{
+				"✘ Test a" + swiftTestsKnownGapSuite + "Case0() recorded an issue at " + swiftTestsKnownGapSuite +
+					".swift:1:5: Expectation failed: sandbox_apply: Operation not permitted\n↳ in " +
+					swiftTestsKnownGapSuite + "\n",
+				"✘ Test a" + swiftTestsKnownGapSuite + "Case1() recorded an issue at ",
+				integrateJobMarker + "swift-tests: " + gap + "\n",
+				integrateJobMarker + "swift-tests ran 1255 tests in 110 suites in ",
+			} {
+				if !strings.Contains(ran.errors, want) {
+					test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+				}
+			}
+			if said := readLanding(test, ran.output); !strings.Contains(said.message,
+				"swift test of swift_language, 1255 tests in 110 suites, "+gap) {
+				test.Errorf("the landing doesn't carry the gap:\n%s", said.message)
+			}
+		})
 	}
 }
