@@ -625,7 +625,7 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 	if loader.typesOnly[loaded] && !current.withholds {
 		loaded.TypesInfo = &types.Info{}
 	} else {
-		loaded.TypesInfo = newTypesInfo()
+		loaded.TypesInfo = NewTypesInfo()
 	}
 	if loaded.PkgPath == "unsafe" {
 		loaded.Types = types.Unsafe
@@ -781,8 +781,9 @@ func addCgoImports(loaded *packages.Package) {
 	loaded.Types.SetImports(imported)
 }
 
-// newTypesInfo is a types.Info with every map go/analysis reads.
-func newTypesInfo() *types.Info {
+// NewTypesInfo is a types.Info with every map go/analysis reads, the one a load fills and a test's own type check of
+// a package can fill the same way.
+func NewTypesInfo() *types.Info {
 	return &types.Info{
 		Types:        map[ast.Expr]types.TypeAndValue{},
 		Defs:         map[*ast.Ident]types.Object{},
