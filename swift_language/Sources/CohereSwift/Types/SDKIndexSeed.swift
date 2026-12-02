@@ -16,7 +16,8 @@ import Synchronization
 
  So a seed is a store of the SDK units alone, never a project's, under `~/Library/Caches/cohere/sdk-index/<key>`,
  never in the project, so `--no-cache` still reads and writes nothing of the project's. A check into an empty store
- clones the seed's `v5` into it, one `clonefile` (31 to 42ms measured), and the frontend finds those units up to date.
+ clones the seed's `v5` into it, one `clonefile` (31 to 42ms measured), or copies it where a clone is refused, and the
+ frontend finds those units up to date.
  A seed serves one import set (`Key`), so the store it seeds is the one fresh indexing would have written. Nothing in the seed is taken on trust: a unit whose file differs from the one
  the seed recorded, or whose module file (the SDK's `.swiftinterface`, a `.pcm` the module cache built) is not the one
  it was indexed from, is taken out of the store again, so the frontend indexes that module afresh. A seed that cannot
@@ -43,6 +44,10 @@ struct SDKIndexSeed: Sendable {
     /* What `swift --version` printed, whole (`ProgramVersion.versionOutput`). */
     let swiftVersion: String
     var runner = ProcessRunner()
+    /* How a hit clones the seed's `v5` into the store: `clonefile`, or a test's own when it needs a clone refused. */
+    var cloning: LaidResolvedSet.Cloning = { source, target in
+        unsafe clonefile(source.path, target.path, 0) == 0 ? 0 : errno
+    }
 
     /*
      Everything the SDK units depend on: the toolchain, whole as `swift --version` prints it; the SDK by its path and
@@ -215,7 +220,8 @@ struct SDKIndexSeed: Sendable {
     }
 
     /*
-     The empty store at `store` seeded from the seed of `key`. A hit clones the seed's `v5` in, then takes back out
+     The empty store at `store` seeded from the seed of `key`. A hit clones the seed's `v5` in, or copies it where a
+     clone is refused, then takes back out
      every unit that is not, byte for byte, the one the seed recorded, that names a record whose bytes are not the
      ones recorded, or whose module file is not the one it was indexed from, with every unit importing one, and every
      such record, so the frontend indexes those modules and writes those records afresh. A miss leaves the store empty:
@@ -250,7 +256,16 @@ struct SDKIndexSeed: Sendable {
         let seeded = store.appendingPathComponent("v5", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
-            guard unsafe clonefile(current.appendingPathComponent("v5").path, seeded.path, 0) == 0 else { return miss }
+            let source = current.appendingPathComponent("v5", isDirectory: true)
+            if cloning(source, seeded) != 0 {
+                /*
+                 Copied where a clone is refused, as a Loom job's sandbox refuses every clone (J-hr4w797: "clonefile
+                 failed: Operation not permitted", and every check there a miss), so a job's check is seeded too.
+                 Whatever a refused clone left is removed first.
+                 */
+                try Self.remove(seeded)
+                try FileManager.default.copyItem(at: source, to: seeded)
+            }
             for name in setAside {
                 try Self.remove(seeded.appendingPathComponent("units").appendingPathComponent(name))
             }
@@ -260,9 +275,12 @@ struct SDKIndexSeed: Sendable {
             }
         }
         catch {
-            /* A unit that could not be taken back out could be read as vouched for, so nothing of the seed stays. */
+            /*
+             A unit that could not be taken back out could be read as vouched for, so nothing of the seed stays. A seed
+             never laid, its copy refused before it began, leaves nothing to remove, and is a plain miss.
+             */
             do {
-                try FileManager.default.removeItem(at: seeded)
+                try Self.remove(seeded)
             }
             catch let left {
                 var stuck = miss
