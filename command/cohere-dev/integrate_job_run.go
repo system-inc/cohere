@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -1511,7 +1512,15 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	if pin != "" {
 		trees = append(trees, filepath.Join(job.tree, "TypeScript"))
 	}
-	job.sayTree("before tests", trees)
+	// A tree off its stamp before any test runs is refused after them in any case, since the walk after the tests names
+	// every path off it, so no test runs on it (#1j7qd09): J-wxzwxgr's build wrote module sums its merge lacked into
+	// go.work.sum, and its tests ran 16 minutes to be refused for it.
+	if off := job.sayTree("before tests", trees); len(off) > 0 {
+		fmt.Fprintf(streams.Errors, "cohere-dev: the laid tree was off its stamp before any test ran, so no test "+
+			"ran and nothing integrates: %s. A step before the tests wrote it%s\n", strings.Join(off, ", "),
+			offBeforeTestsHint(off))
+		return "", 1
+	}
 	// The tests write nothing into the tree they test (holdTreeStill): every directory of it is read-only while they
 	// run, and given back its own mode on every way out.
 	releaseTree, holdError := holdTreeStill(job.tree)
@@ -1632,6 +1641,20 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	tested := testedNamed(gated.covered) + " " + where
 	job.ran = append(job.ran, tested)
 	return tested, 0
+}
+
+// offBeforeTestsHint is what the refusal of a tree off its stamp before the tests adds when it can say more: a module
+// sum file among off, which go writes when the merge's build needs a sum the tree lacks, is the merge's to fix before
+// it is queued, as cohere-dev submit's sums check says; empty, the refusal ends at its own words.
+func offBeforeTestsHint(off []string) string {
+	for _, line := range off {
+		_, offPath, _ := strings.Cut(line, " ")
+		if name := path.Base(offPath); name == "go.sum" || name == "go.work.sum" {
+			return ": go wrote module sums the merge lacks, so add them to the merge (`go mod download` then " +
+				"`go work sync`), as `cohere-dev submit` checks before a pull request opens"
+		}
+	}
+	return ""
 }
 
 // keepPassedSkips leaves the tests' skip count in the record directory for the next job, called only once every step
