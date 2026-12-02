@@ -47,7 +47,8 @@ const (
 // that reads the file's bytes. The header differential (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders) runs each
 // over cohere's tree and over a copy of it laid on disk, every Go file truncated to its header, so each reads the
 // truncation from the disk as it reads the tree. A test that reaches a tree Go file through any other function reads
-// what the differential never held to the header (#11p0bcc).
+// what the differential never held to the header (#11p0bcc). The comments and spaces skipped after a file's last
+// import are laid as one newline, so a reader of that run reads differently over the copy (#24pasb6).
 var headerReaders = []string{goBuildReader, copyReader, buildsReader, goListReader, positionReader,
 	importDirectoryReader}
 
@@ -88,8 +89,9 @@ var treePairs = map[string]string{
 	"layTree -> os.ReadFile": "the header differential's lay: every Go file and every file of laidContents' kinds is " +
 		"read whole, to cut a Go file at its span and lay the rest as it is; a reader past the span reads the tail " +
 		"over the copy, which is red where the two read differently (the guard's doc says where they may not)",
-	"layTree -> " + copiedPackagePath + ".HeaderSpan": "the lay cuts each Go file at the span go/build reads",
-	"layTree -> os.Mkdir":                             "the lay makes a directory of the copy",
+	"layTree -> " + copiedPackagePath + ".HeaderSkip": "the lay cuts each Go file at the span go/build reads, the " +
+		"run skipped after its imports laid as one newline",
+	"layTree -> os.Mkdir": "the lay makes a directory of the copy",
 	"layTree -> path/filepath.Rel": "the lay names an entry by its path below the tree it lays, " +
 		"a name alone",
 	"layTree -> path/filepath.ToSlash": "the lay compares an entry's name with the submodules', " +
@@ -115,8 +117,8 @@ var treePairs = map[string]string{
 	"requireLaidSealed -> path/filepath.EvalSymlinks": "it resolves each link of the copy, to hold it inside the copy",
 	"requireLaidSealed -> path/filepath.Rel":          "it names an entry of the copy by its path below it",
 	"requireLaidSealed -> path/filepath.ToSlash":      "it reads an entry of the copy's segments, a name alone",
-	"requireLaidSealed -> " + copiedPackagePath + ".HeaderSpan": "it reads the span of a Go file of the copy laid " +
-		"whole",
+	"requireLaidSealed -> " + copiedPackagePath + ".HeaderSkip": "it reads the span of a Go file of the copy, " +
+		"laid truncated or whole",
 	"coheresBuildsAt -> os.ReadFile": "it reads CohereSettings.json at the root it is given, and hands os.ReadFile " +
 		"to " + buildsReader + " as its reader, which parses each file's header alone; the differential compares " +
 		"what both read over the copy",
@@ -134,6 +136,7 @@ var treeAbsolutes = map[string]string{
 // reader of a Go file records as cgo. A reader stops at the span's last byte, the first of the first declaration, so
 // it never reaches the tail; a span one byte short ends before that byte, and the reader reads the tail's import as
 // the file's. A truncation with no tail would read alike there, since readGoInfo drops that byte from the header.
+// Before that byte the comments and spaces skipped after the last import are laid as one newline (laidHeader).
 const headerTail = "\nimport \"C\"\n"
 
 // laidContents are the names of the files besides Go files whose bytes the copy holds, the kinds load's readers read
@@ -145,7 +148,7 @@ var laidContents = []string{"go.mod", "go.sum", "go.work", "go.work.sum", "Coher
 	".h", ".s"}
 
 // laidCopy is cohere's tree laid on disk by layTruncatedCopy: every Go file but a testdata directory's truncated to its
-// header span and headerTail, or whole where the span is the whole file.
+// header span, its skipped run collapsed, and headerTail (laidHeader), or whole where the span is the whole file.
 type laidCopy struct {
 	// base is the test's own directory, its links resolved, which every laid tree is below.
 	base string
@@ -175,14 +178,16 @@ type laidTree struct {
 // from its header span alone as from the whole file, so a key of each file's span holds what load's whole tree tests
 // read of it, and an edit past the header, a function's body, leaves them as they were (#11p0bcc). cohere's tree is
 // read twice as load's tests read it (readTreeSide): once at its root, and once at a copy laid on disk
-// (layTruncatedCopy), where every Go file but testdata's is its header span followed by a tail that imports "C"
-// (headerTail) and each other file the readers read is whole. Every value read is the same both times, the copy's
-// root read as cohere's: the workspace, the census, each build BuildsFor gives and each file it leaves unbuilt, every
-// package directory and go/build's ImportDir of each, the in-process listing, and under every build cohere-go checks
-// it with each listing by go/build, the copy and go list, each directory's read, and what its build context keys and
-// its build list share. Every reader reads the copy from the disk, so none is served the truncation through a seam and
-// none can read past it. Counts of what was compared are logged and required, so a differential that compares
-// nothing fails.
+// (layTruncatedCopy), where every Go file but testdata's is its header span, the comments and spaces skipped after its
+// last import laid as one newline, followed by a tail that imports "C" (headerTail, laidHeader), and each other file
+// the readers read is whole. So a key of each span less that run, which build.HeaderKeyed keys by the error of the
+// header's parse alone, holds what load's whole tree tests read (#24pasb6). Every value read is the same both times,
+// the copy's root read as cohere's: the workspace, the census, each build BuildsFor gives and each file it leaves
+// unbuilt, every package directory and go/build's ImportDir of each, the in-process listing, and under every build
+// cohere-go checks it with each listing by go/build, the copy and go list, each directory's read, and what its build
+// context keys and its build list share. Every reader reads the copy from the disk, so none is served the truncation
+// through a seam and none can read past it. Counts of what was compared are logged and required, so a differential
+// that compares nothing fails.
 func TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders(test *testing.T) {
 	test.Parallel()
 	root := coheresRoot(test)
@@ -321,7 +326,7 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 			if readError != nil {
 				return readError
 			}
-			end, whole := copiedbuild.HeaderSpan(contents)
+			declaredEnd, end, whole := copiedbuild.HeaderSkip(contents)
 			switch {
 			// A fixture is read whole, never as a package of the tree.
 			case slices.Contains(strings.Split(filepath.ToSlash(fromRoot), "/"), "testdata"):
@@ -329,7 +334,7 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 				laid.keptWhole[path] = true
 			default:
 				laid.truncated[path] = true
-				contents = append(contents[:end:end], headerTail...)
+				contents = laidHeader(contents, declaredEnd, end)
 			}
 			return os.WriteFile(target, contents, 0o644)
 		}
@@ -348,6 +353,17 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 		test.Fatal(walkError)
 	}
 	return linkedTrees, links
+}
+
+// laidHeader is a Go file not whole laid truncated: its span with the comments and spaces skipped after the last
+// import (copiedbuild.HeaderSkip) laid as one newline, which proves no reader of load's tests reads that run but
+// through the parse error build.HeaderKeyed keys, and then headerTail. A file with no run left out, one with no
+// import among them, is laid to its span as it is, since all of it is keyed.
+func laidHeader(contents []byte, declaredEnd int, end int) []byte {
+	if declaredEnd == end-1 {
+		return slices.Concat(contents[:end], []byte(headerTail))
+	}
+	return slices.Concat(contents[:declaredEnd], []byte("\n"), contents[end-1:end], []byte(headerTail))
 }
 
 // skipEntry is what a walk returns to leave entry out: its directory unwalked, or nothing for a file.
@@ -421,7 +437,8 @@ func removeLaid(test *testing.T, base string) {
 	}
 }
 
-// requireLaidSealed fails unless the copy holds no Go file whole past its span but testdata's, and no link resolving
+// requireLaidSealed fails unless the copy holds no Go file whole past its span but testdata's, nor one laid truncated
+// longer than laidHeader lays it, its span with at most one newline after the last import, and no link resolving
 // outside it, so every reader over the copy reads only headers, and returns how many Go files the copy holds
 // truncated, counted from the copy itself.
 func requireLaidSealed(test *testing.T, laid *laidCopy) int {
@@ -455,10 +472,17 @@ func requireLaidSealed(test *testing.T, laid *laidCopy) int {
 			return readError
 		}
 		if bytes.HasSuffix(contents, []byte(headerTail)) {
+			// The laid header ends on the byte that ends its imports, with one newline at most skipped before it.
+			header := contents[:len(contents)-len(headerTail)]
+			if declaredEnd, end, whole := copiedbuild.HeaderSkip(header); whole || end != len(header) ||
+				end-1-declaredEnd > 1 {
+				test.Errorf("the copy's %s is laid truncated past its header, its span ending at byte %d of %d, whole "+
+					"%t, with %d bytes skipped after its imports", relative, end, len(header), whole, end-1-declaredEnd)
+			}
 			truncated++
 			return nil
 		}
-		if end, whole := copiedbuild.HeaderSpan(contents); !whole {
+		if _, end, whole := copiedbuild.HeaderSkip(contents); !whole {
 			test.Errorf("the copy's %s is laid whole past its header span, which ends at byte %d of %d", relative, end,
 				len(contents))
 		}
