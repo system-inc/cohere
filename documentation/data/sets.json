@@ -4321,7 +4321,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 299,
+        "rulesOn": 300,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4894,7 +4894,7 @@
             },
             {
                 "name": "adamic/no-void-widening",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/nominal-class",
@@ -6155,7 +6155,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 307,
+        "rulesOn": 308,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -6630,7 +6630,7 @@
             },
             {
                 "name": "adamic/no-void-widening",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/nominal-class",
