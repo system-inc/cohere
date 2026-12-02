@@ -43,7 +43,16 @@ func ownGroup() *syscall.SysProcAttr {
 	return nil
 }
 
-func signalGroup(int, syscall.Signal) { /* begin refuses a bounded run here, so there is no group. */ }
+// ownProcessGroup is no group here, where begin refuses a bounded run; groupRefusal refuses 0 as 1 or less.
+func ownProcessGroup() int {
+	return 0
+}
+
+// signalGroup signals nothing here, where begin refuses a bounded run, so there is no group, and refuses what
+// groupRefusal refuses, as it does on macOS and Linux.
+func signalGroup(group int, _ syscall.Signal) error {
+	return groupRefusal(group)
+}
 
 func groupAlive(int) bool {
 	return false
