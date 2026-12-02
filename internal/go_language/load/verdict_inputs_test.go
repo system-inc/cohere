@@ -153,32 +153,18 @@ func goModulesBelow(test *testing.T, root string) []string {
 }
 
 // keyedByDirectory is covered, Go files each by its slash path and the digest of its whole bytes, as the header
-// differential hands them to the verdict store: each file's Digest the sha256 of its own digest and of its directory's,
-// which holds every covered Go file in that directory by name and digest, sorted by name. The copy of go/build hands a
-// whole directory to go/build when any file of it imports "C" (errorCgoFile), so a file's verdict turns on its
-// siblings: any covered Go file of a directory added, removed or edited judges that directory again, and only it
-// (#8036dsv).
-func keyedByDirectory(covered []verdict_store.Covered) []verdict_store.Covered {
-	siblings := map[string][]verdict_store.Covered{}
-	for _, each := range covered {
-		siblings[path.Dir(each.Path)] = append(siblings[path.Dir(each.Path)], each)
-	}
-	directoryDigests := make(map[string]string, len(siblings))
-	for directory, files := range siblings {
-		// By name, so the directory's digest is the same whatever order covered came in.
-		slices.SortFunc(files, func(left verdict_store.Covered, right verdict_store.Covered) int {
-			return strings.Compare(left.Path, right.Path)
-		})
-		digest := sha256.New()
-		for _, each := range files {
-			writeParts(digest, []string{path.Base(each.Path), each.Digest})
-		}
-		directoryDigests[directory] = hex.EncodeToString(digest.Sum(nil))
-	}
+// differential hands them to the verdict store: each file's Digest the sha256 of its own digest and of its directory's
+// in directories, which the lay's dry walk recorded of every entry it lays there (coveredGoFiles, recordLaid). The copy
+// of go/build hands a whole directory to go/build when any file of it imports "C" (errorCgoFile), and go/build reads
+// a `.s` or `.c` file's `//go:build` line and lists a `.syso` file by its name, so a file's verdict turns on its
+// siblings of every kind: any entry the lay lays in a directory added, removed or edited judges that directory again,
+// and only it (#8036dsv).
+func keyedByDirectory(covered []verdict_store.Covered, directories map[string]string) []verdict_store.Covered {
 	keyed := make([]verdict_store.Covered, len(covered))
 	for index, each := range covered {
 		digest := sha256.New()
-		writeParts(digest, []string{each.Digest, directoryDigests[path.Dir(each.Path)]})
+		// The walk that covered each file recorded it in its directory, so every covered file's directory is there.
+		writeParts(digest, []string{each.Digest, directories[path.Dir(each.Path)]})
 		keyed[index] = verdict_store.Covered{Path: each.Path, Digest: hex.EncodeToString(digest.Sum(nil))}
 	}
 	return keyed
