@@ -137,3 +137,31 @@ func TestAnIntegrateJobsStageStopsAtItsFirstRed(test *testing.T) {
 		})
 	}
 }
+
+// A stop is only ever for a red, so a run that names a job stopped and prints no failure can't be read, whatever it
+// passed: never a green (the Go Square's must on #577). A red job whose output a filter or the stage dropped would read
+// so, its stop said and its failure lost, so the verdict refuses it, naming what was stopped, in either half.
+func TestAStopWithNoFailurePrintedIsNoVerdict(test *testing.T) {
+	test.Parallel()
+	passed := `{"Action":"pass","Package":"example.com/module","Elapsed":0.1}`
+	for _, row := range []struct {
+		name   string
+		output string
+		races  []string
+	}{
+		{"stopped in the module's half", boxMarker + "0123abcd on darwin/arm64\n" + passed + "\n" +
+			boxStoppedMarker + "race at the first red, example.com/module\n", nil},
+		{"stopped in the -race half", boxMarker + "0123abcd on darwin/arm64\n" + passed + "\n" + boxRaceMarker +
+			"\n" + `{"Action":"pass","Package":"example.com/raced","Elapsed":0.1}` + "\n" + boxStoppedMarker +
+			"race-runs at the first red, example.com/raced\n", []string{"./raced"}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			verdict, unavailable := readBoxRun([]byte(row.output), nil, "Shackler", "0123abcd", row.races)
+			if !strings.Contains(unavailable, "stopped") || !strings.Contains(unavailable, "printed no failure") {
+				test.Errorf("a stop with no failure printed read as %q, failed %t, want it unreadable",
+					unavailable, verdict.failed())
+			}
+		})
+	}
+}
