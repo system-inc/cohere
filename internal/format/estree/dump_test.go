@@ -115,8 +115,8 @@ export = value;
 // list must equal what the fork's own parse produces, property for property. The fork's answers are recorded
 // (see oracle_testing): its bundle's prettier.__debug.parse with parser "typescript" and the fixture's file
 // path, so JSX and sourceType are decided as Prettier decides them, dumped in the shape dumpValue prints, with
-// offsets in UTF-16, which dumpFile converts to. The golden keeps that dump as oracle_testing.Tree writes it,
-// so a number is its float64 and `1.0` and `1` agree. The live differential
+// offsets in UTF-16, which dumpFile converts to. The golden keeps that dump as oracle_testing.Tree writes it, on
+// one line, so a number is its float64 and `1.0` and `1` agree; a failure shows both indented. The live differential
 // ran over corpora named by COHERE_ESTREE_CORPORA; these fixtures hold what that corpus reached.
 func TestConvertAgreesWithPrettier(test *testing.T) {
 	test.Parallel()
@@ -143,8 +143,8 @@ func TestConvertAgreesWithPrettier(test *testing.T) {
 		if treeError != nil {
 			test.Fatalf("%s: the converted tree is not JSON: %v", fixture.fileName, treeError)
 		}
-		if !answer.Is(tree) {
-			test.Errorf("%s: %s", fixture.fileName, answer.Against(tree))
+		if !answer.IsTree(tree) {
+			test.Errorf("%s: %s", fixture.fileName, answer.AgainstTree(tree))
 		}
 	}
 }

@@ -12,7 +12,7 @@
 // fingerprint of each answer for a while (#1mcvp3r), and a red could then show only our side: nobody could see
 // what changed or why. What is compared is the oracle's output, or, where a test derives a value from it (a
 // tree as canonical JSON, offsets converted, a block cut out), the value the test derives, which the test's own
-// comment names.
+// comment names. A tree is kept as nested JSON on one line (Answer's Tree), and only a failure indents it.
 //
 // A golden is one plain JSON file, testdata/oracle/<name>.json, whatever its size, and never split into parts:
 // a case is read where it is recorded, in one file, and the guard on test data (#ch4b1dj) names each golden past
@@ -156,8 +156,8 @@ func compressedError(path string) error {
 
 // decode is the golden file at path, refused when it is stamped with any digest but digest. A field it does not
 // declare is refused too, so a misspelled field fails rather than reading as no answers, and so is an answer
-// that is not exactly one text, an output or an error, so a golden still holding fingerprints fails rather than
-// matching nothing. A key the file answers twice is refused as a collision (see Key).
+// that is not exactly one of an output, a tree and an error, so a golden still holding fingerprints fails rather
+// than matching nothing. A key the file answers twice is refused as a collision (see Key).
 func decode(path string, digest string) (record, error) {
 	var contents record
 	text, readError := os.ReadFile(path)
@@ -253,7 +253,7 @@ func Key(parts ...string) string {
 }
 
 // Answer is the recorded answer for key, which carries key so a failure can name it. An answer the golden never
-// recorded fails the test and holds neither an output nor an error, so it agrees with nothing: the fixture
+// recorded fails the test and holds neither an output, a tree nor an error, so it agrees with nothing: the fixture
 // asking for it is new or changed, and with the bundles gone its answer can only come from upstream some other
 // way, such as a recording made outside cohere.
 func (golden *Golden) Answer(key string) Answer {
