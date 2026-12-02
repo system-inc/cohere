@@ -633,8 +633,11 @@ func directoriesSpelling(worktree string, upstream string) ([]string, error) {
 // packages under the commit's seed (treeSampleSeed). Each test's failures name the rule and the unit, and the tree
 // pass's the seed too. A part it skips, it says why. It runs nothing when the tree has no isolation test, as a
 // repository other than cohere has none. The boolean reports whether anything ran, and the string what the job's
-// account says of it.
-func checkUnitIsolation(worktree string, commit string, environment func() []string) (int, bool, string) {
+// account says of it. What each pass's go test printed is kept in kept as well, when it is not nil, so the report can
+// name the failures of either (readCheckFailures).
+func checkUnitIsolation(worktree string, commit string, environment func() []string, kept *checkOutput) (int, bool,
+	string,
+) {
 	if _, statError := os.Stat(filepath.Join(worktree, filepath.FromSlash(unitIsolationFile))); statError != nil {
 		return 0, false, ""
 	}
@@ -671,7 +674,7 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 		// through the os package, which go test's cache keys on, so another set of directories, or a changed fixture,
 		// misses it.
 		code, _ := runIsolationTest(worktree, unitIsolationTest, append(environment(), "COHERE_UNIT_ISOLATION=rules",
-			"COHERE_UNIT_ISOLATION_RULES="+strings.Join(directories, ",")))
+			"COHERE_UNIT_ISOLATION_RULES="+strings.Join(directories, ",")), kept)
 		if code != 0 {
 			fmt.Fprintf(streams.Errors, "cohere-dev: a changed rule finds otherwise in a unit a variant keeps, so "+
 				"nothing landed; the failures above name the rule and the unit\n")
@@ -696,7 +699,8 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 	// Run with -v so the test's log, its line of what it compared among it, reaches the output. -v is a flag go test's
 	// cache keys on and replays, so a cached pass prints that line again, as a fresh one does.
 	code, output := runIsolationTest(worktree, unitIsolationTreeTest,
-		append(environment(), "COHERE_UNIT_ISOLATION=tree", fmt.Sprintf("COHERE_UNIT_ISOLATION_SEED=%d", seed)), "-v")
+		append(environment(), "COHERE_UNIT_ISOLATION=tree", fmt.Sprintf("COHERE_UNIT_ISOLATION_SEED=%d", seed)), kept,
+		"-v")
 	if code != 0 {
 		fmt.Fprintf(streams.Errors, "cohere-dev: a rule finds otherwise in a unit a variant keeps in cohere's own "+
 			"packages, so nothing landed; the failures above name the rule and the unit, and "+
@@ -726,19 +730,27 @@ func treeSamplePassed(output string, seed uint64, took time.Duration) (int, stri
 	return 0, treeSampleAccount(sample, seed)
 }
 
-// runIsolationTest runs the test named name in unitIsolationPackage in environment, its output to the terminal, and
-// returns its exit code and its standard output, where go test writes a test's log; flags are go test's own.
-func runIsolationTest(worktree string, name string, environment []string, flags ...string) (int, string) {
+// runIsolationTest runs the test named name in unitIsolationPackage in environment, its output to the terminal and to
+// kept as well, when it is not nil (checkStreams), waited on as kept says (checkOutputDelay), and returns its exit code
+// and its standard output, where go test writes a test's log, which the tree pass reads its comparison from
+// (treeSamplePassed); flags are go test's own.
+func runIsolationTest(worktree string, name string, environment []string, kept *checkOutput,
+	flags ...string,
+) (int, string) {
 	arguments := append(append([]string{"test"}, flags...), "-run=^"+name+"$", "./"+unitIsolationPackage)
 	check := exec.Command("go", arguments...)
 	check.Dir = worktree
 	check.Env = environment
 	var output bytes.Buffer
-	check.Stdout, check.Stderr = io.MultiWriter(os.Stdout, &output), os.Stderr
+	// The standard output goes to output as well as to the terminal and kept, since the tree pass reads its line of
+	// what it compared from it.
+	terminal, errorsTo := checkStreams(kept)
+	check.Stdout, check.Stderr = io.MultiWriter(terminal, &output), errorsTo
+	check.WaitDelay = checkOutputDelay(kept)
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := check.Run(); runError != nil {
+	if runError := kept.run(check, "isolation"); runError != nil {
 		return exitCodeOf(runError), output.String()
 	}
 	return 0, output.String()

@@ -1,0 +1,169 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Why a keyed whole tree reader runs (#xqz5c5p): its key moved, and the line that says it runs names which part of
+// the key moved since its last pass, read against the inputs that pass was kept under. Every job until now said only
+// "no pass at key", so a reader that ran on every job (eight of them, 3 to 9 minutes beside the tests, from J-8tc8773
+// on) never said whether its binary, the tree's names or what it judges was the cause.
+
+// wholeTreeLastStep is the replay store's step a reader's last kept pass is named under: one file a reader and run,
+// holding the key of its newest pass, which the store's own record at that key holds the inputs of.
+const wholeTreeLastStep = "whole-tree-last"
+
+// wholeTreeKeyParts are the parts a whole tree key's inputs are made of (wholeTreeKey), each by the words its input
+// line begins with, longest first where one begins another. A line that begins with none is named by its first word,
+// and TestEveryInputOfAWholeTreeKeyIsAPartItNames holds every line wholeTreeKey writes to one of these.
+var wholeTreeKeyParts = []string{
+	"reader",
+	"binary",
+	"run",
+	"names",
+	"contents",
+	"go headers version",
+	"verdict store",
+	"go root",
+	"go settings",
+	"go variables",
+	"git path",
+	"git version",
+	"git digest",
+	"git script",
+	"cc name",
+	"cc path",
+	"cc digest",
+	"cc script",
+	"cc developer",
+	"cc sdk path",
+	"cc sdk version",
+	"repository object format",
+	"repository exclude",
+}
+
+// wholeTreeKeyEnvironment is an environment input's line, which is named by its variable: each variable a reader
+// declares is a part of its own.
+var wholeTreeKeyEnvironment = regexp.MustCompile(`^environment ([^=]*)=`)
+
+// wholeTreeKeyPart is the part input is a line of: the variable's, for an environment input, else the part its line
+// begins with, else its first word.
+func wholeTreeKeyPart(input string) string {
+	if match := wholeTreeKeyEnvironment.FindStringSubmatch(input); match != nil {
+		return "environment " + match[1]
+	}
+	for _, part := range wholeTreeKeyParts {
+		if input == part || strings.HasPrefix(input, part+" ") {
+			return part
+		}
+	}
+	first, _, _ := strings.Cut(input, " ")
+	return first
+}
+
+// wholeTreeKeyMoved is each part whose inputs differ between previous and current, a pass's key's and this one's, in
+// the order current holds them and then any only previous held. A file count moved with contents or the Go headers is
+// said beside it, as `contents (812 files, was 813)`.
+func wholeTreeKeyMoved(previous []string, current []string) []string {
+	linesOf := func(inputs []string) map[string][]string {
+		parts := map[string][]string{}
+		for _, input := range inputs {
+			part := wholeTreeKeyPart(input)
+			parts[part] = append(parts[part], input)
+		}
+		return parts
+	}
+	was, now := linesOf(previous), linesOf(current)
+	order := []string{}
+	for _, inputs := range [][]string{current, previous} {
+		for _, input := range inputs {
+			if part := wholeTreeKeyPart(input); !slices.Contains(order, part) {
+				order = append(order, part)
+			}
+		}
+	}
+	moved := []string{}
+	for _, part := range order {
+		if slices.Equal(was[part], now[part]) {
+			continue
+		}
+		said := part
+		before, after := wholeTreeFileCount(was[part]), wholeTreeFileCount(now[part])
+		if before != after && before != "" && after != "" {
+			said += " (" + after + ", was " + strings.TrimSuffix(before, " files") + ")"
+		}
+		moved = append(moved, said)
+	}
+	return moved
+}
+
+// wholeTreeFileCountPattern is the count a contents or Go headers input ends with.
+var wholeTreeFileCountPattern = regexp.MustCompile(`, ([0-9]+ files)$`)
+
+// wholeTreeFileCount is the count of files the one input of lines ends with, empty for any other.
+func wholeTreeFileCount(lines []string) string {
+	if len(lines) != 1 {
+		return ""
+	}
+	if match := wholeTreeFileCountPattern.FindStringSubmatch(lines[0]); match != nil {
+		return match[1]
+	}
+	return ""
+}
+
+// wholeTreeLastName is the name a reader's run's last pass is kept under: its directory, its separators made dashes
+// so the name is one file, and for a -race run its token's sha256, since a reader's -race runs are one a token.
+func wholeTreeLastName(each dueWholeTreeReader) string {
+	name := strings.ReplaceAll(each.reader.directory, "/", "-")
+	if !each.race {
+		return name
+	}
+	token := sha256.Sum256([]byte(each.token))
+	return name + "-race-" + hex.EncodeToString(token[:])[:16]
+}
+
+// keepWholeTreeLast names key as each's last pass, so the next job that misses can say what moved since.
+func (store integrateJobReplay) keepWholeTreeLast(each dueWholeTreeReader) error {
+	if store.directory == "" {
+		return fmt.Errorf("the replay store keeps no last pass of %s", each.reader.directory)
+	}
+	return writeReplayRecord(store.recordPath(wholeTreeLastStep, wholeTreeLastName(each)), each.key+"\n")
+}
+
+// wholeTreeMissed is what follows `no pass at key ...` on the line saying each runs: the parts its key moved in since
+// its last pass, read from that pass's record, or why there is none to read.
+func (store integrateJobReplay) wholeTreeMissed(each dueWholeTreeReader) string {
+	if store.directory == "" {
+		return "; no replay store, so no pass of it to compare"
+	}
+	last, readError := os.ReadFile(store.recordPath(wholeTreeLastStep, wholeTreeLastName(each)))
+	if readError != nil {
+		return "; no pass of it kept to compare"
+	}
+	key := strings.TrimSpace(string(last))
+	if !replayKeyPattern.MatchString(key) {
+		return fmt.Sprintf("; its last pass is named by %q, no key", key)
+	}
+	contents, recordError := os.ReadFile(store.recordPath(wholeTreeStep, key))
+	if recordError != nil {
+		return fmt.Sprintf("; its last pass, key %s, is no longer kept", key[:min(12, len(key))])
+	}
+	lines := strings.Split(strings.TrimSuffix(string(contents), "\n"), "\n")
+	if len(lines) < 2 {
+		return fmt.Sprintf("; its last pass, key %s, holds no inputs", key[:min(12, len(key))])
+	}
+	by := strings.TrimPrefix(lines[1], "recorded by ")
+	moved := wholeTreeKeyMoved(lines[2:], each.inputs)
+	if len(moved) == 0 {
+		return fmt.Sprintf("; its inputs are its last pass's (key %s, %s), whose key is another", key[:min(12,
+			len(key))], by)
+	}
+	return fmt.Sprintf("; moved since its last pass (key %s, %s): %s", key[:min(12, len(key))], by,
+		strings.Join(moved, ", "))
+}

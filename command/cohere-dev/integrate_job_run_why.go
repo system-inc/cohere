@@ -199,9 +199,13 @@ const workDirectoryPrefix = "WORK="
 
 // testPart is one go test of the tests' script, as its output says it: which part it is, as a why-line names it, empty
 // for the plain run, `shard 2 of 3` for a shard, `-race` for the -race run and `-race shard 2 of 3` for its shards; the
-// work directory that go test named, by its name in testWork, empty when it named none; and the lines it printed.
+// step of the box whose job printed it, as the step line after the job's output names it, `tests`, `sharded:<package>`,
+// `whole-tree`, `race`, `race-sharded:<package>`, `race-runs` or `whole-tree-race`, empty when no step line followed
+// it; the work directory that go test named, by its name in testWork, empty when it named none; and the lines it
+// printed.
 type testPart struct {
 	name   string
+	step   string
 	work   string
 	stream []byte
 }
@@ -209,11 +213,14 @@ type testPart struct {
 // testParts reads output, the tests' script's, into its go tests in the order it printed them. The script prints each
 // job's output whole, then its step line, a shard's after its marker and the -race parts after boxRaceMarker, and each
 // go test opens its own lines with the work directory it names, so a part runs from a marker, a step line or its work
-// directory's line to the next of them. A job of several go tests, the -race runs narrowed to their tests, is a part
-// for each. Output read only in part, a line past the reader's buffer, returns the parts before it and why.
+// directory's line to the next of them, and the step line names the step of every part since the last. A job of
+// several go tests, the -race runs narrowed to their tests, is a part for each. Output read only in part, a line past
+// the reader's buffer, returns the parts before it and why.
 func testParts(output []byte) ([]testPart, error) {
 	section := ""
 	parts := []testPart{{}}
+	// stepped is the first part no step line has named yet.
+	stepped := 0
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
@@ -221,10 +228,17 @@ func testParts(output []byte) ([]testPart, error) {
 		if line == boxRaceMarker {
 			section = "-race"
 			parts = append(parts, testPart{name: section})
+			stepped = len(parts) - 1
 			continue
 		}
-		if strings.HasPrefix(line, boxStepMarker) {
+		if step, isStep := strings.CutPrefix(line, boxStepMarker); isStep {
+			if fields := strings.Fields(step); len(fields) > 0 {
+				for index := stepped; index < len(parts); index++ {
+					parts[index].step = fields[0]
+				}
+			}
 			parts = append(parts, testPart{name: section})
+			stepped = len(parts) - 1
 			continue
 		}
 		if shard, isShard := strings.CutPrefix(line, boxShardMarker); isShard {
