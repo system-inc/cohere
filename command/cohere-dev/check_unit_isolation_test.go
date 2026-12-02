@@ -24,7 +24,9 @@ const plantedInputs = "# The planted inventory.\n" +
 // deep; gamma imports nothing; delta's fixture is a module of its own; registry.go sits in the rules directory itself,
 // importing gamma and delta for its ports table, with the inventory's table and a fixture of its own in its testdata,
 // and other.go outside it. Each rule directory has a testdata directory, and shared and deep have none. notes is a
-// helper whose testdata holds data for its own tests, no fixture, as staticcheck_wants' does.
+// helper whose testdata holds data for its own tests, no fixture, as staticcheck_wants' does. Outside the rules, deep
+// imports rule, which imports fact_resolver, and gamma imports composition. TypeScript/tsc is a module of its own,
+// and .build and node_modules hold no package, so each holds a file that is no Go, which reading it would refuse.
 var plantedRules = map[string]string{
 	"internal/go_language/rules/rule_inputs.txt":                              plantedInputs,
 	"internal/go_language/rules/testdata/src/unused_fixture/fixture.go":       "package unused_fixture\n",
@@ -38,8 +40,9 @@ var plantedRules = map[string]string{
 	"internal/go_language/rules/alpha/testdata/src/flagged/flagged.go": "package flagged\n",
 	"internal/go_language/rules/beta/analyzer.go": "package beta\n\n" +
 		"import _ \"example.com/planted/internal/go_language/rules/shared\"\n",
-	"internal/go_language/rules/beta/testdata/src/flagged/flagged.go":  "package flagged\n",
-	"internal/go_language/rules/gamma/analyzer.go":                     "package gamma\n",
+	"internal/go_language/rules/beta/testdata/src/flagged/flagged.go": "package flagged\n",
+	"internal/go_language/rules/gamma/analyzer.go": "package gamma\n\n" +
+		"import _ \"example.com/planted/internal/go_language/composition\"\n",
 	"internal/go_language/rules/gamma/analyzer_test.go":                "package gamma\n",
 	"internal/go_language/rules/gamma/testdata/src/flagged/flagged.go": "package flagged\n",
 	"internal/go_language/rules/vet/delta/analyzer.go":                 "package delta\n",
@@ -47,7 +50,17 @@ var plantedRules = map[string]string{
 	"internal/go_language/rules/vet/delta/testdata/parity/parity.go":   "package parity\n",
 	"internal/go_language/rules/shared/shared.go": "package shared\n\n" +
 		"import _ \"example.com/planted/internal/go_language/rules/deep\"\n",
-	"internal/go_language/rules/deep/deep.go":                 "package deep\n",
+	"internal/go_language/rules/deep/deep.go": "package deep\n\n" +
+		"import _ \"example.com/planted/internal/go_language/rule\"\n",
+	"internal/go_language/rule/rule.go": "package rule\n\n" +
+		"import _ \"example.com/planted/internal/go_language/fact_resolver\"\n",
+	"internal/go_language/fact_resolver/resolver.go":          "package fact_resolver\n",
+	"internal/go_language/fact_resolver/resolver_test.go":     "package fact_resolver\n",
+	"internal/go_language/composition/composition.go":         "package composition\n",
+	"TypeScript/tsc/go.mod":                                   "module example.com/planted/TypeScript/tsc\n",
+	"TypeScript/tsc/broken.go":                                "this is no Go\n",
+	".build/broken.go":                                        "this is no Go\n",
+	"editors/node_modules/broken/broken.go":                   "this is no Go\n",
 	"internal/go_language/rules/notes/notes.go":               "package notes\n",
 	"internal/go_language/rules/notes/testdata/read/case.txt": "a note\n",
 	"internal/go_language/rules/registry.go": "package rules\n\nimport (\n" +
@@ -191,33 +204,49 @@ func TestTheGateRunsTheIsolationTestThatExists(test *testing.T) {
 }
 
 // The sampled pass over cohere's packages runs only when a change reaches what a per-unit declaration depends on
-// (#fx2d2ht): the isolation package itself, the inventory's table, or a rule directory whose rule declares PerUnit or
-// FileSyntax, alpha's here. A change reaching only a Composes rule's directory, gamma's (SA0001), one outside the
-// rules, or the registry alone skips it. Each case hands treeSampleReason what changeRuleDirectories reached over
-// one planted tree.
+// (#fx2d2ht): the isolation package itself, the inventory's table, a rule directory whose rule declares PerUnit or
+// FileSyntax, alpha's here, or a package outside the rules alpha's package imports through others, rule and
+// fact_resolver, the reason naming the package and alpha. A change reaching only a Composes rule's directory, gamma's
+// (SA0001), or a package only gamma imports, one outside the rules no declaring rule imports, the registry alone, a
+// test's file of a package alpha imports, or a nested module's file skips it. The tree's nested module and the
+// directories go ignores hold files that are no Go, so a pass that read them would fail here. Each case hands
+// treeSampleReason what changeRuleDirectories reached over one planted tree.
 func TestTheTreeSampleRunsWhenAPerUnitDeclarationsInputsChange(test *testing.T) {
 	test.Parallel()
 	tree := plantedTree(test)
 	rules := "internal/go_language/rules/"
+	resolver := "internal/go_language/fact_resolver"
+	// says is the reason a case that runs the sample must give, any when empty.
 	for _, planted := range []struct {
 		name    string
 		changed []string
 		runs    bool
+		says    string
 	}{
-		{"the isolation package", []string{unitIsolationPackage + "/unit_isolation_test.go"}, true},
-		{"the inventory's table", []string{rules + "rule_inputs.txt"}, true},
-		{"a PerUnit rule's file", []string{rules + "alpha/analyzer.go"}, true},
-		{"a helper a PerUnit rule imports", []string{rules + "shared/shared.go"}, true},
-		{"a Composes rule's file", []string{rules + "gamma/analyzer.go"}, false},
-		{"the registry", []string{rules + "registry.go"}, false},
-		{"a file outside the rules", []string{"internal/other/other.go"}, false},
+		{"the isolation package", []string{unitIsolationPackage + "/unit_isolation_test.go"}, true, ""},
+		{"the inventory's table", []string{rules + "rule_inputs.txt"}, true, ""},
+		{"a PerUnit rule's file", []string{rules + "alpha/analyzer.go"}, true, ""},
+		{"a helper a PerUnit rule imports", []string{rules + "shared/shared.go"}, true, ""},
+		{"a package outside the rules a PerUnit rule imports", []string{resolver + "/resolver.go"}, true,
+			"the change reaches " + resolver + ", which cohere-go/alpha's package imports"},
+		{"the package between", []string{"internal/go_language/rule/rule.go"}, true, ""},
+		{"a test's file of that package", []string{resolver + "/resolver_test.go"}, false, ""},
+		{"a package only a Composes rule imports", []string{"internal/go_language/composition/composition.go"}, false,
+			""},
+		{"a nested module's file", []string{"TypeScript/tsc/broken.go"}, false, ""},
+		{"a Composes rule's file", []string{rules + "gamma/analyzer.go"}, false, ""},
+		{"the registry", []string{rules + "registry.go"}, false, ""},
+		{"a file outside the rules", []string{"internal/other/other.go"}, false, ""},
 	} {
 		directories, directoriesError := changeRuleDirectories(tree, planted.changed, plantedInputs, plantedInputs)
 		if directoriesError != nil {
 			test.Fatalf("%s: %v", planted.name, directoriesError)
 		}
-		if reason := treeSampleReason(tree, planted.changed, directories, plantedInputs); (reason != "") !=
-			planted.runs {
+		reason, reasonError := treeSampleReason(tree, planted.changed, directories, plantedInputs)
+		if reasonError != nil {
+			test.Fatalf("%s: %v", planted.name, reasonError)
+		}
+		if (reason != "") != planted.runs || (planted.says != "" && reason != planted.says) {
 			test.Errorf("%s: want the tree's sample run %t, got reason %q", planted.name, planted.runs, reason)
 		}
 	}
