@@ -181,6 +181,12 @@ var (
 				"regexp rules are held to.",
 		},
 		{
+			path: "internal/typescript_language/rules/tailwind/collapse/testdata/signature_record_public.txt",
+			reason: "Tailwind's own signature text for the classes the collapse port is held to, readable so a red " +
+				"names the class, already cut by shape per root from the whole 5.2 MB record to 1,887 classes, with " +
+				"the unknown ratchet naming every class the port leaves unknown (bc38503a, the collapse owner's).",
+		},
+		{
 			path:   "internal/go_language/copied/upstream_text/testdata/upstream/std@go1.27.0/go/build/build.go",
 			reason: "Upstream's file byte for byte, its size is Go's, and it's the reference our copy is held to.",
 		},
