@@ -63,6 +63,12 @@ func (answer parseAnswer) describe() string {
 // fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded, only
 // where its fingerprint was the one kept.
 //
+// The inputs were then cut (#zs1tjbq) from 98 to the 21 rows that catch mutants planted in the parser: 31 of them,
+// each a flipped condition, an off-by-one, a dropped case, a wrong node type or a lost position behind a switch,
+// every one run against every row. The set keeps, for each mutant it caught, two rows that catch it where the whole
+// set had two, and its first row, its plainest case, and after the cut every mutant fails exactly the tests it
+// failed before. So the rows are the behaviors they catch, not every case the set once held.
+//
 // To add or change an input, edit parse_inputs.json and record the answers again with
 // record-postcss-media-query-parser.mjs, attached to #yah3d69, its usage in its header, writing them as
 // parse_answers.json holds them. An answer recorded for another text than its input's fails here (see
