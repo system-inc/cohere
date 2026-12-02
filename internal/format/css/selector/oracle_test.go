@@ -9,17 +9,22 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/internal/format/css/postcss"
 	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/estree"
+	"github.com/system-inc/cohere/internal/format/markdown/mdast"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/testing/recorded"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // libraryDirectory holds the comparisons' inputs and postcss-selector-parser's recorded answers.
@@ -214,6 +219,136 @@ var prettierRefusedFixtures = map[string]string{
 	"range/issue2267.css":      "a range fixture: its <<<PRETTIER_RANGE_END>>> marker is stripped by Prettier's test harness, never by Prettier",
 }
 
+// javaScriptSpace is the character class JavaScript's \s matches, as text.IsWhitespace holds it, since Go's \s
+// is ASCII alone.
+const javaScriptSpace = `[\t\v\f \x{a0}\x{feff}\x{1680}\x{2000}-\x{200a}\x{202f}\x{205f}\x{3000}` +
+	`\n\r\x{2028}\x{2029}]`
+
+// atRootWithPattern is the recorder's test for an at-root whose params are a with or without query, which
+// Prettier parses as a value rather than a selector: /^\(\s*(?:without|with)\s*:.+\)$/s.
+var atRootWithPattern = regexp.MustCompile(
+	`(?s)^\(` + javaScriptSpace + `*(?:without|with)` + javaScriptSpace + `*:.+\)$`,
+)
+
+// selectorsOf is every selector the recorder hands the library from a vendored stylesheet, found as
+// record-postcss-selector-parser.mjs (attached to #yah3d69) finds them, and written apart from the css
+// package's parseNestedCss, as the recorder was: front matter blanked as the fork's parseFrontMatter blanks
+// it, the stylesheet parsed with postcss, and in postcss's walk order, a rule's raw selector and the params of
+// custom-selector, extend, nest and at-root. A stylesheet postcss refuses gives its CssSyntaxError's reason
+// instead, and an error of any other kind, which the recorder would have thrown on, is returned.
+func selectorsOf(contents string) ([]string, string, error) {
+	_, content := mdast.ParseFrontMatter(contents)
+	root, parseError := postcss.Parse(content)
+	if parseError != nil {
+		var syntaxError *postcss.CssSyntaxError
+		if !errors.As(parseError, &syntaxError) {
+			return nil, "", parseError
+		}
+		return nil, syntaxError.Reason, nil
+	}
+	var finder selectorFinder
+	finder.walk(root)
+	return finder.found, "", nil
+}
+
+// selectorFinder gathers a stylesheet's selectors, in the order postcss's walk visits its nodes.
+type selectorFinder struct {
+	found []string
+}
+
+// walk visits every node under node as postcss's walk does: each child, then what is under it, and keeps
+// every selector found, in order, in finder.found.
+func (finder *selectorFinder) walk(node *estree.Node) {
+	for _, child := range node.List("nodes") {
+		if child == nil {
+			continue
+		}
+		finder.visit(child)
+		finder.walk(child)
+	}
+}
+
+// visit keeps in finder.found the selectors node itself holds: a rule's selector, as its raw text with a
+// between that is more than whitespace, and an at-rule's params, as the recorder reads them.
+func (finder *selectorFinder) visit(node *estree.Node) {
+	raws, _ := node.Get("raws").(estree.Record)
+	if selector, isString := node.Get("selector").(estree.String); isString {
+		written := rawOr(raws, "selector", string(selector)) + spacedRaw(raws, "between")
+		if text.TrimWhitespace(written) != "" {
+			finder.found = append(finder.found, written)
+		}
+	}
+	if node.Type() != "atrule" {
+		return
+	}
+	parameters := text.TrimWhitespace(
+		spacedRaw(raws, "afterName") + rawOr(raws, "params", node.String("params")) + spacedRaw(raws, "between"),
+	)
+	name := node.String("name")
+	switch {
+	case name == "custom-selector":
+		if selector, matched := customSelectorOf(node.String("params")); matched {
+			finder.found = append(finder.found, selector)
+		}
+	case parameters != "" &&
+		(name == "extend" || name == "nest" || name == "at-root" && !atRootWithPattern.MatchString(parameters)):
+		finder.found = append(finder.found, parameters)
+	}
+}
+
+// rawOr is `raws[key] ? (raws[key].scss ?? raws[key].raw) : value`: the text postcss kept as written for a
+// selector or params, where it kept one apart from the clean value.
+func rawOr(raws estree.Record, key string, value string) string {
+	pair, isPair := raws[key].(estree.Record)
+	if !isPair {
+		return value
+	}
+	if scss, hasScss := pair["scss"].(estree.String); hasScss {
+		return string(scss)
+	}
+	raw, _ := pair["raw"].(estree.String)
+	return string(raw)
+}
+
+// spacedRaw is raws[key] where it holds more than whitespace, and nothing otherwise.
+func spacedRaw(raws estree.Record, key string) string {
+	raw, _ := raws[key].(estree.String)
+	if text.TrimWhitespace(string(raw)) == "" {
+		return ""
+	}
+	return string(raw)
+}
+
+// customSelectorOf is the selector the recorder takes from a custom-selector's params: where
+// /:--\S+\s+/ first matches, the params from as many UTF-16 units into them as the match, trimmed, is long,
+// trimmed. It counts from the start of the params, not from the match, as the recorder does.
+func customSelectorOf(parameters string) (string, bool) {
+	for index := range len(parameters) {
+		if !strings.HasPrefix(parameters[index:], ":--") {
+			continue
+		}
+		// \S+ needs a character before the whitespace, and \s+ one whitespace after it.
+		word := strings.IndexFunc(parameters[index+3:], text.IsWhitespace)
+		if word <= 0 {
+			continue
+		}
+		matchedUnits := len(utf16.Encode([]rune(parameters[index : index+3+word])))
+		units := utf16.Encode([]rune(parameters))
+		return text.TrimWhitespace(string(utf16.Decode(units[matchedUnits:]))), true
+	}
+	return "", false
+}
+
+// selectorLines is selectors as a failure compares them, one quoted selector a line, so a selector's own
+// newlines cannot be read as two.
+func selectorLines(selectors []string) string {
+	lines := make([]string, len(selectors))
+	for index, selector := range selectors {
+		lines[index] = strconv.Quote(selector)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // TestParseAgreesWithPostcssSelectorParser is the parser's acceptance test: for every selector Prettier
 // would parse in its own css fixtures, vendored in ../testdata/prettier/css, and every inline input in
 // parse_inputs.json, the Go tree must equal postcss-selector-parser 2.2.3's, property for property, and a
@@ -227,6 +362,11 @@ var prettierRefusedFixtures = map[string]string{
 // carries its SHA-256, so a changed file fails until it is recorded again. Every own key but parent dumps,
 // sorted, "<undefined>" against absent. The answers keep each tree and each message (see selectorAnswer),
 // parse_answers.json for the inline inputs and vendored_answers.json for the vendored files.
+//
+// Each vendored file's answer list is held to the selectors selectorsOf finds in the file, a selector an
+// earlier file (in path order) gave left out as the recorder leaves it: each selector found has exactly one
+// answer, in order, so an answer deleted from a file, or one left over, fails, naming the file and showing
+// both lists. A file postcss refuses must be recorded refused, with the same reason.
 //
 // A stylesheet Prettier itself refuses gives no selectors to compare. The vendored ones that do are named
 // in prettierRefusedFixtures, and a vendored stylesheet refused but not named there, or named there and
@@ -283,6 +423,7 @@ func TestParseAgreesWithPostcssSelectorParser(test *testing.T) {
 	}
 
 	var vendoredEntries []recorded.Entry
+	vendoredTexts := map[string]string{}
 	walkError := filepath.WalkDir(vendoredCssDirectory, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil || entry.IsDir() || filepath.Ext(path) != ".css" {
 			return pathError
@@ -302,6 +443,7 @@ func TestParseAgreesWithPostcssSelectorParser(test *testing.T) {
 			vendoredEntries,
 			recorded.Entry{Name: filepath.ToSlash(relative), Input: recorded.Digest(contents)},
 		)
+		vendoredTexts[filepath.ToSlash(relative)] = string(contents)
 		return nil
 	})
 	if walkError != nil {
@@ -316,6 +458,8 @@ func TestParseAgreesWithPostcssSelectorParser(test *testing.T) {
 		nil,
 		vendoredEntries,
 	)
+
+	holdVendoredSelectors(test, vendored, vendoredTexts)
 
 	corpusSelectors, corpusRefused := 0, 0
 	refusedFiles := map[string]string{}
@@ -369,6 +513,51 @@ func TestParseAgreesWithPostcssSelectorParser(test *testing.T) {
 			corpusRefused,
 			corpusSelectors,
 		)
+	}
+}
+
+// holdVendoredSelectors holds each vendored file's answer to what selectorsOf finds in its text, texts by
+// name: the same refusal, or the same selectors in the same order, each once, a selector an earlier file gave
+// left out. The files are taken in the recorder's order, their slash-separated paths sorted, so a repeat is
+// left out of the same file it was.
+func holdVendoredSelectors(test *testing.T, vendored []vendoredFile, texts map[string]string) {
+	test.Helper()
+	sorted := slices.Clone(vendored)
+	slices.SortFunc(sorted, func(left vendoredFile, right vendoredFile) int {
+		return strings.Compare(left.Name, right.Name)
+	})
+	seen := map[string]bool{}
+	for _, file := range sorted {
+		found, cssError, foundError := selectorsOf(texts[file.Name])
+		if foundError != nil {
+			test.Errorf("%s: postcss fails on it with %v, where the recorder would have thrown", file.Name, foundError)
+			continue
+		}
+		if cssError != "" || file.CssError != "" {
+			if cssError != file.CssError {
+				test.Errorf("%s: the recorder records postcss's refusal as %q, and Go's postcss gives %q", file.Name,
+					file.CssError, cssError)
+			}
+			continue
+		}
+		var fresh []string
+		for _, selector := range found {
+			if !seen[selector] {
+				seen[selector] = true
+				fresh = append(fresh, selector)
+			}
+		}
+		answered := make([]string, len(file.Selectors))
+		for index, selector := range file.Selectors {
+			answered[index] = selector.Text
+		}
+		if wantLines, gotLines := selectorLines(answered), selectorLines(fresh); wantLines != gotLines {
+			test.Errorf(
+				"%s: the selectors answered for it (want) and the ones Go finds in it (got) part at %s",
+				file.Name,
+				differential.Beside("the answers'", wantLines, "Go's", gotLines),
+			)
+		}
 	}
 }
 
