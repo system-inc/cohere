@@ -1488,9 +1488,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	gated.listing.packages = packages
 	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.wholeTree).
-	gated.races = slices.DeleteFunc(slices.Clone(gated.races), func(token string) bool {
-		return slices.Contains(job.wholeTreeRacesTaken, token)
-	})
+	gated.races = racesLeft(gated.races, job.wholeTreeRacesTaken)
 	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
 	// the whole box for each part (testsForecast, #ca09g8n).
 	forecastStarted := time.Now()

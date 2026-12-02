@@ -29,24 +29,23 @@ const (
 
 // wholeTreeWrapperTemplate is the wrapper, from which wholeTreeWrapper and wholeTreeRaceWrapper are made by the suffix
 // of the binary each finds. It runs, in place of the binary go test hands it, the reader's keyed binary: the one go
-// test -c built
-// for its directory, go test's working directory, in the build of the whole tree readers (wholeTreeBinaries), checked
-// against the sha256 that build said and its key holds, so the binary keyed and the binary run are one file. go test's
-// own binary is another, linked without debug information. It runs with no `PATH`, so a child the test starts fails
-// rather than reading what no test log shows, but for a reader that starts go (wholeTreeReader.startsGo), git
-// (wholeTreeReader.startsGit) or cc (wholeTreeReader.startsCc), whose `PATH` is exactly the `bin` of the go that built
-// its binary and a directory of the job's own for each tool, holding that tool's one script
-// (integrateJobRun.wholeTreePath), which the job writes beside it as `<binary>.path` (wholeTreePathName) and nothing
-// else can. A reader that starts go runs with `CGO_ENABLED` at what its go answered under the build's whole `PATH`,
-// which the job writes as `<binary>.cgo` (wholeTreeCgoName), so its go child never decides cgo's default by looking cc
-// up. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed after
-// (wholeTreeTemporaryName), the one root outside the tree any reader may read under (wholeTreeOutside). Every `GIT_`
-// variable it inherits is unset first, `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS`
-// among them, so none steers which index a reader's git reads or what configuration it takes past the script's seal
-// (#tbhxvrw). It asks for its test log where go test would have asked for one without -exec, beside go's binary, where
-// testReads reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the wrapper's own
-// `PATH`, go test's. The word `BINARIES` stands for the folder, and `SUFFIX` for what follows the directory's hash in
-// the binary's name (wholeTreeBinarySuffix, wholeTreeRaceBinarySuffix).
+// test -c built for its directory, go test's working directory, in the build of the whole tree readers
+// (wholeTreeBinaries), checked against the sha256 that build said and its key holds, so the binary keyed and the binary
+// run are one file. go test's own binary is another, linked without debug information. It runs with no `PATH`, so a
+// child the test starts fails rather than reading what no test log shows, but for a reader that starts go
+// (wholeTreeReader.startsGo), git (wholeTreeReader.startsGit) or cc (wholeTreeReader.startsCc), whose `PATH` is exactly
+// the `bin` of the go that built its binary and a directory of the job's own for each tool, holding that tool's one
+// script (integrateJobRun.wholeTreePath), which the job writes beside it as `<binary>.path` (wholeTreePathName) and
+// nothing else can. A reader that starts go runs with `CGO_ENABLED` at what its go answered under the build's whole
+// `PATH`, which the job writes as `<binary>.cgo` (wholeTreeCgoName), so its go child never decides cgo's default by
+// looking cc up. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed
+// after (wholeTreeTemporaryName), the one root outside the tree any reader may read under (wholeTreeOutside). Every
+// `GIT_` variable it inherits is unset first, `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT` and
+// `GIT_CONFIG_PARAMETERS` among them, so none steers which index a reader's git reads or what configuration it takes
+// past the script's seal (#tbhxvrw). It asks for its test log where go test would have asked for one without -exec,
+// beside go's binary, where testReads reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are
+// found on the wrapper's own `PATH`, go test's. The word `BINARIES` stands for the folder, and `SUFFIX` for what
+// follows the directory's hash in the binary's name (wholeTreeBinarySuffix, wholeTreeRaceBinarySuffix).
 const wholeTreeWrapperTemplate = `#!/bin/sh
 log="$(dirname "$1")/testlog.txt"; shift
 keyed="BINARIES/$(printf '%s' "$PWD" | sha256sum | cut -c1-16)SUFFIX"
@@ -334,6 +333,15 @@ func (job *integrateJobRun) wholeTree(
 	return kept, due, "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
 		shellQuoted(wrapper) + `; wholeTreeBuild=""; wholeTreeRaceDue=` + shellQuoted(strings.Join(
 		dueRaceTokens(due), ",")) + "; wholeTreeRaceExec=" + shellQuoted(raceWrapper) + `; wholeTreeRaceBuild=""`, nil
+}
+
+// racesLeft is races, the gate's -race tokens, without each of taken, the tokens whose reader's -race run wholeTree
+// keyed, skipped or run apart (#24pasb6): every other token stays, in its order, so none runs twice and none runs
+// nowhere.
+func racesLeft(races []string, taken []string) []string {
+	return slices.DeleteFunc(slices.Clone(races), func(token string) bool {
+		return slices.Contains(taken, token)
+	})
 }
 
 // raceSaid is what follows a reader's directory where a line says its -race run: ` -race`, or nothing for its plain
