@@ -16,8 +16,8 @@
 // written class.
 //
 // TestSignatureAgreesWithTailwind checks the bound against the properties of upstream's own signature for
-// every class this port cannot compile, on the public theme, as testdata/signature_record_public.txt
-// records them.
+// every class this port cannot compile that testdata/signature_record_public.txt keeps, on the public
+// theme, read off the signature the record holds.
 package tailwind
 
 import "strings"
