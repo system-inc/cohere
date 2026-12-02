@@ -277,6 +277,12 @@ var raceGated = []raceEntry{
 					test:   "TestTheLoadParsesTheLongestPathFirst",
 					reason: "it starts goroutines itself (load_order_test.go)",
 				},
+				{
+					test: "TestTwoImportersCheckedAtOnceShareNoInstanceLeftToExpand",
+					reason: "its name says it runs code at once: two importers of one package are checked side " +
+						"by side, where go/types races on an instance left to expand (shared_instance_test.go, " +
+						"#bd31yd3)",
+				},
 			},
 			sites: []raceSite{
 				{site: "in_process_lister.go:inProcessLister.match#1", digest: "e8d86a9b",
