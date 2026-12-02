@@ -29,15 +29,17 @@ func testedNamed(covered project.Workspace) string {
 
 // goVet runs go vet of patterns in the worktree, in environment, writing to the terminal, and returns its exit code:
 // the first of the integrate job's checks (integrate_job_run.go). It is stopped when bounded ends: the preflight bounds
-// it (preflightOnlyVetBound), and the job's own vet passes a context that never does.
-func goVet(bounded context.Context, worktree string, patterns []string, environment []string) int {
+// it (preflightOnlyVetBound), and the job's own vet passes a context that never does. What it printed is kept in kept
+// as well, when it is not nil, so a red vet's report says go vet's own lines.
+func goVet(bounded context.Context, worktree string, patterns []string, environment []string, kept *checkOutput) int {
 	vet := exec.CommandContext(bounded, "go", append([]string{"vet"}, patterns...)...)
 	vet.Dir, vet.Env = worktree, environment
-	vet.Stdout, vet.Stderr = os.Stdout, os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := vet.Run(); runError != nil {
+	vet.Stdout, vet.Stderr = checkStreams(kept)
+	vet.WaitDelay = checkOutputDelay(kept)
+	if runError := kept.run(vet, "vet"); runError != nil {
 		return exitCodeOf(runError)
 	}
 	return 0
@@ -56,8 +58,9 @@ const documentationGenerator = "./internal/documentation_data/tools/generate"
 // checkRuleCpu runs uncached in every integrate job, among its checks (integrate_job_run.go).
 // Repositories without this cohere-specific check say so, like the documentation check.
 //
-// The boolean reports whether the check ran: a repository without it passes, having checked nothing.
-func checkRuleCpu(worktree string, environment func() []string) (int, bool) {
+// The boolean reports whether the check ran: a repository without it passes, having checked nothing. What its go test
+// printed is kept in kept as well, when it is not nil.
+func checkRuleCpu(worktree string, environment func() []string, kept *checkOutput) (int, bool) {
 	if _, statError := os.Stat(filepath.Join(worktree, ruleCpuCheck)); statError != nil {
 		if !os.IsNotExist(statError) {
 			fmt.Fprintf(streams.Errors, "cohere-dev: reading the rule CPU check: %v\n", statError)
@@ -79,11 +82,12 @@ func checkRuleCpu(worktree string, environment func() []string) (int, bool) {
 		"./"+filepath.ToSlash(filepath.Dir(ruleCpuCheck)),
 	)
 	check.Dir, check.Env = worktree, environment()
-	check.Stdout, check.Stderr = os.Stdout, os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := check.Run(); runError != nil {
+	check.Stdout, check.Stderr = checkStreams(kept)
+	check.WaitDelay = checkOutputDelay(kept)
+	if runError := kept.run(check, "ruleCpu"); runError != nil {
 		return exitCodeOf(runError), true
 	}
 	fmt.Fprintf(streams.Errors, "cohere-dev: rule CPU budget passed (%s)\n",
@@ -99,8 +103,9 @@ const documentationRecapture = "go run " + documentationGenerator + " -capture"
 // landed green without recapturing its examples, and the 1.0 dry run would have failed at its first step.
 // -check recaptures every example from the lint tests rather than reading the committed ones back, so it
 // can find one stale. A repository without the generator has no documentation, and the gate says so. The
-// boolean reports whether the check ran.
-func checkDocumentation(worktree string, environment func() []string) (int, bool) {
+// boolean reports whether the check ran. What it printed, its lint tests' go test among it, is kept in kept as well,
+// when it is not nil.
+func checkDocumentation(worktree string, environment func() []string, kept *checkOutput) (int, bool) {
 	// Only a generator that isn't there passes unchecked: one that can't be read is a check that couldn't run.
 	if _, statError := os.Stat(filepath.Join(worktree, documentationGenerator)); errors.Is(statError,
 		os.ErrNotExist) {
@@ -114,11 +119,12 @@ func checkDocumentation(worktree string, environment func() []string) (int, bool
 	started := time.Now()
 	check := exec.Command("go", "run", documentationGenerator, "-check")
 	check.Dir, check.Env = worktree, environment()
-	check.Stdout, check.Stderr = os.Stdout, os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := check.Run(); runError != nil {
+	check.Stdout, check.Stderr = checkStreams(kept)
+	check.WaitDelay = checkOutputDelay(kept)
+	if runError := kept.run(check, "documentation"); runError != nil {
 		fmt.Fprintf(
 			streams.Errors,
 			"cohere-dev: the documentation is stale, so nothing landed: recapture it with `%s`, commit "+
