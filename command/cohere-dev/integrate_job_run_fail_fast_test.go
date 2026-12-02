@@ -35,3 +35,23 @@ func TestATreeOffItsStampBeforeTheTestsRunsNoTest(test *testing.T) {
 		test.Errorf("the job walked the tree after tests that never ran:\n%s", ran.errors)
 	}
 }
+
+// A red integration pays nothing for a performance number (Kirk's ruling on #1j7qd09): the measurement runs last, so a
+// test that fails ends the job before it, with no measure step on its account and no measurement script run.
+func TestARedIntegrationNeverMeasures(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	fixture.reply("tests.fails", "example.com/fixture/alpha")
+	ran := fixture.integrateJob(fixture.merged())
+	if ran.exit == 0 {
+		test.Fatalf("the integrate job passed a failing test:\n%s", ran.errors)
+	}
+	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); strings.Contains(calls,
+		"measure") {
+		test.Errorf("a red integration measured: the scripts ran %q", calls)
+	}
+	if strings.Contains(ran.errors, integrateJobMarker+"step measure ") {
+		test.Errorf("a red integration's account says a measure step:\n%s", ran.errors)
+	}
+}
