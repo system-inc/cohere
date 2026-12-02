@@ -156,7 +156,7 @@ func TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds(test *testing.T) {
 	}
 	context := verdictContext(test, hostEnvironment, workspace, settings)
 	verdict_store.Judge(test, "load/every-directory-reads", context, coveredDirectories(test, directories),
-		func(test *testing.T, fresh []verdict_store.Covered) []string {
+		func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
 			batch := make([]string, len(fresh))
 			for index, each := range fresh {
 				batch[index] = filepath.FromSlash(each.Path)
@@ -165,7 +165,8 @@ func TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds(test *testing.T) {
 			for index, each := range passed {
 				passed[index] = filepath.ToSlash(each)
 			}
-			return passed
+			// None read by no reader: every covered directory is one the listers each read.
+			return verdict_store.Verdicts{Passed: passed}
 		})
 }
 
