@@ -2,11 +2,9 @@ package project
 
 import (
 	"fmt"
-	"go/ast"
 	"go/build"
 	"go/build/constraint"
 	"go/parser"
-	"go/token"
 	"go/types"
 	"go/version"
 	"io"
@@ -87,12 +85,12 @@ func readSource(file string, read func(file string) ([]byte, error)) (source, er
 	return source{file: file, contents: contents, importsC: importsC(file, contents)}, nil
 }
 
-// importsC reports whether a file's imports name "C", read from its header alone (parseHeader) as load's
+// importsC reports whether a file's imports name "C", read from its header alone (copiedbuild.ParseHeader) as load's
 // exclusionReason reads them: a header that does not parse yields the imports read before the error, and the load
 // reports the error itself.
 func importsC(file string, contents []byte) bool {
 	// Ignored: only the imports read decide, as above.
-	header, _ := parseHeader(file, contents, parser.ImportsOnly)
+	header, _ := copiedbuild.ParseHeader(file, contents, parser.ImportsOnly)
 	if header == nil {
 		return false
 	}
@@ -103,22 +101,6 @@ func importsC(file string, contents []byte) bool {
 		}
 	}
 	return false
-}
-
-// parseHeader parses, in mode, only the part of a file go/build's readGoInfo parses: the header its HeaderSpan names
-// less the span's last byte, the one whose read ended readGoInfo's loop over the imports, or the whole file when the
-// span is whole, as readGoInfo then parses all of it. A key of the span alone holds what every header read here sees,
-// which a whole-file parse would break: for a header the import reader takes and go/parser does not, two imports on
-// one line in parentheses, go/parser's recovery walks into the bodies and takes a string there as an import path, so
-// a body edit would move the builds (#7b9japd). A leading byte order mark stays in the span, and go/parser skips it as
-// readGoInfo's reader drops it.
-func parseHeader(file string, contents []byte, mode parser.Mode) (*ast.File, error) {
-	end, whole := copiedbuild.HeaderSpan(contents)
-	header := contents
-	if !whole {
-		header = contents[:end-1]
-	}
-	return parser.ParseFile(token.NewFileSet(), file, header, mode)
 }
 
 // reading is one file's dimensions, and whether its constraint names `ignore`, which an unbuilt file's reason says.
@@ -169,7 +151,7 @@ func readingOf(read source, unix []string) reading {
 // left out, since a dimension only proposes a try, and MatchFile reports the line's error itself.
 func constraintsOf(read source) []constraint.Expr {
 	// Ignored: a header that does not parse still yields the comments read before the error.
-	header, _ := parseHeader(read.file, read.contents, parser.PackageClauseOnly|parser.ParseComments)
+	header, _ := copiedbuild.ParseHeader(read.file, read.contents, parser.PackageClauseOnly|parser.ParseComments)
 	if header == nil {
 		return nil
 	}
@@ -363,7 +345,7 @@ func sortedSet(values []string) []string {
 // package it tests, or empty when the clause does not parse.
 func packageOf(read source) string {
 	// Ignored: a clause that does not parse names no package, and the load reports the error itself.
-	header, _ := parseHeader(read.file, read.contents, parser.PackageClauseOnly)
+	header, _ := copiedbuild.ParseHeader(read.file, read.contents, parser.PackageClauseOnly)
 	if header == nil || header.Name == nil {
 		return ""
 	}
