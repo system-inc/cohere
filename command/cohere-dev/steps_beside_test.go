@@ -30,7 +30,7 @@ test)
   [ -z "${GATE_ENVIRONMENT:-}" ] || env > "$GATE_ENVIRONMENT"
   # A job whose end is planted unwritable, a directory in the end file's place, ends before it says how it ended.
   case " $* " in
-  *" -race -run "*) ;;
+  *" -race -run "*|*" -race -exec "*) ;;
   *" -race "*) [ "${GATE_UNSPOKEN:-}" != race ] || mkdir "$(echo "$TMPDIR"/cohere-gate-beside.*)/race.end" ;;
   *) [ "${GATE_UNSPOKEN:-}" != tests ] || mkdir "$(echo "$TMPDIR"/cohere-gate-beside.*)/tests.end" ;;
   esac
@@ -48,9 +48,18 @@ test)
     sleep 0.1; waited=$((waited + 1))
     if [ "$waited" -ge 200 ]; then echo '{"Action":"fail","Package":"example.com/alone"}'; exit 1; fi
   done
+  # A run through a wrapper names the wrapper it was handed, so a test tells the plain wrapper from the -race one.
+  wrapper=""; previous=""
+  for argument in "$@"; do [ "$previous" != -exec ] || wrapper="$argument"; previous="$argument"; done
   case " $* " in
+  *" -race -exec "*)
+    echo '{"Action":"output","Package":"example.com/wholeraced","Output":"wrapper '"$wrapper"'"}'
+    if [ -n "${GATE_WHOLE_RACE_FAILS:-}" ]; then echo '{"Action":"fail","Package":"example.com/wholeraced"}'; exit 1; fi
+    echo '{"Action":"pass","Package":"example.com/wholeraced"}' ;;
   *" -race "*) echo '{"Action":"pass","Package":"example.com/raced"}' ;;
-  *" -exec "*) echo '{"Action":"pass","Package":"example.com/whole"}' ;;
+  *" -exec "*)
+    echo '{"Action":"output","Package":"example.com/whole","Output":"wrapper '"$wrapper"'"}'
+    echo '{"Action":"pass","Package":"example.com/whole"}' ;;
   *)
     if [ -n "${GATE_MODULE_FAILS:-}" ]; then echo '{"Action":"fail","Package":"example.com/module"}'; exit 1; fi
     echo '{"Action":"pass","Package":"example.com/module"}' ;;
@@ -475,5 +484,202 @@ func TestAnIntegrateJobsTestsKeepTheirWorkWithoutGoTemporaryDirectory(test *test
 	}
 	if _, statError := os.Stat(filepath.Join(work, "go-build-before")); !os.IsNotExist(statError) {
 		test.Errorf("a work directory there before the tests was moved: %v", statError)
+	}
+}
+
+// The due readers' -race runs run in a job of their own beside the other -race jobs, and are printed after the
+// -race run's own (#24pasb6): with the barrier at five, the module's run, the readers' run, the -race run, the narrowed
+// -race run and the readers' -race run each wait for the others to start. Their output follows the race marker and
+// the narrowed run's step, and they say their own step beside the others. With no other -race token the marker is
+// still printed, since the readers' -race run is the -race run then.
+func TestTheDueWholeTreeReadersRaceRunsRunBesideTheOtherRaceRuns(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	for _, row := range []struct {
+		name     string
+		races    string
+		plainDue string
+		count    string
+		fails    bool
+	}{
+		{"beside other race tokens", "./internal/edit,./internal/go_language@AtOnce", "example.com/whole", "5", false},
+		{"with no other race token", "", "", "2", false},
+		{"failing", "./internal/edit,./internal/go_language@AtOnce", "example.com/whole", "5", true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			goroot := filepath.Join(test.TempDir(), "go")
+			writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
+			if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
+				test.Fatal(makeError)
+			}
+			if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(barrierGo),
+				0o755); writeError != nil {
+				test.Fatal(writeError)
+			}
+			digest := toolchainDigest(test, goroot)
+			tree := test.TempDir()
+			writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+			environment := append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
+				"TMPDIR="+test.TempDir(), "GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT="+row.count,
+				boxBesideVariable+"=on")
+			if row.fails {
+				environment = append(environment, "GATE_WHOLE_RACE_FAILS=1")
+			}
+			// Two wrappers the stand-in go never runs, apart by name, so the line it names says which job used which.
+			script := "set -euo pipefail\n" +
+				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; wholeTreeDue="$6"; ` +
+				`wholeTreeRaceDue="$7"; shift 7; wholeTreeExec=/the/plain/wrapper; ` +
+				"wholeTreeRaceExec=/the/race/wrapper\n" + sharedBoxGate
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
+				strings.Repeat("0", 64), row.races, row.plainDue, "./internal/census@^TestAWalk$", "./...")
+			gate.Dir, gate.Env = tree, environment
+			output, gateError := gate.CombinedOutput()
+			said := string(output)
+			if strings.Contains(said, "example.com/alone") {
+				test.Fatalf("a run waited out its time alone, so the readers' -race run didn't start beside the "+
+					"others (%v):\n%s", gateError, said)
+			}
+			// A readers' -race run that fails fails the -race verdict, and so the gate, as any -race run does.
+			if (gateError != nil) != row.fails {
+				test.Fatalf("the gate ended %v, want it failed %t:\n%s", gateError, row.fails, said)
+			}
+			// The -race key answers for the -race binary alone, so its run goes through the -race wrapper, and the
+			// plain readers' through the plain one: a swap would keep a plain run's green as a -race pass.
+			if !strings.Contains(said, `"Package":"example.com/wholeraced","Output":"wrapper /the/race/wrapper"`) {
+				test.Errorf("the readers' -race run didn't run through the -race wrapper:\n%s", said)
+			}
+			if row.plainDue != "" &&
+				!strings.Contains(said, `"Package":"example.com/whole","Output":"wrapper /the/plain/wrapper"`) {
+				test.Errorf("the readers' plain run didn't run through the plain wrapper:\n%s", said)
+			}
+			marker := strings.Index(said, boxRaceMarker+"\n")
+			wholeRaced := strings.Index(said, `"Package":"example.com/wholeraced"`)
+			wholeRaceStep := strings.Index(said, boxStepMarker+"whole-tree-race ")
+			if marker < 0 || wholeRaced < marker || wholeRaceStep < wholeRaced {
+				test.Errorf("the readers' -race run isn't printed after the race marker, then its step:\n%s", said)
+			}
+			if row.races != "" {
+				raceRuns := strings.Index(said, boxStepMarker+"race-runs ")
+				if raceRuns < marker || wholeRaced < raceRuns {
+					test.Errorf("the readers' -race run isn't printed after the narrowed -race run's step:\n%s",
+						said)
+				}
+			}
+			if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(boxStepMarker+"whole-tree-race") + ` [0-9]+ ` +
+				boxStepBeside + `$`).MatchString(said) {
+				test.Errorf("the readers' -race run doesn't say its own step beside the others:\n%s", said)
+			}
+		})
+	}
+}
+
+// buildingGo is a stand-in go for the build of the whole tree readers: it answers the script's questions, lists each
+// package's directory as /readers/<package>, and writes the file go test -c is asked for, naming in it whether -race
+// was.
+const buildingGo = `#!/bin/bash
+case "$1" in
+env)
+  case "$2" in
+  GOROOT) echo "$GOROOT" ;;
+  GOOS|GOHOSTOS) echo linux ;;
+  GOARCH) echo arm64 ;;
+  -json) echo '{}' ;;
+  CC) echo cc ;;
+  *) echo "$2" ;;
+  esac
+  exit 0 ;;
+mod) [ "$2" = verify ] && echo "all modules verified"; exit 0 ;;
+list) for last; do :; done; echo "/readers/$last" ;;
+test)
+  output=""; raced=plain
+  for argument in "$@"; do
+    [ "$argument" != -race ] || raced=race
+    [ "$previous" != -o ] || output="$argument"
+    previous="$argument"
+  done
+  echo "a $raced test binary" > "$output" ;;
+esac
+`
+
+// The build of the whole tree readers builds a -race binary beside the plain one for the import paths it is asked to,
+// and for no other (#24pasb6): each is built by go test -c -race into `<hash>.race.test`, beside its sum, and said on a
+// marker of its own, so a repository with no race reader pays nothing and the plain binaries are said as they were.
+func TestTheBuildOfTheWholeTreeReadersBuildsRaceBinariesOnlyForTheOnesNamed(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	for _, row := range []struct {
+		name  string
+		races string
+		want  []string
+	}{
+		{"one named", "example.com/census", []string{"example.com/census"}},
+		{"none named", "", nil},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			goroot := filepath.Join(test.TempDir(), "go")
+			writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
+			if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
+				test.Fatal(makeError)
+			}
+			if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(buildingGo),
+				0o755); writeError != nil {
+				test.Fatal(writeError)
+			}
+			digest := toolchainDigest(test, goroot)
+			tree, binaries := test.TempDir(), test.TempDir()
+			writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+			environment := append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
+				"TMPDIR="+test.TempDir())
+			script := "set -euo pipefail\n" +
+				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; wholeTreeBuild="$5"; wholeTreeRaceBuild="$6"; ` +
+				`races=""; shift 6` + "\n" + sharedBoxGate
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
+				strings.Repeat("0", 64), binaries, row.races, "example.com/corpus", "example.com/census")
+			gate.Dir, gate.Env = tree, environment
+			output, gateError := gate.CombinedOutput()
+			said := string(output)
+			if gateError != nil {
+				test.Fatalf("the build ended %v:\n%s", gateError, said)
+			}
+			plain := readWholeTreeBinaries(output, boxWholeTreeBinaryMarker)
+			raced := readWholeTreeBinaries(output, boxWholeTreeRaceBinaryMarker)
+			if len(plain) != 2 || len(raced) != len(row.want) {
+				test.Fatalf("the build said %d plain binaries and %d -race, want 2 and %d:\n%s", len(plain), len(raced),
+					len(row.want), said)
+			}
+			for _, importPath := range []string{"example.com/corpus", "example.com/census"} {
+				directory := "/readers/" + importPath
+				for _, built := range []struct{ path, kind string }{
+					{keyedBinary(binaries, directory), "plain"}, {keyedRaceBinary(binaries, directory), "race"},
+				} {
+					contents, readError := os.ReadFile(built.path)
+					raceAsked := slices.Contains(row.want, importPath)
+					if built.kind == "race" && !raceAsked {
+						if readError == nil {
+							test.Errorf("%s's -race binary was built though it wasn't asked for", importPath)
+						}
+						continue
+					}
+					if readError != nil || string(contents) != "a "+built.kind+" test binary\n" {
+						test.Errorf("%s's %s binary reads %q (%v), want it built by go test -c", importPath, built.kind,
+							contents, readError)
+						continue
+					}
+					sum, sumError := os.ReadFile(built.path + ".sum")
+					buildSaid := plain[importPath]
+					if built.kind == "race" {
+						buildSaid = raced[importPath]
+					}
+					if sumError != nil || strings.TrimSpace(string(sum)) != buildSaid {
+						test.Errorf("%s's %s binary's sum file reads %q (%v), the build said %s", importPath,
+							built.kind, sum, sumError, buildSaid)
+					}
+				}
+			}
+		})
 	}
 }

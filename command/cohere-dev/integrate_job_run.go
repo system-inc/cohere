@@ -47,8 +47,8 @@ import (
 //     Loom hands it in performanceBaselineVariable (#6v8r4nn).
 //  5. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
 //     are the gate box's, on the Go cache integrateJobCacheVariable keeps, or an empty one.
-//  6. Checks: go vet, the rule CPU budget, the unit isolation, the docs data and cohere on the tree, through the gate's
-//     own functions, a step whose inputs a passed run keyed replaying it (integrateJobReplay).
+//  6. Checks: go vet, the rule CPU budget, the unit isolation, the documentation and cohere on the tree, through the
+//     gate's own functions, a step whose inputs a passed run keyed replaying it (integrateJobReplay).
 //  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
 //     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
@@ -317,6 +317,9 @@ type integrateJobRun struct {
 	// ones it skipped and the ones it ran apart, which the why record lists beside the module's packages (#24pasb6):
 	// without them a reader that ran apart was never in the last job's record, and read as new on every job.
 	wholeTreeTaken []string
+	// wholeTreeRacesTaken is each race token (racePatterns) whose reader's -race run wholeTree keyed, skipped or due,
+	// so the job takes it out of the -race run's tokens, and which the why record lists beside them (#24pasb6).
+	wholeTreeRacesTaken []string
 	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
 	// reader that starts go is keyed by, runs, and may read under.
 	wholeTreeGo *wholeTreeGo
@@ -417,7 +420,7 @@ func integrateJob(arguments []string) int {
 	}
 	// An integrate job has no network, so when Loom hands it a laid module set in `GOMODCACHE`, its own go commands
 	// read that set with the proxy and the checksum database off, as its scripts do: the test listing, go vet, the rule
-	// CPU budget, the unit isolation, the docs data, cohere's build and cohere's own go children. Each then fails
+	// CPU budget, the unit isolation, the documentation, cohere's build and cohere's own go children. Each then fails
 	// naming a module the set lacks, never waiting on a network it can't reach (#5wj23dd).
 	if strings.TrimSpace(os.Getenv("GOMODCACHE")) != "" {
 		for _, setting := range [][2]string{{"GOPROXY", "off"}, {"GOSUMDB", "off"}} {
@@ -1476,14 +1479,16 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
 	// and each other runs in a go test of its own, its reads held to its key once it ran.
 	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(wholeTreeReaders, gated.listing.packages,
-		func(importPaths []string) (map[string]string, error) {
-			return job.buildWholeTreeReaders(script, pin, importPaths)
+		gated.races, func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
+			return job.buildWholeTreeReaders(script, pin, importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v, so no test ran\n", wholeTreeError)
 		return "", 1
 	}
 	gated.listing.packages = packages
+	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.wholeTree).
+	gated.races = racesLeft(gated.races, job.wholeTreeRacesTaken)
 	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
 	// the whole box for each part (testsForecast, #ca09g8n).
 	forecastStarted := time.Now()
@@ -1560,10 +1565,13 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return "", 1
 		}
 	}
-	job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken), gated.races, moved,
-		testEnvironment(output),
+	job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken),
+		slices.Concat(gated.races, job.wholeTreeRacesTaken), moved, testEnvironment(output),
 		gateEnvironment(share("the test binaries")), reads)
-	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, gated.races)
+	// A due reader's -race run is a -race part of the run, though its token left gated.races, so a run that says
+	// nothing of its -race run is one that ended short whichever tokens ask for one.
+	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge,
+		slices.Concat(gated.races, dueRaceTokens(dueReaders)))
 	for _, step := range verdict.steps {
 		job.say("step box %s", step)
 	}
@@ -1576,7 +1584,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		unavailable = verdict.shardRefusal()
 	}
 	failed := func(importPath string) bool { return slices.Contains(verdict.packagesFailed, importPath) }
+	raceFailed := func(importPath string) bool {
+		return verdict.race != nil && slices.Contains(verdict.race.packagesFailed, importPath)
+	}
 	logs, logsError := plainLogs(output, reads)
+	raceLogsRead, raceLogsError := raceLogs(output, reads)
+	logsError = errors.Join(logsError, raceLogsError)
 	if logsError != nil {
 		job.say("whole tree logs unread: %v", logsError)
 		// As with the test logs unread: a due whole tree reader's log is its proof, so nothing integrates.
@@ -1586,7 +1599,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return "", 1
 		}
 	}
-	proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed)
+	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
+		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	if proveError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", proveError)
 		return "", 1
@@ -1713,9 +1727,9 @@ func (job *integrateJobRun) landingLines() (string, error) {
 const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing of its own"
 
 // checks runs the gate's other checks here, each through the gate's own function and in its environment: go vet, the
-// rule CPU budget, the unit isolation of the rules the landing changes, the docs data, replayed when its inputs match a
-// pass the store recorded (integrateJobReplay), and cohere on the tree, on the cohere cache the runner keeps when it
-// declares one (linkCohereCache). share is the pool token's environment for a step.
+// rule CPU budget, the unit isolation of the rules the landing changes, the documentation, replayed when its inputs
+// match a pass the store recorded (integrateJobReplay), and cohere on the tree, on the cohere cache the runner keeps
+// when it declares one (linkCohereCache). share is the pool token's environment for a step.
 func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
@@ -1761,19 +1775,19 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 				func() []string { return gateEnvironment(share("the unit isolation")) })
 			return code, map[bool]string{true: said}[ran], ran
 		}},
-		{"docs-data", &job.verify.Documentation, func() (int, string, bool) {
+		{"documentation", &job.verify.Documentation, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
 			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
 			// nothing.
-			docsRan := false
+			documentationRan := false
 			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
-				"docs-data", docsDataKey, job.tree, func() (int, string) {
-					docsCode, docsChecked := checkDocsData(job.tree,
-						func() []string { return gateEnvironment(share("the docs data check")) })
-					docsRan = docsChecked
-					return docsCode, map[bool]string{true: "the docs data"}[docsChecked]
+				"documentation", documentationKey, job.tree, func() (int, string) {
+					documentationCode, documentationChecked := checkDocumentation(job.tree,
+						func() []string { return gateEnvironment(share("the documentation check")) })
+					documentationRan = documentationChecked
+					return documentationCode, map[bool]string{true: "the documentation"}[documentationChecked]
 				})
-			return code, said, docsRan
+			return code, said, documentationRan
 		}},
 		{"self-check", nil, func() (int, string, bool) {
 			// After the tests, so the cache the runner keeps is never what a test reads.

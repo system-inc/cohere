@@ -17,23 +17,24 @@ import (
 
 // The integrate job's replay store (#etpnnw1): a check whose inputs are a passed run's needn't run again, so an
 // integrate job that keeps a directory (integrateJobCacheVariable) records each pass under the key its inputs read as,
-// and a later job whose key matches replays it. Keys are another hand's work, an inputKey for each step (docsDataKey,
-// swiftTestsKey), so the store takes a key function of that shape.
+// and a later job whose key matches replays it. Keys are another hand's work, an inputKey for each step
+// (documentationKey, swiftTestsKey), so the store takes a key function of that shape.
 
-// docsDataFiles are the paths the documentation data reads by path rather than by import (internal/documentation_data,
-// its sources.go and rules.go), each compared whole: what it writes, and checks against, the change log, the Swift
-// engine's rules and verdicts, the benchmark results, the rule names, and the TypeScript pin its packages build on.
-var docsDataFiles = []string{"documentation", "CHANGELOG.md", "swift_language", "bench/results", "internal/rule_names",
-	"TypeScript"}
+// documentationFiles are the paths the documentation data reads by path rather than by import
+// (internal/documentation_data, its sources.go and rules.go), each compared whole: what it writes, and checks against,
+// the change log, the Swift engine's rules and verdicts, the benchmark results, the rule names, and the TypeScript pin
+// its packages build on.
+var documentationFiles = []string{"documentation", "CHANGELOG.md", "swift_language", "bench/results",
+	"internal/rule_names", "TypeScript"}
 
-// docsDataKey keys the docs data check (checkDocsData) for the replay store by everything its -check reads, from the
-// tree's `HEAD` in git alone (#0g9pbgt): a change that touches none of it replays the check, which took 31 s on
-// Shackler for a change to tests outside it (J-ttynkm3). The check builds the generator and command/cohere, whose help
-// it reads, and runs `go test` of capture.Root, whose cases it recaptures; so its inputs are every directory those
-// reach, tests and testdata included, compared whole, and the files the documentation data reads by path. Each input
-// is a line, its path and its object, and the key their sha256. A key that moves when it needn't costs a run of the
-// check, never a stale pass, and a tree that can't be read gives no key, so the check runs.
-func docsDataKey(root string) (string, []string, error) {
+// documentationKey keys the documentation check (checkDocumentation) for the replay store by everything its -check
+// reads, from the tree's `HEAD` in git alone (#0g9pbgt): a change that touches none of it replays the check, which took
+// 31 s on Shackler for a change to tests outside it (J-ttynkm3). The check builds the generator and command/cohere,
+// whose help it reads, and runs `go test` of capture.Root, whose cases it recaptures; so its inputs are every directory
+// those reach, tests and testdata included, compared whole, and the files the documentation data reads by path. Each
+// input is a line, its path and its object, and the key their sha256. A key that moves when it needn't costs a run of
+// the check, never a stale pass, and a tree that can't be read gives no key, so the check runs.
+func documentationKey(root string) (string, []string, error) {
 	listing, listError := readTreeListing(root, "HEAD")
 	if listError != nil {
 		return "", nil, listError
@@ -41,7 +42,7 @@ func docsDataKey(root string) (string, []string, error) {
 	// What it builds and runs, the generator and the command whose help it reads, by what a build of each reads, so a
 	// test of the command is no input; what it tests, every package of internal/lint, whole, since their tests and
 	// testdata are what the examples are recaptured from.
-	built, builtError := listing.importClosureOf(root, []string{strings.TrimPrefix(docsDataGenerator, "./"),
+	built, builtError := listing.importClosureOf(root, []string{strings.TrimPrefix(documentationGenerator, "./"),
 		measuredSource}, false)
 	if builtError != nil {
 		return "", nil, builtError
@@ -56,7 +57,7 @@ func docsDataKey(root string) (string, []string, error) {
 	}
 	// A check that tests nothing is never a pass to replay: the tree it recaptures from moved, or isn't this one.
 	if len(captured) == 0 {
-		return "", nil, fmt.Errorf("the docs data recaptures from %s, which holds no Go package here", capture.Root)
+		return "", nil, fmt.Errorf("the documentation recaptures from %s, which holds no Go package here", capture.Root)
 	}
 	tested, testedError := listing.importClosureOf(root, captured, true)
 	if testedError != nil {
@@ -64,7 +65,7 @@ func docsDataKey(root string) (string, []string, error) {
 	}
 	inputs := []string{}
 	// A path the tree doesn't hold is an input as it is, with no object: one that appears later moves the key.
-	for _, input := range slices.Concat(buildModuleFiles, docsDataFiles, tested) {
+	for _, input := range slices.Concat(buildModuleFiles, documentationFiles, tested) {
 		inputs = append(inputs, input+" "+listing.object(input))
 	}
 	for _, directory := range built {
