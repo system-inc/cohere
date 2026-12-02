@@ -119,9 +119,8 @@ var treePairs = map[string]string{
 	"requireLaidSealed -> path/filepath.ToSlash":      "it reads an entry of the copy's segments, a name alone",
 	"requireLaidSealed -> " + copiedPackagePath + ".HeaderSkip": "it reads the span of a Go file of the copy, " +
 		"laid truncated or whole",
-	"coheresBuildsAt -> os.ReadFile": "it reads Cohere.jsonc at the root it is given, and hands os.ReadFile " +
-		"to " + buildsReader + " as its reader, which parses each file's header alone; the differential compares " +
-		"what both read over the copy",
+	"coheresBuildsAt -> os.ReadFile": "it hands os.ReadFile to " + buildsReader + " as its reader, which " +
+		"parses each file's header alone; the differential compares what both read over the copy",
 }
 
 // treeAbsolutes are the functions of load's test files but coheresRoot that may make a relative path absolute, each
