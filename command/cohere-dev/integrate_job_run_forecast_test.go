@@ -3,7 +3,10 @@
 package main
 
 import (
+	"io/fs"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,5 +42,55 @@ func TestAnIntegrateJobRunsItsTestPartsAsItsForecastSays(test *testing.T) {
 		if !strings.Contains(script, "\n"+row.setting+"\n") || strings.Contains(script, "\n"+macBoxBesideLine+"\n") {
 			test.Errorf("%s handed the tests' script no line %q", row.name, row.setting)
 		}
+	}
+}
+
+// What the forecast says reruns is handed to the tests first (#1j7qd09, lever 2): the second job, after a change to
+// the package the first job handed last, hands it first, the rest after it in their order, and says so.
+func TestAnIntegrateJobHandsWhatItsForecastSaysRerunsFirst(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
+	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
+	// The packages as the stand-in go lists them, every directory of the tree holding a Go file, sorted, which is the
+	// order a job hands them when nothing says what reruns.
+	directories := map[string]bool{}
+	walkError := filepath.WalkDir(fixture.worktree("a"), func(walked string, entry fs.DirEntry, walkError error) error {
+		if walkError != nil {
+			return walkError
+		}
+		if entry.IsDir() && entry.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".go") {
+			relative, relativeError := filepath.Rel(fixture.worktree("a"), filepath.Dir(walked))
+			directories[filepath.ToSlash(relative)] = relativeError == nil
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	before := []string{}
+	for _, directory := range slices.Sorted(maps.Keys(directories)) {
+		before = append(before, "example.com/fixture/"+directory)
+	}
+	if len(before) < 2 {
+		test.Fatalf("the fixture's tree holds the packages %q, want at least two", before)
+	}
+	last := before[len(before)-1]
+	directory := strings.TrimPrefix(last, "example.com/fixture/")
+	said := fixture.rerunAfterChange(kept, map[string]string{
+		directory + "/order_test.go": "package " + filepath.Base(directory) + "\n",
+	})
+	// The commit's line, the pin's and the race tokens', then the packages.
+	after := fixture.arguments("tests")[3:]
+	want := append([]string{last}, before[:len(before)-1]...)
+	if strings.Join(after, " ") != strings.Join(want, " ") {
+		test.Errorf("the second job handed the tests %q, want %q", after, want)
+	}
+	if !strings.Contains(said, integrateJobMarker+"test order: the 1 test packages and ") {
+		test.Errorf("the second job doesn't say its order:\n%s", said)
 	}
 }

@@ -1501,6 +1501,14 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	forecastStarted := time.Now()
 	forecast := job.forecastTests(gated.listing.packages, gated.races)
 	job.say("test parts %s: %s (%s)", forecast.said(), forecast.why, integrateJobSeconds(time.Since(forecastStarted)))
+	// What the forecast says reruns goes first in each go test (first, #1j7qd09), so a red in what the change reached
+	// starts, and is said, before anything that replays.
+	gated.listing.packages = first(gated.listing.packages, forecast.reruns)
+	gated.races = first(gated.races, forecast.raceReruns)
+	if len(forecast.reruns)+len(forecast.raceReruns) > 0 {
+		job.say("test order: the %d test packages and %d -race runs forecast to rerun go first", len(forecast.reruns),
+			len(forecast.raceReruns))
+	}
 	// The forecast's way for the parts, the tests' alone: the build ends before the parts run.
 	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
 	if scriptError == nil {
