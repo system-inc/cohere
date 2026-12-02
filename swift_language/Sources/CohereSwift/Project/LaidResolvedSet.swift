@@ -20,9 +20,9 @@ import Foundation
  work offline that quietly went online would fail later and further from the cause, or pass where the job cannot.
 
  A set named means the run is inside the job's sandbox, so the compiler's own sandbox is off there too
- (`compilerSandboxOptions`), and so are xcodebuild's (`xcodebuildSandboxOptions`, #k13mq0x), and a test that starts
- SwiftPM on a fixture of its own asks this for its option (`swiftPackageSandboxOptions`), never the variable again
- (#gcnmps2).
+ (`compilerSandboxOptions`), and so are xcodebuild's (`xcodebuildSandboxOptions`, #k13mq0x), whose home is then a
+ folder in the scratch (`xcodebuildEnvironment`), and a test that starts SwiftPM on a fixture of its own asks this for
+ its option (`swiftPackageSandboxOptions`), never the variable again (#gcnmps2).
 
  The variable is read once for the process (`process`); a test hands its own environment to `init(environment:)`, and
  its own `cloning` when it needs a clone refused.
@@ -142,6 +142,21 @@ struct LaidResolvedSet: Sendable {
     var xcodebuildSandboxOptions: [String] {
         isNamed
             ? ["-IDEPackageSupportDisableManifestSandbox=1", "OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox"] : []
+    }
+
+    /*
+     What every xcodebuild an Xcode root's check runs adds to its environment, when a set is named, none when not:
+     `CFFIXED_USER_HOME` naming `home`, a folder in the scratch, so the caches and state xcodebuild keeps under the
+     home folder are written there. A job's account may not write its own home: on Shackler (J-3rbhj7b, 2026-12-02)
+     xcodebuild stopped with "Could not resolve package dependencies: You don't have permission to save the file
+     'ManifestLoading' in the folder 'manifests'", SwiftPM's manifest cache in `~/Library/Caches/org.swift.swiftpm`.
+     Measured the same day on Xcode 27.2, under `sandbox-exec` with the job's profile and writes there denied:
+     `-packageCachePath`, `HOME` and `XDG_CACHE_HOME` each left the manifest cache in the real home, which xcodebuild
+     finds without them. `CFFIXED_USER_HOME` is the home Foundation answers with when it is set, and with it
+     `Library/Caches` and `.swiftpm` were made in the folder it named, and the build succeeded.
+     */
+    func xcodebuildEnvironment(home: URL) -> [String: String] {
+        isNamed ? ["CFFIXED_USER_HOME": home.path] : [:]
     }
 
     /*
