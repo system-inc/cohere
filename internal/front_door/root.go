@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 
 	"golang.org/x/mod/modfile"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // projectMarker is the file whose directory is a project's root.
@@ -134,6 +136,10 @@ func locateProject(request locationRequest) (projectLocation, error) {
 		location.LintConfigFileName = absoluteFrom(base, request.LintConfigFileName)
 	} else {
 		location.LintConfigFileName = absoluteFrom(location.Root, request.LintConfigFileName)
+		// A settings file under its old name alone would leave the run on defaults, green over what it meant.
+		if refusal := settings_file.Refuse(filepath.Dir(location.LintConfigFileName)); refusal != nil {
+			return projectLocation{}, refusal
+		}
 	}
 	return location, nil
 }
