@@ -32,11 +32,22 @@ type parseInputs struct {
 }
 
 // parseAnswer is one answer of parse_answers.json: the library's result with { loose: true } and with
-// { loose: false }, with the text it was recorded for.
+// { loose: false }, with the text it was recorded for. Strict is kept only where it differs from Loose, since
+// the two agree on most inputs and a tree twice is bytes, not a case; absent, the library's strict result is
+// its loose one, and the test holds Go's strict result to that.
 type parseAnswer struct {
 	recorded.RecordedFor
-	Loose  oracleResult `json:"loose"`
-	Strict oracleResult `json:"strict"`
+	Loose  oracleResult  `json:"loose"`
+	Strict *oracleResult `json:"strict,omitempty"`
+}
+
+// strictResult is the library's result with { loose: false } for answer: Strict where it is kept, and Loose,
+// which it equals, where it is not.
+func strictResult(answer parseAnswer) oracleResult {
+	if answer.Strict != nil {
+		return *answer.Strict
+	}
+	return answer.Loose
 }
 
 // TestParseAgreesWithPostcssValuesParser is the parser's acceptance test: for every value in
@@ -48,10 +59,12 @@ type parseAnswer struct {
 // are postcss-values-parser 2.0.1's (with an s, the package Prettier's parse-value.js loads, lib/parser.js),
 // the version the Prettier fork pins. A node dumps as its own enumerable fields minus parent, sorted; NaN
 // dumps as "NaN" and undefined as "<undefined>"; sourceIndex is UTF-16 there, and the Go side converts. A
-// throw dumps as String(error). parse_answers.json keeps each tree as oracle_testing.Tree writes it, one value
-// a line, and each message as the library threw it, and Go's tree, written alike, or message must be the same
-// text. They were kept as fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the
-// answers as recorded, only where its fingerprint was the one kept.
+// throw dumps as String(error). parse_answers.json keeps each tree as oracle_testing.Tree writes it, on its
+// answer's one line, and each message as the library threw it, and the strict result only where it differs
+// from the loose one. Both trees are compared as oracle_testing.TreeText writes them, one value a line, so a
+// red's line lands on the node that moved, and a message must be the same text. They were kept as fingerprints
+// for a while (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded, only where its
+// fingerprint was the one kept.
 //
 // To add or change an input, edit parse_inputs.json and record the answers again with
 // record-postcss-values-parser.mjs, attached to #yah3d69, its usage in its header, writing them as
@@ -108,7 +121,7 @@ func TestParseAgreesWithPostcssValuesParser(test *testing.T) {
 			name  string
 			want  oracleResult
 			loose bool
-		}{{"loose", answer.Loose, true}, {"strict", answer.Strict, false}} {
+		}{{"loose", answer.Loose, true}, {"strict", strictResult(answer), false}} {
 			compared++
 			got, dumpValuesError := dumpValues(input.Text, Options{Loose: mode.loose})
 			switch {
@@ -140,7 +153,7 @@ func TestParseAgreesWithPostcssValuesParser(test *testing.T) {
 					label,
 					mode.name,
 					mode.want.Error,
-					treeText(got),
+					oracle_testing.TreeText(got),
 				)
 			case dumpValuesError != nil:
 				fail(
@@ -148,10 +161,11 @@ func TestParseAgreesWithPostcssValuesParser(test *testing.T) {
 					label,
 					mode.name,
 					dumpValuesError,
-					treeText(mode.want.Tree),
+					oracle_testing.TreeText(mode.want.Tree),
 				)
 			default:
-				if wantText, gotText := treeText(mode.want.Tree), treeText(got); gotText != wantText {
+				wantText, gotText := oracle_testing.TreeText(mode.want.Tree), oracle_testing.TreeText(got)
+				if gotText != wantText {
 					fail(
 						"%s %s: the library's tree (want) and Go's (got) part at %s",
 						label,
@@ -190,7 +204,7 @@ func (result oracleResult) describe() string {
 	if result.Error != "" {
 		return "it throws the message " + result.Error
 	}
-	return "it parses to the tree\n" + treeText(result.Tree)
+	return "it parses to the tree\n" + oracle_testing.TreeText(result.Tree)
 }
 
 // asError is the first *Error in the chain dumpValuesError unwraps to, and whether there is one.
@@ -324,18 +338,8 @@ func oursUnanswered(inputs parseInputs, answers []parseAnswer) string {
 				continue
 			}
 			fmt.Fprintf(&account, "\n%s %q %s has no recorded answer, and Go parses it to\n%s", input.Name,
-				input.Text, mode.name, treeText(got))
+				input.Text, mode.name, oracle_testing.TreeText(got))
 		}
 	}
 	return account.String()
-}
-
-// treeText is a tree, the library's or Go's, as oracle_testing.Tree writes it, keys sorted and one value a
-// line, so a red's line lands on the node that moved; or why it does not encode, which no recorded tree is.
-func treeText[Tree any](tree Tree) string {
-	text, treeError := oracle_testing.Tree(tree)
-	if treeError != nil {
-		return fmt.Sprintf("a tree that does not encode as JSON: %v", treeError)
-	}
-	return text
 }

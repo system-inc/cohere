@@ -46,7 +46,7 @@ func (answer parseAnswer) describe() string {
 	if answer.Error != "" {
 		return "it throws the message " + answer.Error
 	}
-	return "it parses it to the tree\n" + treeText(answer.Tree)
+	return "it parses it to the tree\n" + oracle_testing.TreeText(answer.Tree)
 }
 
 // TestParseAgreesWithPostcssMediaQueryParser is the parser's acceptance test: for every params string in
@@ -57,10 +57,11 @@ func (answer parseAnswer) describe() string {
 // are postcss-media-query-parser 0.2.3's, the version the Prettier fork pins, loaded as Prettier's
 // parser-postcss.js loads it. Each node dumps with its own keys sorted, parent left out; undefined dumps as
 // "<undefined>" so presence is compared too. sourceIndex is UTF-16 there; the Go side converts.
-// parse_answers.json keeps each tree as oracle_testing.Tree writes it, one value a line, and each message as
-// the library threw it, and Go's tree, written alike, or message must be the same text. They were kept as
-// fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded,
-// only where its fingerprint was the one kept.
+// parse_answers.json keeps each tree as oracle_testing.Tree writes it, on its answer's one line, and each
+// message as the library threw it. Both trees are compared as oracle_testing.TreeText writes them, one value a
+// line, so a red's line lands on the node that moved, and a message must be the same text. They were kept as
+// fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded, only
+// where its fingerprint was the one kept.
 //
 // To add or change an input, edit parse_inputs.json and record the answers again with
 // record-postcss-media-query-parser.mjs, attached to #yah3d69, its usage in its header, writing them as
@@ -131,7 +132,7 @@ func TestParseAgreesWithPostcssMediaQueryParser(test *testing.T) {
 				input.Name,
 				input.Text,
 				want.Error,
-				treeText(got),
+				oracle_testing.TreeText(got),
 			)
 		case dumpMediaQueryError != nil:
 			fail(
@@ -139,10 +140,11 @@ func TestParseAgreesWithPostcssMediaQueryParser(test *testing.T) {
 				input.Name,
 				input.Text,
 				dumpMediaQueryError,
-				treeText(want.Tree),
+				oracle_testing.TreeText(want.Tree),
 			)
 		default:
-			if wantText, gotText := treeText(want.Tree), treeText(got); gotText != wantText {
+			wantText, gotText := oracle_testing.TreeText(want.Tree), oracle_testing.TreeText(got)
+			if gotText != wantText {
 				fail(
 					"%s (%q): the library's tree (want) and Go's (got) part at %s",
 					input.Name,
@@ -184,19 +186,9 @@ func oursUnanswered(inputs parseInputs, answers []parseAnswer) string {
 			continue
 		}
 		fmt.Fprintf(&account, "\n%s (%q) has no recorded answer, and Go parses it to\n%s", input.Name, input.Text,
-			treeText(got))
+			oracle_testing.TreeText(got))
 	}
 	return account.String()
-}
-
-// treeText is a tree, the library's or Go's, as oracle_testing.Tree writes it, keys sorted and one value a
-// line, so a red's line lands on the node that moved; or why it does not encode, which no recorded tree is.
-func treeText[Tree any](tree Tree) string {
-	text, treeError := oracle_testing.Tree(tree)
-	if treeError != nil {
-		return fmt.Sprintf("a tree that does not encode as JSON: %v", treeError)
-	}
-	return text
 }
 
 // dumpMediaQuery parses params and renders the tree the way the oracle script does, as the JSON value
