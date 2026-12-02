@@ -591,9 +591,8 @@ commit, and after setting each package's npm trust to publish directly (below), 
    extension's shipped files and the script that packages it. With none moved, the run ends in seconds and publishes
    nothing.
 2. **The plan.** The version is 0.2.N. A push whose N is no higher than the last tag's publishes nothing and says
-   so. The suite isn't run again: System Loom's `integrate` check judged this exact commit before the queue merged
-   it, and the plan refuses a commit whose newest `integrate` run, from the `system-loom` app, didn't conclude
-   success.
+   so. The suite isn't run again: main's ruleset admits a commit only through the merge queue and System Loom's
+   `integrate` check, with no bypass, so every commit on main was judged before it got there.
 3. **The build and the proofs,** as before: the six platform packages, signing and notarizing, `SHA256SUMS`, the
    attestations and the provenance proof, then Windows, the Intel Mac and the clean machines.
 4. **The publish.** npm, through trusted publishing, platform packages first and the dispatcher last; then the tag
@@ -602,8 +601,10 @@ commit, and after setting each package's npm trust to publish directly (below), 
    that fails any proof publishes nothing, and the publish refuses a version, a tag or an N another release has
    already taken.
 
-The build and the publish each serialize in a group of their own, never the whole workflow: a workflow-wide group
-would let a waiting push that changed nothing cancel a waiting release. A pushed tag still releases its version.
+Only the newest main is released (#11a9qdr). The workflow is one concurrency group: while a release runs, the next
+push waits as the one pending run, and a newer push replaces it before it checks anything out, so merges B, C and D
+arriving during A's release build D alone. D carries B's and C's changes, since the gate compares with the last
+release tag. A run in progress is never cancelled. A pushed tag still releases its version.
 A tag with a prerelease suffix, `v0.2.0-rc.1`, runs the whole thing and publishes nothing, and so does the
 button: `gh workflow run release.yml -f version=0.2.0`.
 

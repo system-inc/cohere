@@ -1,15 +1,11 @@
 # Builds every platform binary and stages the npm packages for one version.
 #
-# There is no build matrix, which is the whole point of writing cohere in Go: one machine
-# cross-compiles all six targets in a couple of minutes, so there is no fan-out to keep in sync and
-# no chance of six jobs disagreeing about the version they stamped. The single job also means the
-# release is atomic by construction — a target that fails to build fails the job rather than leaving
-# five published packages and one missing platform.
-#
-# It runs on macOS rather than Linux for two reasons. Codesigning needs `codesign` and the Apple
-# toolchain, and a signature applied on a machine other than the one that built the binary is one
-# more seam. And the two macOS packages carry cohere-swift beside cohere, which only Swift on a Mac
-# builds. Everything else about the build is platform-independent.
+# The platforms build in parallel (#4arwt2s): each Mac package on a Mac of its own, where its cohere-swift is built
+# and the binary is signed and notarized beside it, so a signature is never applied on a machine other than the one
+# that built it, and the Linux and Windows packages cross-compiled on Ubuntu. Every build job stamps the same version,
+# compiler pin, Go and profile, read from the same commit, so the packages can't disagree. One assemble job then
+# writes the checksums and the dispatcher from all six, and refuses a release missing any platform, so the release is
+# still whole or nothing: a target that fails to build fails the run before anything publishes.
 #
 # Proofs follow the build, and none of them builds anything. `swift-on-intel` runs the x64 Mac package
 # on an Intel Mac, `windows` runs the Windows package on Windows, and `clean-machine` installs the
@@ -26,10 +22,11 @@
 # with none moved the run ends in seconds, publishing nothing. Releases on merge wait for the repository variable
 # `RELEASE_ON_MERGE` to be `true`, which Kirk sets last; until then a push to main publishes nothing. Otherwise it
 # releases 0.2.N, where N is the highest pull request number on main's first-parent history. N only goes up, so a
-# push whose N is no higher than the last tag's publishes nothing and says so. The suite isn't run again: System
-# Loom's integrate check judged this exact commit before the queue merged it, and the plan refuses a commit that
-# check didn't pass. A pushed tag still releases its version, a tag with a prerelease suffix (`v0.2.0-rc.1`) is a
-# full rehearsal that publishes nothing, and so is the button (workflow_dispatch), which takes the version to stamp.
+# push whose N is no higher than the last tag's publishes nothing and says so. The suite isn't run again: main's
+# ruleset admits a commit only through the merge queue and System Loom's integrate check, with no bypass, so every
+# commit a push to main brings was judged before it got there. A pushed tag still releases its version, a tag with a
+# prerelease suffix (`v0.2.0-rc.1`) is a full rehearsal that publishes nothing, and so is the button
+# (workflow_dispatch), which takes the version to stamp.
 #
 # npm is reached through trusted publishing alone: no stored key, no staging and no approval, since Kirk wants a
 # release automatic. npm trusts this workflow for the seven packages and signs each with provenance from this run.
@@ -46,12 +43,15 @@ on:
                 required: true
                 type: string
 
-# Two releases at once never race. The build and the publish each serialize in a group of their own rather than the
-# whole workflow, because a workflow-wide group would hold every push to main, the many that change no binary too,
-# and GitHub cancels a run waiting in a group when a newer one arrives: a push that changed nothing would cancel the
-# release waiting ahead of it. Within a group, a newer release waiting replaces an older one waiting, which loses
-# nothing, since the gate compares with the last tag and the newer run carries every change the older one did.
-# Neither group cancels a run in progress: cancelling a release mid-publish is worse than making the next one wait.
+# Only the newest main is released (#11a9qdr). The whole workflow is one group, so while a release runs, the push
+# after it waits as the one pending run, and a newer push replaces it there before it has checked anything out:
+# merges B, C and D arriving during A's release build D alone after A. That loses nothing, since the gate compares
+# a commit with the last release tag, not with the push before it, so D carries B's and C's changes. A run in
+# progress is never cancelled: cancelling a release mid-publish is worse than making the next one wait. The group is
+# keyed on the ref, so a rehearsal from a branch queues apart and can never replace a release of main waiting there.
+concurrency:
+    group: release-${{ github.ref }}
+    cancel-in-progress: false
 
 jobs:
     # Whether this run releases anything. A push to main releases only when releases on merge are on and a shipped
@@ -123,10 +123,8 @@ jobs:
         if: needs.changed.outputs.changed == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 5
-        # checks: read for the integrate check run on this commit.
         permissions:
             contents: read
-            checks: read
         outputs:
             version: ${{ steps.plan.outputs.version }}
             publish: ${{ steps.plan.outputs.publish }}
@@ -187,24 +185,6 @@ jobs:
                   } >> "$GITHUB_OUTPUT"
                   echo "cohere $version, publish: $publish"
 
-            # The suite is not run again (#xf57an5). System Loom's integrate check ran gofmt, vet, every test, the
-            # documentation and cohere itself on this exact commit, the merge the queue then made main's tip, so a
-            # release builds only what that check passed. The check run is read by its name and its app together,
-            # since a workflow could name a check run integrate too, and the newest one decides, so a rerun that
-            # failed after one that passed is a refusal.
-            - name: Refuse a commit System Loom's integrate check did not pass
-              if: steps.plan.outputs.proceed == 'true'
-              env:
-                  GH_TOKEN: ${{ github.token }}
-              run: |
-                  conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=integrate&per_page=100" \
-                      --jq '[.check_runs[] | select(.app.slug == "system-loom")] | sort_by(.started_at) | last | .conclusion // "none"')
-                  if [ "$conclusion" != "success" ]; then
-                      echo "System Loom's integrate check on $GITHUB_SHA concluded $conclusion, not success, so it is not released"
-                      exit 1
-                  fi
-                  echo "System Loom's integrate check passed $GITHUB_SHA"
-
             # A released cohere lists Go packages in process only for a user whose go is the exact patch it
             # was built with (#10jd42n), so the build is never left to whichever patch a runner has cached.
             - id: go
@@ -214,28 +194,31 @@ jobs:
                   echo "version=$go" >> "$GITHUB_OUTPUT"
                   echo "built with go$go"
 
-    release:
+    # Each Mac package on a Mac of its own, in parallel (#4arwt2s): its Go binary, its cohere-swift, the signing and
+    # Apple's notarization, so the two notarizations overlap rather than queue. darwin-x64 is built on Apple silicon
+    # as before, so its bytes are what shipped, and its Swift contract is checked under Rosetta. The proofs that read
+    # the tree cohere-swift was built in, or a signed Mac binary, run here, beside the build they check.
+    build-mac:
         needs: plan
         if: needs.plan.outputs.proceed == 'true'
-        concurrency:
-            group: release-build
-            cancel-in-progress: false
+        strategy:
+            fail-fast: true
+            matrix:
+                include:
+                    - platform: darwin-arm64
+                      target: darwin/arm64
+                      swift-check: darwin-arm64:--no-fix
+                    - platform: darwin-x64
+                      target: darwin/amd64
+                      swift-check: darwin-x64:--lint
         # macos-26 for Xcode 26 and Swift 6.3, the oldest stable toolchain cohere-swift's Package.swift
         # (tools 6.2) builds with. Never the xcode-27 preview image: a release is not built on a beta.
         runs-on: macos-26
-        # The module check, then two cold cohere-swift builds (16 and 13 minutes on an M-series desk
-        # machine, and a runner is slower), then the proofs. The dry run 37238149770 spent 34 minutes in
-        # the module check alone before its tests hit Go's default timeout, so 90 left no room.
-        timeout-minutes: 150
-
-        # Naming any permission drops every other to none. id-token mints the identity Sigstore certifies,
-        # for the build attestations and the provenance proof; attestations stores the attestations on the
-        # repository, and artifact-metadata their storage records.
+        # One cold cohere-swift build (16 or 13 minutes on an M-series desk machine, and a runner is slower), the Go
+        # binary, signing and notarization.
+        timeout-minutes: 60
         permissions:
             contents: read
-            id-token: write
-            attestations: write
-            artifact-metadata: write
 
         # Secrets are lifted to job-level environment variables because the `secrets` context is not
         # available in an `if:` conditional — referencing it there is a parse-time error
@@ -254,31 +237,48 @@ jobs:
         steps:
             - uses: actions/checkout@v4
               with:
-                  # The vendored compiler is most of the code in the binary, and the version stamp
-                  # records which commit it was. Without the submodule the build fails outright,
-                  # which is the correct outcome but a confusing one to debug from a clone error.
-                  submodules: true
-                  # `--version` reports the pinned compiler commit, read from this commit's gitlink, and
-                  # the release refuses a submodule checked out anywhere else. A shallow submodule still
-                  # resolves HEAD, so depth is left at the default only for the outer repository.
+                  # The whole history, for the release's ancestry check, with no file contents but those checked
+                  # out: blobless, so the history costs commits and trees alone (#x6p8g15).
                   fetch-depth: 0
+                  filter: blob:none
+
+            # The vendored compiler is most of the code in the binary, and the version stamp records which commit it
+            # was, read from this commit's gitlink; the release refuses a submodule checked out anywhere else. Its pin
+            # alone is fetched, one commit deep, since nothing reads the compiler's history (#x6p8g15).
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 TypeScript
 
             - uses: actions/setup-go@v5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
-                  cache: true
+                  cache: false
 
-            # The launcher is proven with Node in "Prove the launcher runs an intact install and refuses every
-            # tamper", below, against the packages this job stages, and the provenance proof calls the npm that
-            # ships with it, so both are the Node and npm the publish job uses rather than the image's: 24, the
-            # version the repository is developed on. The clean-machine and Windows jobs stay on 22, the oldest
-            # Node a consumer is likely to run cohere's launcher with.
-            - uses: actions/setup-node@v4
+            # Go's build and module caches kept per build job, not setup-go's one cache for the whole run, which the
+            # first job to finish would save for all of them (#mxz9vcb). Go's cache is keyed by content, so a warm
+            # cache can only skip compiling what is already compiled identically; it never changes what is built.
+            # The key moves with every commit, so each release saves what it built, and the newest one restores.
+            - name: Name Go's caches
+              id: go-cache
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
               with:
-                  node-version: 24
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  restore-keys: |
+                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
 
             # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
-            # System Loom's integrate check, which the plan requires passed (#xf57an5). Running them again cost about
+            # System Loom's integrate check before main's ruleset let it in (#cxm3z2q). Running them again cost about
+            # 30 minutes of a runner and proved nothing new about the same tree.
+
+            # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
+            # System Loom's integrate check before main's ruleset let it in (#cxm3z2q). Running them again cost about
             # 30 minutes of a runner and proved nothing new about the same tree.
 
             - name: Import the signing certificate
@@ -341,7 +341,27 @@ jobs:
                   fi
                   arch -x86_64 /usr/bin/true
 
-            - name: Stage every platform package
+            # cohere-swift's SwiftPM scratch, kept per architecture (#mxz9vcb). Its dependency checkouts and their
+            # build products are the bulk of a cold build, swift-syntax above all, and restore with the times they
+            # were built at, so SwiftPM rebuilds only what changed. cohere's own Swift sources arrive with a fresh
+            # checkout's times and are always compiled again, and the release stamp is written new each build, so a
+            # restored scratch never stands in for this commit's code. The key names the toolchain and the resolved
+            # dependencies, so neither a new Xcode nor a new pin restores another's products.
+            - name: Name the Swift toolchain
+              id: swift-toolchain
+              run: echo "id=$( (xcode-select -p; swift --version) 2>&1 | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: ~/cohere-swift-scratch
+                  key: cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-${{ github.sha }}
+                  restore-keys: |
+                      cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-
+                      cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-
+
+            - name: Stage this Mac's platform package
+              # Platform packages alone: the checksums and the dispatcher are written once every platform is
+              # staged, by the assemble job, from these bytes (#4arwt2s).
               run: |
                   # The notary profile name is only meaningful if the credentials step actually ran,
                   # and that is decided in the shell rather than in an expression because `secrets`
@@ -354,6 +374,9 @@ jobs:
                   go run ./command/cohere-release \
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
+                      --only ${{ matrix.target }} \
+                      --platforms-only \
+                      --swift-scratch "$HOME/cohere-swift-scratch" \
                       --signing-identity "$MACOS_SIGNING_IDENTITY" \
                       --notary-profile "$notary_profile" \
                       --notary-keychain "$HOME/Library/Keychains/build.keychain-db"
@@ -362,9 +385,10 @@ jobs:
               # This workspace is the tree both cohere-swift binaries were just built in. The script prints `PASS`
               # or `FAIL` per case, and says what a runner can hold without building cohere-swift again, and what
               # it can't.
-              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-arm64 darwin-x64
+              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" "${{ matrix.platform }}"
 
             - name: Prove VerifySignature refuses an ad hoc signature, and passes this run's real one
+              if: matrix.platform == 'darwin-arm64'
               # The live proof of how VerifySignature reads codesign, on every release, signed or not.
               # runCodesign reads both of codesign's streams, and that is what its tests cannot show: their
               # stand-in hands back one buffer, and `codesign --display` writes only to stderr, so a reader of
@@ -412,7 +436,7 @@ jobs:
               # ad hoc one's does. This holds both to live codesign on every signed release: the binary this run
               # signed and notarized, and a copy of it re-signed ad hoc, which is what Go's linker leaves and so
               # what a signing step that did nothing would ship.
-              if: env.MACOS_CERTIFICATE != ''
+              if: matrix.platform == 'darwin-arm64' && env.MACOS_CERTIFICATE != ''
               run: |
                   failures=0
                   signed=$(codesign --display --verbose=2 dist/cohere-darwin-arm64/bin/cohere 2>&1)
@@ -445,6 +469,7 @@ jobs:
                   fi
 
             - name: Prove the binary this run produced actually runs
+              if: matrix.platform == 'darwin-arm64'
               # The build already checks that a file exists and is a plausible size. This checks
               # that the artifact for this machine executes and reports the version that was asked
               # for, and the Go its notes name. A binary that builds, packages, and cannot run is the
@@ -465,14 +490,162 @@ jobs:
                   fi
 
             - name: Prove each Mac package checks Swift with no checkout on the machine
-              # This workspace is the tree the cohere-swift binaries were built in, so it is the checkout a released
+              # This workspace is the tree this job's cohere-swift was built in, so it is the checkout a released
               # cohere-swift must never read. The x64 package runs under Rosetta here and can only lint, since
               # Xcode on Apple silicon ships libclang for arm64 only: its types phase is proven by the
               # Intel job below, on an x86_64 Xcode. The script says why each run is shaped as it is.
               run: |
                   script=$(mktemp)
                   cp .github/scripts/check-swift-packages.sh "$script"
-                  bash "$script" "$GITHUB_WORKSPACE" darwin-arm64:--no-fix darwin-x64:--lint
+                  bash "$script" "$GITHUB_WORKSPACE" "${{ matrix.swift-check }}"
+
+            # A tar keeps the binaries' executable bits, which an artifact directory loses.
+            - name: Pack this job's platform packages
+              run: tar -cf platform-${{ matrix.platform }}.tar dist
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: platform-${{ matrix.platform }}
+                  path: platform-${{ matrix.platform }}.tar
+                  retention-days: 1
+
+    # The Linux and Windows packages, cross-compiled on Ubuntu in parallel with the Macs (#4arwt2s), one runner a
+    # target, since four profile-guided builds on one runner took 12.5 minutes cold (rehearsal 46933220097). They carry
+    # no cohere-swift and no signature, and Go cross-compiles each target the same from any host.
+    build-other:
+        needs: plan
+        if: needs.plan.outputs.proceed == 'true'
+        strategy:
+            fail-fast: true
+            matrix:
+                include:
+                    - platform: linux-x64
+                      target: linux/amd64
+                    - platform: linux-arm64
+                      target: linux/arm64
+                    - platform: win32-x64
+                      target: windows/amd64
+                    - platform: win32-arm64
+                      target: windows/arm64
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  # The whole history, for the release's ancestry check, with no file contents but those checked
+                  # out: blobless, so the history costs commits and trees alone (#x6p8g15).
+                  fetch-depth: 0
+                  filter: blob:none
+
+            # The vendored compiler is most of the code in the binary, and the version stamp records which commit it
+            # was, read from this commit's gitlink; the release refuses a submodule checked out anywhere else. Its pin
+            # alone is fetched, one commit deep, since nothing reads the compiler's history (#x6p8g15).
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 TypeScript
+
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            # Go's build and module caches kept per build job, not setup-go's one cache for the whole run, which the
+            # first job to finish would save for all of them (#mxz9vcb). Go's cache is keyed by content, so a warm
+            # cache can only skip compiling what is already compiled identically; it never changes what is built.
+            # The key moves with every commit, so each release saves what it built, and the newest one restores.
+            - name: Name Go's caches
+              id: go-cache
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  restore-keys: |
+                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
+
+            - name: Stage this target's platform package
+              # Platform packages alone: the checksums and the dispatcher are written once every platform is
+              # staged, by the assemble job, from these bytes (#4arwt2s).
+              run: |
+                  go run ./command/cohere-release \
+                      --version "${{ needs.plan.outputs.version }}" \
+                      --output dist \
+                      --only ${{ matrix.target }} \
+                      --platforms-only
+
+            # A tar keeps the binaries' executable bits, which an artifact directory loses.
+            - name: Pack this job's platform packages
+              run: tar -cf platform-${{ matrix.platform }}.tar dist
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: platform-${{ matrix.platform }}
+                  path: platform-${{ matrix.platform }}.tar
+                  retention-days: 1
+
+    # The release, assembled from every platform package once all six are staged (#4arwt2s): the checksums and the
+    # dispatcher, written by `cohere-release assemble` from the bytes the build jobs signed, which refuses a missing
+    # platform; then the proofs that read the whole release, the extension, the notes, the attestations and the
+    # provenance proof. Its tar is what every proof after it and the publish read.
+    assemble:
+        needs: [plan, build-mac, build-other]
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+
+        # Naming any permission drops every other to none. id-token mints the identity Sigstore certifies,
+        # for the build attestations and the provenance proof; attestations stores the attestations on the
+        # repository, and artifact-metadata their storage records.
+        permissions:
+            contents: read
+            id-token: write
+            attestations: write
+            artifact-metadata: write
+
+        steps:
+            # The whole history and the tags, which the release notes diff against, and the compiler at its pin,
+            # which the module needs to build cohere-release and the changelog tool.
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 TypeScript
+
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: true
+
+            # The launcher is proven with Node in "Prove the launcher runs an intact install and refuses every
+            # tamper", below, against the packages this release staged, and the provenance proof calls the npm that
+            # ships with it, so both are the Node and npm the publish job uses rather than the image's: 24, the
+            # version the repository is developed on. The clean-machine and Windows jobs stay on 22, the oldest
+            # Node a consumer is likely to run cohere's launcher with.
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+
+            - uses: actions/download-artifact@v4
+              with:
+                  pattern: platform-*
+                  merge-multiple: true
+
+            - name: Assemble the checksums and the dispatcher from every platform package
+              run: |
+                  for tar in platform-*.tar; do
+                      tar -xf "$tar"
+                  done
+                  go run ./command/cohere-release assemble \
+                      --version "${{ needs.plan.outputs.version }}" \
+                      --output dist
 
             - name: Prove a missing platform binary fails loudly
               # The rule this whole package exists to hold, checked on every release rather than
@@ -612,7 +785,7 @@ jobs:
     # arm64-only libclang into an x86_64 cohere-swift, so only an Intel Mac with an x86_64 Xcode shows that
     # phase working. macos-26-intel carries Xcode 26, whose Swift 6.3 reads cohere-swift's tools 6.2.
     swift-on-intel:
-        needs: [plan, release]
+        needs: [plan, assemble]
         runs-on: macos-26-intel
         timeout-minutes: 30
 
@@ -654,7 +827,7 @@ jobs:
     # whole go test suite is not run, since much of it uses /bin/sh, symlinks and `/`-absolute fixtures.
     # win32-arm64 is built and not run, since there is no runner for it here.
     windows:
-        needs: [plan, release]
+        needs: [plan, assemble]
         runs-on: windows-latest
         timeout-minutes: 30
         defaults:
@@ -703,7 +876,7 @@ jobs:
     # checked (check-platform-package.sh). macOS and Linux here; Windows is the job above. Go is installed
     # only after that check, for the Go engine's own proof, which needs the standard library (#8xwq8px).
     clean-machine:
-        needs: [plan, release]
+        needs: [plan, assemble]
         strategy:
             fail-fast: false
             matrix:
@@ -773,9 +946,10 @@ jobs:
 
     publish:
         # After every proof, so a package one of them refused is never on the registry.
-        needs: [plan, release, swift-on-intel, windows, clean-machine]
+        needs: [plan, assemble, swift-on-intel, windows, clean-machine]
         if: ${{ needs.plan.outputs.publish == 'true' }}
-        # One publish at a time, beside the build's own group (see the top of this file).
+        # One publish at a time, kept though the workflow's own group already serializes it, so a change to that
+        # group can never let two publishes interleave.
         concurrency:
             group: release-publish
             cancel-in-progress: false

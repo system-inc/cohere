@@ -57,6 +57,11 @@ type Options struct {
 	// Targets are the platforms to build. Empty means every target.
 	Targets []Target
 
+	// PlatformsOnly stages the platform packages and stops there, writing neither `SHA256SUMS` nor the
+	// dispatcher package. A release builds its platforms on several machines at once, and the sums can only be
+	// taken once every platform's signed binary is in one place, which is Assemble's work.
+	PlatformsOnly bool
+
 	// Signing configures macOS codesigning. A zero value stages unsigned binaries, which is a
 	// supported outcome rather than a failure: signing needs credentials a contributor may not
 	// have, and an npm install does not set the quarantine attribute that Gatekeeper checks. What
@@ -118,7 +123,8 @@ const MinimumReleaseCommit = "1bd41fb1bdb465f4453c472bcb1e17da5d2d6cf1"
 
 const minimumReleaseReason = "older binaries ignore CohereSettings.json's format block and format with Prettier's defaults"
 
-// Build stages every platform package and the dispatcher package.
+// Build stages every platform package and the dispatcher package, or with PlatformsOnly the platform packages
+// alone, for Assemble to finish once every platform is staged.
 //
 // It fails on the first target that does not build, rather than collecting errors and reporting at
 // the end. A release missing one platform is not a release with a warning: it is a published
@@ -181,40 +187,175 @@ func build(options Options, contains containsCommit) (Result, error) {
 
 	linkerFlags := releaseLinkerFlags(options.Version, pin, goToolchain, profile)
 
-	result := Result{Profile: profile}
+	packages, stagePackagesError := stagePackages(options, targets, func(target Target) (StagedPackage, error) {
+		return buildPlatformPackage(options, target, linkerFlags, profile)
+	})
+	if stagePackagesError != nil {
+		return Result{}, stagePackagesError
+	}
+	return Result{Packages: packages, Profile: profile}, nil
+}
 
+// platformBuilder stages one target's platform package, which a release does by compiling, signing and
+// notarizing it, and a test does by writing a fixture.
+type platformBuilder func(target Target) (StagedPackage, error)
+
+// stagePackages stages each target's platform package with buildPlatform and then, unless the options ask for
+// the platforms only, the sums and the dispatcher over them.
+//
+// Apart from build so a test reaches the platforms-only decision with a buildPlatform of its own, since build
+// reads git and the Go toolchain before it gets here, and a test that drove only Assemble would pass with the
+// decision deleted.
+func stagePackages(options Options, targets []Target, buildPlatform platformBuilder) ([]StagedPackage, error) {
+	packages := []StagedPackage{}
 	packageDirectoryNames := []string{}
 	for _, target := range targets {
-		staged, buildPlatformPackageError := buildPlatformPackage(options, target, linkerFlags, profile)
-		if buildPlatformPackageError != nil {
-			return Result{}, fmt.Errorf("building %s: %w", target, buildPlatformPackageError)
+		staged, buildPlatformError := buildPlatform(target)
+		if buildPlatformError != nil {
+			return nil, fmt.Errorf("building %s: %w", target, buildPlatformError)
 		}
-		result.Packages = append(result.Packages, staged)
+		packages = append(packages, staged)
 		packageDirectoryNames = append(packageDirectoryNames, target.DirectoryName())
 	}
 
+	if options.PlatformsOnly {
+		// Sums over this machine's platforms alone would be a `SHA256SUMS` the dispatcher could ship, listing
+		// some of the binaries it pins and refusing to run the rest. They are taken by Assemble, over all of them.
+		return packages, nil
+	}
+
+	dispatcher, writeChecksumsAndDispatcherError := writeChecksumsAndDispatcher(options, packageDirectoryNames)
+	if writeChecksumsAndDispatcherError != nil {
+		return nil, writeChecksumsAndDispatcherError
+	}
+	return append(packages, dispatcher), nil
+}
+
+// writeChecksumsAndDispatcher writes `SHA256SUMS` over the named platform packages and stages the dispatcher
+// package holding it. It is the one path build and Assemble both take, so a release staged on one machine and
+// one assembled from several write the same bytes.
+func writeChecksumsAndDispatcher(options Options, packageDirectoryNames []string) (StagedPackage, error) {
 	// After every platform package is signed, so the sums describe the bytes that ship. One rendering is
 	// written twice, into the dispatcher and beside the packages for the GitHub release, so the copy a
 	// reader downloads and the copy the launcher checks cannot disagree.
 	checksums, checksumsError := Checksums(options.OutputDirectory, packageDirectoryNames)
 	if checksumsError != nil {
-		return Result{}, checksumsError
+		return StagedPackage{}, checksumsError
 	}
 	if writeError := os.WriteFile(
 		filepath.Join(options.OutputDirectory, ChecksumsFileName),
 		checksums,
 		0o644,
 	); writeError != nil {
-		return Result{}, fmt.Errorf("writing %s: %w", ChecksumsFileName, writeError)
+		return StagedPackage{}, fmt.Errorf("writing %s: %w", ChecksumsFileName, writeError)
 	}
 
 	dispatcher, buildDispatcherPackageError := buildDispatcherPackage(options, checksums)
 	if buildDispatcherPackageError != nil {
-		return Result{}, fmt.Errorf("building the dispatcher package: %w", buildDispatcherPackageError)
+		return StagedPackage{}, fmt.Errorf("building the dispatcher package: %w", buildDispatcherPackageError)
 	}
-	result.Packages = append(result.Packages, dispatcher)
+	return dispatcher, nil
+}
 
-	return result, nil
+// Assemble writes `SHA256SUMS` and the dispatcher package over platform packages already staged in the output,
+// each by a Build with PlatformsOnly on a machine that could build it, and copied into one directory.
+//
+// It compiles nothing and reads no git, so it runs on any machine holding the module: the module is read only
+// for the licenses and the settings schemas the dispatcher ships.
+//
+// Every one of Targets has to be staged, since the dispatcher pins each platform package exactly and the launcher
+// runs only a binary `SHA256SUMS` lists. An assembly missing one would publish a version that installs and then
+// refuses to run on that platform, so any that is missing is refused by name before anything is written.
+func Assemble(options Options) (Result, error) {
+	if options.Version == "" {
+		return Result{}, fmt.Errorf("a release needs a version")
+	}
+	if requireReleaseVersionError := requireReleaseVersion(options.Version); requireReleaseVersionError != nil {
+		return Result{}, requireReleaseVersionError
+	}
+	if len(options.Targets) != 0 || options.PlatformsOnly {
+		// Either one would be a choice Assemble cannot honor, and a field accepted and ignored reads as honored.
+		return Result{}, fmt.Errorf("an assembly is of every platform and writes the dispatcher, so it takes " +
+			"neither Targets nor PlatformsOnly")
+	}
+
+	packages, requireStagedPlatformsError := requireStagedPlatforms(options.OutputDirectory, options.Version)
+	if requireStagedPlatformsError != nil {
+		return Result{}, requireStagedPlatformsError
+	}
+
+	packageDirectoryNames := make([]string, len(Targets))
+	for index, target := range Targets {
+		packageDirectoryNames[index] = target.DirectoryName()
+	}
+	dispatcher, writeChecksumsAndDispatcherError := writeChecksumsAndDispatcher(options, packageDirectoryNames)
+	if writeChecksumsAndDispatcherError != nil {
+		return Result{}, writeChecksumsAndDispatcherError
+	}
+	return Result{Packages: append(packages, dispatcher)}, nil
+}
+
+// requireStagedPlatforms confirms every one of Targets is staged in outputDirectory for version, and returns them.
+//
+// A staged package is its directory, its executables in bin/ as regular files, cohere-swift too where the
+// platform ships it, and the manifest build writes for this version. The manifest is compared whole, so a
+// package staged for another version, which the dispatcher would pin and npm would never find, is refused here
+// rather than at install. Every missing piece is named at once, so a run that lost two platforms says both.
+func requireStagedPlatforms(outputDirectory string, version string) ([]StagedPackage, error) {
+	packages := []StagedPackage{}
+	problems := []string{}
+	for _, target := range Targets {
+		directory := filepath.Join(outputDirectory, target.DirectoryName())
+		if _, statError := os.Stat(directory); statError != nil {
+			problems = append(problems, fmt.Sprintf("%s is not staged at %s", target, directory))
+			continue
+		}
+
+		binaryPath := filepath.Join(directory, "bin", target.BinaryFileName())
+		executables := []string{binaryPath}
+		if ShipsSwiftBinary(target.GoOperatingSystem) {
+			executables = append(executables, filepath.Join(directory, "bin", SwiftBinaryFileName))
+		}
+		size := int64(0)
+		for _, executable := range executables {
+			information, statError := os.Lstat(executable)
+			if statError != nil || !information.Mode().IsRegular() {
+				problems = append(problems, fmt.Sprintf("%s has no executable at %s", target, executable))
+				continue
+			}
+			if executable == binaryPath {
+				size = information.Size()
+			}
+		}
+
+		manifestPath := filepath.Join(directory, "package.json")
+		manifest, platformManifestError := PlatformManifest(target, version)
+		if platformManifestError != nil {
+			return nil, platformManifestError
+		}
+		staged, readError := os.ReadFile(manifestPath)
+		if readError != nil {
+			problems = append(problems, fmt.Sprintf("%s has no manifest at %s", target, manifestPath))
+		} else if !bytes.Equal(staged, manifest) {
+			problems = append(problems, fmt.Sprintf("%s has a manifest for another build at %s", target, manifestPath))
+		}
+
+		packages = append(packages, StagedPackage{
+			Name:        target.PackageName(),
+			Directory:   directory,
+			BinaryPath:  binaryPath,
+			SizeInBytes: size,
+		})
+	}
+
+	if len(problems) != 0 {
+		return nil, fmt.Errorf(
+			"the dispatcher pins every platform at %s, and these are not staged for it, so nothing was assembled:\n  %s",
+			version,
+			strings.Join(problems, "\n  "),
+		)
+	}
+	return packages, nil
 }
 
 // releaseVersionPattern is a semantic version: three numbers with no leading zeros, and an
