@@ -62,6 +62,13 @@ const digestedTextLength = 200
 // moved, and a message must be the same text. They were kept as fingerprints for a while (#mjecaaw), and each
 // was written back (#fje72wc) from the answers as recorded, only where its fingerprint was the one kept.
 //
+// The inputs were then cut (#zs1tjbq) from 94 to the 32 rows that catch mutants planted in the lexer, the block
+// string dedent and the parser: 61 in the package, each a flipped condition, an off-by-one, a dropped case, a wrong
+// value or a lost position behind a switch, every one run against every row. Keeping two rows a mutant still left
+// the package's testdata past 50 KB, so the set keeps the smallest cover: one row for each mutant it caught, and its
+// first row, its plainest case. After the cut every mutant fails exactly the tests it failed before. So the rows are
+// the behaviors they catch, not every case the set once held.
+//
 // To add or change an input, edit parse_inputs.json and record the answers again with the recorder, which
 // is attached to #bahm7k3 (record-graphql-js.mjs, its usage in its header): it reads the inputs, runs
 // graphql-js from the fork's node_modules under a sandbox with no network, and prints the answers, which
