@@ -1,5 +1,5 @@
 {
-    "about": "The inputs of TestParseAgreesWithGraphqlJs (parse_oracle_test.go). graphql-js 17.0.2's answers for them, recorded by record-graphql-js.mjs (attached to #bahm7k3), are kept in parse_answers.json as fingerprints; a changed or added input is re-recorded there. malformed says which way graphql-js must go on an input.",
+    "about": "The inputs of TestParseAgreesWithGraphqlJs (parse_oracle_test.go). graphql-js 17.0.2's answers for them, recorded by record-graphql-js.mjs (attached to #bahm7k3), are kept in parse_answers.json; a changed or added input is re-recorded there. malformed says which way graphql-js must go on an input.",
     "inputs": [
         {
             "name": "shorthand query",

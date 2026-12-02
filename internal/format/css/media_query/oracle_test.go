@@ -1,14 +1,18 @@
 package media_query
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/estree"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -28,14 +32,13 @@ type parseInputs struct {
 	} `json:"inputs"`
 }
 
-// parseAnswer is one recorded answer: the recorded.Fingerprint of the tree the library dumped, as
-// canonicalJson writes it, or of the message it threw, with the text it was recorded for. The test only
-// compares them for equality with Go's, so the fingerprint is all of them it needs: the answers can never be
-// recorded again, so a mismatch is a regression of ours, and the failure prints Go's side in full.
+// parseAnswer is one recorded answer: the tree the library dumped, or the message it threw, with the text it
+// was recorded for. The answers can never be recorded again, so a mismatch is a regression of ours, and the
+// failure shows the library's side beside Go's, so a person sees what moved.
 type parseAnswer struct {
 	recorded.RecordedFor
-	Tree  string `json:"tree"`
-	Error string `json:"error"`
+	Tree  json.RawMessage `json:"tree,omitempty"`
+	Error string          `json:"error,omitempty"`
 }
 
 // describe is the recorded answer as a failure message shows it.
@@ -43,7 +46,7 @@ func (answer parseAnswer) describe() string {
 	if answer.Error != "" {
 		return "it throws the message " + answer.Error
 	}
-	return "it parses it to the tree " + answer.Tree
+	return "it parses it to the tree\n" + treeText(answer.Tree)
 }
 
 // TestParseAgreesWithPostcssMediaQueryParser is the parser's acceptance test: for every params string in
@@ -54,8 +57,10 @@ func (answer parseAnswer) describe() string {
 // are postcss-media-query-parser 0.2.3's, the version the Prettier fork pins, loaded as Prettier's
 // parser-postcss.js loads it. Each node dumps with its own keys sorted, parent left out; undefined dumps as
 // "<undefined>" so presence is compared too. sourceIndex is UTF-16 there; the Go side converts.
-// parse_answers.json keeps each tree's recorded.Fingerprint, taken of it as canonicalJson writes it, and
-// each message's, and Go's tree or message must have the same.
+// parse_answers.json keeps each tree as oracle_testing.Tree writes it, one value a line, and each message as
+// the library threw it, and Go's tree, written alike, or message must be the same text. They were kept as
+// fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded,
+// only where its fingerprint was the one kept.
 //
 // To add or change an input, edit parse_inputs.json and record the answers again with
 // record-postcss-media-query-parser.mjs, attached to #yah3d69, its usage in its header, writing them as
@@ -86,9 +91,10 @@ func TestParseAgreesWithPostcssMediaQueryParser(test *testing.T) {
 	answerIndexes, matchError := recorded.Match(inputEntries, answerEntries)
 	if matchError != nil {
 		test.Fatalf(
-			"%s: %v: record them again with record-postcss-media-query-parser.mjs, attached to #yah3d69",
+			"%s: %v: record them again with record-postcss-media-query-parser.mjs, attached to #yah3d69%s",
 			answersPath,
 			matchError,
+			oursUnanswered(inputs, answers.Answers),
 		)
 	}
 
@@ -109,21 +115,19 @@ func TestParseAgreesWithPostcssMediaQueryParser(test *testing.T) {
 		got, dumpMediaQueryError := dumpMediaQuery(input.Text)
 		switch {
 		case recordedRefused && dumpMediaQueryError != nil:
-			if gotFingerprint := recorded.Fingerprint(dumpMediaQueryError.Error()); gotFingerprint != want.Error {
+			if gotMessage := dumpMediaQueryError.Error(); gotMessage != want.Error {
 				fail(
-					"%s (%q): both refuse, differently: the library's message is %s, and Go's is %s, %s",
+					"%s (%q): both refuse, differently: the library's message (want) and Go's (got) part at %s",
 					input.Name,
 					input.Text,
-					want.Error,
-					gotFingerprint,
-					dumpMediaQueryError.Error(),
+					differential.Beside("the library's", want.Error, "Go's", gotMessage),
 				)
 				continue
 			}
 			refusedByBoth++
 		case recordedRefused:
 			fail(
-				"%s (%q): the library throws (its message is %s) and Go parsed it to %s",
+				"%s (%q): the library throws the message %q and Go parsed it to\n%s",
 				input.Name,
 				input.Text,
 				want.Error,
@@ -131,22 +135,19 @@ func TestParseAgreesWithPostcssMediaQueryParser(test *testing.T) {
 			)
 		case dumpMediaQueryError != nil:
 			fail(
-				"%s (%q): the library parses it (its tree is %s) and Go refused: %v",
+				"%s (%q): Go refused, %v, and the library parses it to\n%s",
 				input.Name,
 				input.Text,
-				want.Tree,
 				dumpMediaQueryError,
+				treeText(want.Tree),
 			)
 		default:
-			gotText := treeText(got)
-			if gotFingerprint := recorded.Fingerprint(gotText); gotFingerprint != want.Tree {
+			if wantText, gotText := treeText(want.Tree), treeText(got); gotText != wantText {
 				fail(
-					"%s (%q): the library's tree is %s, and Go's is %s, %s",
+					"%s (%q): the library's tree (want) and Go's (got) part at %s",
 					input.Name,
 					input.Text,
-					want.Tree,
-					gotFingerprint,
-					gotText,
+					differential.Beside("the library's", wantText, "Go's", gotText),
 				)
 				continue
 			}
@@ -164,12 +165,36 @@ func TestParseAgreesWithPostcssMediaQueryParser(test *testing.T) {
 	)
 }
 
-// treeText is Go's tree as canonicalJson writes it, the text its fingerprint is taken of, or why it does not
-// encode, which no recorded fingerprint matches.
-func treeText(tree json_value.Value) string {
-	text, canonicalError := recorded.CanonicalJson(tree)
-	if canonicalError != nil {
-		return fmt.Sprintf("a tree that does not encode as JSON: %v", canonicalError)
+// oursUnanswered is Go's answer for each input no answer is recorded under the name of, so the red for an
+// answer deleted, or an input added, shows our side whole beside the answer that is not there.
+func oursUnanswered(inputs parseInputs, answers []parseAnswer) string {
+	answered := make(map[string]bool, len(answers))
+	for _, answer := range answers {
+		answered[answer.Name] = true
+	}
+	var account strings.Builder
+	for _, input := range inputs.Inputs {
+		if answered[input.Name] {
+			continue
+		}
+		got, dumpMediaQueryError := dumpMediaQuery(input.Text)
+		if dumpMediaQueryError != nil {
+			fmt.Fprintf(&account, "\n%s (%q) has no recorded answer, and Go refuses it: %v", input.Name, input.Text,
+				dumpMediaQueryError)
+			continue
+		}
+		fmt.Fprintf(&account, "\n%s (%q) has no recorded answer, and Go parses it to\n%s", input.Name, input.Text,
+			treeText(got))
+	}
+	return account.String()
+}
+
+// treeText is a tree, the library's or Go's, as oracle_testing.Tree writes it, keys sorted and one value a
+// line, so a red's line lands on the node that moved; or why it does not encode, which no recorded tree is.
+func treeText[Tree any](tree Tree) string {
+	text, treeError := oracle_testing.Tree(tree)
+	if treeError != nil {
+		return fmt.Sprintf("a tree that does not encode as JSON: %v", treeError)
 	}
 	return text
 }
