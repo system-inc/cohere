@@ -40,13 +40,45 @@ func (fixture *repositoryFixture) namedWorktreePath(name string) string {
 // way the repository fixture's submodule tests do, and returns its path there.
 func (fixture *repositoryFixture) pinLibrary() string {
 	fixture.test.Helper()
+	checkout, _ := fixture.pinLibraryFrom()
+	return checkout
+}
+
+// pinLibraryFrom pins the library as pinLibrary does, and returns both its path in the checkout of main and the
+// repository it was cloned from, its origin, where a test commits what the checkout of main has never fetched.
+func (fixture *repositoryFixture) pinLibraryFrom() (string, string) {
+	fixture.test.Helper()
 	library := fixture.test.TempDir()
 	fixture.git(library, "init", "-q", "-b", "main")
 	fixture.commit(library, "first.txt")
 	fixture.commit(library, "second.txt")
 	fixture.git(fixture.repository, "-c", "protocol.file.allow=always", "submodule", "add", "-q", library, "library")
 	fixture.git(fixture.repository, "commit", "-q", "-m", "pin library")
-	return filepath.Join(fixture.repository, "library")
+	return filepath.Join(fixture.repository, "library"), library
+}
+
+// laidAt fails the test unless the worktree's library is a checkout of its own, not a symlink, laid from the
+// checkout of main's library repository, its head at pin.
+func (fixture *repositoryFixture) laidAt(path string, library string, pin string) {
+	fixture.test.Helper()
+	laid := filepath.Join(path, "library")
+	info, statError := os.Lstat(laid)
+	if statError != nil || info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
+		fixture.test.Fatalf("the worktree's submodule is not a directory of its own (%v)", statError)
+	}
+	listed := fixture.git(library, "worktree", "list", "--porcelain")
+	isListed := false
+	for _, line := range strings.Split(listed, "\n") {
+		if worktree, found := strings.CutPrefix(line, "worktree "); found && sameFile(fixture.test, worktree, laid) {
+			isListed = true
+		}
+	}
+	if !isListed {
+		fixture.test.Errorf("the worktree's submodule is not a worktree of the checkout of main's library:\n%s", listed)
+	}
+	if head := fixture.git(laid, "rev-parse", "HEAD"); head != pin {
+		fixture.test.Errorf("the worktree's submodule is at %s, want its pin %s", head, pin)
+	}
 }
 
 // withOrigin gives the fixture's repository an origin holding its main, as GitHub holds the house's: a bare
@@ -86,10 +118,11 @@ func sameFile(test *testing.T, one string, other string) bool {
 	return oneError == nil && otherError == nil && resolvedOne == resolvedOther
 }
 
-// A new name makes a worktree at origin/main beside the checkout of main, its submodule a symlink to that
-// checkout's rather than a second copy, and prints its path as the only line on standard output, so a caller
-// can cd to it. It runs from any worktree of the repository, here a's.
-func TestAWorktreeIsMadeAtOriginMainWithItsSubmoduleLinked(test *testing.T) {
+// A new name makes a worktree at origin/main beside the checkout of main, its submodule a checkout of its own at
+// the pin, laid from that checkout's submodule repository rather than cloned again (#18dtbfz), and prints its path
+// as the only line on standard output, so a caller can cd to it. It runs from any worktree of the repository, here
+// a's.
+func TestAWorktreeIsMadeAtOriginMainWithItsSubmoduleLaidAtItsPin(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	library := fixture.pinLibrary()
@@ -107,9 +140,6 @@ func TestAWorktreeIsMadeAtOriginMainWithItsSubmoduleLinked(test *testing.T) {
 	if !strings.Contains(standardError, "created") || !strings.Contains(standardError, "at origin/main") {
 		test.Errorf("it did not say it created the worktree at origin/main:\n%s", standardError)
 	}
-	if strings.Contains(standardError, "not at its pin") {
-		test.Errorf("it warned of a pin the checkout of main's submodule holds:\n%s", standardError)
-	}
 	if head, originMain := fixture.git(
 		path,
 		"rev-parse",
@@ -117,26 +147,20 @@ func TestAWorktreeIsMadeAtOriginMainWithItsSubmoduleLinked(test *testing.T) {
 	), fixture.git(origin, "rev-parse", "main"); head != originMain {
 		test.Errorf("the worktree is at %s, want origin/main at %s", head, originMain)
 	}
-	info, statError := os.Lstat(filepath.Join(path, "library"))
-	if statError != nil || info.Mode()&fs.ModeSymlink == 0 {
-		test.Fatalf("the worktree's submodule is not a symlink (%v)", statError)
-	}
-	if !sameFile(test, filepath.Join(path, "library"), library) {
-		test.Errorf("the worktree's submodule does not lead to the checkout of main's")
-	}
+	fixture.laidAt(path, library, fixture.git(path, "rev-parse", "HEAD:library"))
 	if _, statError := os.Stat(filepath.Join(path, "library", "second.txt")); statError != nil {
-		test.Errorf("the linked submodule's files are not there: %v", statError)
+		test.Errorf("the laid submodule's files are not there: %v", statError)
 	}
 }
 
 // The point of the verb: a worktree moved to a new origin/main has the changed file's new content, and a file
 // the move did not change keeps its modification time, which Go's test cache keys it on. Recreating the
-// worktree would write every file anew and miss the cache. The worktree's submodule is a symlink, as the
-// team's are, and origin/main's pin does not move, so this also shows git switch works in such a tree.
+// worktree would write every file anew and miss the cache. The worktree's submodule is a laid checkout, and
+// origin/main's pin does not move, so this also shows git switch works in such a tree and leaves it laid.
 func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
-	fixture.pinLibrary()
+	library := fixture.pinLibrary()
 	fixture.commit(fixture.repository, "changing.txt")
 	origin := fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
@@ -194,11 +218,7 @@ func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *te
 	), fixture.git(origin, "rev-parse", "main"); head != originMain {
 		test.Errorf("the worktree is at %s, want origin/main at %s", head, originMain)
 	}
-	if info, statError := os.Lstat(
-		filepath.Join(path, "library"),
-	); statError != nil || info.Mode()&fs.ModeSymlink == 0 {
-		test.Errorf("the worktree's submodule is no longer a symlink after the move (%v)", statError)
-	}
+	fixture.laidAt(path, library, fixture.git(path, "rev-parse", "HEAD:library"))
 }
 
 // A worktree with a changed tracked file, or a file git does not track, is refused by name and left as it
@@ -408,10 +428,10 @@ func TestAMoveTakesAWorktreeWhoseCommitLandedOnOriginMainAlone(test *testing.T) 
 	}
 }
 
-// When origin/main pins a submodule at a commit the checkout of main's submodule does not hold, the linked
-// files are not the pin's, so the verb says so in one line naming both commits, and still makes the worktree,
-// leaving that checkout where it was: every worktree links to it.
-func TestAWorktreeSaysWhenTheLinkedSubmoduleIsNotAtOriginMainsPin(test *testing.T) {
+// A worktree's submodule is laid at the pin its own commit names, whatever the checkout of main's submodule holds
+// (#18dtbfz): after #590 Kirk's checkout held TypeScript's old pin, and every worktree linked to it built against a
+// compiler its commit didn't pin. The checkout of main's submodule is left where it was.
+func TestAWorktreeLaysItsPinWhateverTheCheckoutOfMainHolds(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	library := fixture.pinLibrary()
@@ -419,24 +439,128 @@ func TestAWorktreeSaysWhenTheLinkedSubmoduleIsNotAtOriginMainsPin(test *testing.
 	pin := fixture.git(library, "rev-parse", "HEAD")
 	fixture.git(library, "switch", "-q", "--detach", "HEAD~1")
 	held := fixture.git(library, "rev-parse", "HEAD")
+	path := fixture.namedWorktreePath("tools")
 
 	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
 	if code != 0 {
-		test.Fatalf("a worktree whose linked submodule is off its pin was refused (exit %d):\n%s", code, standardError)
+		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
-	var warnings []string
-	for _, line := range strings.Split(standardError, "\n") {
-		if strings.Contains(line, "not at its pin") {
-			warnings = append(warnings, line)
-		}
-	}
-	if len(warnings) != 1 ||
-		!strings.Contains(warnings[0], shortCommit(pin)) ||
-		!strings.Contains(warnings[0], shortCommit(held)) {
-		test.Errorf("want one line naming the pin %s and the held %s, got:\n%s", pin, held, standardError)
+	fixture.laidAt(path, library, pin)
+	if _, statError := os.Stat(filepath.Join(path, "library", "second.txt")); statError != nil {
+		test.Errorf("the worktree's submodule lacks the pin's file: %v", statError)
 	}
 	if after := fixture.git(library, "rev-parse", "HEAD"); after != held {
 		test.Errorf("the checkout of main's submodule moved from %s to %s", held, after)
+	}
+}
+
+// A move that changes the pin moves the worktree's laid submodule with it, git rewriting only what differs, and a
+// pin the checkout of main's submodule repository has never fetched is fetched into it from the submodule's origin
+// first, the checkout of main's submodule staying where it was.
+func TestAMovedWorktreesSubmoduleFollowsItsPin(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	library, upstream := fixture.pinLibraryFrom()
+	fixture.withOrigin()
+	path := fixture.namedWorktreePath("tools")
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
+	}
+	held := fixture.git(library, "rev-parse", "HEAD")
+	fixture.commit(upstream, "third.txt")
+	pin := fixture.git(upstream, "rev-parse", "HEAD")
+	fixture.git(fixture.repository, "update-index", "--cacheinfo", "160000,"+pin+",library")
+	fixture.git(fixture.repository, "commit", "-q", "-m", "pin library's third commit")
+	fixture.land()
+	if _, holdsError := exec.Command(
+		"git",
+		"-C",
+		library,
+		"cat-file",
+		"-e",
+		pin+"^{commit}",
+	).Output(); holdsError == nil {
+		test.Fatalf("the checkout of main's library already holds %s, so this shows no fetch", pin)
+	}
+
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	if code != 0 {
+		test.Fatalf("moving the worktree across the pin exited %d:\n%s", code, standardError)
+	}
+	fixture.laidAt(path, library, pin)
+	if _, statError := os.Stat(filepath.Join(path, "library", "third.txt")); statError != nil {
+		test.Errorf("the moved submodule lacks the new pin's file: %v", statError)
+	}
+	for _, said := range []string{"fetched library's pin " + shortCommit(pin), "to its pin " + shortCommit(pin)} {
+		if !strings.Contains(standardError, said) {
+			test.Errorf("the move doesn't say %q:\n%s", said, standardError)
+		}
+	}
+	if after := fixture.git(library, "rev-parse", "HEAD"); after != held {
+		test.Errorf("the checkout of main's submodule moved from %s to %s", held, after)
+	}
+}
+
+// A worktree the verb made before #18dtbfz has its submodule as a symlink to the checkout of main's; its next move
+// unlinks it, never what it points to, and lays the submodule at its pin.
+func TestAMoveReplacesASubmoduleSymlinkWithALaidCheckout(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	library := fixture.pinLibrary()
+	fixture.withOrigin()
+	path := fixture.namedWorktreePath("tools")
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
+	}
+	laid := filepath.Join(path, "library")
+	fixture.git(library, "worktree", "remove", laid)
+	if symlinkError := os.Symlink(library, laid); symlinkError != nil {
+		test.Fatal(symlinkError)
+	}
+	fixture.commit(fixture.repository, "later.txt")
+	fixture.land()
+
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+		test.Fatalf("moving a worktree whose submodule is a symlink exited %d:\n%s", code, standardError)
+	}
+	fixture.laidAt(path, library, fixture.git(path, "rev-parse", "HEAD:library"))
+	for _, file := range []string{"first.txt", "second.txt", ".git"} {
+		if _, statError := os.Stat(filepath.Join(library, file)); statError != nil {
+			test.Errorf("the checkout of main's submodule lost %s: %v", file, statError)
+		}
+	}
+}
+
+// A laid submodule holding a change or a file git doesn't track is refused by name before anything moves: the
+// worktree stays at its commit and the file stays in the submodule.
+func TestAMoveRefusesALaidSubmoduleHoldingWork(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	fixture.pinLibrary()
+	fixture.withOrigin()
+	path := fixture.namedWorktreePath("tools")
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
+	}
+	before := fixture.git(path, "rev-parse", "HEAD")
+	notes := filepath.Join(path, "library", "notes.txt")
+	if writeError := os.WriteFile(notes, []byte("mine\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	fixture.commit(fixture.repository, "later.txt")
+	fixture.land()
+
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	if code != 2 ||
+		!strings.Contains(standardError, "notes.txt") ||
+		!strings.Contains(standardError, "submodule library") {
+		test.Errorf("a laid submodule holding work was not refused by name (exit %d):\n%s", code, standardError)
+	}
+	if after := fixture.git(path, "rev-parse", "HEAD"); after != before {
+		test.Errorf("the refused worktree moved from %s to %s", before, after)
+	}
+	if read, readError := os.ReadFile(notes); readError != nil || string(read) != "mine\n" {
+		test.Errorf("the submodule's file holds %q (%v) after the refusal", read, readError)
 	}
 }
 
@@ -545,8 +669,8 @@ func TestAWorktreeStartsTheBranchItIsGiven(test *testing.T) {
 	onBranchAtOriginMain("next")
 }
 
-// remove retires a clean worktree: its directory goes, git no longer lists it, and the checkout of main's
-// submodule, which the worktree's symlink led to, keeps every file.
+// remove retires a clean worktree: its directory goes, git no longer lists it, its laid submodule is retired
+// from the checkout of main's submodule repository, and that checkout keeps every file.
 func TestRemoveRetiresACleanWorktreeAndKeepsMainsSubmodule(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
@@ -580,14 +704,18 @@ func TestRemoveRetiresACleanWorktreeAndKeepsMainsSubmodule(test *testing.T) {
 	if status := fixture.git(library, "status", "--porcelain"); status != "" {
 		test.Errorf("the checkout of main's submodule changed:\n%s", status)
 	}
+	if listed := fixture.git(library, "worktree", "list", "--porcelain"); strings.Contains(listed,
+		worktreePrefix+"tools") {
+		test.Errorf("the checkout of main's library still lists the removed worktree's submodule:\n%s", listed)
+	}
 }
 
-// remove refuses, as a move does, a worktree with work in it, here a file not committed and then a commit
-// not on origin/main, and leaves it in place, its submodule still a symlink.
+// remove refuses, as a move does, a worktree with work in it, here a file not committed in its submodule, then one
+// in the worktree, then a commit not on origin/main, and leaves it in place, its submodule still laid.
 func TestRemoveRefusesAWorktreeHoldingWork(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
-	fixture.pinLibrary()
+	library := fixture.pinLibrary()
 	fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
 	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
@@ -607,11 +735,7 @@ func TestRemoveRefusesAWorktreeHoldingWork(test *testing.T) {
 		if _, statError := os.Stat(filepath.Join(path, "base.txt")); statError != nil {
 			test.Errorf("the refused worktree lost its files: %v", statError)
 		}
-		if info, statError := os.Lstat(
-			filepath.Join(path, "library"),
-		); statError != nil || info.Mode()&fs.ModeSymlink == 0 {
-			test.Errorf("the refused worktree's submodule is no longer a symlink (%v)", statError)
-		}
+		fixture.laidAt(path, library, fixture.git(path, "rev-parse", "HEAD:library"))
 		if listing := fixture.git(
 			fixture.repository,
 			"worktree",
@@ -620,6 +744,15 @@ func TestRemoveRefusesAWorktreeHoldingWork(test *testing.T) {
 		); !strings.Contains(listing, worktreePrefix+"tools") {
 			test.Errorf("git no longer lists the refused worktree:\n%s", listing)
 		}
+	}
+
+	submoduleNotes := filepath.Join(path, "library", "draft.txt")
+	if writeError := os.WriteFile(submoduleNotes, []byte("mine\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	refusedInPlace("draft.txt")
+	if removeError := os.Remove(submoduleNotes); removeError != nil {
+		test.Fatal(removeError)
 	}
 
 	if writeError := os.WriteFile(filepath.Join(path, "notes.txt"), []byte("mine\n"), 0o644); writeError != nil {
