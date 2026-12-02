@@ -4,8 +4,10 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"syscall"
 
+	"github.com/system-inc/cohere/internal/command_line/streams"
 	"golang.org/x/sys/unix"
 )
 
@@ -14,14 +16,29 @@ func ownGroup() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Setpgid: true}
 }
 
-// signalGroup sends a signal to every process in a group.
-func signalGroup(group int, signal syscall.Signal) {
-	// Ignored: the one failure that can happen is a group already empty, which is what the signal is for.
-	_ = syscall.Kill(-group, signal)
+// ownProcessGroup is cohere-dev's own process group, which groupRefusal refuses to signal.
+func ownProcessGroup() int {
+	return syscall.Getpgrp()
 }
 
-// groupAlive reports whether any process is still in a group.
+// signalGroup sends a signal to every process in a group, and sends nothing to a group groupRefusal refuses,
+// returning its refusal.
+func signalGroup(group int, signal syscall.Signal) error {
+	if refusal := groupRefusal(group); refusal != nil {
+		return refusal
+	}
+	// Ignored: the one failure that can happen is a group already empty, which is what the signal is for.
+	_ = syscall.Kill(-group, signal)
+	return nil
+}
+
+// groupAlive reports whether any process is still in a group. A group groupRefusal refuses is not asked, and reads
+// as empty, saying why, so no caller goes on to signal it.
 func groupAlive(group int) bool {
+	if refusal := groupRefusal(group); refusal != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: not asking whether a group is alive: %v\n", refusal)
+		return false
+	}
 	killError := syscall.Kill(-group, 0)
 	// `EPERM` is a process in the group this account may not signal, which is still a process in it.
 	return killError == nil || errors.Is(killError, syscall.EPERM)

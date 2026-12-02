@@ -274,13 +274,20 @@ func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 	defer close(stopWatching)
 	go watchGroup(group, limit.margin, passed, stopWatching)
 
+	// sendGroup signals the group, saying so when the signal is refused: the group is the command's own pid, a group
+	// of its own, which groupRefusal never refuses, so a refusal is a bug to see, not a stop that silently missed.
+	sendGroup := func(sent syscall.Signal) {
+		if refusal := signalGroup(group, sent); refusal != nil {
+			fmt.Fprintf(streams.Errors, "cohere-dev: could not signal %s's group: %v\n", name, refusal)
+		}
+	}
 	stopGroup := func(first syscall.Signal) error {
-		signalGroup(group, first)
+		sendGroup(first)
 		select {
 		case waitError := <-finished:
 			return waitError
 		case <-time.After(boundedGrace):
-			signalGroup(group, syscall.SIGKILL)
+			sendGroup(syscall.SIGKILL)
 			return <-finished
 		}
 	}
@@ -291,7 +298,7 @@ func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 		// the margin, so the group is counted once more, and a group past it is named and stopped as the watchdog
 		// would have.
 		if held, countError := groupProcessCount(group); countError == nil && held > limit.margin {
-			signalGroup(group, syscall.SIGKILL)
+			sendGroup(syscall.SIGKILL)
 			waitError = &marginPassed{name: name, margin: limit.margin, held: held}
 		}
 	case received := <-signals:
@@ -302,7 +309,7 @@ func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 		waitError = stopGroup(forwarded)
 	case held := <-passed:
 		// The group is past its margin, a storm in the making, so it is stopped at once, with no grace.
-		signalGroup(group, syscall.SIGKILL)
+		sendGroup(syscall.SIGKILL)
 		// The command was killed, so its wait's error is that kill, and the margin is what is said.
 		<-finished
 		waitError = &marginPassed{name: name, margin: limit.margin, held: held}
@@ -314,7 +321,7 @@ func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 	// What the command left in its group, children it started and did not wait for, is stopped with it.
 	if groupAlive(group) {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %s left processes in its group; stopping them\n", name)
-		signalGroup(group, syscall.SIGKILL)
+		sendGroup(syscall.SIGKILL)
 	}
 	return waitError
 }
