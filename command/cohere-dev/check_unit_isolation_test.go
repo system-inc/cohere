@@ -25,8 +25,11 @@ const plantedInputs = "# The planted inventory.\n" +
 // importing gamma and delta for its ports table, with the inventory's table and a fixture of its own in its testdata,
 // and other.go outside it. Each rule directory has a testdata directory, and shared and deep have none. notes is a
 // helper whose testdata holds data for its own tests, no fixture, as staticcheck_wants' does. Outside the rules, deep
-// imports rule, which imports fact_resolver, and gamma imports composition. TypeScript/tsc is a module of its own,
-// and .build and node_modules hold no package, so each holds a file that is no Go, which reading it would refuse.
+// imports rule, which imports fact_resolver, which imports modules/listing/reader, a package of a module nested below
+// the root under the module's own path, as modules/jsonc is, which imports inner there, and gamma imports
+// composition. TypeScript/tsc is a module
+// of its own under another path, and .build and node_modules hold no package, so each holds a file that is no Go,
+// which reading it would refuse.
 var plantedRules = map[string]string{
 	"internal/go_language/rules/rule_inputs.txt":                              plantedInputs,
 	"internal/go_language/rules/testdata/src/unused_fixture/fixture.go":       "package unused_fixture\n",
@@ -54,10 +57,14 @@ var plantedRules = map[string]string{
 		"import _ \"example.com/planted/internal/go_language/rule\"\n",
 	"internal/go_language/rule/rule.go": "package rule\n\n" +
 		"import _ \"example.com/planted/internal/go_language/fact_resolver\"\n",
-	"internal/go_language/fact_resolver/resolver.go":          "package fact_resolver\n",
+	"internal/go_language/fact_resolver/resolver.go": "package fact_resolver\n\n" +
+		"import _ \"example.com/planted/modules/listing/reader\"\n",
+	"modules/listing/go.mod":                                  "module example.com/planted/modules/listing\n",
+	"modules/listing/reader/reader.go":                        "package reader\n\nimport _ \"example.com/planted/modules/listing/inner\"\n",
+	"modules/listing/inner/inner.go":                          "package inner\n",
 	"internal/go_language/fact_resolver/resolver_test.go":     "package fact_resolver\n",
 	"internal/go_language/composition/composition.go":         "package composition\n",
-	"TypeScript/tsc/go.mod":                                   "module example.com/planted/TypeScript/tsc\n",
+	"TypeScript/tsc/go.mod":                                   "module github.com/microsoft/TypeScript/tsc\n",
 	"TypeScript/tsc/broken.go":                                "this is no Go\n",
 	".build/broken.go":                                        "this is no Go\n",
 	"editors/node_modules/broken/broken.go":                   "this is no Go\n",
@@ -206,7 +213,8 @@ func TestTheGateRunsTheIsolationTestThatExists(test *testing.T) {
 // The sampled pass over cohere's packages runs only when a change reaches what a per-unit declaration depends on
 // (#fx2d2ht): the isolation package itself, the inventory's table, a rule directory whose rule declares PerUnit or
 // FileSyntax, alpha's here, or a package outside the rules alpha's package imports through others, rule and
-// fact_resolver, the reason naming the package and alpha. A change reaching only a Composes rule's directory, gamma's
+// fact_resolver, and through those a package of a module nested under the module's own path, the reason naming the
+// package and alpha. A change reaching only a Composes rule's directory, gamma's
 // (SA0001), or a package only gamma imports, one outside the rules no declaring rule imports, the registry alone, a
 // test's file of a package alpha imports, or a nested module's file skips it. The tree's nested module and the
 // directories go ignores hold files that are no Go, so a pass that read them would fail here. Each case hands
@@ -230,6 +238,10 @@ func TestTheTreeSampleRunsWhenAPerUnitDeclarationsInputsChange(test *testing.T) 
 		{"a package outside the rules a PerUnit rule imports", []string{resolver + "/resolver.go"}, true,
 			"the change reaches " + resolver + ", which cohere-go/alpha's package imports"},
 		{"the package between", []string{"internal/go_language/rule/rule.go"}, true, ""},
+		{"a package of a nested module of the module's own", []string{"modules/listing/reader/reader.go"}, true,
+			"the change reaches modules/listing/reader, which cohere-go/alpha's package imports"},
+		{"a package that nested module's package imports", []string{"modules/listing/inner/inner.go"}, true,
+			"the change reaches modules/listing/inner, which cohere-go/alpha's package imports"},
 		{"a test's file of that package", []string{resolver + "/resolver_test.go"}, false, ""},
 		{"a package only a Composes rule imports", []string{"internal/go_language/composition/composition.go"}, false,
 			""},
