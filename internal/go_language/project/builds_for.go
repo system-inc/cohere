@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
 )
 
 // Unbuilt is a census file no build BuildsFor gives compiles, and why.
@@ -237,7 +239,7 @@ func forbiddenImport(read source, census Census) (string, bool) {
 		return "", false
 	}
 	// Ignored: a header that does not parse yields the imports read before the error, and the load reports the error.
-	header, _ := parseHeader(read.file, read.contents, parser.ImportsOnly)
+	header, _ := copiedbuild.ParseHeader(read.file, read.contents, parser.ImportsOnly)
 	if header == nil {
 		return "", false
 	}
