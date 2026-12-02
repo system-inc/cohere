@@ -119,8 +119,8 @@ func resolveCommittedSwiftBinary(
 	if taken {
 		return binaryPath, false, nil
 	}
-	if fillSwiftEngineLayerError := fillSwiftEngineLayer(binaryPath); fillSwiftEngineLayerError != nil {
-		return "", false, fillSwiftEngineLayerError
+	if fillSwiftEngineFolderError := fillSwiftEngineFolder(binaryPath); fillSwiftEngineFolderError != nil {
+		return "", false, fillSwiftEngineFolderError
 	}
 	return binaryPath, true, nil
 }
