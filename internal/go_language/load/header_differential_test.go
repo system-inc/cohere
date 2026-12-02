@@ -111,6 +111,11 @@ var treeCallees = map[string]string{
 	"crypto/sha256.Sum256":        "no Go file: it hashes the bytes it is handed",
 	"(hash.Hash).Sum":             "no Go file: it reads a hash's sum",
 	"encoding/hex.EncodeToString": "no Go file: it encodes the bytes it is handed",
+	// The differential runs it over the copy through load's own code rather than calling it itself, so the guard sees
+	// no call of it there.
+	importDirectoryReader: "go/build's read of a directory with mode 0, which the differential runs over the copy as " +
+		goBuildReader + "'s read of each directory (inProcessLister.readDirectory), every batch directory's under " +
+		"every build",
 }
 
 // treePairs are each function of load's test files that reaches cohere's tree and calls a function outside them no
@@ -159,6 +164,10 @@ var treePairs = map[string]string{
 		"verdict",
 	"directoryDigest -> " + copiedPackagePath + ".HeaderKeyed": "the verdict store's digest holds each Go file by " +
 		"the bytes cohere-dev's key holds of it",
+	"(*sideFiles).held -> os.ReadFile": "a side's one read of each Go file below its own root, whole, which it holds " +
+		"for " + goBuildReader + " and " + copyReader + " through Held, the seam a run's loads read through too; the " +
+		"copy's side reads the copy's files, the batch's laid truncated, so its listers read what they would open, " +
+		"and requireHeldAsLaid holds both sides to them",
 	"coheresBuildsAt -> os.ReadFile": "it hands os.ReadFile to " + buildsReader + " as its reader, which " +
 		"parses each file's header alone; the differential compares what both read over the copy",
 }
@@ -242,10 +251,13 @@ type laidTree struct {
 // the readers read is whole. So a key of each span less that run, which build.HeaderKeyed keys by the error of the
 // header's parse alone, holds what load's whole tree tests read (#24pasb6). Every value read is the same both times,
 // the copy's root read as cohere's: the workspace, the census, each build BuildsFor gives and each file it leaves
-// unbuilt, every package directory and go/build's ImportDir of each, the in-process listing, and under every build
-// cohere-go checks it with each listing by go/build, the copy and go list, each directory's read, and what its build
-// context keys and its build list share. Every reader reads the copy from the disk, so none is served the truncation
-// through a seam and none can read past it.
+// unbuilt, every package directory, the in-process listing, and under every build cohere-go checks it with each
+// listing by go/build, the copy and go list, each directory's read, every batch directory's among go/build's, and
+// what its build context keys and its build list share. Every reader reads the copy from the disk: go list, project's
+// builds and go/build's other opens themselves, and the in-process listers through Held, the seam a run's loads hold
+// their files through in production too, from each side's one read of its own Go files (sideFiles), which on the copy's
+// side is the copy's, as requireHeldAsLaid holds it. So none is served the truncation but as the disk holds it,
+// and none can read past it.
 //
 // It judges per file through the verdict store (#8036dsv): every Go file the lay covers, testdata's left out, is
 // covered by the digest of its whole bytes and of every entry the lay lays in its directory (keyedByDirectory), so a
@@ -376,6 +388,8 @@ func judgeHeaders(
 	for _, directory := range directories {
 		verdicts.batch[filepath.Join(root, filepath.FromSlash(directory))] = true
 	}
+	judgement.heldTruncated = requireHeldAsLaid(test, judgement.laid, judgement.truncated.files,
+		judgement.whole.files, verdicts)
 	// A file read unlike its covered bytes was judged on bytes the store would not key it by.
 	for _, path := range judgement.laid.moved {
 		verdicts.fail(filepath.Dir(path))
@@ -764,9 +778,11 @@ type treeSide struct {
 	read coheresRead
 
 	// directories are every package directory of the workspace's modules and of the modules it uses in a submodule,
-	// as go's walk finds them (packageDirectories), and imported go/build's ImportDir of each under the host's build.
+	// as go's walk finds them (packageDirectories).
 	directories []string
-	imported    map[string]importedDirectory
+
+	// files is the side's one read of its Go files, which every in-process lister of the side reads through.
+	files *sideFiles
 
 	// batchDirectories are the package directories among directories that hold a file of the batch, the only ones the
 	// readers read, and inSubmodule those of a module the workspace uses in a submodule, TypeScript/tsc's.
@@ -811,13 +827,14 @@ type importedDirectory struct {
 
 // readTreeSide reads root, cohere's or the laid copy's, as load's whole tree tests read cohere's: its workspace,
 // census and builds (coheresBuildsAt), every package directory, and of batch, the directories of the batch's files by
-// their slash paths below root, those that are package directories: go/build's ImportDir of each, the in-process
-// listing under the host's build, and under every build, the host's first, each listing and directory read by
-// go/build, the copy and go list, with what its build context keys and its build list share. It reads root alone,
-// never cohere's root, which the guard holds it to, so what its closure calls is compared over the copy.
+// their slash paths below root, those that are package directories: the in-process listing under the host's build,
+// and under every build, the host's first, each listing and directory read by go/build, every batch directory's among
+// them, the copy and go list, with what its build context keys and its build list share. Each in-process lister reads
+// root's Go files through the side's one read of them (sideFiles). It reads root alone, never cohere's root, which
+// the guard holds it to, so what its closure calls is compared over the copy.
 func readTreeSide(test *testing.T, root string, batch []string) *treeSide {
 	test.Helper()
-	side := &treeSide{read: coheresBuildsAt(test, root), imported: map[string]importedDirectory{},
+	side := &treeSide{read: coheresBuildsAt(test, root), files: &sideFiles{root: root, files: map[string]*sideFile{}},
 		inSubmodule: map[string]bool{}}
 	workspace := side.read.workspace
 	for _, module := range workspace.Modules {
@@ -846,18 +863,17 @@ func readTreeSide(test *testing.T, root string, batch []string) *treeSide {
 			shared.HeadersUnshared())
 	}
 	host := goEnvironmentOf(test, root, slices.Concat(workspace.Environment(), noGoEnvironmentFile))
-	var hostLister *inProcessLister
 	side.builds = make([]sideBuild, len(side.read.builds))
 	// Each build reads as a parallel subtest of its own, its three listings one after another, so the test starts no
 	// goroutine itself and stays off load's -race list (TestEveryNarrowedRaceRunKeepsItsPackagesConcurrency), whose
 	// run over every build of the whole tree would cost minutes there.
-	// Not parallel: the group returns only once every build has read, which the directory reads below and the
+	// Not parallel: the group returns only once every build has read, which the host's listing below and the
 	// comparison read.
 	test.Run("builds", func(test *testing.T) {
 		for index, each := range side.read.builds {
 			test.Run(each.String(), func(test *testing.T) {
 				test.Parallel()
-				readSideBuild(test, side, root, workspace, host, shared, index, each, &hostLister)
+				readSideBuild(test, side, root, workspace, host, shared, index, each)
 			})
 		}
 	})
@@ -867,29 +883,25 @@ func readTreeSide(test *testing.T, root string, batch []string) *treeSide {
 	if hostPatterns := side.builds[0].inProcessPatterns; len(hostPatterns) > 0 {
 		hostEnvironment := goEnvironmentOf(test, root, append(workspace.Environment(),
 			side.read.builds[0].Environment()...))
-		hostListed, doubt := listInProcess(hostEnvironment, hostPatterns, nil, nil, nil, nil)
+		hostListed, doubt := listInProcess(hostEnvironment, hostPatterns, side.files.held, nil, nil, nil)
 		if doubt != "" {
 			test.Fatalf("%s: listInProcess doubted: %s", side.read.builds[0].String(), doubt)
 		}
 		side.hostListed = hostListed
 	}
-	// One after another, so the test starts no goroutine of its own, as above.
-	for _, directory := range side.batchDirectories {
-		built, importError := hostLister.context.ImportDir(directory, 0)
-		side.imported[directory] = importedDirectory{Built: built,
-			Error: fmt.Sprintf("%T %v", importError, importError)}
-	}
+	// go/build's ImportDir of each batch directory under the host's build is not read again here: the host build's
+	// go/build lister read every one of them by go/build's ImportDir with mode 0 (inProcessLister.readDirectory) under
+	// the same build context, so its reads, which requireSidesAlike compares, are those, and a loop here doubled them.
 	return side
 }
 
 // readSideBuild reads one build of side, index of its builds, into side.builds[index]: its context keys and build
 // list against host's, go/build's read of each batch directory, and the listing of those that hold a package by
 // go/build, the copy with shared, and go list, one after another, every directory go/build reads included, in a plain
-// loop so the test starts no goroutine itself. The host build's go/build lister, index 0's, is left in hostLister for
-// the directory reads.
+// loop so the test starts no goroutine itself. Both in-process listers read the side's Go files through its one read
+// of them (sideFiles).
 //
 // Mutates: side gains its build at index, each build writing its own index
-// Mutates: hostLister holds the host build's go/build lister
 func readSideBuild(
 	test *testing.T,
 	side *treeSide,
@@ -899,7 +911,6 @@ func readSideBuild(
 	shared *SharedReads,
 	index int,
 	each project.Build,
-	hostLister **inProcessLister,
 ) {
 	test.Helper()
 	built := &side.builds[index]
@@ -910,16 +921,13 @@ func readSideBuild(
 	built.contextPredicted = predictedKeeps && ownKeeps && predicted == own
 	built.modulesShared = modulesSharedWith(keyed, host, false)
 	goEnvironment := goEnvironmentOf(test, root, append(workspace.Environment(), each.Environment()...))
-	goBuildLister, doubt := newInProcessLister(goEnvironment, nil, nil, nil)
+	goBuildLister, doubt := newInProcessLister(goEnvironment, side.files.held, nil, nil)
 	if doubt != "" {
 		test.Fatalf("%s: no go/build lister: %s", each.String(), doubt)
 	}
-	copyLister, doubt := newInProcessLister(goEnvironment, nil, shared, nil)
+	copyLister, doubt := newInProcessLister(goEnvironment, side.files.held, shared, nil)
 	if doubt != "" {
 		test.Fatalf("%s: no copy lister: %s", each.String(), doubt)
-	}
-	if index == 0 {
-		*hostLister = goBuildLister
 	}
 	for _, directory := range side.batchDirectories {
 		// A directory go/build finds no Go file to build in holds no package under the build, as packagesIn decides,
@@ -966,6 +974,42 @@ func readSideBuild(
 	built.copyReads = importedOf(copyLister.reads)
 }
 
+// requireHeldAsLaid fails, every batch file in verdicts too, unless every Go file the copy laid truncated that both
+// sides held was held by the copy's side as the copy lays it, ending in headerTail, and by the tree's side as the tree
+// holds it, never the same bytes, so the listers each side serves through Held read that side's own disk: a hold keyed
+// by anything but the side's own path, serving one side's file in the other's place, reads alike on both sides and
+// hides a reader past the header. It returns how many it held so, which requireEnoughCompared holds a fresh store's
+// batch to.
+//
+// Mutates: verdicts fails every batch file when a file is held unlike its side's disk
+func requireHeldAsLaid(
+	test *testing.T,
+	laid *laidCopy,
+	truncated *sideFiles,
+	whole *sideFiles,
+	verdicts *headerVerdicts,
+) int {
+	test.Helper()
+	heldTruncated := 0
+	for file, truncatedRead := range truncated.files {
+		treeFile := laid.rerootPath(file)
+		wholeRead := whole.files[treeFile]
+		if !laid.truncated[treeFile] || !truncatedRead.isRead || wholeRead == nil || !wholeRead.isRead {
+			continue
+		}
+		heldTruncated++
+		if !bytes.HasSuffix(truncatedRead.contents, []byte(headerTail)) ||
+			bytes.Equal(truncatedRead.contents, wholeRead.contents) {
+			test.Errorf("%s is held with %d bytes over the copy and %d over the tree, not as each side lays it",
+				treeFile, len(truncatedRead.contents), len(wholeRead.contents))
+			// A side's listers read the other side's bytes, so no batch file's read is its own side's.
+			verdicts.failAll()
+		}
+	}
+	test.Logf("both sides held %d Go files the copy laid truncated", heldTruncated)
+	return heldTruncated
+}
+
 // packageDirectoriesOf is every package directory of the module at directory below root, slash separated, as go's
 // walk finds them, and fails unless it walked all of it.
 func packageDirectoriesOf(test *testing.T, root string, directory string) []string {
@@ -992,7 +1036,7 @@ func importedOf(reads map[string]*directoryRead) map[string]importedDirectory {
 // cache's, is the same on both sides and left as it is.
 func (laid *laidCopy) reroot(side *treeSide) {
 	for _, value := range []any{&side.read.workspace, &side.read.census, &side.read.builds, &side.read.unbuilt,
-		&side.directories, &side.imported} {
+		&side.directories} {
 		laid.rerootValue(reflect.ValueOf(value).Elem())
 	}
 	laid.rerootListing(side.hostListed)
@@ -1136,8 +1180,6 @@ func requireSidesAlike(test *testing.T, laid *laidCopy, truncated *treeSide, who
 	}
 	host := whole.read.builds[0]
 	root := whole.read.workspace.Root
-	requireReadsAlike(test, importDirectoryReader, host, root, laid.base, truncated.imported, whole.imported,
-		verdicts)
 	requireListingsAlike(test, "listInProcess", host, truncated.hostListed, whole.hostListed, verdicts)
 	for index, each := range whole.read.builds {
 		truncatedBuild, wholeBuild := truncated.builds[index], whole.builds[index]
@@ -1191,21 +1233,36 @@ func requireEnoughCompared(test *testing.T, judgement *headerJudgement) {
 	if copyFilesInAll < 5000 {
 		test.Errorf("%s read %d truncated files in all builds, too few to prove anything", copyReader, copyFilesInAll)
 	}
-	// About 740 package directories: cohere's modules' and TypeScript/tsc's.
-	if len(whole.directories) < 600 || len(whole.imported) < 600 {
-		test.Errorf("%d package directories walked and %d imported, too few to be cohere's tree",
-			len(whole.directories), len(whole.imported))
+	// About 740 package directories: cohere's modules' and TypeScript/tsc's, each a fresh store's batch's.
+	if len(whole.directories) < 600 || len(whole.batchDirectories) < 600 {
+		test.Errorf("%d package directories walked and %d of them the batch's, too few to be cohere's tree",
+			len(whole.directories), len(whole.batchDirectories))
+	}
+	// About 10,600 of the files the copy lays truncated are in the packages the listers read.
+	if judgement.heldTruncated < 5000 {
+		test.Errorf("both sides held %d Go files the copy laid truncated, too few to prove the listers read them",
+			judgement.heldTruncated)
 	}
 }
 
-// requireBatchRead fails, in verdicts too, each batch directory of whole that holds a package under a build, by
-// go/build's read of it, that a reader of that build did not read: go/build's and the copy's directory reads, go
-// list's listing, and the in-process listings by go/build and the copy for a directory of the workspace's own modules,
-// and under the host's build its ImportDir and, for such a directory, listInProcess's listing.
+// requireBatchRead fails, in verdicts too, each batch directory of whole that go/build's ImportDir did not read under
+// the host's build, and each that holds a package under a build, by go/build's read of it, that a reader of that build
+// did not read: go/build's and the copy's directory reads, go list's listing, and the in-process listings by go/build
+// and the copy for a directory of the workspace's own modules, and under the host's build, for such a directory,
+// listInProcess's listing.
 //
 // Mutates: verdicts gains each directory a reader did not read
 func requireBatchRead(test *testing.T, whole *treeSide, verdicts *headerVerdicts) {
 	test.Helper()
+	// go/build's ImportDir of every batch directory under the host's build is compared as the host build's go/build
+	// lister read it (readTreeSide).
+	for _, directory := range whole.batchDirectories {
+		if _, isRead := whole.builds[0].goBuildReads[directory]; !isRead {
+			test.Errorf("%s: the batch directory %s was not read by %s", whole.read.builds[0], directory,
+				importDirectoryReader)
+			verdicts.fail(directory)
+		}
+	}
 	for index, each := range whole.read.builds {
 		built := whole.builds[index]
 		for _, directory := range built.holding {
@@ -1230,9 +1287,6 @@ func requireBatchRead(test *testing.T, whole *treeSide, verdicts *headerVerdicts
 				if index == 0 && !listingHolds(whole.hostListed, directory) {
 					unread = append(unread, "listInProcess")
 				}
-			}
-			if _, isImported := whole.imported[directory]; index == 0 && !isImported {
-				unread = append(unread, importDirectoryReader)
 			}
 			if len(unread) > 0 {
 				test.Errorf("%s: %s holds a package of the batch that %s did not read", each, directory,
