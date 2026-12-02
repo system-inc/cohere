@@ -47,9 +47,10 @@ on:
 # after it waits as the one pending run, and a newer push replaces it there before it has checked anything out:
 # merges B, C and D arriving during A's release build D alone after A. That loses nothing, since the gate compares
 # a commit with the last release tag, not with the push before it, so D carries B's and C's changes. A run in
-# progress is never cancelled: cancelling a release mid-publish is worse than making the next one wait.
+# progress is never cancelled: cancelling a release mid-publish is worse than making the next one wait. The group is
+# keyed on the ref, so a rehearsal from a branch queues apart and can never replace a release of main waiting there.
 concurrency:
-    group: release
+    group: release-${{ github.ref }}
     cancel-in-progress: false
 
 jobs:
