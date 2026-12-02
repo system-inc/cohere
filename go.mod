@@ -40,6 +40,9 @@ replace (
 	// The ECMAScript Unicode character property tables cohere's regexp parser reads, shared with Adamic the same way
 	// (#gcdfx7v).
 	github.com/system-inc/cohere/modules/unicode_properties => ./modules/unicode_properties
+
+	// JSON with comments and trailing commas, the reader Adamic.jsonc and Cohere.jsonc share (#nyfzn2t, #jxjbf8z).
+	github.com/system-inc/cohere/modules/jsonc => ./modules/jsonc
 )
 
 require (
@@ -60,6 +63,7 @@ require (
 	github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs v0.0.0
 	github.com/system-inc/cohere/modules/go_cache v0.0.0
 	github.com/system-inc/cohere/modules/go_listing v0.0.0
+	github.com/system-inc/cohere/modules/jsonc v0.0.0
 	github.com/system-inc/cohere/modules/memory_limit v0.0.0
 	github.com/system-inc/cohere/modules/mutation_aliasing v0.0.0
 	github.com/system-inc/cohere/modules/static_single_assignment v0.0.0
