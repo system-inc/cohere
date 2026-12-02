@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -93,6 +94,25 @@ func TestTheFastTierRefusesCountOnce(test *testing.T) {
 		// --full-priority, so the refusal is all this asks of run: nothing nices this test process.
 		if code := run("test", append([]string{fullPriorityFlag}, arguments...)); code != 2 {
 			test.Errorf("cohere-dev test %v exited %d, want 2, the refusal", arguments, code)
+		}
+	}
+}
+
+// The fast tier gives each package the gate's bound, 30 minutes, rather than go test's 10, unless the caller names a
+// timeout of its own: at a load of 160 a fresh worktree's internal/go_language ran past 10 minutes and submit refused
+// a head that changed none of it (Dec 2).
+func TestTheFastTierGivesEachPackageTheGatesBound(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		arguments []string
+		want      []string
+	}{
+		{[]string{"-vet=all"}, []string{"test", "-timeout", sharedBoxTestTimeout, "-vet=all", "./a", "./b"}},
+		{[]string{"-vet=all", "-timeout", "5m"}, []string{"test", "-vet=all", "-timeout", "5m", "./a", "./b"}},
+		{[]string{"-timeout=45m"}, []string{"test", "-timeout=45m", "./a", "./b"}},
+	} {
+		if got := fastTierArguments(row.arguments, []string{"./a", "./b"}); !slices.Equal(got, row.want) {
+			test.Errorf("fastTierArguments(%q) is %q, want %q", row.arguments, got, row.want)
 		}
 	}
 }
