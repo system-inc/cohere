@@ -330,7 +330,7 @@ func submitChecks(worktree string, head string, task string, title string) ([]st
 			code := withToken("submit's cohere on the head "+shortCommit(head), func(environment []string) int {
 				checkCode, checked, _ := checkCohere(worktree, gateCohereArguments,
 					func() []string { return gateEnvironment(environment) },
-					func() []string { return gateEnvironment(environment) })
+					func() []string { return gateEnvironment(environment) }, nil)
 				ran = checked
 				return checkCode
 			})

@@ -156,19 +156,20 @@ func readReportLine(test *testing.T, errors string) (schemaSixReport, map[string
 }
 
 // readReportContents reads a report's JSON as Zach's reader does, or says why that reader refuses it: at most
-// reportBytesMost bytes, its schema's keys alone, machine only from schema 3 and verify only from schema 5, every
-// second of verify at least 0, and selfCheck's projects at most reportProjectsMost, each named as zachProjectPattern
-// takes. JSON carries no NaN and no infinity, so a second below 0 is the one bad time a line can hold.
+// reportBytesMost's bytes for its schema, its schema's keys alone, machine only from schema 3 and verify only from
+// schema 5, every second of verify at least 0, and selfCheck's projects at most reportProjectsMost, each named as
+// zachProjectPattern takes. JSON carries no NaN and no infinity, so a second below 0 is the one bad time a line can
+// hold.
 func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMessage, error) {
 	report := schemaSixReport{}
-	if len(contents) > reportBytesMost {
-		return report, nil, fmt.Errorf("the report is %d bytes, past the %d Zach takes", len(contents),
-			reportBytesMost)
-	}
 	decoder := json.NewDecoder(bytes.NewReader(contents))
 	decoder.DisallowUnknownFields()
 	if strictError := decoder.Decode(&report); strictError != nil {
 		return report, nil, fmt.Errorf("the report holds a key no schema Zach reads takes: %w", strictError)
+	}
+	if len(contents) > reportBytesMost(report.Schema) {
+		return report, nil, fmt.Errorf("the report is %d bytes, past the %d Zach takes", len(contents),
+			reportBytesMost(report.Schema))
 	}
 	keys := map[string]json.RawMessage{}
 	if unmarshalError := json.Unmarshal(contents, &keys); unmarshalError != nil {
@@ -211,8 +212,9 @@ func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMe
 }
 
 // testRunsRefusal is why Zach's reader refuses report's testParts or testRuns, nil when it takes them: each only from
-// schema 6, every second at least 0, at most reportTestRunsMost runs, each a package and slowest test Zach's patterns
-// take, a why its pattern takes holding no link, a shard from 1 of at least 2, and race only ever true.
+// schema 6, every second at least 0, at most reportTestRunsMost's runs for its schema, each a package and slowest test
+// Zach's patterns take, a why its pattern takes holding no link, a shard from 1 of at least 2, and race only ever
+// true.
 func testRunsRefusal(report schemaSixReport, keys map[string]json.RawMessage) error {
 	_, partsSaid := keys["testParts"]
 	_, runsSaid := keys["testRuns"]
@@ -230,8 +232,9 @@ func testRunsRefusal(report schemaSixReport, keys map[string]json.RawMessage) er
 			return errors.New("testParts says beside false, which is said by leaving it out")
 		}
 	}
-	if len(report.TestRuns) > reportTestRunsMost {
-		return fmt.Errorf("testRuns holds %d runs, past the %d Zach takes", len(report.TestRuns), reportTestRunsMost)
+	if len(report.TestRuns) > reportTestRunsMost(report.Schema) {
+		return fmt.Errorf("testRuns holds %d runs, past the %d Zach takes", len(report.TestRuns),
+			reportTestRunsMost(report.Schema))
 	}
 	for _, run := range report.TestRuns {
 		switch {
@@ -333,7 +336,7 @@ func TestTheReportCountsBothRunsAsTheSchemaMeansThem(test *testing.T) {
 // texts are cut to their bounds, so the line is never refused for its size.
 func TestTheReportFitsWhatZachTakes(test *testing.T) {
 	test.Parallel()
-	message := strings.Repeat("\x01", 4*reportBytesMost)
+	message := strings.Repeat("\x01", 4*reportBytesMost(integrateJobReportSchema))
 	output := `{"Action":"output","Package":"a","Test":"TestBig","Output":` + jsonText(message) + `}`
 	job := &integrateJobRun{testOutput: reportStream(output, `{"Action":"fail","Package":"a","Test":"TestBig"}`,
 		`{"Action":"fail","Package":"a","Elapsed":1}`)}

@@ -41,7 +41,7 @@ exit 0
 	// The check finds go on this process's own path, as exec.Command does, so the stand-in goes first on it.
 	test.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	environment := func() []string { return append(fixture.environment, "PATH="+os.Getenv("PATH")) }
-	if code, checked := checkRuleCpu(worktreeA, environment); code != 0 || checked {
+	if code, checked := checkRuleCpu(worktreeA, environment, nil); code != 0 || checked {
 		test.Fatalf("a tree with no rule CPU check checked one, exit %d, checked %t", code, checked)
 	}
 	path := filepath.Join(worktreeA, ruleCpuCheck)
@@ -51,7 +51,7 @@ exit 0
 	if writeError := os.WriteFile(path, []byte("stand-in budget check\n"), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	if code, checked := checkRuleCpu(worktreeA, environment); code == 0 || !checked {
+	if code, checked := checkRuleCpu(worktreeA, environment, nil); code == 0 || !checked {
 		test.Fatalf("an over-budget rule was not refused, exit %d, checked %t", code, checked)
 	}
 	commands, readError := os.ReadFile(log)
@@ -66,7 +66,7 @@ exit 0
 	if writeError := os.WriteFile(marker, nil, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	if code, checked := checkRuleCpu(worktreeA, environment); code != 0 || !checked {
+	if code, checked := checkRuleCpu(worktreeA, environment, nil); code != 0 || !checked {
 		test.Fatalf("an under-budget rule was refused, exit %d, checked %t", code, checked)
 	}
 }
