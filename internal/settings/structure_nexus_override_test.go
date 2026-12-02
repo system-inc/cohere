@@ -21,9 +21,9 @@ var structureHouseStyleInNexus = map[string]bool{
 func TestStructureRulesStayOutOfNexus(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"CohereSettings.json": `{"extends": "cohere:system-inc/structure"}`,
+		"Cohere.jsonc": `{"extends": "cohere:system-inc/structure"}`,
 	})
-	loaded, loadError := Load(filepath.Join(directory, "CohereSettings.json"))
+	loaded, loadError := Load(filepath.Join(directory, "Cohere.jsonc"))
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
