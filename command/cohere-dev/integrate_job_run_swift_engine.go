@@ -11,7 +11,8 @@ import (
 
 // What the integrate job's account says of cohere-swift during the tests (#9b9d4x3): the Swift-judged tests take it
 // from the runner's shared folder when it holds their binary's key, and build it otherwise, about 200 s, leaving each
-// build in the job's layer under the name its key gives it (fillSwiftEngineLayer in internal/release/dispatch). On
+// build under the name its key gives it in the job's layer, or with no layer in the shared folder itself, which a
+// cache the job's kind owns reads and writes in place (fillSwiftEngineFolder in internal/release/dispatch). On
 // J-r3qsydr the plain run's Swift shard took 46 s and the -race run's the same three tests 236 s, so one of them built
 // what the other took. The account names each binary built during the tests, the seconds into the tests it was
 // finished, and whether the shared folder holds that name, so a landing says which key missed, read beside the steps'
@@ -26,7 +27,7 @@ func swiftEngineFolders() (string, string) {
 }
 
 // swiftEngineEntries is each cohere-swift binary in folder, by name, with its modification time: every regular file
-// but the sums beside them and a sum's partial write. A folder that isn't there holds none.
+// but the sums beside them and a partial write, a binary's or a sum's. A folder that isn't there holds none.
 func swiftEngineEntries(folder string) (map[string]time.Time, error) {
 	entries := map[string]time.Time{}
 	if folder == "" {
@@ -41,7 +42,7 @@ func swiftEngineEntries(folder string) (map[string]time.Time, error) {
 	}
 	for _, entry := range listing {
 		name := entry.Name()
-		if !entry.Type().IsRegular() || strings.Contains(name, ".sha256") {
+		if !entry.Type().IsRegular() || strings.Contains(name, ".sha256") || strings.Contains(name, ".partial-") {
 			continue
 		}
 		information, informationError := entry.Info()
@@ -53,33 +54,46 @@ func swiftEngineEntries(folder string) (map[string]time.Time, error) {
 	return entries, nil
 }
 
-// swiftEngineLayerBefore is the job's layer's binaries before the tests, nil when the runner names no layer.
+// swiftEngineFilled is the folder a cohere-swift built during the tests is left in (fillSwiftEngineFolder): the job's
+// layer, or with none the shared folder, and empty when the runner names neither.
+func swiftEngineFilled() string {
+	shared, layer := swiftEngineFolders()
+	if layer != "" {
+		return layer
+	}
+	return shared
+}
+
+// swiftEngineLayerBefore is the binaries in the folder a build is left in before the tests (swiftEngineFilled), nil
+// when the runner names no folder.
 func (job *integrateJobRun) swiftEngineLayerBefore() map[string]time.Time {
-	_, layer := swiftEngineFolders()
-	if layer == "" {
+	filled := swiftEngineFilled()
+	if filled == "" {
 		return nil
 	}
-	entries, entriesError := swiftEngineEntries(layer)
+	entries, entriesError := swiftEngineEntries(filled)
 	if entriesError != nil {
-		job.say("swift engine layer %s unread before the tests: %v", layer, entriesError)
+		job.say("swift engine folder %s unread before the tests: %v", filled, entriesError)
 		return nil
 	}
 	return entries
 }
 
-// saySwiftEngines says each cohere-swift the tests built: a binary in the layer that wasn't there before them, or one
-// written again since, with the seconds after testsStarted it was finished and whether the shared folder holds its
-// name. A name built twice during the tests, once by each run, is said once, at its last write: the layer keeps one
-// file a name. A job whose runner names no layer says so once, and one whose tests built none says that.
+// saySwiftEngines says each cohere-swift the tests built: a binary in the folder a build is left in
+// (swiftEngineFilled) that wasn't there before them, or one written again since, with the seconds after testsStarted
+// it was finished and, beside a layer, whether the shared folder holds its name. A name built twice during the tests,
+// once by each run, is said once, at its last write: the folder keeps one file a name. A job whose runner names no
+// folder says so once, and one whose tests built none says that.
 func (job *integrateJobRun) saySwiftEngines(before map[string]time.Time, testsStarted time.Time) {
 	shared, layer := swiftEngineFolders()
-	if layer == "" {
-		job.say("swift engine not read: the runner names no layer")
+	filled := swiftEngineFilled()
+	if filled == "" {
+		job.say("swift engine not read: the runner names no shared folder and no layer")
 		return
 	}
-	after, afterError := swiftEngineEntries(layer)
+	after, afterError := swiftEngineEntries(filled)
 	if afterError != nil {
-		job.say("swift engine layer %s unread after the tests: %v", layer, afterError)
+		job.say("swift engine folder %s unread after the tests: %v", filled, afterError)
 		return
 	}
 	held, heldError := swiftEngineEntries(shared)
@@ -95,13 +109,20 @@ func (job *integrateJobRun) saySwiftEngines(before map[string]time.Time, testsSt
 		}
 	}) {
 		finished := after[name]
-		if was, existed := before[name]; existed && !finished.After(was) {
+		was, existed := before[name]
+		if existed && !finished.After(was) {
 			continue
 		}
 		built++
 		_, inShared := held[name]
 		holds := "the shared folder doesn't hold it"
 		switch {
+		// With no layer the build was left in the shared folder itself: over an entry of its name there before the
+		// tests, one the build found it couldn't use, or as a name the folder didn't hold.
+		case layer == "" && existed:
+			holds = "written again in the shared folder, over the one there before the tests"
+		case layer == "":
+			holds = "left in the shared folder, which held none of its name before the tests"
 		case heldError != nil:
 			holds = "the shared folder unread"
 		case inShared:

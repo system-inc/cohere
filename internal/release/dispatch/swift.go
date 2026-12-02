@@ -89,7 +89,8 @@ func swiftBuildIdentity() string {
 // process tree, since every project's run and every language needs the same answer (#nkk91tv).
 //
 // A binary missing from the cache is taken from a shared folder when one names it and vouches for its bytes, and one
-// built here is left in the job's layer for that folder: see SwiftEngineSharedVariable.
+// built here is left in the job's layer for that folder, or with no layer in the shared folder itself: see
+// SwiftEngineSharedVariable.
 //
 // run is where what the resolution does while the caller waits is said, a build's step, SwiftPM's own lines under
 // --verbose and a shared binary it could not use, and the environment every child it starts is given (see Run).
@@ -159,8 +160,8 @@ func ResolveSwiftBinary(
 	); buildSwiftProductError != nil {
 		return "", false, buildSwiftProductError
 	}
-	if fillSwiftEngineLayerError := fillSwiftEngineLayer(binaryPath); fillSwiftEngineLayerError != nil {
-		return "", false, fillSwiftEngineLayerError
+	if fillSwiftEngineFolderError := fillSwiftEngineFolder(binaryPath); fillSwiftEngineFolderError != nil {
+		return "", false, fillSwiftEngineFolderError
 	}
 	return binaryPath, true, nil
 }
