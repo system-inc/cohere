@@ -7,11 +7,16 @@
 // it publishes, producing a package that installs on the wrong platform or on none, and either one
 // looks like an unsupported platform rather than like the mistake it is.
 //
+// A release can also be staged in two steps, on several machines: `--platforms-only` stages the named platform
+// packages and stops, and `cohere-release assemble` writes `SHA256SUMS` and the dispatcher once every platform's
+// package is in one output directory. The two steps write the same bytes the one-step build does.
+//
 // It stages and never publishes. Publishing is `npm publish` against the staged directories, run
 // deliberately, because an accidental publish cannot be taken back.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -30,6 +35,10 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "assemble" {
+		return runAssemble(os.Args[2:])
+	}
+
 	version := flag.String(
 		"version",
 		"",
@@ -38,6 +47,12 @@ func run() error {
 	outputDirectory := flag.String("output", "dist", "where to stage the packages")
 	moduleDirectory := flag.String("module", ".", "the root of the cohere module")
 	only := flag.String("only", "", "build just these platforms, comma separated, as os/arch")
+	platformsOnly := flag.Bool(
+		"platforms-only",
+		false,
+		// No backticks: flag's usage reads a backticked word as the flag's value name.
+		"stage the platform packages without SHA256SUMS or the dispatcher, for cohere-release assemble to finish",
+	)
 	signingIdentity := flag.String("signing-identity", "", "the macOS codesigning identity; unsigned when empty")
 	keychainProfile := flag.String("notary-profile", "", "the notarytool keychain profile; not notarized when empty")
 	notaryKeychain := flag.String(
@@ -87,6 +102,7 @@ func run() error {
 		OutputDirectory: outputRoot,
 		Version:         *version,
 		Targets:         targets,
+		PlatformsOnly:   *platformsOnly,
 		Signing:         signing,
 
 		SwiftScratchDirectory: *swiftScratch,
@@ -96,10 +112,81 @@ func run() error {
 		return buildError
 	}
 
-	if printSummaryError := printSummary(result, targets, signing); printSummaryError != nil {
+	if printSummaryError := printSummary(result, targets, signing, *platformsOnly); printSummaryError != nil {
 		return fmt.Errorf("printing the summary: %w", printSummaryError)
 	}
 	return nil
+}
+
+// runAssemble is `cohere-release assemble`: `SHA256SUMS` and the dispatcher over platform packages staged by
+// `--platforms-only` runs and gathered into one output directory. It builds nothing, so it takes no --only and
+// no signing: those belong to the runs that staged the platforms.
+func runAssemble(arguments []string) error {
+	flags := flag.NewFlagSet("cohere-release assemble", flag.ContinueOnError)
+	version := flags.String("version", "", "the version the platform packages were staged for, like 0.1.0")
+	outputDirectory := flags.String("output", "dist", "the directory holding every staged platform package")
+	moduleDirectory := flags.String("module", ".", "the root of the cohere module, for the licenses and schemas")
+	if parseError := flags.Parse(arguments); parseError != nil {
+		if errors.Is(parseError, flag.ErrHelp) {
+			// The usage is printed already, and asking for it is not a failure, as with the build's own --help.
+			return nil
+		}
+		return parseError
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("assemble takes no arguments beyond its flags, and was given %q", flags.Args())
+	}
+	if *version == "" {
+		// Refused rather than defaulted, as for a build: the dispatcher pins its platform packages at this version.
+		return fmt.Errorf("--version is required: a release that cannot name itself is not a release")
+	}
+
+	moduleRoot, absolutePathError := filepath.Abs(*moduleDirectory)
+	if absolutePathError != nil {
+		return fmt.Errorf("resolving the module directory: %w", absolutePathError)
+	}
+	outputRoot, absolutePathError := filepath.Abs(*outputDirectory)
+	if absolutePathError != nil {
+		return fmt.Errorf("resolving the output directory: %w", absolutePathError)
+	}
+
+	if _, printError := fmt.Printf("assembling cohere %s in %s\n", *version, outputRoot); printError != nil {
+		return fmt.Errorf("printing what is being assembled: %w", printError)
+	}
+
+	result, assembleError := release.Assemble(release.Options{
+		ModuleDirectory: moduleRoot,
+		OutputDirectory: outputRoot,
+		Version:         *version,
+	})
+	if assembleError != nil {
+		return assembleError
+	}
+
+	if printAssemblySummaryError := printAssemblySummary(result); printAssemblySummaryError != nil {
+		return fmt.Errorf("printing the summary: %w", printAssemblySummaryError)
+	}
+	return nil
+}
+
+// printAssemblySummary reports what an assembly found and wrote, with the same sizes printSummary gives and
+// for the same reason: six binaries within a megabyte of each other is a matrix that worked. The signing state
+// and the profile are not repeated, since the runs that staged the platforms said them.
+func printAssemblySummary(result release.Result) error {
+	summary := &strings.Builder{}
+	fmt.Fprintln(summary)
+	for _, staged := range result.Packages {
+		if staged.SizeInBytes == 0 {
+			fmt.Fprintf(summary, "  %-32s %s\n", staged.Name, staged.Directory)
+			continue
+		}
+		fmt.Fprintf(summary, "  %-32s %6.1f MB  %s\n",
+			staged.Name, float64(staged.SizeInBytes)/(1<<20), staged.Directory)
+	}
+	fmt.Fprintf(summary, "\nassembled %d platform packages, %s and the dispatcher.\n",
+		len(release.Targets), release.ChecksumsFileName)
+	_, printError := fmt.Print(summary.String())
+	return printError
 }
 
 // selectTargets parses the --only filter, defaulting to every shipped platform.
@@ -164,7 +251,12 @@ func describeTargets(targets []release.Target) string {
 //
 // It is written whole and printed in one call, whose failure it returns: a summary that never reached its
 // reader is a release nobody checked.
-func printSummary(result release.Result, requested []release.Target, signing release.Signing) error {
+func printSummary(
+	result release.Result,
+	requested []release.Target,
+	signing release.Signing,
+	platformsOnly bool,
+) error {
 	summary := &strings.Builder{}
 	fmt.Fprintln(summary)
 	for _, staged := range result.Packages {
@@ -184,10 +276,18 @@ func printSummary(result release.Result, requested []release.Target, signing rel
 		platformCount = len(release.Targets)
 	}
 
-	fmt.Fprintf(summary, "\nstaged %d platform packages and the dispatcher.\n", platformCount)
+	if platformsOnly {
+		fmt.Fprintf(summary, "\nstaged %d platform packages, with no %s and no dispatcher.\n",
+			platformCount, release.ChecksumsFileName)
+	} else {
+		fmt.Fprintf(summary, "\nstaged %d platform packages and the dispatcher.\n", platformCount)
+	}
 	fmt.Fprintln(summary, release.DescribeSigningState(signing))
 
-	if requested != nil {
+	if platformsOnly {
+		// Not publishable as it stands whatever --only says, since nothing here can run without the dispatcher.
+		fmt.Fprintf(summary, "gather every platform into one output and run `cohere-release assemble` there.\n")
+	} else if requested != nil {
 		// A partial release published as if it were whole leaves the missing platforms resolving to
 		// nothing, and the dispatcher's loud failure gets reported as a bug against a version that
 		// looked fine everywhere else. Saying so here is the only place it can be caught.
