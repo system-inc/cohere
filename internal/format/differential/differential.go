@@ -17,20 +17,31 @@ import (
 func FirstDifference(expected string, actual string) string {
 	expectedLines := strings.Split(expected, "\n")
 	actualLines := strings.Split(actual, "\n")
+	line, differs := firstDifferingLine(expectedLines, actualLines)
+	if !differs {
+		return "identical by line, different by bytes (a trailing newline or a carriage return)"
+	}
+	return fmt.Sprintf("line %d: want %q, got %q", line+1, truncate(lineAt(expectedLines, line)),
+		truncate(lineAt(actualLines, line)))
+}
+
+// firstDifferingLine is the index of the first line the two sides do not share, a line only one side has
+// included, and whether there is one.
+func firstDifferingLine(expectedLines []string, actualLines []string) (int, bool) {
 	for line := 0; line < len(expectedLines) || line < len(actualLines); line++ {
-		var want string
-		var got string
-		if line < len(expectedLines) {
-			want = expectedLines[line]
-		}
-		if line < len(actualLines) {
-			got = actualLines[line]
-		}
-		if want != got || line >= len(expectedLines) || line >= len(actualLines) {
-			return fmt.Sprintf("line %d: want %q, got %q", line+1, truncate(want), truncate(got))
+		if line >= len(expectedLines) || line >= len(actualLines) || expectedLines[line] != actualLines[line] {
+			return line, true
 		}
 	}
-	return "identical by line, different by bytes (a trailing newline or a carriage return)"
+	return 0, false
+}
+
+// lineAt is lines' line at index, or nothing past its end, where the other side's line is compared to none.
+func lineAt(lines []string, index int) string {
+	if index < len(lines) {
+		return lines[index]
+	}
+	return ""
 }
 
 func truncate(line string) string {

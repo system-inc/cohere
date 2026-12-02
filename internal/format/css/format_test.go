@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -420,10 +421,67 @@ func TestPrintToDocIsFormatWithoutTheTrailingHardline(test *testing.T) {
 	}
 }
 
+// prettierFixturesUnderOtherOptions are the css fixtures TestPrettierFixturesMatchTheFork runs under each option
+// set but the defaults, which run every fixture. A litmus (#e0jhdz3) planted 41 mutants, 17 of them in the printer
+// and the code that reads the options, and kept, for each mutant this test caught only under another option set,
+// two fixtures that catch it there, or the one where only one did. Three of them (a tie between quote counts gone
+// to the alternate under double quotes, an at-rule's selector and a media query list aligned by four spaces) are
+// caught by nothing else in the package.
+var prettierFixturesUnderOtherOptions = map[string][]string{
+	"printWidth 80": {
+		"atrule/custom-selector.css",
+		"custom-properties/17806.css",
+		"indent/indent.css",
+		"indent/selectors.css",
+		"inline-url/empty.css",
+		"parens/empty-lines.css",
+		"stylefmt-repo/at-media/at-media.css",
+	},
+	"singleQuote false": {
+		"attribute/namespaces.css",
+		"attribute/sensitive.css",
+		"quotes/quotes.css",
+		"selector-string/string.css",
+	},
+	"useTabs": {
+		"atrule/custom-selector.css",
+		"custom-properties/17806.css",
+		"indent/selectors.css",
+		"inline-url/empty.css",
+		"stylefmt-repo/at-media/at-media.css",
+	},
+}
+
+// fixturesUnder is the fixtures a corpus test runs under the option set named: every one under the defaults, and
+// under any other set the ones kept for it, each of which must still be there.
+func fixturesUnder(
+	test *testing.T,
+	optionsName string,
+	files []string,
+	directory string,
+	kept map[string][]string,
+) []string {
+	test.Helper()
+	if optionsName == "defaults" {
+		return files
+	}
+	var selected []string
+	for _, name := range kept[optionsName] {
+		path := filepath.Join(directory, filepath.FromSlash(name))
+		if !slices.Contains(files, path) {
+			test.Fatalf("%s is kept under %s and is not in %s", name, optionsName, directory)
+		}
+		selected = append(selected, path)
+	}
+	return selected
+}
+
 // Prettier's own CSS fixtures, tests/format/css in the fork, are the widest set of edge cases there is:
 // 157 files written to exercise the printer and parser, vendored in testdata/prettier/css (#sycrdr6), so
 // the test runs on any machine. Two kinds of file are set aside by name, each for a stated reason, and
-// must still behave as described; everything else must match the fork byte for byte.
+// must still behave as described; everything else must match the fork byte for byte. Every fixture runs under
+// the defaults, and the few in prettierFixturesUnderOtherOptions under the other option sets: the snippet tests
+// run every option set, and the corpus answers under them caught nothing more than those few keep.
 func TestPrettierFixturesMatchTheFork(test *testing.T) {
 	test.Parallel()
 	fixtures := filepath.Join("testdata", "prettier", "css")
@@ -443,7 +501,7 @@ func TestPrettierFixturesMatchTheFork(test *testing.T) {
 	for optionsName, options := range formatOptionSets() {
 		oracle := golden.Formatter(options)
 		compared, refusedByBoth := 0, 0
-		for _, file := range files {
+		for _, file := range fixturesUnder(test, optionsName, files, fixtures, prettierFixturesUnderOtherOptions) {
 			source, readError := os.ReadFile(file)
 			if readError != nil {
 				test.Fatal(readError)
@@ -487,8 +545,10 @@ func TestPrettierFixturesMatchTheFork(test *testing.T) {
 				}
 			}
 		}
-		// The refusal threshold: an oracle or a printer that refuses everything cannot read as agreement.
-		if compared < 130 {
+		// The refusal threshold: an oracle or a printer that refuses everything cannot read as agreement. A kept
+		// fixture is kept for what it catches, so each must be compared.
+		if optionsName == "defaults" && compared < 130 ||
+			optionsName != "defaults" && compared != len(prettierFixturesUnderOtherOptions[optionsName]) {
 			test.Errorf("%s: only %d fixtures were compared (%d refused by both)", optionsName, compared, refusedByBoth)
 		}
 		test.Logf("%s: %d fixtures compared, %d refused by both", optionsName, compared, refusedByBoth)
@@ -664,8 +724,9 @@ func TestFormatScssIsNotFormat(test *testing.T) {
 		if asScss.Refused() {
 			test.Fatalf("%q: the oracle refused it as scss: %v", source, asScss)
 		}
-		// Two answers that printed the same text hold the same fingerprint.
-		if !asCss.Refused() && asCss == asScss {
+		// The scss answer is an output, since a refusal stopped the test above, unless it was never recorded,
+		// which has failed the test already.
+		if asScss.Output != nil && asCss.Is(*asScss.Output) {
 			test.Fatalf(
 				"%q: the oracle prints it the same as css and as scss, so it tells the parsers apart for nothing",
 				source,
@@ -716,10 +777,35 @@ func TestPrintToDocScssIsFormatScssWithoutTheTrailingHardline(test *testing.T) {
 	}
 }
 
+// prettierScssFixturesUnderOtherOptions are the scss fixtures TestPrettierScssFixturesMatchTheFork runs under each
+// option set but the defaults, kept by the same litmus and rule as prettierFixturesUnderOtherOptions.
+var prettierScssFixturesUnderOtherOptions = map[string][]string{
+	"printWidth 80": {
+		"comments/14544.scss",
+		"comments/4878.scss",
+		"function/if/19355.scss",
+		"parens/issue-16594.scss",
+		"scss/scss.scss",
+		"trailing-comma/declaration.scss",
+	},
+	"singleQuote false": {
+		"case/case.scss",
+		"import/import_comma.scss",
+		"quotes/forward-with.scss",
+		"scss/3757.scss",
+	},
+	"useTabs": {
+		"parens/issue-16594.scss",
+		"scss/scss.scss",
+		"trailing-comma/declaration.scss",
+	},
+}
+
 // Prettier's own SCSS fixtures, tests/format/scss in the fork: 90 files written for the scss parser and
 // printer, vendored beside the CSS ones in testdata/prettier/scss. Every file the fork formats must match
 // byte for byte, and a file the fork refuses must be refused here too. The one kind set aside is yaml
-// front matter, which FormatSCSS refuses as Format does.
+// front matter, which FormatSCSS refuses as Format does. Every fixture runs under the defaults, and the few in
+// prettierScssFixturesUnderOtherOptions under the other option sets.
 func TestPrettierScssFixturesMatchTheFork(test *testing.T) {
 	test.Parallel()
 	fixtures := filepath.Join("testdata", "prettier", "scss")
@@ -739,7 +825,7 @@ func TestPrettierScssFixturesMatchTheFork(test *testing.T) {
 	for optionsName, options := range formatOptionSets() {
 		oracle := golden.Formatter(options)
 		compared, matched, rewritten, refusedByBoth, skipped := 0, 0, 0, 0, 0
-		for _, file := range files {
+		for _, file := range fixturesUnder(test, optionsName, files, fixtures, prettierScssFixturesUnderOtherOptions) {
 			source, readError := os.ReadFile(file)
 			if readError != nil {
 				test.Fatal(readError)
@@ -792,8 +878,10 @@ func TestPrettierScssFixturesMatchTheFork(test *testing.T) {
 			}
 		}
 		// The refusal threshold: an oracle or a printer that refuses everything cannot read as agreement,
-		// and fixtures the oracle leaves as written would let an identity printer through.
-		if compared < 80 || rewritten < 60 {
+		// and fixtures the oracle leaves as written would let an identity printer through. A kept fixture is kept
+		// for what it catches, so each must be compared.
+		if optionsName == "defaults" && (compared < 80 || rewritten < 60) ||
+			optionsName != "defaults" && compared != len(prettierScssFixturesUnderOtherOptions[optionsName]) {
 			test.Errorf(
 				"%s: only %d fixtures were compared, %d rewritten by the fork (%d refused by both, %d set aside)",
 				optionsName,

@@ -1,6 +1,6 @@
 {
  "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
  "answers": {
-  "7002fe8f06a224c5": {"error": "b4531d99fa781a3b:197"}
+  "7002fe8f06a224c5": {"error": "formatting fixture.yaml: SyntaxError: Map comment with trailing content (5:1)\n  3 | : - 2001-07-23\n  4 |\n> 5 | [New York Yankees, Atlanta Braves]: [2001-07-02, 2001-08-12, 2001-08-14]\n    | ^\n  6 |"}
  }
 }

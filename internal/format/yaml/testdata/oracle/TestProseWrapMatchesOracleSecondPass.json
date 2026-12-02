@@ -1,17 +1,17 @@
 {
  "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
  "answers": {
-  "0b322ecd894aab7d": {"output": "1f017da15485b334:35"},
-  "2edee741c397018d": {"output": "93b384251169fc6b:27"},
-  "36a4647dfb2e369e": {"output": "aa911b9274e6352a:19"},
-  "63c2e0a364f4f470": {"output": "bb496c092f4202b9:65"},
-  "77be35ab71be43cf": {"output": "fe0ddeccb36bef5e:65"},
-  "7c92a2e3057690b8": {"output": "5c8c38ddf0f0b90b:11"},
-  "824ae40b7ab5f39a": {"output": "73231541c869635d:47"},
-  "90efcf034a53a443": {"output": "73774d0784750e44:13"},
-  "9336dc2831900f6d": {"output": "50994fac1bc7d2a7:47"},
-  "9a82059328414c5f": {"output": "3885b3a9f26e380d:45"},
-  "a2ddde9a28894d7f": {"output": "c425808ecf11271a:13"},
-  "eca671246e5b315c": {"output": "6f223cbe80946f05:27"}
+  "0b322ecd894aab7d": {"output": "a:\n  - |-\n    x\n  - >+\n    y\n\nb: c\n"},
+  "2edee741c397018d": {"output": "a: >+\r    x\r    \r    \r    \r"},
+  "36a4647dfb2e369e": {"output": "a: >+\n  x\n  \n  \n  \n"},
+  "63c2e0a364f4f470": {"output": "a:\r    - |-\r        x\r    - >+\r        y\r        \r        \r\rb: c\r"},
+  "77be35ab71be43cf": {"output": "a:\n    - |-\n        x\n    - >+\n        y\n        \n        \n\nb: c\n"},
+  "7c92a2e3057690b8": {"output": "a: >+\n  x\n\n"},
+  "824ae40b7ab5f39a": {"output": "a:\r    - |-\r        x\r    - >+\r        y\r\rb: c\r"},
+  "90efcf034a53a443": {"output": "a: >+\n    x\n\n"},
+  "9336dc2831900f6d": {"output": "a:\n    - |-\n        x\n    - >+\n        y\n\nb: c\n"},
+  "9a82059328414c5f": {"output": "a:\n  - |-\n    x\n  - >+\n    y\n    \n    \n\nb: c\n"},
+  "a2ddde9a28894d7f": {"output": "a: >+\r    x\r\r"},
+  "eca671246e5b315c": {"output": "a: >+\n    x\n    \n    \n    \n"}
  }
 }

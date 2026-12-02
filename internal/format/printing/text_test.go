@@ -16,7 +16,7 @@ import (
  *
  * Upstream's run on UTF-16 indices and these on byte offsets, so the comparison maps every start index
  * from bytes to UTF-16 before asking upstream, and upstream's answers were mapped back to bytes before the
- * golden took their fingerprint. The alphabet is chosen for where
+ * golden kept them. The alphabet is chosen for where
  * the two can disagree: U+2028 and U+2029, which skipNewline treats as newlines and which are three bytes
  * in UTF-8; the non-ASCII whitespace JavaScript's \s matches; a wide character and an astral emoji, which
  * are not whitespace but change where offsets land; and CRLF. The core's toy-language differential is
@@ -81,10 +81,11 @@ const textCaseCount = 200
 // fork bundle's prettier.util text utilities, the ones the fork's src/utilities export, asked about each text at
 // its UTF-16 start, each answer one textAnswers as JSON, with false spelled -2 as the Go side spells it.
 //
-// The golden keeps the fingerprint of each answer with its offsets mapped from UTF-16 back to bytes, encoded as
-// encoding/json encodes textAnswers, so Go's answers encoded alike must be the same bytes. An index maps to the
-// byte offset where its rune starts. Where upstream stepped one UTF-16 unit back into an astral character and
-// stopped on its low surrogate, a position with no byte offset, the index maps to that character's first byte,
+// The golden keeps each answer with its offsets mapped from UTF-16 back to bytes, as a tree on one line
+// (oracle_testing.Tree), so Go's answers written alike must be the same bytes, and a failure shows both indented,
+// one field a line, where the line diff lands on the field that differs. An index maps to the byte offset where
+// its rune starts. Where upstream stepped one UTF-16 unit back into an astral character and stopped on its low
+// surrogate, a position with no byte offset, the index maps to that character's first byte,
 // where the byte version stops. Every caller only tests which character sits at the position, and neither a lone
 // surrogate nor an astral rune's first byte equals any character these functions look for, so the two are
 // equivalent. That is a claim, so the comparison holds it exactly: Go must answer the start of the very rune
@@ -148,14 +149,14 @@ func TestTextAgreesWithUpstream(test *testing.T) {
 			SkipInlineComment:        SkipInlineComment(text, start),
 			SkipTrailingComment:      SkipTrailingComment(text, start),
 		}
-		encoded, encodeError := json.Marshal(got)
-		if encodeError != nil {
-			test.Fatalf("encoding the answers for case %d: %v", index, encodeError)
+		tree, treeError := oracle_testing.Tree(got)
+		if treeError != nil {
+			test.Fatalf("encoding the answers for case %d: %v", index, treeError)
 		}
-		if !answer.Is(string(encoded)) {
+		if !answer.IsTree(tree) {
 			mismatches++
 			if mismatches <= 5 {
-				test.Errorf("text %q start %d\ngot %+v, and %s", text, start, got, answer.Against(string(encoded)))
+				test.Errorf("text %q start %d\ngot %+v, and %s", text, start, got, answer.AgainstTree(tree))
 			}
 		}
 	}

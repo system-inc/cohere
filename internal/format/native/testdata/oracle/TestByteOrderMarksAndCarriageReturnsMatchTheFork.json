@@ -1,0 +1,14 @@
+{
+ "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
+ "answers": {
+  "14e597f4dbf4392f": {"output": "﻿const a = { b: 1 };\n// comment\nconst c = `line\nline`;\n"},
+  "2a9220023f836ac4": {"output": "const view = <div className=\"x\">{a}</div>;\n"},
+  "463fc743aab0f148": {"output": "# Title\n\nSome _text_\nacross lines.\n\n- a\n- b\n"},
+  "4d279d294a7ed3ea": {"output": "﻿- a\n- b: 'c'\n"},
+  "620d853a6c917e53": {"output": "﻿# Title\n\nSome _text_\nacross lines.\n\n- a\n- b\n"},
+  "6a7ab97441506ee3": {"output": "{\n    \"name\": \"probe\",\n    \"files\": []\n}\n"},
+  "c6b5eccf4881ebc8": {"output": "const view = <div className=\"x\">{a}</div>;\n"},
+  "dc62247ef859f2c5": {"output": "- a\n- b: 'c'\n"},
+  "e12bce196fef699d": {"output": "{\n    \"name\": \"probe\",\n    \"files\": []\n}\n"}
+ }
+}

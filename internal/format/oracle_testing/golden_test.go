@@ -7,13 +7,23 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // printed is the answer a golden keeps for an oracle that printed text.
 func printed(text string) Answer {
-	return Answer{Output: recorded.Fingerprint(text)}
+	output := text
+	return Answer{Output: &output}
+}
+
+// refused is the answer a golden keeps for an oracle that gave the error message.
+func refused(message string) Answer {
+	refusal := message
+	return Answer{Error: &refusal}
+}
+
+// tree is the answer a golden keeps for a tree the fork answered, written as text.
+func tree(text string) Answer {
+	return Answer{Tree: json.RawMessage(text)}
 }
 
 // writeGolden writes contents as plain JSON to path, making its directory, and returns path.
@@ -30,22 +40,6 @@ func writeGolden[Contents any](test *testing.T, path string, contents Contents) 
 		test.Fatal(writeError)
 	}
 	return path
-}
-
-// writeParts writes a golden split into one part per answer under directory/golden, each stamped with digest
-// and numbered as a split golden's parts are, and returns the golden's base path.
-func writeParts(test *testing.T, directory string, digest string, keys ...string) string {
-	test.Helper()
-	base := filepath.Join(directory, "golden")
-	for index, key := range keys {
-		writeGolden(test, filepath.Join(base, fmt.Sprintf("part_%d.json", index+1)), record{
-			Digest:  digest,
-			Part:    index + 1,
-			Parts:   len(keys),
-			Answers: map[string]Answer{key: printed(key)},
-		})
-	}
-	return base
 }
 
 // TestAGoldenFromOtherBundlesIsRefused is the property the golden exists to keep: answers recorded from
@@ -76,141 +70,50 @@ func TestAMissingGoldenIsRefused(test *testing.T) {
 }
 
 // TestAGoldenNamedInAnotherCaseIsRefused: a golden whose stored name differs from its test's only in case
-// fails on every disk, not only on a case-sensitive one where the open itself would miss it, whole or split.
+// fails on every disk, not only on a case-sensitive one where the open itself would miss it.
 func TestAGoldenNamedInAnotherCaseIsRefused(test *testing.T) {
 	test.Parallel()
-	whole := filepath.Join(test.TempDir(), "golden")
-	writeGolden(test, whole+".json", record{Digest: "embedded", Answers: map[string]Answer{"k": printed("k")}})
-	split := writeParts(test, test.TempDir(), "embedded", "k")
-	for _, base := range []string{whole, split} {
-		if _, _, readError := read(
-			filepath.Join(filepath.Dir(base), "Golden"),
-			"embedded",
-		); readError == nil || !strings.Contains(readError.Error(), "rename it to Golden") {
-			test.Errorf("a golden stored as %s was read as Golden: %v", base, readError)
-		}
-		// The control: the name as stored reads.
-		if answers, _, readError := read(base, "embedded"); readError != nil || !answers["k"].Is("k") {
-			test.Errorf("a golden read by its stored name, %s, was refused: %v, %v", base, answers, readError)
-		}
+	base := filepath.Join(test.TempDir(), "golden")
+	writeGolden(test, base+".json", record{Digest: "embedded", Answers: map[string]Answer{"k": printed("k")}})
+	if _, _, readError := read(
+		filepath.Join(filepath.Dir(base), "Golden"),
+		"embedded",
+	); readError == nil || !strings.Contains(readError.Error(), "rename it to Golden.json") {
+		test.Errorf("a golden stored as %s was read as Golden: %v", base, readError)
+	}
+	// The control: the name as stored reads.
+	if answers, _, readError := read(base, "embedded"); readError != nil || !answers["k"].Is("k") {
+		test.Errorf("a golden read by its stored name, %s, was refused: %v, %v", base, answers, readError)
 	}
 }
 
-// TestACompressedGoldenIsRefused: a gzipped golden, whole or a part, is refused before anything reads it, since
-// compressed fixtures never land on a public repository.
+// TestACompressedGoldenIsRefused: a gzipped golden is refused before anything reads it, since compressed
+// fixtures never land on a public repository.
 func TestACompressedGoldenIsRefused(test *testing.T) {
 	test.Parallel()
-	whole := filepath.Join(test.TempDir(), "golden")
-	writeGolden(test, whole+".json.gz", record{Digest: "embedded", Answers: map[string]Answer{}})
-	split := writeParts(test, test.TempDir(), "embedded", "a")
-	writeGolden(test, filepath.Join(split, "part_2.json.gz"), record{Digest: "embedded", Part: 2, Parts: 2})
-	for _, base := range []string{whole, split} {
-		if _, _, readError := read(base, "embedded"); readError == nil ||
-			!strings.Contains(readError.Error(), "never land on a public repository") {
-			test.Errorf("a compressed golden at %s was read: %v", base, readError)
-		}
-	}
-}
-
-// TestASplitGoldenReadsEveryPart: a golden split into parts reads as one, every part's answers together.
-func TestASplitGoldenReadsEveryPart(test *testing.T) {
-	test.Parallel()
-	base := writeParts(test, test.TempDir(), "embedded", "a", "b", "c")
-	answers, path, readError := read(base, "embedded")
-	if readError != nil || len(answers) != 3 || !answers["c"].Is("c") || path != base {
-		test.Fatalf("a split golden read as %v from %s, %v", answers, path, readError)
-	}
-}
-
-// TestASplitGoldenThatDoesNotAddUpIsRefused: each part vouches for the rest, so a part missing, a count that
-// disagrees, a part numbered wrong, or anything beside the parts fails rather than reading as fewer answers.
-func TestASplitGoldenThatDoesNotAddUpIsRefused(test *testing.T) {
-	test.Parallel()
-	for name, testCase := range map[string]struct {
-		plant func(base string)
-		want  string
-	}{
-		"the last part missing": {
-			func(base string) {
-				if removeError := os.Remove(filepath.Join(base, "part_3.json")); removeError != nil {
-					test.Fatal(removeError)
-				}
-			},
-			"part_1.json says it is part 1 of 3, and it is part 1 of the 2 on disk",
-		},
-		"a middle part missing": {
-			func(base string) {
-				if removeError := os.Remove(filepath.Join(base, "part_2.json")); removeError != nil {
-					test.Fatal(removeError)
-				}
-			},
-			"part_3.json among them, so a part before it is missing",
-		},
-		"the parts disagreeing on their count": {
-			func(base string) {
-				writeGolden(test, filepath.Join(base, "part_2.json"), record{Digest: "embedded", Part: 2, Parts: 4})
-			},
-			"part_2.json says it is part 2 of 4, and it is part 2 of the 3 on disk",
-		},
-		"a part numbered wrong": {
-			func(base string) {
-				writeGolden(test, filepath.Join(base, "part_2.json"), record{Digest: "embedded", Part: 3, Parts: 3})
-			},
-			"part_2.json says it is part 3 of 3",
-		},
-		"a part from other bundles": {
-			func(base string) {
-				writeGolden(test, filepath.Join(base, "part_3.json"), record{Digest: "other", Part: 3, Parts: 3})
-			},
-			"part_3.json was recorded from Prettier bundles other",
-		},
-		"a key answered in two parts": {
-			func(base string) {
-				writeGolden(test, filepath.Join(base, "part_2.json"), record{
-					Digest:  "embedded",
-					Part:    2,
-					Parts:   3,
-					Answers: map[string]Answer{"a": printed("a")},
-				})
-			},
-			"part_2.json answers a, which an earlier part answers too",
-		},
-		"a stray file beside the parts": {
-			func(base string) { writeGolden(test, filepath.Join(base, "notes.json"), record{}) },
-			"holds notes.json, and a split golden holds only part_<n>.json",
-		},
-		"a whole golden beside the parts": {
-			func(base string) { writeGolden(test, base+".json", record{Digest: "embedded"}) },
-			"are both on disk",
-		},
-		"a misspelled field": {
-			func(base string) {
-				writeGolden(test, filepath.Join(base, "part_3.json"), struct {
-					Digest    string `json:"digest"`
-					Part      int    `json:"part"`
-					PartCount int    `json:"part_count"`
-				}{"embedded", 3, 3})
-			},
-			`unknown field "part_count"`,
-		},
-	} {
-		base := writeParts(test, test.TempDir(), "embedded", "a", "b", "c")
-		testCase.plant(base)
-		if _, _, readError := read(base, "embedded"); readError == nil ||
-			!strings.Contains(readError.Error(), testCase.want) {
-			test.Errorf("%s: want an error naming %q, got %v", name, testCase.want, readError)
-		}
-	}
-}
-
-// TestAWholeGoldenThatSaysItIsAPartIsRefused: a whole golden numbered as a part is a part out of place.
-func TestAWholeGoldenThatSaysItIsAPartIsRefused(test *testing.T) {
-	test.Parallel()
 	base := filepath.Join(test.TempDir(), "golden")
-	writeGolden(test, base+".json", record{Digest: "embedded", Part: 1, Parts: 2})
+	writeGolden(test, base+".json.gz", record{Digest: "embedded", Answers: map[string]Answer{}})
 	if _, _, readError := read(base, "embedded"); readError == nil ||
-		!strings.Contains(readError.Error(), "says it is part 1 of 2") {
-		test.Fatalf("a whole golden numbered as a part was read: %v", readError)
+		!strings.Contains(readError.Error(), "never land on a public repository") {
+		test.Errorf("a compressed golden at %s was read: %v", base, readError)
+	}
+}
+
+// TestASplitGoldenIsRefused: a golden is one file, so a directory of parts in its place is refused, beside a
+// whole golden or alone, rather than read as some of its answers or none.
+func TestASplitGoldenIsRefused(test *testing.T) {
+	test.Parallel()
+	for name, withWhole := range map[string]bool{"alone": false, "beside a whole golden": true} {
+		base := filepath.Join(test.TempDir(), "golden")
+		part := record{Digest: "embedded", Answers: map[string]Answer{"a": printed("a")}}
+		writeGolden(test, filepath.Join(base, "part_1.json"), part)
+		if withWhole {
+			writeGolden(test, base+".json", part)
+		}
+		if _, _, readError := read(base, "embedded"); readError == nil ||
+			!strings.Contains(readError.Error(), "a golden is one file") {
+			test.Errorf("%s: a split golden was read: %v", name, readError)
+		}
 	}
 }
 
@@ -235,7 +138,7 @@ func TestKeysDoNotRunTogether(test *testing.T) {
 // read as the last answer alone, so a golden file naming a key twice is refused, while one naming each once reads.
 func TestAGoldenAnsweringAKeyTwiceIsRefused(test *testing.T) {
 	test.Parallel()
-	answer := fmt.Sprintf(`{"output": %q}`, recorded.Fingerprint("x"))
+	answer := `{"output": "x"}`
 	for name, testCase := range map[string]struct {
 		answers string
 		want    string
@@ -274,9 +177,9 @@ func (recording *recordingTest) Failed() bool {
 	return len(recording.errors) > 0 || recording.TB.Failed()
 }
 
-// TestAnAnswerIsWhatWasRecorded: a recorded output agrees with that text and no other, a recorded refusal is a
-// refusal that agrees with no text, and an answer never recorded fails the test and agrees with nothing, never
-// an empty pass. A failure's account shows ours in full beside both fingerprints.
+// TestAnAnswerIsWhatWasRecorded: a recorded output agrees with that text and no other, an empty output is an
+// output, a recorded refusal is a refusal that agrees with no text, and an answer never recorded fails the test,
+// naming its key, and agrees with nothing, never an empty pass.
 func TestAnAnswerIsWhatWasRecorded(test *testing.T) {
 	test.Parallel()
 	recording := &recordingTest{TB: test}
@@ -286,59 +189,152 @@ func TestAnAnswerIsWhatWasRecorded(test *testing.T) {
 		answers: map[string]Answer{
 			Key("printed"): printed("x\n"),
 			Key("empty"):   printed(""),
-			Key("refused"): {Error: recorded.Fingerprint("SyntaxError")},
+			Key("refused"): refused("SyntaxError: Unexpected token (1:2)"),
 		},
 		asked: map[string]bool{},
 	}
 	if answer := golden.Answer(Key("printed")); !answer.Is("x\n") || answer.Is("x") || answer.Refused() {
 		test.Errorf("a recorded output answered %v", answer)
 	}
-	if answer := golden.Answer(Key("empty")); !answer.Is("") || answer.Is("\n") {
+	if answer := golden.Answer(Key("empty")); !answer.Is("") || answer.Is("\n") || answer.Refused() {
 		test.Errorf("a recorded empty output answered %v", answer)
 	}
-	if answer := golden.Answer(Key("refused")); !answer.Refused() || answer.Is("") || answer.Is("SyntaxError") {
+	if answer := golden.Answer(Key("refused")); !answer.Refused() || answer.Is("") ||
+		answer.Is("SyntaxError: Unexpected token (1:2)") {
 		test.Errorf("a recorded refusal answered %v", answer)
 	}
 	if len(recording.errors) != 0 {
 		test.Fatalf("recorded answers failed the test: %v", recording.errors)
 	}
-	if answer := golden.Answer(Key("never")); answer.Refused() || answer.Is("") || len(recording.errors) != 1 {
-		test.Errorf("an answer never recorded gave %v and failed the test %d times", answer, len(recording.errors))
+	if answer := golden.Answer(Key("never")); answer.Refused() || answer.Is("") || len(recording.errors) != 1 ||
+		!strings.Contains(recording.errors[0], Key("never")) {
+		test.Errorf("an answer never recorded gave %v and failed the test with %v", answer, recording.errors)
 	}
-	account := golden.answers[Key("printed")].Against("ours\nin full\n")
+}
+
+// TestAFailureShowsBothSides: a failure's account names the answer's key, shows the first line where the fork's
+// text and ours part and the lines around it on each side, numbered, and then both texts whole; a refusal's
+// account shows the fork's error, and an unrecorded answer's says so, each beside ours.
+func TestAFailureShowsBothSides(test *testing.T) {
+	test.Parallel()
+	recording := &recordingTest{TB: test}
+	golden := &Golden{
+		test: recording,
+		path: "golden.json",
+		answers: map[string]Answer{
+			Key("printed"): printed("a {\n  color: red;\n}\n"),
+			Key("refused"): refused("CssSyntaxError: Unclosed block"),
+		},
+		asked: map[string]bool{},
+	}
+	ours := "a {\n  color:red;\n}\n"
+	account := golden.Answer(Key("printed")).Against(ours)
 	for _, want := range []string{
-		recorded.Fingerprint("x\n"),
-		recorded.Fingerprint("ours\nin full\n"),
-		"ours\nin full\n",
+		Key("printed"),
+		`line 2: want "  color: red;", got "  color:red;"`,
+		"the fork's, around line 2:\n       1 | a {\n  >    2 |   color: red;\n       3 | }",
+		"ours, around line 2:\n       1 | a {\n  >    2 |   color:red;\n       3 | }",
+		"the fork's, whole, 20 bytes:\na {\n  color: red;\n}\nours, whole, 19 bytes:\na {\n  color:red;\n}",
 	} {
 		if !strings.Contains(account, want) {
-			test.Errorf("a failure's account lacks %q: %s", want, account)
+			test.Errorf("a failure's account lacks %q:\n%s", want, account)
+		}
+	}
+	for key, want := range map[string]string{
+		"refused": "is a refusal, CssSyntaxError: Unclosed block, and ours printed:\n" + ours,
+		"never":   "was never recorded, and ours printed:\n" + ours,
+	} {
+		if account := golden.Answer(Key(key)).Against(ours); !strings.Contains(account, want) ||
+			!strings.Contains(account, Key(key)) {
+			test.Errorf("%s: a failure's account lacks %q or the key:\n%s", key, want, account)
 		}
 	}
 }
 
-// TestAGoldenHoldingTextIsRefused: an answer is one fingerprint, an output's or an error's, so a golden that still
-// holds the fork's text, or an answer with both or neither, is refused rather than compared against nothing.
-func TestAGoldenHoldingTextIsRefused(test *testing.T) {
+// TestATreeIsComparedOnOneLineAndShownIndented: a recorded tree agrees with the tree Tree writes for the same
+// values, whatever spacing the golden holds it in, and with no other; a failure indents both, so its first
+// differing line is the value that moved, numbered on each side.
+func TestATreeIsComparedOnOneLineAndShownIndented(test *testing.T) {
+	test.Parallel()
+	if written, treeError := Tree(map[string]any{"b": []int{2, 3}, "a": "<x> & y", "c": 1.0}); treeError != nil ||
+		written != `{"a":"<x> & y","b":[2,3],"c":1}` {
+		test.Errorf("Tree wrote %q, %v, and a golden keeps keys sorted on one line, <, > and & as they are", written,
+			treeError)
+	}
+	recording := &recordingTest{TB: test}
+	golden := &Golden{
+		test:    recording,
+		path:    "golden.json",
+		answers: map[string]Answer{Key("tree"): tree(`{"b": [2, 3], "a": 1}`), Key("printed"): printed(`{"a":1}`)},
+		asked:   map[string]bool{},
+	}
+	answer := golden.Answer(Key("tree"))
+	if !answer.IsTree(`{"a":1,"b":[2,3]}`) || answer.IsTree(`{"a":1,"b":[2,4]}`) || answer.Is(`{"a":1,"b":[2,3]}`) {
+		test.Errorf("a recorded tree answered %v", answer)
+	}
+	if printedAnswer := golden.Answer(Key("printed")); printedAnswer.IsTree(`{"a":1}`) {
+		test.Errorf("a recorded output agreed with a tree: %v", printedAnswer)
+	}
+	account := answer.AgainstTree(`{"a":1,"b":[2,4]}`)
+	for _, want := range []string{
+		Key("tree"),
+		`line 5: want "  3", got "  4"`,
+		"the fork's, around line 5:\n       3 |  \"b\": [\n       4 |   2,\n  >    5 |   3\n       6 |  ]\n       7 | }",
+		"ours, around line 5:\n       3 |  \"b\": [\n       4 |   2,\n  >    5 |   4\n       6 |  ]\n       7 | }",
+	} {
+		if !strings.Contains(account, want) {
+			test.Errorf("a tree failure's account lacks %q:\n%s", want, account)
+		}
+	}
+	if account := golden.Answer(Key("printed")).AgainstTree(`{"a":1}`); !strings.Contains(account,
+		"is an output, not a tree, and ours is the tree:\n{\n \"a\": 1\n}") {
+		test.Errorf("an output held to a tree gave the account:\n%s", account)
+	}
+	if text := TreeText(make(chan int)); !strings.HasPrefix(text, "a tree that does not encode as JSON") {
+		test.Errorf("a value that does not encode gave the tree text %q", text)
+	}
+	if len(recording.errors) != 0 {
+		test.Fatalf("recorded answers failed the test: %v", recording.errors)
+	}
+}
+
+// TestAGoldenHoldingAFingerprintIsRefused: an answer is the fork's text, exactly one of an output, a tree and an
+// error, so a golden still holding a fingerprint where an output or an error belongs, an error with no text, or an
+// answer with more than one or none, is refused rather than compared against something no output could ever be.
+func TestAGoldenHoldingAFingerprintIsRefused(test *testing.T) {
 	test.Parallel()
 	for name, testCase := range map[string]struct {
 		answer Answer
 		want   string
 	}{
-		"an output's text": {Answer{Output: "a: b\n"}, "an output that is not a fingerprint"},
-		"an error's text":  {Answer{Error: "SyntaxError"}, "an error that is not a fingerprint"},
-		"a fingerprint too short": {
-			Answer{Output: "3f2a9c0b:12"},
-			"an output that is not a fingerprint",
+		"an output's fingerprint": {printed("3f2a9c0b1d4e5f67:1204"), "a fingerprint, 3f2a9c0b1d4e5f67:1204, where"},
+		"an error's fingerprint":  {refused("3f2a9c0b1d4e5f67:12"), "where the fork's error belongs"},
+		"an error with no text":   {refused(""), "an error with no text"},
+		"an output and an error": {
+			Answer{Output: printed("x").Output, Error: refused("y").Error},
+			"more than one",
 		},
-		"both":    {Answer{Output: recorded.Fingerprint("x"), Error: recorded.Fingerprint("y")}, "both"},
-		"neither": {Answer{}, "neither"},
+		"a tree and an output": {Answer{Tree: tree(`{}`).Tree, Output: printed("x").Output}, "more than one"},
+		"neither":              {Answer{}, "neither"},
 	} {
 		base := filepath.Join(test.TempDir(), "golden")
 		writeGolden(test, base+".json", record{Digest: "embedded", Answers: map[string]Answer{"k": testCase.answer}})
 		if _, _, readError := read(base, "embedded"); readError == nil ||
 			!strings.Contains(readError.Error(), testCase.want) {
 			test.Errorf("%s: want an error naming %q, got %v", name, testCase.want, readError)
+		}
+	}
+	// The controls: text that only looks near a fingerprint, and an empty output, are answers.
+	for _, answer := range []Answer{
+		printed("3f2a9c0b:12"),
+		printed("3f2a9c0b1d4e5f67:1204\n"),
+		printed(""),
+		tree(`{"a":1}`),
+	} {
+		base := filepath.Join(test.TempDir(), "golden")
+		writeGolden(test, base+".json", record{Digest: "embedded", Answers: map[string]Answer{"k": answer}})
+		if _, _, readError := read(base, "embedded"); readError != nil {
+			test.Errorf("the answer %v was refused: %v", answer, readError)
 		}
 	}
 }

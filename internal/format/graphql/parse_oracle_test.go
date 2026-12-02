@@ -1,14 +1,18 @@
 package graphql
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/estree"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -28,16 +32,15 @@ type parseInputs struct {
 	} `json:"inputs"`
 }
 
-// parseAnswer is graphql-js's answer for one input: the recorded.Fingerprint of the dumped tree and of the
-// comment list for a parse, each as canonicalJson writes it, or of the message for a refusal, with what it
-// was recorded for, the input's text or its Digest (see inputEntries). The test only compares each with Go's
-// for equality, so the fingerprint is all of it the test needs: the answers can never be recorded again, so
-// a mismatch is a regression of ours, which the failure shows in full on our side.
+// parseAnswer is graphql-js's answer for one input: the dumped tree and the comment list for a parse, or the
+// message for a refusal, with what it was recorded for, the input's text or its Digest (see inputEntries). The
+// answers can never be recorded again, so a mismatch is a regression of ours, and the failure shows
+// graphql-js's side beside Go's, so a person sees what moved.
 type parseAnswer struct {
 	recorded.RecordedFor
-	Ast      string `json:"ast"`
-	Comments string `json:"comments"`
-	Error    string `json:"error"`
+	Ast      json.RawMessage `json:"ast,omitempty"`
+	Comments json.RawMessage `json:"comments,omitempty"`
+	Error    string          `json:"error,omitempty"`
 }
 
 // digestedTextLength is the length in bytes past which an answer records its input's Digest rather than its
@@ -53,8 +56,18 @@ const digestedTextLength = 200
 // calls it: parse with experimentalFragmentArguments, then the comment walk over the token list. Its offsets
 // are UTF-16; the Go side converts. A field graphql-js wrote as undefined dumps as "<undefined>" and a field
 // it never wrote is absent, so property presence is compared too. A refusal is Prettier's createError
-// message, graphql-js's message and its first location. parse_answers.json keeps each dump's and message's
-// recorded.Fingerprint, and Go's are compared with them.
+// message, graphql-js's message and its first location. parse_answers.json keeps each dump as
+// oracle_testing.Tree writes it, on its answer's one line, and each message as graphql-js gave it. Both dumps
+// are compared as oracle_testing.TreeText writes them, one value a line, so a red's line lands on the node that
+// moved, and a message must be the same text. They were kept as fingerprints for a while (#mjecaaw), and each
+// was written back (#fje72wc) from the answers as recorded, only where its fingerprint was the one kept.
+//
+// The inputs were then cut (#zs1tjbq) from 94 to the 32 rows that catch mutants planted in the lexer, the block
+// string dedent and the parser: 61 in the package, each a flipped condition, an off-by-one, a dropped case, a wrong
+// value or a lost position behind a switch, every one run against every row. Keeping two rows a mutant still left
+// the package's testdata past 50 KB, so the set keeps the smallest cover: one row for each mutant it caught, and its
+// first row, its plainest case. After the cut every mutant fails exactly the tests it failed before. So the rows are
+// the behaviors they catch, not every case the set once held.
 //
 // To add or change an input, edit parse_inputs.json and record the answers again with the recorder, which
 // is attached to #bahm7k3 (record-graphql-js.mjs, its usage in its header): it reads the inputs, runs
@@ -89,7 +102,12 @@ func TestParseAgreesWithGraphqlJs(test *testing.T) {
 	}
 	answerIndexes, matchError := recorded.Match(inputEntries, answerEntries)
 	if matchError != nil {
-		test.Fatalf("%s: %v: record them again with the recorder attached to #bahm7k3", answersPath, matchError)
+		test.Fatalf(
+			"%s: %v: record them again with the recorder attached to #bahm7k3%s",
+			answersPath,
+			matchError,
+			oursUnanswered(inputs, answers.Answers),
+		)
 	}
 
 	identical, refusedByBoth, different := 0, 0, 0
@@ -103,7 +121,8 @@ func TestParseAgreesWithGraphqlJs(test *testing.T) {
 		want := answers.Answers[answerIndexes[position]]
 		recordedRefused := want.Error != ""
 		if input.Malformed != recordedRefused {
-			described := "it parses it to the tree " + want.Ast + " and the comments " + want.Comments
+			described := "it parses it to the tree\n" + oracle_testing.TreeText(want.Ast) + "\nand the comments\n" +
+				oracle_testing.TreeText(want.Comments)
 			if recordedRefused {
 				described = "it refuses it with the message " + want.Error
 			}
@@ -113,39 +132,36 @@ func TestParseAgreesWithGraphqlJs(test *testing.T) {
 		gotAst, gotComments, dumpParseError := dumpParse(input.Text)
 		switch {
 		case recordedRefused && dumpParseError != nil:
-			if got := recorded.Fingerprint(dumpParseError.Error()); got != want.Error {
+			if got := dumpParseError.Error(); got != want.Error {
 				fail(
-					"%s: both refuse, with different messages: graphql-js's is %s, and Go's is %s, %s",
+					"%s: both refuse, with different messages: graphql-js's (want) and Go's (got) part at %s",
 					input.Name,
-					want.Error,
-					got,
-					dumpParseError.Error(),
+					differential.Beside("graphql-js's", want.Error, "Go's", got),
 				)
 				continue
 			}
 			refusedByBoth++
 		case recordedRefused:
-			fail("%s: graphql-js refuses it (its message is %s) and Go parsed it", input.Name, want.Error)
+			fail("%s: graphql-js refuses it with the message %q and Go parsed it", input.Name, want.Error)
 		case dumpParseError != nil:
 			fail("%s: graphql-js parses it and Go refused: %v", input.Name, dumpParseError)
 		default:
-			gotAstText, gotAstError := recorded.CanonicalJson(gotAst)
-			gotCommentsText, gotCommentsError := recorded.CanonicalJson(gotComments)
-			if gotAstError != nil || gotCommentsError != nil {
-				fail("%s: Go's dump does not encode as JSON: %v, %v", input.Name, gotAstError, gotCommentsError)
-				continue
-			}
-			if got := recorded.Fingerprint(gotAstText); got != want.Ast {
-				fail("%s: graphql-js's tree is %s, and Go's is %s, %s", input.Name, want.Ast, got, gotAstText)
-				continue
-			}
-			if got := recorded.Fingerprint(gotCommentsText); got != want.Comments {
+			wantAstText, gotAstText := oracle_testing.TreeText(want.Ast), oracle_testing.TreeText(gotAst)
+			if gotAstText != wantAstText {
 				fail(
-					"%s: graphql-js's comments are %s, and Go's are %s, %s",
+					"%s: graphql-js's tree (want) and Go's (got) part at %s",
 					input.Name,
-					want.Comments,
-					got,
-					gotCommentsText,
+					differential.Beside("graphql-js's", wantAstText, "Go's", gotAstText),
+				)
+				continue
+			}
+			wantCommentsText := oracle_testing.TreeText(want.Comments)
+			gotCommentsText := oracle_testing.TreeText(gotComments)
+			if gotCommentsText != wantCommentsText {
+				fail(
+					"%s: graphql-js's comments (want) and Go's (got) part at %s",
+					input.Name,
+					differential.Beside("graphql-js's", wantCommentsText, "Go's", gotCommentsText),
 				)
 				continue
 			}
@@ -161,6 +177,29 @@ func TestParseAgreesWithGraphqlJs(test *testing.T) {
 		refusedByBoth,
 		different,
 	)
+}
+
+// oursUnanswered is Go's answer for each input no answer is recorded under the name of, so the red for an
+// answer deleted, or an input added, shows our side whole beside the answer that is not there.
+func oursUnanswered(inputs parseInputs, answers []parseAnswer) string {
+	answered := make(map[string]bool, len(answers))
+	for _, answer := range answers {
+		answered[answer.Name] = true
+	}
+	var account strings.Builder
+	for _, input := range inputs.Inputs {
+		if answered[input.Name] {
+			continue
+		}
+		gotAst, gotComments, dumpParseError := dumpParse(input.Text)
+		if dumpParseError != nil {
+			fmt.Fprintf(&account, "\n%s has no recorded answer, and Go refuses it: %v", input.Name, dumpParseError)
+			continue
+		}
+		fmt.Fprintf(&account, "\n%s has no recorded answer, and Go parses it to the tree\n%s\nand the comments\n%s",
+			input.Name, oracle_testing.TreeText(gotAst), oracle_testing.TreeText(gotComments))
+	}
+	return account.String()
 }
 
 // dumpParse parses one text and renders its tree and its comment list the way the oracle script does,

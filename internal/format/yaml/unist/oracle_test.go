@@ -1,6 +1,7 @@
 package unist
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/internal/format/differential"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -19,37 +22,44 @@ import (
 // is one object, one id), its _parent's id, and the keys it has. Where upstream throws, the error's name,
 // message and position were written instead.
 //
-// Upstream's trees are recorded (see package recorded), so no node runs here, and each answer keeps only the
-// recorded.Fingerprint of upstream's tree or error as parseDump writes it: every field of every node (type,
-// position with offsets in UTF-16 units, value, chomping, indent, markers, name, parameters, every child
-// list with null and [] told apart, and the comment slots), each node's identity numbered in the order the
-// dump first reaches it, its parent by that number, and which of the fields upstream's keys say the node's
-// type has. The test dumps Parse's tree the same way and compares the fingerprints, so the two are the same
-// graph field for field: the same node reached twice on one side is the same node reached twice on the
-// other, and every Parent is the node upstream's _parent is. Where upstream throws, Parse must fail with the
-// same name and message, and for a YAMLSyntaxError the same position. An answer can never be recorded
-// again, so a mismatch is a regression of ours, and the failure prints our dump in full.
+// Upstream's trees are recorded (see package recorded), so no node runs here, and each answer keeps upstream's
+// tree as parseTree writes it, or its error as errorDump does: every field of every node (type, position with
+// offsets in UTF-16 units, value, chomping, indent, markers, name, parameters, every child list with null and
+// [] told apart, and the comment slots), each node's identity numbered in the order the walk first reaches it,
+// its parent by that number, and which of the fields upstream's keys say the node's type has. The test writes
+// Parse's tree the same way and compares the two, so the two are the same graph field for field: the same
+// node reached twice on one side is the same node reached twice on the other, and every Parent is the node
+// upstream's _parent is. Where upstream throws, Parse must fail with the same name and message, and for a
+// YAMLSyntaxError the same position. An answer can never be recorded again, so a mismatch is a regression of
+// ours, and the failure shows differential.Beside's account of the two trees as oracle_testing.TreeText writes
+// them, one value a line: the first line where they part, a node or a list, the lines around it on each side,
+// and both whole.
 //
-// Each answers file under testdata/yaml_unist_parser holds, per input, the fingerprint of upstream's tree or
-// error, beside what it was recorded for: a fixture's name alone, its text read from fixture_inputs.json
-// (readFixtures); a generated input's text, since the test generates the input again from its seed; a
-// vendored input's digest. The recorder is
-// record-yaml.mjs, attached to #jddr94a, usage in its header; its trees were dumped and fingerprinted once,
-// when the answers became plain JSON, each offset upstream gave inside a surrogate pair (one error's end,
-// in the generated inputs) read as the pair's start, as unitOffsets.byteOffset reads it.
+// Each answers set under testdata/yaml_unist_parser, one plain JSON file, holds, per input, upstream's tree as
+// oracle_testing.Tree writes it, on its answer's one line, or its error's line, beside what it was recorded
+// for: a fixture's name alone, its text read from fixture_inputs.json (readFixtures); a generated input's
+// text, since the test generates the input again from its seed; a vendored input's digest. The recorder is
+// record-yaml.mjs, attached to #jddr94a, usage in its header; its trees were walked once, when the answers
+// became plain JSON, each offset upstream gave inside a surrogate pair (one error's end, in the generated
+// inputs) read as the pair's start, as unitOffsets.byteOffset reads it. They were kept for a while (#mjecaaw)
+// as the fingerprint of a text dump, every node on an indented line of its own, and each was written back
+// (#fje72wc) by walking upstream's tree as recorded into a dumpNode, only where that tree, written out as the
+// dump was, had the fingerprint kept.
 
 // yamlUnistParserDirectory holds the inputs and upstream's recorded answers for them.
 var yamlUnistParserDirectory = filepath.Join("testdata", "yaml_unist_parser")
 
-// suiteDirectory holds the yaml-test-suite's cases, shared with the other YAML packages.
+// suiteDirectory holds the yaml-test-suite's cases, shared with the other YAML packages: the 69 of its 402 that
+// mutants planted across the three parsers and the printer need (#fje72wc), a catch of each and a second where
+// the size budget leaves room, and M5DY, which the printer's unsettled list names.
 var suiteDirectory = filepath.Join("..", "testdata", "yaml_test_suite")
 
-// parseAnswer is one recorded answer: the input it was recorded for, and the recorded.Fingerprint of
-// upstream's tree or of its error, as parseDump writes them.
+// parseAnswer is one recorded answer: the input it was recorded for, and upstream's tree as parseTree writes it,
+// or its error as errorDump does.
 type parseAnswer struct {
 	recorded.RecordedFor
-	Root  string `json:"root"`
-	Error string `json:"error"`
+	Root  json.RawMessage `json:"root,omitempty"`
+	Error string          `json:"error,omitempty"`
 }
 
 // readInputs reads inputs files, with the entries their answers are matched by.
@@ -63,8 +73,14 @@ func readInputs(test *testing.T, paths ...string) ([]recorded.Input, []recorded.
 }
 
 // recordedParses reads the answers file at path and pairs it with the inputs' entries, returning upstream's
-// answer for each input, in the inputs' order, and the file's source and date.
-func recordedParses(test *testing.T, path string, entries []recorded.Entry) ([]parseAnswer, string) {
+// answer for each input, in the inputs' order, and the file's source and date. An answer missing for an
+// input, or recorded for another text, fails, with Parse's dump for every input no answer is recorded for.
+func recordedParses(
+	test *testing.T,
+	path string,
+	inputs []recorded.Input,
+	entries []recorded.Entry,
+) ([]parseAnswer, string) {
 	test.Helper()
 	answers, readJsonError := recorded.ReadJson[recorded.Answers[parseAnswer]](path)
 	if readJsonError != nil {
@@ -76,12 +92,13 @@ func recordedParses(test *testing.T, path string, entries []recorded.Entry) ([]p
 	}
 	indexes, matchError := recorded.Match(entries, answerEntries)
 	if matchError != nil {
-		test.Fatalf("%s: %v: record them again with record-yaml.mjs, attached to #jddr94a", path, matchError)
+		test.Fatalf("%s: %v: record them again with record-yaml.mjs, attached to #jddr94a%s", path, matchError,
+			portUnanswered(inputs, answers.Answers))
 	}
 	results := make([]parseAnswer, len(entries))
 	for position, index := range indexes {
 		answer := answers.Answers[index]
-		if (answer.Root == "") == (answer.Error == "") {
+		if (answer.Root == nil) == (answer.Error == "") {
 			test.Fatalf("%s: %q holds neither a tree nor an error, or both", path, answer.Name)
 		}
 		results[position] = answer
@@ -89,43 +106,48 @@ func recordedParses(test *testing.T, path string, entries []recorded.Entry) ([]p
 	return results, answers.Source + ", recorded " + answers.Recorded
 }
 
-// parts are the numbered inputs files of directory named prefix (recorded.Parts), each with its answers
-// file under yamlUnistParserDirectory, named answersPrefix and the same number, numbered the same way.
-func parts(test *testing.T, directory string, prefix string, answersPrefix string) ([]string, []string) {
-	test.Helper()
-	paths, partsError := recorded.Parts(directory, prefix)
-	if partsError != nil {
-		test.Fatal(partsError)
+// portUnanswered is Parse's tree or error for each input no answer is recorded under the name of, so the red
+// for an answer deleted, or an input added, shows the port's side whole beside the answer that is not there.
+func portUnanswered(inputs []recorded.Input, answers []parseAnswer) string {
+	answered := make(map[string]bool, len(answers))
+	for _, answer := range answers {
+		answered[answer.Name] = true
 	}
-	answersPaths, answersPartsError := recorded.Parts(yamlUnistParserDirectory, answersPrefix)
-	if answersPartsError != nil {
-		test.Fatal(answersPartsError)
+	var account strings.Builder
+	for _, input := range inputs {
+		if answered[input.Name] {
+			continue
+		}
+		root, parseError := Parse(input.Text, nil)
+		if parseError != nil {
+			fmt.Fprintf(&account, "\n%s has no recorded answer, and the port fails: %s", input.Name,
+				errorDump(input.Text, parseError))
+			continue
+		}
+		fmt.Fprintf(&account, "\n%s has no recorded answer, and the port's tree is\n%s", input.Name,
+			oracle_testing.TreeText(json.RawMessage(parseTree(input.Text, root))))
 	}
-	if len(answersPaths) != len(paths) {
-		test.Fatalf(
-			"%s holds %d %s*.json parts and %s %d %s*.json parts answering them",
-			directory,
-			len(paths),
-			prefix,
-			yamlUnistParserDirectory,
-			len(answersPaths),
-			answersPrefix,
-		)
-	}
-	return paths, answersPaths
+	return account.String()
+}
+
+// answersPath is the answers file of yamlUnistParserDirectory named set, set_answers.json.
+func answersPath(set string) string {
+	return filepath.Join(yamlUnistParserDirectory, set+"_answers.json")
 }
 
 // fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted parse_test.go, then the
-// texts TestOracleCanFail and TestComparisonSeesEveryField compare against.
+// texts TestOracleCanFail and TestComparisonSeesEveryField compare against: the 77 of 447 that mutants planted
+// across the transforms, factories and attach need (#fje72wc), a catch of each and a second where the size
+// budget leaves room, and those a comment here names.
 var fixtureInputs = filepath.Join(yamlUnistParserDirectory, "fixture_inputs.json")
 
 // fixtureAnswers is upstream's answer for each of fixtureInputs.
-var fixtureAnswers = filepath.Join(yamlUnistParserDirectory, "fixture_answers.json")
+var fixtureAnswers = answersPath("fixture")
 
 // readFixtures reads fixtureInputs, with entries that match each fixture's answer by its name alone, since
 // its text is in the file. An edited fixture is then held to the answer upstream gave its old text, which
-// the tree's positions and values tell apart: fixture 100 with one letter changed fails as a fingerprint
-// mismatch (#1mcvp3r).
+// the tree's positions and values tell apart: fixture 100 with one letter changed fails as a mismatch
+// (#1mcvp3r).
 func readFixtures(test *testing.T) ([]recorded.Input, []recorded.Entry) {
 	test.Helper()
 	inputs, entries := readInputs(test, fixtureInputs)
@@ -139,7 +161,7 @@ func readFixtures(test *testing.T) ([]recorded.Input, []recorded.Entry) {
 func recordedFixtures(test *testing.T) map[string]parseAnswer {
 	test.Helper()
 	inputs, entries := readFixtures(test)
-	results, _ := recordedParses(test, fixtureAnswers, entries)
+	results, _ := recordedParses(test, fixtureAnswers, inputs, entries)
 	byText := make(map[string]parseAnswer, len(inputs))
 	for index, input := range inputs {
 		byText[input.Text] = results[index]
@@ -194,13 +216,12 @@ func unitsOf(text string) []int {
 	return units
 }
 
-// dumper writes a tree or an error as parseDump does.
+// dumper writes a tree as parseTree does, or an error as errorDump does.
 type dumper struct {
 	text  string
 	units []int
-	// ids number the nodes in the order the dump first reaches them.
-	ids     map[*Node]int
-	builder strings.Builder
+	// ids number the nodes in the order the walk first reaches them.
+	ids map[*Node]int
 }
 
 // unit is the byte offset in UTF-16 units: past either end of the text a unit is a byte, as byteOffset
@@ -229,13 +250,7 @@ func (dumper *dumper) position(position Position) string {
 	)
 }
 
-func (dumper *dumper) line(depth int, text string) {
-	dumper.builder.WriteString(strings.Repeat("  ", depth))
-	dumper.builder.WriteString(text)
-	dumper.builder.WriteByte('\n')
-}
-
-// walked are the node's fields the dump walks, in its order.
+// walked are the node's fields the walk reaches, in its order.
 func walked(node *Node) [][]*Node {
 	return [][]*Node{
 		node.Children,
@@ -250,7 +265,7 @@ func walked(node *Node) [][]*Node {
 	}
 }
 
-// number gives every node the dump reaches its id, before any is written, so a parent reached later than its
+// number gives every node the walk reaches its id, before any is written, so a parent reached later than its
 // child is written by its number too.
 func (dumper *dumper) number(node *Node) {
 	if node == nil {
@@ -266,30 +281,40 @@ func (dumper *dumper) number(node *Node) {
 	}
 }
 
-// list writes a child list: nothing for null or no such field, its length and each node for an array.
-func (dumper *dumper) list(depth int, name string, nodes []*Node) {
+// dumpNode is one node as an answer keeps it and the test compares it: Node, a line of its type, its id, its
+// parent's, which fields it has, its position and the fields it holds, and beside it each child list and slot
+// it holds. A list that is null or no such field is absent, [] is an empty one, a null in a list is null, and
+// a slot holding null is absent.
+type dumpNode struct {
+	Node             string       `json:"node"`
+	Children         *[]*dumpNode `json:"children,omitempty"`
+	Tag              *dumpNode    `json:"tag,omitempty"`
+	Anchor           *dumpNode    `json:"anchor,omitempty"`
+	MiddleComments   *[]*dumpNode `json:"middleComments,omitempty"`
+	LeadingComments  *[]*dumpNode `json:"leadingComments,omitempty"`
+	IndicatorComment *dumpNode    `json:"indicatorComment,omitempty"`
+	TrailingComment  *dumpNode    `json:"trailingComment,omitempty"`
+	EndComments      *[]*dumpNode `json:"endComments,omitempty"`
+	Comments         *[]*dumpNode `json:"comments,omitempty"`
+}
+
+// list is a child list: nil for null or no such field, else each node.
+func (dumper *dumper) list(nodes []*Node) *[]*dumpNode {
 	if nodes == nil {
-		return
+		return nil
 	}
-	dumper.line(depth, fmt.Sprintf("%s: [%d]", name, len(nodes)))
+	written := make([]*dumpNode, len(nodes))
 	for index, each := range nodes {
-		dumper.node(depth+1, fmt.Sprintf("[%d]", index), each)
+		written[index] = dumper.node(each)
 	}
+	return &written
 }
 
-// slot writes a field holding one node, or nothing for null.
-func (dumper *dumper) slot(depth int, name string, node *Node) {
-	if node != nil {
-		dumper.node(depth, name, node)
-	}
-}
-
-// node writes the node on one line, then its lists and slots indented under it. The fields flags say which
-// of leadingComments, trailingComment and children the node's type has, as upstream's keys say.
-func (dumper *dumper) node(depth int, label string, node *Node) {
+// node is the node's line, with its lists and slots beside it. The fields flags say which of
+// leadingComments, trailingComment and children the node's type has, as upstream's keys say.
+func (dumper *dumper) node(node *Node) *dumpNode {
 	if node == nil {
-		dumper.line(depth, label+": null")
-		return
+		return nil
 	}
 	parent := "-"
 	if node.Parent != nil {
@@ -309,8 +334,7 @@ func (dumper *dumper) node(depth int, label string, node *Node) {
 		fields[2] = 'c'
 	}
 	text := fmt.Sprintf(
-		"%s: %s #%d parent=%s fields=%s %s",
-		label,
+		"%s #%d parent=%s fields=%s %s",
 		node.NodeType,
 		dumper.ids[node],
 		parent,
@@ -342,82 +366,91 @@ func (dumper *dumper) node(depth int, label string, node *Node) {
 		}
 		text += " parameters=[" + strings.Join(quoted, " ") + "]"
 	}
-	dumper.line(depth, text)
-	dumper.list(depth+1, "children", node.Children)
-	dumper.slot(depth+1, "tag", node.Tag)
-	dumper.slot(depth+1, "anchor", node.Anchor)
-	dumper.list(depth+1, "middleComments", node.MiddleComments)
-	dumper.list(depth+1, "leadingComments", node.LeadingComments)
-	dumper.slot(depth+1, "indicatorComment", node.IndicatorComment)
-	dumper.slot(depth+1, "trailingComment", node.TrailingComment)
-	dumper.list(depth+1, "endComments", node.EndComments)
-	dumper.list(depth+1, "comments", node.Comments)
+	return &dumpNode{
+		Node:             text,
+		Children:         dumper.list(node.Children),
+		Tag:              dumper.node(node.Tag),
+		Anchor:           dumper.node(node.Anchor),
+		MiddleComments:   dumper.list(node.MiddleComments),
+		LeadingComments:  dumper.list(node.LeadingComments),
+		IndicatorComment: dumper.node(node.IndicatorComment),
+		TrailingComment:  dumper.node(node.TrailingComment),
+		EndComments:      dumper.list(node.EndComments),
+		Comments:         dumper.list(node.Comments),
+	}
 }
 
-// parseDump is a parse of text as its fingerprint is compared: the tree, every node on a line of its own
-// with its fields and position, its lists and slots under it, or, when parseError is not nil, the error's
-// name and message, and for a YAMLSyntaxError its position. Offsets are in UTF-16 units, as upstream
-// recorded them, so a recorded tree was dumped as it came.
-func parseDump(text string, root *Node, parseError error) string {
+// parseTree is a parse of text as it is compared, as oracle_testing.Tree writes it: the root's dumpNode, every
+// node's line with its lists and slots beside it. Offsets are in UTF-16 units, as upstream recorded them, so
+// a recorded tree was walked as it came.
+func parseTree(text string, root *Node) string {
 	dumper := &dumper{text: text, units: unitsOf(text), ids: map[*Node]int{}}
-	if parseError != nil {
-		var syntaxError *SyntaxError
-		var thrown *ThrownError
-		switch {
-		case errors.As(parseError, &syntaxError):
-			dumper.line(0, fmt.Sprintf(
-				"error YAMLSyntaxError %s %s",
-				strconv.Quote(syntaxError.Message),
-				dumper.position(syntaxError.Position),
-			))
-		case errors.As(parseError, &thrown):
-			dumper.line(0, fmt.Sprintf("error %s %s", thrown.Name, strconv.Quote(thrown.Message)))
-		default:
-			dumper.line(0, "error  "+strconv.Quote(parseError.Error()))
-		}
-		return dumper.builder.String()
-	}
 	dumper.number(root)
-	dumper.node(0, "root", root)
-	return dumper.builder.String()
+	tree, treeError := oracle_testing.Tree(dumper.node(root))
+	if treeError != nil {
+		// No dumpNode fails to encode: it holds only strings and nodes.
+		return fmt.Sprintf("a tree that does not encode as JSON: %v", treeError)
+	}
+	return tree
+}
+
+// errorDump is a failed parse of text as it is compared: the error's name and message, and for a
+// YAMLSyntaxError its position, on one line.
+func errorDump(text string, parseError error) string {
+	dumper := &dumper{text: text, units: unitsOf(text)}
+	var syntaxError *SyntaxError
+	var thrown *ThrownError
+	switch {
+	case errors.As(parseError, &syntaxError):
+		return fmt.Sprintf(
+			"error YAMLSyntaxError %s %s\n",
+			strconv.Quote(syntaxError.Message),
+			dumper.position(syntaxError.Position),
+		)
+	case errors.As(parseError, &thrown):
+		return fmt.Sprintf("error %s %s\n", thrown.Name, strconv.Quote(thrown.Message))
+	}
+	return "error  " + strconv.Quote(parseError.Error()) + "\n"
 }
 
 // compareParse compares Parse's result for the text with upstream's recorded answer and returns the
 // difference, or "" when there is none.
 func compareParse(text string, expected parseAnswer) string {
 	root, parseError := Parse(text, nil)
-	return compareDump(parseDump(text, root, parseError), parseError != nil, expected)
+	return compareDump(text, root, parseError, expected)
 }
 
-// compareDump compares the port's dump, of an error when failed, with upstream's recorded answer by
-// fingerprint, and returns the difference, or "" when there is none. A difference prints both fingerprints
-// and the port's dump in full, since upstream's can never be recorded again and the port's is what to fix.
-func compareDump(dump string, failed bool, expected parseAnswer) string {
-	fingerprint := recorded.Fingerprint(dump)
-	switch {
-	case expected.Error != "" && !failed:
+// compareDump compares the port's tree for text, or its error when parseError is not nil, with upstream's
+// recorded answer, and returns the difference, or "" when there is none: differential.Beside's account of
+// upstream's and the port's, trees as oracle_testing.TreeText writes them, the first line where they part, the
+// lines around it on each side, and both whole.
+func compareDump(text string, root *Node, parseError error, expected parseAnswer) string {
+	if parseError != nil {
+		dump := errorDump(text, parseError)
+		switch {
+		case expected.Error == "":
+			return fmt.Sprintf(
+				"the port fails, %s, and upstream parses it to\n%s",
+				strings.TrimSuffix(dump, "\n"),
+				oracle_testing.TreeText(expected.Root),
+			)
+		case dump != expected.Error:
+			return "both fail, differently: upstream's error (want) and the port's (got) part at " +
+				differential.Beside("upstream's", expected.Error, "the port's", dump)
+		}
+		return ""
+	}
+	got := oracle_testing.TreeText(json.RawMessage(parseTree(text, root)))
+	if expected.Error != "" {
 		return fmt.Sprintf(
-			"upstream throws (its error is %s) and the port parses it to %s:\n%s",
-			expected.Error,
-			fingerprint,
-			dump,
+			"upstream throws, %s, and the port parses it to\n%s",
+			strings.TrimSuffix(expected.Error, "\n"),
+			got,
 		)
-	case expected.Error == "" && failed:
-		return fmt.Sprintf(
-			"upstream parses it (its tree is %s) and the port fails with %s:\n%s",
-			expected.Root,
-			fingerprint,
-			dump,
-		)
-	case failed && fingerprint != expected.Error:
-		return fmt.Sprintf(
-			"both fail, differently: upstream's error is %s, and the port's is %s:\n%s",
-			expected.Error,
-			fingerprint,
-			dump,
-		)
-	case !failed && fingerprint != expected.Root:
-		return fmt.Sprintf("upstream's tree is %s, and the port's is %s:\n%s", expected.Root, fingerprint, dump)
+	}
+	if want := oracle_testing.TreeText(expected.Root); got != want {
+		return "upstream's tree (want) and the port's (got) part at " +
+			differential.Beside("upstream's", want, "the port's", got)
 	}
 	return ""
 }
@@ -433,7 +466,7 @@ func compareAll(
 	maximumReported int,
 ) (failures int, errored int) {
 	test.Helper()
-	expected, source := recordedParses(test, answersPath, entries)
+	expected, source := recordedParses(test, answersPath, inputs, entries)
 	for index, input := range inputs {
 		if expected[index].Error != "" {
 			errored++

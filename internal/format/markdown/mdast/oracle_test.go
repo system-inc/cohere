@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
-	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // The tree oracle: the fork's markdown bundle's own parser, the exact code the format oracle ran. Every node of
@@ -17,9 +16,9 @@ import (
 //
 // The trees were recorded (see oracle_testing) as the JSON text upstream's parser gave:
 // prettierPlugins.markdown.parsers.markdown.parse on the text, serialized by JSON.stringify with every `data`
-// key (hast hints for HTML output) dropped. The golden keeps the fingerprint of that tree as
-// recorded.CanonicalJson writes it, with a front matter node's own start and end dropped first, parser
-// bookkeeping its position restates; the Go tree is described in the same shape and fingerprinted alike.
+// key (hast hints for HTML output) dropped. The golden keeps that tree as oracle_testing.Tree writes it, on one
+// line, with a front matter node's own start and end dropped first, parser bookkeeping its position restates;
+// the Go tree is described in the same shape and written alike, and a failure shows both indented.
 
 type treeOracle struct {
 	golden *oracle_testing.Golden
@@ -184,8 +183,8 @@ func (oracle *treeOracle) answer(text string) oracle_testing.Answer {
 	return oracle.golden.Answer(oracle_testing.Key("tree", text))
 }
 
-// serializeTree is the port's tree for text as the golden fingerprints upstream's: described, its offsets
-// converted from bytes to UTF-16 units, and written by recorded.CanonicalJson.
+// serializeTree is the port's tree for text as the golden keeps upstream's: described, its offsets converted
+// from bytes to UTF-16 units, and written by oracle_testing.Tree.
 func serializeTree(text string) (string, error) {
 	root, parseMarkdownError := ParseMarkdown(text, nil)
 	if parseMarkdownError != nil {
@@ -193,7 +192,7 @@ func serializeTree(text string) (string, error) {
 	}
 	description := describe(root)
 	convertOffsets(description, utf16Offsets(text))
-	return recorded.CanonicalJson(description)
+	return oracle_testing.Tree(description)
 }
 
 // utf16Offsets maps every byte offset of text, and its end, to its UTF-16 index; a byte inside a character
@@ -224,22 +223,20 @@ func compareTree(oracle *treeOracle, text string) string {
 	if serializeError != nil {
 		return "the port failed: " + serializeError.Error()
 	}
-	if !answer.Is(serialized) {
-		return answer.Against(serialized)
+	if !answer.IsTree(serialized) {
+		return answer.AgainstTree(serialized)
 	}
 	return ""
 }
 
+// treeFixtures were cut from ten to five by 32 mutants planted in this package (#zs1tjbq): for each mutant they
+// caught, two fixtures that catch it where all ten had two, plus the empty document as the plain case. Only they
+// hold an astral character inside front matter, which blanking must turn into two spaces.
 var treeFixtures = []string{
 	"",
-	"a",
-	"a\nb\n\nc",
-	"# x",
-	"---\ntitle: x\n---\n\nbody",
 	"---\nt: é😀\n---\n\nbody é😀 x",
 	"+++\na = 1\n+++\n",
 	"é😀 a\n\nb",
-	"***",
 	"a  \nb\\\nc",
 }
 
@@ -265,7 +262,7 @@ func TestTreeOracleCanFail(test *testing.T) {
 	if strongError != nil {
 		test.Fatal(strongError)
 	}
-	if expected.Is(strong) {
+	if expected.IsTree(strong) {
 		test.Fatal("no difference found between the trees of *a* and **a**")
 	}
 	if difference := compareTree(oracle, "*a*"); difference != "" {
@@ -277,26 +274,28 @@ func TestTreeOracleCanFail(test *testing.T) {
 // tables, nested lists and embedded code, the constructs the corpus harness reported most.
 var documentsDirectory = filepath.Join("..", "testdata", "documents")
 
-// TestDocumentTreesMatchUpstream compares the tree of every document with upstream's recorded tree. It replaces
-// TestCorpusTreesMatchUpstream, which walked whatever directory a variable named with the live oracle; these
-// documents are in the repository, so every default run checks them.
+// treeDocuments are the documents whose trees are compared, five of the six (#zs1tjbq). Of 32 mutants planted in
+// this package, each of these five is the only document that catches at least one: embeds.md a fence's info read
+// as its meta, mixed.md TOML front matter, nested_lists.md a task's check and its paragraph's start, prose.md
+// references, footnotes, entities, autolinks, math and wiki links, tables.md an escaped pipe in code and an
+// astral character's offsets. cjk.md left: every mutant it caught, two of the others catch. The five are still
+// past 50 KB, and the size is the point: each tree carries every node's start and end, which is what this
+// compares, and the trees can never be recorded again.
+var treeDocuments = []string{"embeds.md", "mixed.md", "nested_lists.md", "prose.md", "tables.md"}
+
+// TestDocumentTreesMatchUpstream compares the tree of each of treeDocuments with upstream's recorded tree. It
+// replaces TestCorpusTreesMatchUpstream, which walked whatever directory a variable named with the live oracle;
+// these documents are in the repository, so every default run checks them.
 func TestDocumentTreesMatchUpstream(test *testing.T) {
 	test.Parallel()
-	paths, globError := filepath.Glob(filepath.Join(documentsDirectory, "*.md"))
-	if globError != nil {
-		test.Fatal(globError)
-	}
-	if len(paths) < 6 {
-		test.Fatalf("%s holds %d documents, fewer than the six it was written with", documentsDirectory, len(paths))
-	}
 	oracle := newTreeOracle(test)
-	for _, path := range paths {
-		contents, readError := os.ReadFile(path)
+	for _, name := range treeDocuments {
+		contents, readError := os.ReadFile(filepath.Join(documentsDirectory, name))
 		if readError != nil {
 			test.Fatal(readError)
 		}
 		if difference := compareTree(oracle, string(contents)); difference != "" {
-			test.Errorf("%s: %s", filepath.Base(path), difference)
+			test.Errorf("%s: %s", name, difference)
 		}
 	}
 }
