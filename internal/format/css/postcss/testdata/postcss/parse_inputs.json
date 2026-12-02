@@ -22,6 +22,7 @@
     {"name":"free semicolon before non-ASCII","text":"a{}   ;é{}"},
     {"name":"CR only","text":"a{\rb:c\r}\r"},
     {"name":"progid before a colon","text":"a{b:progid:c}"},
+    {"name":"property ending in a hex escape then space","text":"a { \\31 0 : b }"},
     {"name":"important lookalikes","text":"a{b:important;c:!important;d:x!imp;e:x !important!important}"},
     {"malformed":true,"name":"unclosed block","text":"a{"},
     {"malformed":true,"name":"unclosed nested block","text":"a{b{c:d}"},
