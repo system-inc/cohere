@@ -1,0 +1,108 @@
+package load
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"testing"
+
+	"golang.org/x/tools/go/packages"
+
+	"github.com/system-inc/cohere/internal/go_language/export_data"
+)
+
+// sharedInstanceDependency is dep, whose G[int] is F's result and whose G[T].Clone returns H[T], so H[int] is born
+// only when an importer first asks G[int] for its methods (#bd31yd3).
+const sharedInstanceDependency = "package dep\n\ntype G[T any] []T\n\ntype H[T any] []T\n\n" +
+	"func F() (g G[int]) { return }\n\nfunc (G[T]) Clone() (c H[T]) { return }\n"
+
+// sharedInstanceFiles are a module whose a and b import dep and are checked beside each other: a reads Clone's
+// result as a call's, which go/types reads unlocked to see whether it is complete, and b ranges over it, which
+// expands it under its own lock.
+var sharedInstanceFiles = map[string]string{
+	"go.mod":     "module example.com/shared\n\ngo 1.21\n",
+	"dep/dep.go": sharedInstanceDependency,
+	"a/a.go":     "package a\n\nimport \"example.com/shared/dep\"\n\nfunc Use() { x := dep.F().Clone(); _ = x }\n",
+	"b/b.go":     "package b\n\nimport \"example.com/shared/dep\"\n\nfunc Use() { for range dep.F().Clone() {} }\n",
+}
+
+// dependencyRestorer restores dep alone from exportData, as a run restores a package from the findings cache or
+// the system cache.
+type dependencyRestorer struct {
+	exportData []byte
+}
+
+// Restore is dep's restore.
+func (restorer *dependencyRestorer) Restore(
+	_ string,
+	_ types.Sizes,
+	reachable []*packages.Package,
+	_ []*packages.Package,
+	_ *FolderPackages,
+) map[*packages.Package]*Restored {
+	restored := map[*packages.Package]*Restored{}
+	for _, each := range reachable {
+		if each.PkgPath == "example.com/shared/dep" {
+			restored[each] = &Restored{ReadExportData: func() ([]byte, error) { return restorer.exportData, nil }}
+		}
+	}
+	return restored
+}
+
+// dependencyExportData is dep checked alone and written as export data.
+func dependencyExportData(test *testing.T) []byte {
+	test.Helper()
+	fileSet := token.NewFileSet()
+	parsed, parseError := parser.ParseFile(fileSet, "dep.go", sharedInstanceDependency, 0)
+	if parseError != nil {
+		test.Fatal(parseError)
+	}
+	checked, checkError := (&types.Config{}).Check("example.com/shared/dep", fileSet, []*ast.File{parsed}, nil)
+	if checkError != nil {
+		test.Fatal(checkError)
+	}
+	written, writeError := export_data.Write(fileSet, checked)
+	if writeError != nil {
+		test.Fatal(writeError)
+	}
+	return written
+}
+
+// Two packages checked at once share no instance go/types has yet to expand, whether their dependency was checked
+// from source or restored from export data: each is expanded at its hand-off, before its done closes and its
+// importers start (#bd31yd3). Under -race each step fails within its rounds when a package is handed on
+// unexpanded; without -race it proves only that the fixture loads clean.
+func TestTwoImportersCheckedAtOnceShareNoInstanceLeftToExpand(test *testing.T) {
+	test.Parallel()
+	for _, step := range []struct {
+		name     string
+		restorer func(test *testing.T) Restorer
+	}{
+		{"dependency checked from source", func(*testing.T) Restorer { return nil }},
+		{"dependency restored from export data", func(test *testing.T) Restorer {
+			return &dependencyRestorer{exportData: dependencyExportData(test)}
+		}},
+	} {
+		test.Run(step.name, func(test *testing.T) {
+			test.Parallel()
+			directory := test.TempDir()
+			writeListingFiles(test, directory, sharedInstanceFiles)
+			restorer := step.restorer(test)
+			for range 20 {
+				loaded, loadError := PackagesCached(directory, []string{"./a", "./b"}, []string{"GOWORK=off"}, nil,
+					Caching{Restorer: restorer})
+				if loadError != nil {
+					test.Fatal(loadError)
+				}
+				if len(loaded.Diagnostics) > 0 {
+					test.Fatalf("the load found %+v", loaded.Diagnostics)
+				}
+				if restorer != nil && loaded.PackagesFromExportData != 1 {
+					test.Fatalf("want dep restored from export data, got %d packages from it",
+						loaded.PackagesFromExportData)
+				}
+			}
+		})
+	}
+}
