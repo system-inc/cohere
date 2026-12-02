@@ -265,16 +265,28 @@ func racePackages(races []string) []string {
 // plainLogs is every package's test log from the plain run's parts of output, the run before boxRaceMarker, each
 // package's lines from all of its parts joined in the order they ran, read from reads by each part's work directory:
 // the shape proveWholeTree holds a whole tree reader's reads to, as testReads gave it before it kept each part apart
-// (#39hqrxk). The -race parts are left out, as they were, since a reader is proven by the run it keys. Output read
-// only in part is no log of every part, so it returns none and why.
+// (#39hqrxk). The -race parts are left out, since a reader's plain run is proven by the plain key; raceLogs reads them.
+// Output read only in part is no log of every part, so it returns none and why.
 func plainLogs(output []byte, reads map[string]map[string][]string) (map[string][]string, error) {
+	return logsOfParts(output, reads, false)
+}
+
+// raceLogs is plainLogs for the -race parts, the run after boxRaceMarker: a keyed reader's -race run is proven by
+// these (proveWholeTreeRaces).
+func raceLogs(output []byte, reads map[string]map[string][]string) (map[string][]string, error) {
+	return logsOfParts(output, reads, true)
+}
+
+// logsOfParts is every package's test log from the parts of output that are -race parts when race is set and plain
+// ones otherwise.
+func logsOfParts(output []byte, reads map[string]map[string][]string, race bool) (map[string][]string, error) {
 	parts, partsError := testParts(output)
 	if partsError != nil {
 		return nil, fmt.Errorf("the tests' output was read only in part: %w", partsError)
 	}
 	logs := map[string][]string{}
 	for _, part := range parts {
-		if strings.HasPrefix(part.name, "-race") {
+		if strings.HasPrefix(part.name, "-race") != race {
 			continue
 		}
 		for importPath, log := range reads[part.work] {
