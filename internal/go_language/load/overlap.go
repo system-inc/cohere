@@ -30,6 +30,9 @@ type Overlap struct {
 	// Rewritten is Loaded.Rewritten as the load fills it, which holds a package's rewritten files once Ready closes.
 	Rewritten *Rewritten
 
+	// FolderPackages is Loaded.FolderPackages, whole before any package is checked, so it may be read at once.
+	FolderPackages *FolderPackages
+
 	nodes map[*packages.Package]*node
 
 	// ended is closed when the load returns, whatever it returns.

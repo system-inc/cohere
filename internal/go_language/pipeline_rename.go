@@ -867,6 +867,7 @@ func (pipeline *pipeline) askedOver(current *load.Loaded, overlay map[string][]b
 		SingleThreaded: pipeline.request.switches["single-threaded"],
 		ReadFile:       pipeline.sourceReader(overlay, current.Rewritten),
 		Timing:         pipeline.timing,
+		FolderPackages: current.FolderPackages,
 	})
 	if checkError != nil {
 		pipeline.note("the naming rules could not run over the renamed tree, so no further round renames: %v",

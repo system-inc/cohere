@@ -70,6 +70,7 @@ func (restorer *lateRestorer) Restore(
 	_ types.Sizes,
 	reachable []*packages.Package,
 	_ []*packages.Package,
+	_ *FolderPackages,
 ) map[*packages.Package]*Restored {
 	restored := map[*packages.Package]*Restored{}
 	for _, each := range reachable {

@@ -153,6 +153,10 @@ type Loaded struct {
 	// reader of a file's source reads in place of the disk's (see Rewritten).
 	Rewritten *Rewritten
 
+	// FolderPackages is whether the package each external test package tests has files in this build, by the external
+	// test package's ID, read from the listing (see FolderPackages).
+	FolderPackages *FolderPackages
+
 	// testFunctions is each test variant to analyze's refused test functions, judged as it was checked, for the
 	// diagnostics, one Caching.Analyzes turned down included, since go test refuses them all the same.
 	testFunctions map[*packages.Package][]Diagnostic
@@ -597,7 +601,8 @@ func fromSource(
 			loaderName = LoaderCgoTranslated
 		}
 		timeline.Tell(caching.Timeline, "restore.begin")
-		typeChecker.restored = caching.Restorer.Restore(loaderName, sizes, loadedOf(reachable), analyzedPackages)
+		typeChecker.restored = caching.Restorer.Restore(loaderName, sizes, loadedOf(reachable), analyzedPackages,
+			built.folderPackages)
 		timeline.Tell(caching.Timeline, "restore.end")
 	}
 	// Made after the restore, which RecordReads may read, and before any package is checked, the restored ones too,
@@ -637,14 +642,15 @@ func fromSource(
 			nodes[current.loaded] = current
 		}
 		caching.Begin(&Overlap{
-			Packages:  analyzedPackages,
-			Reads:     typeChecker.reads,
-			Bodiless:  typeChecker.bodiless,
-			WalkSlots: &WalkSlots{slots: typeChecker.slots},
-			Rewritten: typeChecker.rewritten,
-			nodes:     nodes,
-			ended:     ended,
-			withheld:  &withheldDeclarations,
+			Packages:       analyzedPackages,
+			Reads:          typeChecker.reads,
+			Bodiless:       typeChecker.bodiless,
+			WalkSlots:      &WalkSlots{slots: typeChecker.slots},
+			Rewritten:      typeChecker.rewritten,
+			FolderPackages: built.folderPackages,
+			nodes:          nodes,
+			ended:          ended,
+			withheld:       &withheldDeclarations,
 		})
 	}
 	if caching.AtGate != nil {
@@ -703,6 +709,7 @@ func fromSource(
 		ReadsRecorded:                     len(typeChecker.reads),
 		WalkSlots:                         &WalkSlots{slots: typeChecker.slots},
 		Rewritten:                         typeChecker.rewritten,
+		FolderPackages:                    built.folderPackages,
 		testFunctions:                     typeChecker.testFunctions,
 	}, nil
 }

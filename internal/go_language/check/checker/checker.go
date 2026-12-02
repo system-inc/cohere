@@ -11,7 +11,7 @@
 // "cohere:", and a test in internal/go_language/copied holds every other
 // line to upstream's, byte for byte.
 //
-// The changes are twenty-one.
+// The changes are twenty-two.
 //
 // The first is the release. Upstream's Analyze keeps every action's
 // Result until the whole graph finishes, under its own "TODO(adonovan):
@@ -295,6 +295,18 @@
 // the pass's package included (moduleLookup), read off the load's
 // packages as go list placed them, as the pass's own Module is. The
 // checker never reads it. Unset, ResultOf holds no modules.
+//
+// The twenty-second is Options.FolderPackages, the seam a rule that
+// judges folders reads its folder's other package through (#zmryat5). A
+// folder holding package p and its external tests p_test is two
+// packages and two passes, and each pass sees only its own. For an
+// external test package, FolderPackages answers whether p has files in
+// this build, by the pass's package's ID, and Options.FolderPackage keys
+// that bit in the ResultOf of every pass on the external test package,
+// as Options.FactHost keys the host's side, so p_test reports the folder
+// only when p's own pass has nothing to report it from. A pass on any
+// other package holds nothing under it. The checker never reads it.
+// Unset, ResultOf holds no bit.
 //
 // What else differs, because this module cannot import x/tools'
 // internal packages:
@@ -601,6 +613,17 @@ type Options struct {
 	// included (see moduleLookup), a key never run, as Dependents is.
 	// Unset, ResultOf holds no modules.
 	Modules *analysis.Analyzer
+
+	// cohere: FolderPackages, when set, answers, for the package whose ID
+	// is packageId, whether the package it tests has files in this build,
+	// and whether it is an external test package at all. It is called for
+	// every action that runs a pass, as the action starts, on the action's
+	// goroutine, so it must be safe to call from several at once.
+	// FolderPackage, when FolderPackages is set too, keys the bit, a bool,
+	// in the ResultOf of every pass on an external test package, a key
+	// never run, as Dependents is. Unset, ResultOf holds no bit.
+	FolderPackages func(packageId string) (hasFiles bool, external bool)
+	FolderPackage  *analysis.Analyzer
 
 	// cohere: slots, workers and observeGroup are the scheduler's test
 	// hooks (see schedule). slots, above 0, is how many packages run at once
@@ -1182,6 +1205,13 @@ func (act *Action) execOnce() {
 	// cohere: Options.Modules, the modules of the package's closure.
 	if act.opts.Modules != nil {
 		inputs[act.opts.Modules] = moduleLookup(act.Package)
+	}
+	// cohere: Options.FolderPackage, whether the package an external test
+	// package tests has files, absent on any other package.
+	if act.opts.FolderPackage != nil && act.opts.FolderPackages != nil {
+		if hasFiles, external := act.opts.FolderPackages(act.Package.ID); external {
+			inputs[act.opts.FolderPackage] = hasFiles
+		}
 	}
 	// cohere: Options.BodyRecords, the ask under Options.RecordBodies.
 	if act.opts.BodyRecords != nil && act.opts.RecordBodies {
