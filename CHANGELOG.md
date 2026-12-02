@@ -18,6 +18,12 @@ project below it under `projects/<its path>`, cohere-swift's build scratch inclu
 repository writes a `.cache` of its own. A run started inside a project is that project's root and keeps its own.
 A project's old `.cache` folder is left as it was and can be deleted (#f2dnhaz).
 
+The settings file is `Cohere.jsonc`, and a Nexus tier's is `NexusCohere.jsonc`. Each may say why beside what it
+sets: line and block comments and trailing commas are read as JSON with comments. `CohereSettings.json` and
+`NexusCohereSettings.json` are no longer read, not even as a fallback, and a directory holding the old name
+without the new one is refused by name ("CohereSettings.json is no longer read; rename it Cohere.jsonc"),
+rather than run on the defaults (#w4j7hdr).
+
 ### `cohere:next`
 
 - Setting changed: `ignorePatterns`
@@ -319,7 +325,7 @@ The first release. It carries these rule sets:
 - `cohere:tailwind`, 12 rules on
 - `cohere:typescript`, 268 rules on
 
-Zero config: a project with no `Cohere.jsonc`, or one that names no `cohere:` set, gets the house
+Zero config: a project with no `CohereSettings.json`, or one that names no `cohere:` set, gets the house
 stack, each set where the code shows it fits. `cohere:typescript` applies to every file, `cohere:react`
 to each file that imports react or contains JSX, `cohere:next` to each file that imports next or is one
 of Next's own files, and `cohere:tailwind` to every file when the root stylesheet imports `tailwindcss`.
@@ -332,7 +338,7 @@ every off and departure still says why. `nexus/import-no-forbidden-source`,
 
 Formatting: a project that configures nothing formats with the house block `cohere:typescript` carries
 (tab width 4, single quotes, print width 120). A project outside the `cohere:system-inc/*` sets may set
-its own `format` block in `Cohere.jsonc`, applied over Prettier's defaults, so `"format": {}`
+its own `format` block in `CohereSettings.json`, applied over Prettier's defaults, so `"format": {}`
 means Prettier's defaults. A project that extends a `cohere:system-inc/*` set takes its format from that
 chain's Nexus tier alone, and a `format` block anywhere else in it is refused.
 
@@ -363,7 +369,7 @@ chain's Nexus tier alone, and a `format` block anywhere else in it is refused.
 message`, and one footer line, `✓ 💎 0.7s • 2 cohered (480 rules • 3 checked • 3,923 cached)`, whose
   counts are exact and which names anything the run did not check even when it passes. `--verbose`
   prints everything a run printed before, notes included, and `--phases` (or
-  `"output": { "phases": true }` in `Cohere.jsonc`) adds the phase timings to the footer. Exit
+  `"output": { "phases": true }` in `CohereSettings.json`) adds the phase timings to the footer. Exit
   codes are unchanged.
 - `getter-return` checks TypeScript files, as ESLint does where a config turns it on there. It used to
   skip every `.ts` and `.tsx` file. It also reports what ESLint reports: a bare `return;` at the
