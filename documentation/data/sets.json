@@ -7885,6 +7885,105 @@
                         "severity": "off"
                     }
                 ]
+            },
+            {
+                "definedIn": "cohere:system-inc/structure",
+                "files": ["**/libraries/nexus/**"],
+                "reason": "Nexus sits below Structure and cannot import it, so Structure's rules that ask for its own NetworkService, storage, pages, components and theme could only ever be excused there, in every project that vendors Structure. Organized imports, house style Nexus follows too, stays on. structure_nexus_override_test.go holds every structure rule this tier runs to one side or the other (#qxpk88c).",
+                "rules": [
+                    {
+                        "name": "structure/boundary-no-project-theme-value",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/import-require-react-namespace",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/network-no-direct-fetch",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/network-no-forbidden-import",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/network-no-invalidate-cache-in-on-success",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/network-no-invalidate-cache-literal-key",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/network-no-string-literal-query",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/network-require-hook-options-parameter",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/network-require-hook-request-suffix",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/network-require-hook-variables-type",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/next-no-near-miss-route-export",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/next-no-page-state",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/next-require-api-parameter-name",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/next-require-page-default-export",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/react-component-no-const-assignment",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/react-component-no-destructuring",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/react-component-no-forward-ref",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/react-component-require-properties-type-suffix",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/react-element-no-anchor",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/react-element-no-horizontal-rule",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/react-hook-require-result-naming",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/storage-no-direct-local-storage",
+                        "severity": "off"
+                    },
+                    {
+                        "name": "structure/tailwind-no-physical-direction",
+                        "severity": "off"
+                    }
+                ]
             }
         ]
     },
