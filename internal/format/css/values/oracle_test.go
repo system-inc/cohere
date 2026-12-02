@@ -66,6 +66,13 @@ func strictResult(answer parseAnswer) oracleResult {
 // for a while (#mjecaaw), and each was written back (#fje72wc) from the answers as recorded, only where its
 // fingerprint was the one kept.
 //
+// The inputs were then cut (#zs1tjbq) from 80 to the 27 rows that catch mutants planted in the tokenizer, the
+// parser and the nodes: 31 of them, each a flipped condition, an off-by-one, a dropped case, a wrong token kind or
+// a lost position behind a switch, every one run against every row. The set keeps, for each mutant it caught, two
+// rows that catch it where the whole set had two, its first row, its plainest case, and its last row, so the cut
+// removes whole entries; after the cut every mutant fails exactly the tests it failed before. So the rows are the
+// behaviors they catch, not every case the set once held.
+//
 // To add or change an input, edit parse_inputs.json and record the answers again with
 // record-postcss-values-parser.mjs, attached to #yah3d69, its usage in its header, writing them as
 // parse_answers.json holds them. An answer recorded for another text than its input's fails here (see
