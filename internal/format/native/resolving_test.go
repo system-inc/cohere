@@ -28,15 +28,15 @@ func TestResolvingFormatsEachFileWithItsOwnDirectorysOptions(test *testing.T) {
 		// Each repository extends its own Nexus tier, the one file a format block may live in.
 		nexusTier := `{"format": {"printWidth": ` + printWidth + `}}`
 		if writeError := os.WriteFile(
-			filepath.Join(root, name, "NexusCohereSettings.json"),
+			filepath.Join(root, name, "NexusCohere.jsonc"),
 			[]byte(nexusTier),
 			0o644,
 		); writeError != nil {
 			test.Fatal(writeError)
 		}
-		settings := `{"extends": "./NexusCohereSettings.json"}`
+		settings := `{"extends": "./NexusCohere.jsonc"}`
 		if writeError := os.WriteFile(
-			filepath.Join(root, name, "CohereSettings.json"),
+			filepath.Join(root, name, "Cohere.jsonc"),
 			[]byte(settings),
 			0o644,
 		); writeError != nil {

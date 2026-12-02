@@ -16,7 +16,7 @@ import (
  * Which options a directory is formatted with.
  *
  * Zero config is the house stack, our format included (Kirk, 2026-10-04, #bfxz13m): a tree with no
- * CohereSettings.json, or settings that never say how to format, formats with the house block that
+ * Cohere.jsonc, or settings that never say how to format, formats with the house block that
  * cohere:typescript carries. A project going its own way sets a `format` block in its own settings,
  * applied over Prettier's defaults, so `{}` means Prettier's defaults.
  *
@@ -24,14 +24,14 @@ import (
  * (configuration.InOurTiers, the predicate the lint loader shares) takes its block from the Nexus tier alone, and a
  * `format` key anywhere else in it is refused, naming the file, as is a Nexus tier without the block.
  *
- * So this resolves from the nearest CohereSettings.json walking up from the directory and follows its
+ * So this resolves from the nearest Cohere.jsonc walking up from the directory and follows its
  * `extends` chain as the lint loader does. Prettier config left behind in its old place is refused
- * wherever the walk meets it, whatever it says: cohere reads format options from CohereSettings.json
+ * wherever the walk meets it, whatever it says: cohere reads format options from Cohere.jsonc
  * alone. A refusal says which file and why.
  */
 
 // SettingsFileName is the file a repository's cohere configuration lives in.
-const SettingsFileName = "CohereSettings.json"
+const SettingsFileName = "Cohere.jsonc"
 
 // ErrPrettierConfigRemains is a refusal over Prettier config left where cohere no longer reads it. A
 // caller walking repositories it was not asked about (a nested one, pinned to its own adoption) can
@@ -66,7 +66,7 @@ var prettierConfigFiles = []string{
 type Resolution struct {
 	Options Options
 
-	// Source is the CohereSettings.json the options were resolved from, or empty when none was found and
+	// Source is the Cohere.jsonc the options were resolved from, or empty when none was found and
 	// Prettier's own defaults apply. The files it extends may have written some of them.
 	Source string
 
@@ -102,7 +102,7 @@ func PrettierDefaults() Options {
 	}
 }
 
-// Resolve finds the CohereSettings.json governing directory and applies its format block over
+// Resolve finds the Cohere.jsonc governing directory and applies its format block over
 // Prettier's defaults.
 func Resolve(directory string) (Resolution, error) {
 	return NewResolver().Resolve(directory)
@@ -164,7 +164,7 @@ func chainOf(path string) (Resolution, error) {
 
 // NexusTierFileName is the Nexus tier as a file, the copy the Nexus repository keeps for its ESLint twin.
 // No chain names it: ours reach the tier as NexusTierSetName.
-const NexusTierFileName = "NexusCohereSettings.json"
+const NexusTierFileName = "NexusCohere.jsonc"
 
 // NexusTierSetName is the Nexus tier as the rule set cohere carries. Every set extends it, and its
 // format block is the house format, what zero config formats with.

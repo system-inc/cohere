@@ -134,7 +134,7 @@ format_set=$(git -C $cohere_checkout show $cohere_commit:internal/settings/sets/
   const { ignore = [], ...options } = format;
   fs.writeFileSync(logs + "/oxfmtrc.json", JSON.stringify(options));
   fs.writeFileSync(logs + "/format-ignore.txt", ignore.join("\n") + "\n");
-  const tailwind = JSON.parse(fs.readFileSync("CohereSettings.json", "utf8")).settings?.["better-tailwindcss"] ?? {};
+  const tailwind = JSON.parse(fs.readFileSync("Cohere.jsonc", "utf8")).settings?.["better-tailwindcss"] ?? {};
   const prettier = { ...options, plugins: [require.resolve("prettier-plugin-tailwindcss", { paths: [tools] })] };
   if (tailwind.entryPoint) prettier.tailwindStylesheet = copy + "/" + tailwind.entryPoint.replace(/^\.\//, "");
   if (tailwind.callees) prettier.tailwindFunctions = tailwind.callees;

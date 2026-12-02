@@ -75,10 +75,10 @@ func TestNoFixReportsWhatFixAndFormatWouldChange(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":            fixScopeTsconfig,
-		"CohereSettings.json":      `{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"error"}}`,
-		"NexusCohereSettings.json": `{"format":{"ignore":[]}}`,
-		"Clean.ts":                 "export const clean = 1;\n",
+		"tsconfig.json":     fixScopeTsconfig,
+		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
+		"Clean.ts":          "export const clean = 1;\n",
 	})
 
 	// Whatever the formatter wants of the fixture's own files, a writing run settles it. `--format-all`

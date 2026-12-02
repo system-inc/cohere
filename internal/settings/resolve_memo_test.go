@@ -65,7 +65,7 @@ func TestHouseVariantsNeverShareAResolution(test *testing.T) {
 	root := test.TempDir()
 	component := filepath.Join(root, "source", "Button.tsx")
 	server := filepath.Join(root, "server", "index.ts")
-	loaded, loadHouseError := LoadHouse(filepath.Join(root, "CohereSettings.json"), nil, HouseDetection{
+	loaded, loadHouseError := LoadHouse(filepath.Join(root, "Cohere.jsonc"), nil, HouseDetection{
 		ReactFiles:      map[string]bool{component: true},
 		TailwindSkipped: "no Tailwind stylesheet",
 	})

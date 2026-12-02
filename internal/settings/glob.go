@@ -1,4 +1,4 @@
-// Package settings reads CohereSettings.json and its chain, and decides which rules apply to which files.
+// Package settings reads Cohere.jsonc and its chain, and decides which rules apply to which files.
 //
 // Without this, every rule is all-or-nothing across the whole tree, and the pressure that creates
 // runs exactly backwards: the only way to accommodate one directory is to disable a rule

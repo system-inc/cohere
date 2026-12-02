@@ -307,7 +307,7 @@ func TestASwiftRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			}
 		}},
 		{"the settings file created", func(fixture *swiftReplayFixture) {
-			fixture.write("CohereSettings.json", `{"swift":{"rules":{}}}`)
+			fixture.write("Cohere.jsonc", `{"swift":{"rules":{}}}`)
 		}},
 		// The same `swift` in the same place now names another toolchain, as an Xcode update leaves /usr/bin/swift.
 		{"the toolchain string changed", func(fixture *swiftReplayFixture) {
@@ -458,7 +458,7 @@ func TestEveryProjectOfARootWithGoAndSwiftReplays(test *testing.T) {
 		"go.mod":                      "module example.com/service\n\ngo 1.27\n",
 		"go.sum":                      "",
 		"a.go":                        goReplaySource("service", "Greet"),
-		"CohereSettings.json":         `{"go":{"rules":{}}}`,
+		"Cohere.jsonc":                `{"go":{"rules":{}}}`,
 		"swift/Package.swift":         "// swift-tools-version:6.2\nimport PackageDescription\n",
 		"swift/Sources/App/App.swift": "let value: Int? = 1\nlet forced = value!\n",
 	})

@@ -131,7 +131,7 @@ func checkDiscoveredProjects(
 	// sits, and the projects' runs are handed it (see configuration.CheckSwiftBlockHasAReader).
 	if settingsPath := filepath.Join(
 		root,
-		"CohereSettings.json",
+		"Cohere.jsonc",
 	); settingsPath != lintConfigFileName && isRegularFile(settingsPath) {
 		if checkSwiftBlockHasAReaderError := settings.CheckSwiftBlockHasAReader(
 			settingsPath,

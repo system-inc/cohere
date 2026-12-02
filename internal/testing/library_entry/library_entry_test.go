@@ -120,9 +120,9 @@ func writeFiles(test *testing.T, directory string, files map[string]string) {
 func writeProject(test *testing.T, directory string) {
 	test.Helper()
 	writeFiles(test, directory, map[string]string{
-		"tsconfig.json":       "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"include\": [\"source\"] }\n",
-		"CohereSettings.json": `{"rules":{"no-debugger":"error"}}`,
-		"source/Thing.ts":     "export function thing(): number {\n  debugger;\n  return 1;\n}\n",
+		"tsconfig.json":   "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"include\": [\"source\"] }\n",
+		"Cohere.jsonc":    `{"rules":{"no-debugger":"error"}}`,
+		"source/Thing.ts": "export function thing(): number {\n  debugger;\n  return 1;\n}\n",
 	})
 }
 
