@@ -758,7 +758,7 @@ func recordDependencyRead(ruleContext rule.Context, identifier *ast.Node, callba
 	componentScope *ast.Node, reads map[string]*dependencyRead) {
 
 	symbol := resolveIdentifier(ruleContext, identifier)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		// An unresolved name is a global or a typo, and either way it does not change between
 		// renders of this component. Upstream skips it for the same reason, and its corpus pins the
 		// decision with a passing case whose callback reads `unresolved`.
@@ -773,7 +773,7 @@ func recordDependencyRead(ruleContext rule.Context, identifier *ast.Node, callba
 	// one and which one comes first is not a property this rule should depend on. The question here
 	// is "is this binding anywhere in the callback", so any declaration inside it settles the case.
 	inCallback, inComponent := false, false
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if nodeContains(callback, declaration) {
 			inCallback = true
 			break
@@ -1230,7 +1230,7 @@ func isDeclaredInComponent(ruleContext rule.Context, element *ast.Node, componen
 	if symbol == nil {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if nodeContains(componentScope, declaration) {
 			return true
 		}
@@ -1592,7 +1592,7 @@ func declaresTheHookCallItself(symbol *ast.Symbol, callback *ast.Node) bool {
 	if hookCall == nil || hookCall.Kind != ast.KindCallExpression {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindVariableDeclaration {
 			continue
 		}

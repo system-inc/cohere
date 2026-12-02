@@ -72,18 +72,18 @@ func writeResolvedConfiguration(
 	checker, release := graph.CheckerForFile(context.Background(), source)
 	defer release()
 	for _, symbol := range checker.GetSymbolsInScope(source.AsNode(), ast.SymbolFlagsValue) {
-		global := checker.GetGlobalSymbol(symbol.Name, ast.SymbolFlagsValue, nil)
+		global := checker.GetGlobalSymbol(symbol.Name(), ast.SymbolFlagsValue, nil)
 		if global == nil {
 			continue
 		}
 		declarations := []string{}
-		for _, declaration := range global.Declarations {
+		for _, declaration := range global.Declarations() {
 			if file := ast.GetSourceFileOfNode(declaration); file != nil {
 				declarations = append(declarations, string(file.FileName()))
 			}
 		}
 		slices.Sort(declarations)
-		globals[symbol.Name] = slices.Compact(declarations)
+		globals[symbol.Name()] = slices.Compact(declarations)
 	}
 	overrides := []printedOverride{}
 	for _, index := range resolved.MatchedOverrideIndices() {

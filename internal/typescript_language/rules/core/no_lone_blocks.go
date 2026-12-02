@@ -184,7 +184,7 @@ func isLoneBlock(block *ast.Node) bool {
 		// `default: }` and a truncated `case }`, and the parser gives an empty list every time,
 		// never nil. A mutant flipping the guard's verdict survived every fixture, which is what
 		// sent us to probe rather than to write a case for it.
-		statements := parent.AsCaseOrDefaultClause().Statements
+		statements := parent.StatementList()
 
 		// The identity comparison is equivalent to the length test alone and is kept for what it
 		// says rather than for what it decides. A block reached here is by construction one of its

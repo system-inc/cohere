@@ -300,7 +300,7 @@ func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, setti
 		// race; a container the binder gave no locals has none to shadow, and ranging nil is empty.
 		if ast.IsLocalsContainer(node) {
 			scope := shadowScope{container: node}
-			for name, symbol := range node.Locals() {
+			for name, symbol := range node.Locals().All() {
 				if symbol == nil {
 					continue
 				}
@@ -308,7 +308,7 @@ func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, setti
 				// overload set or a merged value and type reports once, at its first declaration.
 				// Declarations was one binding each, and an overload set shadowing an outer name
 				// reported once per signature.
-				for _, declaration := range symbol.Declarations {
+				for _, declaration := range symbol.Declarations() {
 					identifier := bindingIdentifierOf(declaration)
 					if identifier == nil || bindingIsAnIndexSignatureParameter(declaration) {
 						continue
@@ -317,7 +317,7 @@ func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, setti
 						name:         name,
 						identifier:   identifier,
 						declaration:  declaration,
-						declarations: symbol.Declarations,
+						declarations: symbol.Declarations(),
 						symbol:       symbol,
 					})
 					break
@@ -731,11 +731,11 @@ func collectEnumMembers(ruleContext rule.Context, enumDeclaration *ast.Node, sco
 	if symbol == nil {
 		return
 	}
-	for memberName, memberSymbol := range symbol.Exports {
+	for memberName, memberSymbol := range symbol.Exports().All() {
 		if memberSymbol == nil {
 			continue
 		}
-		for _, declaration := range memberSymbol.Declarations {
+		for _, declaration := range memberSymbol.Declarations() {
 			identifier := bindingIdentifierOf(declaration)
 			if identifier == nil {
 				continue
@@ -777,7 +777,7 @@ func bindingIsAnEnumName(binding shadowBinding) bool {
 	if binding.symbol == nil {
 		return false
 	}
-	for _, declaration := range binding.symbol.Declarations {
+	for _, declaration := range binding.symbol.Declarations() {
 		if declaration != nil && declaration.Kind == ast.KindEnumDeclaration {
 			return true
 		}
@@ -1008,7 +1008,7 @@ func bindingDeclarationSpaces(binding shadowBinding) (isValue bool, isType bool)
 	if binding.symbol == nil {
 		return true, false
 	}
-	flags := binding.symbol.Flags
+	flags := binding.symbol.Flags()
 
 	// An alias is an import, and it stands for whatever it imports, so it is treated as occupying
 	// both spaces rather than neither. Upstream reaches the same answer through isTypeImport: a
@@ -1381,7 +1381,7 @@ func bindingIsExternalDeclarationMerging(ruleContext rule.Context, container *as
 	// 'bar'` is clean, for both an interface and a type alias. Upstream reaches that answer by a
 	// different route, through its type-versus-value carve-out rather than through this one, but
 	// the verdict is the verdict and this is where our binder puts the question.
-	if outer.symbol == nil || outer.symbol.Flags&ast.SymbolFlagsAlias == 0 {
+	if outer.symbol == nil || outer.symbol.Flags()&ast.SymbolFlagsAlias == 0 {
 		return false
 	}
 

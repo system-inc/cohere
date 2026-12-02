@@ -313,7 +313,7 @@ func noMisusedSpreadIsClassInstance(typeChecker *checker.Checker, subjectType *c
 		// holds and is why the loop is written rather than an index: the equivalence rests on this
 		// particular accessor resolving through the merged symbol, and a future change to ask a
 		// per-declaration question instead would make the loop live again with no test to notice.
-		for _, declaration := range symbol.Declarations {
+		for _, declaration := range symbol.Declarations() {
 			declaredType := typeChecker.GetTypeOfSymbolAtLocation(symbol, declaration)
 			if declaredType == nil {
 				continue
@@ -339,10 +339,10 @@ func noMisusedSpreadIsClassDeclaration(subjectType *checker.Type) bool {
 		}
 
 		symbol := checker.SymbolOfType(part)
-		if symbol == nil || symbol.ValueDeclaration == nil {
+		if symbol == nil || symbol.ValueDeclaration() == nil {
 			return false
 		}
-		switch symbol.ValueDeclaration.Kind {
+		switch symbol.ValueDeclaration().Kind {
 		case ast.KindClassDeclaration, ast.KindClassExpression:
 			return true
 		}
@@ -406,10 +406,10 @@ func noMisusedSpreadCopiesCompletely(ruleContext rule.Context, subjectType *chec
 
 // noMisusedSpreadClassLosesNothing is one link of the chain: the symbol's own declarations.
 func noMisusedSpreadClassLosesNothing(ruleContext rule.Context, symbol *ast.Symbol) bool {
-	if len(symbol.Declarations) == 0 {
+	if len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if !ast.IsClassLike(declaration) || !noMisusedSpreadIsOwnSource(declaration) {
 			return false
 		}
@@ -475,10 +475,10 @@ func noMisusedSpreadDecoratorIsOwnSource(ruleContext rule.Context, expression *a
 		return false
 	}
 	symbol = checker.SkipAlias(symbol, ruleContext.TypeChecker)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if !noMisusedSpreadIsOwnSource(declaration) {
 			return false
 		}

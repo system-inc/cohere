@@ -128,7 +128,7 @@ var SortDefaultProperties = rule.Rule[SortDefaultPropsOptions]{
 				if symbol == nil {
 					return
 				}
-				for _, declaration := range symbol.Declarations {
+				for _, declaration := range symbol.Declarations() {
 					if initializer := sortDefaultPropsInitializerOf(declaration); initializer != nil &&
 						initializer.Kind == ast.KindObjectLiteralExpression {
 						sortDefaultPropsReportUnsorted(ruleContext, settings, initializer)

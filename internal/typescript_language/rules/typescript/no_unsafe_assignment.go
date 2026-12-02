@@ -764,7 +764,7 @@ func noUnsafeAssignmentCheckObjectDestructure(
 	for _, property := range shimchecker.CheckerGetPropertiesOfType(ruleContext.TypeChecker, senderType) {
 		propertyType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(property, senderNode)
 		if propertyType != nil {
-			properties[property.Name] = propertyType
+			properties[property.Name()] = propertyType
 		}
 	}
 

@@ -207,12 +207,12 @@ var StylePropObject = rule.Rule[StylePropObjectOptions]{
 			} else {
 				symbol = ruleContext.TypeChecker.GetSymbolAtLocation(node)
 			}
-			if symbol == nil || len(symbol.Declarations) == 0 {
+			if symbol == nil || len(symbol.Declarations()) == 0 {
 				return
 			}
 			// Index zero rather than a loop, deliberately, and the doc comment above says why:
 			// upstream reads one declaration and a loop would be wider than the rule.
-			declaration := symbol.Declarations[0]
+			declaration := symbol.Declarations()[0]
 			if declaration.Kind != ast.KindVariableDeclaration {
 				return
 			}

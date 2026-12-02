@@ -182,7 +182,7 @@ func hasAssignmentBeforeNonNullAssertion(ruleContext rule.Context, identifier *a
 		return true
 	}
 
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if !ast.IsVariableDeclaration(declaration) {
 			continue
 		}

@@ -304,10 +304,10 @@ func correctnessRequireResponseStatusCheckIsProducer(ruleContext rule.Context, n
 // Every declaration rather than the first, because lib.dom and `@types/node` each contribute one
 // and a project file merging in a third would make the symbol something this rule has not read.
 func correctnessRequireResponseStatusCheckIsGlobalFetch(symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindFunctionDeclaration {
 			return false
 		}
@@ -345,10 +345,10 @@ var correctnessRequireResponseStatusCheckNetworkServiceDeclarations = []struct {
 // correctnessRequireResponseStatusCheckIsNetworkServiceMethod says whether a symbol is
 // `request` or `baseApiRequest` declared on one of the two classes above, in its own file.
 func correctnessRequireResponseStatusCheckIsNetworkServiceMethod(symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindMethodDeclaration {
 			return false
 		}
