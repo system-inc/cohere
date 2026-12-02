@@ -87,6 +87,9 @@ var treeCallees = map[string]string{
 	"(io/fs.DirEntry).Type":      "no Go file: it reads a walked entry's type",
 	"(io/fs.FileMode).IsRegular": "no Go file: it reads a mode",
 	"path/filepath.ToSlash":      "no Go file: it rewrites a name",
+	"path.Join":                  "no Go file: it joins slash names",
+	"path.Dir":                   "no Go file: it trims a slash name",
+	"path.Base":                  "no Go file: it reads a slash name's last element",
 	"github.com/system-inc/cohere/internal/testing/verdict_store.CoveredFrom": "no Go file: it digests bytes it is " +
 		"handed",
 	"runtime.Version": "no Go file: it reads the toolchain this binary was built with",
@@ -98,8 +101,10 @@ var treeCallees = map[string]string{
 		"store, outside the tree, and the test binary itself, and judges through the judge it is handed, which the " +
 		"guard reads as the test files' own",
 	loadPackagePath + ".writeParts": "no Go file: it hashes the parts it is handed",
-	loadPackagePath + ".moduleFileDigest": "no Go file: it reads a go.sum or go.work.sum whole for the verdict " +
-		"store's context, a module file the integrate job keys load's tests by content",
+	loadPackagePath + ".walkSkips":  "no Go file: it reads a directory's name",
+	loadPackagePath + ".moduleFileDigest": "no Go file: it reads a go.work, go.mod, go.sum, go.work.sum or " +
+		"CohereSettings.json whole for the verdict store's context (membershipLines), a file the integrate job keys " +
+		"load's tests by content",
 	"crypto/sha256.New":           "no Go file: it makes a hash",
 	"crypto/sha256.Sum256":        "no Go file: it hashes the bytes it is handed",
 	"(hash.Hash).Sum":             "no Go file: it reads a hash's sum",
@@ -239,11 +244,12 @@ type laidTree struct {
 // through a seam and none can read past it.
 //
 // It judges per file through the verdict store (#8036dsv): every Go file the lay covers, testdata's left out, is
-// covered by the digest of its whole bytes, so a body edit judges the file again, and the store hands the judge only
-// the files it holds no verdict for, the batch (judgeHeaders). The batch alone is truncated, every other Go file laid
-// whole, and the readers read only the batch's directories, so a file passes when every reader read its directory
-// alike under every build. A fresh store's batch is every covered file, today's whole differential, and then counts of
-// what was compared are required, so a differential that compares nothing fails (requireEnoughCompared).
+// covered by the digest of its whole bytes and of its directory's Go files (keyedByDirectory), so a body edit judges
+// its directory again, and the store hands the judge only the files it holds no verdict for, the batch (judgeHeaders).
+// The batch alone is truncated, every other Go file laid whole, and the readers read only the batch's directories, so a
+// file passes when every reader read its directory alike under every build. A fresh store's batch is every covered
+// file, today's whole differential, and then counts of what was compared are required, so a differential that compares
+// nothing fails (requireEnoughCompared).
 func TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders(test *testing.T) {
 	test.Parallel()
 	root := coheresRoot(test)
@@ -252,22 +258,23 @@ func TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders(test *testing.T) {
 	if len(covered) < 10000 {
 		test.Fatalf("%d Go files covered, too few to be cohere's tree", len(covered))
 	}
-	verdict_store.Judge(test, headerDifferentialReader, headerDifferentialContext(test, root), covered,
-		func(test *testing.T, fresh []verdict_store.Covered) []string {
+	verdict_store.Judge(test, headerDifferentialReader, headerDifferentialContext(test, root),
+		keyedByDirectory(covered), func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
 			judgement := judgeHeaders(test, root, covered, fresh)
 			// The batch of a fresh store, every covered file, is the whole tree's differential, which compares as
 			// much as the differential before the store did.
 			if len(fresh) == len(covered) {
 				requireEnoughCompared(test, judgement)
 			}
-			return judgement.passed
+			return verdict_store.Verdicts{Passed: judgement.passed, Unread: judgement.unread}
 		})
 }
 
 // headerDifferentialContext is every setting the header differential's verdict turns on, which the verdict store
 // replays a verdict under only when each is the same: each build it reads under, the go command's version and this
-// binary's toolchain's, the rule of the span (HeaderSpanVersion), the tail laid after it, and the kinds of file the
-// copy holds the bytes of.
+// binary's toolchain's, the rule of the span (HeaderSpanVersion), the tail laid after it, the kinds of file the copy
+// holds the bytes of, and every file that decides which directories the readers read (membershipLines), so a file no
+// reader read when it passed is judged afresh once one comes to.
 func headerDifferentialContext(test *testing.T, root string) []string {
 	test.Helper()
 	read := coheresBuildsAt(test, root)
@@ -278,7 +285,7 @@ func headerDifferentialContext(test *testing.T, root string) []string {
 	for _, each := range read.builds {
 		context = append(context, "build "+each.String())
 	}
-	return context
+	return append(context, membershipLines(test, read.workspace)...)
 }
 
 // coveredGoFiles are every Go file of root the lay lays, testdata's left out, each by its slash path below root and
@@ -307,9 +314,9 @@ func rootRelative(root string, path string) string {
 
 // judgeHeaders judges batch, Go files of root's covered, by the header differential and returns its judgement: root
 // laid below the test's own directory with the batch's files truncated and every other Go file whole, both sides read
-// over the batch's directories alone, and each batch file passed when every reader read its directory alike under
-// every build and each reader that reads a package there read it. It logs how long the lay, the reads and the
-// comparison took, each apart.
+// over the batch's directories alone, and each batch file passed when every reader read its directory alike under every
+// build and each reader that reads a package there read it, and said unread when no reader read its directory. It logs
+// how long the lay, the reads and the comparison took, each apart.
 func judgeHeaders(
 	test *testing.T,
 	root string,
@@ -363,10 +370,25 @@ func judgeHeaders(
 	requireSidesAlike(test, judgement.laid, judgement.truncated, judgement.whole, verdicts)
 	requireBatchRead(test, judgement.whole, verdicts)
 	judgement.passed = verdicts.passed(root, batch)
-	test.Logf("judged %d files in %d directories, %d passed: laid in %s, read in %s, compared in %s", len(batch),
-		len(directories), len(judgement.passed), laidAt.Sub(started).Round(time.Millisecond),
-		readAt.Sub(laidAt).Round(time.Millisecond), time.Since(readAt).Round(time.Millisecond))
+	judgement.unread = readByNoReader(root, judgement.passed, judgement.whole)
+	test.Logf("judged %d files in %d directories, %d passed, %d of them read by no reader: laid in %s, read in %s, "+
+		"compared in %s", len(batch), len(directories), len(judgement.passed), len(judgement.unread),
+		laidAt.Sub(started).Round(time.Millisecond), readAt.Sub(laidAt).Round(time.Millisecond),
+		time.Since(readAt).Round(time.Millisecond))
 	return judgement
+}
+
+// readByNoReader are the paths of passed, batch files by their slash paths below root, whose directory is no package
+// directory of whole, so no reader read it: each passed judged by nothing, which the verdict store counts apart.
+func readByNoReader(root string, passed []string, whole *treeSide) []string {
+	var unread []string
+	for _, each := range passed {
+		directory := filepath.Dir(filepath.Join(root, filepath.FromSlash(each)))
+		if !slices.Contains(whole.batchDirectories, directory) {
+			unread = append(unread, each)
+		}
+	}
+	return unread
 }
 
 // layTruncatedCopy lays cohere's tree at root below the test's own directory and returns it (laidCopy): every
@@ -943,8 +965,12 @@ func (laid *laidCopy) reroot(side *treeSide) {
 	}
 }
 
-// rerootListing reroots each package of listed, whose fields are its own (rerootValue).
+// rerootListing reroots each package of listed, whose fields are its own (rerootValue), and nothing for no listing,
+// as a side whose batch holds no package lists none.
 func (laid *laidCopy) rerootListing(listed *listing) {
+	if listed == nil {
+		return
+	}
 	for _, listedPackage := range listed.packages {
 		laid.rerootValue(reflect.ValueOf(listedPackage).Elem())
 	}
