@@ -35,7 +35,13 @@ var documentationFiles = []string{"documentation", "CHANGELOG.md", "swift_langua
 // input is a line, its path and its object, and the key their sha256. A key that moves when it needn't costs a run of
 // the check, never a stale pass, and a tree that can't be read gives no key, so the check runs.
 func documentationKey(root string) (string, []string, error) {
-	listing, listError := readTreeListing(root, "HEAD")
+	return documentationKeyAt(root, "HEAD")
+}
+
+// documentationKeyAt is documentationKey of revision's tree in root's repository, which need not be checked out: the
+// preflight keys a merge no ref holds (preflightOnlyDocumentation).
+func documentationKeyAt(root string, revision string) (string, []string, error) {
+	listing, listError := readTreeListing(root, revision)
 	if listError != nil {
 		return "", nil, listError
 	}

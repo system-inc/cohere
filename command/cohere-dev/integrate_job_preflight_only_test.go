@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/documentation_data/capture"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
@@ -30,11 +31,14 @@ type preflightOnlyRan struct {
 }
 
 // preflightOnly runs integrate-job --preflight-only with arguments in the fixture's repository, where main is checked
-// out, as whoever queues a pull request runs it, environment added to the fixture's.
+// out, as whoever queues a pull request runs it, environment added to the fixture's. Its user cache, where the
+// documentation check lays its tree and keeps its passes, is under the fixture's home (preflightOnlyCache), never the
+// account's: `HOME` names it on macOS and `XDG_CACHE_HOME`, which a Linux runner may set, elsewhere.
 func (fixture *integrateJobFixture) preflightOnly(environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()
 	run := exec.Command(fixture.wrapper, append([]string{"integrate-job", "--preflight-only"}, arguments...)...)
-	run.Dir, run.Env = fixture.repository, append(slices.Clip(fixture.environment), environment...)
+	run.Dir, run.Env = fixture.repository, append(append(slices.Clip(fixture.environment),
+		"XDG_CACHE_HOME="+filepath.Join(fixture.home, ".cache")), environment...)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	run.Stdout, run.Stderr = &output, &errorOutput
@@ -450,5 +454,187 @@ func TestThePreflightAlonesOptionsAreItsOwn(test *testing.T) {
 			!strings.Contains(parseError.Error(), refused.want) {
 			test.Errorf("%s read with %v, want an error saying %q", refused.arguments, parseError, refused.want)
 		}
+	}
+}
+
+// preflightOnlyCache is the preflight's own directory under the fixture's user cache (preflightOnlyDirectory), where
+// it lays the documentation's tree and keeps its passes.
+func (fixture *integrateJobFixture) preflightOnlyCache() string {
+	return filepath.Join(userCacheDirectoryIn(fixture.home), "cohere", "preflight-only")
+}
+
+// documented commits to worktree a the documentation's generator, the change log it renders and a package under the
+// root it recaptures from, so the merge's tree has documentation to check and inputs to key (documentationKeyAt). go
+// stands in for the generator's -check, failing it when INTEGRATE_JOB_DOCUMENTATION_FAILS is set.
+func (fixture *integrateJobFixture) documented() {
+	fixture.test.Helper()
+	fixture.commitOn(fixture.worktree("a"), map[string]string{
+		"internal/documentation_data/tools/generate/main.go": "package main\n\nfunc main() {}\n",
+		"CHANGELOG.md": "# Changes\n",
+		capture.Root + "/rule/rule_test.go": "package rule\n\nimport \"testing\"\n\n" +
+			"func TestRule(test *testing.T) {}\n",
+	}, "base: the documentation's generator and change log")
+}
+
+// documentationChecks counts the documentation check's runs over the fixture's preflights, as go records them.
+func (fixture *integrateJobFixture) documentationChecks() int {
+	fixture.test.Helper()
+	calls := string(readMaybeMissing(fixture.test, fixture.goCalls))
+	return strings.Count(calls, "run "+documentationGenerator+" -check")
+}
+
+// The preflight runs the integrate job's documentation check on the merge's tree (#04f7kga), as reorg C's merge
+// learned only after 40 minutes on Shackler that its rules.json was stale: a merge whose documentation is stale is
+// refused in the job's words, naming the recapture, exiting 1 and recording no pass; one whose documentation is current
+// passes, the check run offline in the tree laid under the user cache, its pass recorded, and the clean line saying it
+// was checked.
+func TestThePreflightAloneRunsTheDocumentationCheck(test *testing.T) {
+	test.Parallel()
+	for _, checked := range []struct {
+		name  string
+		stale bool
+	}{
+		{"stale", true},
+		{"current", false},
+	} {
+		test.Run(checked.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			fixture.documented()
+			environment := []string{}
+			if checked.stale {
+				environment = append(environment, "INTEGRATE_JOB_DOCUMENTATION_FAILS=1")
+			}
+			ran := fixture.preflightOnly(environment, fixture.preflightOnlyArguments(fixture.git(fixture.repository,
+				"rev-parse", "a"), preflightOnlyTitle)...)
+			if calls := string(readMaybeMissing(test, fixture.goCalls)); !strings.Contains(calls,
+				"run "+documentationGenerator+" -check | proxy off | sum database off") {
+				test.Errorf("the preflight never ran the documentation check offline: %q", calls)
+			}
+			// A store that never recorded a pass has no directory for the step.
+			records, recordsError := os.ReadDir(filepath.Join(fixture.preflightOnlyCache(), "replay", "steps",
+				"documentation"))
+			if recordsError != nil && !errors.Is(recordsError, os.ErrNotExist) {
+				test.Fatal(recordsError)
+			}
+			if checked.stale {
+				if ran.exit != 1 || ran.output != "" {
+					test.Fatalf("the preflight exited %d and said %q, want 1 and nothing:\n%s", ran.exit, ran.output,
+						ran.errors)
+				}
+				for _, want := range []string{
+					"cohere-dev: the documentation is stale, so nothing landed: recapture it with `" +
+						documentationRecapture + "`",
+					"cohere-dev: the integrate job would refuse the merge at its documentation check, which exited 1 ",
+				} {
+					if !strings.Contains(ran.errors, want) {
+						test.Errorf("the preflight doesn't say %q:\n%s", want, ran.errors)
+					}
+				}
+				if len(records) != 0 {
+					test.Errorf("a stale check recorded a pass: %v", records)
+				}
+				return
+			}
+			if ran.exit != 0 || !strings.Contains(ran.output, ", documentation checked in ") {
+				test.Fatalf("the preflight exited %d and said %q, want 0 and the documentation checked:\n%s", ran.exit,
+					ran.output, ran.errors)
+			}
+			for _, want := range []string{"cohere-dev: the documentation is current",
+				"cohere-dev: preflight-only documentation: checked in "} {
+				if !strings.Contains(ran.errors, want) {
+					test.Errorf("the preflight doesn't say %q:\n%s", want, ran.errors)
+				}
+			}
+			if _, statError := os.Stat(filepath.Join(fixture.preflightOnlyCache(), "tree",
+				filepath.FromSlash(documentationGenerator), "main.go")); statError != nil {
+				test.Errorf("the merge's tree wasn't laid under the fixture's user cache: %v\n%s", statError,
+					ran.errors)
+			}
+			if len(records) != 1 {
+				test.Errorf("the check's pass was recorded %d times, want once", len(records))
+			}
+		})
+	}
+}
+
+// A preflight of a merge whose documentation's inputs are a recorded pass's replays it (#04f7kga), the generator's
+// -check not run again and the clean line saying it replayed: the same merge made again. One whose change reaches what
+// the key reads, the change log the documentation renders, runs it again, in the tree the first preflight laid, moved
+// to the new merge rather than laid afresh.
+func TestThePreflightAloneReplaysTheDocumentationWhenNothingItReadsChanged(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name string
+		// change readies the second preflight's head and returns its branch.
+		change   func(fixture *integrateJobFixture) string
+		replayed bool
+	}{
+		{"the same merge again", func(fixture *integrateJobFixture) string { return "a" }, true},
+		{"the change log it renders", func(fixture *integrateJobFixture) string {
+			fixture.commitOn(fixture.worktree("a"), map[string]string{"CHANGELOG.md": "# Changes\n\n- one more\n"},
+				"base: one more change")
+			return "a"
+		}, false},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			fixture.documented()
+			first := fixture.preflightOnly(nil, fixture.preflightOnlyArguments(fixture.git(fixture.repository,
+				"rev-parse", "a"), preflightOnlyTitle)...)
+			if first.exit != 0 || !strings.Contains(first.output, ", documentation checked in ") {
+				test.Fatalf("the first preflight exited %d and said %q, want 0 and checked:\n%s", first.exit,
+					first.output, first.errors)
+			}
+			second := fixture.preflightOnly(nil, fixture.preflightOnlyArguments(fixture.git(fixture.repository,
+				"rev-parse", row.change(fixture)), preflightOnlyTitle)...)
+			if second.exit != 0 {
+				test.Fatalf("the second preflight exited %d:\n%s", second.exit, second.errors)
+			}
+			want := map[bool]int{true: 1, false: 2}[row.replayed]
+			if runs := fixture.documentationChecks(); runs != want {
+				test.Errorf("the documentation check ran %d times over the two preflights, want %d:\n%s", runs, want,
+					second.errors)
+			}
+			said := map[bool]string{true: ", documentation replayed in ", false: ", documentation checked in "}
+			if !strings.Contains(second.output, said[row.replayed]) {
+				test.Errorf("the second preflight's clean line %q, want it to say %q", second.output,
+					said[row.replayed])
+			}
+			replayed := strings.Contains(second.errors, "cohere-dev: skipped documentation: replayed, key ")
+			if replayed != row.replayed {
+				test.Errorf("the second preflight says the documentation replayed %t, want %t:\n%s", replayed,
+					row.replayed, second.errors)
+			}
+			if strings.Contains(second.errors, "laid afresh") {
+				test.Errorf("the second preflight laid the tree afresh, not moving the first's:\n%s", second.errors)
+			}
+			changeLog := readMaybeMissing(test, filepath.Join(fixture.preflightOnlyCache(), "tree", "CHANGELOG.md"))
+			if want := fixture.git(fixture.repository, "show", "a:CHANGELOG.md") + "\n"; string(changeLog) != want {
+				test.Errorf("the tree's change log reads %q, want the second merge's %q", changeLog, want)
+			}
+		})
+	}
+}
+
+// A path where the documentation's tree goes that isn't a worktree of the repository, as a crash or another clone may
+// leave, is removed by name and the tree laid afresh there, saying so, and the check runs.
+func TestThePreflightAloneLaysTheDocumentationTreeAfreshOverAStranger(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.documented()
+	stranger := filepath.Join(fixture.preflightOnlyCache(), "tree", "stranger.txt")
+	writeFixtureFile(test, stranger, "not the merge's\n")
+	ran := fixture.preflightOnly(nil, fixture.preflightOnlyArguments(fixture.git(fixture.repository, "rev-parse", "a"),
+		preflightOnlyTitle)...)
+	if ran.exit != 0 || !strings.Contains(ran.output, ", documentation checked in ") {
+		test.Fatalf("the preflight exited %d and said %q, want 0 and checked:\n%s", ran.exit, ran.output, ran.errors)
+	}
+	if want := "isn't a worktree of this repository, so it is laid afresh"; !strings.Contains(ran.errors, want) {
+		test.Errorf("the preflight doesn't say %q:\n%s", want, ran.errors)
+	}
+	if _, statError := os.Stat(stranger); !errors.Is(statError, os.ErrNotExist) {
+		test.Errorf("the stranger's file is still in the tree: %v", statError)
 	}
 }
