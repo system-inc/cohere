@@ -79,7 +79,8 @@ func TestATakenReadIsGoBuildsOwn(test *testing.T) {
 		settings = append(settings, "target "+strings.Join(target, " "))
 	}
 	verdict_store.Judge(test, "load/taken-read", verdictContext(test, hostEnvironment, workspace, settings),
-		coveredDirectories(test, directories), func(test *testing.T, fresh []verdict_store.Covered) []string {
+		coveredDirectories(test, directories),
+		func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
 			batch := make([]string, len(fresh))
 			for index, each := range fresh {
 				batch[index] = filepath.FromSlash(each.Path)
@@ -88,7 +89,8 @@ func TestATakenReadIsGoBuildsOwn(test *testing.T) {
 			for index, each := range passed {
 				passed[index] = filepath.ToSlash(each)
 			}
-			return passed
+			// None read by no reader: every covered directory is one the listers each read.
+			return verdict_store.Verdicts{Passed: passed}
 		})
 }
 
