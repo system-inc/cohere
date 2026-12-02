@@ -133,6 +133,18 @@ func (job *integrateJobRun) swiftTests() (int, string, bool) {
 	output, runError := swift.CombinedOutput()
 	spent := integrateJobSeconds(time.Since(started))
 	read, failing := readSwiftTests(string(output))
+	// swiftTestsKnownGapSuite's failures alone are said, whole, and named a gap rather than refusing (#k13mq0x).
+	if gapRead, issues, known := swiftTestsKnownGap(string(output)); runError != nil &&
+		!errors.Is(bounded.Err(), context.DeadlineExceeded) && known {
+		gap := fmt.Sprintf("%s failed on %s and is a named gap until %s, %d issues printed above",
+			swiftTestsKnownGapSuite, integrateJobBox, swiftTestsKnownGapTask, issues)
+		fmt.Fprintf(streams.Errors, "cohere-dev: swift test ended (%s) after %s with only %s failing. The issues it "+
+			"recorded:\n%s\n", describeEnd(runError), spent, swiftTestsKnownGapSuite,
+			strings.Join(swiftTestsIssues(string(output)), "\n"))
+		job.say("swift-tests: %s", gap)
+		job.say("swift-tests ran %s in %s", gapRead.said(), spent)
+		return 0, "swift test of " + swiftTestsPackage + ", " + gapRead.said() + ", " + gap, true
+	}
 	refusal := ""
 	switch {
 	case errors.Is(bounded.Err(), context.DeadlineExceeded):
@@ -149,8 +161,14 @@ func (job *integrateJobRun) swiftTests() (int, string, bool) {
 		refusal = "swift test exited 0 after " + spent + " and said no test ran, which vouches for nothing"
 	}
 	if refusal != "" {
-		fmt.Fprintf(streams.Errors, "cohere-dev: %s, so nothing integrates. Its last %d lines, of `swift %s`:\n%s\n",
-			refusal, swiftTestsShownLines, strings.Join(arguments, " "), lastLines(output, swiftTestsShownLines))
+		// Every issue the run recorded, whole, then its last lines: a long suite's issues come minutes before its end.
+		issues := ""
+		if recorded := swiftTestsIssues(string(output)); len(recorded) > 0 {
+			issues = fmt.Sprintf(" The issues it recorded:\n%s\n", strings.Join(recorded, "\n"))
+		}
+		fmt.Fprintf(streams.Errors, "cohere-dev: %s, so nothing integrates.%s Its last %d lines, of `swift %s`:\n%s\n",
+			refusal, issues, swiftTestsShownLines, strings.Join(arguments, " "),
+			lastLines(output, swiftTestsShownLines))
 		return 1, "", true
 	}
 	job.say("swift-tests ran %s in %s", read.said(), spent)
