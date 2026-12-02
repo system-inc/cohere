@@ -9,8 +9,8 @@ import Foundation
  project, the target, the xcconfig files each names and Xcode's defaults, separately for every configuration, and
  restating that resolution here would be a second answer that drifts from the first. So each target that owns a
  file of ours is asked `xcodebuild -showBuildSettings -json` once per configuration it has, through the very
- invocation its build uses (`XcodeTypesPhase.invocation`): the same project or scratch workspace, derived data,
- cloned packages and resolution rules.
+ invocation its build uses (`XcodeTypesPhase.invocation`), run as its build runs (`XcodeTypesPhase.runXcodebuild`):
+ the same project or scratch workspace, derived data, cloned packages, resolution rules and environment.
 
  Measured 2026-11-05 with Xcode 27.2, on a probe fixture and on a copy of ahraos-presence's CapturePhone:
 
@@ -376,10 +376,8 @@ public struct XcodeBuildSettings: Equatable, Sendable {
         let asking = "xcodebuild -showBuildSettings for its \(configuration) configuration"
         let result: ProcessRunner.Result
         do {
-            result = try phase.runner.run(
-                "xcodebuild",
-                phase.invocation(of: build, configuration: configuration) + ["-showBuildSettings", "-json"],
-                in: phase.package.root,
+            result = try phase.runXcodebuild(
+                phase.invocation(of: build, configuration: configuration) + ["-showBuildSettings", "-json"]
             )
         }
         catch {
