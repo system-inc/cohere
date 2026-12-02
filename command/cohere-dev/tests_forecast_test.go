@@ -94,3 +94,57 @@ func TestTheForecastRunsTheTestPartsBesideOnlyWhenAHandfulRerun(test *testing.T)
 		})
 	}
 }
+
+// The forecast names what it says reruns, in the order the job listed them, so the job hands it first (#1j7qd09,
+// lever 2), past the bound and for a shard table package too; a change it can't follow names nothing. first puts those
+// before the rest, each in its own order.
+func TestTheForecastNamesWhatRerunsSoItGoesFirst(test *testing.T) {
+	test.Parallel()
+	graph, packages := forecastFixtureGraph()
+	races := []string{"./alpha", "./gamma" + raceRunSeparator + "TestGamma"}
+	last := map[string]string{"go.mod": "100644 blob 1111", "alpha/alpha.go": "100644 blob 5555",
+		"hub/hub.go": "100644 blob 5555", "internal/engine/engine.go": "100644 blob 5555"}
+	named := func(directories ...string) []string {
+		paths := []string{}
+		for _, directory := range directories {
+			paths = append(paths, "github.com/system-inc/cohere/"+directory)
+		}
+		return paths
+	}
+	spokes := []string{}
+	for spoke := range 9 {
+		spokes = append(spokes, "spoke"+string(rune('1'+spoke)))
+	}
+	for _, row := range []struct {
+		name       string
+		changed    string
+		reruns     []string
+		raceReruns []string
+	}{
+		{"a Go file its importers and a test import", "alpha/alpha.go", named("alpha", "beta", "gamma"), races},
+		{"past the bound", "hub/hub.go", named(append([]string{"hub"}, spokes...)...), []string{}},
+		{"a package the shard table spreads", "internal/engine/engine.go",
+			named("internal/go_language", "internal/engine"), []string{}},
+		{"the module's go.mod", "go.mod", nil, nil},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			now := maps.Clone(last)
+			now[row.changed] = "100644 blob 7777"
+			forecast := forecastReruns(last, now, graph, packages, races)
+			if strings.Join(forecast.reruns, " ") != strings.Join(row.reruns, " ") ||
+				strings.Join(forecast.raceReruns, " ") != strings.Join(row.raceReruns, " ") {
+				test.Errorf("the forecast names %q and %q, want %q and %q", forecast.reruns, forecast.raceReruns,
+					row.reruns, row.raceReruns)
+			}
+			ordered := first(packages, forecast.reruns)
+			if len(ordered) != len(packages) ||
+				strings.Join(ordered[:len(row.reruns)], " ") != strings.Join(row.reruns, " ") {
+				test.Errorf("first(packages) is %q, want %q first and every package once", ordered, row.reruns)
+			}
+		})
+	}
+	if ordered := first([]string{"a", "b", "c", "d"}, []string{"d", "b"}); strings.Join(ordered, " ") != "b d a c" {
+		test.Errorf("first is %q, want the reruns in the listed order, then the rest in theirs", ordered)
+	}
+}
