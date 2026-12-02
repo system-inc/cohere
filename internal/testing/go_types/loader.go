@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/system-inc/cohere/internal/go_language/type_expansion"
 	"github.com/system-inc/cohere/modules/go_listing"
 )
 
@@ -29,7 +30,7 @@ type loader struct {
 	fromExports map[string]bool
 
 	// exportImporter reads export data, and is not safe for concurrent use, so exportLock guards it, and exported
-	// the types its packages' walks have expanded (expandFrom), under the same lock.
+	// the types its packages' walks have expanded (type_expansion.ExpandFrom), under the same lock.
 	exportImporter types.Importer
 	exportLock     sync.Mutex
 	exported       map[types.Type]bool
@@ -125,7 +126,7 @@ func (loader *loader) importExported(path string) (*types.Package, error) {
 	if loader.exported == nil {
 		loader.exported = map[types.Type]bool{}
 	}
-	expandFrom(imported, loader.exported, false)
+	type_expansion.ExpandFrom(imported, loader.exported, false)
 	return imported, nil
 }
 
@@ -165,7 +166,7 @@ func (loader *loader) check(
 	checked.Types, _ = configuration.Check(packagePath, loader.fileSet, checked.Syntax, info)
 	// Expanded before an importer is handed it, since importers are checked beside each other (#v42qbm3).
 	if checked.Types != nil {
-		expandReachable(checked.Types)
+		type_expansion.ExpandReachable(checked.Types)
 	}
 	parsed := checked.Syntax
 	if !loader.roots[listedPackage.ImportPath] || variant {

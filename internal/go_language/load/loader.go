@@ -21,6 +21,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/export_data"
 	"github.com/system-inc/cohere/internal/go_language/timing"
+	"github.com/system-inc/cohere/internal/go_language/type_expansion"
 	"github.com/system-inc/cohere/internal/go_language/type_predicates"
 )
 
@@ -457,6 +458,8 @@ func (loader *loader) readExportData(current *node, restored *Restored, closure 
 		ownImports = append(ownImports, imported)
 	}
 	read.SetImports(ownImports)
+	// Expanded as a package checked from source is (see check), since its importers share its instances the same way.
+	type_expansion.ExpandReachable(read)
 	loaded.Types = read
 	loader.fromExportData.Add(1)
 	// Added only once the types are set, so a package whose export data did not read is counted with those checked
@@ -673,6 +676,9 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 	var checkError error
 	loader.timing.TypeCheck(loader.timing.Measure(func() {
 		checkError = types.NewChecker(configuration, loader.fileSet, loaded.Types, loaded.TypesInfo).Files(syntax)
+		// Its importers are checked side by side once its done closes, and go/types races on an instance two of them
+		// expand and read at once, so every instance its declarations reach is expanded now (#bd31yd3).
+		type_expansion.ExpandReachable(loaded.Types)
 	}))
 	if len(judged) > 0 {
 		reach := newCgoReach(loader.fileSet, loaded, current.listed)
