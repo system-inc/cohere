@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
 // A due run that left no test log refuses the job, naming its reader, its plain run and its -race run alike
@@ -135,6 +137,9 @@ func TestGoNeverReplaysARunThroughTheWrapper(test *testing.T) {
 	writeFixtureFile(test, filepath.Join(module, "wrapped", "wrapped_test.go"), "package wrapped\n\n"+
 		"import \"testing\"\n\nconst nonce = "+strconv.FormatInt(time.Now().UnixNano(), 10)+"\n\n"+
 		"func TestWrapped(test *testing.T) {}\n")
+	// The go commands below read the module from disk in processes of their own, so Go's test cache keys this test on
+	// it too.
+	build_inputs.Record(test, module, "-test", "./wrapped")
 	// The go work folders land in work, where testReads reads them, as the tests' script moves them to testWork.
 	environment := append(withoutVcsStamping(os.Environ()), "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off",
 		"GOTMPDIR="+work)
