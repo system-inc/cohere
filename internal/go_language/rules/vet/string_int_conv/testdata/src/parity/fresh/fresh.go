@@ -1,4 +1,4 @@
-// Package fresh declares fmt and fmt0 at its own level, so the first fix imports fmt as fmt1, the first name after
+// Package fresh declares fmt and fmt0 at its own level, so the fmt fixes import fmt as fmt1, the first name after
 // them that nothing holds.
 package fresh
 

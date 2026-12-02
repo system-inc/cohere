@@ -206,9 +206,8 @@ func isFuzzTargetDot(context *rule.Context, call *ast.CallExpr, name string) boo
 // validateFuzzArgs.
 func validateFuzzArguments(context *rule.Context, parameters *types.Tuple, target ast.Expr) bool {
 	literal, isLiteral := target.(*ast.FuncLit)
-	// placed is where the next finding goes. It carries over from one finding to the next, so a later parameter of a
-	// literal whose parameters are unnamed, which the search by name below never reaches, is placed where the last
-	// finding was, as the original places it.
+	// placed is where the next finding goes: target, unless target is a literal, whose parameter's type each finding
+	// is placed on.
 	var placed analysis.Range = target
 	valid := true
 	// The first parameter is judged through an alias, `type T = *testing.T`, since Fuzz compares its type through
@@ -225,9 +224,12 @@ func validateFuzzArguments(context *rule.Context, parameters *types.Tuple, targe
 			continue
 		}
 		if isLiteral {
+			// A field declares one parameter for each of its names, and one when it has none, `func(*testing.T,
+			// complex64)`, so an unnamed parameter's finding is placed on its own type, as x/tools' astutil.Fields
+			// counts them.
 			declared := 0
 			for _, field := range literal.Type.Params.List {
-				declared += len(field.Names)
+				declared += max(len(field.Names), 1)
 				if index < declared {
 					placed = field.Type
 					break

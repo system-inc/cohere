@@ -21,18 +21,22 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "go1.0", "go1.23")
 }
 
-// Over staticcheck's fixtures and parity's, the original and the port find the same findings. The parity tree, of
-// packages with no version, holds the shapes the check depends on, commands, a program and test files, and three
-// modules hold the versions the check reads: Go 1.20, whose tagged files have their tag's library, older or newer,
-// Go 1.22, whose files tagged newer have their tag's, and Go 1.23.
+// Over staticcheck's fixtures and parity's, the original and the port find the same findings, and every case a
+// fixture marks found by both is found by each. The parity module, at Go 1.22, older than the Go 1.23 from which the
+// check finds nothing, holds the shapes the check depends on, commands, a program and test files, its stand-in for
+// cobra a module it requires through a replace to its own folder. Three modules hold the versions the check reads: Go
+// 1.20, whose tagged files have their tag's library, older or newer, Go 1.22, whose files tagged newer have their
+// tag's, and Go 1.23.
 func TestPortMatchesOriginalFindingForFinding(test *testing.T) {
 	test.Parallel()
-	parity.RequireIdentical(test, sa1015.Analyzer, Analyzer, analysistest.TestData(), "go1.0", "go1.23", "parity/...",
+	parity.RequireIdentical(test, sa1015.Analyzer, Analyzer, analysistest.TestData(), "go1.0", "go1.23", "parity",
 		"parity_go1.20", "parity_go1.22", "parity_go1.23")
 }
 
 // The differences fixture holds the cases where the two could plausibly disagree. It records nothing, because the
-// two read the same form and differ nowhere, so the two must agree there finding for finding.
+// two read the same form and differ nowhere, so the two must agree there finding for finding. It is a module at Go
+// 1.22, older than the Go 1.23 from which the check finds nothing, since a package in no module is checked at the go
+// command's own version.
 func TestPortDiffersFromOriginalOnlyWhereItIsRight(test *testing.T) {
 	test.Parallel()
 	parity.RequireIdentical(test, sa1015.Analyzer, Analyzer, analysistest.TestData(), "differences")

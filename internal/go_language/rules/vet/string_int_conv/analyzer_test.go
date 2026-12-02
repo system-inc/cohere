@@ -19,38 +19,33 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	parity.RequireUpstreamWantsWithFixes(test, Analyzer, analysistest.TestData(), "fix")
 }
 
-// Over x/tools' fixtures and parity's, the second holding every branch of the judgment and of both fixes, the import
-// each fix adds in every layout of a file's imports among them, and the shapes most likely to differ, the original
+// Over x/tools' fixtures and parity's, the second holding every branch of the judgment and of the fixes, the import
+// each fmt fix adds in every layout of a file's imports among them, and the shapes most likely to differ, the original
 // and the port find the same findings, each the same in every field, every fix edit for edit, which a golden file,
-// gofmt'd before it is compared, would not hold to the character. x/tools' typeparams holds one fix the port
-// withholds, so it is held to the original in TestPortWithholdsOnlyTheRecordedFixInUpstreamTypeparams.
+// gofmt'd before it is compared, would not hold to the character.
 func TestPortMatchesOriginalFindingForFinding(test *testing.T) {
 	test.Parallel()
 	parity.RequireIdentical(test, stringintconv.Analyzer, Analyzer, analysistest.TestData(),
-		"a", "fix", "parity", "parity/fresh", "example.com/library")
+		"a", "fix", "typeparams", "parity", "parity/fresh", "example.com/library")
 }
 
 // Over the differences fixture the two make the same findings, and offer the same fixes, edit for edit, but where a
-// record says the port withholds the original's "Format the number as a decimal", which would be wrong applied, each
-// record with its reason on the line above it.
+// record says the port withholds the original's "Format number as decimal (changes behavior)", which applied would
+// not format the number, each record with its reason on the line above it.
 func TestPortDiffersFromOriginalOnlyWhereItIsRight(test *testing.T) {
 	test.Parallel()
 	parity.RequireOnlyAdjudicated(test, stringintconv.Analyzer, Analyzer, analysistest.TestData(), "differences")
 }
 
-// Over x/tools' typeparams the two make the same findings, each the same in every field, but where the port withholds
-// the original's "Format the number as a decimal": `AllString(p)`, where fmt.Sprint(p) is a string and the conversion
-// it would replace is an AllString, a type parameter whose one term is string, so applied it would change the type.
-// That file, copied byte for byte, cannot carry a record, so the record is given beside the call with its reason.
-func TestPortWithholdsOnlyTheRecordedFixInUpstreamTypeparams(test *testing.T) {
+// The port describes itself in the original's words and at its address, so `go vet`'s own documentation is what
+// cohere shows for it, and a change to it upstream reads here as a difference.
+func TestPortTakesTheOriginalsDocumentationAndAddress(test *testing.T) {
 	test.Parallel()
-	parity.RequireOnlyAdjudicated(test, stringintconv.Analyzer, Analyzer, analysistest.TestData(), "typeparams",
-		parity.Record{
-			File: "typeparams/typeparams.go",
-			Line: 34,
-			Text: "withholds: Format the number as a decimal",
-			Reason: "fmt.Sprint(p) is a string, where the conversion it would replace is an AllString, a type " +
-				"parameter whose one term is string, so the decimal fix would change the type",
-		},
-	)
+	if Analyzer.Doc != stringintconv.Analyzer.Doc {
+		test.Errorf("the port's documentation is %q, where the original's is %q", Analyzer.Doc,
+			stringintconv.Analyzer.Doc)
+	}
+	if Analyzer.URL != stringintconv.Analyzer.URL {
+		test.Errorf("the port's address is %q, where the original's is %q", Analyzer.URL, stringintconv.Analyzer.URL)
+	}
 }

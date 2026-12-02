@@ -4,8 +4,8 @@
 // with a non-constant format and no other arguments; a printf call whose %w wraps a pointer to an error; and a
 // wrapper that forwards its arguments without `...`.
 //
-// It is translated, not copied, from golang.org/x/tools@v0.50.0 go/analysis/passes/printf/printf.go and types.go, with
-// the parser of golang.org/x/tools@v0.50.0 internal/fmtstr/parse.go, whose logic it keeps and whose messages and
+// It is translated, not copied, from golang.org/x/tools@v0.53.0 go/analysis/passes/printf/printf.go and types.go, with
+// the parser of golang.org/x/tools@v0.53.0 internal/fmtstr/parse.go, whose logic it keeps and whose messages and
 // suggested fix it reports word for word, at the same positions. The x/tools internal helpers it calls are translated
 // beside it, each naming the helper it translates. Its match of an argument's type against a verb, the argMatcher of
 // types.go with the normalization of a type parameter's type set from internal/typeparams, is translated into

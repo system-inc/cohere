@@ -56,7 +56,8 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 // Over staticcheck's fixtures and the house's parity modules, the original and the port find the same findings. The
 // parity modules are one of Go 1.22, with a package of deprecated objects of every kind and a package using them every
 // way the check reads a use, and one of Go 1.15, which uses the standard library's deprecations either side of that
-// version.
+// version. It takes 3 to 5 s, since each of its eight modules is a load of its own, a run of the go command and a type
+// check of the standard library packages it imports.
 func TestPortMatchesOriginalFindingForFinding(test *testing.T) {
 	test.Parallel()
 	parity.RequireIdentical(test, sa1019.Analyzer, Analyzer, upstreamTree(test), upstreamModules...)

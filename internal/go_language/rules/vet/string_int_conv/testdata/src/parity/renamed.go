@@ -1,6 +1,6 @@
 package parity
 
-// This file imports fmt under another name, which the first fix names.
+// This file imports fmt under another name, which the fmt fixes name.
 
 import format "fmt"
 

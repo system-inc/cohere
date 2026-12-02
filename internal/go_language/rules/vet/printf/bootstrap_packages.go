@@ -1,11 +1,11 @@
 package printf
 
 // bootstrapVersion is the Go version a bootstrap package must still compile with, x/tools' stdlib.BootstrapVersion at
-// v0.50.0 (go1.24.6) as its String gives it.
+// v0.53.0 (go1.24.6) as its String gives it.
 const bootstrapVersion = "go1.24"
 
 // bootstrapPackages are the low-level packages of the Go distribution that must compile with bootstrapVersion while
-// the toolchain bootstraps, x/tools' stdlib bootstrap table at v0.50.0, extracted there from cmd/dist.
+// the toolchain bootstraps, x/tools' stdlib bootstrap table at v0.53.0, extracted there from cmd/dist.
 // fileUsesGoVersion reads their non-test files as bootstrapVersion's, whatever their module says.
 var bootstrapPackages = map[string]bool{
 	"cmp":                                     true,

@@ -26,15 +26,16 @@ import (
 //
 // Positions are left out because a body edit that moves a line moves every later declaration's position, which is in
 // the export data, while what an importer's rules conclude does not depend on it. That rests on a census of every
-// registered analyzer and what each requires, at x/tools v0.50.0 and staticcheck v0.8.1 and over the house rules: of
-// everything that reads a position (Position, PositionFor, DisplayPosition, a token.Pos formatted into a message), only
-// vet's structtag puts another package's position into a finding, a duplicated tag's "also at" file and line, which
-// can be a field of a struct embedded from another package. The rest read positions of the package's own nodes
-// (scannererr, sqlrowserr, hostport, lostcancel, SA5005), only to ask which of its own files a node is in
-// (code.IsGenerated, code.IsInTest, the house rules' file maps), or as Related information (SA9008, SA4023 and
-// others), which newFinding drops. And no fact type holds a position. The census sampled two kinds rather than
-// reading every one: a diagnostic placed at an imported object, and a fix that edits another package's file. So the
-// guard is positionDependent, which needs no list: a package with any such finding never takes the second key.
+// registered analyzer and what each requires, at x/tools v0.50.0 and staticcheck v0.8.1 and over the house rules, read
+// again at x/tools v0.53.0 through its diff, whose only new position reads are of a package's own files for its fixes
+// (#0dqtgdd): of everything that reads a position (Position, PositionFor, DisplayPosition, a token.Pos formatted into a
+// message), only vet's structtag puts another package's position into a finding, a duplicated tag's "also at" file and
+// line, which can be a field of a struct embedded from another package. The rest read positions of the package's own
+// nodes (scannererr, sqlrowserr, hostport, lostcancel, SA5005), only to ask which of its own files a node is in
+// (code.IsGenerated, code.IsInTest, the house rules' file maps), or as Related information (SA9008, SA4023 and others),
+// which newFinding drops. And no fact type holds a position. The census sampled two kinds rather than reading every
+// one: a diagnostic placed at an imported object, and a fix that edits another package's file. So the guard is
+// positionDependent, which needs no list: a package with any such finding never takes the second key.
 func outputDigest(export cache.Key, analyses map[string]analysisFacts) cache.Key {
 	parts := [][]byte{[]byte("output"), export[:]}
 	for _, slot := range slices.Sorted(maps.Keys(analyses)) {

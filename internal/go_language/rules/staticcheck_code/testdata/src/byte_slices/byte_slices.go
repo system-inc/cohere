@@ -1,5 +1,6 @@
 // Package byte_slices holds slices of bytes and of types defined on byte, and near misses of each, in a package
-// loaded outside a module, its files of no language version but the one a `//go:build` line names.
+// loaded outside a module, its files of the go command's own language version but the one a `//go:build` line names,
+// and type-checked by its test with no version, where this file is of none.
 package byte_slices
 
 type octet byte

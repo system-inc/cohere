@@ -1,6 +1,6 @@
 package parity
 
-// This file's group opens with a package whose path is not a standard one, so the first fix adds fmt's spec before
+// This file's group opens with a package whose path is not a standard one, so the fmt fixes add fmt's spec before
 // it, followed by a blank line. Its conversions name types from that package, by selector.
 
 import (

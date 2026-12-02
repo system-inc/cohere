@@ -20,11 +20,14 @@ type architecture struct {
 	resultRegisters []string
 	// resultWritingInstructions are the instructions that write a result register without naming it.
 	resultWritingInstructions []string
-	// sizes is the compiler's sizes for the architecture, and the three below are read from it once, at start.
-	sizes            types.Sizes
-	integerSize      int
-	pointerSize      int
-	maximumAlignment int
+	// returnAddressSize is the bytes of the slot a call leaves the return address in, between a function's frame and
+	// its arguments: a word, the integer's size, unless the entry says otherwise, as wasm32's 8 beside its 4-byte
+	// word.
+	returnAddressSize int
+	// sizes is the compiler's sizes for the architecture, and the two below are read from it once, at start.
+	sizes       types.Sizes
+	integerSize int
+	pointerSize int
 }
 
 // The architectures, entry for entry the original's, in its order, which is the order a file name's suffix and a
@@ -118,6 +121,13 @@ var (
 		stackPointer: "SP",
 		linkRegister: false,
 	}
+	architectureWasm32 = architecture{
+		name:              "wasm32",
+		bigEndian:         false,
+		stackPointer:      "SP",
+		linkRegister:      false,
+		returnAddressSize: 8,
+	}
 	architectureLoong64 = architecture{
 		name:                      "loong64",
 		bigEndian:                 false,
@@ -143,22 +153,37 @@ var architectures = []*architecture{
 	&architectureRiscv64,
 	&architectureS390x,
 	&architectureWasm,
+	&architectureWasm32,
 	&architectureLoong64,
 }
 
 func init() {
 	for _, judged := range architectures {
 		judged.sizes = types.SizesFor("gc", judged.name)
+		if judged.sizes == nil && judged.name == "wasm32" {
+			// Go 1.27's go/types does not know wasm32, whose layout is amd64p32's: 4-byte pointers and integers, and
+			// values aligned to 8 bytes at most. As the original lays it out.
+			judged.sizes = types.SizesFor("gc", "amd64p32")
+		}
 		if judged.sizes == nil {
-			// Unreachable at Go 1.27, whose go/types knows the gc sizes of every architecture above. Kept as the
-			// original keeps it, which assumes amd64's sizes for an architecture go/types does not know, and logs
-			// a line saying so. The port does not log, since a rule speaks only through its findings.
+			// Unreachable at Go 1.27, whose go/types knows the gc sizes of every architecture above but wasm32, which
+			// takes amd64p32's. Kept as the original keeps it, which assumes amd64's sizes for an architecture
+			// go/types does not know, and logs a line saying so. The port does not log, since a rule speaks only
+			// through its findings.
 			judged.sizes = types.SizesFor("gc", "amd64")
 		}
 		judged.integerSize = int(judged.sizes.Sizeof(types.Typ[types.Int]))
 		judged.pointerSize = int(judged.sizes.Sizeof(types.Typ[types.UnsafePointer]))
-		judged.maximumAlignment = int(judged.sizes.Alignof(types.Typ[types.Int64]))
+		if judged.returnAddressSize == 0 {
+			judged.returnAddressSize = judged.integerSize
+		}
 	}
+}
+
+// isWasm is whether the architecture named name is one of WebAssembly's, whose instructions are named in mixed case,
+// `I64Load`, and whose `CallImport` may write a function's result. x/tools' asmdecl isWasm.
+func isWasm(name string) bool {
+	return name == "wasm" || name == "wasm32"
 }
 
 // architectureNamed is the architecture named name, or nil when the pass judges none by that name.

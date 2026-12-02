@@ -1,6 +1,6 @@
 //go:build go1.23
 
-// A file tagged Go 1.23 in a package with no version of its own, whose standard library is then the tag's.
+// A file tagged Go 1.23 in a module at Go 1.22, whose standard library is then the tag's.
 package differences
 
 import "time"

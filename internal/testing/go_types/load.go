@@ -179,6 +179,7 @@ func Load(configuration Configuration, patterns ...string) (*Loaded, error) {
 		configuration: configuration,
 		fileSet:       fileSet,
 		sizes:         sizes,
+		goLanguage:    goLanguage(environment["GOVERSION"]),
 		listed:        listed,
 		roots:         roots,
 		fromExports:   fromExports,

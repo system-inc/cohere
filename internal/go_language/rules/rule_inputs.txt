@@ -278,7 +278,7 @@ cohere-go/slog PerUnit FullKind
 cohere-go/sqlrowserr Composes
 cohere-go/stdmethods PerUnit FullKind
 cohere-go/stdversion PerUnit
-cohere-go/stringintconv PerUnit FullKind Scope=fmt,fmt[0-9]+,Sprint
+cohere-go/stringintconv PerUnit FullKind Scope=fmt,fmt[0-9]+,Sprintf
 cohere-go/structtag PerUnit FullKind
 cohere-go/testing-no-machine-path PerUnit
 cohere-go/testing-no-timing-assertion PerUnit

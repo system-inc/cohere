@@ -5,36 +5,15 @@ import (
 	"go/types"
 )
 
-// errorInterface is the predeclared error's interface, `interface{ Error() string }`.
-var errorInterface = predeclaredErrorInterface()
-
-// stringerInterface is `interface{ String() string }`, fmt.Stringer's method set.
-var stringerInterface = types.NewInterfaceType([]*types.Func{
-	types.NewFunc(token.NoPos, nil, "String", types.NewSignatureType(
-		nil, nil, nil, nil, types.NewTuple(types.NewVar(token.NoPos, nil, "", types.Typ[types.String])), false,
-	)),
-}, nil).Complete()
-
-// printsItself is whether fmt.Sprint prints a value of candidate through one of its methods, not as a number: fmt's
-// handleMethods, for the %v verb Sprint uses, calls a fmt.Formatter's Format, then an error's Error, then a
-// fmt.Stringer's String, before it formats the value itself. A type parameter has the methods of its constraint.
-// fmt.GoStringer's GoString serves only %#v, so it is not asked about. Each interface is built with go/types, so the
-// port imports nothing of fmt's to name them, and a method answers only where its signature is the one fmt calls.
+// printsItself is whether fmt.Sprintf prints a value of candidate through its own method, not as a number, for the %d
+// verb the decimal fix uses: fmt's handleMethods calls a fmt.Formatter's Format for every verb, and an error's Error or
+// a fmt.Stringer's String only for a verb that prints a string, %v, %s, %x, %X or %q, so for %d those two are not asked
+// about, nor GoString, which serves only %#v. A type parameter has the methods of its constraint. The interface is
+// built with go/types, so the port imports nothing of fmt's to name it, and the method answers only where its
+// signature is the one fmt calls.
 func printsItself(candidate types.Type) bool {
-	if formatter := formatterInterfaceFor(candidate); formatter != nil && types.Implements(candidate, formatter) {
-		return true
-	}
-	return types.Implements(candidate, errorInterface) || types.Implements(candidate, stringerInterface)
-}
-
-// predeclaredErrorInterface is the interface the universe's error names.
-func predeclaredErrorInterface() *types.Interface {
-	errorType, isInterface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
-	if !isInterface {
-		// Invariant: the language declares error as an interface type, and go/types' universe holds it as one.
-		panic("string_int_conv: the predeclared error is not an interface")
-	}
-	return errorType
+	formatter := formatterInterfaceFor(candidate)
+	return formatter != nil && types.Implements(candidate, formatter)
 }
 
 // formatterInterfaceFor is `interface{ Format(fmt.State, rune) }`, fmt.Formatter's method set, built with the

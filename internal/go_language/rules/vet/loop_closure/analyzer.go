@@ -2,10 +2,10 @@
 // updates, run in a way that may outlive the iteration: by a goroutine, a deferred call or an errgroup.Group's Go in
 // the loop's last statement, or after t.Parallel in a subtest the loop's body starts. Before Go 1.22 every iteration
 // shares one variable, so such a literal may see a later iteration's value. From Go 1.22 each iteration declares its
-// own, so only a file whose Go version is older than go1.22 is judged. It sits on cohere-go's syntax dispatcher,
-// hearing each loop on the walk the dispatcher makes once for every syntax rule.
+// own, so only a file whose Go version is known to be older than go1.22 is judged. It sits on cohere-go's syntax
+// dispatcher, hearing each loop on the walk the dispatcher makes once for every syntax rule.
 //
-// It is translated, not copied, from golang.org/x/tools@v0.50.0 go/analysis/passes/loopclosure/loopclosure.go, with
+// It is translated, not copied, from golang.org/x/tools@v0.53.0 go/analysis/passes/loopclosure/loopclosure.go, with
 // the version gate of internal/analysis/analyzerutil/version.go and the bootstrap table of internal/stdlib/deps.go it
 // calls, whose logic it keeps and whose message it reports word for word, at the same position. The registry runs
 // the port in the original's place, and the original stays the oracle: the parity tests beside this file run both
@@ -91,7 +91,7 @@ const passUrl = "https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/loopcl
 
 // Listener is what the port hears of each package from the dispatcher: each file as the walk enters it, in the order
 // the original's walk enters them, and every range and three-clause loop inside it, in preorder, nested loops after
-// the loops around them, of which it judges those in a file older than go1.22.
+// the loops around them, of which it judges those in a file known to be older than go1.22.
 var Listener = rule.Listener{
 	FileEnter: enterFile,
 	Nodes:     []ast.Node{(*ast.RangeStmt)(nil), (*ast.ForStmt)(nil)},
@@ -112,14 +112,16 @@ func newAnalyzer(dispatcher *dispatch.Syntax) *analysis.Analyzer {
 
 // walkState is what the port keeps over a package's walk, in the context's state.
 type walkState struct {
-	// skipped is whether the file being walked is at go1.22 or later, so its loops are passed over, as the original
-	// prunes its walk there. The walk enters each file before anything inside it.
+	// skipped is whether the file being walked is not known to be older than go1.22, at go1.22 or later or of no
+	// version known, so its loops are passed over, as the original prunes its walk there. The walk enters each file
+	// before anything inside it.
 	skipped bool
 }
 
 // enterFile decides whether the loops of file, which the walk is entering, are judged.
 func enterFile(context *rule.Context, file *ast.File) {
-	rule.State[walkState](context).skipped = fileUsesGoVersion(context, file, perIterationVersion)
+	fileVersion, known := fileGoVersion(context, file)
+	rule.State[walkState](context).skipped = !known || !versionBefore(fileVersion, perIterationVersion)
 }
 
 // checkNode judges loop, a range or three-clause loop, unless its file is passed over.

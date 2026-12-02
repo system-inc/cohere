@@ -9,6 +9,12 @@ import (
 // opcodePattern finds a line's instruction after an optional label, and its operands. x/tools' asmdecl asmOpcode.
 var opcodePattern = regexp.MustCompile(`^\s*(?:[A-Z0-9a-z_]+:)?\s*([A-Z]+)\s*([^,]*)(?:,\s*(.*))?`)
 
+// wasmOpcodePattern is opcodePattern for WebAssembly, whose instructions are named in mixed case with digits,
+// `I64Load`, which opcodePattern would read as `I`. x/tools' asmdecl asmWasmOpcode.
+var wasmOpcodePattern = regexp.MustCompile(
+	`^\s*(?:[A-Z0-9a-z_]+:)?\s*([A-Za-z][A-Za-z0-9]*)\s*([^,]*)(?:,\s*(.*))?`,
+)
+
 // ppc64SuffixPattern finds the size letter of a ppc64 instruction under its standard suffixes. x/tools' asmdecl
 // ppc64Suff.
 var ppc64SuffixPattern = regexp.MustCompile(`([BHWD])(ZU|Z|U|BR)?$`)
@@ -26,7 +32,11 @@ func checkVariableReference(
 	referenced *variable,
 	judged *architecture,
 ) {
-	opcode := opcodePattern.FindStringSubmatch(line)
+	pattern := opcodePattern
+	if isWasm(frame.architecture.name) {
+		pattern = wasmOpcodePattern
+	}
+	opcode := pattern.FindStringSubmatch(line)
 	if opcode == nil {
 		// The line arrives with its comment cut off, so it never opens with `//` and the second condition always
 		// holds. Kept as the original keeps it.
@@ -169,6 +179,17 @@ func operandSizes(architectureName string, instruction string) (variableKind, va
 		case "MOVW", "MOVWZ", "FMOVS":
 			return 4, 0, false
 		case "MOVD", "FMOVD":
+			return 8, 0, false
+		}
+	case "wasm", "wasm32":
+		switch instruction {
+		case "MOVB", "I32Load8S", "I32Load8U", "I64Load8S", "I64Load8U", "I32Store8", "I64Store8":
+			return 1, 0, false
+		case "MOVH", "I32Load16S", "I32Load16U", "I64Load16S", "I64Load16U", "I32Store16", "I64Store16":
+			return 2, 0, false
+		case "MOVW", "I32Load", "I64Load32S", "I64Load32U", "F32Load", "I32Store", "I64Store32", "F32Store":
+			return 4, 0, false
+		case "MOVD", "I64Load", "F64Load", "I64Store", "F64Store":
 			return 8, 0, false
 		}
 	}
