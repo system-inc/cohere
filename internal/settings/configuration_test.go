@@ -650,3 +650,30 @@ func TestTheFormatBlockLoadsAndAnUnknownKeyBesideItStillDoesNot(test *testing.T)
 		test.Errorf("the refusal does not name the unknown key: %v", loadError)
 	}
 }
+
+// A settings file says why beside what it sets (#jxjbf8z): a Cohere.jsonc with line and block comments and trailing
+// commas loads as the same file without them would, through every source of its chain, a Nexus tier it extends among
+// them.
+func TestASettingsFileWithCommentsLoads(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	tier := filepath.Join(directory, "NexusCohere.jsonc")
+	path := filepath.Join(directory, "Cohere.jsonc")
+	for file, contents := range map[string]string{
+		tier: "{\n\t// the tier's own\n\t\"rules\": {\"tier-rule\": \"error\",},\n}\n",
+		path: "{\n\t\"extends\": \"./NexusCohere.jsonc\", /* the tier above */\n\t\"rules\": {\n\t\t// off until it " +
+			"reads the generated files\n\t\t\"disabled-rule\": \"off\",\n\t},\n\t\"reasons\": {\"disabled-rule\": " +
+			"\"a fixture's off\",},\n}\n",
+	} {
+		if writeError := os.WriteFile(file, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	loaded, loadError := Load(path)
+	if loadError != nil {
+		test.Fatalf("a settings file with comments didn't load: %v", loadError)
+	}
+	if loaded.Rules["disabled-rule"].Severity != SeverityOff || loaded.Rules["tier-rule"].Severity != SeverityError {
+		test.Errorf("loaded %+v, want the file's off and its tier's error", loaded.Rules)
+	}
+}

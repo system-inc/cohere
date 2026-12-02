@@ -122,7 +122,7 @@ func Path(root string, explicitPath string) string {
 // (project.ModulePaths): when one is ours, every off the block makes must say why.
 func Load(root string, explicitPath string, knownRules []string, modulePaths []string) (Settings, error) {
 	path := Path(root, explicitPath)
-	contents, readError := os.ReadFile(path)
+	contents, readError := settings_file.Read(path)
 	if errors.Is(readError, fs.ErrNotExist) {
 		if explicitPath != "" {
 			return Settings{}, fmt.Errorf("reading %s: no such file, and a config named by flag is never replaced "+
@@ -146,7 +146,7 @@ func Load(root string, explicitPath string, knownRules []string, modulePaths []s
 // without judging the rest of the block, which Load refuses on its own.
 func ReadTargets(root string, explicitPath string) ([]string, error) {
 	path := Path(root, explicitPath)
-	contents, readError := os.ReadFile(path)
+	contents, readError := settings_file.Read(path)
 	if errors.Is(readError, fs.ErrNotExist) && explicitPath == "" {
 		return nil, nil
 	}
