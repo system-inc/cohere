@@ -171,6 +171,25 @@ func TestASiblingAssemblyFilesBuildLineJudgesItsDirectoryAgain(test *testing.T) 
 	requireDirectoryRekeyed(test, "b/b_amd64.s came to build under ignore", before, fixtureKeys(test, root), "b")
 }
 
+// A `//go:build ignore` line added to an `.S` file, assembly go/build reads the build line of as it reads an `.s`
+// file's (copiedbuild.BuildLineExtensions), moves the key of every Go file of its directory, and no file's of another
+// directory, so the store judges them again under the directory go/build now reads without it. Red with `.S` left out
+// of BuildLineExtensions, which lays the file by its name alone.
+// The store judges any file whose digest or context moved (TestOnlyAChangedFileIsJudgedAgain,
+// TestAChangedContextReplaysNothing), and this test pins that the key moves.
+func TestASiblingPreprocessedAssemblyFilesBuildLineJudgesItsDirectoryAgain(test *testing.T) {
+	test.Parallel()
+	files := maps.Clone(headerVerdictFixtureFiles)
+	files["b/b_arm64.S"] = assemblyFile
+	root := writeHeaderVerdictFixture(test, files)
+	before := fixtureKeys(test, root)
+	ignored := []byte("//go:build ignore\n\n" + assemblyFile)
+	if writeError := os.WriteFile(filepath.Join(root, "b", "b_arm64.S"), ignored, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	requireDirectoryRekeyed(test, "b/b_arm64.S came to build under ignore", before, fixtureKeys(test, root), "b")
+}
+
 // A `.syso` file added to a directory, which go/build lists by its name and the lay lays empty, moves the key of every
 // Go file of its directory, and no file's of another directory, so the store judges them again under the listing that
 // holds it. Red with every entry but a Go file left out of a directory's digest.
