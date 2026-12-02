@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // targetedModuleFiles are a module whose listing turns on the target: a file for each of three operating systems and
@@ -142,8 +143,9 @@ func coheresBuildsAt(test *testing.T, root string) coheresRead {
 		test.Fatal(environmentError)
 	}
 	buildContext, goFlags := goEnvironment.Target()
-	// The targets cohere's go block adds, as cohere-go reads them (settings.parseTargets), matched to their ports.
-	contents, readError := os.ReadFile(filepath.Join(workspace.Root, "Cohere.jsonc"))
+	// The targets cohere's go block adds, as cohere-go reads them (settings.parseTargets), matched to their ports. Read
+	// through the reader every settings file shares, since the file is JSON with comments and trailing commas.
+	contents, readError := settings_file.Read(filepath.Join(workspace.Root, "Cohere.jsonc"))
 	if readError != nil {
 		test.Fatal(readError)
 	}
