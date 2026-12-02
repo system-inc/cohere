@@ -299,7 +299,6 @@ func insideQuote(text string, length int) bool {
 //   - adamic-fixtures.txt is every strace line in adamic's internal/buildcache tests at a23ba096388c,
 //     its straceLines first. A fixture line a test prefixes with its pid where it uses it is given
 //     one, 12, and its format verbs are filled.
-//   - adamic-synthetic.txt is adamic's syntheticTrace, 200 lines of its mix.
 //   - edge-cases.txt is written by hand: every pid form, splits across pids, escapes, descriptors,
 //     results of each kind, cut strings and garbage.
 //   - public-traces.txt is written by hand in strace 6.8's format, as `strace -f -y -o` writes it for
@@ -307,7 +306,9 @@ func insideQuote(text string, length int) bool {
 //     and joined, a signal, an exit, and a trace cut short right after a resumption's marker, whose
 //     call never finishes.
 //
-// None is a trace taken from a machine, so none names a home directory but the stand-in /home/user.
+// None is a trace taken from a machine, so none names a home directory but the stand-in /home/user. Two
+// more are made here, by name: adamic's synthetic trace (adamicSyntheticTrace) and the long lines
+// (longLines), since each is a pattern rather than a record.
 func inRepositoryCorpus(test testing.TB) map[string]string {
 	test.Helper()
 	corpus := map[string]string{}
@@ -322,8 +323,55 @@ func inRepositoryCorpus(test testing.TB) map[string]string {
 		}
 		corpus[entry.Name()] = string(content)
 	}
+	corpus["adamic synthetic"] = adamicSyntheticTrace()
 	corpus["long lines"] = longLines()
 	return corpus
+}
+
+// adamicSyntheticTrace is adamic's syntheticTrace, 200 lines of its mix, made as it makes them: line
+// index of 200 is a kind by index%10, in package index%97 and file index%13, with each process cloned
+// numbered from 1001. Three opens, two stats that miss, one that hits, a directory read, an open split
+// around a thread's clone, a readlink of the binary, and a vfork clone whose child execs and exits.
+// It was a testdata file, 38,263 bytes, until this wrote the same bytes, checked byte for byte when
+// the file was removed (#1mcvp3r).
+func adamicSyntheticTrace() string {
+	// Not a machine path: the stand-in home the trace is written under, never read from disk.
+	const root = "/home/user/levers/adamic"
+	var trace strings.Builder
+	child := 1001
+	for index := range 200 {
+		directory := fmt.Sprintf("%s/internal/package%d", root, index%97)
+		file := fmt.Sprintf("%s/file%d.go", directory, index%13)
+		switch index % 10 {
+		case 0, 1, 2:
+			fmt.Fprintf(&trace, "1000 openat(AT_FDCWD<%s>, %q, O_RDONLY|O_CLOEXEC) = 3<%s>\n", root, file, file)
+		case 3, 4:
+			fmt.Fprintf(&trace, "1000 newfstatat(AT_FDCWD<%s>, %q, 0xc0001a2b38, 0) = -1 ENOENT "+
+				"(No such file or directory)\n", root, file+".missing")
+		case 5:
+			fmt.Fprintf(&trace, "1000 newfstatat(AT_FDCWD<%s>, %q, {st_mode=S_IFREG|0644, st_size=1234, ...}, "+
+				"0) = 0\n", root, file)
+		case 6:
+			fmt.Fprintf(&trace, "1000 getdents64(3<%s>, 0xc000400000 /* 24 entries */, 8192) = 784\n", directory)
+		case 7:
+			fmt.Fprintf(&trace, "1000 openat(AT_FDCWD<%s>, %q, O_RDONLY|O_CLOEXEC <unfinished ...>\n", root, file)
+			fmt.Fprintf(&trace, "1000 clone(child_stack=0xc000200000, flags=CLONE_VM|CLONE_FS|CLONE_FILES|"+
+				"CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS, tls=0xc000100090) = %d\n", child)
+			child++
+			fmt.Fprintf(&trace, "1000 <... openat resumed>) = 4<%s>\n", file)
+		case 8:
+			fmt.Fprintf(&trace, "1000 readlinkat(AT_FDCWD<%s>, \"/proc/self/exe\", "+
+				"\"/usr/lib/go/pkg/tool/linux_amd64/compile\", 128) = 40\n", root)
+		default:
+			fmt.Fprintf(&trace, "1000 clone3({flags=CLONE_VM|CLONE_VFORK|CLONE_CLEAR_SIGHAND, "+
+				"exit_signal=SIGCHLD, stack=0x7f, stack_size=0x9000}, 88) = %d\n", child)
+			fmt.Fprintf(&trace, "%d execve(\"/usr/lib/go/pkg/tool/linux_amd64/compile\", [\"compile\", \"-o\"], "+
+				"0x7ffd /* 40 vars */) = 0\n", child)
+			fmt.Fprintf(&trace, "%d +++ exited with 0 +++\n", child)
+			child++
+		}
+	}
+	return trace.String()
 }
 
 // longLines is a trace of lines far longer than a terminal's: a path of 100,000 bytes, opened and
