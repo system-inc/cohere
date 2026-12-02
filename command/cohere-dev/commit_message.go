@@ -145,9 +145,14 @@ func knowsArea(vocabulary map[string]bool, area string) bool {
 	return false
 }
 
-// nearestArea is a folder whose name is the area with its separators taken out, `go_language` for `golanguage`,
-// or empty when none is: the likeliest meaning of an area the vocabulary does not hold.
+// nearestArea is the likeliest meaning of an area the vocabulary does not hold, or empty when none is: the area with
+// its last extension taken off, `go.work` for `go.work.sum`, since the vocabulary holds a top-level file by its name
+// without one and a subject naming a file by its whole name was refused with no hint (#r2jp0yq); else a folder whose
+// name is the area with its separators taken out, `go_language` for `golanguage`.
 func nearestArea(vocabulary map[string]bool, area string) string {
+	if trimmed := strings.TrimSuffix(area, path.Ext(area)); trimmed != area && vocabulary[trimmed] {
+		return trimmed
+	}
 	plain := func(name string) string {
 		return strings.NewReplacer("_", "", "-", "", " ", "").Replace(strings.ToLower(name))
 	}

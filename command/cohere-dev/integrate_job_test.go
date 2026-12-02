@@ -38,8 +38,10 @@ import (
 // every other.
 type integrateJobFixture struct {
 	*repositoryFixture
-	replies    string
-	goCalls    string
+	replies string
+	goCalls string
+	// goRuns is each directory go ran the documentation check in, one a line, resolved.
+	goRuns     string
 	gitStandIn string
 	gitCalls   string
 	// cohereArguments is what cohere on the tree was handed, one a line, and cohereSwiftResolved the laid Swift set
@@ -146,10 +148,13 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	stand := test.TempDir()
 	fixture.goCalls = filepath.Join(stand, "go-calls")
 	// go records each call with the proxy and the checksum database it ran under, lists the module's packages, and runs
-	// the documentation check, failing it when asked.
+	// the documentation check, saying where it ran (fixture.goRuns) and failing it when asked or when the tree it runs
+	// in holds documentation/stale, so a test can tell which tree was checked.
+	fixture.goRuns = filepath.Join(stand, "go-runs")
 	goStandIn := "#!/bin/sh\necho \"$* | proxy ${GOPROXY:-} | sum database ${GOSUMDB:-}\" >> '" + fixture.goCalls +
 		"'\n" +
-		"if [ \"$1\" = run ]; then [ -z \"$INTEGRATE_JOB_DOCUMENTATION_FAILS\" ] || exit 1; exit 0; fi\n" +
+		"if [ \"$1\" = run ]; then pwd -P >> '" + fixture.goRuns + "'; " +
+		"[ -z \"$INTEGRATE_JOB_DOCUMENTATION_FAILS\" ] && [ ! -e documentation/stale ] || exit 1; exit 0; fi\n" +
 		// A listing of the test binaries (testBinaries) answers from the replies' `binaries`, as go list -export would.
 		"case \" $* \" in *\" -export \"*) cat \"$INTEGRATE_JOB_REPLIES/binaries\" 2>/dev/null; exit 0 ;; esac\n" +
 		// The tree's sampled isolation says what it compared under the seed it was handed, as the real test logs it,

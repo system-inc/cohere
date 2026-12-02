@@ -10,6 +10,8 @@
 //	go run ./command/cohere-dev integrate-job --fill  Loom's cold fill: main's tip gated as laid, measuring nothing
 //	go run ./command/cohere-dev integrate-job --preflight-only --pull-request-head <sha> --task <id> --title <title>
 //	                                                  a pull request's preflight and type-check, before it's queued
+//	go run ./command/cohere-dev submit --task <id> --title <title>
+//	                                                  every quick check, then the push and the pull request
 //	go run ./command/cohere-dev status                the pool: its tokens, their holders, the line, the cache
 //	go run ./command/cohere-dev quiet on|off|wait     a quiet window: no job starts but the one it is for (quiet.go)
 //	go run ./command/cohere-dev worktree <name>       a hand's worktree, made or moved to origin/main (worktree.go)
@@ -82,6 +84,8 @@ func runCommandLine() int {
 	case "integrate-job":
 		// At the priority it was started with, never niced: its measurement is Shackler's numbers of record.
 		return integrateJob(os.Args[2:])
+	case "submit":
+		return submit(os.Args[2:])
 	case "test", "build", "vet", "exec":
 		return run(os.Args[1], os.Args[2:])
 	}
@@ -105,6 +109,9 @@ func usage() int {
 		"       cohere-dev integrate-job --preflight-only --pull-request-head <sha> --task <id> --title <title> "+
 		"[--onto <sha>] [--pull-request <number>]\n"+
 		"         a pull request's preflight and a type-check of its merge, run before it is queued\n"+
+		"       cohere-dev submit --task <id> --title <title> [--branch <name>] [--dry-run]\n"+
+		"         every quick check on the worktree's head, then its push and its pull request: the one way one "+
+		"opens\n"+
 		"       cohere-dev status\n"+
 		"       cohere-dev quiet [on [--for <duration>] [--through <name>] [why] | off | wait]\n"+
 		"         every job but status, quiet and worktree takes --through <name>, for the run a window lets through\n"+
