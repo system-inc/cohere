@@ -31,7 +31,7 @@ func newEveryBuildFixture(test *testing.T) *goReplayFixture {
 	fixture.write("go.mod", "module example.com/every\n\ngo 1.27\n")
 	fixture.write("go.sum", "")
 	fixture.write(".gitignore", ".cache/\n")
-	fixture.write("CohereSettings.json", goReplaySettings)
+	fixture.write("Cohere.jsonc", goReplaySettings)
 	fixture.write("greet.go", "package every\n\n// Greet greets.\nfunc Greet() string {\n\treturn \"hello\"\n}\n")
 	fixture.write(everyBuildWindowsFile, goReplaySource("every", "OnWindows"))
 	return fixture

@@ -21,9 +21,9 @@ func TestADefaultRunPrintsNoNotes(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
-		"CohereSettings.json": `{"rules":{}}`,
-		"source/index.ts":     "export const value = 1;\n",
+		"tsconfig.json":   `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
+		"Cohere.jsonc":    `{"rules":{}}`,
+		"source/index.ts": "export const value = 1;\n",
 		// Left without `.cache/` on purpose: that note is one of the two a default run must not print.
 		".gitignore": "node_modules/\n",
 	})

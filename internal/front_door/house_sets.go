@@ -14,7 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind"
 )
 
-// Zero config is the house stack (Kirk, 2026-10-04, #bfxz13m): a project with no CohereSettings.json,
+// Zero config is the house stack (Kirk, 2026-10-04, #bfxz13m): a project with no Cohere.jsonc,
 // or one whose chain names no `cohere:` set, gets every set we pick, each where the program shows it
 // fits, and the run's first line names each set and its evidence so nothing is applied silently.
 
@@ -92,7 +92,7 @@ func writeSetsLine(out *bufio.Writer, lintConfiguration *settings.Configuration)
 // sets a file gets is read from the program, which those two flags do not build, so an answer without it
 // would be a guess; --explain builds it and says what ran on one file and why.
 var errorHouseSetsPerFile = errors.New(
-	"this project has no CohereSettings.json that names its sets, so which house sets " +
+	"this project has no Cohere.jsonc that names its sets, so which house sets " +
 		"apply to a file is decided from the program per file, and --print-config does not build the program: " +
 		"run cohere --explain <file> to see what runs on it and why",
 )

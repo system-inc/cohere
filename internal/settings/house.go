@@ -13,7 +13,7 @@ import (
 /*
  * Zero config is the house stack (Kirk, 2026-10-04, #bfxz13m).
  *
- * A project with no CohereSettings.json, or one whose chain names no `cohere:` set, gets every set we
+ * A project with no Cohere.jsonc, or one whose chain names no `cohere:` set, gets every set we
  * pick, each where the program shows it fits: cohere:typescript on every file, cohere:react on a file
  * that imports react or holds JSX, cohere:next on a file that imports next or is one of Next's own
  * files, and cohere:tailwind on every file when the project's stylesheet is Tailwind's. The evidence is

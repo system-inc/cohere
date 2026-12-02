@@ -897,9 +897,9 @@ func TestTheObjectDifferentialChecksTheTargetsASettingsFileNames(test *testing.T
 		test.Helper()
 		root := test.TempDir()
 		files := map[string]string{
-			"go.mod":              "module scratch\n\ngo 1.24\n",
-			"scratch.go":          "package scratch\n\nconst Answer = 42\n",
-			"CohereSettings.json": `{"go": {"rules": {}, "targets": ` + targets + `}}`,
+			"go.mod":       "module scratch\n\ngo 1.24\n",
+			"scratch.go":   "package scratch\n\nconst Answer = 42\n",
+			"Cohere.jsonc": `{"go": {"rules": {}, "targets": ` + targets + `}}`,
 		}
 		for name, contents := range files {
 			if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {

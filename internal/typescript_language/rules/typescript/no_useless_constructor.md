@@ -30,7 +30,7 @@ Zero divergence, so the extension narrows nothing the core does not already narr
 rule reproduces that corpus exactly, and the whole core package is green.
 
 The remaining work a port would represent is the NAME, and nothing asks for it: the config enables
-`no-useless-constructor` at `CohereSettings.json:520` and never mentions the namespaced spelling. A
+`no-useless-constructor` at `Cohere.jsonc:520` and never mentions the namespaced spelling. A
 wrapper would also need this rule's 427-line body lifted out of the rule package, because a rule
 package may not import another rule package, for no behavioural change.
 
@@ -41,7 +41,7 @@ rather than inherited, since the document itself says the zero is a fact about t
 and not a property of the rules.
 
 Nothing had moved. The core rule `no-useless-constructor` is still registered, still enabled at
-`CohereSettings.json:520`, and its whole fixture set is green. The namespaced spelling still appears
+`Cohere.jsonc:520`, and its whole fixture set is green. The namespaced spelling still appears
 nowhere in the config. `cohere --rules` lists the core name and not the `@typescript-eslint/` one,
 which is the state this document describes.
 

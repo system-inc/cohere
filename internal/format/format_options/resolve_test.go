@@ -62,13 +62,13 @@ func TestTheHouseBlockResolvesThroughTheTiers(test *testing.T) {
 	writeFile(test, filepath.Join(root, "nexus", NexusTierFileName), `{"rules": {}, "format": `+houseBlock+`}`)
 	writeFile(
 		test,
-		filepath.Join(root, "structure", "StructureCohereSettings.json"),
+		filepath.Join(root, "structure", "StructureCohere.jsonc"),
 		`{"extends": "../nexus/`+NexusTierFileName+`", "rules": {}}`,
 	)
 	writeFile(
 		test,
 		filepath.Join(root, SettingsFileName),
-		`{"extends": "./structure/StructureCohereSettings.json", "rules": {}}`,
+		`{"extends": "./structure/StructureCohere.jsonc", "rules": {}}`,
 	)
 
 	resolution, resolveError := Resolve(filepath.Join(root, "source"))
