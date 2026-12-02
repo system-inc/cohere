@@ -63,8 +63,9 @@ type integrateJobFixture struct {
 // it prints where its modules came from, as an integrate job's gate says it, then a passing run of every package it was
 // handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed `(cached)`, and then, unless one
 // failed, a passing -race run of each race token's package. With `tests.grows` it writes an entry at the path it names,
-// as a run that compiles grows the cache. With `tests.wait`, the tests write their pid to `tests.started`, whole (a
-// file of their own moved onto it, so a test that sees it never reads it empty), and wait
+// as a run that compiles grows the cache, and with `build.grows` the build appends one to the path it names, as a build
+// whose go wrote module sums the merge lacked moves go.work.sum. With `tests.wait`, the tests write their pid to
+// `tests.started`, whole (a file of their own moved onto it, so a test that sees it never reads it empty), and wait
 // for `tests.go`, so a test can stop the job while its tests run and wait for them to end. With `tests.work` a
 // directory, it copies it into the script's testWork, as go test -work leaves its work directories there
 // (testReads); its plain run names go-build1 as its work directory either way, as go test -work does first.
@@ -95,7 +96,10 @@ if [ -e "$replies/$kind.run" ]; then
   sed "s/COMMIT/$commit/g" "$replies/$kind.run"
   exit "$(cat "$replies/$kind.exit" 2>/dev/null || echo 0)"
 fi
-if [ "$kind" = build ]; then echo "` + boxBuiltMarker + integrateJobFixtureBuilt + `"; exit 0; fi
+if [ "$kind" = build ]; then
+  [ ! -e "$replies/build.grows" ] || echo entry >> "$(cat "$replies/build.grows")"
+  echo "` + boxBuiltMarker + integrateJobFixtureBuilt + `"; exit 0
+fi
 [ "$kind" = tests ] || exit 1
 fails=$(cat "$replies/tests.fails" 2>/dev/null || true)
 echo "` + boxModulesMarker + `the box's laid set at /opt/loom-tools/gomod-cohere, offline"
