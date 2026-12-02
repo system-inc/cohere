@@ -9,7 +9,7 @@ import (
 )
 
 // A landing whose commits break the house's subject is refused, naming each commit, its subject and why: over 72
-// characters, no area, or an area that names no folder or top-level file in the tree, with the folder it likely meant.
+// characters, no area, or an area that names no folder or top-level file in the tree, with the one it likely meant.
 // A merge needs no area but is held to the length. A branch that names no task, or two, is refused unless one is
 // given, and several commits need a message. The integrate job's preflight reads them so (integrateJobPreflight).
 func TestALandingRefusesSubjectsTheHouseDoesNotWrite(test *testing.T) {
@@ -53,6 +53,11 @@ func TestALandingRefusesSubjectsTheHouseDoesNotWrite(test *testing.T) {
 			want: []string{"no `area: ` before what changed"}},
 		{name: "an unknown area", subject: "golanguage: a thing (#" + fixtureTask + ")",
 			want: []string{`"golanguage" names no folder or top-level file in the tree`, `("go_language" is one)`}},
+		{name: "a top-level file by its whole name", subject: "go.mod: a thing (#" + fixtureTask + ")",
+			want: []string{`"go.mod" names no folder or top-level file in the tree`, `("go" is one)`}},
+		{name: "a top-level file by its whole name of two extensions",
+			subject: "go.work.sum: a thing (#" + fixtureTask + ")",
+			want:    []string{`"go.work.sum" names no folder or top-level file in the tree`, `("go.work" is one)`}},
 		{name: "a second task", subject: "base: another thing (#tskfix2)", options: landingOptions{Message: "things"},
 			want: []string{"name 2 tasks, #" + fixtureTask + ", #tskfix2", "--task"}},
 		{name: "a second commit", subject: fixtureSubject("another thing"),
@@ -62,8 +67,9 @@ func TestALandingRefusesSubjectsTheHouseDoesNotWrite(test *testing.T) {
 			test.Parallel()
 			fixture := newRepositoryFixture(test)
 			worktreeA := fixture.worktree("a")
-			writeFiles(test, worktreeA, map[string]string{"go_language/x.txt": "x\n"})
-			fixture.git(worktreeA, "add", "go_language")
+			writeFiles(test, worktreeA, map[string]string{"go_language/x.txt": "x\n", "go.mod": "x\n",
+				"go.work.sum": "x\n"})
+			fixture.git(worktreeA, "add", "go_language", "go.mod", "go.work.sum")
 			fixture.git(worktreeA, "commit", "-q", "-m", refusal.subject)
 			subject, refused := subjectOf(fixture, refusal.options)
 			if refused == "" {
