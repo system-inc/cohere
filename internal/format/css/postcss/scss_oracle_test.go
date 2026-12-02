@@ -26,9 +26,10 @@ var vendoredScssDirectory = filepath.Join("..", "testdata", "prettier", "scss")
 // They are postcss-scss 4.0.9's, the version the Prettier fork pins, called as Prettier's parseScss calls
 // it, scssParse(text, { map: false }), dumped as TestParseAgreesWithPostcss's are. A refusal that is not a
 // CssSyntaxError (postcss-scss's TypeError) dumps as notCssSyntaxError, "name: message". The answers keep
-// each dump's recorded.Fingerprint, and an answer for a vendored file carries the file's SHA-256, so a
-// changed file fails until it is recorded again. The features postcss-scss adds are counted in Go's trees
-// and refusals, each once its fingerprint matched, so they are counted in what was compared and agreed.
+// each dump as oracle_testing.Tree writes it, on its answer's one line, and an answer for a vendored file
+// carries the file's SHA-256, so a changed file fails until it is recorded again. The features postcss-scss
+// adds are counted in Go's trees and refusals, each once it matched postcss-scss's, so they are counted in
+// what was compared and agreed.
 //
 // To add or change an input, or after the vendored fixtures change, record the answers again with
 // record-postcss-scss.mjs, attached to #yah3d69, its usage in its header.
@@ -40,7 +41,9 @@ func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 		test,
 		filepath.Join(postcssScssDirectory, "parse_answers.json"),
 		recorder,
+		inputs,
 		inputEntries(inputs),
+		ParseScss,
 	)
 
 	var vendored []parseInput
@@ -77,17 +80,19 @@ func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 		test,
 		filepath.Join(postcssScssDirectory, "vendored_answers.json"),
 		recorder,
+		vendored,
 		vendoredEntries,
+		ParseScss,
 	)
 
 	counts := map[parseVerdict]int{}
 	vendoredRefused := 0
-	// What postcss-scss adds must be in the trees compared, or agreement says nothing about it. The answers
-	// keep only fingerprints, so the features are counted in Go's dump once it matched postcss-scss's, which
-	// makes it the same tree or the same refusal.
+	// What postcss-scss adds must be in the trees compared, or agreement says nothing about it. The features
+	// are counted in Go's dump once it matched postcss-scss's, which makes it the same tree or the same
+	// refusal, so only what both sides hold is counted.
 	features := map[string]int{}
 	compare := func(input parseInput, want parseAnswer, holdToMalformed bool) {
-		if holdToMalformed && input.Malformed != (want.Error != "") {
+		if holdToMalformed && input.Malformed != want.refused() {
 			counts[verdictDifferent]++
 			test.Errorf("%s: the input says malformed=%v and postcss-scss says %s", input.Name, input.Malformed,
 				describeAnswer(want))
@@ -115,7 +120,7 @@ func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 		compare(input, answers[position], true)
 	}
 	for position, input := range vendored {
-		if vendoredAnswers[position].Error != "" {
+		if vendoredAnswers[position].refused() {
 			vendoredRefused++
 		}
 		compare(input, vendoredAnswers[position], false)
