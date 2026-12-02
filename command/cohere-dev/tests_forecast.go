@@ -41,10 +41,35 @@ const besideRerunBound = 8
 const besideForecastShown = 4
 
 // testsForecast is the integrate job's choice for its test parts, read before they run: beside each other or one
-// after another, and why, in words for the account.
+// after another, and why, in words for the account, and the test packages and -race runs forecast to rerun, which the
+// job hands its go tests first (first, #1j7qd09), each nil when the forecast couldn't tell which rerun.
 type testsForecast struct {
 	beside bool
 	why    string
+	// reruns are the plain test packages forecast to rerun, by import path, and raceReruns the -race tokens, each in
+	// the order the job listed them.
+	reruns     []string
+	raceReruns []string
+}
+
+// first is listed with what the forecast says reruns first, each in its own order, then the rest in theirs (#1j7qd09,
+// lever 2): go test starts a run's packages in the order it is handed them, as many at once as it runs, and prints
+// each package's output in that order too, so a red in a package the change reached starts and is said in the run's
+// first wave rather than behind every package that replays. Every package is still handed once, to the part it runs
+// in, so what runs and what the run's account reads is the same in any order.
+func first(listed []string, reruns []string) []string {
+	ordered := make([]string, 0, len(listed))
+	for _, entry := range listed {
+		if slices.Contains(reruns, entry) {
+			ordered = append(ordered, entry)
+		}
+	}
+	for _, entry := range listed {
+		if !slices.Contains(reruns, entry) {
+			ordered = append(ordered, entry)
+		}
+	}
+	return ordered
 }
 
 // setting is the forecast as macBoxScript's line says it (macBoxBesideLine), which sharedBoxGate runs the parts by.
@@ -87,16 +112,6 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 		}
 	}
 	reruns, unowned := graph.reruns(changed)
-	for line := range strings.SplitSeq(boxShardTable, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || !slices.Contains(packages, fields[0]) {
-			continue
-		}
-		if directory, ours := ourDirectory(graph.modules, fields[0]); !ours || reruns[directory] {
-			return testsForecast{why: fields[0] + " is forecast to rerun, a package of the shard table, whose " +
-				"shards are sized to the whole box"}
-		}
-	}
 	plain := []string{}
 	for _, importPath := range packages {
 		// A package the graph can't place is counted as a rerun, since nothing says it replays.
@@ -111,12 +126,22 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 			raced = append(raced, race)
 		}
 	}
+	for line := range strings.SplitSeq(boxShardTable, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || !slices.Contains(packages, fields[0]) {
+			continue
+		}
+		if directory, ours := ourDirectory(graph.modules, fields[0]); !ours || reruns[directory] {
+			return testsForecast{why: fields[0] + " is forecast to rerun, a package of the shard table, whose " +
+				"shards are sized to the whole box", reruns: plain, raceReruns: raced}
+		}
+	}
 	counted := fmt.Sprintf("%d of %d test packages and %d of %d -race runs are forecast to rerun, from %d paths "+
 		"changed since the tree the last job tested, %d of them in no package", len(plain), len(packages),
 		len(raced), len(races), len(changed), unowned)
 	if len(plain)+len(raced) > besideRerunBound {
 		return testsForecast{why: fmt.Sprintf("%s, past the bound of %d for running the parts beside each other",
-			counted, besideRerunBound)}
+			counted, besideRerunBound), reruns: plain, raceReruns: raced}
 	}
 	named := slices.Concat(plain, raced)
 	if len(named) > 0 {
@@ -126,7 +151,8 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 			counted += fmt.Sprintf(" and %d more", rest)
 		}
 	}
-	return testsForecast{beside: true, why: fmt.Sprintf("%s, within the bound of %d", counted, besideRerunBound)}
+	return testsForecast{beside: true, why: fmt.Sprintf("%s, within the bound of %d", counted, besideRerunBound),
+		reruns: plain, raceReruns: raced}
 }
 
 // changedSince is every path whose entry differs between last and now, or that only one of them holds, in order: a
