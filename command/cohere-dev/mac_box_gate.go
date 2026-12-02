@@ -44,8 +44,9 @@ const macBoxLaidTreeLine = `laidTree=""`
 
 // macBoxTestWorkLine is macBoxScript's line naming where each go test keeps its work directory: empty on a gate box,
 // which keeps none, and in an integrate job a folder of the job's scratch, which the job alone replaces it with and
-// empties before and after the tests. There each test that ran leaves testlog.txt, the files and variables it read,
-// which the job reads to name what a rerun reread (testReads, #d49qcjg).
+// empties before and after the tests. There each test that ran leaves testlog.txt, the files and variables it read, or
+// a whole tree reader's run wholeTreeTestLogName, which the job reads to name what a rerun reread (testReads,
+// #d49qcjg).
 const macBoxTestWorkLine = `testWork=""`
 
 // macBoxBesideLine is macBoxScript's line saying whether the integrate job's forecast asks its test parts beside each
