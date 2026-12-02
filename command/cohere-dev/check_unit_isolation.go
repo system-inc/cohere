@@ -376,8 +376,11 @@ func directoriesSpelling(worktree string, upstream string) ([]string, error) {
 // first parent, the main it lands on, through COHERE_UNIT_ISOLATION=rules and COHERE_UNIT_ISOLATION_RULES. The
 // test's failures name the rule and the unit. It runs nothing when commit touches no rule directory, or the tree has no
 // isolation test, as a repository other than cohere has none. The boolean reports whether it ran, and the string what
-// the job's account says of it.
-func checkUnitIsolation(worktree string, commit string, environment func() []string) (int, bool, string) {
+// the job's account says of it. What its go test printed is kept in kept as well, when it is not nil, so the report
+// can name the failures (readCheckFailures).
+func checkUnitIsolation(worktree string, commit string, environment func() []string, kept *checkOutput) (int, bool,
+	string,
+) {
 	if _, statError := os.Stat(filepath.Join(worktree, filepath.FromSlash(unitIsolationFile))); statError != nil {
 		return 0, false, ""
 	}
@@ -399,7 +402,8 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 	check.Dir = worktree
 	check.Env = append(environment(), "COHERE_UNIT_ISOLATION=rules",
 		"COHERE_UNIT_ISOLATION_RULES="+strings.Join(directories, ","))
-	check.Stdout, check.Stderr = os.Stdout, os.Stderr
+	check.Stdout, check.Stderr = checkStreams(kept)
+	check.WaitDelay = checkOutputDelay(kept)
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)

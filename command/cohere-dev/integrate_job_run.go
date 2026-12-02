@@ -303,6 +303,11 @@ type integrateJobRun struct {
 	// verify is each part of the checks step the job ran here and timed, as schema 5's report says it, its zero value
 	// when it timed none.
 	verify reportVerify
+	// failedStep is the step that refused, and the check when the checks step did, as schema 7's report says it,
+	// recorded where each refuses, nil while none has. checkOutputs is what each check that runs a go test printed,
+	// by its name in verify, for schema 7's failures (readCheckFailures).
+	failedStep   *reportFailedStep
+	checkOutputs map[string][]byte
 	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
 	// them (setAsideLeftovers), nil when none were set aside.
 	leftovers chan []string
@@ -656,6 +661,10 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	job.stepSeconds[name] = elapsed.Round(100 * time.Millisecond).Seconds()
 	job.say("step %s %s", name, spent)
 	if code != 0 {
+		// The checks step names its check itself, where the check refused, so a step recorded already is kept.
+		if job.failedStep == nil {
+			job.failedStep = &reportFailedStep{Step: name}
+		}
 		fmt.Fprintf(streams.Errors, "cohere-dev: integrate-job step %s refused in %s\n", name, spent)
 		streams.Show(streams.Errors)
 		if code == quietRefusedExitCode {
@@ -1750,32 +1759,37 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		return code, said
 	}
 	checked := []string{}
+	// kept is what each check that runs a go test printed, by its name in verify, which it writes to the terminal as
+	// well, kept on the job for the report's failures once it ends (checkOutputs).
+	kept := map[string]*checkOutput{"ruleCpu": {}, "isolation": {}, "documentation": {}}
 	for _, check := range []struct {
 		name string
+		// verifyName is the check's name in verify, which schema 7's failedStep names a check that refused by.
+		verifyName string
 		// part is where verify keeps the check's seconds, nil for the self-check, whose parts, its build, its run and
 		// its summaries, it times apart (verifySelfCheck), so the cache link before them is in no part.
 		part **float64
 		run  func() (int, string, bool)
 	}{
-		{"vet", &job.verify.Vet, func() (int, string, bool) {
+		{"vet", "vet", &job.verify.Vet, func() (int, string, bool) {
 			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet"))),
 				"go vet", true
 		}},
-		{"rule-cpu", &job.verify.RuleCpu, func() (int, string, bool) {
+		{"rule-cpu", "ruleCpu", &job.verify.RuleCpu, func() (int, string, bool) {
 			code, ran := checkRuleCpu(job.tree,
-				func() []string { return gateEnvironment(share("the rule CPU budget check")) })
+				func() []string { return gateEnvironment(share("the rule CPU budget check")) }, kept["ruleCpu"])
 			return code, map[bool]string{true: "the rule CPU budget"}[ran], ran
 		}},
-		{"isolation", &job.verify.Isolation, func() (int, string, bool) {
+		{"isolation", "isolation", &job.verify.Isolation, func() (int, string, bool) {
 			if job.options.Fill {
 				job.say("isolation skipped: %s", fillIsolatesNothing)
 				return 0, "", false
 			}
 			code, ran, said := checkUnitIsolation(job.tree, job.merge,
-				func() []string { return gateEnvironment(share("the unit isolation")) })
+				func() []string { return gateEnvironment(share("the unit isolation")) }, kept["isolation"])
 			return code, map[bool]string{true: said}[ran], ran
 		}},
-		{"documentation", &job.verify.Documentation, func() (int, string, bool) {
+		{"documentation", "documentation", &job.verify.Documentation, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
 			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
 			// nothing.
@@ -1783,13 +1797,14 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
 				"documentation", documentationKey, job.tree, func() (int, string) {
 					documentationCode, documentationChecked := checkDocumentation(job.tree,
-						func() []string { return gateEnvironment(share("the documentation check")) })
+						func() []string { return gateEnvironment(share("the documentation check")) },
+						kept["documentation"])
 					documentationRan = documentationChecked
 					return documentationCode, map[bool]string{true: "the documentation"}[documentationChecked]
 				})
 			return code, said, documentationRan
 		}},
-		{"self-check", nil, func() (int, string, bool) {
+		{"self-check", "selfCheck", nil, func() (int, string, bool) {
 			// After the tests, so the cache the runner keeps is never what a test reads.
 			if code := job.linkCohereCache(); code != 0 {
 				return code, "", false
@@ -1802,7 +1817,15 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		}},
 	} {
 		code, said := timed(check.name, check.part, check.run)
+		if output, keeps := kept[check.verifyName]; keeps {
+			if job.checkOutputs == nil {
+				job.checkOutputs = map[string][]byte{}
+			}
+			job.checkOutputs[check.verifyName] = output.Bytes()
+		}
 		if code != 0 {
+			// Named here, where the check refused, so the step that ends the job never has to guess which.
+			job.failedStep = &reportFailedStep{Step: "checks", Check: check.verifyName}
 			return "", code
 		}
 		if said != "" {

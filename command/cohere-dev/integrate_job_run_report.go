@@ -63,22 +63,33 @@ import (
 // Schema 6 adds testParts, the tests step by its parts, and testRuns, every package run that ran (Kirk's ask on
 // #kv2qe2s, integrate_job_run_test_runs.go), and names verify's docsData part documentation (#27bc2tr). Zach refuses
 // docsData under schema 6 and documentation under 5, so the job says 6 only once Zach's reader takes it.
+//
+// Schema 7 says why a red is red (#20xf3gz, integrate_job_run_report_failures.go): failedStep, `{step, check}`, the
+// step that refused by its name in steps and, when it was the checks, the check by its name in verify, `{step:
+// "none"}` on a red that recorded none; failures, the package runs that failed, `{package, part, tests, testsMore}`,
+// the tests step's parts and a check's own go test alike, and failuresMore, those it doesn't name, left out when 0;
+// and lines in firstFailure, its own `<file>.go:<line>: <message>` lines. On a red checks step the first failure is
+// the check's first failing test, and tests and packages count a check's failing tests and packages beside the tests
+// step's. Loom's reader takes schema 7 as a closed grammar and refuses a key or a word it doesn't know, so the job
+// says 6 until Zach's reader takes 7, and integrateJobReportSchema moves then.
 
 // integrateJobReportSchema is the schema the report says.
 const integrateJobReportSchema = 6
 
-// reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost), 64
-// KiB since schema 6, so a hundred test runs fit.
-const reportBytesMost = 64 * 1024
+// reportBytesMost is the most bytes the report's JSON may hold before Zach refuses it (LandReportLineBytesMost), 256
+// KiB on loom's main, so reportTestRunsMost test runs fit beside schema 7's failures.
+const reportBytesMost = 256 * 1024
 
-// reportTextBounds are the most characters Zach takes of each of a failure's texts. A text is cut to that many bytes,
-// at a character's edge, so it holds no more characters than its bound in any counting.
-var reportTextBounds = struct{ packageName, test, file, message int }{300, 300, 400, 4000}
+// reportTextBounds are the most characters Zach takes of each of a failure's texts, line each of schema 7's lines. A
+// text is cut to that many bytes, at a character's edge, so it holds no more characters than its bound in any
+// counting.
+var reportTextBounds = struct{ packageName, test, file, message, line int }{300, 300, 400, 4000, 400}
 
 // reportSteps are the steps schema 2's report gives seconds for, in the order the job runs them.
 var reportSteps = []string{"preflight", "lay", "build", "measure", "tests", "checks"}
 
 // reportFailure is a failure as the report says it: its package, and its test, file and line where it has them.
+// Schema 7's lines are said beside them (reportFirstFailure).
 type reportFailure struct {
 	Package string `json:"package"`
 	Test    string `json:"test,omitempty"`
@@ -88,13 +99,15 @@ type reportFailure struct {
 }
 
 // reportRun is what one `go test -json` stream of the tests' script said, for the report: the packages that ended,
-// replayed and failed, each top-level test by package and name and whether it failed, its first failure, each race the
-// race detector reported in it, and why it was read only in part, nil when it was read whole.
+// replayed and failed, each top-level test by package and name and whether it failed, its first failure and that
+// failure's lines naming where it failed (reportFailureLines), each race the race detector reported in it, and why it
+// was read only in part, nil when it was read whole.
 type reportRun struct {
 	ended, replayed, failed int
 	tests                   map[string]bool
 	testOrder               []string
 	first                   *reportFailure
+	firstLines              []string
 	races                   []raceReport
 	unread                  error
 }
@@ -168,6 +181,7 @@ func readReportRun(stream []byte) reportRun {
 				if event.Action == "fail" && run.first == nil {
 					run.first = &reportFailure{Package: event.Package,
 						Message: reportMessage(packageOutput[event.Package])}
+					run.firstLines = reportFailureLines(packageOutput[event.Package])
 					raced := strings.Contains(run.first.Message, raceDetected)
 					run.first.Message = raceLed(run.first.Message, raceOf(run.races, event.Package, "", raced))
 				}
@@ -188,6 +202,7 @@ func readReportRun(stream []byte) reportRun {
 			}
 			if run.first == nil {
 				run.first = testFailure(event.Package, topLevel, testOutput[key])
+				run.firstLines = reportFailureLines(testOutput[key])
 				raced := strings.Contains(run.first.Message, raceDetected)
 				run.first.Message = raceLed(run.first.Message, raceOf(run.races, event.Package, topLevel, raced))
 			}
@@ -306,17 +321,20 @@ type (
 // integrateJobReport is the report as Zach reads it, schema 1's keys and each later schema's beside them, each left
 // out under a schema before its own.
 type integrateJobReport struct {
-	Schema       int                `json:"schema"`
-	Packages     *reportPackages    `json:"packages,omitempty"`
-	Tests        *reportTests       `json:"tests,omitempty"`
-	FirstFailure reportFirstFailure `json:"firstFailure,omitzero"`
-	Steps        map[string]float64 `json:"steps,omitempty"`
-	Race         *reportRace        `json:"race,omitempty"`
-	Measured     string             `json:"measured,omitempty"`
-	Machine      *reportMachine     `json:"machine,omitempty"`
-	Verify       *reportVerify      `json:"verify,omitempty"`
-	TestParts    *reportTestParts   `json:"testParts,omitempty"`
-	TestRuns     []reportTestRun    `json:"testRuns,omitempty"`
+	Schema       int                    `json:"schema"`
+	Packages     *reportPackages        `json:"packages,omitempty"`
+	Tests        *reportTests           `json:"tests,omitempty"`
+	FirstFailure reportFirstFailure     `json:"firstFailure,omitzero"`
+	Steps        map[string]float64     `json:"steps,omitempty"`
+	Race         *reportRace            `json:"race,omitempty"`
+	Measured     string                 `json:"measured,omitempty"`
+	Machine      *reportMachine         `json:"machine,omitempty"`
+	Verify       *reportVerify          `json:"verify,omitempty"`
+	TestParts    *reportTestParts       `json:"testParts,omitempty"`
+	TestRuns     []reportTestRun        `json:"testRuns,omitempty"`
+	FailedStep   *reportFailedStep      `json:"failedStep,omitempty"`
+	Failures     []reportPackageFailure `json:"failures,omitempty"`
+	FailuresMore int                    `json:"failuresMore,omitempty"`
 	// races is each race the -race run reported, and testsUnread why the tests' output was read only in part, nil
 	// when it was read whole: the account says them (sayReport), and the line never does.
 	races       []raceReport
@@ -620,6 +638,15 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			report.testsUnread = errors.Join(report.testsUnread, run.unread)
 		}
 	}
+	// From 7: what each check's own go test printed, read for its failures, which count and name as the tests step's
+	// do, and the tests step's failing package runs, from output read whole, as the counts are.
+	checks, partFailures := checkRead{}, []failingRun{}
+	if schema >= 7 {
+		checks = job.readChecks()
+		if runs != nil && report.testsUnread == nil {
+			partFailures = readPartFailures(job.testOutput)
+		}
+	}
 	// Output read only in part reads as tests the job never reached, its counts and its failure left out, so a stream
 	// cut short is never said as the tests it held.
 	if runs != nil && report.testsUnread == nil {
@@ -634,16 +661,34 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			report.Packages.Replayed += run.replayed
 			report.Packages.Failed += run.failed
 		}
-		// Each test once across both runs, failed when any run of it failed.
+		// A package a check's go test failed counts once, unless the plain run failed it already; checks is empty
+		// before schema 7.
+		plainFailed := map[string]bool{}
+		for _, failing := range partFailures {
+			plainFailed[failing.importPath] = plainFailed[failing.importPath] || !failing.race
+		}
+		for _, failing := range checks.failing {
+			if !plainFailed[failing.importPath] {
+				plainFailed[failing.importPath] = true
+				report.Packages.Failed++
+			}
+		}
+		// Each test once across both runs and the checks' go tests, failed when any run of it failed.
 		failedAnywhere := map[string]bool{}
+		orders := [][]string{}
 		for _, run := range runs {
 			for key, failed := range run.tests {
 				failedAnywhere[key] = failedAnywhere[key] || failed
 			}
+			orders = append(orders, run.testOrder)
 		}
+		for _, key := range checks.failedTests {
+			failedAnywhere[key] = true
+		}
+		orders = append(orders, checks.failedTests)
 		seen := map[string]bool{}
-		for _, run := range runs {
-			for _, key := range run.testOrder {
+		for _, order := range orders {
+			for _, key := range order {
 				if seen[key] {
 					continue
 				}
@@ -658,7 +703,7 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 		if code != 0 {
 			for _, run := range runs {
 				if run.first != nil {
-					report.FirstFailure = reportFirstFailure{Said: true, Failure: run.first}
+					report.FirstFailure = reportFirstFailure{Said: true, Failure: run.first, Lines: run.firstLines}
 					break
 				}
 			}
@@ -667,8 +712,19 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			report.Race = &reportRace{Run: runs[1].ended, Replayed: runs[1].replayed}
 		}
 	}
+	// From 7: a red whose tests named no failure, a red check, names the check's first failing test.
+	if schema >= 7 && code != 0 && !report.FirstFailure.Said && checks.first != nil {
+		report.FirstFailure = reportFirstFailure{Said: true, Failure: checks.first, Lines: checks.firstLines}
+	}
+	if schema < 7 {
+		report.FirstFailure.Lines = nil
+	}
 	if code == 0 {
 		report.FirstFailure = reportFirstFailure{Said: true}
+	}
+	if schema >= 7 && code != 0 {
+		report.FailedStep = job.failedStepOf()
+		report.Failures, report.FailuresMore = job.reportFailures(append(partFailures, checks.failing...))
 	}
 	if schema >= 2 {
 		for _, step := range reportSteps {
@@ -699,6 +755,15 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	return report
 }
 
+// failedStepOf is the step a red job recorded refusing, or reportNoFailedStep when it recorded none.
+func (job *integrateJobRun) failedStepOf() *reportFailedStep {
+	if job.failedStep == nil {
+		return &reportFailedStep{Step: reportNoFailedStep}
+	}
+	failedStep := *job.failedStep
+	return &failedStep
+}
+
 // machineOf is what the job runs on, waiting for the read beside the steps the first time it is asked.
 func (job *integrateJobRun) machineOf() *reportMachine {
 	if job.machineRead != nil {
@@ -717,6 +782,17 @@ func (job *integrateJobRun) sayReport(code int) {
 	if machine := job.machineOf(); machine != nil {
 		if said, marshalError := json.Marshal(machine); marshalError == nil {
 			job.say("machine %s", said)
+		}
+	}
+	// The step that refused, in the job's log whatever the schema, as the machine is; a red that recorded none is said
+	// in words, never left silent.
+	if code != 0 {
+		// Ignored: a step and a check are two strings, which always marshal.
+		failedStep, _ := json.Marshal(job.failedStepOf())
+		if job.failedStep == nil {
+			job.say("failed step %s: the run failed but named no failure", failedStep)
+		} else {
+			job.say("failed step %s", failedStep)
 		}
 	}
 	report := job.report(code, integrateJobReportSchema)
@@ -759,8 +835,8 @@ func (job *integrateJobRun) sayRace(races []raceReport) {
 // cut to their bounds, and while the whole is past reportBytesMost it is made smaller until it fits, so the line is
 // never one Zach refuses for its size: first the test runs past the slowest reportTestRunsDetailed lose their why and
 // slowest test, then a failure's message is cut by half, then the runs are left out, fastest first, the slowest
-// reportTestRunsDetailed last. Zach reads a list shorter than the runs counted as cut, so a
-// run left out is never read as a replay.
+// reportTestRunsDetailed last, and then schema 7's failures past the first, the last first, each counted in
+// failuresMore. Zach reads a list shorter than the runs counted as cut, so a run left out is never read as a replay.
 func reportLine(report integrateJobReport) (string, error) {
 	failure := report.FirstFailure.Failure
 	if failure != nil {
@@ -769,8 +845,9 @@ func reportLine(report integrateJobReport) (string, error) {
 		failure.File = cutText(failure.File, reportTextBounds.file)
 		failure.Message = cutText(failure.Message, reportTextBounds.message)
 	}
-	// The runs are the report's own copy, so cutting them leaves the caller's as they were.
+	// The runs and the failures are the report's own copies, so cutting them leaves the caller's as they were.
 	report.TestRuns = slices.Clone(report.TestRuns)
+	report.Failures = slices.Clone(report.Failures)
 	detailed := len(report.TestRuns)
 	for {
 		contents, marshalError := json.Marshal(report)
@@ -789,6 +866,9 @@ func reportLine(report integrateJobReport) (string, error) {
 			failure.Message = cutText(failure.Message, len(failure.Message)/2)
 		case len(report.TestRuns) > 0:
 			report.TestRuns = report.TestRuns[:len(report.TestRuns)-1]
+		case len(report.Failures) > 1:
+			report.Failures = report.Failures[:len(report.Failures)-1]
+			report.FailuresMore++
 		default:
 			return base64.StdEncoding.EncodeToString(contents), nil
 		}
