@@ -158,6 +158,36 @@ struct XcodeTypesPhaseTests {
     }
 
     /*
+     Inside a job's sandbox, a set named, every xcodebuild's home is a folder in the scratch, since the job's account
+     may not write its own (#k13mq0x), and the runner adds it to the environment the tool inherits rather than replacing
+     that. The folder is made before xcodebuild runs. A set named but not laid still means the job's sandbox. Unset,
+     nothing is added and no folder is made.
+     */
+    @Test func everyXcodebuildInAJobKeepsItsHomeInTheScratch() throws {
+        try Self.withFolder { folder in
+            let app = [Self.target("App", "application", sdkRoot: "iphoneos")]
+            let named = LaidResolvedSet(environment: [LaidResolvedSet.variable: folder.path + "/not-laid"])
+            let inJob = Self.phase(app, in: folder, laidResolvedSet: named)
+            let outside = Self.phase(app, in: folder)
+            let home = folder.appendingPathComponent("scratch/xcode-home").path
+            #expect(inJob.xcodebuildHome.path == home)
+            #expect(inJob.xcodebuildEnvironment == ["CFFIXED_USER_HOME": home])
+            #expect(outside.xcodebuildEnvironment.isEmpty)
+
+            #expect(try outside.runXcodebuild(["-version"]).succeeded)
+            #expect(!FileManager.default.fileExists(atPath: home))
+            #expect(try inJob.runXcodebuild(["-version"]).succeeded)
+            #expect(IgnoreRules.isDirectory(inJob.xcodebuildHome))
+
+            let printed = try ProcessRunner().run("env", [], in: folder, adding: inJob.xcodebuildEnvironment)
+            let environment = String(decoding: printed.standardOutput, as: UTF8.self).split(separator: "\n")
+                .map(String.init)
+            #expect(environment.contains("CFFIXED_USER_HOME=\(home)"))
+            #expect(environment.contains("PATH=\(ProcessInfo.processInfo.environment["PATH"] ?? "")"))
+        }
+    }
+
+    /*
      `--no-fix` resolves into the scratch (#s8p20fe): a generated bundle is built as it is, since it is in the
      scratch, and a committed one through the scratch's workspace, so its pins land there. Only a resolution the
      repository commits holds the build to it. A plain run builds a committed bundle where it stands.

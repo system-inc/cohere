@@ -33,7 +33,17 @@ public struct ProcessRunner: Sendable {
 
     public init() {}
 
-    public func run(_ executable: String, _ arguments: [String], in directory: URL) throws -> Result {
+    /*
+     `environment` is added to the environment this process passes on, a name it holds already taking the value given,
+     and never replaces it: a tool run without the `PATH` or `DEVELOPER_DIR` it was started with finds another
+     toolchain, or none. Empty, the tool inherits this process's environment as it is.
+     */
+    public func run(
+        _ executable: String,
+        _ arguments: [String],
+        in directory: URL,
+        adding environment: [String: String] = [:],
+    ) throws -> Result {
         let temporaryDirectory = FileManager.default.temporaryDirectory
         let identifier = UUID().uuidString
         let outputFile = temporaryDirectory.appendingPathComponent("cohere-swift-\(identifier).out")
@@ -49,6 +59,9 @@ public struct ProcessRunner: Sendable {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [executable] + arguments
         process.currentDirectoryURL = directory
+        if !environment.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, added in added }
+        }
         do {
             process.standardOutput = try FileHandle(forWritingTo: outputFile)
             process.standardError = try FileHandle(forWritingTo: errorFile)

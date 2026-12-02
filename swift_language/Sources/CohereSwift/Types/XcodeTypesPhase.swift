@@ -20,7 +20,8 @@ import Foundation
  A check runs no project code on the developer's machine. Signing is off (`CODE_SIGNING_ALLOWED=NO`), and
  `ENABLE_USER_SCRIPT_SANDBOXING=YES` holds every run-script phase to the inputs and outputs it declares. Inside a
  job's sandbox, where no sandbox of xcodebuild's own can start, its package manifests and the compiler's macro
- plugins run without one (`LaidResolvedSet.xcodebuildSandboxOptions`, #k13mq0x).
+ plugins run without one (`LaidResolvedSet.xcodebuildSandboxOptions`, #k13mq0x), and its home is a folder in the
+ scratch (`xcodebuildHome`), since the job's account may not write its own.
 
  Packages resolve into the scratch, `--no-fix` too (#s8p20fe), since a scratch that may hold no resolution
  yet would otherwise fail the read-only gate until someone ran a mutating check. xcodebuild keeps a project's
@@ -78,6 +79,32 @@ struct XcodeTypesPhase {
 
     var clonedPackages: URL {
         scratchPath.appendingPathComponent("xcode-packages", isDirectory: true)
+    }
+
+    /*
+     The home folder every xcodebuild runs with inside a job's sandbox, where its caches and state go
+     (`LaidResolvedSet.xcodebuildEnvironment`). One path per scratch, and never part of a build's fingerprint, which
+     the arguments already set apart in a job.
+     */
+    var xcodebuildHome: URL {
+        scratchPath.appendingPathComponent("xcode-home", isDirectory: true)
+    }
+
+    /* What every xcodebuild adds to the environment it inherits: the home in the scratch in a job, none outside one. */
+    var xcodebuildEnvironment: [String: String] {
+        laidResolvedSet.xcodebuildEnvironment(home: xcodebuildHome)
+    }
+
+    /*
+     Runs one xcodebuild, a build or the settings asked of it (`XcodeBuildSettings`), in the project's folder with
+     `xcodebuildEnvironment`, the home it names made first.
+     */
+    func runXcodebuild(_ arguments: [String]) throws -> ProcessRunner.Result {
+        let environment = xcodebuildEnvironment
+        if !environment.isEmpty {
+            try FileManager.default.createDirectory(at: xcodebuildHome, withIntermediateDirectories: true)
+        }
+        return try runner.run("xcodebuild", arguments, in: package.root, adding: environment)
     }
 
     /*
@@ -274,7 +301,7 @@ struct XcodeTypesPhase {
         let buildStart = Date()
         var failures: [(build: Build, result: ProcessRunner.Result)] = []
         for build in plan.builds {
-            let result = try runner.run("xcodebuild", arguments(for: build), in: package.root)
+            let result = try runXcodebuild(arguments(for: build))
             if !result.succeeded {
                 failures.append((build, result))
             }

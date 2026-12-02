@@ -402,13 +402,30 @@ struct XcodeProjectPipelineTests {
         return Run(exitCode: exitCode, records: records)
     }
 
-    /* Every file under `directory`, by path relative to it, with its bytes; directories by path alone. */
+    /*
+     Every file under `directory`, by path relative to it, with its bytes; directories by path alone; a symbolic link
+     by its own path, with where it points, never followed. A link may name a folder, which has no bytes to read: in a
+     job, the home xcodebuild keeps in the scratch holds SwiftPM's `.swiftpm/configuration`, a link to a folder beside
+     it (#k13mq0x), and a cached run's scratch is in the tree.
+     */
     static func snapshot(of directory: URL) throws -> [String: Data] {
         var files: [String: Data] = [:]
         let base = directory.resolvingSymlinksInPath().path
-        guard let walker = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isDirectoryKey])
+        guard
+            let walker = FileManager.default.enumerator(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            )
         else { return files }
         for case let url as URL in walker {
+            if try url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true {
+                let link = url.deletingLastPathComponent().resolvingSymlinksInPath()
+                    .appendingPathComponent(url.lastPathComponent).path
+                files[String(link.dropFirst(base.count))] = Data(
+                    try FileManager.default.destinationOfSymbolicLink(atPath: url.path).utf8
+                )
+                continue
+            }
             let path = String(url.resolvingSymlinksInPath().path.dropFirst(base.count))
             let isDirectory = try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory ?? false
             files[path] = isDirectory ? Data() : try Data(contentsOf: url)
