@@ -92,7 +92,7 @@ func TestARestoreWhoseKeysFailKeepsNoKeysOfTheLoadBeforeForTheBuilds(test *testi
 	}
 	var reachable []*packages.Package
 	packages.Visit(loaded.Packages, nil, func(visited *packages.Package) { reachable = append(reachable, visited) })
-	session.Restore(load.LoaderSource, LoadedSizes(reachable), reachable, loaded.Packages)
+	session.Restore(load.LoaderSource, LoadedSizes(reachable), reachable, loaded.Packages, loaded.FolderPackages)
 	if session.keptKeys != nil {
 		test.Errorf("the restore whose keys failed kept %d keys of the load before for the builds",
 			len(session.keptKeys.Keys))

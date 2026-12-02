@@ -8,7 +8,7 @@
 // Every change is marked "cohere:", and a test in internal/go_language/copied
 // holds every other line to upstream's, byte for byte.
 //
-// The changes in behaviour are two. The first is the load. Upstream loads with go/packages,
+// The changes in behaviour are three. The first is the load. Upstream loads with go/packages,
 // which always asks go list for -compiled, -test, -export and -pgo, and a
 // runner of prebuilt tests, as Loom's is, refuses every one of them, so every
 // rule's test failed there. Here loadPackages loads through cohere-go's own
@@ -24,6 +24,13 @@
 // rule that asks another package's module (rule.Context.ModuleOf) asks it of
 // the fixtures' packages as it does in cohere-go's run, where it panics
 // without one rather than fall silent (#jqmhr86).
+//
+// The third is the checker's Options.FolderPackages, set from the load's
+// table, and Options.FolderPackage, set to cohere-go's key, so a rule
+// that judges folders reads, on an external test package's pass, whether
+// the package it tests has files, as it does in cohere-go's run
+// (#zmryat5). loadPackages fills the table into the options Run hands the
+// checker.
 //
 // What else differs, because this module cannot import x/tools' internal
 // packages:
@@ -444,7 +451,10 @@ func Run(t Testing, dir string, a *analysis.Analyzer, patterns ...string) []*Res
 	// cohere: no testenv.NeedsGoPackages, which skips where go is missing; the
 	// load fails there instead (see the header).
 
-	pkgs, err := loadPackages(dir, patterns...)
+	// cohere: the checker's options, made before the load, which fills in
+	// its folder table (see the header).
+	options := &checker.Options{SanityCheck: true, Modules: rule.Modules, FolderPackage: rule.FolderPackage}
+	pkgs, err := loadPackages(options, dir, patterns...)
 	if err != nil {
 		t.Errorf("loading %s: %v", patterns, err)
 		return nil
@@ -461,9 +471,10 @@ func Run(t Testing, dir string, a *analysis.Analyzer, patterns ...string) []*Res
 		})
 	}
 
-	// cohere: Modules, so a rule that reads another package's module reads
-	// it here as it does in cohere-go's run (see the header).
-	res, err := checker.Analyze([]*analysis.Analyzer{a}, pkgs, &checker.Options{SanityCheck: true, Modules: rule.Modules})
+	// cohere: Modules and the folder table, so a rule that reads another
+	// package's module, or its folder's package, reads it here as it does
+	// in cohere-go's run (see the header).
+	res, err := checker.Analyze([]*analysis.Analyzer{a}, pkgs, options)
 	if err != nil {
 		t.Errorf("Analyze: %v", err)
 		return nil
@@ -527,7 +538,9 @@ type Result struct {
 // dependencies) from dir, which is the root of a GOPATH-style project tree.
 // loadPackages returns an error if any package had an error, or the pattern
 // matched no packages.
-func loadPackages(dir string, patterns ...string) ([]*packages.Package, error) {
+//
+// cohere: Mutates: options gains the load's folder table (see the header).
+func loadPackages(options *checker.Options, dir string, patterns ...string) ([]*packages.Package, error) {
 	env := []string{"GOPATH=" + dir, "GO111MODULE=off", "GOWORK=off"} // GOPATH mode
 
 	// Undocumented module mode. Will be replaced by something better.
@@ -555,8 +568,11 @@ func loadPackages(dir string, patterns ...string) ([]*packages.Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	// cohere: the roots, as packages.Load returned them.
+	// cohere: the roots, as packages.Load returned them, and the load's
+	// folder table, which the checker hands an external test package's
+	// passes.
 	pkgs := loaded.Roots
+	options.FolderPackages = loaded.FolderPackages.HasFiles
 
 	// If any named package couldn't be loaded at all
 	// (e.g. the Name field is unset), fail fast.

@@ -1429,7 +1429,7 @@ func (session *CacheSession) recordedDemandOf(saved *packages.Package, files cac
 // portableKeys are reachable's keys as an extra build without a store computes them for the portable digests alone,
 // reading the digests of the files the host's run hashed rather than hash them again.
 func (session *CacheSession) portableKeys(loader string, reachable []*packages.Package) (*cache.Keyed, error) {
-	return cache.Keys(reachable, session.keyContextOf(loader), session.caching.ExtraInputs, session.host.host.files,
+	return cache.Keys(reachable, session.keyContextOf(loader), session.keyInputs(), session.host.host.files,
 		session.caching.Held)
 }
 
