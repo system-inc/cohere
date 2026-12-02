@@ -106,8 +106,8 @@ type wholeTreeReader struct {
 	reason string
 }
 
-// forRace is the reader its -race run is keyed and proven as: itself, or for a reader with raceTree set, itself
-// judging raceJudges alone and no Go file by its header, so neither its key nor its proof stands on the tree's Go files.
+// forRace is the reader its -race run is keyed and proven as: itself, or for a reader with raceTree set, itself judging
+// raceJudges alone and no Go file by its header, so neither its key nor its proof stands on the tree's Go files.
 func (reader wholeTreeReader) forRace() wholeTreeReader {
 	if reader.raceTree == "" {
 		return reader
@@ -179,8 +179,8 @@ var wholeTreeReaders = []wholeTreeReader{
 			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
 		raceTree: "under -race its tests reach no file of cohere's tree: coheresRoot, the one way load's tests reach " +
 			"it (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders), fails the test under the race build " +
-			"tag, and the two lister tests that read the tree in its plain run read the toolchain's src and cmd there, " +
-			"so each go child it starts runs in a directory outside the tree too",
+			"tag, and the two lister tests that read the tree in its plain run read the toolchain's src and cmd " +
+			"there, so each go child it starts runs outside the tree too, which the go witness holds",
 		verdictStore: "its header differential keeps a verdict per Go file, and its two lister tests one per " +
 			"directory, so a run after an edit judges the files and directories that moved and replays the rest",
 		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +

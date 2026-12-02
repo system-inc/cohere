@@ -310,8 +310,8 @@ type integrateJobRun struct {
 	// nothing of it could be read. machineRead brings it from the read beside the steps until machineOf has taken it.
 	machine     *reportMachine
 	machineRead <-chan *reportMachine
-	// wholeTreeBuiltBinaries is the sha256 of every binary, plain and -race, the build of the whole tree readers said, which
-	// the sweep of the verdict store keeps the files of (sweepVerdictStore).
+	// wholeTreeBuiltBinaries is the sha256 of every binary, plain and -race, the build of the whole tree readers said,
+	// which the sweep of the verdict store keeps the files of (sweepVerdictStore).
 	wholeTreeBuiltBinaries []string
 	// wholeTreePasses is each due whole tree reader whose test passed with its log proven, kept in the replay store
 	// only once the job has passed (keepWholeTreePasses).

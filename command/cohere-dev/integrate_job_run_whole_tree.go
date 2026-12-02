@@ -41,11 +41,12 @@ const (
 // looking cc up. A reader that keeps verdicts (wholeTreeReader.verdictStore) runs with `COHERE_VERDICT_STORE` at its
 // own folder of the job's verdict store, which the job writes as `<binary>.verdicts` (wholeTreeVerdictsName), and
 // `COHERE_VERDICT_PENDING` at the folder the job made beside its binary for what it writes
-// (wholeTreeVerdictsPendingName). Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed
-// after (wholeTreeTemporaryName), the one root outside the tree any reader may read under (wholeTreeOutside). Every
-// `GIT_` variable it inherits is unset first, `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT` and
-// `GIT_CONFIG_PARAMETERS` among them, so none steers which index a reader's git reads or what configuration it takes
-// past the script's seal (#tbhxvrw). It asks for its test log where go test would have asked for one without -exec,
+// (wholeTreeVerdictsPendingName). Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the
+// run and removed after (wholeTreeTemporaryName), the one root outside the tree any reader may read under
+// (wholeTreeOutside). Every `GIT_` variable it inherits is unset first, `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT`
+// and `GIT_CONFIG_PARAMETERS` among them, so none steers which index a reader's git reads or what configuration it
+// takes past the script's seal (#tbhxvrw), and so are `COHERE_VERDICT_STORE` and `COHERE_VERDICT_PENDING`, so a reader
+// is handed a store by its job alone. It asks for its test log where go test would have asked for one without -exec,
 // beside go's binary, where testReads reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are
 // found on the wrapper's own `PATH`, go test's. The word `BINARIES` stands for the folder, and `SUFFIX` for what
 // follows the directory's hash in the binary's name (wholeTreeBinarySuffix, wholeTreeRaceBinarySuffix).
@@ -69,9 +70,11 @@ if [ -e "$keyed.verdicts" ]; then
   pending="COHERE_VERDICT_PENDING=$keyed.verdicts-pending"
 fi
 for variable in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$variable"; done
+unset COHERE_VERDICT_STORE COHERE_VERDICT_PENDING
 temporary="$keyed.tmp"
 rm -rf "$temporary" && mkdir "$temporary" || { echo "cohere-dev: no temporary root at $temporary" >&2; exit 1; }
-env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" ${cgo:+"$cgo"} ${verdicts:+"$verdicts"} ${pending:+"$pending"} "$keyed" -test.testlogfile="$log" "$@"
+env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" ${cgo:+"$cgo"} ${verdicts:+"$verdicts"} \
+  ${pending:+"$pending"} "$keyed" -test.testlogfile="$log" "$@"
 status=$?
 rm -rf "$temporary"
 exit "$status"
@@ -367,8 +370,8 @@ func racesLeft(races []string, taken []string) []string {
 }
 
 // raceChildReads is what the key and the proof hold a reader's -race go child to read in the tree: the run's
-// childReads, or nothing for a reader whose -race run reads apart from the tree (raceTree), whose reason says what holds
-// its go child out of the tree. Nothing, rather than nil, since a key reads nil as go's reads unknown.
+// childReads, or nothing for a reader whose -race run reads apart from the tree (raceTree), whose reason says what
+// holds its go child out of the tree. Nothing, rather than nil, since a key reads nil as go's reads unknown.
 func raceChildReads(reader wholeTreeReader, childReads func(string) bool) func(string) bool {
 	if !reader.racedApart {
 		return childReads
@@ -753,8 +756,8 @@ func (job *integrateJobRun) proveDueReader(listing *treeListing, each dueWholeTr
 		}
 		allowed.child, allowed.pins, allowed.childReads = job.wholeTreeGo, pins, goChildReads(graph)
 		if each.reader.racedApart {
-			// Its go child reads nothing of the tree (raceChildReads), so its test's own reads there are vouched only as
-			// raceJudges are.
+			// Its go child reads nothing of the tree (raceChildReads), so its test's own reads there are vouched only
+			// as raceJudges are.
 			allowed.childReads = raceChildReads(each.reader, nil)
 		}
 	}
