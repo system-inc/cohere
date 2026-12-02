@@ -143,6 +143,8 @@ struct FrontendCheck {
     var mode = Mode.check
     /* The SDK's index units to seed an empty store with (`SDKIndexSeed`), nil for none. */
     var sdkIndexSeed: SDKIndexSeed?
+    /* Whether the run is inside a job's sandbox, where every job the driver plans runs without the compiler's own. */
+    var laidResolvedSet = LaidResolvedSet.process
 
     /*
      What a job is run for. `check` is the module's diagnostics and its full index. `indexDeclarations` is a
@@ -195,7 +197,7 @@ struct FrontendCheck {
         let share = (parallelism * count + max(files ?? count, 1) - 1) / max(files ?? count, 1)
         let batches = max(1, (count + batchSize - 1) / batchSize, min(count, share))
         let arguments =
-            Self.cleaned(module.arguments) + [
+            Self.cleaned(module.arguments) + laidResolvedSet.compilerSandboxOptions + [
                 "-typecheck", "-enable-batch-mode", "-driver-batch-count", "\(batches)",
                 "-driver-filelist-threshold=\(Int32.max)", "-driver-print-jobs",
             ]
