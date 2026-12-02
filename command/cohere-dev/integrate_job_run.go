@@ -42,14 +42,16 @@ import (
 //     merge when it proves the merge's, and laid afresh when it doesn't (integrate_job_run_kept_tree.go).
 //  3. Build: macBoxScript in its build mode, compiling every package and test variant the tests will run into their
 //     Go cache, in their environment, so a run shows its compiling apart from its testing (#kyrtfvq).
-//  4. Measure: performanceScript run here with bash, before any test, handed the baseline's binary's sha256, so a
-//     merge that builds main's binary times nothing. Its record is printed on the job's last lines once the checks
-//     pass, where Loom reads it and keeps it by main's commit, and its baseline is main's last landed record, which
-//     Loom hands it in performanceBaselineVariable (#6v8r4nn).
-//  5. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
+//  4. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
 //     are the gate box's, on the Go cache integrateJobCacheVariable keeps, or an empty one.
-//  6. Checks: go vet, the rule CPU budget, the unit isolation, the documentation and cohere on the tree, through the
+//  5. Checks: go vet, the rule CPU budget, the unit isolation, the documentation and cohere on the tree, through the
 //     gate's own functions, a step whose inputs a passed run keyed replaying it (integrateJobReplay).
+//  6. Measure: performanceScript run here with bash, last, once every test and check has passed, handed the
+//     baseline's binary's sha256, so a merge that builds main's binary times nothing. A red never needs a performance
+//     number, so it pays nothing for one (Kirk's ruling on #1j7qd09, after #519 and #535 each spent about two minutes
+//     measuring and then went red in their tests). Its record is printed on the job's last lines, where Loom reads it
+//     and keeps it by main's commit, and its baseline is main's last landed record, which Loom hands it in
+//     performanceBaselineVariable (#6v8r4nn).
 //  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
 //     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
@@ -586,10 +588,8 @@ func (job *integrateJobRun) integrate() int {
 		{"preflight", job.preflight},
 		{"lay", job.lay},
 		{"build", job.build},
-		{"measure", job.measure},
 	}
 	if job.options.Fill {
-		steps = steps[:3]
 		steps[0].work = job.fillPreflight
 	}
 	for _, step := range steps {
@@ -623,6 +623,11 @@ func (job *integrateJobRun) integrate() int {
 		streams.Show(streams.Errors)
 		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
 		return 0
+	}
+	// Measured last, once every test and check has passed, so a red pays nothing for a number it never needs; a refused
+	// measurement still ends the job red.
+	if code := job.step("measure", job.measure); code != 0 {
+		return code
 	}
 	// The record travels on the landing's lines, made only now, once every check has passed, so a job that refuses
 	// hands Loom none, whatever its exit.
