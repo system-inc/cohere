@@ -292,8 +292,9 @@ type integrateJobRun struct {
 	cache string
 	// git is the git every git the job starts runs (integrateJobGit), first on its own path and on its scripts'.
 	git string
-	// steps is each step that ended, `<step> <seconds>`, for the landing's body, and stepSeconds every step's seconds,
-	// one that refused among them, for the report (sayReport).
+	// steps is each step that ended, `<step> <seconds>`, for the landing's body, in the order they ran, the checks
+	// twice, and stepSeconds every step's seconds, one that refused among them and both runs of the checks added, for
+	// the report (sayReport).
 	steps       []string
 	stepSeconds map[string]float64
 	// testOutput is what the tests' script printed, its `go test -json` streams among it, nil when it never ran, and
@@ -613,13 +614,19 @@ func (job *integrateJobRun) integrate() int {
 	if job.options.Fill {
 		job.say("measure skipped: a fill measures nothing")
 	}
-	// The tests and the checks run through one pool token, each taking its share as the pool is when it starts.
+	// The tests and the checks run through one pool token, each taking its share as the pool is when it starts. The
+	// checks that read nothing the tests leave run before them, so a refusal there ends the job in seconds rather than
+	// after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then refused in its checks in 17 s on
+	// one long line the self-check found. The rest run after the tests (checks).
 	code := withSteppedToken(map[bool]string{false: "integrate job of ", true: "fill job at "}[job.options.Fill]+
 		shortCommit(job.merge), func(share func(string) []string) int {
+		if code := job.step("checks", func() (string, int) { return job.checks(share, true) }); code != 0 {
+			return code
+		}
 		if code := job.step("tests", func() (string, int) { return job.tests(share) }); code != 0 {
 			return code
 		}
-		return job.step("checks", func() (string, int) { return job.checks(share) })
+		return job.step("checks", func() (string, int) { return job.checks(share, false) })
 	})
 	// The tests' leftovers were removed beside the checks, and are waited for once the steps have ended, so nothing of
 	// the job's runs after it.
@@ -679,7 +686,9 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	if job.stepSeconds == nil {
 		job.stepSeconds = map[string]float64{}
 	}
-	job.stepSeconds[name] = elapsed.Round(100 * time.Millisecond).Seconds()
+	// Added, since the checks are one step the job runs twice, before the tests and after them, and the report's
+	// seconds for it are both runs'.
+	job.stepSeconds[name] += elapsed.Round(100 * time.Millisecond).Seconds()
 	job.say("step %s %s", name, spent)
 	if code != 0 {
 		// The checks step names its check itself, where the check refused, so a step recorded already is kept.
