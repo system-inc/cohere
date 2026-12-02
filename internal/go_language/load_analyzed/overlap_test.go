@@ -1,4 +1,4 @@
-package load
+package load_analyzed
 
 import (
 	"go/ast"
@@ -13,14 +13,16 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
+	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/go_language/load/load_testing"
 )
 
 // A dependency whose cgo declarations the load withholds once every package is checked is final for analysis only
 // then. The project's one package, heavy, imports a dependency outside the workspace that wraps its C names as
-// wrapperFiles does, and is long enough that its own type check, after the dependency's, takes a while. An analysis
-// of the dependency, started beside the load and gated by its readiness, reads Count, a function that reaches cgo,
-// and meets it without its body, as an analysis after the load does. Gated at the dependency's own type check, it
-// would start while heavy is still checking, before the load withheld the body.
+// load_testing.WrapperFiles does, and is long enough that its own type check, after the dependency's, takes a while.
+// An analysis of the dependency, started beside the load and gated by its readiness, reads Count, a function that
+// reaches cgo, and meets it without its body, as an analysis after the load does. Gated at the dependency's own type
+// check, it would start while heavy is still checking, before the load withheld the body.
 func TestAnAnalysisBesideTheLoadMeetsADependencysCgoDeclarationsWithheld(test *testing.T) {
 	test.Parallel()
 
@@ -33,7 +35,7 @@ func TestAnAnalysisBesideTheLoadMeetsADependencysCgoDeclarationsWithheld(test *t
 			strings.Repeat("\tvalue = value*31 + 7\n", 40000) + "\treturn value\n}\n",
 		"dependency/go.mod": "module example.com/dependency\n\ngo 1.21\n",
 	}
-	for name, contents := range wrapperFiles("dependency") {
+	for name, contents := range load_testing.WrapperFiles("dependency") {
 		files["dependency/"+name] = contents
 	}
 	for name, contents := range files {
@@ -67,8 +69,8 @@ func TestAnAnalysisBesideTheLoadMeetsADependencysCgoDeclarationsWithheld(test *t
 		},
 	}
 	analyzed := make(chan error, 1)
-	_, loadError := PackagesOverlapping(filepath.Join(directory, "project"), []string{"./..."}, cgoEnvironment, nil,
-		func(overlap *Overlap) {
+	_, loadError := load.PackagesOverlapping(filepath.Join(directory, "project"), []string{"./..."},
+		load_testing.CgoEnvironment, nil, func(overlap *load.Overlap) {
 			var dependency *packages.Package
 			for _, analyzedPackage := range overlap.Packages {
 				if imported := analyzedPackage.Imports["example.com/dependency"]; imported != nil {
