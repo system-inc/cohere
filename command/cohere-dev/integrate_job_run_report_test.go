@@ -401,7 +401,7 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 		test.Errorf("the green job's report at schema %d says the machine %s, want it from schema 3 alone, its chip %q",
 			integrateJobReportSchema, keys["machine"], integrateJobFixtureChip)
 	}
-	// The fixture's tree holds no rule CPU budget, no docs data's generator and no rule the change touches, and its
+	// The fixture's tree holds no rule CPU budget, no documentation generator and no rule the change touches, and its
 	// cohere is a stand-in, built by nothing, with no format run, so verify says vet and the self-check alone: what
 	// didn't run is left out, never said as 0.
 	if verify := readVerifyKeys(test, keys); !slices.Equal(verify, []string{"selfCheck", "vet"}) {
@@ -685,8 +685,8 @@ func writeCohereStandIn(test *testing.T, records string, seconds int) string {
 }
 
 // A job that ran every part of its checks says each in verify, exactly the keys Zach's reader takes, and its parts
-// share out the checks step: vet, the rule CPU budget, the docs data, the isolation and the self-check's wall, each as
-// the job timed it, sum to no more than steps.checks, each part rounded to a tenth as the step is. The projects run
+// share out the checks step: vet, the rule CPU budget, the documentation, the isolation and the self-check's wall, each
+// as the job timed it, sum to no more than steps.checks, each part rounded to a tenth as the step is. The projects run
 // side by side inside the wall, here 0.9 s each in a run of one second, so they sum past it and are no share of it,
 // and the format-only run's seconds are format's, never a project's, inside the wall as every project's are, so format
 // is held under the wall rather than added beside it. The build is the stand-in's, built by nothing, so it is left out.
@@ -697,11 +697,11 @@ func TestTheReportSaysEachPartOfVerifyTheJobRan(test *testing.T) {
 	// The isolation test's package sits in go_language, a race token's package, which the gate's listing must find,
 	// and the change adds a rule with a fixture, so the isolation runs.
 	fixture.commitOn(fixture.worktree("a"), map[string]string{
-		ruleCpuCheck:                                   "package registry\n",
-		docsDataGenerator + "/main.go":                 "package main\n\nfunc main() {}\n",
-		unitIsolationFile:                              "package check\n",
-		"internal/go_language/go_language.go":          "package go_language\n",
-		"internal/go_language/rules/gamma/analyzer.go": "package gamma\n",
+		ruleCpuCheck:                                                       "package registry\n",
+		documentationGenerator + "/main.go":                                "package main\n\nfunc main() {}\n",
+		unitIsolationFile:                                                  "package check\n",
+		"internal/go_language/go_language.go":                              "package go_language\n",
+		"internal/go_language/rules/gamma/analyzer.go":                     "package gamma\n",
 		"internal/go_language/rules/gamma/testdata/src/flagged/flagged.go": "package flagged\n",
 	}, "check: every part of verify")
 	cohere := writeCohereStandIn(test, `{"kind":"summary","label":".","language":"Go","verdict":"pass","seconds":0.9}

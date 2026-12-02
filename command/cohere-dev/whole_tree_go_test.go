@@ -367,17 +367,17 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 	fixture.readers[0].environment = []string{"PWD", "PATH", "TMPDIR", "GOFLAGS"}
 	child := &wholeTreeGo{root: filepath.Join(fixture.root, "..", "go"), modules: "/modules", cache: "/cache",
 		settings: "s", variables: map[string]string{"GOFLAGS": "-trimpath"}}
-	withGo := func(job *integrateJobRun) func([]string) (map[string]string, error) {
-		return func(importPaths []string) (map[string]string, error) {
+	withGo := func(job *integrateJobRun) func([]string, []string) (wholeTreeBuilt, error) {
+		return func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			job.wholeTreeGo = child
-			return fixture.build(importPaths)
+			return fixture.build(importPaths, raceImportPaths)
 		}
 	}
 	job := fixture.job(test)
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), withGo(job))
+	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, withGo(job))
 	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
 		test.Fatalf("with its go, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
 	}
@@ -415,7 +415,7 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 		}
 	}
 	noGo := fixture.job(test)
-	kept, due, _, noGoError := noGo.wholeTree(fixture.readers, fixture.packages(), fixture.build)
+	kept, due, _, noGoError := noGo.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
 	if noGoError != nil ||
 		len(due) != 0 || !slices.Contains(kept, fixture.corpus) {
 		test.Errorf("with no go said, the reader was kept %v, due %v (%v), want it in the module's go test", kept, due,

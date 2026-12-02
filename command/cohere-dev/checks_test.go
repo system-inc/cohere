@@ -134,20 +134,21 @@ func TestTheGateBuildsGoInATreeWhoseSubmoduleIsASymlink(test *testing.T) {
 	}
 }
 
-// The gate checks the docs data, so a change that leaves an example stale is refused where it's made, not at the next
-// release (#h31rcf0). The fixture's generator stands in for cohere's: -check fails while documentation/data/example.txt
-// is stale, and passes once it is fresh. The refusal names the recapture command, and the generator's words the stale
-// example. A tree with no generator has no docs data, and checks nothing. This runs the real go.
+// The gate checks the documentation, so a change that leaves an example stale is refused where it's made, not at the
+// next release (#h31rcf0). The fixture's generator stands in for cohere's: -check fails while
+// documentation/data/example.txt is stale, and passes once it is fresh. The refusal names the recapture command, and
+// the generator's words the stale example. A tree with no generator has no documentation, and checks nothing. This runs
+// the real go.
 // Not parallel: the check writes the package-wide streams, and the test swaps os.Stdout and os.Stderr to read them.
-func TestTheGateRefusesStaleDocsData(test *testing.T) {
+func TestTheGateRefusesStaleDocumentation(test *testing.T) {
 	fixture := newRepositoryFixture(test)
 	worktreeA := fixture.worktree("a")
 	// The real go: the stand-in's directory comes off the front of PATH.
 	environment := func() []string {
 		return gateEnvironment(append(fixture.environment, "PATH="+os.Getenv("PATH"), "GOWORK=off"))
 	}
-	if code, checked := checkDocsData(worktreeA, environment); code != 0 || checked {
-		test.Errorf("a tree with no generator checked its docs data, exit %d, checked %t", code, checked)
+	if code, checked := checkDocumentation(worktreeA, environment); code != 0 || checked {
+		test.Errorf("a tree with no generator checked its documentation, exit %d, checked %t", code, checked)
 	}
 	writeFiles(test, worktreeA, map[string]string{
 		"go.mod": "module example.com/root\n\ngo 1.21\n",
@@ -158,28 +159,28 @@ func TestTheGateRefusesStaleDocsData(test *testing.T) {
 		"documentation/data/example.txt": "stale\n",
 	})
 	code, checked := 0, false
-	said := capturedTerminal(test, func() { code, checked = checkDocsData(worktreeA, environment) })
+	said := capturedTerminal(test, func() { code, checked = checkDocumentation(worktreeA, environment) })
 	if code == 0 || !checked {
 		test.Errorf("a stale example was not refused, exit %d, checked %t:\n%s", code, checked, said)
 	}
 	// The refusal says why and how to fix it, and the generator's own words name the stale example.
-	for _, want := range []string{"the docs data is stale, so nothing landed", docsDataRecapture,
+	for _, want := range []string{"the documentation is stale, so nothing landed", documentationRecapture,
 		"stale: documentation/data/example.txt"} {
 		if !strings.Contains(said, want) {
 			test.Errorf("the refusal lacks %q:\n%s", want, said)
 		}
 	}
 	writeFiles(test, worktreeA, map[string]string{"documentation/data/example.txt": "fresh\n"})
-	if code, checked := checkDocsData(worktreeA, environment); code != 0 || !checked {
+	if code, checked := checkDocumentation(worktreeA, environment); code != 0 || !checked {
 		test.Errorf("a fresh example was refused, exit %d, checked %t", code, checked)
 	}
 }
 
-// cohere has its docs data generator where the gate looks for it, so moving it fails here rather than
-// quietly turning the gate's docs check off.
-func TestCohereHasTheDocsDataGeneratorTheGateRuns(test *testing.T) {
+// cohere has its documentation generator where the gate looks for it, so moving it fails here rather than
+// quietly turning the gate's documentation check off.
+func TestCohereHasTheDocumentationGeneratorTheGateRuns(test *testing.T) {
 	test.Parallel()
-	if _, statError := os.Stat(filepath.Join("..", "..", docsDataGenerator, "main.go")); statError != nil {
-		test.Fatalf("the landing gate runs %s, and it is not in this module: %v", docsDataGenerator, statError)
+	if _, statError := os.Stat(filepath.Join("..", "..", documentationGenerator, "main.go")); statError != nil {
+		test.Fatalf("the landing gate runs %s, and it is not in this module: %v", documentationGenerator, statError)
 	}
 }

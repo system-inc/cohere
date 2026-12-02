@@ -245,10 +245,10 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	tools, git := standInTools(test)
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
 		settings: "s", variables: map[string]string{"CGO_ENABLED": "0"}}
-	withChildren := func(job *integrateJobRun, goChild *wholeTreeGo) func([]string) (map[string]string, error) {
-		return func(importPaths []string) (map[string]string, error) {
+	withChildren := func(job *integrateJobRun, goChild *wholeTreeGo) func([]string, []string) (wholeTreeBuilt, error) {
+		return func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			job.wholeTreeGo, job.wholeTreeGit = goChild, git
-			return fixture.build(importPaths)
+			return fixture.build(importPaths, raceImportPaths)
 		}
 	}
 	keyed := func(job *integrateJobRun) string {
@@ -266,7 +266,7 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), withChildren(job, nil))
+	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, withChildren(job, nil))
 	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
 		test.Fatalf("with its git, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
 	}
@@ -316,7 +316,7 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	if makeError := os.MkdirAll(bothJob.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	if _, bothDue, _, bothError := bothJob.wholeTree(both, fixture.packages(), withChildren(bothJob,
+	if _, bothDue, _, bothError := bothJob.wholeTree(both, fixture.packages(), nil, withChildren(bothJob,
 		child)); bothError != nil || len(bothDue) != 1 {
 		test.Fatalf("starting go and git, the reader ran %v apart (%v)", bothDue, bothError)
 	}
@@ -326,7 +326,7 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	}
 
 	noGit := fixture.job(test)
-	kept, due, _, noGitError := noGit.wholeTree(fixture.readers, fixture.packages(), fixture.build)
+	kept, due, _, noGitError := noGit.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
 	if noGitError != nil || len(due) != 0 || !slices.Contains(kept, fixture.corpus) {
 		test.Errorf("with no git said, the reader was kept %v, due %v (%v), want it in the module's go test", kept,
 			due, noGitError)
