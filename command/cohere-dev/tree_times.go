@@ -250,3 +250,23 @@ func stampTreeTimes(tree string) ([]string, error) {
 	}
 	return unstamped, nil
 }
+
+// stampTreeRoot gives tree's root, a laid tree stampTreeTimes stamped, its stamp again, the time drawn from the names
+// and kinds `HEAD` tracks directly in it (directoryTimes), once a step has removed an entry it made there: the removal
+// leaves the root's names as the stamp drew them, and its time the removal's. A root already at its stamp is left as
+// it is, as stampTreeTimes leaves one.
+func stampTreeRoot(tree string) error {
+	listing, listError := gitOutput(tree, "ls-tree", "-z", "--full-tree", "HEAD")
+	if listError != nil {
+		return fmt.Errorf("listing the tree's root: %w", listError)
+	}
+	stamps, directoriesError := directoryTimes(listing)
+	if directoriesError != nil {
+		return directoriesError
+	}
+	when := stamps["."]
+	if information, statError := os.Lstat(tree); statError == nil && information.ModTime().Equal(when) {
+		return nil
+	}
+	return os.Chtimes(tree, when, when)
+}

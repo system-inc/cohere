@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/streams"
@@ -70,5 +71,73 @@ func (job *integrateJobRun) linkCohereCache() int {
 	}
 	job.say("cohere cache the runner's kept cohere cache, %s, linked at %s and kept between integrations", declared,
 		place)
+	return 0
+}
+
+// The self-check runs before the tests (#1j7qd09), and a run of cohere makes its caches in the tree it checks: the run
+// root's `.cache`, where linkCohereCache lays the runner's link or the tree's own cache, and a nested repository's
+// own, since a run makes the cache of every submodule the root declares (front_door's prepareNestedCacheDirectories),
+// TypeScript's at `TypeScript/.cache/cohere` though the run never reads it. A cold cohere --no-fix on cohere's tree
+// wrote nothing else: every path's time read the same before and after it, TypeScript's among them. Left in, each
+// folder is a path the stamp doesn't hold, and the tree off its stamp before the tests refuses the job (sayTree), so
+// the self-check takes back what it made.
+
+// cohereCacheFolder is the folder a cohere run makes its caches in at tree, a laid tree's root.
+func cohereCacheFolder(tree string) string {
+	return filepath.Dir(cache_directory.For(tree, "."))
+}
+
+// absentCohereCacheFolders is cohereCacheFolder of each laid tree that holds none yet, which withdrawCohereCaches
+// removes once the self-check ends: a folder already there is no one the self-check made, and is left for the walk
+// before the tests to name.
+func (job *integrateJobRun) absentCohereCacheFolders() []string {
+	absent := []string{}
+	for _, tree := range job.laidTrees(job.typeScriptPin()) {
+		folder := cohereCacheFolder(tree)
+		if _, statError := os.Lstat(folder); errors.Is(statError, fs.ErrNotExist) {
+			absent = append(absent, folder)
+		}
+	}
+	return absent
+}
+
+// withdrawCohereCaches removes each of absent the self-check made, the runner's link removed as a link and never what
+// it names, and gives the root of each tree it was made in its stamp back (stampTreeRoot), so the tree the tests run on
+// is the one the lay stamped. It says what it removed and returns the exit code: a folder it can't remove, or a root
+// it can't restamp, refuses the job, which the walk before the tests would refuse anyway, saying less.
+func (job *integrateJobRun) withdrawCohereCaches(absent []string) int {
+	started := time.Now()
+	removed := []string{}
+	for _, folder := range absent {
+		if _, statError := os.Lstat(folder); errors.Is(statError, fs.ErrNotExist) {
+			continue
+		}
+		// os.RemoveAll removes a symbolic link inside it as the link, so the runner's kept cache it names stays whole.
+		if removeError := os.RemoveAll(folder); removeError != nil {
+			fmt.Fprintf(
+				streams.Errors,
+				"cohere-dev: removing the self-check's cohere cache folder %s before the tests: %v\n",
+				folder,
+				removeError,
+			)
+			return 1
+		}
+		if stampError := stampTreeRoot(filepath.Dir(folder)); stampError != nil {
+			fmt.Fprintf(
+				streams.Errors,
+				"cohere-dev: giving %s its stamp back once the self-check's cache left it: %v\n",
+				filepath.Dir(folder),
+				stampError,
+			)
+			return 1
+		}
+		removed = append(removed, folder)
+	}
+	if len(removed) == 0 {
+		job.say("cohere cache withdrawn none: the self-check made no cache folder in the laid trees")
+		return 0
+	}
+	job.say("cohere cache withdrawn before the tests: %s, each tree's root given its stamp back (%s)",
+		strings.Join(removed, ", "), integrateJobSeconds(time.Since(started)))
 	return 0
 }
