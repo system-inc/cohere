@@ -1,13 +1,14 @@
 // Lookup's answers to the probes of TestLookupAnswersStayAsRecorded, on the public theme. Written with -update.
 // Every root the tables and registrations know, and under a probed root each answer its probes give and the shapes
 // that give it, the class being the root and the shape. A reading on the root itself is written as Lookup's answer
-// alone, any other as its kind, root and answer.
+// alone, any other as its kind, root and answer. An answer is the properties the class sorts on, in Tailwind's
+// property order, and after the # how many declarations it emits.
 -backdrop-hue-rotate
 -bg-conic
 -bg-linear
 -bottom
 -col
-	[18]#1	-4
+	[grid-column]#1	-4
 -col-end
 -col-start
 -end
@@ -45,7 +46,7 @@
 -row-end
 -row-start
 -scale
-	[61,62,63,64]#4	-4
+	[scale,--tw-scale-x,--tw-scale-y,--tw-scale-z]#4	-4
 -scale-x
 -scale-y
 -scale-z
@@ -77,7 +78,7 @@
 -z
 @container
 accent
-	[310]#1	-4
+	[accent-color]#1	-4
 align
 animate
 appear
@@ -103,7 +104,7 @@ bg-position
 bg-radial
 bg-size
 block
-	static block [39]#1; [39]#1	(bare)
+	static block [display]#1; [display]#1	(bare)
 blur
 border
 border-b
@@ -122,7 +123,7 @@ border-y
 bottom
 brightness
 caret
-	[309]#1	-4
+	[caret-color]#1	-4
 col
 col-end
 col-span
@@ -135,7 +136,7 @@ cursor
 decoration
 delay
 divide
-	[139]#2	-4
+	[divide-color]#2	-4
 divide-x
 divide-y
 drift-inline
@@ -151,8 +152,8 @@ flex
 flex-grow
 flex-shrink
 font
-	[288]#2	-4 -(--x) -[color:red]
-	[284]#1	-sm
+	[font-weight]#2	-4 -(--x) -[color:red]
+	[font-family]#1	-sm
 font-features
 font-stretch
 from
@@ -168,7 +169,7 @@ hue-rotate
 indent
 ink-
 inline
-	static inline [39]#1; [39]#1	(bare)
+	static inline [display]#1; [display]#1	(bare)
 inset
 inset-be
 inset-bs
@@ -216,8 +217,8 @@ max-h
 max-inline
 max-w
 max-w-screen
-	static max-w-screen [46]#1; [46]#1; functional max-w declined	(bare)
-	[46]#1; functional max-w declined	-sm
+	static max-w-screen [max-width]#1; [max-width]#1; functional max-w declined	(bare)
+	[max-width]#1; functional max-w declined	-sm
 mb
 mbe
 mbs
@@ -249,7 +250,7 @@ perspective
 perspective-origin
 pl
 placeholder
-	[308]#2	-4
+	[placeholder-color]#2	-4
 pr
 ps
 pt
@@ -310,9 +311,9 @@ scroll-pt
 scroll-px
 scroll-py
 scrollbar-thumb
-	[107]#2	-4
+	[scrollbar-color]#2	-4
 scrollbar-track
-	[107]#2	-4
+	[scrollbar-color]#2	-4
 sepia
 shadow
 shadow-
@@ -329,7 +330,7 @@ surface-
 swell
 tab
 text
-	[286,287]#2	-sm
+	[font-size,line-height]#2	-sm
 	[]#0	-4/none
 text-shadow
 to
