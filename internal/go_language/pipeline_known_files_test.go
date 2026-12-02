@@ -103,7 +103,7 @@ func TestAPlainRunOverAnUnchangedTreeFormatsNothing(test *testing.T) {
 			third.fix.record.FilesReformatted, third.fix.formatKnown, considered-1)
 	}
 
-	if removeError := os.Remove(filepath.Join(root, "CohereSettings.json")); removeError != nil {
+	if removeError := os.Remove(filepath.Join(root, "Cohere.jsonc")); removeError != nil {
 		test.Fatal(removeError)
 	}
 	fourth := plainRun(test, root)

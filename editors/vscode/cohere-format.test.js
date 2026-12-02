@@ -71,11 +71,11 @@ NodeTest.test(
         );
         // The two-file setup the README gives: cohere refuses to format under settings with no Nexus tier.
         NodeFileSystem.writeFileSync(
-            NodePath.join(root, 'CohereSettings.json'),
-            '{"extends":"./NexusCohereSettings.json","rules":{"no-debugger":"error"}}',
+            NodePath.join(root, 'Cohere.jsonc'),
+            '{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}',
         );
         NodeFileSystem.writeFileSync(
-            NodePath.join(root, 'NexusCohereSettings.json'),
+            NodePath.join(root, 'NexusCohere.jsonc'),
             '{"format":{"tabWidth":4,"singleQuote":true,"printWidth":120}}',
         );
         const filePath = NodePath.join(root, 'Probe.ts');

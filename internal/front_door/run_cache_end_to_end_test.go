@@ -267,7 +267,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 		{"the lint config changed", false, nil,
 			func(fixture *runCacheFixture) {
 				fixture.write(
-					"CohereSettings.json",
+					"Cohere.jsonc",
 					`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error","prefer-const":"error"}}`,
 				)
 			}},
@@ -281,7 +281,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 					`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error"}}`,
 				)
 				fixture.write(
-					"CohereSettings.json",
+					"Cohere.jsonc",
 					`{"extends":"./lint/base.json","rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off"}}`,
 				)
 			},
@@ -297,14 +297,14 @@ func TestRunCacheEndToEnd(test *testing.T) {
 		{"the lint config changed, on a config read ahead of the build", false,
 			func(fixture *runCacheFixture) {
 				fixture.write(
-					"CohereSettings.json",
+					"Cohere.jsonc",
 					`{"extends":["cohere:react"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error"}}`,
 				)
 				fixture.requireConfigReadAhead()
 			},
 			func(fixture *runCacheFixture) {
 				fixture.write(
-					"CohereSettings.json",
+					"Cohere.jsonc",
 					`{"extends":["cohere:react"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error","prefer-const":"error"}}`,
 				)
 			}},
@@ -313,7 +313,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 				// A base beside a set may configure only rules no set in the chain does, so it holds one of its own.
 				fixture.write("lint/base.json", `{"rules":{"base/consistency-no-console":"off"}}`)
 				fixture.write(
-					"CohereSettings.json",
+					"Cohere.jsonc",
 					`{"extends":["cohere:react","./lint/base.json"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off"}}`,
 				)
 				fixture.requireConfigReadAhead()
@@ -581,7 +581,7 @@ func TestFindingsCacheKeysNoHtmlLinkForPagesOnItsConfiguredPagesDirectory(test *
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","jsx":"preserve","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo"},"include":["source"]}`,
 	)
 	fixture.write(
-		"CohereSettings.json",
+		"Cohere.jsonc",
 		`{"plugins":["@next"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off",`+
 			`"@typescript-eslint/no-inferrable-types":"off",`+
 			`"no-debugger":"error","@next/next/no-html-link-for-pages":["error","custom"]}}`,
@@ -694,7 +694,7 @@ func newRunCacheFixture(test *testing.T) *runCacheFixture {
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo"},"include":["source"]}`,
 	)
 	fixture.write(
-		"CohereSettings.json",
+		"Cohere.jsonc",
 		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error"}}`,
 	)
 	fixture.write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
@@ -722,7 +722,7 @@ func (fixture *runCacheFixture) write(name, contents string) {
 // scenario meant for the ahead path would pass on the other one and prove nothing about it.
 func (fixture *runCacheFixture) requireConfigReadAhead() {
 	fixture.test.Helper()
-	if usesHouseSets(projectLocation{LintConfigFileName: filepath.Join(fixture.root, "CohereSettings.json")}) {
+	if usesHouseSets(projectLocation{LintConfigFileName: filepath.Join(fixture.root, "Cohere.jsonc")}) {
 		fixture.test.Fatal("the fixture's lint config is zero config, so it is read after the build, not ahead of it")
 	}
 }

@@ -186,7 +186,7 @@ exactly this record and nothing else.
   project's root (`.gitignore:3`, `Sources/.gitignore:1`, `../.gitignore:2` for a repository whose root is above the
   package's), or absolute for an ignore file outside the work tree, as a worktree's shared `info/exclude` is. It is
   absent where no rule is the cause: a package manifest, a vendored file, a file no target compiles, a file inside
-  another repository. cohere-swift has no `ignorePatterns`, so no Swift source names `CohereSettings.json`. A
+  another repository. cohere-swift has no `ignorePatterns`, so no Swift source names `Cohere.jsonc`. A
   narrowing excludes no file here; the front door counts what it left out from `filesInScope`. Additive within contract
   3 (#08cv2mp): the front door quotes it when every file was excluded,
   `no files checked: 1 file excluded, ignored by git (.gitignore:3)`, and a reader before it ignores it.
@@ -796,7 +796,7 @@ measurement, so the run cache never replays it and never records it.
         "<goroot>/src/fmt/print.go"
     ],
     "directories": ["/…", "/…/p"],
-    "absent": ["/…/CohereSettings.json", "/…/staticcheck.conf", "/go.work"],
+    "absent": ["/…/Cohere.jsonc", "/…/staticcheck.conf", "/go.work"],
     "trackedIgnored": [{ "index": "/…/.git/index", "root": "/…", "scope": "" }]
 }
 ```
@@ -1496,7 +1496,7 @@ it where a run that did not finish prints green.
 | `--no-cache`                                | Every phase from source, as TypeScript's `--no-cache`. The run uses a scratch of its own in the system's temporary directory and removes it when it ends, so it reads no package description, build, compiler record or index a run before it left, and writes nothing to the project's `.cache`. Every cache the child keeps lives under its scratch, so this is all of them. It costs a cold build.                                                                                                                                                                                                                                                |
 | `--covered-packages`                        | Prints one `coveredPackages` record after `provenance` and exits 0, building nothing: `checked` is the root and each local package inside it whose files a run at this root checks, and `vendored` each local package under `Vendor/`, whose files the run lists as not checked. It comes from the run's own traversal (manifests only), so the front door can skip a nested package a run already covers (#sxs26s3). At an Xcode root `checked` is the root alone: a local package the project links is outside it and runs as its own. Paths are absolute, standardized as Foundation spells them; compare after resolving symlinks on both sides. |
 | `[paths]`                                   | Narrow fix, format and lint to the scope. Types still reports the whole package (see `types`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `--lint-config <file>`                      | The `CohereSettings.json` whose `swift` block configures rules.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `--lint-config <file>`                      | The `Cohere.jsonc` whose `swift` block configures rules.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `--fix-passes <n>`, `--single-threaded`     | As for TypeScript.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `--rules`, `--rules-enabled`, `--version`   | `rule` and `provenance` records.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `--unused`, `--unused-all`, `--unused-deep` | The `--unused` report: `unused` and `unusedCoverage` records after lint, never counted as findings (see those records). Today it holds `unused-import` and `unused-declaration`, each with its own `unusedCoverage` record. It reads the index the types phase writes, so on a run without types it reads the last check's and counts every file that check did not see as it stands as not checked. A bail before it (a file that does not parse, a type error) records `unused` as `notReached`. `--unused-all` and `--unused-deep` ask for nothing more yet and run the same report.                                                              |
@@ -1510,7 +1510,7 @@ it where a run that did not finish prints green.
 
 ## Config
 
-Rules are configured in the `swift` block of `CohereSettings.json`. Keys are `cohere-swift/<rule>`,
+Rules are configured in the `swift` block of `Cohere.jsonc`. Keys are `cohere-swift/<rule>`,
 and values are severities and strictness options, never allow lists or ignore names.
 
 A value is a severity, or an array of a severity and one object of options. Only a rule that reads an
@@ -1538,10 +1538,10 @@ A `format` key in the settings file, at the top level or in the `swift` block, i
 exit 2 before anything is checked, as a bad flag is. The refusal names the file and the key and says to
 remove it, and to bring any setting it needs to the house format.
 
-**Where the config lives.** the child reads `CohereSettings.json` from beside `Package.swift`, or
+**Where the config lives.** the child reads `Cohere.jsonc` from beside `Package.swift`, or
 the file `--lint-config` names. When there is none, every house rule runs at `error`, and every run
 says so in one line naming the defaults in force and where a config would go:
-`  config: no CohereSettings.json beside Package.swift, so every house rule ran at error — put one at <root>/CohereSettings.json to change that`.
+`  config: no Cohere.jsonc beside Package.swift, so every house rule ran at error — put one at <root>/Cohere.jsonc to change that`.
 That is not the permissive default the TypeScript loader refuses. The TypeScript loader refuses to
 lint with nothing configured because the output would look like a clean run. Here, every rule runs,
 and the line says why. Approved by @system_cohere, 2026-10-01.

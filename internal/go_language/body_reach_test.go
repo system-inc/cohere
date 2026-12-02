@@ -477,7 +477,7 @@ func TestABuildUnderOtherSizesReachesEveryBody(test *testing.T) {
 	test.Parallel()
 
 	root := copyFixture(test, filepath.Join("testdata", "body-reach"))
-	settingsFile := filepath.Join(root, "CohereSettings.json")
+	settingsFile := filepath.Join(root, "Cohere.jsonc")
 	if writeError := os.WriteFile(settingsFile, []byte(`{"go": {"rules": {}, "targets": ["linux/386"]}}`),
 		0o644); writeError != nil {
 		test.Fatal(writeError)
@@ -864,7 +864,7 @@ func TestABodyReachingAStructThroughAPointerNoExpressionNamesIsReached(test *tes
 	}
 	target := "linux/" + other
 	root := copyFixture(test, filepath.Join("testdata", "body-reach-pointed"))
-	if writeError := os.WriteFile(filepath.Join(root, "CohereSettings.json"),
+	if writeError := os.WriteFile(filepath.Join(root, "Cohere.jsonc"),
 		[]byte(`{"go": {"rules": {}, "targets": ["`+target+`"]}}`), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}

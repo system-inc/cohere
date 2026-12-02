@@ -42,7 +42,7 @@ const (
 	ChangelogPath            = Directory + "/changelog.json"
 	BenchmarksPath           = Directory + "/benchmarks.json"
 	ExamplesDirectory        = Directory + "/examples"
-	settingsSchemaName       = "CohereSettings.schema.json"
+	settingsSchemaName       = "Cohere.schema.json"
 )
 
 // Inputs is every source Build reads, gathered by the generator, so a test can hand it a changed
