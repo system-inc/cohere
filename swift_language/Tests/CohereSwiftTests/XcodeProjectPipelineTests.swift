@@ -663,6 +663,34 @@ struct XcodeProjectPipelineTests {
         #expect(run.exitCode == 1)
     }
 
+    /* An SDK macro, expanded by the compiler's plugin server, which a job's sandbox gives no sandbox of its own. */
+    static let observableSource = """
+        import Observation
+
+        @Observable
+        final class Counter {
+            var count = 0
+        }
+
+        """
+
+    /*
+     #k13mq0x: an `@Observable` type at an Xcode root type-checks, in a job's sandbox too. There the plugin server
+     cannot start the sandbox the compiler asks of it, so without `-disable-sandbox` in `OTHER_SWIFT_FLAGS` every use of
+     the macro is a compiler error, "swift-plugin-server produced malformed response".
+     */
+    @Test func anObservableTypeTypeChecksAtAnXcodeRoot() async throws {
+        try Self.requireXcodegen()
+        let fixture = try Self.fixture(counter: Self.observableSource)
+        defer { Self.remove(fixture.repository) }
+
+        let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
+
+        #expect(run.phase("types")?.outcome == "ran")
+        #expect(run.compilerFindings.isEmpty, "\(run.typesBuild) \(run.of("finding"))")
+        #expect(run.filesWithoutRecord.isEmpty, "\(run.typesBuild)")
+    }
+
     /* A typed rule finds its violation at an Xcode root, from what the xcodebuild's index says `items` is. */
     @Test func aTypedRuleFindsItsViolationAtAnXcodeRoot() async throws {
         try Self.requireXcodegen()
